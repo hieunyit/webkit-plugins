@@ -33,7 +33,7 @@ func (p *Plugin) handleGetObservations(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if err := p.deps.Authz.Check(r.Context(), "cronhub:read", nil); err != nil {
+	if err := checkObservationRead(r.Context(), p.deps.Authz, r.URL.Query().Get("scope_id")); err != nil {
 		writeJSONError(w, http.StatusForbidden, "forbidden")
 		return
 	}
