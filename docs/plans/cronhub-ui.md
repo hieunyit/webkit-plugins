@@ -28,7 +28,7 @@ Phân biệt `policy_denied` là bị chính sách chặn. Hiển thị lý do c
 
 Trạng thái thu thập log độc lập với trạng thái thực thi. Các trạng thái gồm pending, available, unavailable/expired hoặc denied không được làm đổi kết quả job/attempt. Khu log có quyền riêng. Nút tải xuống chỉ xuất hiện khi có quyền, hiển thị thời hạn/khả dụng và không làm lộ nội dung log trong bảng tổng quan. Lỗi tải log có retry riêng.
 
-Ở CH11, dùng [HubPage và các template trang](../../web/packages/webkit-ui/src/templates/PageTemplates.tsx). Calendar hiển thị lịch dự kiến theo múi giờ và bảo trì trùng lịch. Trang chi tiết thực thi có bộ chọn máy, từng attempt, timeline và log. Khi cuộn lên, tạm dừng tự cuộn. Hiển thị log dạng text, giới hạn số dòng render, đánh dấu khoảng thiếu dữ liệu. Không đưa nội dung log vào URL. Dùng chung bộ chọn ngày của Webkit.
+Ở CH11, dùng [HubPage và các template trang](https://github.com/hieunyit/webkit/blob/0da5a86/web/packages/webkit-ui/src/templates/PageTemplates.tsx). Calendar hiển thị lịch dự kiến theo múi giờ và bảo trì trùng lịch. Trang chi tiết thực thi có bộ chọn máy, từng attempt, timeline và log. Khi cuộn lên, tạm dừng tự cuộn. Hiển thị log dạng text, giới hạn số dòng render, đánh dấu khoảng thiếu dữ liệu. Không đưa nội dung log vào URL. Dùng chung bộ chọn ngày của Webkit.
 
 Khi đổi đích hoặc rollback, hiển thị diff và yêu cầu duyệt lại. Nếu nhận 412, giữ thay đổi cục bộ để đối chiếu. Khi pause hoặc disable, hiển thị số máy đang chờ xác nhận. Ở CH12, liên kết tới dashboard Home và danh sách sự cố. Chỉ báo thành công một lần qua Toast. Dùng nội dung trong trang cho trạng thái dài hạn.
 

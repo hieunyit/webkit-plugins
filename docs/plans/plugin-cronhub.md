@@ -1,6 +1,6 @@
 # CronHub · Kế hoạch giao việc cho agent
 
-**Trạng thái đề xuất, 20/12/2026.** Đã đối chiếu với Webkit `origin/master@0da5a86`. Chưa có plugin hay binary CronHub. Các tên bảng, route, ngưỡng và quyết định dưới đây là hợp đồng dự kiến. Trước mỗi PR, kiểm lại HEAD và ghi nhận sai khác. [Thiết kế UI](cronhub-ui.md) · [Nghiệm thu và vận hành](cronhub-acceptance.md) · [Tra cứu cho agent](../ai/INDEX.md).
+**Trạng thái đề xuất, 20/12/2026.** Đã đối chiếu với Webkit `origin/master@0da5a86`. **Ghi chú chuyển repo:** CronHub đã tách sang repo độc lập (`/home/sysadmin/plugins/cronhub`), tham chiếu Webkit dùng `WEBKIT_SDK` trỏ checkout chỉ đọc `@0da5a86` hoặc URL GitHub tương ứng. Chưa có plugin hay binary CronHub. Các tên bảng, route, ngưỡng và quyết định dưới đây là hợp đồng dự kiến. Trước mỗi PR, kiểm lại HEAD và ghi nhận sai khác. [Thiết kế UI](cronhub-ui.md) · [Nghiệm thu và vận hành](cronhub-acceptance.md) · [Tra cứu cho agent](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/INDEX.md).
 
 ## 1. Mục tiêu và giới hạn
 
@@ -41,7 +41,7 @@ Pinned gắn một UUID cố định. Fan-out chốt danh sách UUID khi duyệt
 
 ### 2.2. Ngữ nghĩa thời gian
 
-- Năm trường theo phút, timezone IANA, lưu instant UTC và giữ chuỗi gốc để giải thích. Mặc định đề xuất cho lịch mới là ngày trong tháng **hoặc** thứ khi cả hai bị giới hạn. [Parser core](../../go/internal/core/jobs/cron.go) dùng UTC và yêu cầu cả hai cùng khớp. Không thay đổi parser core để phục vụ plugin.
+- Năm trường theo phút, timezone IANA, lưu instant UTC và giữ chuỗi gốc để giải thích. Mặc định đề xuất cho lịch mới là ngày trong tháng **hoặc** thứ khi cả hai bị giới hạn. [Parser core](https://github.com/hieunyit/webkit/blob/0da5a86/go/internal/core/jobs/cron.go) dùng UTC và yêu cầu cả hai cùng khớp. Không thay đổi parser core để phục vụ plugin.
 - Công bố dialect, phiên bản quy tắc và phiên bản dữ liệu múi giờ trong fixture. Múi giờ không hợp lệ hoặc cú pháp ngoài tập hỗ trợ phải báo không tương thích. So sánh tối thiểu 10 mốc sắp tới với nguồn trước khi chuyển. Nếu thiếu mốc do lịch thưa, yêu cầu review thủ công.
 - Đề xuất DST cho lịch mới là bỏ mốc giờ địa phương không tồn tại và chỉ lấy lần đầu khi giờ lặp. Kiểm tra Asia/Ho_Chi_Minh, UTC, America/New_York, ngày 29/2, ngày 31 và đổi timezone. Lịch cũ khác quy tắc phải hiện cảnh báo.
 - Misfire mặc định `skip`, ghi missed sau khoảng trễ được phép khi đủ bằng chứng. `run_latest` chỉ dành cho loại cho phép chạy bù, tối đa một lần trong cửa sổ. Maintenance đã xác nhận tạo `skipped_maintenance`, không chạy bù. Phân biệt chưa nhận dữ liệu với bỏ lỡ thực sự.
@@ -97,31 +97,31 @@ Nguồn dự kiến `plugins/cronhub/api/cronhub.openapi.yaml`, đường dẫn 
 | GET executions, targets, attempts, incidents | read | Chỉ tổng hợp phần actor được thấy. Không lộ tổng toàn hệ thống qua count, filter, export. |
 | Đọc log, tải log | read + logs, tải thêm download | Kiểm lại từng lần, audit truy cập theo chính sách. Không trả URL công khai kéo dài sau thu hồi quyền. |
 
-Route có scope dùng [quy ước quyền](../ai/backend/permissions.md). Với production, yêu cầu step-up cho thay đổi có tác động vận hành, kể cả run, cancel và đổi phạm vi. Chặn nếu không có bằng chứng phiên phù hợp. Chỉ cấp cho người dùng quyền thao tác, danh tính máy không được duyệt hoặc quản trị. Tách trạng thái phê duyệt nghiệp vụ khỏi phê duyệt capability plugin.
+Route có scope dùng [quy ước quyền](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/permissions.md). Với production, yêu cầu step-up cho thay đổi có tác động vận hành, kể cả run, cancel và đổi phạm vi. Chặn nếu không có bằng chứng phiên phù hợp. Chỉ cấp cho người dùng quyền thao tác, danh tính máy không được duyệt hoặc quản trị. Tách trạng thái phê duyệt nghiệp vụ khỏi phê duyệt capability plugin.
 
-Bản ghi có version dùng If-Match (428 khi thiếu, 412 khi cũ). 409 khi trạng thái hoặc khóa idempotency xung đột, 422 khi nội dung không hợp lệ, 503 khi phụ thuộc bắt buộc chưa sẵn sàng. Bám mã lỗi chung cho 401/403/404. Ghi diff được phép, actor, revision và lý do bằng [audit trong transaction](../ai/backend/audit.md). Không ghi heartbeat hoặc từng khối log vào audit chain. Sự kiện nghiệp vụ bắt buộc phải rollback khi audit lỗi.
+Bản ghi có version dùng If-Match (428 khi thiếu, 412 khi cũ). 409 khi trạng thái hoặc khóa idempotency xung đột, 422 khi nội dung không hợp lệ, 503 khi phụ thuộc bắt buộc chưa sẵn sàng. Bám mã lỗi chung cho 401/403/404. Ghi diff được phép, actor, revision và lý do bằng [audit trong transaction](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/audit.md). Không ghi heartbeat hoặc từng khối log vào audit chain. Sự kiện nghiệp vụ bắt buộc phải rollback khi audit lỗi.
 
 ### 3.3. Những giả định Webkit cần kiểm chứng
 
 | Năng lực | Cách dùng và tiêu chí quyết định |
 |---|---|
-| [Jobs](../ai/backend/jobs.md) | Dùng handler định kỳ theo phút cho đối soát, monitor, retention. Tách ledger nghiệp vụ khỏi khóa dedupe tạm của queue. Không thay backend Jobs hoặc thêm tick 15 giây cho MVP. |
-| [SDK](../../go/module/deps.go) | Chưa có contract chung để cấp danh tính máy, kiểm step-up và dùng Redis trực tiếp. ADR phải chọn tích hợp đã duyệt hoặc PR core riêng, có tests từ chối. Không mở bảng IAM cho plugin. |
-| [Vòng đời](../ai/backend/plugin-lifecycle.md) | Isolated, khai báo tối thiểu theo từng PR. Không phụ thuộc `plugin_read` Inventory. Nếu cần liên kết, lưu ref tùy chọn và chỉ hiện liên kết khi có quyền. Tắt Inventory vẫn chạy được. |
-| [Giới hạn HTTP](../ai/ARCHITECTURE.md) | Đo tải song song với UI, bảo đảm còn tài nguyên cho quản trị. Không mặc định dùng long-poll 25 giây ở tier standard. Tách hạn mức nếu kết quả đo yêu cầu. |
-| [Storage](../ai/backend/storage.md) | Workspace chỉ là vùng tạm từng pod. ACK lưu bền chỉ sau khi dữ liệu đã vào nơi lưu chung bền vững. Archive bất đồng bộ, reconcile sau crash, chống lặp, kiểm tổng byte, số object và TTL. Không giả định Bastion cho phép URL `/files`. |
-| [Reports](../ai/backend/datasets.md), [MCP nghiệp vụ](../guides/mcp.md) | Đăng ký datasets `cronhub.execution_daily`, `cronhub.runner_health`, `cronhub.schedule_compliance` theo scope. MCP chỉ tổng hợp lỗi và máy offline. Không trả log, secrets hoặc tool thay đổi trạng thái. |
+| [Jobs](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/jobs.md) | Dùng handler định kỳ theo phút cho đối soát, monitor, retention. Tách ledger nghiệp vụ khỏi khóa dedupe tạm của queue. Không thay backend Jobs hoặc thêm tick 15 giây cho MVP. |
+| [SDK](https://github.com/hieunyit/webkit/blob/0da5a86/go/module/deps.go) | Chưa có contract chung để cấp danh tính máy, kiểm step-up và dùng Redis trực tiếp. ADR phải chọn tích hợp đã duyệt hoặc PR core riêng, có tests từ chối. Không mở bảng IAM cho plugin. |
+| [Vòng đời](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/plugin-lifecycle.md) | Isolated, khai báo tối thiểu theo từng PR. Không phụ thuộc `plugin_read` Inventory. Nếu cần liên kết, lưu ref tùy chọn và chỉ hiện liên kết khi có quyền. Tắt Inventory vẫn chạy được. |
+| [Giới hạn HTTP](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/ARCHITECTURE.md) | Đo tải song song với UI, bảo đảm còn tài nguyên cho quản trị. Không mặc định dùng long-poll 25 giây ở tier standard. Tách hạn mức nếu kết quả đo yêu cầu. |
+| [Storage](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/storage.md) | Workspace chỉ là vùng tạm từng pod. ACK lưu bền chỉ sau khi dữ liệu đã vào nơi lưu chung bền vững. Archive bất đồng bộ, reconcile sau crash, chống lặp, kiểm tổng byte, số object và TTL. Không giả định Bastion cho phép URL `/files`. |
+| [Reports](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/datasets.md), [MCP nghiệp vụ](https://github.com/hieunyit/webkit/blob/0da5a86/docs/guides/mcp.md) | Đăng ký datasets `cronhub.execution_daily`, `cronhub.runner_health`, `cronhub.schedule_compliance` theo scope. MCP chỉ tổng hợp lỗi và máy offline. Không trả log, secrets hoặc tool thay đổi trạng thái. |
 
-Log trực tiếp là tính năng sau khi chứng minh archive bền. Có thể dùng cache ngắn hạn qua contract được duyệt. Giới hạn dung lượng cục bộ, cảnh báo trước đầy, đánh dấu truncated/gap rõ ràng. Khi không thể ghi bằng chứng bắt buộc, ngừng nhận công việc cần bằng chứng đó. Cảnh báo qua [Notify](../ai/backend/notifications.md) có gộp và hồi phục, thêm giám sát ngoài Webkit để phát hiện chính hệ thống ngừng hoạt động.
+Log trực tiếp là tính năng sau khi chứng minh archive bền. Có thể dùng cache ngắn hạn qua contract được duyệt. Giới hạn dung lượng cục bộ, cảnh báo trước đầy, đánh dấu truncated/gap rõ ràng. Khi không thể ghi bằng chứng bắt buộc, ngừng nhận công việc cần bằng chứng đó. Cảnh báo qua [Notify](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/notifications.md) có gộp và hồi phục, thêm giám sát ngoài Webkit để phát hiện chính hệ thống ngừng hoạt động.
 
 ## 4. Chia PR và giao agent
 
-Chạy tối đa ba agent con cùng lúc. Mỗi hàng là một nhiệm vụ độc lập trên nhánh riêng từ commit đã đạt điều kiện. Model gợi ý trong phiên này **L** = `gpt-6-luna` medium cho kiểm tra cơ học, **S** = `gpt-6.2-sol` medium cho triển khai có phạm vi hẹp, **A** = `gpt-6.3-astra` high cho quyết định xuyên hệ thống hoặc review rủi ro. Khi không có model tương ứng, dùng model gần nhất theo độ khó. Không gửi toàn bộ lịch sử chuỗi chat.
+Chạy tối đa ba agent con cùng lúc. Mỗi hàng là một nhiệm vụ độc lập trên nhánh riêng từ commit đã đạt điều kiện. Model gợi ý trong phiên này (agy): **L** = `Hydrogen Low` cho kiểm tra cơ học, **S** = `Hydrogen Medium` cho triển khai có phạm vi hẹp, **A** = `Helium High` cho quyết định xuyên hệ thống hoặc review rủi ro. Khi không có model tương ứng, dùng model gần nhất theo độ khó. Không gửi toàn bộ lịch sử chuỗi chat.
 
 | PR | Model · sau PR | Phạm vi, nguồn đọc tối thiểu | Đầu ra phải kiểm chứng |
 |---|---|---|---|
 | CH00 | A · đầu tiên | §1–2, SDK, Jobs, vận hành | ADR chọn dialect, chủ lịch, danh mục tác vụ, thời hạn offline, hành vi revoke, engine đã duyệt, danh tính, step-up và tiêu chí dừng. Ghi câu hỏi chưa chốt. |
-| CH01 | S · 00 | §3, [scaffold](../ai/backend/crud.md) | Khung isolated tắt mặc định, manifest, API chỉ đọc, migration đầu, fixture hai scope, client sinh, kiểm cài sạch và rollback app. |
+| CH01 | S · 00 | §3, [scaffold](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/backend/crud.md) | Khung isolated tắt mặc định, manifest, API chỉ đọc, migration đầu, fixture hai scope, client sinh, kiểm cài sạch và rollback app. |
 | CH02 | S · 01 | backend observations, runners | Nhập snapshot đã lọc, ghi nguồn, phát hiện drift và trùng, giao diện đọc dữ liệu. Snapshot lặp không nhân đôi, thiếu quyền không trả dữ liệu. |
 | CH03 | S · 01 | §2.2, fixture thời gian | Thư viện preview, test dialect, DST, timezone, clock skew. Sai khác với lịch gốc phải chặn chuyển tự động. |
 | CH04 | S · 02,03 | [UI](cronhub-ui.md), frontend plugin | Hub đọc, Jobs, Runners, so sánh lịch và preview. E2E chứng minh không có mutation khi quan sát. **Mốc demo đọc.** |
@@ -142,7 +142,7 @@ Chạy tối đa ba agent con cùng lúc. Mỗi hàng là một nhiệm vụ đ�
 - Bắt đầu bằng CH00. CH01 và CH05 có thể song song. Sau CH01 chia CH02 và CH03. Sau CH07 chia CH08, CH09 và CH10. Tách người duyệt khỏi tác giả ở CH05, CH07 và CH13.
 - Một đầu mối tích hợp quản lý `plugin.yaml`, file OpenAPI, số migration, registry, capability snapshot, lockfile và mã sinh. Mỗi PR có thay đổi hợp đồng phải đồng bộ trước merge. Không để hai nhánh đồng thời chỉnh cùng file sinh. Task gửi yêu cầu đổi API phải kèm ví dụ response và test bị ảnh hưởng.
 - Mỗi agent nhận một hàng, các mục được dẫn, 1–2 chủ đề CLI và fixture liên quan. Khởi đầu khoảng 2–4k ký tự tài liệu, mở rộng theo symbol khi cần. Báo lại dưới 250 từ, đính kèm đường dẫn thay vì dán log. Chỉ nâng model khi phải giải quyết mâu thuẫn hợp đồng, race hoặc quyền.
-- Để kiểm tra nhanh sau CH01 dùng `node tools/webkit-plugin/bin/webkit-plugin.mjs preflight cronhub --fast`. Xem [TASKS](../ai/TASKS.md) trước khi chọn gate đầy đủ. Agent L kiểm link, i18n, diff generated, tổng hợp PASS/FAIL/SKIP. Agent A chỉ đọc diff rủi ro và test chứng minh.
+- Để kiểm tra nhanh sau CH01 dùng `node tools/webkit-plugin/bin/webkit-plugin.mjs preflight cronhub --fast`. Xem [TASKS](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/TASKS.md) trước khi chọn gate đầy đủ. Agent L kiểm link, i18n, diff generated, tổng hợp PASS/FAIL/SKIP. Agent A chỉ đọc diff rủi ro và test chứng minh.
 
 ### Prompt giao ngay cho CH00
 
@@ -161,7 +161,7 @@ Chốt các giá trị dưới đây tại CH00 theo cấu hình lab. Đây là 
 | 100 và 1.000 máy giả, hai replica, mỗi cấu hình chạy ít nhất 30 phút sau warm-up | 0 lượt trùng, 0 sai đích, 0 thao tác vượt scope, 0 mất log đã xác nhận lưu bền |
 | UI đồng thời với burst | p95 danh sách job ≤ 200 ms, lịch sử ≤ 300 ms, tổng quan ≤ 500 ms. 0 lỗi HTTP quản trị do cạn slot chờ máy. |
 | Log khi kết nối ổn định | p95 hiển thị ≤ 3 giây nếu bật trực tiếp. Thử biên quota, mất pod và kho lưu trữ gián đoạn. |
-| Frontend | JS khởi động ≤ 152 KB gzip theo [budget](../../web/scripts/check-budget.mjs), không có vi phạm axe trên luồng đã kiểm tra, rà bàn phím thủ công. |
+| Frontend | JS khởi động ≤ 152 KB gzip theo [budget](https://github.com/hieunyit/webkit/blob/0da5a86/web/scripts/check-budget.mjs), không có vi phạm axe trên luồng đã kiểm tra, rà bàn phím thủ công. |
 | Pilot | Một máy thử và một tác vụ ít rủi ro trước, sau đó nhóm ba máy. Đối chiếu đủ một chu kỳ và diễn tập rollback trước khi tăng phạm vi. |
 
 Nếu kết quả chưa rõ, có hai chủ, có sai quyền hoặc mất bằng chứng thì dừng mở rộng. Không khôi phục lịch gốc khi chưa xác nhận chủ mới đã ngừng và mọi lượt dở dang đã được xử lý. Xem [ma trận chi tiết](cronhub-acceptance.md).

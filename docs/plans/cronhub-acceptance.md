@@ -19,7 +19,7 @@ Tài liệu này mô tả tiêu chí nghiệm thu cho [kế hoạch plugin CronH
 ## Gate và hồ sơ phát hành
 
 - Chạy `make plugin-sync` sau khi đổi manifest hoặc OpenAPI. Kiểm tra diff mã sinh, capability snapshot và lượt duyệt quyền. Khi plugin đã đăng ký, chạy `go test ./plugins/cronhub/backend/...` với PostgreSQL test riêng qua `WEBKIT_TEST_DB`, rồi `make plugin-check PLUGIN_BASE=<base-ref>` với mốc đã duyệt.
-- Chạy `npm --prefix web run verify` và E2E cho luồng duyệt revision, chọn chế độ, xem execution, đối soát kết quả chưa xác định và quyền truy cập log. Xem [lệnh theo phạm vi](../ai/TASKS.md). Preflight nhanh dùng khi phát triển. Hồ sơ phát hành cần kết quả gate đầy đủ và lý do cụ thể nếu một kiểm tra bị bỏ qua.
+- Chạy `npm --prefix web run verify` và E2E cho luồng duyệt revision, chọn chế độ, xem execution, đối soát kết quả chưa xác định và quyền truy cập log. Xem [lệnh theo phạm vi](https://github.com/hieunyit/webkit/blob/0da5a86/docs/ai/TASKS.md). Preflight nhanh dùng khi phát triển. Hồ sơ phát hành cần kết quả gate đầy đủ và lý do cụ thể nếu một kiểm tra bị bỏ qua.
 - CI dùng host giả, runner giả hoặc container dùng một lần và PostgreSQL test. Không đưa đích thật, thông tin đăng nhập pilot hoặc kết nối tới mạng pilot vào CI. Lưu SHA, phiên bản Webkit và runner, manifest, revision, phạm vi quyền, lệnh kiểm thử, mã chạy, báo cáo tải và kết quả diễn tập rollback. Lược bỏ dữ liệu nhạy cảm trước khi đính kèm.
 
 ## Runbook pilot và rollback
