@@ -4,18 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 
 	"github.com/jackc/pgx/v5"
 )
 
 const (
-	maxSnapshotEntries = 500
-	maxCalendarLen     = 20
-	maxTZLen           = 64
-	sqlLoadSnapshot    = `SELECT version, entries FROM cronhub.runners WHERE id = $1::uuid AND scope_id = $2::uuid`
-	sqlLockSnapshot    = `SELECT version, entries FROM cronhub.runners WHERE id = $1::uuid AND scope_id = $2::uuid FOR UPDATE`
-	sqlSaveSnapshot    = `UPDATE cronhub.runners SET version = $3, entries = $4::jsonb WHERE id = $1::uuid AND scope_id = $2::uuid`
+	sqlLoadSnapshot = `SELECT version, entries FROM cronhub.runners WHERE id = $1::uuid AND scope_id = $2::uuid`
+	sqlLockSnapshot = `SELECT version, entries FROM cronhub.runners WHERE id = $1::uuid AND scope_id = $2::uuid FOR UPDATE`
+	sqlSaveSnapshot = `UPDATE cronhub.runners SET version = $3, entries = $4::jsonb WHERE id = $1::uuid AND scope_id = $2::uuid`
 )
 
 type Store struct{}
@@ -27,16 +23,8 @@ func (s *Store) Load(ctx context.Context, tx pgx.Tx, scope, runner string) (*Sna
 }
 
 func (s *Store) Apply(ctx context.Context, tx pgx.Tx, scope, runner string, next Snapshot) (Diff, error) {
-	if next.Version < 1 || next.Version > math.MaxInt64 {
+	if next.Version < 1 || next.Version > MaxSnapshotVersion {
 		return Diff{}, ErrVersionConflict
-	}
-	if len(next.Entries) > maxSnapshotEntries {
-		return Diff{}, ErrInvalidEntry
-	}
-	for _, e := range next.Entries {
-		if len(e.Calendar) > maxCalendarLen || len(e.TZ) > maxTZLen {
-			return Diff{}, ErrInvalidEntry
-		}
 	}
 	prev, err := scanSnapshot(tx.QueryRow(ctx, sqlLockSnapshot, runner, scope), scope, runner)
 	if err != nil {
@@ -74,6 +62,9 @@ func scanSnapshot(row pgx.Row, scope, runner string) (*Snapshot, error) {
 	}
 	if ver == nil {
 		return nil, nil
+	}
+	if *ver < 1 || *ver > MaxSnapshotVersion {
+		return nil, ErrVersionConflict
 	}
 	var entries []Entry
 	if len(raw) > 0 {

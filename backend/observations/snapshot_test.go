@@ -50,12 +50,12 @@ func TestReconcileNegative(t *testing.T) {
 		{"lower version", "s1", "r1", prev, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1}, ErrVersionConflict},
 		{"same ver diff", "s1", "r1", prev, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 2}, ErrVersionConflict},
 		{"dup ref", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{valid, valid}}, ErrDuplicateRef},
-		{"bad source", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Entries: []Entry{{Source: "root", Ref: "j1", Calendar: "* * * * *", TZ: "UTC"}}}, ErrInvalidEntry},
-		{"cmd in ref", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Entries: []Entry{{Source: SourceUser, Ref: "j1;rm -rf /", Calendar: "* * * * *", TZ: "UTC"}}}, ErrInvalidEntry},
-		{"bad cal min", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "60 * * * *", TZ: "UTC"}}}, ErrInvalidEntry},
-		{"bad cal dow", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "0 0 1 1 7", TZ: "UTC"}}}, ErrInvalidEntry},
-		{"bad tz local", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "* * * * *", TZ: "Local"}}}, ErrInvalidEntry},
-		{"bad tz name", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "* * * * *", TZ: "Invalid/Zone"}}}, ErrInvalidEntry},
+		{"bad source", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{{Source: "root", Ref: "j1", Calendar: "* * * * *", TZ: "UTC"}}}, ErrInvalidEntry},
+		{"cmd in ref", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{{Source: SourceUser, Ref: "j1;rm -rf /", Calendar: "* * * * *", TZ: "UTC"}}}, ErrInvalidEntry},
+		{"bad cal min", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "60 * * * *", TZ: "UTC"}}}, ErrUnsupportedSchedule},
+		{"bad cal dow", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "0 0 1 1 8", TZ: "UTC"}}}, ErrUnsupportedSchedule},
+		{"bad tz local", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "* * * * *", TZ: "Local"}}}, ErrUnsupportedSchedule},
+		{"bad tz name", "s1", "r1", nil, Snapshot{ScopeID: "s1", RunnerID: "r1", Version: 1, Entries: []Entry{{Source: SourceUser, Ref: "j1", Calendar: "* * * * *", TZ: "Invalid/Zone"}}}, ErrUnsupportedSchedule},
 	}
 	cases[2].prev = &Snapshot{ScopeID: "sX", RunnerID: "r1", Version: 1}
 	for _, tc := range cases {
@@ -64,5 +64,24 @@ func TestReconcileNegative(t *testing.T) {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestUnsupportedObservationDoesNotBecomeRemoval(t *testing.T) {
+	valid := Entry{Source: SourceUser, Ref: "periodic", Calendar: "*/10 8-18/2 * JAN,MAR MON-FRI", TZ: "Europe/Paris"}
+	prev := &Snapshot{ScopeID: "scope", RunnerID: "runner", Version: 1, Entries: []Entry{valid}}
+	next := Snapshot{ScopeID: "scope", RunnerID: "runner", Version: 2, Entries: []Entry{valid}}
+	if diff, err := Reconcile("scope", "runner", prev, next); err != nil || len(diff.Removed) != 0 {
+		t.Fatalf("supported schedule: diff=%+v err=%v", diff, err)
+	}
+
+	next.Entries[0].Calendar = "@reboot"
+	if diff, err := Reconcile("scope", "runner", prev, next); !errors.Is(err, ErrUnsupportedSchedule) || len(diff.Removed) != 0 {
+		t.Fatalf("unsupported schedule: diff=%+v err=%v", diff, err)
+	}
+
+	next.Entries = []Entry{}
+	if diff, err := Reconcile("scope", "runner", prev, next); err != nil || len(diff.Removed) != 1 {
+		t.Fatalf("actually removed schedule: diff=%+v err=%v", diff, err)
 	}
 }

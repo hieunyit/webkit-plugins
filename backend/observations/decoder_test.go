@@ -1,6 +1,7 @@
 package observations
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -40,5 +41,17 @@ func TestDecodeSnapshotSizeBound(t *testing.T) {
 	at = append(at, ' ')
 	if _, err := DecodeSnapshot(at, "s1", "r1"); err == nil {
 		t.Fatal("accepted oversized input")
+	}
+}
+
+func TestDecodeSnapshotVersionLimit(t *testing.T) {
+	atLimit := strings.Replace(validSnapshotJSON, `"version":1`, `"version":9007199254740991`, 1)
+	got, err := DecodeSnapshot([]byte(atLimit), "s1", "r1")
+	if err != nil || got.Version != MaxSnapshotVersion {
+		t.Fatalf("max version: snapshot=%+v err=%v", got, err)
+	}
+	overLimit := strings.Replace(atLimit, "9007199254740991", "9007199254740992", 1)
+	if _, err := DecodeSnapshot([]byte(overLimit), "s1", "r1"); !errors.Is(err, ErrVersionConflict) {
+		t.Fatalf("over max version: err=%v", err)
 	}
 }

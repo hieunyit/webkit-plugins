@@ -75,7 +75,8 @@ func (p *Plugin) Routes(r module.Router) {
 		"/cronhub/observations",
 		p.handleGetObservations,
 		module.Require("cronhub:read"),
-		module.AnyScope("cronhub_group"), module.Summary("Get CronHub observations"),
+		module.AnyScope("cronhub."+cronhubScopeKind),
+		module.Summary("Get CronHub observations"),
 	)
 }
 

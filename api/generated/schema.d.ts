@@ -73,7 +73,6 @@ export interface operations {
                         scope_id: string;
                         /** Format: uuid */
                         runner_id: string;
-                        /** Format: uint64 */
                         version: number;
                         entries: {
                             source: string;

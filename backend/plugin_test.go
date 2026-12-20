@@ -76,6 +76,11 @@ func TestStatusRoute(t *testing.T) {
 		t.Fatalf("expected 2 registered route, got %d", len(router.routes))
 	}
 
+	observations := router.routes[1]
+	if observations.path != "/cronhub/observations" || observations.spec.AnyScopeKind != "cronhub.cronhub_group" {
+		t.Fatalf("observations route does not use the qualified group scope: %#v", observations.spec)
+	}
+
 	route := router.routes[0]
 	if route.method != http.MethodGet {
 		t.Fatalf("expected GET method, got %s", route.method)

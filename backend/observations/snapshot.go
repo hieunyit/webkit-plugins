@@ -5,9 +5,16 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
-	"time"
+
+	"github.com/hieunyit/plugins/cronhub/backend/calendar"
+)
+
+const (
+	// MaxSnapshotVersion is the largest version the JavaScript API client can represent exactly.
+	MaxSnapshotVersion = 1<<53 - 1
+	maxSnapshotEntries = 500
+	maxCalendarLen     = 256
+	maxTZLen           = 64
 )
 
 type Source string
@@ -39,16 +46,19 @@ type entryKey struct {
 }
 
 var (
-	ErrInvalidScope    = errors.New("invalid scope or runner")
-	ErrInvalidEntry    = errors.New("invalid entry")
-	ErrDuplicateRef    = errors.New("duplicate source/ref")
-	ErrVersionConflict = errors.New("version conflict")
-	calBounds          = [5][2]int{{0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 6}}
+	ErrInvalidScope        = errors.New("invalid scope or runner")
+	ErrInvalidEntry        = errors.New("invalid entry")
+	ErrDuplicateRef        = errors.New("duplicate source/ref")
+	ErrVersionConflict     = errors.New("version conflict")
+	ErrUnsupportedSchedule = errors.New("unsupported observed schedule")
 )
 
 func Reconcile(scopeID, runnerID string, prev *Snapshot, next Snapshot) (Diff, error) {
 	if !validID(scopeID) || !validID(runnerID) || next.ScopeID != scopeID || next.RunnerID != runnerID {
 		return Diff{}, ErrInvalidScope
+	}
+	if next.Version == 0 || next.Version > MaxSnapshotVersion {
+		return Diff{}, ErrVersionConflict
 	}
 	nextMap, err := indexEntries(next.Entries)
 	if err != nil {
@@ -89,10 +99,18 @@ func Reconcile(scopeID, runnerID string, prev *Snapshot, next Snapshot) (Diff, e
 }
 
 func indexEntries(entries []Entry) (map[entryKey]Entry, error) {
+	if len(entries) > maxSnapshotEntries {
+		return nil, ErrInvalidEntry
+	}
 	m := make(map[entryKey]Entry, len(entries))
 	for _, e := range entries {
-		if (e.Source != SourceUser && e.Source != SourceSystem) || !validID(e.Ref) || !validCalendar(e.Calendar) || !validTZ(e.TZ) {
+		if (e.Source != SourceUser && e.Source != SourceSystem) || !validID(e.Ref) || len(e.Calendar) > maxCalendarLen || len(e.TZ) > maxTZLen {
 			return nil, ErrInvalidEntry
+		}
+		if _, err := calendar.Parse(e.Calendar, e.TZ); err != nil {
+			// The producer must not turn an unsupported row into an absence.
+			// Reject the whole snapshot and avoid exposing input in parser errors.
+			return nil, ErrUnsupportedSchedule
 		}
 		k := entryKey{Source: e.Source, Ref: e.Ref}
 		if _, exists := m[k]; exists {
@@ -114,31 +132,6 @@ func validID(s string) bool {
 		}
 	}
 	return true
-}
-
-func validCalendar(s string) bool {
-	fields := strings.Split(s, " ")
-	if len(fields) != 5 {
-		return false
-	}
-	for i, f := range fields {
-		if f == "*" {
-			continue
-		}
-		v, err := strconv.Atoi(f)
-		if err != nil || len(f) > 2 || f[0] < '0' || f[0] > '9' || v < calBounds[i][0] || v > calBounds[i][1] {
-			return false
-		}
-	}
-	return true
-}
-
-func validTZ(s string) bool {
-	if s == "" || s == "Local" || strings.ContainsAny(s, " \t\r\n") {
-		return false
-	}
-	_, err := time.LoadLocation(s)
-	return err == nil
 }
 
 func sortEntries(s []Entry) {

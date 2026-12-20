@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 )
 
 const maxSnapshotBytes = 256 << 10
@@ -34,7 +33,7 @@ func DecodeSnapshot(data []byte, scope, runner string) (Snapshot, error) {
 	if gotScope != scope || gotRunner != runner {
 		return Snapshot{}, ErrInvalidScope
 	}
-	if ver < 1 || ver > math.MaxInt64 {
+	if ver < 1 || ver > MaxSnapshotVersion {
 		return Snapshot{}, ErrVersionConflict
 	}
 	var items []json.RawMessage
@@ -42,7 +41,6 @@ func DecodeSnapshot(data []byte, scope, runner string) (Snapshot, error) {
 		return Snapshot{}, ErrInvalidEntry
 	}
 	out := Snapshot{ScopeID: scope, RunnerID: runner, Version: ver, Entries: make([]Entry, 0, len(items))}
-	seen := map[entryKey]bool{}
 	for _, item := range items {
 		x := json.NewDecoder(bytes.NewReader(item))
 		m, e := readObject(x, []string{"source", "ref", "calendar", "tz"})
@@ -56,15 +54,10 @@ func DecodeSnapshot(data []byte, scope, runner string) (Snapshot, error) {
 		if field(m, "source", &v.Source) != nil || field(m, "ref", &v.Ref) != nil || field(m, "calendar", &v.Calendar) != nil || field(m, "tz", &v.TZ) != nil {
 			return Snapshot{}, ErrInvalidEntry
 		}
-		if (v.Source != SourceUser && v.Source != SourceSystem) || !validID(v.Ref) || len(v.Calendar) > maxCalendarLen || !validCalendar(v.Calendar) || len(v.TZ) > maxTZLen || !validPureTZ(v.TZ) {
-			return Snapshot{}, ErrInvalidEntry
-		}
-		k := entryKey{v.Source, v.Ref}
-		if seen[k] {
-			return Snapshot{}, ErrDuplicateRef
-		}
-		seen[k] = true
 		out.Entries = append(out.Entries, v)
+	}
+	if _, err := indexEntries(out.Entries); err != nil {
+		return Snapshot{}, err
 	}
 	return out, nil
 }
@@ -105,11 +98,4 @@ func field(m map[string]json.RawMessage, k string, v any) error {
 		return errors.New("null")
 	}
 	return json.Unmarshal(b, v)
-}
-func validPureTZ(s string) bool {
-	switch s {
-	case "UTC", "Asia/Ho_Chi_Minh", "America/New_York":
-		return true
-	}
-	return false
 }
