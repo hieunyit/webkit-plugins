@@ -1,0 +1,44 @@
+openapi: 3.1.0
+info:
+  title: CronHub Plugin API
+  version: 0.1.0
+  description: Read-only status endpoint for the CronHub plugin.
+x-module: cronhub
+x-permissions:
+  - cronhub:read
+servers:
+  - url: /api/v1
+paths:
+  /cronhub/status:
+    get:
+      tags:
+        - cronhub
+      summary: Get CronHub plugin read-only status
+      x-summary-en: Get CronHub plugin read-only status
+      operationId: getCronhubStatus
+      x-permission: cronhub:read
+      responses:
+        "200":
+          description: Fixed read-only status response without machine data
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - plugin
+                  - status
+                  - read_only
+                properties:
+                  plugin:
+                    type: string
+                    example: cronhub
+                  status:
+                    type: string
+                    example: ok
+                  read_only:
+                    type: boolean
+                    example: true
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden

@@ -1,0 +1,20 @@
+id: cronhub
+name:
+  vi: CronHub
+  en: CronHub
+version: "0.1.0"
+webkit_compat: ">=1.0.0 <2.0.0"
+isolation: isolated
+tier: standard
+default_enabled: false
+can_disable: true
+requires: []
+backend:
+  package: github.com/hieunyit/plugins/cronhub/backend
+  constructor: New
+openapi: api/cronhub.openapi.yaml
+capabilities:
+  routes:
+    - /cronhub
+  permissions:
+    - "cronhub:read"
