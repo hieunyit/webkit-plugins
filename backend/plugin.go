@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"io/fs"
@@ -22,6 +23,13 @@ type statusResponse struct {
 // Plugin implements module.Plugin for CronHub.
 type Plugin struct {
 	module.Base
+	deps module.Deps
+}
+
+// Init initializes the CronHub plugin with runtime dependencies.
+func (p *Plugin) Init(_ context.Context, d module.Deps) error {
+	p.deps = d
+	return nil
 }
 
 // New constructs the CronHub plugin.
@@ -62,6 +70,12 @@ func (p *Plugin) Routes(r module.Router) {
 		p.handleStatus,
 		module.Require("cronhub:read"),
 		module.Summary("Get CronHub read-only status"),
+	)
+	r.GET(
+		"/cronhub/observations",
+		p.handleGetObservations,
+		module.Require("cronhub:read"),
+		module.Summary("Get CronHub observations"),
 	)
 }
 

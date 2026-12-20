@@ -72,8 +72,8 @@ func TestStatusRoute(t *testing.T) {
 	router := &stubRouter{}
 	p.Routes(router)
 
-	if len(router.routes) != 1 {
-		t.Fatalf("expected 1 registered route, got %d", len(router.routes))
+	if len(router.routes) != 2 {
+		t.Fatalf("expected 2 registered route, got %d", len(router.routes))
 	}
 
 	route := router.routes[0]

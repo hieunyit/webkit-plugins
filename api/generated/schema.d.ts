@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/cronhub/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get CronHub observations */
+        get: operations["getCronhubObservations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/status": {
         parameters: {
             query?: never;
@@ -33,6 +50,70 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getCronhubObservations: {
+        parameters: {
+            query: {
+                scope_id: string;
+                runner_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Observations snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        scope_id: string;
+                        /** Format: uuid */
+                        runner_id: string;
+                        /** Format: uint64 */
+                        version: number;
+                        entries: {
+                            source: string;
+                            ref: string;
+                            calendar: string;
+                            tz: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getCronhubStatus: {
         parameters: {
             query?: never;
