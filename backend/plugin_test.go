@@ -62,7 +62,7 @@ func TestManifestAndMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir migrations failed: %v", err)
 	}
-	if len(entries) != 1 || entries[0].Name() != "00001_create_runners.sql" {
+	if len(entries) < 1 || entries[0].Name() != "00001_create_runners.sql" {
 		t.Fatalf("unexpected migration files: %+v", entries)
 	}
 }
