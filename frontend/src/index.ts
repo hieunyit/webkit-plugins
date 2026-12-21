@@ -17,7 +17,7 @@ export default defineModule({
     {
       section: 'main',
       label: 'nav.cronhub',
-      icon: 'clock',
+      icon: 'server',
       to: '/cronhub/jobs',
       permission: 'cronhub:read',
       order: 80,
