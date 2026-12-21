@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { CronHub } from './index';
+import { CronHub } from './CronHub';
 import { fixtureReader } from './fixtures';
 
 const scenario = new URLSearchParams(window.location.search).get('demo');

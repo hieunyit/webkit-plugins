@@ -12,6 +12,8 @@ requires: []
 backend:
   package: github.com/hieunyit/plugins/cronhub/backend
   constructor: New
+frontend:
+  entry: frontend/src/index.ts
 openapi: api/cronhub.openapi.yaml
 capabilities:
   routes:

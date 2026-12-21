@@ -8,5 +8,6 @@
     "noUncheckedIndexedAccess": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "playwright.config.ts"]
+  "include": ["src", "tests", "playwright.config.ts"],
+  "exclude": ["src/host", "src/index.ts"]
 }

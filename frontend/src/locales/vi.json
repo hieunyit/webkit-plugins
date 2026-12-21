@@ -1,0 +1,13 @@
+{
+  "nav": { "cronhub": "CronHub" },
+  "page": {
+    "title": "CronHub",
+    "description": "Quản lý lịch chạy và trạng thái runner.",
+    "serviceTitle": "Trạng thái dịch vụ",
+    "serviceDescription": "Kết nối tới backend CronHub trong Webkit hiện tại.",
+    "healthy": "Backend đang hoạt động",
+    "readOnly": "Tích hợp hiện tại chỉ hỗ trợ đọc dữ liệu.",
+    "unavailable": "Không lấy được trạng thái",
+    "retryHint": "Dùng nút thử lại trong thông báo lỗi phía trên."
+  }
+}

@@ -34,7 +34,6 @@ tar -C "$plugin_root" \
 	--exclude=frontend/test-results --exclude=frontend/playwright-report \
 	-cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
 rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum"
-rm -rf "$webkit_root/plugins/cronhub/frontend"
 
 # This temporary checkout is the host build workspace. Keep plugin source in its
 # own repo; rewrite only the staged copy to Webkit's in-tree module path.
@@ -54,7 +53,6 @@ cd "$plugin_root"
 "${compose[@]}" up --build -d
 
 http_port="${WEBKIT_TEST_HTTP_PORT:-28080}"
-ui_port="${CRONHUB_TEST_UI_PORT:-25173}"
 ready=0
 for _ in $(seq 1 90); do
 	if curl --silent --fail "http://127.0.0.1:${http_port}/healthz" >/dev/null; then
@@ -76,7 +74,13 @@ if [[ "$plugin_status" != 401 ]]; then
 	echo "Expected CronHub route to be registered and protected (401); got HTTP ${plugin_status}." >&2
 	exit 1
 fi
-curl --silent --fail "http://127.0.0.1:${ui_port}/" >/dev/null
+cronhub_page="$(curl --silent --show-error -o "$tmp_root/cronhub-page.html" -w '%{http_code}' "http://127.0.0.1:${http_port}/cronhub/jobs")"
+if [[ "$cronhub_page" != 200 ]] || ! grep -Eq '<div id="root"|<div id="app"' "$tmp_root/cronhub-page.html"; then
+	cat "$tmp_root/cronhub-page.html" >&2 || true
+	"${compose[@]}" logs --no-color webkit
+	echo "Expected Webkit SPA shell for /cronhub/jobs; got HTTP ${cronhub_page}." >&2
+	exit 1
+fi
 
-printf 'PASS: Webkit is healthy, CronHub status route is registered/protected, and fixture UI is served.\n'
-printf 'Webkit: http://127.0.0.1:%s  |  CronHub fixture UI: http://127.0.0.1:%s/cronhub/jobs\n' "$http_port" "$ui_port"
+printf 'PASS: Webkit is healthy, CronHub API is protected, and /cronhub/jobs is served by the integrated Webkit SPA.\n'
+printf 'Webkit + CronHub: http://127.0.0.1:%s/cronhub/jobs\n' "$http_port"

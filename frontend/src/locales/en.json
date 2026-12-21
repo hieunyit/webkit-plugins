@@ -1,0 +1,13 @@
+{
+  "nav": { "cronhub": "CronHub" },
+  "page": {
+    "title": "CronHub",
+    "description": "Scheduled job administration and runner health.",
+    "serviceTitle": "Service status",
+    "serviceDescription": "Connection to the CronHub backend in this Webkit deployment.",
+    "healthy": "Backend available",
+    "readOnly": "The current host integration is read-only.",
+    "unavailable": "Status unavailable",
+    "retryHint": "Use the retry action in the error message above."
+  }
+}

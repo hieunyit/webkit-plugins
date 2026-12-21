@@ -73,12 +73,3 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:rw,noexec,nosuid,size=256m"]
-
-  cronhub-ui:
-    image: cronhub-ui-test:local
-    build:
-      context: .
-      dockerfile: docker/cronhub-ui.Dockerfile
-    ports:
-      - "127.0.0.1:${CRONHUB_TEST_UI_PORT:-25173}:5173"
-

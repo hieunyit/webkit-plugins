@@ -18,11 +18,12 @@ The history shows read-only revisions and sample approval events. Executions
 show target snapshots, per-target attempts, and independent archive status.
 Reloading resets the preview. Live logs and approval actions need host integration.
 
-The public source entry exports the component and its asynchronous, read-only
-`DiscoveryReader` contract. The standalone entry injects a local reader. A Webkit
-host integration will need to register its routes and supply authorized, scoped
-read models. The current CronHub OpenAPI contract exposes status and runner-scoped
-observations. Job, runner list, and preview evidence in the demo come from fixtures.
+The Webkit module is exported as the default from `src/index.ts`; it registers
+`/cronhub/jobs`, a permission-gated navigation item, vi/en strings, and a typed
+status query using the authenticated host API client. Its current host page is
+read-only because the CronHub API exposes status and runner-scoped observations,
+not job or runner administration. Job, runner list, and preview evidence in the
+standalone Vite demo still come from fixtures.
 
 Run `npm run build` for the typecheck and production bundle. Run
 `npx playwright install chromium` to provision the browser, then `npm test`
