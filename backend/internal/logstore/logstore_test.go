@@ -1,6 +1,8 @@
 package logstore
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -103,8 +105,101 @@ func TestArchiveLimitsAndMissingObjectRecovery(t *testing.T) {
 	if err := two.Reconcile(ctx, 8); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := one.Archive(ctx, newID(), sampleLog, false); !errors.Is(err, ErrQuota) {
+		t.Fatalf("pending log released quota before retention: %v", err)
+	}
+	advance(time.Hour - time.Minute)
+	if err := two.Reconcile(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := one.Archive(ctx, newID(), sampleLog, false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRecoveryKeepsUploadThatCommitsAfterMissingStat(t *testing.T) {
+	ctx := t.Context()
+	uploader, collector, repo, objects, advance := cluster(t)
+	id := newID()
+	objects.failBeforePut = true
+	if _, err := uploader.Archive(ctx, id, sampleLog, false); !errors.Is(err, errInterrupted) {
+		t.Fatalf("initial interrupted upload = %v", err)
+	}
+	advance(time.Minute)
+	collector.objects = &afterMissingStat{Objects: objects, run: func() {
+		objects.failAfterPut = true
+		if _, err := uploader.Archive(ctx, id, sampleLog, false); !errors.Is(err, errInterrupted) {
+			t.Fatalf("upload interrupted after Put = %v", err)
+		}
+	}}
+	if err := collector.Reconcile(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if repo.rows[id].State != Pending || objects.sealed[id.key()] {
+		t.Fatal("collector removed an upload still eligible for retry")
+	}
+	ack, err := uploader.Archive(ctx, id, sampleLog, false)
+	if err != nil || ack.State != Ready || objects.puts != 1 {
+		t.Fatalf("retry = %+v, %v, writes %d", ack, err, objects.puts)
+	}
+}
+
+type afterMissingStat struct {
+	Objects
+	run func()
+}
+
+func (o *afterMissingStat) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	info, err := o.Objects.Stat(ctx, key)
+	if errors.Is(err, ErrNotFound) {
+		o.run()
+	}
+	return info, err
+}
+
+func TestReadyReplayIgnoresCodecAndLimitChanges(t *testing.T) {
+	ctx := t.Context()
+	one, next, repo, objects, advance := cluster(t)
+	id := newID()
+	now := one.now()
+	oldEncoder := bytes.Buffer{}
+	w := gzip.NewWriter(&oldEncoder)
+	w.Name = "legacy-encoder.log"
+	if _, err := w.Write(sampleLog); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	row := Metadata{
+		Identity: id, State: Pending, Truncated: true,
+		Object:   ObjectInfo{Size: int64(oldEncoder.Len()), SHA256: sha256.Sum256(oldEncoder.Bytes())},
+		RawBytes: int64(len(sampleLog)), RawSHA256: sha256.Sum256(sampleLog),
+		RecoverAfter: now.Add(time.Minute), RetainUntil: now.Add(time.Hour),
+	}
+	if _, err := repo.Reserve(ctx, row, one.limits); err != nil {
+		t.Fatal(err)
+	}
+	if err := objects.Put(ctx, id.key(), oldEncoder.Bytes(), row.Object); err != nil {
+		t.Fatal(err)
+	}
+	previous, err := repo.Publish(ctx, id, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.limits.MaxRawBytes, next.limits.MaxObjectBytes = 1, 1
+	if ack, err := next.Archive(ctx, id, sampleLog, true); err != nil || ack != previous || objects.puts != 1 {
+		t.Fatalf("replayed archived bytes = %+v, %v, writes %d", ack, err, objects.puts)
+	}
+	if _, err := next.Archive(ctx, id, []byte("changed"), true); !errors.Is(err, ErrConflict) {
+		t.Fatalf("changed replay = %v", err)
+	}
+	if _, err := next.Archive(ctx, id, sampleLog, false); !errors.Is(err, ErrConflict) {
+		t.Fatalf("changed truncation flag = %v", err)
+	}
+	advance(time.Hour)
+	if _, err := next.Archive(ctx, id, sampleLog, true); !errors.Is(err, ErrExpired) {
+		t.Fatalf("expired replay = %v", err)
 	}
 }
 
@@ -134,6 +229,18 @@ type memoryRepo struct {
 	tombstones map[Identity]bool
 }
 
+func (m *memoryRepo) Find(_ context.Context, id Identity) (Metadata, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.tombstones[id] {
+		return Metadata{}, ErrExpired
+	}
+	if row, ok := m.rows[id]; ok {
+		return row, nil
+	}
+	return Metadata{}, ErrNotFound
+}
+
 func (m *memoryRepo) Reserve(_ context.Context, row Metadata, limits Limits) (Metadata, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -141,7 +248,7 @@ func (m *memoryRepo) Reserve(_ context.Context, row Metadata, limits Limits) (Me
 		return Metadata{}, ErrExpired
 	}
 	if old, ok := m.rows[row.Identity]; ok {
-		if old.Object != row.Object || old.RawBytes != row.RawBytes || old.Truncated != row.Truncated {
+		if !old.samePayload(row) {
 			return Metadata{}, ErrConflict
 		}
 		return old, nil
@@ -193,7 +300,7 @@ func (m *memoryRepo) Retire(_ context.Context, id Identity, now time.Time) (bool
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
-	if !ok || !eligible(row, now) {
+	if !ok || (row.State != Retiring && now.Before(row.RetainUntil)) {
 		return false, nil
 	}
 	row.State = Retiring
