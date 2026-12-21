@@ -3,7 +3,6 @@ package backend
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +13,7 @@ import (
 const (
 	executionDaily = "cronhub.execution_daily"
 	runnerHealth   = "cronhub.runner_health"
+	scopeIDFilter  = "scope_id"
 	offlineAfter   = 90 * time.Second
 )
 
@@ -27,6 +27,9 @@ func (d summaryDataset) Dataset() module.DatasetSpec {
 	spec := module.DatasetSpec{
 		ID: d.id, Permissions: []string{cronhubReadPermission}, Scoped: true,
 		Timeout: 3 * time.Second, NoCache: true,
+		Filters: []module.DatasetFilter{
+			{Name: scopeIDFilter, Label: label("Mã nhóm CronHub", "CronHub group ID"), Type: module.DatasetUUID, Ops: []string{module.FilterEq}},
+		},
 	}
 	switch d.id {
 	case executionDaily:
@@ -48,7 +51,7 @@ func (d summaryDataset) Dataset() module.DatasetSpec {
 			ValueLabels: map[string]module.I18n{"online": label("Trực tuyến", "Online"), "offline": label("Mất kết nối", "Offline"), "unknown": label("Chưa rõ", "Unknown")},
 		}
 		spec.Dimensions = []module.DatasetDimension{status}
-		spec.Filters = []module.DatasetFilter{{Name: status.Name, Label: status.Label, Type: status.Type, Values: status.Values}}
+		spec.Filters = append(spec.Filters, module.DatasetFilter{Name: status.Name, Label: status.Label, Type: status.Type, Values: status.Values})
 		spec.Metrics = []module.DatasetMetric{{Name: "runners", Type: module.DatasetInteger, Aggregation: module.AggCount, Label: label("Số máy", "Runners")}}
 	}
 	return spec
@@ -65,7 +68,11 @@ func (d summaryDataset) source(now time.Time) dataset.Source {
 					SELECT status FROM cronhub.execution_attempts
 					WHERE target_id=t.id ORDER BY attempt_no DESC LIMIT 1
 				) latest ON true`,
-			Time: "e.created_at", Columns: map[string]string{"day": "(e.created_at AT TIME ZONE 'UTC')::date"},
+			Time: "e.created_at",
+			Columns: map[string]string{
+				scopeIDFilter: "e.scope_id",
+				"day":         "(e.created_at AT TIME ZONE 'UTC')::date",
+			},
 			Metrics: map[string]string{
 				"executions": "count(DISTINCT e.id)",
 				"failing":    "count(DISTINCT e.id) FILTER (WHERE latest.status IN ('failed','timed_out','missed'))",
@@ -76,19 +83,16 @@ func (d summaryDataset) source(now time.Time) dataset.Source {
 	return dataset.Source{
 		From: "cronhub.runners e CROSS JOIN (SELECT $1::timestamptz AS as_of, $2::timestamptz AS cutoff) bounds",
 		Args: []any{now, now.Add(-offlineAfter)},
-		Columns: map[string]string{"status": `CASE WHEN e.last_seen_at IS NULL OR e.last_seen_at>bounds.as_of THEN 'unknown'
-			WHEN e.last_seen_at<=bounds.cutoff THEN 'offline' ELSE 'online' END`},
+		Columns: map[string]string{
+			scopeIDFilter: "e.scope_id",
+			"status": `CASE WHEN e.last_seen_at IS NULL OR e.last_seen_at>bounds.as_of THEN 'unknown'
+				WHEN e.last_seen_at<=bounds.cutoff THEN 'offline' ELSE 'online' END`,
+		},
 		Metrics: map[string]string{"runners": "count(*)"},
 	}
 }
 
 func (d summaryDataset) Query(ctx context.Context, q module.DatasetQuery) (*module.DatasetResult, error) {
-	return d.query(ctx, q, nil)
-}
-
-// A dataset may aggregate across the actor's groups. A tool always supplies
-// one explicit group and must also pass a direct check for that group.
-func (d summaryDataset) query(ctx context.Context, q module.DatasetQuery, group *uuid.UUID) (*module.DatasetResult, error) {
 	spec := d.Dataset()
 	ctx, cancel := context.WithTimeout(ctx, spec.Timeout)
 	defer cancel()
@@ -103,16 +107,6 @@ func (d summaryDataset) query(ctx context.Context, q module.DatasetQuery, group 
 	}
 	if !set.All && len(set.IDs) == 0 {
 		return nil, module.ErrPermissionDenied
-	}
-	if group != nil {
-		if *group == uuid.Nil || (!set.All && !slices.Contains(set.IDs, *group)) {
-			return nil, module.ErrPermissionDenied
-		}
-		scope := module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: *group}
-		if err := deps.Authz.Check(ctx, cronhubReadPermission, &scope); err != nil {
-			return nil, err
-		}
-		set = module.ScopeSet{IDs: []uuid.UUID{*group}}
 	}
 	if deps.Clock == nil {
 		return nil, errors.New("cronhub: clock not configured")

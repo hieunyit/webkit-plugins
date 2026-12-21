@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/webkit/go/module"
 )
 
-var errInvalidToolScope = errors.New("cronhub: expected a single canonical scope_id")
+var (
+	errInvalidToolScope           = errors.New("cronhub: expected a single canonical scope_id")
+	errDatasetRegistryUnavailable = errors.New("cronhub: dataset registry unavailable")
+)
 
 // Decode exactly one field. Reject repeated keys, alternate spellings, null,
 // trailing values and arbitrary filters even if a caller bypasses Validate.
@@ -56,7 +60,22 @@ func (p *Plugin) MCPTools() []module.MCPTool {
 				if err != nil {
 					return nil, err
 				}
-				return (summaryDataset{plugin: p, id: id}).query(ctx, query, &group)
+				actor, ok := module.ActorFrom(ctx)
+				if !ok || actor.ID == uuid.Nil || p.deps.Authz == nil {
+					return nil, module.ErrPermissionDenied
+				}
+				scope := module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: group}
+				if err := p.deps.Authz.Check(ctx, cronhubReadPermission, &scope); err != nil {
+					return nil, err
+				}
+				if p.deps.Datasets == nil {
+					return nil, errDatasetRegistryUnavailable
+				}
+				q := query
+				q.Filters = append(slices.Clone(query.Filters), module.DatasetFilterValue{
+					Field: scopeIDFilter, Op: module.FilterEq, Values: []string{group.String()},
+				})
+				return p.deps.Datasets.Query(ctx, id, q)
 			},
 		}
 	}

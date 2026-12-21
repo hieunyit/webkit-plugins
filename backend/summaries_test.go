@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/webkit/go/module"
+	"github.com/hieunyit/webkit/go/module/moduletest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -43,6 +45,10 @@ func TestCronHubSummaryDatasetSpecs(t *testing.T) {
 		if !spec.Scoped || spec.MaxRows < 1 || spec.MaxRows > 32 || len(spec.Permissions) != 1 || spec.Permissions[0] != cronhubReadPermission {
 			t.Errorf("%s: unsafe scope, row limit or permission: %+v", id, spec)
 		}
+		groupFilter, ok := spec.Filter(scopeIDFilter)
+		if !ok || groupFilter.Type != module.DatasetUUID || !reflect.DeepEqual(groupFilter.Ops, []string{module.FilterEq}) {
+			t.Errorf("%s: expected a UUID scope filter allowing equality only", id)
+		}
 		allowed := map[string]bool{"day": true, "status": true, "executions": true, "failing": true, "unknown": true, "runners": true}
 		for _, dimension := range spec.Dimensions {
 			if !allowed[dimension.Name] {
@@ -64,10 +70,11 @@ func TestCronHubMCPToolsValidateAndEnforceOneScope(t *testing.T) {
 	if len(tools) != 2 {
 		t.Fatalf("got %d MCP tool providers, want 2", len(tools))
 	}
-	wantNames := map[string]bool{"list_failing_runs": true, "list_offline_runners": true}
+	wantNames := map[string]string{"list_failing_runs": executionDaily, "list_offline_runners": runnerHealth}
 	for _, tool := range tools {
-		if !wantNames[tool.Name] || !tool.ReadOnly || tool.Permission != cronhubReadPermission {
-			t.Errorf("unexpected tool contract: %+v", tool)
+		id, ok := wantNames[tool.Name]
+		if !ok || !tool.ReadOnly || tool.Permission != cronhubReadPermission {
+			t.Fatalf("unexpected tool contract: %+v", tool)
 		}
 		delete(wantNames, tool.Name)
 		valid, _ := json.Marshal(map[string]string{"scope_id": groupA.String()})
@@ -88,15 +95,54 @@ func TestCronHubMCPToolsValidateAndEnforceOneScope(t *testing.T) {
 		}
 
 		plugin.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{groupA: true}}
-		plugin.deps.Clock = module.ClockFunc(func() time.Time { return time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC) })
+		plugin.deps.Datasets = nil
 		ctx := module.WithActor(context.Background(), module.Actor{SubjectType: "user", ID: uuid.New()})
+		if _, err := tool.Call(ctx, valid); !errors.Is(err, errDatasetRegistryUnavailable) {
+			t.Errorf("%s did not fail closed with no dataset registry: %v", tool.Name, err)
+		}
+		manifest, err := module.ParseManifest(plugin.Manifest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		caps := moduletest.CapabilitiesFromManifest(manifest.Capabilities)
+		registry := moduletest.NewDatasets(caps)
+		plugin.deps.Datasets = registry
+		wantFilters := []module.DatasetFilterValue{
+			{Field: scopeIDFilter, Op: module.FilterEq, Values: []string{groupA.String()}},
+		}
+		if id == runnerHealth {
+			wantFilters = append([]module.DatasetFilterValue{
+				{Field: "status", Op: module.FilterEq, Values: []string{"offline"}},
+			}, wantFilters...)
+		}
+		spec := (summaryDataset{plugin: plugin, id: id}).Dataset()
+		if err := registry.Add(spec, func(callCtx context.Context, q module.DatasetQuery) (*module.DatasetResult, error) {
+			if actor, ok := module.ActorFrom(callCtx); !ok || actor.ID == uuid.Nil {
+				t.Error("registry did not receive the same authenticated context")
+			}
+			if !reflect.DeepEqual(q.Filters, wantFilters) {
+				t.Errorf("%s sent filters %+v, want %+v", tool.Name, q.Filters, wantFilters)
+			}
+			return &module.DatasetResult{Columns: spec.Columns(q), Rows: [][]any{}}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 		outside, _ := json.Marshal(map[string]string{"scope_id": groupB.String()})
 		if _, err := tool.Call(ctx, outside); !errors.Is(err, module.ErrPermissionDenied) {
 			t.Errorf("%s read an unauthorized group: %v", tool.Name, err)
 		}
-		inside, _ := json.Marshal(map[string]string{"scope_id": groupA.String()})
-		if _, err := tool.Call(ctx, inside); !errors.Is(err, errDBNotConfigured) {
-			t.Errorf("%s authorized group did not proceed to the DB boundary: %v", tool.Name, err)
+		if calls := registry.Queried(); len(calls) != 0 {
+			t.Errorf("%s reached the registry before scope validation: %v", tool.Name, calls)
+		}
+		if _, err := tool.Call(ctx, valid); err != nil {
+			t.Errorf("%s did not query the registry for an authorized group: %v", tool.Name, err)
+		}
+		if calls := registry.Queried(); !reflect.DeepEqual(calls, []string{id}) {
+			t.Errorf("%s queried datasets %v, want %s", tool.Name, calls, id)
+		}
+		caps.Revoke("datasets_read:" + id)
+		if _, err := tool.Call(ctx, valid); !errors.Is(err, module.ErrNotFound) {
+			t.Errorf("%s bypassed registry capability denial: %v", tool.Name, err)
 		}
 	}
 	if len(wantNames) != 0 {
@@ -105,17 +151,19 @@ func TestCronHubMCPToolsValidateAndEnforceOneScope(t *testing.T) {
 }
 
 func TestCronHubSummaryQueriesAreScopeBounded(t *testing.T) {
-	groupA, groupB := uuid.New(), uuid.New()
+	groupA := uuid.New()
 	plugin := &Plugin{}
-	plugin.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{groupA: true}}
 	plugin.deps.Clock = module.ClockFunc(func() time.Time { return time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC) })
 	ctx := module.WithActor(context.Background(), module.Actor{SubjectType: "user", ID: uuid.New()})
 	for _, id := range []string{executionDaily, runnerHealth} {
 		d := summaryDataset{plugin: plugin, id: id}
-		if _, err := d.query(ctx, module.DatasetQuery{}, &groupB); !errors.Is(err, module.ErrPermissionDenied) {
-			t.Errorf("%s queried another scope: %v", id, err)
+		plugin.deps.Authz = scopedTestAuthz{}
+		q := module.DatasetQuery{Filters: []module.DatasetFilterValue{{Field: scopeIDFilter, Values: []string{groupA.String()}}}}
+		if _, err := d.Query(ctx, q); !errors.Is(err, module.ErrPermissionDenied) {
+			t.Errorf("%s ignored denied scope permissions: %v", id, err)
 		}
-		if _, err := d.query(ctx, module.DatasetQuery{}, &groupA); !errors.Is(err, errDBNotConfigured) {
+		plugin.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{groupA: true}}
+		if _, err := d.Query(ctx, q); !errors.Is(err, errDBNotConfigured) {
 			t.Errorf("%s did not pass authorized scope to DB boundary: %v", id, err)
 		}
 	}
@@ -159,7 +207,8 @@ func TestRunnerHealthDatasetAndMCPApplyDatabaseScope(t *testing.T) {
 	plugin.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{groupA: true}}
 	plugin.deps.Clock = module.ClockFunc(func() time.Time { return now })
 	ctx = module.WithActor(ctx, module.Actor{SubjectType: "user", ID: uuid.New()})
-	result, err := (summaryDataset{plugin: plugin, id: runnerHealth}).Query(ctx, module.DatasetQuery{
+	dataset := summaryDataset{plugin: plugin, id: runnerHealth}
+	result, err := dataset.Query(ctx, module.DatasetQuery{
 		GroupBy: []string{"status"}, Metrics: []string{"runners"}, Limit: 3,
 	})
 	if err != nil {
@@ -172,7 +221,22 @@ func TestRunnerHealthDatasetAndMCPApplyDatabaseScope(t *testing.T) {
 	if counts["offline"] != 1 || counts["online"] != 1 || counts["unknown"] != 0 {
 		t.Fatalf("scope A dataset included wrong counts (scope B has an extra offline runner): %#v", counts)
 	}
+	result, err = dataset.Query(ctx, module.DatasetQuery{
+		GroupBy: []string{"status"}, Filters: []module.DatasetFilterValue{{Field: scopeIDFilter, Values: []string{groupB.String()}}},
+	})
+	if err != nil || len(result.Rows) != 0 {
+		t.Fatalf("explicit filter must intersect authorization, got %+v, %v", result, err)
+	}
 
+	// With both scopes authorized, the fixed MCP filter must still narrow
+	// the query to group A.
+	plugin.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{groupA: true, groupB: true}}
+	registry := moduletest.NewDatasets(nil)
+	registry.SetClock(func() time.Time { return now })
+	if err := registry.AddProvider(dataset); err != nil {
+		t.Fatal(err)
+	}
+	plugin.deps.Datasets = registry
 	var offline module.MCPTool
 	for _, candidate := range plugin.MCPTools() {
 		if candidate.Name == "list_offline_runners" {

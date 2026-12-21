@@ -21,6 +21,9 @@ capabilities:
   datasets:
     - cronhub.execution_daily
     - cronhub.runner_health
+  datasets_read:
+    - cronhub.execution_daily
+    - cronhub.runner_health
   mcp_tools:
     - cronhub.list_failing_runs
     - cronhub.list_offline_runners
