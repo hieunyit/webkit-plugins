@@ -380,3 +380,63 @@ func TestRollingHandoffTargetRevisions(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialFanOutFreezesEffectiveOwners(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	ref, ids := fixture(t, tx, governance.Local)
+	expired := uuid.New()
+	execSQL(t, tx, `INSERT INTO cronhub.runners (id,scope_id,name,env) VALUES ($1,$2,'third','test')`, expired, ref.ScopeID)
+	ref.RevisionID = uuid.New()
+	publishFixture(t, tx, ref, 2, append(ids, expired))
+	at, end := tick.Add(time.Minute), tick.Add(time.Hour)
+	for _, id := range ids {
+		if err := Assign(ctx, tx, ref, id, tick, end, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Assign(ctx, tx, ref, expired, tick, at, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+
+	report := func(runner uuid.UUID) Request {
+		return Request{Revision: ref, ScheduledFor: at, ReportingRunnerID: runner}
+	}
+	if _, _, err := Record(ctx, tx, report(expired), at); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	// Invalid active runners still fail the entire tick.
+	execSQL(t, tx, `UPDATE cronhub.runners SET env='other' WHERE id=$1`, ids[1])
+	if _, _, err := Record(ctx, tx, report(ids[0]), at); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	execSQL(t, tx, `UPDATE cronhub.runners SET env='test' WHERE id=$1`, ids[1])
+	id, created, err := Record(ctx, tx, report(ids[0]), at)
+	if err != nil || !created {
+		t.Fatal(id, created, err)
+	}
+
+	// A delayed assignment cannot change the already recorded tick.
+	if err := Assign(ctx, tx, ref, expired, at, end, at); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Record(ctx, tx, report(expired), end); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	for _, runner := range []uuid.UUID{ids[1], ids[0], uuid.Nil} {
+		if replay, added, err := Record(ctx, tx, report(runner), end); err != nil || added || replay != id {
+			t.Fatal(replay, added, err)
+		}
+	}
+	if s, err := SummaryFor(ctx, tx, ref.ScopeID, id); err != nil || s.Total != 2 || s.Pending != 2 {
+		t.Fatal(s, err)
+	}
+
+	if _, _, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: end}, end); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1`, ref.JobID).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}

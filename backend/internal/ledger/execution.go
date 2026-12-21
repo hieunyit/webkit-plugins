@@ -18,9 +18,12 @@ type Revision struct {
 
 type Request struct {
 	Revision
-	// Scheduled ticks have no actor or key. Manual requests include
-	// the exact set of authorized, ready runners and optionally a parent.
-	ScheduledFor           time.Time
+	// The trusted adapter sets ReportingRunnerID for a local report.
+	// Forecasts and central ticks leave it empty.
+	ScheduledFor      time.Time
+	ReportingRunnerID uuid.UUID
+	// Manual requests include the exact set of authorized, ready
+	// runners and optionally a parent.
 	ActorID, Key, ParentID uuid.UUID
 	Ready                  []uuid.UUID
 }
@@ -117,6 +120,9 @@ func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from
 }
 
 func (r Request) kind() (string, error) {
+	if r.ReportingRunnerID != uuid.Nil && (r.ScheduledFor.IsZero() || r.Mode != governance.Local) {
+		return "", ErrInvalid
+	}
 	if !r.ScheduledFor.IsZero() {
 		if r.Mode == governance.Manual || r.ActorID != uuid.Nil || r.Key != uuid.Nil || r.ParentID != uuid.Nil ||
 			len(r.Ready) != 0 || !r.ScheduledFor.Equal(r.ScheduledFor.Truncate(time.Minute)) {
@@ -150,10 +156,15 @@ func validSet(ids []uuid.UUID) bool {
 	return true
 }
 
-// scheduledRevisions resolves ownership at the tick, independent of which
-// owner reports first. Rolling handoff requires the same approved target set
-// and calendar. Reject a different fan-out or cadence for reconciliation.
-func scheduledRevisions(ctx context.Context, tx pgx.Tx, r Request, ids []uuid.UUID) (uuid.UUID, []uuid.UUID, error) {
+type snapshot struct {
+	revision       uuid.UUID
+	ids, revisions []uuid.UUID
+}
+
+// A tick covers the approved runners with an effective assignment at that
+// instant. Validate every active owner before writing any target. Rolling
+// handoff requires the same approved target set and calendar.
+func scheduledSnapshot(ctx context.Context, tx pgx.Tx, r Request, approved []uuid.UUID) (snapshot, error) {
 	rows, err := tx.Query(ctx, `WITH compatible AS MATERIALIZED (
             SELECT owned.id,owned.revision_number
             FROM cronhub.job_revisions owned
@@ -166,45 +177,43 @@ func scheduledRevisions(ctx context.Context, tx pgx.Tx, r Request, ids []uuid.UU
         FROM cronhub.schedule_assignments s
         LEFT JOIN compatible owned ON owned.id=s.revision_id
         WHERE s.job_id=$1 AND s.effective_from <= $3 AND $3 < s.effective_until
-        ORDER BY owned.revision_number DESC`, r.JobID, r.RevisionID, r.ScheduledFor.UTC())
+        ORDER BY owned.revision_number DESC,s.runner_id`, r.JobID, r.RevisionID, r.ScheduledFor.UTC())
 	if err != nil {
-		return uuid.Nil, nil, err
+		return snapshot{}, err
 	}
 	defer rows.Close()
-	var highest uuid.UUID
+	var targets snapshot
 	var requestedOwner bool
-	owners := make(map[uuid.UUID]uuid.UUID, len(ids))
+	eligible := make(map[uuid.UUID]bool, len(approved))
+	for _, id := range approved {
+		eligible[id] = true
+	}
 	for rows.Next() {
 		var runner, revision uuid.UUID
 		var compatible bool
 		if err := rows.Scan(&runner, &revision, &compatible); err != nil {
-			return uuid.Nil, nil, err
+			return snapshot{}, err
 		}
-		if _, duplicate := owners[runner]; duplicate || !compatible {
-			return uuid.Nil, nil, ErrConflict
+		if !eligible[runner] || !compatible {
+			return snapshot{}, ErrConflict
 		}
-		if highest == uuid.Nil {
-			highest = revision
+		delete(eligible, runner)
+		if targets.revision == uuid.Nil {
+			targets.revision = revision
 		}
-		if revision == r.RevisionID {
+		if revision == r.RevisionID && (r.ReportingRunnerID == uuid.Nil || r.ReportingRunnerID == runner) {
 			requestedOwner = true
 		}
-		owners[runner] = revision
+		targets.ids = append(targets.ids, runner)
+		targets.revisions = append(targets.revisions, revision)
 	}
 	if err := rows.Err(); err != nil {
-		return uuid.Nil, nil, err
+		return snapshot{}, err
 	}
-	if !requestedOwner || len(owners) != len(ids) {
-		return uuid.Nil, nil, ErrConflict
+	if !requestedOwner {
+		return snapshot{}, ErrConflict
 	}
-	revisions := make([]uuid.UUID, len(ids))
-	for i, id := range ids {
-		if owners[id] == uuid.Nil {
-			return uuid.Nil, nil, ErrConflict
-		}
-		revisions[i] = owners[id]
-	}
-	return highest, revisions, nil
+	return targets, nil
 }
 
 // Record returns the durable execution ID and whether this transaction
@@ -224,8 +233,9 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 		var matched bool
 		err = tx.QueryRow(ctx, `SELECT e.id, EXISTS (
                 SELECT FROM cronhub.execution_targets t WHERE t.execution_id=e.id AND t.revision_id=$3
+                AND ($4::uuid IS NULL OR t.runner_id=$4)
             ) FROM cronhub.job_executions e WHERE e.job_id=$1 AND e.scheduled_for_utc=$2 AND e.trigger_kind='schedule'`,
-			r.JobID, r.ScheduledFor.UTC(), r.RevisionID).Scan(&id, &matched)
+			r.JobID, r.ScheduledFor.UTC(), r.RevisionID, nullableID(r.ReportingRunnerID)).Scan(&id, &matched)
 		if err == nil && !matched {
 			return uuid.Nil, false, ErrConflict
 		}
@@ -247,30 +257,27 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 		return id, false, err
 	}
 
-	ids := p.targets
-	if !validSet(ids) {
+	if !validSet(p.targets) {
 		return uuid.Nil, false, ErrInvalid
 	}
-	revision := r.RevisionID
-	var revisions []uuid.UUID
+	var targets snapshot
 	if kind == "schedule" {
-		revision, revisions, err = scheduledRevisions(ctx, tx, r, ids)
+		targets, err = scheduledSnapshot(ctx, tx, r, p.targets)
 		if err != nil {
 			return uuid.Nil, false, err
 		}
 	} else {
-		if !p.active || (kind == "manual" && len(r.Ready) != len(ids)) {
+		if !p.active || (kind == "manual" && len(r.Ready) != len(p.targets)) {
 			return uuid.Nil, false, ErrConflict
 		}
 		for _, runner := range r.Ready {
-			if !slices.Contains(ids, runner) {
+			if !slices.Contains(p.targets, runner) {
 				return uuid.Nil, false, ErrNotFound
 			}
 		}
-		ids = r.Ready
-		revisions = make([]uuid.UUID, len(ids))
-		for i := range revisions {
-			revisions[i] = revision
+		targets = snapshot{revision: r.RevisionID, ids: r.Ready, revisions: make([]uuid.UUID, len(r.Ready))}
+		for i := range targets.revisions {
+			targets.revisions[i] = r.RevisionID
 		}
 	}
 	// Lock and validate the entire set before persisting even the parent.
@@ -284,11 +291,11 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
             WHERE e.job_id=$5 AND e.id=$4 AND t.runner_id=r.id
             ORDER BY a.attempt_no DESC LIMIT 1
           ) IN ('failed','timed_out'))
-        ORDER BY r.id FOR SHARE OF r) locked`, r.ScopeID, p.env, ids, nullableID(r.ParentID), r.JobID).Scan(&count)
+        ORDER BY r.id FOR SHARE OF r) locked`, r.ScopeID, p.env, targets.ids, nullableID(r.ParentID), r.JobID).Scan(&count)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
-	if count != len(ids) {
+	if count != len(targets.ids) {
 		return uuid.Nil, false, ErrConflict
 	}
 
@@ -297,7 +304,7 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
         (id,scope_id,env,job_id,revision_id,trigger_kind,scheduled_for_utc,actor_id,idempotency_key,parent_id,created_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
         ON CONFLICT (scope_id,actor_id,trigger_kind,idempotency_key)
-            WHERE trigger_kind <> 'schedule' DO NOTHING`, id, r.ScopeID, p.env, r.JobID, revision, kind,
+            WHERE trigger_kind <> 'schedule' DO NOTHING`, id, r.ScopeID, p.env, r.JobID, targets.revision, kind,
 		nullableTime(r.ScheduledFor), nullableID(r.ActorID), nullableID(r.Key), nullableID(r.ParentID), now.UTC())
 	if err != nil {
 		return uuid.Nil, false, err
@@ -314,7 +321,7 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
         JOIN cronhub.runners r ON r.id=s.runner_id
         RETURNING id
     ) INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status)
-      SELECT gen_random_uuid(),id,1,'queued' FROM snapshots`, id, r.ScopeID, p.env, r.JobID, ids, revisions)
+      SELECT gen_random_uuid(),id,1,'queued' FROM snapshots`, id, r.ScopeID, p.env, r.JobID, targets.ids, targets.revisions)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
