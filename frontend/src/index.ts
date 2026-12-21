@@ -24,7 +24,7 @@ export default defineModule({
     },
   ],
   i18n: {
-    vi: () => import('./locales/vi.json'),
-    en: () => import('./locales/en.json'),
+    vi: () => import('../i18n/vi.json'),
+    en: () => import('../i18n/en.json'),
   },
 });
