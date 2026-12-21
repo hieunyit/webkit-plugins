@@ -294,3 +294,56 @@ func TestLocalReportJoinsCentralForecast(t *testing.T) {
 		t.Fatalf("local report affected the wrong targets: %+v", e)
 	}
 }
+
+func TestHandoffRequiresSettledLocalExpectation(t *testing.T) {
+	old := schedule("old", governance.Local, "one")
+	next := schedule("next", governance.Central, "one")
+	s := setup(t, []Runner{{ID: "one", Online: true}}, []Revision{old, next}, []Assignment{grant("one", old.ID)})
+	id := central(t, s)
+	targets(t, s, id, Expected)
+	change := grant("one", next.ID)
+	change.EffectiveFrom = epoch
+	if err := s.Handoff(change, true); err == nil {
+		t.Fatal("transferred pending expectation to a new owner")
+	}
+	if local(t, s, "one") != id {
+		t.Fatal("failed handoff changed original owner")
+	}
+	targets(t, s, id, Succeeded)
+	requireOK(t, s.Handoff(change, true))
+	if central(t, s) != id || s.Starts("one") != 1 {
+		t.Fatal("handoff repeated a settled occurrence")
+	}
+}
+
+func TestMixedOwnerRolloutRejectsIncompatibleTick(t *testing.T) {
+	old := schedule("old", governance.Central, "one", "two")
+	for _, change := range []string{"targets", "expression", "timezone"} {
+		t.Run(change, func(t *testing.T) {
+			next := schedule("next", governance.Local, "two", "one")
+			switch change {
+			case "targets":
+				next.Targets = []string{"one"}
+			case "expression":
+				next.Expression = "1 * * * *"
+			case "timezone":
+				next.Timezone = "Asia/Ho_Chi_Minh"
+			}
+			s := setup(t, []Runner{{ID: "one", Online: true}, {ID: "two", Online: true}}, []Revision{old, next}, []Assignment{grant("one", old.ID), grant("two", old.ID)})
+			move := grant("one", next.ID)
+			move.EffectiveFrom = epoch
+			// As in ledger.Assign the owner can change, but no tick is valid
+			// until every effective owner agrees on the approved set and calendar.
+			requireOK(t, s.Handoff(move, true))
+			if id, err := s.TickCentral(); id != 0 || err != ledger.ErrConflict {
+				t.Fatal("central accepted incompatible rollout", id, err)
+			}
+			if id, err := s.TickLocal("one"); id != 0 || err != ledger.ErrConflict {
+				t.Fatal("local accepted incompatible rollout", id, err)
+			}
+			if _, exists := s.Snapshot(1); exists || s.Starts("one") != 0 || s.Starts("two") != 0 {
+				t.Fatal("incompatible rollout started work")
+			}
+		})
+	}
+}

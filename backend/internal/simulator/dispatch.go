@@ -2,13 +2,14 @@ package simulator
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
 )
 
-// TickCentral records expected local targets and starts eligible central ones.
+// TickCentral records due Local expectations and starts eligible Central ones.
 // Calling it again at the same instant returns the same execution identity.
 func (s *Simulator) TickCentral() (int, error) {
 	return s.tick(governance.Central, "")
@@ -28,18 +29,28 @@ func (s *Simulator) tick(mode governance.Mode, runnerID string) (int, error) {
 	if id != 0 {
 		snapshot = s.executions[id-1]
 	} else {
+		var first revision
 		for _, runnerID := range s.order {
 			r := s.runners[runnerID]
 			rev := s.revisions[r.assignment.RevisionID]
 			if !r.assignment.activeAt(s.now) || rev.Mode == governance.Manual {
 				continue
 			}
-			due, err := rev.schedule.Preview(s.now, s.now.Add(time.Nanosecond), 1)
-			if err != nil {
-				return 0, err
+			// Like ledger.scheduledSnapshot, validate all effective owners
+			// before dispatching any target, including owners not due under
+			// their own (possibly incompatible) calendar.
+			if first.ID == "" {
+				first = rev
+			} else if first.ID != rev.ID && (first.Expression != rev.Expression ||
+				first.Timezone != rev.Timezone || !slices.Equal(first.Targets, rev.Targets)) {
+				return 0, ledger.ErrConflict
 			}
-			if len(due) != 0 {
-				snapshot.Targets = append(snapshot.Targets, Target{RunnerID: runnerID, RevisionID: rev.ID, State: Expected})
+			snapshot.Targets = append(snapshot.Targets, Target{RunnerID: runnerID, RevisionID: rev.ID, State: Expected})
+		}
+		if first.ID != "" {
+			due, err := first.schedule.Preview(s.now, s.now.Add(time.Nanosecond), 1)
+			if err != nil || len(due) == 0 {
+				return 0, err
 			}
 		}
 	}
@@ -113,7 +124,7 @@ func (s *Simulator) eligible(r *runner, rev revision) State {
 		return Paused
 	case !r.Online && (rev.Mode != governance.Local || !s.now.Before(r.assignment.OfflineUntil)):
 		return Offline
-	case s.busy(r.ID):
+	case s.busy(r.ID, false):
 		return Overlap
 	default:
 		return Expected

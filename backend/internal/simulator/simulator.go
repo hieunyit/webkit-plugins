@@ -266,11 +266,21 @@ func (s *Simulator) target(key targetKey) *Target {
 	return &s.executions[key.execution-1].Targets[key.target]
 }
 
-func (s *Simulator) busy(runnerID string) bool {
+// Handoff requires all expectations to be settled. Dispatch only blocks
+// on active or uncertain attempts, never its own unclaimed expectation.
+func (s *Simulator) busy(runnerID string, handoff bool) bool {
 	for _, execution := range s.executions {
 		i, found := findTarget(execution, runnerID)
-		if found && (execution.Targets[i].State == Running || execution.Targets[i].State == Unknown) {
+		if !found {
+			continue
+		}
+		switch execution.Targets[i].State {
+		case ledger.Claimed, Running, ledger.CancelRequested, Unknown:
 			return true
+		case Expected, ledger.Queued:
+			if handoff {
+				return true
+			}
 		}
 	}
 	return false

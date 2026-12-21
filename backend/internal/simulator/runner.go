@@ -67,7 +67,8 @@ func (s *Simulator) Handoff(a Assignment, oldOwnerStopped bool) error {
 	if err != nil {
 		return err
 	}
-	if !a.EffectiveFrom.Equal(s.now) || !r.Online || s.busy(r.ID) || (r.assignment.RevisionID != "" && !oldOwnerStopped) {
+	if !a.EffectiveFrom.Equal(s.now) || !r.Online || s.busy(r.ID, true) ||
+		(r.assignment.RevisionID != "" && (!oldOwnerStopped || !s.now.After(r.assignment.EffectiveFrom))) {
 		return fmt.Errorf("runner %q cannot change owner", r.ID)
 	}
 	r.assignment = a
