@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"time"
 
 	"github.com/hieunyit/plugins/cronhub"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/logstore"
 	"github.com/hieunyit/webkit/go/module"
 )
 
@@ -23,13 +25,61 @@ type statusResponse struct {
 // Plugin implements module.Plugin for CronHub.
 type Plugin struct {
 	module.Base
-	deps module.Deps
+	deps    module.Deps
+	archive *logstore.Service
 }
 
 // Init initializes the CronHub plugin with runtime dependencies.
-func (p *Plugin) Init(_ context.Context, d module.Deps) error {
+func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	p.deps = d
+	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
+		return nil // read-only status remains usable when archive storage was not approved/configured.
+	}
+	objects, err := newStorageObjects(d.Storage)
+	if err != nil {
+		return err // fail closed: never accept archive writes without the durable deletion fence.
+	}
+	usage, err := d.Storage.Usage(ctx)
+	if err != nil {
+		return err
+	}
+	maxObjectBytes := min(int64(16<<20), usage.MaxObjectBytes)
+	quotaBytes := min(int64(1024<<20), usage.QuotaBytes)
+	quotaObjects := min(int64(100_000), usage.MaxCount)
+	if maxObjectBytes < 1 || quotaBytes < maxObjectBytes || quotaObjects < 1 {
+		return module.ErrStorageNotDeclared
+	}
+	repo, err := logstore.NewPostgresRepository(d.DB)
+	if err != nil {
+		return err
+	}
+	p.archive, err = logstore.New(repo, objects, logstore.Limits{
+		MaxRawBytes: 64 << 20, MaxObjectBytes: maxObjectBytes, QuotaBytes: quotaBytes,
+		QuotaObjects: quotaObjects, PendingTTL: 15 * time.Minute, Retention: 30 * 24 * time.Hour,
+	}, func() time.Time {
+		if d.Clock != nil {
+			return d.Clock.Now().UTC()
+		}
+		return time.Now().UTC()
+	})
+	if err != nil {
+		return err
+	}
 	return nil
+}
+
+// Jobs runs bounded archive reconciliation even when CronHub's request surface is disabled.
+// The collector is idempotent and uses the shared PostgreSQL repository plus the durable Storage fence.
+func (p *Plugin) Jobs() []module.JobHandler {
+	return []module.JobHandler{{
+		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true,
+		Handle: func(ctx context.Context, _ module.Job) error {
+			if p.archive == nil {
+				return nil
+			}
+			return p.archive.Reconcile(ctx, 100)
+		},
+	}}
 }
 
 // New constructs the CronHub plugin.

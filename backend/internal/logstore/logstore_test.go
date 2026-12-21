@@ -61,6 +61,41 @@ func TestConcurrentRetriesDoNotDoubleCharge(t *testing.T) {
 	}
 }
 
+func TestReadRequiresReadyAndVerifiesBothChecksums(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, objects, _ := cluster(t)
+	id := newID()
+	if _, _, err := svc.Read(ctx, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing archive read = %v", err)
+	}
+	if _, err := svc.Archive(ctx, id, sampleLog, true); err != nil {
+		t.Fatal(err)
+	}
+	raw, meta, err := svc.Read(ctx, id)
+	if err != nil || !bytes.Equal(raw, sampleLog) || meta.State != Ready || !meta.Truncated {
+		t.Fatalf("read = %q, %+v, %v", raw, meta, err)
+	}
+	objects.mu.Lock()
+	objects.data[id.key()][0] ^= 0xff
+	objects.mu.Unlock()
+	if _, _, err := svc.Read(ctx, id); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("corrupted object read = %v", err)
+	}
+
+	pendingSvc, _, pendingRepo, pendingObjects, _ := cluster(t)
+	pending := newID()
+	pendingObjects.failAfterPut = true
+	if _, err := pendingSvc.Archive(ctx, pending, sampleLog, false); !errors.Is(err, errInterrupted) {
+		t.Fatalf("interrupted archive = %v", err)
+	}
+	if pendingRepo.rows[pending].State != Pending {
+		t.Fatalf("row = %+v", pendingRepo.rows[pending])
+	}
+	if _, _, err := pendingSvc.Read(ctx, pending); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("pending archive read = %v", err)
+	}
+}
+
 func TestRetentionRetriesDeletionBeforeReleasingQuota(t *testing.T) {
 	ctx := context.Background()
 	one, two, _, objects, advance := cluster(t)
@@ -321,6 +356,7 @@ func (m *memoryRepo) Removed(_ context.Context, id Identity) error {
 type memoryObjects struct {
 	mu            sync.Mutex
 	items         map[string]ObjectInfo
+	data          map[string][]byte
 	sealed        map[string]bool
 	puts          int
 	failAfterPut  bool
@@ -348,12 +384,29 @@ func (m *memoryObjects) Put(_ context.Context, key string, data []byte, info Obj
 		return errInterrupted
 	}
 	m.items[key] = info
+	if m.data == nil {
+		m.data = make(map[string][]byte)
+	}
+	m.data[key] = append([]byte(nil), data...)
 	m.puts++
 	if m.failAfterPut {
 		m.failAfterPut = false
 		return errInterrupted
 	}
 	return nil
+}
+
+func (m *memoryObjects) Get(_ context.Context, key string, maxBytes int64) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	data, ok := m.data[key]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, ErrTooLarge
+	}
+	return append([]byte(nil), data...), nil
 }
 
 func (m *memoryObjects) Stat(_ context.Context, key string) (ObjectInfo, error) {
@@ -369,6 +422,7 @@ func (m *memoryObjects) SealAndDelete(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.items, key)
+	delete(m.data, key)
 	m.sealed[key] = true
 	if m.failAfterSeal {
 		m.failAfterSeal = false

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ var (
 	ErrExpired   = errors.New("archive reservation expired")
 	ErrNotFound  = errors.New("archive object does not exist")
 	ErrIntegrity = errors.New("archive object metadata does not match its reservation")
+	ErrNotReady  = errors.New("archive is not ready")
 )
 
 type State string
@@ -101,6 +103,7 @@ type Repository interface {
 type Objects interface {
 	Put(ctx context.Context, key string, data []byte, info ObjectInfo) error
 	Stat(ctx context.Context, key string) (ObjectInfo, error)
+	Get(ctx context.Context, key string, maxBytes int64) ([]byte, error)
 	SealAndDelete(ctx context.Context, key string) error
 }
 
@@ -206,6 +209,37 @@ func (s *Service) checkReplay(row, candidate Metadata) error {
 		return ErrConflict
 	}
 	return nil
+}
+
+// Read returns a verified, bounded archive. The caller must authorize the scope and audit the access before calling.
+func (s *Service) Read(ctx context.Context, id Identity) ([]byte, Metadata, error) {
+	if id.ScopeID == uuid.Nil || id.AttemptID == uuid.Nil {
+		return nil, Metadata{}, ErrInvalid
+	}
+	row, err := s.repo.Find(ctx, id)
+	if err != nil {
+		return nil, Metadata{}, err
+	}
+	if row.State != Ready {
+		return nil, Metadata{}, ErrNotReady
+	}
+	compressed, err := s.objects.Get(ctx, id.key(), s.limits.MaxObjectBytes)
+	if err != nil {
+		return nil, Metadata{}, err
+	}
+	if int64(len(compressed)) != row.Object.Size || sha256.Sum256(compressed) != row.Object.SHA256 {
+		return nil, Metadata{}, ErrIntegrity
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(compressed))
+	if err != nil {
+		return nil, Metadata{}, ErrIntegrity
+	}
+	raw, readErr := io.ReadAll(io.LimitReader(reader, s.limits.MaxRawBytes+1))
+	closeErr := reader.Close()
+	if readErr != nil || closeErr != nil || int64(len(raw)) > s.limits.MaxRawBytes || int64(len(raw)) != row.RawBytes || sha256.Sum256(raw) != row.RawSHA256 {
+		return nil, Metadata{}, ErrIntegrity
+	}
+	return raw, row, nil
 }
 
 // Reconcile recovers interrupted uploads and removes expired archives in

@@ -27,3 +27,7 @@ capabilities:
   mcp_tools:
     - cronhub.list_failing_runs
     - cronhub.list_offline_runners
+  storage:
+    quota_mb: 1024
+    max_object_mb: 16
+    max_objects: 100000
