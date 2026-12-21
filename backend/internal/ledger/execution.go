@@ -67,7 +67,7 @@ func lockPublication(ctx context.Context, tx pgx.Tx, ref Revision) (publication,
 }
 
 // Assign installs one acknowledged owner for [from,until). A successor
-// must supply evidence that its predecessor stopped after the old window.
+// must supply evidence that its predecessor stopped no later than from.
 // Handoffs never resolve an unknown attempt implicitly.
 func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from, until, priorStoppedAt time.Time) error {
 	from, until, priorStoppedAt = instant(from), instant(until), instant(priorStoppedAt)
@@ -81,9 +81,9 @@ func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from
 	if !p.active || from.Before(p.publishedAt) || !slices.Contains(p.targets, runner) {
 		return ErrOwner
 	}
-	var previousEnd time.Time
-	err = tx.QueryRow(ctx, `SELECT valid_until FROM cronhub.schedule_assignments
-        WHERE job_id=$1 AND runner_id=$2 AND stopped_at IS NULL`, ref.JobID, runner).Scan(&previousEnd)
+	var previousStart time.Time
+	err = tx.QueryRow(ctx, `SELECT effective_from FROM cronhub.schedule_assignments
+        WHERE job_id=$1 AND runner_id=$2 AND stopped_at IS NULL`, ref.JobID, runner).Scan(&previousStart)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if !priorStoppedAt.IsZero() {
@@ -92,7 +92,7 @@ func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from
 	case err != nil:
 		return err
 	default:
-		if priorStoppedAt.Before(previousEnd) {
+		if priorStoppedAt.IsZero() || !priorStoppedAt.After(previousStart) {
 			return ErrOwner
 		}
 		tag, err := tx.Exec(ctx, `UPDATE cronhub.schedule_assignments SET stopped_at=$3,version=version+1
@@ -150,6 +150,63 @@ func validSet(ids []uuid.UUID) bool {
 	return true
 }
 
+// scheduledRevisions resolves ownership at the tick, independent of which
+// owner reports first. Rolling handoff requires the same approved target set
+// and calendar. Reject a different fan-out or cadence for reconciliation.
+func scheduledRevisions(ctx context.Context, tx pgx.Tx, r Request, ids []uuid.UUID) (uuid.UUID, []uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `WITH compatible AS MATERIALIZED (
+            SELECT owned.id,owned.revision_number
+            FROM cronhub.job_revisions owned
+            JOIN cronhub.job_revisions requested ON requested.id=$2
+            WHERE owned.job_id=$1 AND owned.schedule=requested.schedule
+              AND owned.timezone=requested.timezone AND owned.target_ids @> requested.target_ids
+              AND cardinality(owned.target_ids)=cardinality(requested.target_ids)
+        )
+        SELECT s.runner_id,s.revision_id,owned.id IS NOT NULL
+        FROM cronhub.schedule_assignments s
+        LEFT JOIN compatible owned ON owned.id=s.revision_id
+        WHERE s.job_id=$1 AND s.effective_from <= $3 AND $3 < s.effective_until
+        ORDER BY owned.revision_number DESC`, r.JobID, r.RevisionID, r.ScheduledFor.UTC())
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+	defer rows.Close()
+	var highest uuid.UUID
+	var requestedOwner bool
+	owners := make(map[uuid.UUID]uuid.UUID, len(ids))
+	for rows.Next() {
+		var runner, revision uuid.UUID
+		var compatible bool
+		if err := rows.Scan(&runner, &revision, &compatible); err != nil {
+			return uuid.Nil, nil, err
+		}
+		if _, duplicate := owners[runner]; duplicate || !compatible {
+			return uuid.Nil, nil, ErrConflict
+		}
+		if highest == uuid.Nil {
+			highest = revision
+		}
+		if revision == r.RevisionID {
+			requestedOwner = true
+		}
+		owners[runner] = revision
+	}
+	if err := rows.Err(); err != nil {
+		return uuid.Nil, nil, err
+	}
+	if !requestedOwner || len(owners) != len(ids) {
+		return uuid.Nil, nil, ErrConflict
+	}
+	revisions := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		if owners[id] == uuid.Nil {
+			return uuid.Nil, nil, ErrConflict
+		}
+		revisions[i] = owners[id]
+	}
+	return highest, revisions, nil
+}
+
 // Record returns the durable execution ID and whether this transaction
 // created it. A local observation and the corresponding forecast use the
 // same path. On replay compare the immutable request fields directly.
@@ -164,10 +221,12 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 	}
 	var id uuid.UUID
 	if kind == "schedule" {
-		var revision uuid.UUID
-		err = tx.QueryRow(ctx, `SELECT id,revision_id FROM cronhub.job_executions
-            WHERE job_id=$1 AND scheduled_for_utc=$2 AND trigger_kind='schedule'`, r.JobID, r.ScheduledFor.UTC()).Scan(&id, &revision)
-		if err == nil && revision != r.RevisionID {
+		var matched bool
+		err = tx.QueryRow(ctx, `SELECT e.id, EXISTS (
+                SELECT FROM cronhub.execution_targets t WHERE t.execution_id=e.id AND t.revision_id=$3
+            ) FROM cronhub.job_executions e WHERE e.job_id=$1 AND e.scheduled_for_utc=$2 AND e.trigger_kind='schedule'`,
+			r.JobID, r.ScheduledFor.UTC(), r.RevisionID).Scan(&id, &matched)
+		if err == nil && !matched {
 			return uuid.Nil, false, ErrConflict
 		}
 	} else {
@@ -192,7 +251,14 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 	if !validSet(ids) {
 		return uuid.Nil, false, ErrInvalid
 	}
-	if kind != "schedule" {
+	revision := r.RevisionID
+	var revisions []uuid.UUID
+	if kind == "schedule" {
+		revision, revisions, err = scheduledRevisions(ctx, tx, r, ids)
+		if err != nil {
+			return uuid.Nil, false, err
+		}
+	} else {
 		if !p.active || (kind == "manual" && len(r.Ready) != len(ids)) {
 			return uuid.Nil, false, ErrConflict
 		}
@@ -202,23 +268,23 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 			}
 		}
 		ids = r.Ready
+		revisions = make([]uuid.UUID, len(ids))
+		for i := range revisions {
+			revisions[i] = revision
+		}
 	}
 	// Lock and validate the entire set before persisting even the parent.
 	// Never substitute a new runner, including one reusing a former name.
 	var count int
 	err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT r.id FROM cronhub.runners r
         WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[]) AND btrim(r.name)<>''
-          AND ($4::timestamptz IS NULL OR EXISTS (
-            SELECT FROM cronhub.schedule_assignments s WHERE s.job_id=$5 AND s.runner_id=r.id
-              AND s.revision_id=$6 AND s.effective_from <= $4 AND $4 < s.valid_until
-          ))
-          AND ($7::uuid IS NULL OR (
+          AND ($4::uuid IS NULL OR (
             SELECT a.status FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
             JOIN cronhub.job_executions e ON e.id=t.execution_id
-            WHERE e.job_id=$5 AND e.id=$7 AND t.runner_id=r.id
+            WHERE e.job_id=$5 AND e.id=$4 AND t.runner_id=r.id
             ORDER BY a.attempt_no DESC LIMIT 1
           ) IN ('failed','timed_out'))
-        ORDER BY r.id FOR SHARE OF r) locked`, r.ScopeID, p.env, ids, nullableTime(r.ScheduledFor), r.JobID, r.RevisionID, nullableID(r.ParentID)).Scan(&count)
+        ORDER BY r.id FOR SHARE OF r) locked`, r.ScopeID, p.env, ids, nullableID(r.ParentID), r.JobID).Scan(&count)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
@@ -231,7 +297,7 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
         (id,scope_id,env,job_id,revision_id,trigger_kind,scheduled_for_utc,actor_id,idempotency_key,parent_id,created_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
         ON CONFLICT (scope_id,actor_id,trigger_kind,idempotency_key)
-            WHERE trigger_kind <> 'schedule' DO NOTHING`, id, r.ScopeID, p.env, r.JobID, r.RevisionID, kind,
+            WHERE trigger_kind <> 'schedule' DO NOTHING`, id, r.ScopeID, p.env, r.JobID, revision, kind,
 		nullableTime(r.ScheduledFor), nullableID(r.ActorID), nullableID(r.Key), nullableID(r.ParentID), now.UTC())
 	if err != nil {
 		return uuid.Nil, false, err
@@ -242,11 +308,13 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 		return uuid.Nil, false, ErrConflict
 	}
 	_, err = tx.Exec(ctx, `WITH snapshots AS (
-        INSERT INTO cronhub.execution_targets (id,execution_id,runner_id,runner_name,scope_id,env,revision_id)
-        SELECT gen_random_uuid(),$1,id,name,$2,$3,$4 FROM cronhub.runners WHERE id=ANY($5::uuid[])
+        INSERT INTO cronhub.execution_targets (id,execution_id,runner_id,runner_name,scope_id,env,job_id,revision_id)
+        SELECT gen_random_uuid(),$1,r.id,r.name,$2,$3,$4,s.revision_id
+        FROM unnest($5::uuid[],$6::uuid[]) AS s(runner_id,revision_id)
+        JOIN cronhub.runners r ON r.id=s.runner_id
         RETURNING id
     ) INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status)
-      SELECT gen_random_uuid(),id,1,'queued' FROM snapshots`, id, r.ScopeID, p.env, r.RevisionID, ids)
+      SELECT gen_random_uuid(),id,1,'queued' FROM snapshots`, id, r.ScopeID, p.env, r.JobID, ids, revisions)
 	if err != nil {
 		return uuid.Nil, false, err
 	}

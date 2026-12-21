@@ -10,11 +10,13 @@ CREATE TABLE cronhub.schedule_assignments (
     effective_from TIMESTAMPTZ NOT NULL,
     valid_until TIMESTAMPTZ NOT NULL,
     stopped_at TIMESTAMPTZ,
+    -- Preserve both the grant and the stop confirmation. A late
+    -- confirmation must never extend the original grant.
+    effective_until TIMESTAMPTZ GENERATED ALWAYS AS (LEAST(valid_until, stopped_at)) STORED,
     version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
     PRIMARY KEY (job_id, runner_id, effective_from),
     FOREIGN KEY (job_id, revision_id) REFERENCES cronhub.job_publications (job_id, revision_id),
-    CHECK (effective_from < valid_until),
-    CHECK (stopped_at >= valid_until)
+    CHECK (effective_from < effective_until)
 );
 CREATE UNIQUE INDEX assignments_unreleased ON cronhub.schedule_assignments
     (job_id, runner_id) WHERE stopped_at IS NULL;
@@ -24,6 +26,8 @@ CREATE TABLE cronhub.job_executions (
     scope_id UUID NOT NULL,
     env TEXT NOT NULL,
     job_id UUID NOT NULL,
+    -- Highest effective revision number for a scheduled tick. Individual
+    -- targets can have different publications during a rolling handoff.
     revision_id UUID NOT NULL,
     trigger_kind TEXT NOT NULL CHECK (trigger_kind IN ('schedule', 'manual', 'rerun')),
     scheduled_for_utc TIMESTAMPTZ,
@@ -32,7 +36,7 @@ CREATE TABLE cronhub.job_executions (
     parent_id UUID,
     created_at TIMESTAMPTZ NOT NULL,
     UNIQUE (job_id, id),
-    UNIQUE (scope_id, env, revision_id, id),
+    UNIQUE (scope_id, env, job_id, id),
     FOREIGN KEY (scope_id, env, job_id) REFERENCES cronhub.jobs (scope_id, env, id),
     FOREIGN KEY (job_id, revision_id) REFERENCES cronhub.job_publications (job_id, revision_id),
     FOREIGN KEY (job_id, parent_id) REFERENCES cronhub.job_executions (job_id, id),
@@ -51,14 +55,17 @@ CREATE INDEX execution_history ON cronhub.job_executions (scope_id, created_at D
 CREATE TABLE cronhub.execution_targets (
     id UUID PRIMARY KEY,
     execution_id UUID NOT NULL,
+    job_id UUID NOT NULL,
     runner_id UUID NOT NULL,
     runner_name TEXT NOT NULL CHECK (btrim(runner_name) <> ''),
     scope_id UUID NOT NULL,
     env TEXT NOT NULL,
     revision_id UUID NOT NULL,
     UNIQUE (execution_id, runner_id),
-    FOREIGN KEY (scope_id, env, revision_id, execution_id)
-        REFERENCES cronhub.job_executions (scope_id, env, revision_id, id)
+    FOREIGN KEY (scope_id, env, job_id, execution_id)
+        REFERENCES cronhub.job_executions (scope_id, env, job_id, id),
+    FOREIGN KEY (job_id, revision_id)
+        REFERENCES cronhub.job_publications (job_id, revision_id)
 );
 
 CREATE TABLE cronhub.execution_attempts (

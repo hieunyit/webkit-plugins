@@ -39,22 +39,28 @@ func fixture(t *testing.T, tx pgx.Tx, mode governance.Mode) (Revision, []uuid.UU
 	// Share an existing test scope so the committed rows in the replica
 	// test never change the parallel scope provider test's scope count.
 	ref := Revision{uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"), uuid.New(), uuid.New(), mode}
-	author, reviewer := uuid.New(), uuid.New()
+	author := uuid.New()
 	ids := []uuid.UUID{uuid.New(), uuid.New()}
 	for _, id := range ids {
 		execSQL(t, tx, `INSERT INTO cronhub.runners (id,scope_id,name,env) VALUES ($1,$2,$3,'test')`, id, ref.ScopeID, id.String())
 	}
 	execSQL(t, tx, `INSERT INTO cronhub.jobs (id,scope_id,env,slug,created_by,created_at,create_reason)
         VALUES($1,$2,'test',$5,$3,$4,'test')`, ref.JobID, ref.ScopeID, author, tick, ref.JobID.String())
+	publishFixture(t, tx, ref, 1, ids)
+	return ref, ids
+}
+
+func publishFixture(t *testing.T, tx pgx.Tx, ref Revision, number int, ids []uuid.UUID) {
+	t.Helper()
+	author, reviewer := uuid.New(), uuid.New()
 	execSQL(t, tx, `INSERT INTO cronhub.job_revisions (id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,
         schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason)
-        VALUES($1,$2,1,'demo','1','policy','1',CASE WHEN $3<>'manual' THEN '* * * * *' END,
-        CASE WHEN $3<>'manual' THEN 'UTC' END,$3,'fan_out',$4,$5,$6,'test')`, ref.RevisionID, ref.JobID, mode, ids, author, tick)
+        VALUES($1,$2,$7,'demo','1','policy','1',CASE WHEN $3<>'manual' THEN '* * * * *' END,
+        CASE WHEN $3<>'manual' THEN 'UTC' END,$3,'fan_out',$4,$5,$6,'test')`, ref.RevisionID, ref.JobID, ref.Mode, ids, author, tick, number)
 	execSQL(t, tx, `INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,$4,'test')`, ref.JobID, ref.RevisionID, author, tick)
 	execSQL(t, tx, `INSERT INTO cronhub.job_approvals VALUES($1,$2,$3,'approve',$4,$5,'test')`, ref.JobID, ref.RevisionID, author, reviewer, tick)
 	execSQL(t, tx, `INSERT INTO cronhub.job_publications VALUES($1,$2,'approve',$3,$4,'test')`, ref.JobID, ref.RevisionID, reviewer, tick)
 	execSQL(t, tx, `UPDATE cronhub.jobs SET active_revision_id=$1 WHERE id=$2`, ref.RevisionID, ref.JobID)
-	return ref, ids
 }
 
 func transaction(t *testing.T, conn *pgx.Conn) pgx.Tx {
@@ -192,6 +198,12 @@ func TestReplicasAndReconciliation(t *testing.T) {
 		if added, err := Ingest(ctx, tx, key, e, e.At); err != nil || !added {
 			t.Fatalf("ingest %s: %t %v", e.Status, added, err)
 		}
+		if e.Status == Running {
+			at := tick.Add(time.Second)
+			if err := Assign(ctx, tx, ref, ids[0], at, end, at); !errors.Is(err, ErrOwner) {
+				t.Fatal(err)
+			}
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -216,7 +228,8 @@ func TestReplicasAndReconciliation(t *testing.T) {
 	if _, err := Ingest(ctx, tx, key, evidence(Claimed, end), end); !errors.Is(err, ErrTransition) {
 		t.Fatal(err)
 	}
-	if err := Assign(ctx, tx, ref, ids[0], end, end.Add(time.Hour), end); !errors.Is(err, ErrOwner) {
+	handoff := tick.Add(time.Minute)
+	if err := Assign(ctx, tx, ref, ids[0], handoff, end, handoff); !errors.Is(err, ErrOwner) {
 		t.Fatal(err)
 	}
 	child := Request{Revision: ref, ActorID: uuid.New(), Key: uuid.New(), ParentID: one.id, Ready: ids[:1]}
@@ -233,7 +246,10 @@ func TestReplicasAndReconciliation(t *testing.T) {
 	if _, err := Ingest(ctx, tx, key, evidence(Succeeded, end), end); !errors.Is(err, ErrTransition) {
 		t.Fatal(err)
 	}
-	if err := Assign(ctx, tx, ref, ids[0], end, end.Add(time.Hour), end); err != nil {
+	if err := Assign(ctx, tx, ref, ids[0], handoff, end, time.Time{}); !errors.Is(err, ErrOwner) {
+		t.Fatal(err)
+	}
+	if err := Assign(ctx, tx, ref, ids[0], handoff, end, handoff); err != nil {
 		t.Fatal(err)
 	}
 	if id, created, err := Record(ctx, tx, child, end); err != nil || !created || id == one.id {
@@ -242,5 +258,125 @@ func TestReplicasAndReconciliation(t *testing.T) {
 	var count int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.execution_events WHERE attempt_id=$1`, key.AttemptID).Scan(&count); err != nil || count != 4 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestConfirmedHandoffWindows(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		stop, start time.Duration
+	}{
+		{"early", time.Minute, time.Minute},
+		{"gap", time.Minute, 2 * time.Minute},
+		{"late", 4 * time.Minute, 4 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			tx := transaction(t, connect(t))
+			old, ids := fixture(t, tx, governance.Central)
+			expiry := tick.Add(3 * time.Minute)
+			for _, id := range ids {
+				if err := Assign(ctx, tx, old, id, tick, expiry, time.Time{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			next := Revision{old.ScopeID, old.JobID, uuid.New(), governance.Local}
+			publishFixture(t, tx, next, 2, ids)
+			start, stop, end := tick.Add(tc.start), tick.Add(tc.stop), tick.Add(time.Hour)
+			if err := Assign(ctx, tx, next, ids[0], start, end, start.Add(time.Second)); !errors.Is(err, ErrInvalid) {
+				t.Fatal(err)
+			}
+			if err := Assign(ctx, tx, next, ids[0], start, end, tick); !errors.Is(err, ErrOwner) {
+				t.Fatal(err)
+			}
+			for _, id := range ids {
+				if err := Assign(ctx, tx, next, id, start, end, stop); err != nil {
+					t.Fatal(err)
+				}
+				// A stale copy of the confirmation cannot fence the new owner.
+				if err := Assign(ctx, tx, next, id, start.Add(time.Minute), end, stop); !errors.Is(err, ErrOwner) {
+					t.Fatal(err)
+				}
+			}
+
+			check := func(ref Revision, at time.Time, want error) {
+				t.Helper()
+				_, created, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: at}, end)
+				if !errors.Is(err, want) || created != (want == nil) {
+					t.Fatalf("%s at %v: created=%v, err=%v, want %v", ref.Mode, at, created, err, want)
+				}
+			}
+			check(next, tick, ErrConflict)
+			check(old, tick, nil)
+			cutoff := stop
+			if expiry.Before(cutoff) {
+				cutoff = expiry
+			}
+			check(old, cutoff, ErrConflict)
+			if cutoff.Before(start) {
+				check(next, cutoff, ErrConflict)
+			}
+			check(next, start, nil)
+			check(old, start, ErrConflict)
+		})
+	}
+}
+
+func TestRollingHandoffTargetRevisions(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	central, ids := fixture(t, tx, governance.Central)
+	end := tick.Add(time.Hour)
+	for _, id := range ids {
+		if err := Assign(ctx, tx, central, id, tick, end, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	local := Revision{central.ScopeID, central.JobID, uuid.New(), governance.Local}
+	publishFixture(t, tx, local, 2, []uuid.UUID{ids[1], ids[0]})
+	cut := tick.Add(time.Minute)
+	if err := Assign(ctx, tx, local, ids[0], cut, end, cut); err != nil {
+		t.Fatal(err)
+	}
+	for i, request := range []Revision{central, local} {
+		at := cut.Add(time.Duration(i) * time.Minute)
+		id, created, err := Record(ctx, tx, Request{Revision: request, ScheduledFor: at}, at)
+		if err != nil || !created {
+			t.Fatal(id, created, err)
+		}
+		for j, ref := range []Revision{local, central} {
+			if replay, added, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: at}, at); err != nil || added || replay != id {
+				t.Fatal(replay, added, err)
+			}
+			key := Address{ScopeID: ref.ScopeID, ExecutionID: id, RunnerID: ids[j], Environment: "test"}
+			var parent uuid.UUID
+			err := tx.QueryRow(ctx, `SELECT e.revision_id,t.id,t.revision_id,a.id FROM cronhub.job_executions e
+                JOIN cronhub.execution_targets t ON t.execution_id=e.id JOIN cronhub.execution_attempts a ON a.target_id=t.id
+                WHERE e.id=$1 AND t.runner_id=$2`, id, ids[j]).Scan(&parent, &key.TargetID, &key.RevisionID, &key.AttemptID)
+			if err != nil || parent != local.RevisionID || key.RevisionID != ref.RevisionID {
+				t.Fatal(parent, key, err)
+			}
+			event := evidence(PolicyDenied, at)
+			if added, err := Ingest(ctx, tx, key, event, at); err != nil || !added {
+				t.Fatal(added, err)
+			}
+			key.RevisionID = []uuid.UUID{central.RevisionID, local.RevisionID}[j]
+			if _, err := Ingest(ctx, tx, key, event, at); !errors.Is(err, ErrNotFound) {
+				t.Fatal(err)
+			}
+		}
+	}
+	// A changed set needs a separate rollout. Do not silently omit the
+	// runner that still holds the previous publication.
+	reduced := Revision{central.ScopeID, central.JobID, uuid.New(), governance.Local}
+	publishFixture(t, tx, reduced, 3, ids[:1])
+	at := cut.Add(2 * time.Minute)
+	if err := Assign(ctx, tx, reduced, ids[0], at, end, at); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []Revision{reduced, central} {
+		if _, _, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: at}, at); !errors.Is(err, ErrConflict) {
+			t.Fatal(err)
+		}
 	}
 }
