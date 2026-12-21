@@ -147,11 +147,11 @@ func TestReplicasAndReconciliation(t *testing.T) {
 	ref, ids := fixture(t, tx, governance.Local)
 	end := tick.Add(time.Hour)
 	for _, id := range ids {
-		if err := Assign(ctx, tx, ref, id, tick, end, time.Time{}); err != nil {
+		if err := Assign(ctx, tx, ref, id, tick, end, time.Time{}, tick); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := Assign(ctx, tx, ref, ids[0], tick, end, time.Time{}); !errors.Is(err, ErrOwner) {
+	if err := Assign(ctx, tx, ref, ids[0], tick, end, time.Time{}, tick); !errors.Is(err, ErrOwner) {
 		t.Fatal(err)
 	}
 	if _, _, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: end}, end); !errors.Is(err, ErrConflict) {
@@ -200,7 +200,7 @@ func TestReplicasAndReconciliation(t *testing.T) {
 		}
 		if e.Status == Running {
 			at := tick.Add(time.Second)
-			if err := Assign(ctx, tx, ref, ids[0], at, end, at); !errors.Is(err, ErrOwner) {
+			if err := Assign(ctx, tx, ref, ids[0], at, end, at, at); !errors.Is(err, ErrOwner) {
 				t.Fatal(err)
 			}
 		}
@@ -229,7 +229,7 @@ func TestReplicasAndReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	handoff := tick.Add(time.Minute)
-	if err := Assign(ctx, tx, ref, ids[0], handoff, end, handoff); !errors.Is(err, ErrOwner) {
+	if err := Assign(ctx, tx, ref, ids[0], handoff, end, handoff, handoff); !errors.Is(err, ErrOwner) {
 		t.Fatal(err)
 	}
 	child := Request{Revision: ref, ActorID: uuid.New(), Key: uuid.New(), ParentID: one.id, Ready: ids[:1]}
@@ -246,10 +246,10 @@ func TestReplicasAndReconciliation(t *testing.T) {
 	if _, err := Ingest(ctx, tx, key, evidence(Succeeded, end), end); !errors.Is(err, ErrTransition) {
 		t.Fatal(err)
 	}
-	if err := Assign(ctx, tx, ref, ids[0], handoff, end, time.Time{}); !errors.Is(err, ErrOwner) {
+	if err := Assign(ctx, tx, ref, ids[0], handoff, end, time.Time{}, handoff); !errors.Is(err, ErrOwner) {
 		t.Fatal(err)
 	}
-	if err := Assign(ctx, tx, ref, ids[0], handoff, end, handoff); err != nil {
+	if err := Assign(ctx, tx, ref, ids[0], handoff, end, handoff, handoff); err != nil {
 		t.Fatal(err)
 	}
 	if id, created, err := Record(ctx, tx, child, end); err != nil || !created || id == one.id {
@@ -276,25 +276,25 @@ func TestConfirmedHandoffWindows(t *testing.T) {
 			old, ids := fixture(t, tx, governance.Central)
 			expiry := tick.Add(3 * time.Minute)
 			for _, id := range ids {
-				if err := Assign(ctx, tx, old, id, tick, expiry, time.Time{}); err != nil {
+				if err := Assign(ctx, tx, old, id, tick, expiry, time.Time{}, tick); err != nil {
 					t.Fatal(err)
 				}
 			}
 			next := Revision{old.ScopeID, old.JobID, uuid.New(), governance.Local}
 			publishFixture(t, tx, next, 2, ids)
 			start, stop, end := tick.Add(tc.start), tick.Add(tc.stop), tick.Add(time.Hour)
-			if err := Assign(ctx, tx, next, ids[0], start, end, start.Add(time.Second)); !errors.Is(err, ErrInvalid) {
+			if err := Assign(ctx, tx, next, ids[0], start, end, start.Add(time.Second), start); !errors.Is(err, ErrInvalid) {
 				t.Fatal(err)
 			}
-			if err := Assign(ctx, tx, next, ids[0], start, end, tick); !errors.Is(err, ErrOwner) {
+			if err := Assign(ctx, tx, next, ids[0], start, end, tick, start); !errors.Is(err, ErrOwner) {
 				t.Fatal(err)
 			}
 			for _, id := range ids {
-				if err := Assign(ctx, tx, next, id, start, end, stop); err != nil {
+				if err := Assign(ctx, tx, next, id, start, end, stop, stop); err != nil {
 					t.Fatal(err)
 				}
 				// A stale copy of the confirmation cannot fence the new owner.
-				if err := Assign(ctx, tx, next, id, start.Add(time.Minute), end, stop); !errors.Is(err, ErrOwner) {
+				if err := Assign(ctx, tx, next, id, start.Add(time.Minute), end, stop, start); !errors.Is(err, ErrOwner) {
 					t.Fatal(err)
 				}
 			}
@@ -328,14 +328,14 @@ func TestRollingHandoffTargetRevisions(t *testing.T) {
 	central, ids := fixture(t, tx, governance.Central)
 	end := tick.Add(time.Hour)
 	for _, id := range ids {
-		if err := Assign(ctx, tx, central, id, tick, end, time.Time{}); err != nil {
+		if err := Assign(ctx, tx, central, id, tick, end, time.Time{}, tick); err != nil {
 			t.Fatal(err)
 		}
 	}
 	local := Revision{central.ScopeID, central.JobID, uuid.New(), governance.Local}
 	publishFixture(t, tx, local, 2, []uuid.UUID{ids[1], ids[0]})
 	cut := tick.Add(time.Minute)
-	if err := Assign(ctx, tx, local, ids[0], cut, end, cut); err != nil {
+	if err := Assign(ctx, tx, local, ids[0], cut, end, cut, cut); err != nil {
 		t.Fatal(err)
 	}
 	for i, request := range []Revision{central, local} {
@@ -371,7 +371,7 @@ func TestRollingHandoffTargetRevisions(t *testing.T) {
 	reduced := Revision{central.ScopeID, central.JobID, uuid.New(), governance.Local}
 	publishFixture(t, tx, reduced, 3, ids[:1])
 	at := cut.Add(2 * time.Minute)
-	if err := Assign(ctx, tx, reduced, ids[0], at, end, at); err != nil {
+	if err := Assign(ctx, tx, reduced, ids[0], at, end, at, at); err != nil {
 		t.Fatal(err)
 	}
 	for _, ref := range []Revision{reduced, central} {
@@ -391,11 +391,11 @@ func TestPartialFanOutFreezesEffectiveOwners(t *testing.T) {
 	publishFixture(t, tx, ref, 2, append(ids, expired))
 	at, end := tick.Add(time.Minute), tick.Add(time.Hour)
 	for _, id := range ids {
-		if err := Assign(ctx, tx, ref, id, tick, end, time.Time{}); err != nil {
+		if err := Assign(ctx, tx, ref, id, tick, end, time.Time{}, tick); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := Assign(ctx, tx, ref, expired, tick, at, time.Time{}); err != nil {
+	if err := Assign(ctx, tx, ref, expired, tick, at, time.Time{}, tick); err != nil {
 		t.Fatal(err)
 	}
 
@@ -416,8 +416,8 @@ func TestPartialFanOutFreezesEffectiveOwners(t *testing.T) {
 		t.Fatal(id, created, err)
 	}
 
-	// A delayed assignment cannot change the already recorded tick.
-	if err := Assign(ctx, tx, ref, expired, at, end, at); err != nil {
+	// At the same instant a grant may change, but never the frozen tick.
+	if err := Assign(ctx, tx, ref, expired, at, end, at, at); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := Record(ctx, tx, report(expired), end); !errors.Is(err, ErrConflict) {
@@ -438,5 +438,50 @@ func TestPartialFanOutFreezesEffectiveOwners(t *testing.T) {
 	var count int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1`, ref.JobID).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestAssignmentClockAndFutureWindows(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	ref, ids := fixture(t, tx, governance.Local)
+	at, cut, end := tick.Add(time.Minute), tick.Add(2*time.Minute), tick.Add(time.Hour)
+	assign := func(runner uuid.UUID, from, until, stopped, now time.Time, want error) {
+		t.Helper()
+		if err := Assign(ctx, tx, ref, runner, from, until, stopped, now); !errors.Is(err, want) {
+			t.Fatalf("Assign [%v,%v) at %v = %v, want %v", from, until, now, err, want)
+		}
+	}
+	zero := time.Time{}
+	assign(ids[0], at, end, zero, zero, ErrInvalid)
+	assign(ids[0], at, at, zero, tick, ErrInvalid)
+	assign(ids[0], at, end, zero, tick, nil)
+	assign(ids[0], cut, end, cut, tick, ErrInvalid) // stop still in the future
+	assign(ids[0], cut, end, zero, tick, ErrOwner)
+	req := Request{Revision: ref, ScheduledFor: at, ReportingRunnerID: ids[0]}
+	id, created, err := Record(ctx, tx, req, at)
+	if err != nil || !created {
+		t.Fatal(id, created, err)
+	}
+	now := at.Add(time.Microsecond)
+	assign(ids[1], at, end, zero, now, ErrInvalid)
+	assign(ids[1], cut, end, zero, now, nil)
+	if replay, created, err := Record(ctx, tx, req, now); err != nil || created || replay != id {
+		t.Fatal(replay, created, err)
+	}
+	if s, err := SummaryFor(ctx, tx, ref.ScopeID, id); err != nil || s.Total != 1 {
+		t.Fatal(s, err)
+	}
+	req.ScheduledFor = cut
+	next, created, err := Record(ctx, tx, req, cut)
+	if err != nil || !created {
+		t.Fatal(next, created, err)
+	}
+	if s, err := SummaryFor(ctx, tx, ref.ScopeID, next); err != nil || s.Total != 2 {
+		t.Fatal(s, err)
+	}
+	req.ScheduledFor = end
+	if _, _, err := Record(ctx, tx, req, end); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
 	}
 }

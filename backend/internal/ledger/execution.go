@@ -69,12 +69,16 @@ func lockPublication(ctx context.Context, tx pgx.Tx, ref Revision) (publication,
 	return p, nil
 }
 
-// Assign installs one acknowledged owner for [from,until). A successor
-// must supply evidence that its predecessor stopped no later than from.
-// Handoffs never resolve an unknown attempt implicitly.
-func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from, until, priorStoppedAt time.Time) error {
+// Assign installs one acknowledged owner for [from,until). The trusted
+// clock fences backdated grants and future stop confirmations. A successor
+// can start only after its predecessor has confirmed stopping, even when
+// that predecessor's grant expired. Handoffs never resolve unknowns.
+func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from, until, priorStoppedAt, now time.Time) error {
+	if now.IsZero() || from.Before(now) || priorStoppedAt.After(now) {
+		return ErrInvalid
+	}
 	from, until, priorStoppedAt = instant(from), instant(until), instant(priorStoppedAt)
-	if runner == uuid.Nil || ref.Mode == governance.Manual || from.IsZero() || !from.Before(until) || priorStoppedAt.After(from) {
+	if runner == uuid.Nil || ref.Mode == governance.Manual || from.IsZero() || !from.Before(until) {
 		return ErrInvalid
 	}
 	p, err := lockPublication(ctx, tx, ref)
