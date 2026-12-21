@@ -74,7 +74,7 @@ func lockPublication(ctx context.Context, tx pgx.Tx, ref Revision) (publication,
 // can start only after its predecessor has confirmed stopping, even when
 // that predecessor's grant expired. Handoffs never resolve unknowns.
 func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from, until, priorStoppedAt, now time.Time) error {
-	if now.IsZero() || from.Before(now) || priorStoppedAt.After(now) {
+	if priorStoppedAt.After(from) || now.IsZero() || from.Before(now) || priorStoppedAt.After(now) {
 		return ErrInvalid
 	}
 	from, until, priorStoppedAt = instant(from), instant(until), instant(priorStoppedAt)

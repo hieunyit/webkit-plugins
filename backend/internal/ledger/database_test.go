@@ -485,3 +485,26 @@ func TestAssignmentClockAndFutureWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDelayedHandoffCannotOverlapPriorOwner(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	ref, ids := fixture(t, tx, governance.Local)
+	end := tick.Add(time.Hour)
+	if err := Assign(ctx, tx, ref, ids[0], tick, end, time.Time{}, tick); err != nil {
+		t.Fatal(err)
+	}
+
+	start := tick.Add(time.Minute)
+	stop := start.Add(time.Second)
+	now := stop.Add(time.Second)
+	if err := Assign(ctx, tx, ref, ids[0], start, end, stop, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	var unchanged bool
+	err := tx.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(effective_from=$3 AND effective_until=$4 AND stopped_at IS NULL)
+        FROM cronhub.schedule_assignments WHERE job_id=$1 AND runner_id=$2`, ref.JobID, ids[0], tick, end).Scan(&unchanged)
+	if err != nil || !unchanged {
+		t.Fatal(unchanged, err)
+	}
+}
