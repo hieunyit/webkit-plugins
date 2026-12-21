@@ -16,8 +16,8 @@ test('discovery, filtering, and preview send only static asset reads', async ({ 
   await expect(page.getByRole('link', { name: 'Monthly index' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Daily summary' }).click();
   await expect(page).toHaveURL(/jobs\/daily-summary\?jobs-status=enabled&jobs-from=2026-10-21/);
-  await expect(page.getByText('summary@2')).toBeVisible();
-  await expect(page.getByText('Execution history unavailable')).toBeVisible();
+  await expect(page.getByRole('definition').filter({ hasText: 'summary@2' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recent executions' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to Jobs' }).click();
   await expect(page.getByLabel('Status', { exact: true })).toHaveValue('enabled');
 

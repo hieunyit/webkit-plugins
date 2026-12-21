@@ -1,48 +1,16 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { cronhub, type Locale, type Message, type Translate } from './i18n';
 import { comparePreview, DiscoveryDenied, previewLimit, type Discovery, type DiscoveryReader, type Job, type Schedule } from './model';
+import { badge, Fields, formatTime, Records, type Cell } from './views';
+import { ExecutionDetail, RevisionWorkspace, executionStatus } from './operations';
 import './styles.css';
 
-const sections = ['jobs', 'schedules', 'runners'] as const;
+const sections = ['jobs', 'executions', 'schedules', 'runners'] as const;
 type Section = (typeof sections)[number];
 type ReadState = { status: 'loading' | 'denied' | 'error' } | { status: 'ready'; data: Discovery };
-type Cell = [label: string, content: ReactNode];
 const pageSize = 3;
 
-function formatTime(value: string | null | undefined, locale: Locale, timezone: string, fallback: string) {
-  if (!value) return fallback;
-  const supported = new Intl.DateTimeFormat(locale, { timeZone: timezone, dateStyle: 'medium', timeStyle: 'long' });
-  return <time dateTime={value}>{supported.format(new Date(value))}</time>;
-}
-
-function badge(text: string, tone: 'neutral' | 'positive' | 'warning' = 'neutral') {
-  return <span className={`ch-badge ch-${tone}`}>{text}</span>;
-}
-
-function Fields({ fields }: { fields: Cell[] }) {
-  return <dl className="ch-fields">{fields.map(([label, content]) => (
-    <div key={label}><dt>{label}</dt><dd>{content}</dd></div>
-  ))}</dl>;
-}
-
-function Records({ rows }: { rows: { id: string; cells: Cell[] }[] }) {
-  const columns = rows[0]?.cells ?? [];
-  return <>
-    <div className="ch-table-wrap"><table>
-      <thead><tr>{columns.map(([label]) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>{rows.map(({ id, cells }) => <tr key={id}>
-        {cells.map(([label, content], index) => index === 0
-          ? <th scope="row" key={label}>{content}</th>
-          : <td key={label}>{content}</td>)}
-      </tr>)}</tbody>
-    </table></div>
-    <ul className="ch-record-cards">{rows.map(({ id, cells }) => <li key={id}>
-      <Fields fields={cells} />
-    </li>)}</ul>
-  </>;
-}
-
-function JobDetail({ job, t, locale }: { job: Job; t: Translate; locale: Locale }) {
+function JobDetail({ job, t, locale, children }: { job: Job; t: Translate; locale: Locale; children: ReactNode }) {
   return <>
     <h2>{job.name}</h2>
     <section className="ch-panel">
@@ -60,7 +28,7 @@ function JobDetail({ job, t, locale }: { job: Job; t: Translate; locale: Locale 
         [t('author'), job.revision.author], [t('catalog'), job.revision.catalog], [t('note'), job.revision.note],
       ]}/>
     </section>
-    <section className="ch-panel"><h3>{t('lastExecution')}</h3><p>{t('noLedger')}</p></section>
+    {children}
   </>;
 }
 
@@ -129,7 +97,8 @@ function useDiscovery(reader: DiscoveryReader) {
 export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; demo?: boolean }) {
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search));
   const path = window.location.pathname.split('/').filter(Boolean);
-  const section = sections.find(item => item === path[1]) ?? 'jobs';
+  const navigation = demo ? sections : sections.filter(item => item !== 'executions');
+  const section = navigation.find(item => item === path[1]) ?? 'jobs';
   const detail = path[2];
   const locale: Locale = query.get('lang') === 'vi' ? 'vi' : 'en';
   const t: Translate = key => cronhub[locale][key];
@@ -162,6 +131,7 @@ export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; dem
   const setFilter = (field: string, value: string) => update({ [`${section}-${field}`]: value, [`${section}-page`]: '' });
   const options: Record<Section, Message[]> = {
     jobs: ['enabled', 'disabled'],
+    executions: ['partial', 'unknown', 'succeeded', 'failed', 'policyDenied'],
     runners: ['online', 'offline', 'unreported'],
     schedules: ['user', 'system'],
   };
@@ -185,13 +155,28 @@ export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; dem
         const day = job.nextAt ? new Date(job.nextAt).toISOString().slice(0, 10) : '';
         return nameMatches(job.name) && stateMatches(job.state)
           && (!from || day >= from) && (!through || (day && day <= through));
-      }).map(job => ({ id: job.id, cells: [
-        [t('name'), <a href={href(section, query, job.id)}>{job.name}</a>],
-        [t('state'), badge(t(job.state), job.state === 'enabled' ? 'positive' : 'neutral')],
-        [t('calendar'), <><code>{job.calendar}</code><br />{job.timezone}</>],
-        [t('revision'), job.revision.id], [t('nextRun'), time(job.nextAt, job.timezone)],
-        [t('lastExecution'), t('unavailable')], [t('result'), t('unavailable')],
-      ] }));
+      }).map(job => {
+        const latest = demo ? data.operations?.executions.find(execution => execution.jobId === job.id) : undefined;
+        return { id: job.id, cells: [
+          [t('name'), <a href={href(section, query, job.id)}>{job.name}</a>],
+          [t('state'), badge(t(job.state), job.state === 'enabled' ? 'positive' : 'neutral')],
+          [t('calendar'), <><code>{job.calendar}</code><br />{job.timezone}</>],
+          [t('revision'), job.revision.id], [t('nextRun'), time(job.nextAt, job.timezone)],
+          [t('lastExecution'), latest ? <a href={href('executions', query, latest.id)}>{time(latest.at)}</a> : t('unavailable')],
+          [t('result'), latest ? executionStatus(latest.status, t) : t('unavailable')],
+        ] };
+      });
+    } else if (section === 'executions') {
+      rows = (data.operations?.executions ?? []).flatMap(execution => {
+        const job = data.jobs.find(item => item.id === execution.jobId);
+        if (!job || !nameMatches(job.name) || !stateMatches(execution.status)) return [];
+        return [{ id: execution.id, cells: [
+          [t('name'), <a href={href(section, query, execution.id)}>{job.name}</a>],
+          [t('executionAt'), time(execution.at)],
+          [t('revisionId'), execution.revisionId], [t('trigger'), t(execution.trigger)],
+          [t('result'), executionStatus(execution.status, t)],
+        ] }];
+      });
     } else if (section === 'runners') {
       rows = data.runners.filter(runner => nameMatches(runner.name) && stateMatches(runner.connection)).map(runner => (
         { id: runner.id, cells: [
@@ -236,7 +221,7 @@ export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; dem
         </div>
       </details>
       {rows.length ? <div className="ch-panel"><Records rows={rows.slice((currentPage - 1) * pageSize, currentPage * pageSize)} /></div>
-        : <p className="ch-panel" role="status">{t(data[section].length ? 'noResults' : 'empty')}</p>}
+        : <p className="ch-panel" role="status">{t((section === 'executions' ? data.operations?.executions.length : data[section].length) ? 'noResults' : 'empty')}</p>}
       {total > 1 && <div className="ch-pagination">
         <button disabled={currentPage === 1} onClick={() => page(currentPage - 1)}>{t('previous')}</button>
         <span role="status">{t('page').replace('{page}', String(currentPage)).replace('{total}', String(total))}</span>
@@ -248,8 +233,25 @@ export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; dem
   function content(data: Discovery) {
     if (detail && section === 'jobs') {
       const job = data.jobs.find(item => item.id === detail);
+      const revisions = demo && job ? data.operations?.jobs[job.id] : undefined;
+      const related = demo ? data.operations?.executions.filter(execution => execution.jobId === detail) : undefined;
       return <><a className="ch-back" href={href('jobs')}>{t('backJobs')}</a>
-        {job ? <JobDetail job={job} t={t} locale={locale} /> : <p role="status">{t('missing')}</p>}</>;
+        {job ? <JobDetail job={job} t={t} locale={locale}>
+          {revisions && <RevisionWorkspace data={revisions} runners={data.runners} t={t} locale={locale} />}
+          <section className="ch-panel"><h3>{t('recentExecutions')}</h3>
+            {related?.length ? <ul>{related.map(execution => <li key={execution.id}>
+              <a href={href('executions', query, execution.id)}>{time(execution.at)}</a>{' '}
+              {executionStatus(execution.status, t)}
+            </li>)}</ul> : <p>{t('noLedger')}</p>}
+          </section>
+        </JobDetail> : <p role="status">{t('missing')}</p>}</>;
+    }
+    if (detail && section === 'executions') {
+      const execution = data.operations?.executions.find(item => item.id === detail);
+      const job = execution && data.jobs.find(item => item.id === execution.jobId);
+      return <><a className="ch-back" href={href('executions')}>{t('backExecutions')}</a>
+        {execution && job ? <ExecutionDetail execution={execution} jobName={job.name}
+          jobHref={href('jobs', query, job.id)} t={t} locale={locale} /> : <p role="status">{t('missing')}</p>}</>;
     }
     if (detail && section === 'schedules') {
       const schedule = data.schedules.find(item => item.id === detail);
@@ -268,7 +270,7 @@ export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; dem
           <option value="en" lang="en">English</option><option value="vi" lang="vi">Tiếng Việt</option>
         </select></label>
       </div>
-      <nav aria-label={t('navigation')}>{sections.map(item => (
+      <nav aria-label={t('navigation')}>{navigation.map(item => (
         <a key={item} href={href(item)} aria-current={item === section ? (detail ? 'location' : 'page') : undefined}>{t(item)}</a>
       ))}</nav>
     </header>

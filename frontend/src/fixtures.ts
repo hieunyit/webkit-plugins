@@ -1,5 +1,7 @@
-import { DiscoveryDenied, type Discovery, type DiscoveryReader, type Preview } from './model';
+import { DiscoveryDenied, type Discovery, type DiscoveryReader, type Preview, type RevisionSpec } from './model';
 
+const primaryId = 'c4890ff2-7f7c-4bbc-8e0a-03c7ef24ca63';
+const secondaryId = 'a37685bd-54f6-49bf-a934-7db3ad9e009d';
 const runner = 'demo-hcm-01';
 const secondRunner = 'demo-nyc-01';
 const daily = Array.from({ length: 10 }, (_, day) => `2026-10-${22 + day}T23:00:00Z`);
@@ -21,7 +23,59 @@ const observedAt = '2026-10-21T08:18:00Z';
 
 // Synthetic demo data. A future host adapter supplies scoped read models and
 // independently computed preview evidence. The demo has no transport.
+const publishedSpec: RevisionSpec = {
+  calendar: '0 6 * * *', timezone: 'Asia/Ho_Chi_Minh', catalogId: 'summary@2',
+  targets: [primaryId, secondaryId],
+};
+
 const discovery: Discovery = {
+  operations: {
+    jobs: {
+      'daily-summary': {
+        catalog: [{ id: 'summary@2', impact: 'summaryImpact' }, { id: 'snapshot@1', impact: 'snapshotImpact' }],
+        revisions: [
+          { id: 'r4', state: 'draft', spec: { ...publishedSpec, calendar: '30 6 * * *', targets: [primaryId] },
+            timeline: [
+              { kind: 'draftCreated', actor: 'demo-operator', at: '2026-10-21T08:00:00Z' },
+              { kind: 'approvalRequested', actor: 'demo-operator', at: '2026-10-21T08:10:00Z' },
+              { kind: 'changesRequested', actor: 'demo-reviewer', at: '2026-10-21T08:16:00Z' },
+            ] },
+          { id: 'r3', state: 'published', spec: publishedSpec, timeline: [
+            { kind: 'draftCreated', actor: 'demo-operator', at: '2026-10-15T09:00:00Z' },
+            { kind: 'approvalRequested', actor: 'demo-operator', at: '2026-10-15T09:05:00Z' },
+            { kind: 'approved', actor: 'demo-reviewer', at: '2026-10-15T09:30:00Z' },
+            { kind: 'published', actor: 'demo-publisher', at: '2026-10-15T10:00:00Z' },
+          ] },
+          { id: 'r2', state: 'superseded', spec: { ...publishedSpec, targets: [primaryId] }, timeline: [
+            { kind: 'draftCreated', actor: 'demo-operator', at: '2026-10-14T09:00:00Z' },
+            { kind: 'approved', actor: 'demo-reviewer', at: '2026-10-14T09:30:00Z' },
+            { kind: 'published', actor: 'demo-publisher', at: '2026-10-14T10:00:00Z' },
+          ] },
+        ],
+      },
+    },
+    executions: [
+      { id: 'demo-042', jobId: 'daily-summary', revisionId: 'r3', at: '2026-10-20T23:00:00Z',
+        trigger: 'scheduled', status: 'unknown', targets: [
+          { id: primaryId, name: runner, attempts: [
+            { number: 1, status: 'failed', logStatus: 'unavailable', observedAt: '2026-10-20T23:01:00Z', evidence: 'failureRecorded' },
+            { number: 2, status: 'succeeded', logStatus: 'restricted', observedAt: '2026-10-20T23:05:00Z', evidence: 'completionRecorded' },
+          ] },
+          { id: secondaryId, name: secondRunner, attempts: [
+            { number: 1, status: 'unknown', logStatus: 'pending', observedAt: '2026-10-20T23:10:00Z', evidence: 'ackMissing' },
+          ] },
+        ] },
+      { id: 'demo-041', jobId: 'daily-summary', revisionId: 'r3', at: '2026-10-19T23:00:00Z',
+        trigger: 'scheduled', status: 'partial', targets: [
+          { id: primaryId, name: runner, attempts: [
+            { number: 1, status: 'succeeded', logStatus: 'archived', observedAt: '2026-10-19T23:01:00Z', evidence: 'completionRecorded' },
+          ] },
+          { id: secondaryId, name: secondRunner, attempts: [
+            { number: 1, status: 'policyDenied', logStatus: 'unavailable', observedAt: '2026-10-19T23:02:00Z', evidence: 'deniedBeforeStart' },
+          ] },
+        ] },
+    ],
+  },
   jobs: [
     {
       id: 'daily-summary', name: 'Daily summary', state: 'enabled', calendar: '0 6 * * *',
@@ -35,8 +89,8 @@ const discovery: Discovery = {
     },
   ],
   runners: [
-    { id: 'c4890ff2-7f7c-4bbc-8e0a-03c7ef24ca63', name: runner, environment: 'demo', lastContactAt: observedAt, administration: 'registered', connection: 'online' },
-    { id: 'a37685bd-54f6-49bf-a934-7db3ad9e009d', name: secondRunner, environment: 'demo', lastContactAt: '2026-10-19T17:40:00Z', administration: 'registered', connection: 'offline' },
+    { id: primaryId, name: runner, environment: 'demo', lastContactAt: observedAt, administration: 'registered', connection: 'online' },
+    { id: secondaryId, name: secondRunner, environment: 'demo', lastContactAt: '2026-10-19T17:40:00Z', administration: 'registered', connection: 'offline' },
     { id: 'f955352c-899e-4418-b9f9-d3a5dbfcfe08', name: 'demo-hcm-02', environment: 'demo', lastContactAt: null, administration: 'disabled', connection: 'unreported' },
   ],
   schedules: [

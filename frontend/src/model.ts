@@ -47,6 +47,7 @@ export type Discovery = Readonly<{
   jobs: readonly Job[];
   runners: readonly Runner[];
   schedules: readonly Schedule[];
+  operations?: OperationsDemo;
 }>;
 
 export interface DiscoveryReader {
@@ -70,3 +71,55 @@ export function comparePreview(preview: Preview) {
   }
   return source.length < previewLimit ? 'insufficient' : 'matches';
 }
+
+export type RevisionSpec = Readonly<{
+  calendar: string;
+  timezone: string;
+  catalogId: string;
+  targets: readonly string[];
+}>;
+
+type RevisionEvent = Readonly<{
+  kind: 'draftCreated' | 'approvalRequested' | 'approved' | 'published' | 'changesRequested';
+  actor: string;
+  at: string;
+}>;
+
+export type HistoryRevision = Readonly<{
+  id: string;
+  state: 'draft' | 'published' | 'superseded';
+  spec: RevisionSpec;
+  timeline: readonly RevisionEvent[];
+}>;
+
+export type RevisionWorkspaceData = Readonly<{
+  revisions: readonly HistoryRevision[];
+  catalog: readonly { id: string; impact: 'summaryImpact' | 'snapshotImpact' }[];
+}>;
+
+export type AttemptStatus = 'succeeded' | 'failed' | 'unknown' | 'policyDenied';
+export type Execution = Readonly<{
+  id: string;
+  jobId: string;
+  revisionId: string;
+  at: string;
+  trigger: 'scheduled' | 'manual';
+  status: AttemptStatus | 'partial';
+  targets: readonly Readonly<{
+    id: string;
+    name: string;
+    attempts: readonly Readonly<{
+      number: number;
+      status: AttemptStatus;
+      observedAt: string;
+      logStatus: 'pending' | 'archived' | 'unavailable' | 'restricted';
+      evidence: 'completionRecorded' | 'ackMissing' | 'deniedBeforeStart' | 'failureRecorded';
+    }>[];
+  }>[];
+}>;
+
+export type OperationsDemo = Readonly<{
+  jobs: Readonly<Partial<Record<string, RevisionWorkspaceData>>>;
+  /** Most recent execution first. */
+  executions: readonly Execution[];
+}>;

@@ -1,3 +1,3 @@
 export { CronHub } from './CronHub';
 export { DiscoveryDenied } from './model';
-export type { Discovery, DiscoveryReader, Job, Preview, Runner, Schedule } from './model';
+export type { Discovery, DiscoveryReader, Execution, HistoryRevision, Job, OperationsDemo, Preview, RevisionSpec, RevisionWorkspaceData, Runner, Schedule } from './model';
