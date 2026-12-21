@@ -76,6 +76,9 @@ func TestPluginExtensionsAndScopeProvider(t *testing.T) {
 	if len(sp.Label()) == 0 {
 		t.Fatal("expected non-empty label map")
 	}
+	if len(ext.Datasets) != 2 || len(ext.MCPTools) != 1 {
+		t.Fatalf("expected two aggregate datasets and one read-only MCP provider, got %d datasets and %d MCP providers", len(ext.Datasets), len(ext.MCPTools))
+	}
 }
 
 func TestScopeProvider_Condition(t *testing.T) {

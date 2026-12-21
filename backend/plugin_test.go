@@ -57,6 +57,12 @@ func TestManifestAndMetadata(t *testing.T) {
 	if len(perms) != 1 || perms[0].Code != "cronhub:read" {
 		t.Fatalf("unexpected permissions: %+v", perms)
 	}
+	if got := manifest.Capabilities.Datasets; !slices.Equal(got, []string{"cronhub.execution_daily", "cronhub.runner_health"}) {
+		t.Fatalf("unexpected datasets capability: %v", got)
+	}
+	if got := manifest.Capabilities.MCPTools; !slices.Equal(got, []string{"cronhub.list_failing_runs", "cronhub.list_offline_runners"}) {
+		t.Fatalf("unexpected MCP capability: %v", got)
+	}
 
 	entries, err := fs.ReadDir(p.Migrations(), ".")
 	if err != nil {

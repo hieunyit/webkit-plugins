@@ -41,6 +41,11 @@ func (p *Plugin) Extensions() module.Extensions {
 		Scope: []module.ScopeProvider{
 			&cronhubGroupScopeProvider{p: p},
 		},
+		Datasets: []module.DatasetProvider{
+			summaryDataset{plugin: p, id: executionDaily},
+			summaryDataset{plugin: p, id: runnerHealth},
+		},
+		MCPTools: []module.MCPToolProvider{p},
 	}
 }
 
