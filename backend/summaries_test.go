@@ -253,3 +253,141 @@ func TestRunnerHealthDatasetAndMCPApplyDatabaseScope(t *testing.T) {
 		t.Fatalf("MCP summary did not return the single authorized offline count: %#v", value)
 	}
 }
+
+func TestExecutionDailyDatasetAndMCPApplyDatabaseScope(t *testing.T) {
+	dsn := os.Getenv("WEBKIT_TEST_DB")
+	if dsn == "" {
+		t.Skip("WEBKIT_TEST_DB not set")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	groupA, groupB := uuid.New(), uuid.New()
+	jobs := []uuid.UUID{uuid.New(), uuid.New()}
+	defer func() {
+		for _, scope := range []uuid.UUID{groupA, groupB} {
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.execution_events WHERE attempt_id IN (
+				SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+				JOIN cronhub.job_executions e ON e.id=t.execution_id WHERE e.scope_id=$1)`, scope)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.execution_attempts WHERE target_id IN (
+				SELECT t.id FROM cronhub.execution_targets t JOIN cronhub.job_executions e ON e.id=t.execution_id WHERE e.scope_id=$1)`, scope)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.execution_targets WHERE execution_id IN (SELECT id FROM cronhub.job_executions WHERE scope_id=$1)`, scope)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.job_executions WHERE scope_id=$1`, scope)
+		}
+		for _, job := range jobs {
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.job_publications WHERE job_id=$1`, job)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.job_approvals WHERE job_id=$1`, job)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.job_submissions WHERE job_id=$1`, job)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.job_revisions WHERE job_id=$1`, job)
+			_, _ = db.Exec(ctx, `DELETE FROM cronhub.jobs WHERE id=$1`, job)
+		}
+	}()
+
+	insertExecution := func(index int, scope uuid.UUID, statuses ...string) {
+		t.Helper()
+		job, revision := jobs[index], uuid.New()
+		author, reviewer := uuid.New(), uuid.New()
+		execID := uuid.New()
+		createdAt := now.Add(-time.Duration(index+1) * time.Hour)
+		runners := make([]uuid.UUID, len(statuses))
+		for i := range runners {
+			runners[i] = uuid.New()
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO cronhub.jobs (id,scope_id,env,slug,created_by,created_at,create_reason)
+			VALUES ($1,$2,'test',$3,$4,$5,'summary-test')`, job, scope, job.String(), author, createdAt); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO cronhub.job_revisions (id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,
+			schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason)
+			VALUES ($1,$2,1,'demo','1','policy','1','* * * * *','UTC','local','fan_out',$3,$4,$5,'summary-test')`,
+			revision, job, runners, author, createdAt); err != nil {
+			t.Fatal(err)
+		}
+		for _, statement := range []struct {
+			query string
+			args  []any
+		}{
+			{`INSERT INTO cronhub.job_submissions VALUES ($1,$2,$3,$3,$4,'summary-test')`, []any{job, revision, author, createdAt}},
+			{`INSERT INTO cronhub.job_approvals VALUES ($1,$2,$3,'approve',$4,$5,'summary-test')`, []any{job, revision, author, reviewer, createdAt}},
+			{`INSERT INTO cronhub.job_publications VALUES ($1,$2,'approve',$3,$4,'summary-test')`, []any{job, revision, reviewer, createdAt}},
+		} {
+			if _, err := db.Exec(ctx, statement.query, statement.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		actor, idem := uuid.New(), uuid.New()
+		if _, err := db.Exec(ctx, `INSERT INTO cronhub.job_executions
+			(id,scope_id,env,job_id,revision_id,trigger_kind,actor_id,idempotency_key,created_at)
+			VALUES ($1,$2,'test',$3,$4,'manual',$5,$6,$7)`, execID, scope, job, revision, actor, idem, createdAt); err != nil {
+			t.Fatal(err)
+		}
+		for i, status := range statuses {
+			target := uuid.New()
+			if _, err := db.Exec(ctx, `INSERT INTO cronhub.execution_targets
+				(id,execution_id,job_id,runner_id,runner_name,scope_id,env,revision_id)
+				VALUES ($1,$2,$3,$4,$5,$6,'test',$7)`, target, execID, job, runners[i], runners[i].String(), scope, revision); err != nil {
+				t.Fatal(err)
+			}
+			var lease, started, finished any
+			if status == "unknown" {
+				lease = createdAt.Add(time.Minute)
+				started = createdAt
+			} else {
+				started, finished = createdAt, createdAt.Add(time.Second)
+			}
+			if _, err := db.Exec(ctx, `INSERT INTO cronhub.execution_attempts
+				(id,target_id,attempt_no,status,lease_until,started_at,finished_at)
+				VALUES ($1,$2,1,$3,$4,$5,$6)`, uuid.New(), target, status, lease, started, finished); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	insertExecution(0, groupA, "failed", "unknown")
+	insertExecution(1, groupB, "failed")
+
+	plugin := &Plugin{}
+	plugin.deps.DB = db
+	plugin.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{groupA: true}}
+	plugin.deps.Clock = module.ClockFunc(func() time.Time { return now })
+	ctx = module.WithActor(ctx, module.Actor{SubjectType: "user", ID: uuid.New()})
+	dataset := summaryDataset{plugin: plugin, id: executionDaily}
+	query := module.DatasetQuery{GroupBy: []string{"day"}, Metrics: []string{"executions", "failing", "unknown"}, Limit: 32}
+	result, err := dataset.Query(ctx, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Rows) != 1 {
+		t.Fatalf("scope A should return one UTC day, got %#v", result.Rows)
+	}
+	row := result.Rows[0]
+	if row[1] != int64(1) || row[2] != int64(1) || row[3] != int64(1) {
+		t.Fatalf("multiple failed/unknown targets must count one execution in each metric: %#v", row)
+	}
+
+	registry := moduletest.NewDatasets(nil)
+	registry.SetClock(func() time.Time { return now })
+	if err := registry.AddProvider(dataset); err != nil {
+		t.Fatal(err)
+	}
+	plugin.deps.Datasets = registry
+	var failing module.MCPTool
+	for _, tool := range plugin.MCPTools() {
+		if tool.Name == "list_failing_runs" {
+			failing = tool
+		}
+	}
+	input, _ := json.Marshal(map[string]string{"scope_id": groupA.String()})
+	value, err := failing.Call(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcpResult, ok := value.(*module.DatasetResult)
+	if !ok || len(mcpResult.Rows) != 1 || mcpResult.Rows[0][1] != int64(1) {
+		t.Fatalf("MCP aggregate crossed scopes or lost failed count: %#v", value)
+	}
+}
