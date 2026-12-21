@@ -131,7 +131,7 @@ Chạy tối đa ba agent con cùng lúc. Mỗi hàng là một nhiệm vụ đ�
 | CH08 | S · 07 | package mô phỏng, fixtures | Mô phỏng 3 chế độ, hết hạn, pause, từ chối, chuyển chủ, retry an toàn và fan-out. CI không truy cập máy thật. **Mốc mô phỏng.** |
 | CH09 | S · 07 | Storage, audit | Metadata, lưu bền, retention, quota, GC. Chuyển pod giữa chừng, lỗi archive vẫn giữ kết quả thực thi. |
 | CH10 | S · 07 | frontend, [UI](cronhub-ui.md) | Editor, diff, approval, timeline, execution detail với dữ liệu giả. Agent không tự mở rộng API. |
-| CH11 | S · 08,09,10 | API đã sinh, [UI](cronhub-ui.md) | Nối log, thao tác có quyền, console, lịch bảo trì, xử lý reconnect và 412. E2E mobile, bàn phím, vi/en. |
+| CH11 | S · 08,09,10 | API đã sinh, [UI](cronhub-ui.md) | [Điều kiện mở quyền](../architecture/CH11.md). Nối log, thao tác có quyền, console, lịch bảo trì, xử lý reconnect và 412. E2E mobile, bàn phím, vi/en. |
 | CH12 | S · 08,09 | datasets, notify, MCP | Incidents, gộp cảnh báo, dashboard Home, MCP chỉ đọc. Test hai scope, người bị thu hồi quyền, bật/tắt Inventory. |
 | CH13 | A · 05,08,09 | ADR đã duyệt, runner độc lập | Tích hợp adapter tác vụ được phép trong lab. Đánh giá quyền cục bộ, giới hạn tài nguyên, tương thích, phục hồi và quy trình cập nhật. Thiếu ADR an toàn thì giữ simulator. |
 | CH14 | S + A review · 11–13 | [Ma trận nghiệm thu](cronhub-acceptance.md) | Kết quả 100 và 1.000 máy giả, rollback, test HA, review quyền độc lập, báo cáo giới hạn. Chặn release khi thiếu bằng chứng bắt buộc. |

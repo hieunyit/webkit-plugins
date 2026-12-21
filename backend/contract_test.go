@@ -6,6 +6,7 @@ import (
 
 	"github.com/hieunyit/plugins/cronhub/backend"
 	"github.com/hieunyit/webkit/go/module"
+	"gopkg.in/yaml.v3"
 )
 
 func TestPluginContract(t *testing.T) {
@@ -35,5 +36,39 @@ func TestPluginContract(t *testing.T) {
 	wantPermissions := []string{"cronhub:read"}
 	if !slices.Equal(manifest.Capabilities.Permissions, wantPermissions) {
 		t.Fatalf("Capabilities.Permissions = %v, want %v", manifest.Capabilities.Permissions, wantPermissions)
+	}
+}
+
+// CH05 keeps CronHub read-only until the host can prove the session in the
+// mutation transaction. Check what generated clients see alongside the router.
+func TestReadOnlyOpenAPIAndRoutes(t *testing.T) {
+	p := &backend.Plugin{}
+	var spec struct {
+		Permissions []string `yaml:"x-permissions"`
+		Paths       map[string]map[string]struct {
+			Permission string `yaml:"x-permission"`
+		} `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal(p.OpenAPI(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cronhub:read"}
+	if !slices.Equal(spec.Permissions, want) {
+		t.Fatalf("OpenAPI permissions = %v, want %v", spec.Permissions, want)
+	}
+	router := &stubRouter{}
+	p.Routes(router)
+	for _, route := range router.routes {
+		if route.method != "GET" || route.spec.Public || route.spec.Authenticated || !slices.Equal(route.spec.Perms, want) {
+			t.Errorf("expected protected read route for %s, got %+v", route.path, route.spec)
+		}
+		methods := spec.Paths[route.path]
+		if len(methods) != 1 || methods["get"].Permission != "cronhub:read" {
+			t.Errorf("expected only GET with cronhub:read for %s, got %v", route.path, methods)
+		}
+		delete(spec.Paths, route.path)
+	}
+	if len(spec.Paths) != 0 {
+		t.Errorf("OpenAPI advertises unregistered paths %v", spec.Paths)
 	}
 }
