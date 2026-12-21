@@ -20,8 +20,7 @@ CREATE TABLE cronhub.log_archives (
     truncated BOOLEAN,
     recover_after TIMESTAMPTZ,
     retain_until TIMESTAMPTZ,
-    -- New rows join the sweep behind work that has already waited longer.
-    sweep_order BIGINT NOT NULL DEFAULT nextval('cronhub.log_archive_sweep'),
+    sweep_order BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (scope_id, attempt_id),
     CHECK (recover_after < retain_until),
     CHECK (num_nonnulls(object_size, object_sha256, raw_bytes, raw_sha256, truncated, recover_after, retain_until)
