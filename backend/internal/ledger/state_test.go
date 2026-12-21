@@ -26,12 +26,23 @@ func TestTransitions(t *testing.T) {
 		Claimed:         {Running, Cancelled, PolicyDenied, Unknown},
 		Running:         {CancelRequested, Unknown, Succeeded, Failed, TimedOut, Cancelled},
 		CancelRequested: {Unknown, Succeeded, Failed, TimedOut, Cancelled},
-		Unknown:         {Succeeded, Failed, TimedOut, Cancelled, PolicyDenied},
+		Unknown:         {Succeeded, Failed, TimedOut, Cancelled},
 	}
 	for _, from := range all {
-		a := Attempt{Status: from, Version: 1, LeaseUntil: tick}
+		a := Attempt{Status: from, Version: 1}
+		if from == Claimed || from == Running || from == CancelRequested || from == Unknown {
+			a.ClaimedAt = tick.Add(-time.Minute)
+			a.LeaseUntil = tick
+		}
+		if from == Running || from == CancelRequested || from == Unknown {
+			a.StartedAt = tick.Add(-time.Second)
+		}
 		for _, to := range all {
-			b, err := a.Apply(evidence(to, tick), tick)
+			at := tick
+			if to == Running {
+				at = tick.Add(-time.Microsecond)
+			}
+			b, err := a.Apply(evidence(to, at), tick)
 			if slices.Contains(legal[from], to) {
 				if err != nil || b.Status != to || b.Version != 2 {
 					t.Errorf("%s -> %s: %v, %v", from, to, b, err)
@@ -41,6 +52,43 @@ func TestTransitions(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestEvidenceChronology(t *testing.T) {
+	advance := func(a Attempt, status Status, at, now time.Time) Attempt {
+		t.Helper()
+		got, err := a.Apply(evidence(status, at), now)
+		if err != nil {
+			t.Fatalf("%s -> %s: %v", a.Status, status, err)
+		}
+		return got
+	}
+	reject := func(a Attempt, status Status, at, now time.Time) {
+		t.Helper()
+		got, err := a.Apply(evidence(status, at), now)
+		if !errors.Is(err, ErrTransition) || got != a {
+			t.Fatalf("accepted %s -> %s at %v observed %v: %v", a.Status, status, at, now, err)
+		}
+	}
+	queued := Attempt{Status: Queued}
+	early, late := tick.Add(-time.Second), tick.Add(time.Hour)
+	reject(queued, Claimed, tick, early)
+	claimed := advance(queued, Claimed, tick, tick)
+	reject(claimed, Running, early, tick)
+	reject(claimed, Running, claimed.LeaseUntil, late)
+	reject(claimed, Running, late, late)
+	unknown := advance(claimed, Unknown, claimed.LeaseUntil, late)
+	for _, result := range []Status{Succeeded, Failed, TimedOut} {
+		reject(unknown, result, tick, late)
+	}
+	reject(unknown, PolicyDenied, early, late)
+	advance(unknown, PolicyDenied, tick, late)
+	running := advance(claimed, Running, tick.Add(time.Second), late)
+	reject(running, CancelRequested, tick, late)
+	reject(running, Succeeded, late, claimed.LeaseUntil)
+	unknown = advance(running, Unknown, claimed.LeaseUntil, late)
+	reject(unknown, Failed, tick, late)
+	advance(unknown, TimedOut, claimed.LeaseUntil.Add(time.Second), late)
 }
 
 func TestUnknownAfterLease(t *testing.T) {

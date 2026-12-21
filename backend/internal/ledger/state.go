@@ -45,11 +45,11 @@ type Event struct {
 }
 
 type Attempt struct {
-	ID                                uuid.UUID
-	Number                            int32
-	Version                           int64
-	Status                            Status
-	LeaseUntil, StartedAt, FinishedAt time.Time
+	ID                                           uuid.UUID
+	Number                                       int32
+	Version                                      int64
+	Status                                       Status
+	ClaimedAt, LeaseUntil, StartedAt, FinishedAt time.Time
 }
 
 // Match PostgreSQL's timestamptz precision before comparisons, including
@@ -61,26 +61,31 @@ func (a Attempt) Apply(e Event, now time.Time) (Attempt, error) {
 	if e.SourceID == uuid.Nil || e.At.IsZero() || now.IsZero() || (e.Status == Claimed) != !e.LeaseUntil.IsZero() {
 		return a, ErrInvalid
 	}
+	// Arrival order can differ from event order. In particular a final
+	// result can predate an Unknown observation, but never the work itself.
+	if e.At.After(now) || e.At.Before(a.ClaimedAt) || e.At.Before(a.StartedAt) {
+		return a, ErrTransition
+	}
 	switch e.Status {
 	case Claimed:
 		if a.Status != Queued || !e.LeaseUntil.After(e.At) {
 			return a, ErrTransition
 		}
-		a.LeaseUntil = e.LeaseUntil
+		a.ClaimedAt, a.LeaseUntil = e.At, e.LeaseUntil
 	case Running:
-		if a.Status != Claimed {
+		if a.Status != Claimed || a.ClaimedAt.IsZero() || !e.At.Before(a.LeaseUntil) {
 			return a, ErrTransition
 		}
 		a.StartedAt = e.At
 	case CancelRequested:
-		if a.Status != Running {
+		if a.Status != Running || a.StartedAt.IsZero() {
 			return a, ErrTransition
 		}
 	case Unknown:
 		// Only the central observer can report lease expiry. No proof
 		// that the process stopped, even when cancellation was requested.
 		if (a.Status != Claimed && a.Status != Running && a.Status != CancelRequested) ||
-			e.At.Before(a.LeaseUntil) || now.Before(e.At) {
+			e.At.Before(a.LeaseUntil) {
 			return a, ErrTransition
 		}
 	case SkippedMaintenance, SkippedOverlap, Missed:
@@ -92,6 +97,9 @@ func (a Attempt) Apply(e Event, now time.Time) (Attempt, error) {
 			return a, ErrTransition
 		}
 	case Succeeded, Failed, TimedOut, Cancelled:
+		if e.Status != Cancelled && a.StartedAt.IsZero() {
+			return a, ErrTransition
+		}
 		if a.Status != Running && a.Status != CancelRequested && a.Status != Unknown &&
 			!(e.Status == Cancelled && (a.Status == Claimed || a.Status == Queued)) {
 			return a, ErrTransition
@@ -102,9 +110,6 @@ func (a Attempt) Apply(e Event, now time.Time) (Attempt, error) {
 	switch e.Status {
 	case Claimed, Running, CancelRequested, Unknown:
 	default:
-		if e.At.Before(a.StartedAt) {
-			return a, ErrTransition
-		}
 		a.FinishedAt, a.LeaseUntil = e.At, time.Time{}
 	}
 	a.Status = e.Status

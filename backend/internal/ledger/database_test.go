@@ -508,3 +508,126 @@ func TestDelayedHandoffCannotOverlapPriorOwner(t *testing.T) {
 		t.Fatal(unchanged, err)
 	}
 }
+
+func TestForecastCannotFreezeOwnersOrInventTicks(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	ref, ids := fixture(t, tx, governance.Local)
+	// The fixture tick is 18:00 UTC, 01:00 in Ho Chi Minh City.
+	execSQL(t, tx, `UPDATE cronhub.job_revisions SET schedule='5 1 * * *', timezone='Asia/Ho_Chi_Minh' WHERE id=$1`, ref.RevisionID)
+	at, end := tick.Add(5*time.Minute), tick.Add(time.Hour)
+	assign := func(id uuid.UUID, start time.Time) {
+		t.Helper()
+		if err := Assign(ctx, tx, ref, id, start, end, time.Time{}, start); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assign(ids[0], tick)
+	times, err := Forecast(ctx, tx, ref, tick, end, 10)
+	if err != nil || len(times) != 1 || !times[0].Equal(at) {
+		t.Fatal(times, err)
+	}
+	other := ref
+	other.ScopeID = uuid.New()
+	if _, err := Forecast(ctx, tx, other, tick, end, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	for _, runner := range []uuid.UUID{uuid.Nil, ids[0]} {
+		req := Request{Revision: ref, ScheduledFor: at, ReportingRunnerID: runner}
+		if _, _, err := Record(ctx, tx, req, tick); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("future occurrence: %v", err)
+		}
+		req.ScheduledFor = tick
+		if _, _, err := Record(ctx, tx, req, at); !errors.Is(err, ErrConflict) {
+			t.Fatalf("off-calendar occurrence: %v", err)
+		}
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1`, ref.JobID).Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+	assign(ids[1], tick.Add(time.Minute))
+	req := Request{Revision: ref, ScheduledFor: at, ReportingRunnerID: ids[1]}
+	id, created, err := Record(ctx, tx, req, at)
+	if err != nil || !created {
+		t.Fatal(id, created, err)
+	}
+	if s, err := SummaryFor(ctx, tx, ref.ScopeID, id); err != nil || s.Total != 2 {
+		t.Fatal(s, err)
+	}
+	req.ReportingRunnerID = uuid.New()
+	if _, _, err := Record(ctx, tx, req, end); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+}
+
+func TestClaimLifecycleAndChronology(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mode   governance.Mode
+		change string
+		block  bool
+	}{
+		{"paused", governance.Central, "pause", true},
+		{"archived", governance.Central, "archive", true},
+		{"disabled", governance.Central, "disable", true},
+		{"rolling", governance.Central, "publish", false},
+		{"local evidence", governance.Local, "pause", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			tx := transaction(t, connect(t))
+			ref, ids := fixture(t, tx, tc.mode)
+			if err := Assign(ctx, tx, ref, ids[0], tick, tick.Add(time.Hour), time.Time{}, tick); err != nil {
+				t.Fatal(err)
+			}
+			id, _, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: tick}, tick)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := Address{ScopeID: ref.ScopeID, RevisionID: ref.RevisionID, ExecutionID: id, RunnerID: ids[0], Environment: "test"}
+			if err := tx.QueryRow(ctx, `SELECT t.id,a.id FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id WHERE t.execution_id=$1`, id).Scan(&key.TargetID, &key.AttemptID); err != nil {
+				t.Fatal(err)
+			}
+			switch tc.change {
+			case "pause":
+				execSQL(t, tx, `UPDATE cronhub.jobs SET pause_requested_at=$2,pause_requested_by=created_by,pause_reason='test' WHERE id=$1`, ref.JobID, tick)
+			case "archive":
+				execSQL(t, tx, `UPDATE cronhub.jobs SET archived_at=$2,archived_by=created_by,archive_reason='test' WHERE id=$1`, ref.JobID, tick)
+			case "disable":
+				execSQL(t, tx, `UPDATE cronhub.jobs SET active_revision_id=NULL WHERE id=$1`, ref.JobID)
+			case "publish":
+				publishFixture(t, tx, Revision{ref.ScopeID, ref.JobID, uuid.New(), governance.Local}, 2, ids)
+			}
+			now := tick.Add(10 * time.Second)
+			ingest := func(status Status, at time.Time, want error) {
+				t.Helper()
+				created, err := Ingest(ctx, tx, key, evidence(status, at), now)
+				if !errors.Is(err, want) || created != (want == nil) {
+					t.Fatalf("%s at %s: created=%t err=%v, want %v", status, at, created, err, want)
+				}
+			}
+			ingest(Claimed, tick.Add(-time.Second), ErrTransition)
+			if tc.block {
+				ingest(Claimed, now, ErrOwner)
+				if s, err := SummaryFor(ctx, tx, ref.ScopeID, id); err != nil || s.Pending != 1 {
+					t.Fatal(s, err)
+				}
+				return
+			}
+			if tc.mode == governance.Central {
+				expired := evidence(Claimed, tick)
+				expired.LeaseUntil = now
+				if added, err := Ingest(ctx, tx, key, expired, now); added || !errors.Is(err, ErrOwner) {
+					t.Fatal("expired central claim", added, err)
+				}
+			}
+			ingest(Claimed, tick.Add(time.Second), nil)
+			ingest(Running, tick, ErrTransition)
+			ingest(Running, tick.Add(2*time.Second), nil)
+			ingest(CancelRequested, tick.Add(time.Second), ErrTransition)
+			ingest(Succeeded, now.Add(time.Second), ErrTransition)
+			ingest(Succeeded, now, nil)
+		})
+	}
+}

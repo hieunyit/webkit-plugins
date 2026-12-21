@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/calendar"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/jackc/pgx/v5"
 )
@@ -19,7 +20,7 @@ type Revision struct {
 type Request struct {
 	Revision
 	// The trusted adapter sets ReportingRunnerID for a local report.
-	// Forecasts and central ticks leave it empty.
+	// Central ticks and due Local expectations leave it empty.
 	ScheduledFor      time.Time
 	ReportingRunnerID uuid.UUID
 	// Manual requests include the exact set of authorized, ready
@@ -220,12 +221,35 @@ func scheduledSnapshot(ctx context.Context, tx pgx.Tx, r Request, approved []uui
 	return targets, nil
 }
 
+// Forecast previews a published calendar without locking the job, writing
+// executions or fixing any targets. A forecast is not a grant to run.
+func Forecast(ctx context.Context, tx pgx.Tx, ref Revision, from, until time.Time, limit int) ([]time.Time, error) {
+	if ref.Mode != governance.Central && ref.Mode != governance.Local {
+		return nil, ErrInvalid
+	}
+	var expression, timezone string
+	err := tx.QueryRow(ctx, `SELECT r.schedule,r.timezone
+        FROM cronhub.jobs j JOIN cronhub.job_publications p ON p.job_id=j.id
+        JOIN cronhub.job_revisions r ON r.id=p.revision_id
+        WHERE j.scope_id=$1 AND j.id=$2 AND r.id=$3 AND r.mode=$4`,
+		ref.ScopeID, ref.JobID, ref.RevisionID, ref.Mode).Scan(&expression, &timezone)
+	if err != nil {
+		return nil, scopedError(err)
+	}
+	schedule, err := calendar.Parse(expression, timezone)
+	if err != nil {
+		return nil, ErrConflict
+	}
+	return schedule.Preview(from, until, limit)
+}
+
 // Record returns the durable execution ID and whether this transaction
-// created it. A local observation and the corresponding forecast use the
-// same path. On replay compare the immutable request fields directly.
+// created it. Only due ticks can freeze effective owners. A local observation
+// and the corresponding due expectation use the same path. A replay must
+// match the original target snapshot even if assignments later changed.
 func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID, bool, error) {
 	kind, err := r.kind()
-	if err != nil || now.IsZero() {
+	if err != nil || now.IsZero() || r.ScheduledFor.After(now) {
 		return uuid.Nil, false, ErrInvalid
 	}
 	p, err := lockPublication(ctx, tx, r.Revision)
@@ -234,6 +258,13 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 	}
 	var id uuid.UUID
 	if kind == "schedule" {
+		due, forecastErr := Forecast(ctx, tx, r.Revision, r.ScheduledFor, r.ScheduledFor.Add(time.Nanosecond), 1)
+		if forecastErr != nil {
+			return uuid.Nil, false, forecastErr
+		}
+		if len(due) == 0 {
+			return uuid.Nil, false, ErrConflict
+		}
 		var matched bool
 		err = tx.QueryRow(ctx, `SELECT e.id, EXISTS (
                 SELECT FROM cronhub.execution_targets t WHERE t.execution_id=e.id AND t.revision_id=$3

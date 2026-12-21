@@ -23,14 +23,18 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
 	var a Attempt
 	var lease, started, finished *time.Time
 	var job uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT e.job_id,a.id,a.attempt_no,a.version,a.status,a.lease_until,a.started_at,a.finished_at
+	var earliest time.Time
+	var localSchedule bool
+	err := tx.QueryRow(ctx, `SELECT e.job_id,a.id,a.attempt_no,a.version,a.status,a.lease_until,a.started_at,a.finished_at,
+            COALESCE(e.scheduled_for_utc,e.created_at),e.trigger_kind='schedule' AND r.mode='local'
         FROM cronhub.execution_attempts a
         JOIN cronhub.execution_targets t ON t.id=a.target_id
         JOIN cronhub.job_executions e ON e.id=t.execution_id
+        JOIN cronhub.job_revisions r ON r.id=t.revision_id
         WHERE t.scope_id=$1 AND t.execution_id=$2 AND t.revision_id=$3
             AND t.runner_id=$4 AND t.id=$5 AND a.id=$6 AND t.env=$7
         FOR UPDATE OF a`, key.ScopeID, key.ExecutionID, key.RevisionID, key.RunnerID, key.TargetID, key.AttemptID, key.Environment).
-		Scan(&job, &a.ID, &a.Number, &a.Version, &a.Status, &lease, &started, &finished)
+		Scan(&job, &a.ID, &a.Number, &a.Version, &a.Status, &lease, &started, &finished, &earliest, &localSchedule)
 	if err != nil {
 		return false, scopedError(err)
 	}
@@ -57,14 +61,38 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
 	}
+	if instant(event.At).Before(earliest) {
+		return false, ErrTransition
+	}
+	if lease != nil {
+		// Read the original grant from the event log *after* acquiring the
+		// attempt lock, so a concurrent claim is visible at READ COMMITTED.
+		err = tx.QueryRow(ctx, `SELECT occurred_at FROM cronhub.execution_events
+            WHERE attempt_id=$1 AND status='claimed'`, a.ID).Scan(&a.ClaimedAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, ErrConflict
+		}
+		if err != nil {
+			return false, err
+		}
+	}
 	next, err := a.Apply(event, now)
 	if err != nil {
 		return false, err
 	}
 	if event.Status == Claimed {
-		// Serialize competing claims across executions for this job.
-		if _, err = tx.Exec(ctx, `SELECT FROM cronhub.jobs WHERE id=$1 FOR UPDATE`, job); err != nil {
+		// Serialize competing claims and lifecycle changes. A scheduled
+		// Local report is evidence, not a new grant. A rolling handoff can
+		// still have approved older Central owners on individual machines.
+		var enabled bool
+		err = tx.QueryRow(ctx, `SELECT active_revision_id IS NOT NULL
+            AND pause_requested_at IS NULL AND archived_at IS NULL
+            FROM cronhub.jobs WHERE id=$1 FOR UPDATE`, job).Scan(&enabled)
+		if err != nil {
 			return false, err
+		}
+		if !localSchedule && (!enabled || !instant(now).Before(next.LeaseUntil)) {
+			return false, ErrOwner
 		}
 		var busy bool
 		err = tx.QueryRow(ctx, `SELECT EXISTS (
