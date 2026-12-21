@@ -1,0 +1,23 @@
+# CronHub read-only discovery demo
+
+Run `npm ci` and `npm run dev` from this directory, then open
+`http://localhost:5173/cronhub/jobs`. The navigation opens Jobs, Discovered schedules,
+and Runners. Links preserve filters, page number, and locale. A static host serving
+the production build must return `dist/index.html` for `/cronhub/*` routes.
+
+The sample data includes two schedules with the same name on different machines,
+an offline runner, equal and differing predictions, and cases with insufficient or
+unavailable preview evidence. The preview uses a fixed comparison window per
+fixture so results stay reproducible. Add `?demo=empty`, `?demo=error` (then retry),
+or `?demo=denied` to a list URL to inspect its corresponding load state.
+
+The public source entry exports the component and its asynchronous, read-only
+`DiscoveryReader` contract. The standalone entry injects a local reader. A Webkit
+host integration will need to register its routes and supply authorized, scoped
+read models. The current CronHub OpenAPI contract exposes status and runner-scoped
+observations. Job, runner list, and preview evidence in the demo come from fixtures.
+
+Run `npm run build` for the typecheck and production bundle. Run
+`npx playwright install chromium` to provision the browser, then `npm test`
+to verify navigation, preview evidence, load states, Vietnamese, keyboard and
+mobile behavior, and that discovery interactions send zero mutation requests.
