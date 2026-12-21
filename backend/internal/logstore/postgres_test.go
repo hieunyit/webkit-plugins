@@ -136,7 +136,7 @@ func TestPostgresArchiveReplicasAndCleanup(t *testing.T) {
 
 func TestPostgresArchiveQuotaAndSweep(t *testing.T) {
 	ctx := t.Context()
-	one, two, _, scope := archivePools(t)
+	one, two, pool, scope := archivePools(t)
 	limits := postgresLimits()
 	limits.QuotaBytes, limits.QuotaObjects = 100, 5
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -189,6 +189,18 @@ func TestPostgresArchiveQuotaAndSweep(t *testing.T) {
 		if _, err := two.Reserve(ctx, row, limits); err != nil {
 			t.Fatal(err)
 		}
+	}
+	var otherOrder, expiredOrder int64
+	if err := pool.QueryRow(ctx, `SELECT sweep_order FROM cronhub.log_archives WHERE scope_id=$1 AND attempt_id=$2`,
+		other.ScopeID, other.AttemptID).Scan(&otherOrder); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT sweep_order FROM cronhub.log_archives WHERE scope_id=$1 AND attempt_id=$2`,
+		expired.ScopeID, expired.AttemptID).Scan(&expiredOrder); err != nil {
+		t.Fatal(err)
+	}
+	if otherOrder >= expiredOrder {
+		t.Fatalf("new sweep order did not increase: first=%d second=%d", otherOrder, expiredOrder)
 	}
 	if _, err := one.Publish(ctx, expired.Identity, now); !errors.Is(err, ErrExpired) {
 		t.Fatalf("publish past retention = %v", err)
