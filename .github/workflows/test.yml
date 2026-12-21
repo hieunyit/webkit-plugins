@@ -46,4 +46,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: ./scripts/test-webkit-host.sh
+      - run: ./scripts/compose-test.sh

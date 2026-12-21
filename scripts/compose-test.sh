@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+webkit_repo="${WEBKIT_REPO_URL:-https://github.com/hieunyit/webkit.git}"
+webkit_ref="${WEBKIT_REF:-master}"
+project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
+keep_stack=0
+if [[ "${1:-}" == "--keep" ]]; then keep_stack=1; fi
+
+tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/cronhub-compose-test.XXXXXX")"
+webkit_root="$tmp_root/webkit"
+export WEBKIT_TEST_ROOT="$webkit_root"
+compose=(docker compose --project-name "$project" --project-directory "$plugin_root" -f "$plugin_root/docker-compose.test.yml")
+
+cleanup() {
+	if [[ "$keep_stack" == 1 ]]; then
+		printf 'Test stack is still running. Stop it with: docker compose --project-name %s --project-directory %s -f %s down -v\n' "$project" "$plugin_root" "$plugin_root/docker-compose.test.yml"
+		printf 'Temporary Webkit build source: %s\n' "$webkit_root"
+	else
+		"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+		rm -rf "$tmp_root"
+	fi
+}
+trap cleanup EXIT
+
+command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || { echo 'curl is required.' >&2; exit 1; }
+
+git clone --depth 1 --branch "$webkit_ref" "$webkit_repo" "$webkit_root"
+mkdir -p "$webkit_root/plugins/cronhub"
+tar -C "$plugin_root" \
+	--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \
+	--exclude=frontend/test-results --exclude=frontend/playwright-report \
+	-cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
+rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum"
+rm -rf "$webkit_root/plugins/cronhub/frontend"
+
+# This temporary checkout is the host build workspace. Keep plugin source in its
+# own repo; rewrite only the staged copy to Webkit's in-tree module path.
+sed -i \
+	-e 's#github.com/hieunyit/plugins/cronhub/backend#github.com/hieunyit/webkit/plugins/cronhub/backend#' \
+	-e 's/default_enabled: false/default_enabled: true/' \
+	"$webkit_root/plugins/cronhub/plugin.yaml"
+find "$webkit_root/plugins/cronhub" -type f -name '*.go' -exec \
+	sed -i 's#github.com/hieunyit/plugins/cronhub#github.com/hieunyit/webkit/plugins/cronhub#g' {} +
+
+cd "$webkit_root"
+npm ci --prefix web
+node tools/webkit-plugin/bin/webkit-plugin.mjs sync
+npm install --prefix web --package-lock-only --ignore-scripts
+
+cd "$plugin_root"
+"${compose[@]}" up --build -d
+
+http_port="${WEBKIT_TEST_HTTP_PORT:-28080}"
+ui_port="${CRONHUB_TEST_UI_PORT:-25173}"
+ready=0
+for _ in $(seq 1 90); do
+	if curl --silent --fail "http://127.0.0.1:${http_port}/healthz" >/dev/null; then
+		ready=1
+		break
+	fi
+	sleep 2
+done
+if [[ "$ready" != 1 ]]; then
+	"${compose[@]}" logs --no-color webkit migrate
+	echo 'Webkit did not become healthy.' >&2
+	exit 1
+fi
+
+plugin_status="$(curl --silent --show-error -o "$tmp_root/cronhub-status.json" -w '%{http_code}' "http://127.0.0.1:${http_port}/api/v1/cronhub/status")"
+if [[ "$plugin_status" != 401 ]]; then
+	cat "$tmp_root/cronhub-status.json" >&2 || true
+	"${compose[@]}" logs --no-color webkit migrate
+	echo "Expected CronHub route to be registered and protected (401); got HTTP ${plugin_status}." >&2
+	exit 1
+fi
+curl --silent --fail "http://127.0.0.1:${ui_port}/" >/dev/null
+
+printf 'PASS: Webkit is healthy, CronHub status route is registered/protected, and fixture UI is served.\n'
+printf 'Webkit: http://127.0.0.1:%s  |  CronHub fixture UI: http://127.0.0.1:%s/cronhub/jobs\n' "$http_port" "$ui_port"
