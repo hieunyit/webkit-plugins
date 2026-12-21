@@ -1,12 +1,19 @@
 import type { ReactNode } from 'react';
 import type { Locale } from './i18n';
+import { parseDateTime } from './model';
 
 export type Cell = [label: string, content: ReactNode];
 
 export function formatTime(value: string | null | undefined, locale: Locale, timezone: string, fallback: string) {
-  if (!value) return fallback;
-  const supported = new Intl.DateTimeFormat(locale, { timeZone: timezone, dateStyle: 'medium', timeStyle: 'long' });
-  return <time dateTime={value}>{supported.format(new Date(value))}</time>;
+  const instant = parseDateTime(value);
+  if (!instant) return fallback;
+  try {
+    const formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, dateStyle: 'medium', timeStyle: 'long' });
+    return <time dateTime={instant.toISOString()}>{formatter.format(instant)}</time>;
+  } catch (error) {
+    if (error instanceof RangeError) return fallback;
+    throw error;
+  }
 }
 
 export function badge(text: string, tone: 'neutral' | 'positive' | 'warning' = 'neutral') {

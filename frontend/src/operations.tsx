@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Locale, Translate } from './i18n';
+import { sameTargetIDs } from './model';
 import type { Execution, HistoryRevision, RevisionSpec, RevisionWorkspaceData, Runner } from './model';
 import { badge, Fields, formatTime } from './views';
 
@@ -17,9 +18,19 @@ function RevisionDiff({ before, after, labels, t }: {
     [t('calendar'), before.calendar, after.calendar],
     [t('timezone'), before.timezone, after.timezone],
     [t('catalog'), before.catalogId, after.catalogId],
-    [t('targets'), [...before.targets].sort().map(id => labels.get(id) ?? id).join(', '),
-      [...after.targets].sort().map(id => labels.get(id) ?? id).join(', ')],
   ].filter(([, previous, next]) => previous !== next);
+  if (!sameTargetIDs(before.targets, after.targets)) {
+    const names = new Map<string, number>();
+    for (const id of new Set([...before.targets, ...after.targets])) {
+      const name = labels.get(id) ?? id;
+      names.set(name, (names.get(name) ?? 0) + 1);
+    }
+    const describe = (ids: readonly string[]) => [...ids].sort().map(id => {
+      const name = labels.get(id) ?? id;
+      return (names.get(name) ?? 0) > 1 && name !== id ? `${name} (${id})` : name;
+    }).join(', ');
+    changed.push([t('targets'), describe(before.targets), describe(after.targets)]);
+  }
   return changed.length ? <dl className="ch-diff">{changed.map(([label, previous, next]) =>
     <div key={label}><dt>{label}</dt><dd>
       <span><strong>{t('before')}</strong> {previous || t('empty')}</span>

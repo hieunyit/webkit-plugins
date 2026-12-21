@@ -58,18 +58,34 @@ export class DiscoveryDenied extends Error {}
 
 export const previewLimit = 10;
 
+export function parseDateTime(value: string | null | undefined): Date | undefined {
+  const millis = value ? Date.parse(value) : NaN;
+  return Number.isFinite(millis) ? new Date(millis) : undefined;
+}
+
 export function comparePreview(preview: Preview) {
+  const from = Date.parse(preview.from);
+  const until = Date.parse(preview.until);
+  if (!Number.isFinite(from) || !Number.isFinite(until) || from >= until) return 'invalid';
+
   const source = preview.source.map(Date.parse);
   const proposed = preview.proposed.map(Date.parse);
   for (const instants of [source, proposed]) {
     if (instants.some((instant, index) =>
-      !Number.isFinite(instant) || (index > 0 && instant <= instants[index - 1]!),
+      !Number.isFinite(instant) || instant < from || instant >= until ||
+        (index > 0 && instant <= instants[index - 1]!),
     )) return 'invalid';
   }
   if (source.length !== proposed.length || source.some((instant, index) => instant !== proposed[index])) {
     return 'differs';
   }
   return source.length < previewLimit ? 'insufficient' : 'matches';
+}
+
+export function sameTargetIDs(before: readonly string[], after: readonly string[]) {
+  const expected = new Set(before);
+  const actual = new Set(after);
+  return expected.size === actual.size && [...expected].every(id => actual.has(id));
 }
 
 export type RevisionSpec = Readonly<{

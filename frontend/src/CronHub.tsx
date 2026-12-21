@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { cronhub, type Locale, type Message, type Translate } from './i18n';
-import { comparePreview, DiscoveryDenied, previewLimit, type Discovery, type DiscoveryReader, type Job, type Schedule } from './model';
+import { comparePreview, DiscoveryDenied, parseDateTime, previewLimit, type Discovery, type DiscoveryReader, type Job, type Schedule } from './model';
 import { badge, Fields, formatTime, Records, type Cell } from './views';
 import { ExecutionDetail, RevisionWorkspace, executionStatus } from './operations';
 import './styles.css';
@@ -58,7 +58,7 @@ function ScheduleDetail({ schedule, t, locale }: { schedule: Schedule; t: Transl
           [t('dialect'), preview.dialect], [t('rulesVersion'), preview.rulesVersion], [t('tzdata'), preview.tzdata],
           [t('from'), time(preview.from)], [t('until'), time(preview.until)],
         ]}/>
-        <Records rows={Array.from({ length: Math.min(previewLimit, Math.max(preview.source.length, preview.proposed.length)) }, (_, index) => {
+        {status !== 'invalid' && <Records rows={Array.from({ length: Math.min(previewLimit, Math.max(preview.source.length, preview.proposed.length)) }, (_, index) => {
           const source = preview.source[index];
           const proposed = preview.proposed[index];
           const matches = Boolean(source && proposed && Date.parse(source) === Date.parse(proposed));
@@ -66,7 +66,7 @@ function ScheduleDetail({ schedule, t, locale }: { schedule: Schedule; t: Transl
             [t('position'), index + 1], [t('sourceTime'), time(source)], [t('proposedTime'), time(proposed)],
             [t('result'), badge(t(matches ? 'match' : 'different'), matches ? 'positive' : 'warning')],
           ] };
-        })}/>
+        })}/>}
       </> : <><p>{t('noPreview')}</p><p>{t('review')}</p></>}
     </section>
   </>;
@@ -152,9 +152,10 @@ export function CronHub({ reader, demo = false }: { reader: DiscoveryReader; dem
       const from = filterValue('from');
       const through = filterValue('through');
       rows = data.jobs.filter(job => {
-        const day = job.nextAt ? new Date(job.nextAt).toISOString().slice(0, 10) : '';
+        const day = parseDateTime(job.nextAt)?.toISOString().slice(0, 10);
         return nameMatches(job.name) && stateMatches(job.state)
-          && (!from || day >= from) && (!through || (day && day <= through));
+          && (!from || (day !== undefined && day >= from))
+          && (!through || (day !== undefined && day <= through));
       }).map(job => {
         const latest = demo ? data.operations?.executions.find(execution => execution.jobId === job.id) : undefined;
         return { id: job.id, cells: [
