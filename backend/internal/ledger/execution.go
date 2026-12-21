@@ -1,0 +1,269 @@
+package ledger
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
+	"github.com/jackc/pgx/v5"
+)
+
+type Revision struct {
+	ScopeID, JobID, RevisionID uuid.UUID
+	Mode                       governance.Mode
+}
+
+type Request struct {
+	Revision
+	// Scheduled ticks have no actor or key. Manual requests include
+	// the exact set of authorized, ready runners and optionally a parent.
+	ScheduledFor           time.Time
+	ActorID, Key, ParentID uuid.UUID
+	Ready                  []uuid.UUID
+}
+
+type publication struct {
+	env         string
+	active      bool
+	publishedAt time.Time
+	targets     []uuid.UUID
+}
+
+func scopedError(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// Lock the job before inspecting assignments, unresolved work or an
+// idempotency key. All writers that can create new work use this lock.
+func lockPublication(ctx context.Context, tx pgx.Tx, ref Revision) (publication, error) {
+	var p publication
+	var mode governance.Mode
+	if ref.ScopeID == uuid.Nil || ref.JobID == uuid.Nil || ref.RevisionID == uuid.Nil {
+		return p, ErrInvalid
+	}
+	err := tx.QueryRow(ctx, `
+        SELECT j.env, j.active_revision_id IS NOT DISTINCT FROM r.id
+            AND j.archived_at IS NULL AND j.pause_requested_at IS NULL,
+            p.published_at, r.mode, r.target_ids
+        FROM cronhub.jobs j
+        JOIN cronhub.job_publications p ON p.job_id = j.id
+        JOIN cronhub.job_revisions r ON r.id = p.revision_id
+        WHERE j.scope_id=$1 AND j.id=$2 AND r.id=$3
+        FOR UPDATE OF j`, ref.ScopeID, ref.JobID, ref.RevisionID).
+		Scan(&p.env, &p.active, &p.publishedAt, &mode, &p.targets)
+	if err != nil {
+		return p, scopedError(err)
+	}
+	if mode != ref.Mode {
+		return p, ErrConflict
+	}
+	return p, nil
+}
+
+// Assign installs one acknowledged owner for [from,until). A successor
+// must supply evidence that its predecessor stopped after the old window.
+// Handoffs never resolve an unknown attempt implicitly.
+func Assign(ctx context.Context, tx pgx.Tx, ref Revision, runner uuid.UUID, from, until, priorStoppedAt time.Time) error {
+	from, until, priorStoppedAt = instant(from), instant(until), instant(priorStoppedAt)
+	if runner == uuid.Nil || ref.Mode == governance.Manual || from.IsZero() || !from.Before(until) || priorStoppedAt.After(from) {
+		return ErrInvalid
+	}
+	p, err := lockPublication(ctx, tx, ref)
+	if err != nil {
+		return err
+	}
+	if !p.active || from.Before(p.publishedAt) || !slices.Contains(p.targets, runner) {
+		return ErrOwner
+	}
+	var previousEnd time.Time
+	err = tx.QueryRow(ctx, `SELECT valid_until FROM cronhub.schedule_assignments
+        WHERE job_id=$1 AND runner_id=$2 AND stopped_at IS NULL`, ref.JobID, runner).Scan(&previousEnd)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if !priorStoppedAt.IsZero() {
+			return ErrOwner
+		}
+	case err != nil:
+		return err
+	default:
+		if priorStoppedAt.Before(previousEnd) {
+			return ErrOwner
+		}
+		tag, err := tx.Exec(ctx, `UPDATE cronhub.schedule_assignments SET stopped_at=$3,version=version+1
+            WHERE job_id=$1 AND runner_id=$2 AND stopped_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM cronhub.job_executions e
+                JOIN cronhub.execution_targets t ON t.execution_id=e.id
+                JOIN cronhub.execution_attempts a ON a.target_id=t.id
+                WHERE e.job_id=$1 AND t.runner_id=$2 AND a.finished_at IS NULL
+              )`, ref.JobID, runner, priorStoppedAt)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrOwner
+		}
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_assignments
+        (job_id,revision_id,runner_id,effective_from,valid_until) VALUES($1,$2,$3,$4,$5)`,
+		ref.JobID, ref.RevisionID, runner, from, until)
+	return err
+}
+
+func (r Request) kind() (string, error) {
+	if !r.ScheduledFor.IsZero() {
+		if r.Mode == governance.Manual || r.ActorID != uuid.Nil || r.Key != uuid.Nil || r.ParentID != uuid.Nil ||
+			len(r.Ready) != 0 || !r.ScheduledFor.Equal(r.ScheduledFor.Truncate(time.Minute)) {
+			return "", ErrInvalid
+		}
+		return "schedule", nil
+	}
+	if r.ActorID == uuid.Nil || r.Key == uuid.Nil || len(r.Ready) == 0 {
+		return "", ErrInvalid
+	}
+	if r.ParentID != uuid.Nil {
+		return "rerun", nil
+	}
+	if r.Mode != governance.Manual {
+		return "", ErrInvalid
+	}
+	return "manual", nil
+}
+
+func validSet(ids []uuid.UUID) bool {
+	if len(ids) == 0 {
+		return false
+	}
+	seen := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		if id == uuid.Nil || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+// Record returns the durable execution ID and whether this transaction
+// created it. A local observation and the corresponding forecast use the
+// same path. On replay compare the immutable request fields directly.
+func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID, bool, error) {
+	kind, err := r.kind()
+	if err != nil || now.IsZero() {
+		return uuid.Nil, false, ErrInvalid
+	}
+	p, err := lockPublication(ctx, tx, r.Revision)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	var id uuid.UUID
+	if kind == "schedule" {
+		var revision uuid.UUID
+		err = tx.QueryRow(ctx, `SELECT id,revision_id FROM cronhub.job_executions
+            WHERE job_id=$1 AND scheduled_for_utc=$2 AND trigger_kind='schedule'`, r.JobID, r.ScheduledFor.UTC()).Scan(&id, &revision)
+		if err == nil && revision != r.RevisionID {
+			return uuid.Nil, false, ErrConflict
+		}
+	} else {
+		if !validSet(r.Ready) {
+			return uuid.Nil, false, ErrInvalid
+		}
+		var same bool
+		err = tx.QueryRow(ctx, `SELECT e.id, e.job_id=$5 AND e.revision_id=$6 AND e.parent_id IS NOT DISTINCT FROM $7
+            AND (SELECT array_agg(runner_id ORDER BY runner_id) FROM cronhub.execution_targets t WHERE t.execution_id=e.id)
+                = ARRAY(SELECT unnest($8::uuid[]) ORDER BY 1)
+            FROM cronhub.job_executions e WHERE scope_id=$1 AND actor_id=$2 AND trigger_kind=$3 AND idempotency_key=$4`,
+			r.ScopeID, r.ActorID, kind, r.Key, r.JobID, r.RevisionID, nullableID(r.ParentID), r.Ready).Scan(&id, &same)
+		if err == nil && !same {
+			return uuid.Nil, false, ErrConflict
+		}
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return id, false, err
+	}
+
+	ids := p.targets
+	if !validSet(ids) {
+		return uuid.Nil, false, ErrInvalid
+	}
+	if kind != "schedule" {
+		if !p.active || (kind == "manual" && len(r.Ready) != len(ids)) {
+			return uuid.Nil, false, ErrConflict
+		}
+		for _, runner := range r.Ready {
+			if !slices.Contains(ids, runner) {
+				return uuid.Nil, false, ErrNotFound
+			}
+		}
+		ids = r.Ready
+	}
+	// Lock and validate the entire set before persisting even the parent.
+	// Never substitute a new runner, including one reusing a former name.
+	var count int
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT r.id FROM cronhub.runners r
+        WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[]) AND btrim(r.name)<>''
+          AND ($4::timestamptz IS NULL OR EXISTS (
+            SELECT FROM cronhub.schedule_assignments s WHERE s.job_id=$5 AND s.runner_id=r.id
+              AND s.revision_id=$6 AND s.effective_from <= $4 AND $4 < s.valid_until
+          ))
+          AND ($7::uuid IS NULL OR (
+            SELECT a.status FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
+            JOIN cronhub.job_executions e ON e.id=t.execution_id
+            WHERE e.job_id=$5 AND e.id=$7 AND t.runner_id=r.id
+            ORDER BY a.attempt_no DESC LIMIT 1
+          ) IN ('failed','timed_out'))
+        ORDER BY r.id FOR SHARE OF r) locked`, r.ScopeID, p.env, ids, nullableTime(r.ScheduledFor), r.JobID, r.RevisionID, nullableID(r.ParentID)).Scan(&count)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	if count != len(ids) {
+		return uuid.Nil, false, ErrConflict
+	}
+
+	id = uuid.New()
+	tag, err := tx.Exec(ctx, `INSERT INTO cronhub.job_executions
+        (id,scope_id,env,job_id,revision_id,trigger_kind,scheduled_for_utc,actor_id,idempotency_key,parent_id,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        ON CONFLICT (scope_id,actor_id,trigger_kind,idempotency_key)
+            WHERE trigger_kind <> 'schedule' DO NOTHING`, id, r.ScopeID, p.env, r.JobID, r.RevisionID, kind,
+		nullableTime(r.ScheduledFor), nullableID(r.ActorID), nullableID(r.Key), nullableID(r.ParentID), now.UTC())
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	// A concurrent request for a different job can race on the same
+	// manual key even though each transaction holds its own job lock.
+	if tag.RowsAffected() != 1 {
+		return uuid.Nil, false, ErrConflict
+	}
+	_, err = tx.Exec(ctx, `WITH snapshots AS (
+        INSERT INTO cronhub.execution_targets (id,execution_id,runner_id,runner_name,scope_id,env,revision_id)
+        SELECT gen_random_uuid(),$1,id,name,$2,$3,$4 FROM cronhub.runners WHERE id=ANY($5::uuid[])
+        RETURNING id
+    ) INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status)
+      SELECT gen_random_uuid(),id,1,'queued' FROM snapshots`, id, r.ScopeID, p.env, r.RevisionID, ids)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	return id, true, nil
+}
+
+func nullableID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
+func nullableTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	t = instant(t)
+	return &t
+}

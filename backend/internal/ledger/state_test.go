@@ -1,0 +1,106 @@
+package ledger
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+var tick = time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)
+
+func evidence(status Status, at time.Time) Event {
+	e := Event{SourceID: uuid.New(), Status: status, At: at}
+	if status == Claimed {
+		e.LeaseUntil = at.Add(time.Minute)
+	}
+	return e
+}
+
+func TestTransitions(t *testing.T) {
+	all := []Status{Queued, Claimed, Running, CancelRequested, Unknown, Succeeded, Failed, TimedOut, Cancelled, PolicyDenied, Missed, SkippedMaintenance, SkippedOverlap, "invalid"}
+	legal := map[Status][]Status{
+		Queued:          {Claimed, Cancelled, PolicyDenied, Missed, SkippedMaintenance, SkippedOverlap},
+		Claimed:         {Running, Cancelled, PolicyDenied, Unknown},
+		Running:         {CancelRequested, Unknown, Succeeded, Failed, TimedOut, Cancelled},
+		CancelRequested: {Unknown, Succeeded, Failed, TimedOut, Cancelled},
+		Unknown:         {Succeeded, Failed, TimedOut, Cancelled, PolicyDenied},
+	}
+	for _, from := range all {
+		a := Attempt{Status: from, Version: 1, LeaseUntil: tick}
+		for _, to := range all {
+			b, err := a.Apply(evidence(to, tick), tick)
+			if slices.Contains(legal[from], to) {
+				if err != nil || b.Status != to || b.Version != 2 {
+					t.Errorf("%s -> %s: %v, %v", from, to, b, err)
+				}
+			} else if !errors.Is(err, ErrTransition) || b != a {
+				t.Errorf("allowed %s -> %s: %v", from, to, err)
+			}
+		}
+	}
+}
+
+func TestUnknownAfterLease(t *testing.T) {
+	a := Attempt{Status: Queued, Version: 1}
+	for _, status := range []Status{Claimed, Running, CancelRequested} {
+		var err error
+		a, err = a.Apply(evidence(status, tick), tick)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	expiry := a.LeaseUntil
+	for _, at := range []time.Time{expiry.Add(-time.Microsecond), expiry.Add(time.Minute)} {
+		if _, err := a.Apply(evidence(Unknown, at), expiry); !errors.Is(err, ErrTransition) {
+			t.Fatal(err)
+		}
+	}
+	a, err := a.Apply(evidence(Unknown, expiry), expiry)
+	if err != nil || !a.FinishedAt.IsZero() || a.LeaseUntil.IsZero() {
+		t.Fatalf("unknown: %+v %v", a, err)
+	}
+	for _, status := range []Status{Queued, Claimed, Running, PolicyDenied} {
+		if _, err := a.Apply(evidence(status, expiry), expiry); !errors.Is(err, ErrTransition) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Apply(evidence(Failed, tick.Add(-time.Second)), expiry); !errors.Is(err, ErrTransition) {
+		t.Fatal(err)
+	}
+	result := tick.Add(30 * time.Second)
+	a, err = a.Apply(evidence(Succeeded, result), expiry.Add(time.Hour))
+	if err != nil || !a.FinishedAt.Equal(result) || !a.LeaseUntil.IsZero() {
+		t.Fatalf("late result: %+v %v", a, err)
+	}
+}
+
+func TestSummary(t *testing.T) {
+	for _, tc := range []struct {
+		statuses []Status
+		want     string
+	}{
+		{nil, ""}, {[]Status{"typo"}, ""},
+		{[]Status{Succeeded, Succeeded}, "succeeded"},
+		{[]Status{SkippedMaintenance, SkippedOverlap}, "skipped"},
+		{[]Status{PolicyDenied}, "policy_denied"},
+		{[]Status{Cancelled}, "cancelled"},
+		{[]Status{Failed, TimedOut, Missed}, "failed"},
+		{[]Status{Succeeded, Failed}, "partial"},
+		{[]Status{Succeeded, Claimed}, "pending"},
+		{[]Status{CancelRequested, Queued}, "running"},
+		{[]Status{Queued, Running, Unknown, Succeeded, Failed}, "unknown"},
+	} {
+		result, err := Summarize(tc.statuses)
+		slices.Reverse(tc.statuses)
+		reversed, _ := Summarize(tc.statuses)
+		if result != reversed || result.Status != tc.want || (tc.want == "") != (err != nil) {
+			t.Fatal(tc, result, err)
+		}
+		if tc.want == "unknown" && (result.Unknown != 1 || result.Pending != 1 || result.Running != 1 || result.Total != 5) {
+			t.Fatal(result)
+		}
+	}
+}
