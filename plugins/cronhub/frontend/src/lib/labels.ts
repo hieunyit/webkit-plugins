@@ -61,9 +61,82 @@ export function useCronHubLabels() {
         default: return v;
       }
     };
+    const tab = (v: string): string => {
+      switch (v) {
+        case 'dashboard': return t('tabs.dashboard');
+        case 'runners': return t('tabs.runners');
+        case 'jobs': return t('tabs.jobs');
+        case 'runs': return t('tabs.runs');
+        case 'settings': return t('tabs.settings');
+        default: return v;
+      }
+    };
+    const dashboard = (v: string): string => {
+      switch (v) {
+        case 'jobs': return t('dashboard.jobs');
+        case 'runners': return t('dashboard.runners');
+        case 'queued': return t('dashboard.queued');
+        case 'running': return t('dashboard.running');
+        case 'failed': return t('dashboard.failed');
+        case 'succeeded': return t('dashboard.succeeded');
+        case 'scheduler_checked_at': return t('dashboard.scheduler_checked_at');
+        default: return v;
+      }
+    };
+    const column = (v: string): string => {
+      switch (v) {
+        case 'name': return t('columns.name');
+        case 'env': return t('columns.env');
+        case 'enabled': return t('columns.enabled');
+        case 'last_seen_at': return t('columns.last_seen_at');
+        case 'slug': return t('columns.slug');
+        case 'latest_state': return t('columns.latest_state');
+        case 'mode': return t('columns.mode');
+        case 'schedule': return t('columns.schedule');
+        case 'runner_name': return t('columns.runner_name');
+        case 'status': return t('columns.status');
+        case 'trigger_kind': return t('columns.trigger_kind');
+        case 'created_at': return t('columns.created_at');
+        case 'revision_number': return t('columns.revision_number');
+        case 'state': return t('columns.state');
+        case 'active': return t('columns.active');
+        default: return v;
+      }
+    };
+    const action = (v: string): string => {
+      switch (v) {
+        case 'history': return t('actions.history');
+        case 'disable': return t('actions.disable');
+        case 'revoke': return t('actions.revoke');
+        case 'reenroll': return t('actions.reenroll');
+        case 'cancel': return t('actions.cancel');
+        case 'logs': return t('actions.logs');
+        case 'approve': return t('actions.approve');
+        case 'publish': return t('actions.publish');
+        case 'run': return t('actions.run');
+        case 'pause': return t('actions.pause');
+        case 'rollback': return t('actions.rollback');
+        case 'revise': return t('actions.revise');
+        default: return v;
+      }
+    };
+    const jobField = (v: string): string => {
+      switch (v) {
+        case 'catalog_id': return t('jobFields.catalog_id');
+        case 'catalog_version': return t('jobFields.catalog_version');
+        case 'policy_id': return t('jobFields.policy_id');
+        case 'policy_version': return t('jobFields.policy_version');
+        case 'mode': return t('jobFields.mode');
+        case 'target_mode': return t('jobFields.target_mode');
+        case 'target_ids': return t('jobFields.target_ids');
+        case 'schedule': return t('jobFields.schedule');
+        case 'timezone': return t('jobFields.timezone');
+        default: return v;
+      }
+    };
     const yesNo = (v: boolean): string => (v ? t('common.yes') : t('common.no'));
     const dateTime = (value: string | null | undefined, timeZone?: string | null) => formatTimestamp(value, { locale, timeZone });
     const number = (value: number | null | undefined) => formatCount(value, locale);
-    return { locale, status, revisionState, mode, env, trigger, yesNo, dateTime, number };
+    return { locale, tab, dashboard, column, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number };
   }, [t, locale]);
 }

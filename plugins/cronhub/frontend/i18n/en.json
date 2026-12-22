@@ -25,7 +25,8 @@
     "empty": "No records in this workspace.",
     "actions": "Actions",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "notSet": "Not configured"
   },
   "dashboard": {
     "jobs": "Jobs",
@@ -57,13 +58,18 @@
     "revisionHistory": "Revision history · {{slug}}",
     "noRevisions": "No revisions are available.",
     "compareRevision": "Compare revision with active",
-    "noRevisionDiff": "No configuration differences."
+    "noRevisionDiff": "No configuration differences.",
+    "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
+    "revisionOption": "Revision {{number}} · {{state}}",
+    "runnerOption": "{{name}} · {{env}}",
+    "diffChange": "{{field}}: {{from}} → {{to}}"
   },
   "settings": {
     "current": "Active catalog and policy",
     "catalogChoice": "Task and policy version",
     "applyCatalog": "Save selected catalog and policy",
-    "catalogHint": "Only task and policy versions advertised by an enrolled runner are offered."
+    "catalogHint": "Only task and policy versions advertised by an enrolled runner are offered.",
+    "currentValue": "Task {{task}} @{{taskVersion}}, policy {{policy}} @{{policyVersion}}"
   },
   "run": {
     "logs": "Execution log",
@@ -97,7 +103,8 @@
     "publish": "Publish",
     "run": "Run now",
     "pause": "Pause",
-    "rollback": "Create rollback revision"
+    "rollback": "Create rollback revision",
+    "revise": "Edit (new revision)"
   },
   "errors": {
     "generic": "The request failed. Try again.",
@@ -145,5 +152,16 @@
   "trigger": {
     "schedule": "Schedule",
     "manual": "Manual"
+  },
+  "jobFields": {
+    "catalog_id": "Task",
+    "catalog_version": "Task version",
+    "policy_id": "Policy",
+    "policy_version": "Policy version",
+    "mode": "Dispatch",
+    "target_mode": "Target mode",
+    "target_ids": "Target runners",
+    "schedule": "Schedule",
+    "timezone": "Time zone"
   }
 }

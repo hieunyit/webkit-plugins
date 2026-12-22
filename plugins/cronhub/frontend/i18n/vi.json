@@ -25,7 +25,8 @@
     "empty": "Không có dữ liệu trong không gian làm việc này.",
     "actions": "Thao tác",
     "yes": "Có",
-    "no": "Không"
+    "no": "Không",
+    "notSet": "Chưa cấu hình"
   },
   "dashboard": {
     "jobs": "Công việc",
@@ -57,13 +58,18 @@
     "revisionHistory": "Lịch sử phiên bản · {{slug}}",
     "noRevisions": "Không có phiên bản nào.",
     "compareRevision": "So sánh với phiên bản đang hoạt động",
-    "noRevisionDiff": "Không có khác biệt cấu hình."
+    "noRevisionDiff": "Không có khác biệt cấu hình.",
+    "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
+    "revisionOption": "Bản {{number}} · {{state}}",
+    "runnerOption": "{{name}} · {{env}}",
+    "diffChange": "{{field}}: {{from}} → {{to}}"
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
     "catalogChoice": "Phiên bản tác vụ và chính sách",
     "applyCatalog": "Lưu catalog và chính sách đã chọn",
-    "catalogHint": "Chỉ hiển thị phiên bản tác vụ và chính sách được runner đã đăng ký quảng bá."
+    "catalogHint": "Chỉ hiển thị phiên bản tác vụ và chính sách được runner đã đăng ký quảng bá.",
+    "currentValue": "Tác vụ {{task}} @{{taskVersion}}, chính sách {{policy}} @{{policyVersion}}"
   },
   "run": {
     "logs": "Nhật ký thực thi",
@@ -97,7 +103,8 @@
     "publish": "Phát hành",
     "run": "Chạy ngay",
     "pause": "Tạm dừng",
-    "rollback": "Tạo phiên bản khôi phục"
+    "rollback": "Tạo phiên bản khôi phục",
+    "revise": "Sửa (tạo bản mới)"
   },
   "errors": {
     "generic": "Yêu cầu thất bại. Hãy thử lại.",
@@ -145,5 +152,16 @@
   "trigger": {
     "schedule": "Theo lịch",
     "manual": "Thủ công"
+  },
+  "jobFields": {
+    "catalog_id": "Tác vụ",
+    "catalog_version": "Phiên bản tác vụ",
+    "policy_id": "Chính sách",
+    "policy_version": "Phiên bản chính sách",
+    "mode": "Cách chạy",
+    "target_mode": "Chế độ đích",
+    "target_ids": "Runner đích",
+    "schedule": "Lịch",
+    "timezone": "Múi giờ"
   }
 }
