@@ -40,9 +40,10 @@ func execute(ctx context.Context, t task, credential *syscall.Credential, logLim
 		logs = &logCapture{limit: logLimit, patterns: patterns}
 		cmd.Stdout, cmd.Stderr = logs, logs
 	}
-	if err := cmd.Start(); err != nil {
+	if err := orphans.start(cmd); err != nil {
 		return outcome{status: "failed"}
 	}
+	defer orphans.release(cmd.Process.Pid)
 
 	exited := make(chan error, 1)
 	go func() { exited <- waitWithoutReaping(cmd.Process.Pid) }()

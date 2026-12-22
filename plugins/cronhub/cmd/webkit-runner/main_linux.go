@@ -67,6 +67,10 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err := requireNoNewPrivileges(); err != nil {
 		return err
 	}
+	if err := becomeSubreaper(); err != nil {
+		return fmt.Errorf("become child subreaper: %w", err)
+	}
+	go orphans.run(ctx)
 	patterns, err := logPatterns(cfg.Redact)
 	if err != nil {
 		return err
