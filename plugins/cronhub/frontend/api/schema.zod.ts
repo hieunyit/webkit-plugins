@@ -101,7 +101,8 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
 export const JobRevisionListSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     items: z.array(JobRevisionSchema),
-    next_before: z.int().nullable(),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
   }))();
 
 export const RunnerListSchema = /* @__PURE__ */ (() =>

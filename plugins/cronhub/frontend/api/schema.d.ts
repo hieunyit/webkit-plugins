@@ -465,7 +465,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
-            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_conflict, unavailable, internal, ...). */
+            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, self_action_forbidden, idempotency_key_reused, unavailable, internal, ...). */
             code: string;
             request_id: string;
             /** @description Present on 422 validation_failed. Each entry has a JSON pointer (body field) or a parameter (query). */
@@ -575,8 +575,10 @@ export interface components {
         };
         JobRevisionList: {
             items: components["schemas"]["JobRevision"][];
-            /** @description Exclusive cursor for an older page */
-            next_before: number | null;
+            /** @description Opaque signed cursor of the next (older) page. Absent on the last page. Bound to scope_id and the job, so it is refused for another scope or job. */
+            next_page_token?: string;
+            /** @description Revision count of the job. Present only when include_total=true. */
+            total_size?: number;
         };
         RunnerList: {
             items: components["schemas"]["Runner"][];
@@ -1023,7 +1025,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1143,7 +1145,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1234,7 +1236,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1354,7 +1356,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1615,7 +1617,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1745,7 +1747,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1787,9 +1789,12 @@ export interface operations {
         parameters: {
             query: {
                 scope_id: string;
-                /** @description Exclusive revision number from the previous page */
-                before?: number;
-                limit?: number;
+                /** @description Items per page (default 50, maximum 200; larger values are clamped). */
+                page_size?: components["parameters"]["PageSize"];
+                /** @description Opaque signed cursor from next_page_token. A tampered token, or one replayed for another scope_id, is 400 invalid_request. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description Send true to compute total_size (an extra count query). */
+                include_total?: components["parameters"]["IncludeTotal"];
             };
             header?: never;
             path: {
@@ -1844,7 +1849,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1976,7 +1981,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2171,7 +2176,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Source is unpublished, scope settings no longer allow the task, or the idempotency key was reused */
+            /** @description Source is unpublished or scope settings no longer allow the task */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2207,7 +2212,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2348,7 +2353,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2489,7 +2494,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2595,7 +2600,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict, or self_action_forbidden when the caller authored the revision */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2631,7 +2636,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2773,7 +2778,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2914,7 +2919,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3055,7 +3060,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3196,7 +3201,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3515,7 +3520,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;
