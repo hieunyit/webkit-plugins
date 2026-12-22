@@ -18,8 +18,22 @@ openapi: api/cronhub.openapi.yaml
 capabilities:
   routes:
     - /cronhub
+  human_tx: true
+  machine_tx: true
+  core_read:
+    - groups_public
+  audit_actions:
+    - "cronhub.*"
   permissions:
     - "cronhub:read"
+    - "cronhub:write"
+    - "cronhub:approve"
+    - "cronhub:publish"
+    - "cronhub:run"
+    - "cronhub:cancel"
+    - "cronhub:manage"
+    - "cronhub:runner"
+    - "cronhub:logs"
   datasets:
     - cronhub.execution_daily
     - cronhub.runner_health
@@ -31,6 +45,7 @@ capabilities:
     - cronhub.list_offline_runners
   jobs:
     - cronhub.archive_reconcile
+    - cronhub.dispatch
   storage:
     quota_mb: 1024
     max_object_mb: 16

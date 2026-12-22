@@ -1,0 +1,317 @@
+package backend
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
+	"github.com/hieunyit/webkit/go/module"
+	"github.com/jackc/pgx/v5"
+)
+
+type taskRef struct {
+	TaskID        string `json:"task_id"`
+	TaskVersion   string `json:"task_version"`
+	PolicyID      string `json:"policy_id"`
+	PolicyVersion string `json:"policy_version"`
+}
+type machineMessage struct {
+	Tasks     []taskRef     `json:"tasks,omitempty"`
+	Sequence  *int          `json:"seq,omitempty"`
+	Protocol  int           `json:"protocol_version"`
+	Runner    uuid.UUID     `json:"runner_id"`
+	Scope     uuid.UUID     `json:"scope_id"`
+	Env       string        `json:"environment"`
+	Execution uuid.UUID     `json:"execution_id,omitempty"`
+	Target    uuid.UUID     `json:"target_id,omitempty"`
+	Attempt   uuid.UUID     `json:"attempt_id,omitempty"`
+	Revision  uuid.UUID     `json:"revision_id,omitempty"`
+	Event     uuid.UUID     `json:"event_id,omitempty"`
+	Status    ledger.Status `json:"status,omitempty"`
+	ExitCode  *int          `json:"exit_code,omitempty"`
+	Log       string        `json:"log,omitempty"`
+	Truncated bool          `json:"log_truncated,omitempty"`
+}
+
+func (m machineMessage) address() ledger.Address {
+	return ledger.Address{ScopeID: m.Scope, ExecutionID: m.Execution, RevisionID: m.Revision, RunnerID: m.Runner, TargetID: m.Target, AttemptID: m.Attempt, Environment: m.Env}
+}
+func (p *Plugin) machineRoutes(router module.Router) {
+	for _, op := range []string{"heartbeat", "claim", "start", "check", "result", "log"} {
+		path := "/cronhub/runners/{runner_id}/"
+		if op != "heartbeat" && op != "claim" {
+			path += "attempts/{attempt_id}/"
+		}
+		router.POST(path+op, p.machine(op), module.MachineOnly("cronhub:runner"), module.Summary("Runner "+op))
+	}
+}
+func (p *Plugin) machine(op string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var m machineMessage
+		if err := decodeBody(w, r, &m, 400000); err != nil || m.Protocol != 1 || m.Scope == uuid.Nil || m.Runner == uuid.Nil || m.Env == "" || m.Runner.String() != r.PathValue("runner_id") {
+			controlError(w, errInput)
+			return
+		}
+		if op != "heartbeat" && op != "claim" && (m.Attempt.String() != r.PathValue("attempt_id") || m.Attempt == uuid.Nil || m.Execution == uuid.Nil || m.Target == uuid.Nil || m.Revision == uuid.Nil) {
+			controlError(w, errInput)
+			return
+		}
+		if p.deps.Tx == nil || p.deps.Machines == nil || p.deps.Audit == nil {
+			controlError(w, errUnavailable)
+			return
+		}
+		ctx := r.Context()
+		var reply any
+		err := p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
+			var scope, sa uuid.UUID
+			var env string
+			var generation int64
+			err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env).Scan(&scope, &env, &sa, &generation)
+			if err != nil {
+				return err
+			}
+			intent := module.MachineIntent{Permission: "cronhub:runner", RunnerID: m.Runner, Scope: module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: scope}, Env: env, Protocol: "1"}
+			verify := func() (int64, error) {
+				ref, e := p.deps.Machines.RequireInTx(ctx, tx, intent)
+				if e != nil {
+					return 0, e
+				}
+				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.ServiceAccountID != sa || ref.Env != env || ref.Generation < generation {
+					return 0, module.ErrPermissionDenied
+				}
+				return ref.Generation, nil
+			}
+			verified, err := verify()
+			if err != nil {
+				return err
+			}
+			if verified != generation {
+				if _, err = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET generation=$2 WHERE runner_id=$1`, m.Runner, verified); err != nil {
+					return err
+				}
+				generation = verified
+			}
+			var evidence bool
+			switch op {
+			case "heartbeat":
+				if len(m.Tasks) > 128 {
+					return errInput
+				}
+				seen := make(map[taskRef]bool, len(m.Tasks))
+				for _, task := range m.Tasks {
+					if seen[task] || !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
+						return errInput
+					}
+					seen[task] = true
+				}
+				catalog, e := json.Marshal(m.Tasks)
+				if e != nil {
+					return e
+				}
+				if m.Tasks == nil {
+					catalog = []byte("[]")
+				}
+				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1 AND catalog IS DISTINCT FROM $2`, m.Runner, catalog); e != nil {
+					return e
+				}
+				_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
+			case "claim":
+				reply, evidence, err = claimAttempt(ctx, tx, &m, generation)
+			default:
+				reply, evidence, err = machineAttempt(ctx, tx, m, op, generation)
+			}
+			if err != nil {
+				return err
+			}
+			if evidence {
+				err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub.machine_" + op, TargetType: "attempt", TargetID: m.Attempt, Scope: &intent.Scope, Changes: map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}})
+				if err != nil {
+					return err
+				}
+			}
+			verified, err = verify()
+			if err == nil && verified != generation {
+				return module.ErrPermissionDenied
+			}
+			return err
+		})
+		if err != nil {
+			controlError(w, err)
+			return
+		}
+		if reply == nil {
+			w.WriteHeader(204)
+			return
+		}
+		writeJSON(w, 200, reply)
+	}
+}
+func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
+	var task, taskVersion, policy, pv string
+	var previousLease *time.Time
+	// Replay a lost claim response for the same credential generation until
+	// start is accepted. Unresolved running attempts bar any new claim.
+	err := tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,a.lease_until
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ JOIN cronhub.job_executions e ON e.id=t.execution_id JOIN cronhub.job_revisions r ON r.id=t.revision_id
+ JOIN cronhub.jobs j ON j.id=e.job_id
+ JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id
+ JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
+ LEFT JOIN cronhub.online_claims c ON c.attempt_id=a.id
+ WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3
+ AND ((a.status='queued' AND (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())))
+      OR (a.status='claimed' AND c.generation=$4 AND a.lease_until>clock_timestamp()))
+ AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL
+ AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
+ AND NOT EXISTS(SELECT FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
+                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)
+ ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation).
+		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &previousLease)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var now time.Time
+	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		return nil, false, err
+	}
+	until := now.Add(2 * time.Minute)
+	if previousLease != nil {
+		until = *previousLease
+		if !now.Before(until) {
+			return nil, false, nil
+		}
+	} else {
+		if _, err = ledger.Ingest(ctx, tx, m.address(), ledger.Event{SourceID: uuid.New(), Status: ledger.Claimed, At: now, LeaseUntil: until}, now); err != nil {
+			return nil, false, err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO cronhub.online_claims(attempt_id,generation) VALUES($1,$2)`, m.Attempt, generation); err != nil {
+			return nil, false, err
+		}
+	}
+	return map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}, previousLease == nil, nil
+}
+func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string, generation int64) (any, bool, error) {
+	var st ledger.Status
+	var until time.Time
+	var started bool
+	var allowed bool
+	err := tx.QueryRow(ctx, `SELECT a.status,lease.lease_until,a.started_at IS NOT NULL,
+ j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL
+ AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
+ AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
+ AND c.generation=$8
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
+ JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
+ JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id JOIN cronhub.online_claims c ON c.attempt_id=a.id
+ JOIN cronhub.execution_events lease ON lease.attempt_id=a.id AND lease.status='claimed'
+ WHERE (a.id,t.id,t.runner_id,t.execution_id,t.revision_id,t.scope_id,t.env)=($1,$2,$3,$4,$5,$6,$7)
+ FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation).Scan(&st, &until, &started, &allowed)
+	if err != nil {
+		return nil, false, err
+	}
+	var now time.Time
+	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		return nil, false, err
+	}
+	if op == "log" {
+		if m.Event == uuid.Nil || m.Sequence == nil || *m.Sequence < 0 || *m.Sequence > 255 || len(m.Log) == 0 || len(m.Log) > 65536 || strings.ContainsRune(m.Log, 0) {
+			return nil, false, errInput
+		}
+		var same bool
+		err := tx.QueryRow(ctx, `SELECT seq=$3 AND output=$4 FROM cronhub.attempt_log_chunks WHERE attempt_id=$1 AND event_id=$2`, m.Attempt, m.Event, *m.Sequence, m.Log).Scan(&same)
+		if err == nil {
+			if !same {
+				return nil, false, ledger.ErrConflict
+			}
+			return nil, false, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, err
+		}
+		if !now.Before(until) || (st != ledger.Running && st != ledger.CancelRequested) {
+			return nil, false, ledger.ErrConflict
+		}
+		var used int
+		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(octet_length(output)),0) FROM cronhub.attempt_log_chunks WHERE attempt_id=$1`, m.Attempt).Scan(&used); err != nil {
+			return nil, false, err
+		}
+		if used+len(m.Log) > 65536 {
+			return nil, false, errInput
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_log_chunks VALUES($1,$2,$3,$4)`, m.Attempt, m.Event, *m.Sequence, m.Log)
+		return nil, false, err
+	}
+	if op == "check" || op == "start" {
+		if op == "start" && m.Event == uuid.Nil {
+			return nil, false, errInput
+		}
+		canceled := !allowed || !now.Before(until) || (st != ledger.Claimed && st != ledger.Running)
+		reply := map[string]any{"canceled": canceled, "expires_at": until}
+		if op == "check" || canceled {
+			return reply, false, nil
+		}
+		if st == ledger.Running {
+			var replay bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM cronhub.execution_events WHERE attempt_id=$1 AND source_id=$2 AND status='running')`, m.Attempt, m.Event).Scan(&replay)
+			if err == nil && !replay {
+				err = ledger.ErrConflict
+			}
+			return reply, false, err
+		}
+		ok, err := ledger.Ingest(ctx, tx, m.address(), ledger.Event{SourceID: m.Event, Status: ledger.Running, At: now}, now)
+		return reply, ok, err
+	}
+	if m.Event == uuid.Nil || len(m.Log) > 65536 || (m.ExitCode != nil && (*m.ExitCode < math.MinInt32 || *m.ExitCode > math.MaxInt32)) {
+		return nil, false, errInput
+	}
+	switch m.Status {
+	case ledger.Succeeded, ledger.Failed, ledger.TimedOut, ledger.Cancelled, ledger.PolicyDenied, ledger.Unknown:
+	default:
+		return nil, false, errInput
+	}
+	data, _ := json.Marshal(m)
+	fp := sha256.Sum256(data)
+	var replay bool
+	err = tx.QueryRow(ctx, `SELECT source_id=$2 AND fingerprint=$3 FROM cronhub.attempt_results
+ WHERE attempt_id=$1 AND (source_id=$2 OR (status='unknown')=($4='unknown'))
+ ORDER BY (source_id=$2) DESC LIMIT 1`, m.Attempt, m.Event, fp[:], m.Status).Scan(&replay)
+	if err == nil {
+		if !replay {
+			return nil, false, ledger.ErrConflict
+		}
+		return nil, false, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, err
+	}
+	next := m.Status
+	switch {
+	case m.Status == ledger.Unknown && st == ledger.Unknown:
+		next = ""
+	case !started && st == ledger.Cancelled && (m.Status == ledger.Cancelled || m.Status == ledger.PolicyDenied || m.Status == ledger.Unknown):
+		// The host closed an offer before authorizing start. Acknowledge
+		// the runner's local receipt without replacing that outcome.
+		next = ""
+	case m.Status == ledger.Unknown && st == ledger.Claimed && !now.Before(until):
+		next = ledger.Cancelled
+	}
+	if next != "" {
+		_, err = ledger.Ingest(ctx, tx, m.address(), ledger.Event{SourceID: m.Event, Status: next, At: now}, now)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncated) VALUES($1,$2,$3,$4,$5,$6,$7)`, m.Attempt, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated)
+	return nil, true, err
+}

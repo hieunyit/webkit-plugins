@@ -1,0 +1,210 @@
+package backend
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/calendar"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
+	"github.com/jackc/pgx/v5"
+)
+
+func validRefs(c changeRequest) bool {
+	return ident.MatchString(c.CatalogID) && ident.MatchString(c.CatalogVersion) && ident.MatchString(c.PolicyID) && ident.MatchString(c.PolicyVersion)
+}
+func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if !validRefs(c.changeRequest) {
+		return changed{}, errInput
+	}
+	var version governance.Version
+	var err error
+	if c.version == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings VALUES($1,1,$2,$3,$4,$5)
+ ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&version)
+	} else {
+		err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5
+ WHERE scope_id=$1 AND version=$6 RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version).Scan(&version)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = governance.ErrStaleVersion
+	}
+	return changed{ID: c.scope, Version: version}, err
+}
+func checkTargets(ctx context.Context, tx pgx.Tx, c change) error {
+	var matching bool
+	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5
+ FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !matching) {
+		return governance.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	var count int
+	// Claims and starts lock the binding and revalidate the catalog. Keep
+	// this lookup read-only to preserve the lock order with those requests.
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[]) AND b.disabled_at IS NULL AND b.revoked_at IS NULL
+ AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&count)
+	if err == nil && count != len(c.TargetIDs) {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+func lockJob(ctx context.Context, tx pgx.Tx, c *change) (*uuid.UUID, error) {
+	var ver governance.Version
+	var active *uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT version,env,active_revision_id FROM cronhub.jobs WHERE scope_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE`, c.scope, c.id).Scan(&ver, &c.Env, &active)
+	if err == nil && ver != c.version {
+		return nil, governance.ErrStaleVersion
+	}
+	return active, err
+}
+func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if !validRefs(c.changeRequest) || len(c.TargetIDs) == 0 || len(c.TargetIDs) > 128 {
+		return changed{}, errInput
+	}
+	seen := make(map[uuid.UUID]bool, len(c.TargetIDs))
+	for _, id := range c.TargetIDs {
+		if id == uuid.Nil || seen[id] {
+			return changed{}, errInput
+		}
+		seen[id] = true
+	}
+	switch c.Mode {
+	case governance.Manual:
+		if c.Schedule != "" || c.Timezone != "" {
+			return changed{}, errInput
+		}
+	case governance.Central:
+		if _, err := calendar.Parse(c.Schedule, c.Timezone); err != nil {
+			return changed{}, errInput
+		}
+	default:
+		return changed{}, errInput
+	}
+	if c.op == "create_job" {
+		if !ident.MatchString(c.Slug) || !ident.MatchString(c.Env) || c.Env != strings.ToLower(c.Env) {
+			return changed{}, errInput
+		}
+		c.id = uuid.New()
+		_, err := tx.Exec(ctx, `INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,$3,$4,$5,$6,$7)`, c.id, c.scope, c.Env, c.Slug, c.actor, c.now, c.Reason)
+		if err != nil {
+			return changed{}, err
+		}
+	} else {
+		if _, err := lockJob(ctx, tx, &c); err != nil {
+			return changed{}, err
+		}
+	}
+	if err := checkTargets(ctx, tx, c); err != nil {
+		return changed{}, err
+	}
+	var num int64
+	if err := tx.QueryRow(ctx, `SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$1`, c.id).Scan(&num); err != nil {
+		return changed{}, err
+	}
+	rid := uuid.New()
+	targetMode := "pinned"
+	if len(c.TargetIDs) > 1 {
+		targetMode = "fan_out"
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason)
+ VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,''),nullif($9,''),$10,$11,$12,$13,$14,$15)`, rid, c.id, num, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason)
+	if err != nil {
+		return changed{}, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,$4,$5)`, c.id, rid, c.actor, c.now, c.Reason)
+	if err != nil {
+		return changed{}, err
+	}
+	if c.op != "create_job" {
+		if _, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id); err != nil {
+			return changed{}, err
+		}
+	}
+	return changed{ID: c.id, Revision: &rid, Version: c.version + 1}, nil
+}
+func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	active, err := lockJob(ctx, tx, &c)
+	if err != nil {
+		return changed{}, err
+	}
+	if c.op == "pause" {
+		tag, err := tx.Exec(ctx, `UPDATE cronhub.jobs SET version=version+1,pause_requested_by=$2,pause_requested_at=$3,pause_reason=$4 WHERE id=$1 AND pause_requested_at IS NULL`, c.id, c.actor, c.now, c.Reason)
+		if err == nil && tag.RowsAffected() != 1 {
+			err = governance.ErrConflict
+		}
+		return changed{ID: c.id, Version: c.version + 1}, err
+	}
+	if c.op == "run" {
+		if active == nil {
+			return changed{}, governance.ErrConflict
+		}
+		c.revision = *active
+	}
+	var author uuid.UUID
+	err = tx.QueryRow(ctx, `SELECT created_by,catalog_id,catalog_version,policy_id,policy_version,target_ids,mode FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode)
+	if err != nil {
+		return changed{}, err
+	}
+	if err = checkTargets(ctx, tx, c); err != nil {
+		return changed{}, err
+	}
+	switch c.op {
+	case "approve":
+		if author == c.actor {
+			return changed{}, governance.ErrSelfApproval
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals VALUES($1,$2,$3,'approve',$4,$5,$6)`, c.id, c.revision, author, c.actor, c.now, c.Reason)
+	case "publish":
+		var newer bool
+		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision_number FROM cronhub.job_revisions WHERE id=$1),0)<(SELECT revision_number FROM cronhub.job_revisions WHERE id=$2)`, active, c.revision).Scan(&newer)
+		if err != nil {
+			return changed{}, err
+		}
+		if !newer {
+			return changed{}, governance.ErrConflict
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_publications(job_id,revision_id,published_by,published_at,reason) VALUES($1,$2,$3,$4,$5)`, c.id, c.revision, c.actor, c.now, c.Reason)
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE cronhub.jobs SET active_revision_id=$2,pause_requested_by=NULL,pause_requested_at=NULL,pause_reason=NULL WHERE id=$1`, c.id, c.revision)
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_cursors(job_id,checked_at) VALUES($1,$2) ON CONFLICT(job_id) DO UPDATE SET checked_at=excluded.checked_at`, c.id, c.now)
+		}
+	case "run":
+		id, _, e := ledger.Record(ctx, tx, ledger.Request{Revision: ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs}, c.now)
+		return changed{ID: id, Revision: &c.revision, Version: c.version}, e
+	}
+	if err != nil {
+		return changed{}, err
+	}
+	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
+	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1}, err
+}
+func cancelAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	var addr ledger.Address
+	var ver governance.Version
+	var status ledger.Status
+	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status)
+	if err != nil {
+		return changed{}, err
+	}
+	if ver != c.version {
+		return changed{}, governance.ErrStaleVersion
+	}
+	addr.AttemptID = c.id
+	addr.ScopeID = c.scope
+	next := ledger.CancelRequested
+	if status == ledger.Queued || status == ledger.Claimed {
+		next = ledger.Cancelled
+	}
+	_, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: next, At: c.now, SourceID: c.key}, c.now)
+	return changed{ID: c.id, Version: ver + 1}, err
+}

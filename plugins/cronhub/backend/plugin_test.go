@@ -25,6 +25,15 @@ type stubRouter struct {
 }
 
 func (s *stubRouter) GET(path string, h http.HandlerFunc, opts ...module.RouteOption) {
+	s.add(http.MethodGet, path, h, opts...)
+}
+func (s *stubRouter) POST(path string, h http.HandlerFunc, opts ...module.RouteOption) {
+	s.add(http.MethodPost, path, h, opts...)
+}
+func (s *stubRouter) PATCH(path string, h http.HandlerFunc, opts ...module.RouteOption) {
+	s.add(http.MethodPatch, path, h, opts...)
+}
+func (s *stubRouter) add(method, path string, h http.HandlerFunc, opts ...module.RouteOption) {
 	var spec module.RouteSpec
 	for _, opt := range opts {
 		if opt != nil {
@@ -32,7 +41,7 @@ func (s *stubRouter) GET(path string, h http.HandlerFunc, opts ...module.RouteOp
 		}
 	}
 	s.routes = append(s.routes, registeredRoute{
-		method:  http.MethodGet,
+		method:  method,
 		path:    path,
 		handler: h,
 		spec:    spec,
@@ -54,7 +63,7 @@ func TestManifestAndMetadata(t *testing.T) {
 	}
 
 	perms := p.Permissions()
-	if len(perms) != 1 || perms[0].Code != "cronhub:read" {
+	if len(perms) != len(manifest.Capabilities.Permissions) || perms[0].Code != "cronhub:read" {
 		t.Fatalf("unexpected permissions: %+v", perms)
 	}
 	if got := manifest.Capabilities.Datasets; !slices.Equal(got, []string{"cronhub.execution_daily", "cronhub.runner_health"}) {
@@ -81,7 +90,7 @@ func TestStatusRoute(t *testing.T) {
 	router := &stubRouter{}
 	p.Routes(router)
 
-	if len(router.routes) != 2 {
+	if len(router.routes) < 2 {
 		t.Fatalf("expected 2 registered route, got %d", len(router.routes))
 	}
 

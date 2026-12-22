@@ -33,7 +33,7 @@ type Plugin struct {
 func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	p.deps = d
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
-		return nil // read-only status remains usable when archive storage was not approved/configured.
+		return nil // Control-plane operations use PostgreSQL independently of archive storage.
 	}
 	objects, err := newStorageObjects(d.Storage)
 	if err != nil {
@@ -68,10 +68,9 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	return nil
 }
 
-// Jobs runs bounded archive reconciliation even when CronHub's request surface is disabled.
-// The collector is idempotent and uses the shared PostgreSQL repository plus the durable Storage fence.
+// Jobs reconciles online schedules and archived log objects.
 func (p *Plugin) Jobs() []module.JobHandler {
-	return []module.JobHandler{{
+	return []module.JobHandler{{Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch}, {
 		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true,
 		Handle: func(ctx context.Context, _ module.Job) error {
 			if p.archive == nil {
@@ -110,6 +109,14 @@ func (p *Plugin) Migrations() fs.FS {
 func (p *Plugin) Permissions() []module.Permission {
 	return []module.Permission{
 		module.Perm("cronhub:read", "Xem trạng thái CronHub", "Read CronHub status"),
+		module.Perm("cronhub:write", "Soạn công việc", "Draft jobs"),
+		module.Perm("cronhub:approve", "Duyệt công việc", "Approve revisions"),
+		module.Perm("cronhub:publish", "Phát hành công việc", "Publish revisions"),
+		module.Perm("cronhub:run", "Chạy công việc", "Run jobs"),
+		module.Perm("cronhub:cancel", "Hủy lần chạy", "Cancel attempts"),
+		module.Perm("cronhub:manage", "Quản trị CronHub", "Manage scope settings and runners"),
+		module.Perm("cronhub:runner", "Chạy tác vụ", "Machine protocol"),
+		module.Perm("cronhub:logs", "Xem nhật ký", "Read attempt output"),
 	}
 }
 
@@ -119,7 +126,7 @@ func (p *Plugin) Routes(r module.Router) {
 		"/cronhub/status",
 		p.handleStatus,
 		module.Require("cronhub:read"),
-		module.Summary("Get CronHub read-only status"),
+		module.Summary("Get CronHub plugin status"),
 	)
 	r.GET(
 		"/cronhub/observations",
@@ -128,6 +135,9 @@ func (p *Plugin) Routes(r module.Router) {
 		module.AnyScope("cronhub."+cronhubScopeKind),
 		module.Summary("Get CronHub observations"),
 	)
+	p.controlReads(r)
+	p.controlWrites(r)
+	p.machineRoutes(r)
 }
 
 func (p *Plugin) handleStatus(w http.ResponseWriter, _ *http.Request) {
@@ -136,6 +146,6 @@ func (p *Plugin) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(statusResponse{
 		Plugin:   "cronhub",
 		Status:   "ok",
-		ReadOnly: true,
+		ReadOnly: p.deps.Human == nil || p.deps.Machines == nil || p.deps.Tx == nil || p.deps.Audit == nil,
 	})
 }

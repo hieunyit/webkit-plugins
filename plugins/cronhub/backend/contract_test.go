@@ -2,6 +2,7 @@ package backend_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hieunyit/plugins/cronhub/backend"
@@ -33,40 +34,57 @@ func TestPluginContract(t *testing.T) {
 	if got := manifest.EffectiveIsolation(); got != "isolated" {
 		t.Fatalf("EffectiveIsolation() = %q, want %q", got, "isolated")
 	}
-	wantPermissions := []string{"cronhub:read"}
+	for _, capability := range []string{"human_tx", "machine_tx", module.CapGroupsPublic} {
+		if !manifest.Capabilities.Has(capability) {
+			t.Errorf("manifest missing %s", capability)
+		}
+	}
+	var wantPermissions []string
+	for _, perm := range p.Permissions() {
+		wantPermissions = append(wantPermissions, perm.Code)
+	}
 	if !slices.Equal(manifest.Capabilities.Permissions, wantPermissions) {
 		t.Fatalf("Capabilities.Permissions = %v, want %v", manifest.Capabilities.Permissions, wantPermissions)
 	}
 }
 
-// CH05 keeps CronHub read-only until the host can prove the session in the
-// mutation transaction. Check what generated clients see alongside the router.
-func TestReadOnlyOpenAPIAndRoutes(t *testing.T) {
+func TestOpenAPIAndProtectedRoutes(t *testing.T) {
 	p := &backend.Plugin{}
 	var spec struct {
 		Permissions []string `yaml:"x-permissions"`
 		Paths       map[string]map[string]struct {
 			Permission string `yaml:"x-permission"`
+			Machine    bool   `yaml:"x-machine"`
 		} `yaml:"paths"`
 	}
 	if err := yaml.Unmarshal(p.OpenAPI(), &spec); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"cronhub:read"}
+	var want []string
+	for _, perm := range p.Permissions() {
+		want = append(want, perm.Code)
+	}
 	if !slices.Equal(spec.Permissions, want) {
 		t.Fatalf("OpenAPI permissions = %v, want %v", spec.Permissions, want)
 	}
 	router := &stubRouter{}
 	p.Routes(router)
 	for _, route := range router.routes {
-		if route.method != "GET" || route.spec.Public || route.spec.Authenticated || !slices.Equal(route.spec.Perms, want) {
-			t.Errorf("expected protected read route for %s, got %+v", route.path, route.spec)
+		if route.spec.Public || route.spec.Authenticated || len(route.spec.Perms) != 1 {
+			t.Fatalf("unprotected route %s", route.path)
 		}
 		methods := spec.Paths[route.path]
-		if len(methods) != 1 || methods["get"].Permission != "cronhub:read" {
-			t.Errorf("expected only GET with cronhub:read for %s, got %v", route.path, methods)
+		method := strings.ToLower(route.method)
+		if methods[method].Permission != route.spec.Perms[0] {
+			t.Errorf("%s %s permission differs", method, route.path)
 		}
-		delete(spec.Paths, route.path)
+		if route.spec.Machine != (route.spec.Perms[0] == "cronhub:runner") || route.spec.Machine != methods[method].Machine {
+			t.Errorf("incorrect machine route %s", route.path)
+		}
+		delete(methods, method)
+		if len(methods) == 0 {
+			delete(spec.Paths, route.path)
+		}
 	}
 	if len(spec.Paths) != 0 {
 		t.Errorf("OpenAPI advertises unregistered paths %v", spec.Paths)

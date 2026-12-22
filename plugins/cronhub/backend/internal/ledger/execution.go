@@ -248,6 +248,18 @@ func Forecast(ctx context.Context, tx pgx.Tx, ref Revision, from, until time.Tim
 // and the corresponding due expectation use the same path. A replay must
 // match the original target snapshot even if assignments later changed.
 func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID, bool, error) {
+	return record(ctx, tx, r, now, false)
+}
+
+// RecordOnlineTick records a due tick owned solely by the online control plane.
+// Local and remote schedule owners must never coexist for this job.
+func RecordOnlineTick(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID, bool, error) {
+	if r.Mode != governance.Central || r.ScheduledFor.IsZero() {
+		return uuid.Nil, false, ErrInvalid
+	}
+	return record(ctx, tx, r, now, true)
+}
+func record(ctx context.Context, tx pgx.Tx, r Request, now time.Time, online bool) (uuid.UUID, bool, error) {
 	kind, err := r.kind()
 	if err != nil || now.IsZero() || r.ScheduledFor.After(now) {
 		return uuid.Nil, false, ErrInvalid
@@ -296,7 +308,22 @@ func Record(ctx context.Context, tx pgx.Tx, r Request, now time.Time) (uuid.UUID
 		return uuid.Nil, false, ErrInvalid
 	}
 	var targets snapshot
-	if kind == "schedule" {
+	if online {
+		if !p.active || r.ScheduledFor.Before(p.publishedAt) {
+			return uuid.Nil, false, ErrOwner
+		}
+		var owner bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM cronhub.schedule_assignments WHERE job_id=$1 AND stopped_at IS NULL)`, r.JobID).Scan(&owner); err != nil {
+			return uuid.Nil, false, err
+		}
+		if owner {
+			return uuid.Nil, false, ErrOwner
+		}
+		targets = snapshot{revision: r.RevisionID, ids: p.targets, revisions: make([]uuid.UUID, len(p.targets))}
+		for i := range targets.revisions {
+			targets.revisions[i] = r.RevisionID
+		}
+	} else if kind == "schedule" {
 		targets, err = scheduledSnapshot(ctx, tx, r, p.targets)
 		if err != nil {
 			return uuid.Nil, false, err

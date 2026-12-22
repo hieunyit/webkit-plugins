@@ -1,4 +1,4 @@
-// Package ledger records simulated executions. The caller supplies a trusted
+// Package ledger records executions. The caller supplies a trusted
 // clock, authorized scope and a READ COMMITTED transaction. Roll back on error.
 // No operation dispatches work or creates a retry automatically.
 package ledger

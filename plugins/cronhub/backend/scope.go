@@ -64,6 +64,18 @@ func (s *cronhubGroupScopeProvider) Label() module.I18n {
 	}
 }
 
+func (s *cronhubGroupScopeProvider) groupsSQL() string {
+	// Include persisted observation scopes for compatibility with deployments
+	// that collected observations before binding runners to IAM groups.
+	const observed = `SELECT DISTINCT scope_id AS id, scope_id::text AS name FROM cronhub.runners`
+	if !s.p.deps.Capabilities.Has(module.CapGroupsPublic) {
+		return observed
+	}
+	return `SELECT id,name FROM core_api.groups_public
+		UNION ALL SELECT historic.id,historic.name FROM (` + observed + `) historic
+		WHERE NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=historic.id)`
+}
+
 func (s *cronhubGroupScopeProvider) Get(ctx context.Context, id uuid.UUID) (*module.ScopeInfo, error) {
 	if s.p == nil || s.p.deps.DB == nil {
 		return nil, errDBNotConfigured
@@ -72,10 +84,7 @@ func (s *cronhubGroupScopeProvider) Get(ctx context.Context, id uuid.UUID) (*mod
 	var info module.ScopeInfo
 	err := s.p.deps.DB.QueryRow(
 		ctx,
-		`SELECT DISTINCT scope_id, scope_id::text
-		 FROM cronhub.runners
-		 WHERE scope_id = $1
-		 LIMIT 1`,
+		`SELECT id,name FROM (`+s.groupsSQL()+`) groups WHERE id=$1`,
 		id,
 	).Scan(&info.ID, &info.Name)
 	if err != nil {
@@ -103,32 +112,10 @@ func (s *cronhubGroupScopeProvider) List(ctx context.Context, q string, limit in
 		return nil, nil
 	}
 
-	var (
-		rows pgx.Rows
-		err  error
-	)
-	if q == "" {
-		rows, err = s.p.deps.DB.Query(
-			ctx,
-			`SELECT DISTINCT scope_id, scope_id::text
-			 FROM cronhub.runners
-			 ORDER BY scope_id::text
-			 LIMIT $1`,
-			limit,
-		)
-	} else {
-		pattern := "%" + likeEscaper.Replace(q) + "%"
-		rows, err = s.p.deps.DB.Query(
-			ctx,
-			`SELECT DISTINCT scope_id, scope_id::text
-			 FROM cronhub.runners
-			 WHERE scope_id::text ILIKE $1 ESCAPE '\'
-			 ORDER BY scope_id::text
-			 LIMIT $2`,
-			pattern,
-			limit,
-		)
-	}
+	pattern := "%" + likeEscaper.Replace(q) + "%"
+	rows, err := s.p.deps.DB.Query(ctx, `SELECT id,name FROM (`+s.groupsSQL()+`) groups
+		WHERE name ILIKE $1 ESCAPE '\' OR id::text ILIKE $1 ESCAPE '\'
+		ORDER BY name,id LIMIT $2`, pattern, limit)
 	if err != nil {
 		return nil, err
 	}

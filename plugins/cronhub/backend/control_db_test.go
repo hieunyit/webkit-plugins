@@ -1,0 +1,317 @@
+package backend
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hieunyit/webkit/go/module"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type testControlTx struct{ db *pgxpool.Pool }
+
+func (t testControlTx) WithTx(ctx context.Context, fn func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, t.db, fn)
+}
+
+type testControlAudit struct{ fail bool }
+
+func (a *testControlAudit) InTx(ctx context.Context, tx pgx.Tx, entry module.AuditEntry) error {
+	if a.fail {
+		return errUnavailable
+	}
+	return nil
+}
+
+type testControlMachines struct {
+	sa    uuid.UUID
+	allow bool
+}
+
+func (m *testControlMachines) RequireInTx(ctx context.Context, tx pgx.Tx, i module.MachineIntent) (module.MachineRef, error) {
+	if !m.allow {
+		return module.MachineRef{}, module.ErrPermissionDenied
+	}
+	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, ServiceAccountID: m.sa, Generation: 1}, nil
+}
+func (m *testControlMachines) CreateEnrollmentInTx(context.Context, pgx.Tx, module.EnrollmentIntent) (module.EnrollmentRef, error) {
+	return module.EnrollmentRef{Token: "test-enrollment", Generation: 1, ExpiresAt: time.Now().Add(time.Minute)}, nil
+}
+func (m *testControlMachines) RevokeInTx(context.Context, pgx.Tx, module.EnrollmentIntent) error {
+	return nil
+}
+
+func TestControlPlaneHTTPWithPostgres(t *testing.T) {
+	dsn := os.Getenv("WEBKIT_TEST_DB")
+	if dsn == "" {
+		t.Skip("WEBKIT_TEST_DB not set")
+	}
+	ctx := t.Context()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	scope := uuid.New()
+	otherScope := uuid.New()
+	actor := module.Actor{SubjectType: "user", ID: uuid.New(), SessionID: uuid.New()}
+	audit := &testControlAudit{}
+	machines := &testControlMachines{sa: uuid.New(), allow: true}
+	p := &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines, Human: module.HumanFunc(func(ctx context.Context, _ pgx.Tx, i module.HumanIntent) (module.HumanRef, error) {
+		if i.Scope == nil || !i.RequireElevated || (i.Scope.ID != scope && i.Scope.ID != otherScope) {
+			return module.HumanRef{}, module.ErrPermissionDenied
+		}
+		a, _ := module.ActorFrom(ctx)
+		return module.HumanRef{UserID: a.ID, SessionID: a.SessionID}, nil
+	})}}
+	defer func() {
+		for _, q := range []string{
+			`DELETE FROM cronhub.attempt_results WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
+			`DELETE FROM cronhub.attempt_log_chunks WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
+			`DELETE FROM cronhub.online_claims WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
+			`DELETE FROM cronhub.execution_events WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
+			`DELETE FROM cronhub.execution_attempts WHERE target_id IN(SELECT id FROM cronhub.execution_targets WHERE scope_id=$1)`,
+			`DELETE FROM cronhub.execution_targets WHERE scope_id=$1`, `DELETE FROM cronhub.job_executions WHERE scope_id=$1`,
+			`DELETE FROM cronhub.schedule_cursors WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`, `UPDATE cronhub.jobs SET active_revision_id=NULL WHERE scope_id=$1`,
+			`DELETE FROM cronhub.job_publications WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`, `DELETE FROM cronhub.job_approvals WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`,
+			`DELETE FROM cronhub.job_submissions WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`, `DELETE FROM cronhub.job_revisions WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`,
+			`DELETE FROM cronhub.jobs WHERE scope_id=$1`, `DELETE FROM cronhub.runner_bindings WHERE runner_id IN(SELECT id FROM cronhub.runners WHERE scope_id=$1)`, `DELETE FROM cronhub.runners WHERE scope_id=$1`,
+			`DELETE FROM cronhub.scope_settings WHERE scope_id=$1`, `DELETE FROM cronhub.mutation_receipts WHERE scope_id=$1`,
+		} {
+			if _, e := db.Exec(context.Background(), q, scope); e != nil {
+				t.Errorf("cleanup %v", e)
+				return
+			}
+		}
+	}()
+	requestScope := scope
+	call := func(op string, id, rev, key uuid.UUID, version string, body any, expect int) changed {
+		t.Helper()
+		var operation operation
+		for _, o := range operations {
+			if o.op == op {
+				operation = o
+				break
+			}
+		}
+		data, _ := json.Marshal(body)
+		r := httptest.NewRequest("POST", "/?scope_id="+requestScope.String(), bytes.NewReader(data)).WithContext(module.WithActor(ctx, actor))
+		r.Header.Set("If-Match", version)
+		r.Header.Set("Idempotency-Key", key.String())
+		r.SetPathValue("id", id.String())
+		r.SetPathValue("revision", rev.String())
+		w := httptest.NewRecorder()
+		p.humanChange(operation)(w, r)
+		if w.Code != expect {
+			t.Fatalf("%s: %d %s", op, w.Code, w.Body.String())
+		}
+		var result changed
+		if expect == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return result
+	}
+	settings := changeRequest{CatalogID: "system-check", CatalogVersion: "1", PolicyID: "standard", PolicyVersion: "1", Reason: "control test"}
+	requestScope = uuid.New()
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"0"`, settings, 403)
+	requestScope = scope
+	audit.fail = true
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"0"`, settings, 503)
+	audit.fail = false
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"0"`, settings, 200)
+	binding := changeRequest{Env: "test", Name: "runner-" + scope.String(), Reason: "test", ServiceAccountID: &machines.sa}
+	key := uuid.New()
+	runner := call("bind", uuid.Nil, uuid.Nil, key, "", binding, 200)
+	if runner.Token == "" {
+		t.Fatal("missing one-time enrollment token")
+	}
+	if retry := call("bind", uuid.Nil, uuid.Nil, key, "", binding, 200); retry.ID != runner.ID || retry.Token != "" {
+		t.Fatal("unsafe replay")
+	}
+	m := machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test", Tasks: []taskRef{{"system-check", "1", "standard", "1"}}}
+	send := func(op string, expected int) map[string]json.RawMessage {
+		t.Helper()
+		data, _ := json.Marshal(m)
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+		r.SetPathValue("runner_id", m.Runner.String())
+		r.SetPathValue("attempt_id", m.Attempt.String())
+		w := httptest.NewRecorder()
+		p.machine(op)(w, r)
+		if w.Code != expected {
+			t.Fatalf("%s %d %s", op, w.Code, w.Body.String())
+		}
+		var body map[string]json.RawMessage
+		if expected == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return body
+	}
+	machines.allow = false
+	send("heartbeat", 403)
+	machines.allow = true
+	send("heartbeat", 204)
+	m.Tasks = nil
+	draft := settings
+	draft.TargetIDs = []uuid.UUID{runner.ID}
+	draft.Mode = "manual"
+	draft.Env = "test"
+	draft.Slug = "system-check"
+	job := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
+	reason := changeRequest{Reason: "test"}
+	call("approve", job.ID, *job.Revision, uuid.New(), `"1"`, reason, 403)
+	actor.ID = uuid.New()
+	call("approve", job.ID, *job.Revision, uuid.New(), `"1"`, reason, 200)
+	call("publish", job.ID, *job.Revision, uuid.New(), `"2"`, reason, 200)
+	requestScope = otherScope
+	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 404)
+	requestScope = scope
+	key = uuid.New()
+	run := call("run", job.ID, uuid.Nil, key, `"3"`, reason, 200)
+	if replay := call("run", job.ID, uuid.Nil, key, `"3"`, reason, 200); replay.ID != run.ID {
+		t.Fatal("duplicate run")
+	}
+	call("run", job.ID, uuid.Nil, key, `"3"`, changeRequest{Reason: "changed"}, 409)
+	m.Scope = uuid.New()
+	send("claim", 404)
+	m.Scope = scope
+	send("heartbeat", 204)
+	send("claim", 204)
+	m.Tasks = []taskRef{{"system-check", "1", "standard", "1"}}
+	send("heartbeat", 204)
+	m.Tasks = nil
+	accept := func(claim map[string]json.RawMessage) {
+		t.Helper()
+		for name, dest := range map[string]*uuid.UUID{"execution_id": &m.Execution, "target_id": &m.Target, "attempt_id": &m.Attempt, "revision_id": &m.Revision} {
+			if err := json.Unmarshal(claim[name], dest); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	claim := send("claim", 200)
+	if replay := send("claim", 200); string(replay["attempt_id"]) != string(claim["attempt_id"]) || string(replay["expires_at"]) != string(claim["expires_at"]) {
+		t.Fatal("claim replay changed the offer")
+	}
+	accept(claim)
+	if m.Execution != run.ID {
+		t.Fatal("wrong execution offered")
+	}
+	m.Event = uuid.New()
+	audit.fail = true
+	send("start", 503)
+	audit.fail = false
+	send("start", 200)
+	send("start", 200)
+	m.Event = uuid.New()
+	send("start", 409)
+	m.Event = uuid.New()
+	seq := 0
+	m.Sequence = &seq
+	m.Log = "log chunk"
+	send("log", 204)
+	send("log", 204)
+	m.Log = "changed chunk"
+	send("log", 409)
+	m.Sequence = nil
+	m.Event = uuid.New()
+	m.Status = "succeeded"
+	m.Log = "execution output"
+	send("result", 204)
+	send("result", 204)
+	m.Log = "changed"
+	send("result", 409)
+	var count int
+	err = db.QueryRow(ctx, `SELECT count(*) FROM cronhub.attempt_results WHERE attempt_id=$1`, m.Attempt).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("result count %d %v", count, err)
+	}
+	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
+	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 200)
+	accept(send("claim", 200))
+	call("cancel", m.Attempt, uuid.Nil, uuid.New(), `"2"`, reason, 200)
+	m.Event = uuid.New()
+	if start := send("start", 200); string(start["canceled"]) != "true" {
+		t.Fatal("cancelled offer still granted start")
+	}
+	m.Event = uuid.New()
+	m.Status = "cancelled"
+	send("result", 204)
+	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
+	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 200)
+	accept(send("claim", 200))
+	m.Event = uuid.New()
+	send("start", 200)
+	// Simulate loss of the lease while the task is running.
+	if _, err := db.Exec(ctx, `UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp() WHERE id=$1`, m.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.dispatch(ctx, module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if lease := send("check", 200); string(lease["canceled"]) != "true" {
+		t.Fatal("expired lease still active")
+	}
+	m.Event = uuid.New()
+	m.Status = "unknown"
+	send("result", 204)
+	m.Event = uuid.New()
+	m.Status = "succeeded"
+	send("result", 204)
+	var state string
+	if err := db.QueryRow(ctx, `SELECT status FROM cronhub.execution_attempts WHERE id=$1`, m.Attempt).Scan(&state); err != nil || state != "succeeded" {
+		t.Fatalf("late result left status %q: %v", state, err)
+	}
+	// Backdate a scheduled publication in this test only so the host worker
+	// observes three due UTC minutes without sleeping for real clock ticks.
+	draft.Mode = "central"
+	draft.Schedule = "* * * * *"
+	draft.Timezone = "UTC"
+	draft.Slug = "scheduled-check"
+	scheduled := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
+	actor.ID = uuid.New()
+	call("approve", scheduled.ID, *scheduled.Revision, uuid.New(), `"1"`, reason, 200)
+	call("publish", scheduled.ID, *scheduled.Revision, uuid.New(), `"2"`, reason, 200)
+	if _, err := db.Exec(ctx, `UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '3 minutes' WHERE job_id=$1`, scheduled.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '3 minutes' WHERE job_id=$1`, scheduled.ID); err != nil {
+		t.Fatal(err)
+	}
+	dispatchErrors := make(chan error, 2)
+	for range 2 {
+		go func() { dispatchErrors <- p.dispatch(ctx, module.Job{}) }()
+	}
+	for range 2 {
+		if err := <-dispatchErrors; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var queued, missed int
+	if err := db.QueryRow(ctx, `SELECT count(*) FILTER(WHERE a.status='queued'),count(*) FILTER(WHERE a.status='missed')
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON a.target_id=t.id WHERE t.job_id=$1`, scheduled.ID).Scan(&queued, &missed); err != nil {
+		t.Fatal(err)
+	}
+	if queued != 1 || missed != 2 {
+		t.Fatalf("scheduler queued=%d missed=%d", queued, missed)
+	}
+	call("revoke", runner.ID, uuid.Nil, uuid.New(), `"1"`, reason, 200)
+	send("heartbeat", 404)
+
+	var receipt string
+	err = db.QueryRow(ctx, `SELECT response::text FROM cronhub.mutation_receipts WHERE scope_id=$1 AND operation='bind'`, scope).Scan(&receipt)
+	if err != nil || strings.Contains(receipt, runner.Token) {
+		t.Fatalf("persisted enrollment secret or missing receipt: %v", err)
+	}
+}

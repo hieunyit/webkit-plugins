@@ -2,46 +2,54 @@ openapi: 3.1.0
 info:
   title: CronHub Plugin API
   version: 0.1.0
-  description: Read-only status endpoint for the CronHub plugin.
+  description: Scoped job governance, machine bindings and durable execution history.
 x-module: cronhub
 x-permissions:
-  - cronhub:read
+- cronhub:read
+- cronhub:write
+- cronhub:approve
+- cronhub:publish
+- cronhub:run
+- cronhub:cancel
+- cronhub:manage
+- cronhub:runner
+- cronhub:logs
 servers:
-  - url: /api/v1
+- url: /api/v1
 paths:
   /cronhub/observations:
     get:
       operationId: getCronhubObservations
       tags:
-        - cronhub
+      - cronhub
       x-permission: cronhub:read
       x-summary-en: Get CronHub observations
       summary: Get CronHub observations
       parameters:
-        - name: scope_id
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: runner_id
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: runner_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
-        "200":
+        '200':
           description: Observations snapshot
           content:
             application/json:
               schema:
                 type: object
                 required:
-                  - scope_id
-                  - runner_id
-                  - version
-                  - entries
+                - scope_id
+                - runner_id
+                - version
+                - entries
                 properties:
                   scope_id:
                     type: string
@@ -58,10 +66,10 @@ paths:
                     items:
                       type: object
                       required:
-                        - source
-                        - ref
-                        - calendar
-                        - tz
+                      - source
+                      - ref
+                      - calendar
+                      - tz
                       properties:
                         source:
                           type: string
@@ -71,33 +79,33 @@ paths:
                           type: string
                         tz:
                           type: string
-        "400":
+        '400':
           description: Invalid request parameters
-        "401":
+        '401':
           description: Unauthorized
-        "403":
+        '403':
           description: Forbidden
-        "500":
+        '500':
           description: Internal Server Error
   /cronhub/status:
     get:
       tags:
-        - cronhub
-      summary: Get CronHub plugin read-only status
-      x-summary-en: Get CronHub plugin read-only status
+      - cronhub
+      summary: Get CronHub plugin status
+      x-summary-en: Get CronHub plugin status
       operationId: getCronhubStatus
       x-permission: cronhub:read
       responses:
-        "200":
-          description: Fixed read-only status response without machine data
+        '200':
+          description: Plugin status and availability of the write gates
           content:
             application/json:
               schema:
                 type: object
                 required:
-                  - plugin
-                  - status
-                  - read_only
+                - plugin
+                - status
+                - read_only
                 properties:
                   plugin:
                     type: string
@@ -108,7 +116,2069 @@ paths:
                   read_only:
                     type: boolean
                     example: true
-        "401":
+        '401':
           description: Unauthorized
-        "403":
+        '403':
           description: Forbidden
+  /cronhub/jobs:
+    get:
+      operationId: getCronhubJobs
+      tags:
+      - cronhub
+      summary: GET /jobs
+      x-summary-en: GET /jobs
+      x-permission: cronhub:read
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobList'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+    post:
+      operationId: postCronhubJobs
+      tags:
+      - cronhub
+      summary: POST /jobs
+      x-summary-en: POST /jobs
+      x-permission: cronhub:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJob'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners:
+    get:
+      operationId: getCronhubRunners
+      tags:
+      - cronhub
+      summary: GET /runners
+      x-summary-en: GET /runners
+      x-permission: cronhub:read
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerList'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+    post:
+      operationId: postCronhubRunners
+      tags:
+      - cronhub
+      summary: POST /runners
+      x-summary-en: POST /runners
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRunner'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runs:
+    get:
+      operationId: getCronhubRuns
+      tags:
+      - cronhub
+      summary: GET /runs
+      x-summary-en: GET /runs
+      x-permission: cronhub:read
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunList'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/dashboard:
+    get:
+      operationId: getCronhubDashboard
+      tags:
+      - cronhub
+      summary: GET /dashboard
+      x-summary-en: GET /dashboard
+      x-permission: cronhub:read
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/settings:
+    get:
+      operationId: getCronhubSettings
+      tags:
+      - cronhub
+      summary: GET /settings
+      x-summary-en: GET /settings
+      x-permission: cronhub:read
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+    patch:
+      operationId: patchCronhubSettings
+      tags:
+      - cronhub
+      summary: PATCH /settings
+      x-summary-en: PATCH /settings
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSettings'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/jobs/{id}/revisions:
+    post:
+      operationId: postCronhubJobsIdRevisions
+      tags:
+      - cronhub
+      summary: POST /jobs/{id}/revisions
+      x-summary-en: POST /jobs/{id}/revisions
+      x-permission: cronhub:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRevision'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/jobs/{id}/runs:
+    post:
+      operationId: postCronhubJobsIdRuns
+      tags:
+      - cronhub
+      summary: POST /jobs/{id}/runs
+      x-summary-en: POST /jobs/{id}/runs
+      x-permission: cronhub:run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/jobs/{id}/pause:
+    post:
+      operationId: postCronhubJobsIdPause
+      tags:
+      - cronhub
+      summary: POST /jobs/{id}/pause
+      x-summary-en: POST /jobs/{id}/pause
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/jobs/{id}/revisions/{revision}/approve:
+    post:
+      operationId: postCronhubJobsIdRevisionsRevisionApprove
+      tags:
+      - cronhub
+      summary: POST /jobs/{id}/revisions/{revision}/approve
+      x-summary-en: POST /jobs/{id}/revisions/{revision}/approve
+      x-permission: cronhub:approve
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revision
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/jobs/{id}/revisions/{revision}/publish:
+    post:
+      operationId: postCronhubJobsIdRevisionsRevisionPublish
+      tags:
+      - cronhub
+      summary: POST /jobs/{id}/revisions/{revision}/publish
+      x-summary-en: POST /jobs/{id}/revisions/{revision}/publish
+      x-permission: cronhub:publish
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revision
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/attempts/{id}/cancel:
+    post:
+      operationId: postCronhubAttemptsIdCancel
+      tags:
+      - cronhub
+      summary: POST /attempts/{id}/cancel
+      x-summary-en: POST /attempts/{id}/cancel
+      x-permission: cronhub:cancel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{id}/disable:
+    post:
+      operationId: postCronhubRunnersIdDisable
+      tags:
+      - cronhub
+      summary: POST /runners/{id}/disable
+      x-summary-en: POST /runners/{id}/disable
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{id}/revoke:
+    post:
+      operationId: postCronhubRunnersIdRevoke
+      tags:
+      - cronhub
+      summary: POST /runners/{id}/revoke
+      x-summary-en: POST /runners/{id}/revoke
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/catalog:
+    get:
+      operationId: listCronhubCatalog
+      tags:
+      - cronhub
+      summary: listCronhubCatalog
+      x-summary-en: GET /runners
+      x-permission: cronhub:read
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Catalog'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/attempts/{id}/logs:
+    get:
+      operationId: getCronhubLogs
+      tags:
+      - cronhub
+      summary: getCronhubLogs
+      x-summary-en: POST /attempts/{id}/cancel
+      x-permission: cronhub:logs
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptLogs'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission denied
+        '404':
+          description: Outside scope or missing
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{id}/reenroll:
+    post:
+      operationId: reenrollCronhubRunner
+      tags:
+      - cronhub
+      summary: reenrollCronhubRunner
+      x-summary-en: POST /runners/{id}/revoke
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a quoted decimal integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+        '404':
+          description: Outside scope or missing
+        '409':
+          description: Conflict
+        '412':
+          description: Stale version
+        '428':
+          description: Missing precondition
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{runner_id}/heartbeat:
+    post:
+      operationId: runnerHeartbeat
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner heartbeat
+      summary: Runner heartbeat
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Heartbeat'
+      responses:
+        '400':
+          description: Invalid request
+        '401':
+          description: Machine credential required
+        '403':
+          description: Machine authorization denied
+        '404':
+          description: Runner binding or attempt outside scope or missing
+        '409':
+          description: Conflicting evidence
+        '204':
+          description: Accepted or no work available
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{runner_id}/claim:
+    post:
+      operationId: runnerClaim
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner claim
+      summary: Runner claim
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineIdentity'
+      responses:
+        '400':
+          description: Invalid request
+        '401':
+          description: Machine credential required
+        '403':
+          description: Machine authorization denied
+        '404':
+          description: Runner binding or attempt outside scope or missing
+        '409':
+          description: Conflicting evidence
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '204':
+          description: Accepted or no work available
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{runner_id}/attempts/{attempt_id}/start:
+    post:
+      operationId: runnerStart
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner start
+      summary: Runner start
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: attempt_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartAttempt'
+      responses:
+        '400':
+          description: Invalid request
+        '401':
+          description: Machine credential required
+        '403':
+          description: Machine authorization denied
+        '404':
+          description: Runner binding or attempt outside scope or missing
+        '409':
+          description: Conflicting evidence
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lease'
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{runner_id}/attempts/{attempt_id}/check:
+    post:
+      operationId: runnerCheck
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner check
+      summary: Runner check
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: attempt_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttemptBinding'
+      responses:
+        '400':
+          description: Invalid request
+        '401':
+          description: Machine credential required
+        '403':
+          description: Machine authorization denied
+        '404':
+          description: Runner binding or attempt outside scope or missing
+        '409':
+          description: Conflicting evidence
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lease'
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{runner_id}/attempts/{attempt_id}/result:
+    post:
+      operationId: runnerResult
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner result
+      summary: Runner result
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: attempt_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportResult'
+      responses:
+        '400':
+          description: Invalid request
+        '401':
+          description: Machine credential required
+        '403':
+          description: Machine authorization denied
+        '404':
+          description: Runner binding or attempt outside scope or missing
+        '409':
+          description: Conflicting evidence
+        '204':
+          description: Accepted or no work available
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+  /cronhub/runners/{runner_id}/attempts/{attempt_id}/log:
+    post:
+      operationId: runnerLog
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner log
+      summary: Runner log
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: attempt_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppendLog'
+      responses:
+        '400':
+          description: Invalid request
+        '401':
+          description: Machine credential required
+        '403':
+          description: Machine authorization denied
+        '404':
+          description: Runner binding or attempt outside scope or missing
+        '409':
+          description: Conflicting evidence
+        '204':
+          description: Accepted or no work available
+        '503':
+          description: Dependency unavailable
+        '500':
+          description: Internal server error
+components:
+  schemas:
+    Runner:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        env:
+          type: string
+        name:
+          type: string
+        last_seen_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        revoked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        disabled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        enabled:
+          type: boolean
+      required:
+      - id
+      - scope_id
+      - env
+      - name
+      - last_seen_at
+      - version
+      - revoked_at
+      - disabled_at
+      - enabled
+      additionalProperties: false
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        env:
+          type: string
+        slug:
+          type: string
+        version:
+          type: integer
+        active_revision_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        paused_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        latest_revision_id:
+          type: string
+          format: uuid
+        latest_state:
+          type: string
+        catalog_id:
+          type: string
+        catalog_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+        mode:
+          type: string
+        target_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        schedule:
+          anyOf:
+          - type: string
+          - type: 'null'
+        timezone:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - id
+      - scope_id
+      - env
+      - slug
+      - version
+      - active_revision_id
+      - paused_at
+      - latest_revision_id
+      - latest_state
+      - catalog_id
+      - catalog_version
+      - policy_id
+      - policy_version
+      - mode
+      - target_ids
+      - schedule
+      - timezone
+      additionalProperties: false
+    Run:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        revision_id:
+          type: string
+          format: uuid
+        runner_id:
+          type: string
+          format: uuid
+        runner_name:
+          type: string
+        attempt_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        status:
+          type: string
+        trigger_kind:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+      required:
+      - id
+      - job_id
+      - slug
+      - revision_id
+      - runner_id
+      - runner_name
+      - attempt_id
+      - version
+      - status
+      - trigger_kind
+      - created_at
+      - started_at
+      - finished_at
+      additionalProperties: false
+    RunnerList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Runner'
+      required:
+      - items
+      additionalProperties: false
+    JobList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'
+      required:
+      - items
+      additionalProperties: false
+    RunList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
+      required:
+      - items
+      additionalProperties: false
+    Dashboard:
+      type: object
+      properties:
+        jobs:
+          type: integer
+        runners:
+          type: integer
+        queued:
+          type: integer
+        running:
+          type: integer
+        failed:
+          type: integer
+        succeeded:
+          type: integer
+        scheduler_checked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+      required:
+      - jobs
+      - runners
+      - queued
+      - running
+      - failed
+      - succeeded
+      - scheduler_checked_at
+      additionalProperties: false
+    Settings:
+      type: object
+      properties:
+        version:
+          type: integer
+        catalog_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+        catalog_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+        policy_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+        policy_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - version
+      - catalog_id
+      - catalog_version
+      - policy_id
+      - policy_version
+      additionalProperties: false
+    UpdateSettings:
+      type: object
+      properties:
+        catalog_id:
+          type: string
+        catalog_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+        reason:
+          type: string
+      required:
+      - catalog_id
+      - catalog_version
+      - policy_id
+      - policy_version
+      - reason
+      additionalProperties: false
+    CreateJob:
+      type: object
+      properties:
+        env:
+          type: string
+        slug:
+          type: string
+        catalog_id:
+          type: string
+        catalog_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+        mode:
+          type: string
+        target_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        schedule:
+          type: string
+        timezone:
+          type: string
+        reason:
+          type: string
+      required:
+      - env
+      - slug
+      - catalog_id
+      - catalog_version
+      - policy_id
+      - policy_version
+      - mode
+      - target_ids
+      - reason
+      additionalProperties: false
+    CreateRevision:
+      type: object
+      properties:
+        catalog_id:
+          type: string
+        catalog_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+        mode:
+          type: string
+        target_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        schedule:
+          type: string
+        timezone:
+          type: string
+        reason:
+          type: string
+      required:
+      - catalog_id
+      - catalog_version
+      - policy_id
+      - policy_version
+      - mode
+      - target_ids
+      - reason
+      additionalProperties: false
+    CreateRunner:
+      type: object
+      properties:
+        env:
+          type: string
+        name:
+          type: string
+        service_account_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+      required:
+      - env
+      - name
+      - service_account_id
+      - reason
+      additionalProperties: false
+    Reason:
+      type: object
+      properties:
+        reason:
+          type: string
+      required:
+      - reason
+      additionalProperties: false
+    Mutation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        revision_id:
+          type: string
+          format: uuid
+        enrollment_token:
+          description: One-time enrollment token returned only on a new binding or reenrollment
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - version
+      additionalProperties: false
+    TaskRef:
+      type: object
+      properties:
+        task_id:
+          type: string
+        task_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+      required:
+      - task_id
+      - task_version
+      - policy_id
+      - policy_version
+      additionalProperties: false
+    CatalogItem:
+      type: object
+      properties:
+        runner_id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+        task_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+      required:
+      - runner_id
+      - task_id
+      - task_version
+      - policy_id
+      - policy_version
+      additionalProperties: false
+    Catalog:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogItem'
+      required:
+      - items
+      additionalProperties: false
+    LogChunk:
+      type: object
+      properties:
+        seq:
+          type: integer
+        output:
+          type: string
+      required:
+      - seq
+      - output
+      additionalProperties: false
+    AttemptLogs:
+      type: object
+      properties:
+        attempt_id:
+          type: string
+          format: uuid
+        output:
+          type: string
+        truncated:
+          type: boolean
+        exit_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        chunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogChunk'
+      required:
+      - attempt_id
+      - output
+      - truncated
+      - exit_code
+      - chunks
+      additionalProperties: false
+    MachineIdentity:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      additionalProperties: false
+    Heartbeat:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskRef'
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      additionalProperties: false
+    AttemptBinding:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        execution_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      - execution_id
+      - target_id
+      - attempt_id
+      - revision_id
+      additionalProperties: false
+    StartAttempt:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        execution_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      - execution_id
+      - target_id
+      - attempt_id
+      - revision_id
+      - event_id
+      additionalProperties: false
+    ReportResult:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        execution_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        exit_code:
+          type: integer
+        log:
+          type: string
+        log_truncated:
+          type: boolean
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      - execution_id
+      - target_id
+      - attempt_id
+      - revision_id
+      - event_id
+      - status
+      additionalProperties: false
+    AppendLog:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        execution_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+        log:
+          type: string
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      - execution_id
+      - target_id
+      - attempt_id
+      - revision_id
+      - event_id
+      - seq
+      - log
+      additionalProperties: false
+    Claim:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        execution_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+        task_version:
+          type: string
+        policy_id:
+          type: string
+        policy_version:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      - execution_id
+      - target_id
+      - attempt_id
+      - revision_id
+      - task_id
+      - task_version
+      - policy_id
+      - policy_version
+      - expires_at
+      additionalProperties: false
+    Lease:
+      type: object
+      properties:
+        canceled:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - canceled
+      - expires_at
+      additionalProperties: false
