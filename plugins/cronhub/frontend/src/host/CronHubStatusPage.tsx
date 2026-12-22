@@ -19,6 +19,9 @@ export default function CronHubStatusPage() {
   const scopeId = scope ?? '';
   const canWrite = usePermission('cronhub:write', scopeId).allowed;
   const canPublish = usePermission('cronhub:publish', scopeId).allowed;
+  const canApprove = usePermission('cronhub:approve', scopeId).allowed;
+  const canManage = usePermission('cronhub:manage', scopeId).allowed;
+  const canCancel = usePermission('cronhub:cancel', scopeId).allowed;
   const canRun = usePermission('cronhub:run', scopeId).allowed;
   const canReadLogs = usePermission('cronhub:logs', scopeId).allowed;
   const [reason, setReason] = useState('');
@@ -38,9 +41,13 @@ export default function CronHubStatusPage() {
   const [targets, setTargets] = useState('');
   const [mode, setMode] = useState('manual');
   const [schedule, setSchedule] = useState('');
+  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [token, setToken] = useState('');
   const [output, setOutput] = useState('');
   const [selectedAttempt, setSelectedAttempt] = useState('');
+
+  useEffect(() => { setToken(''); mutate.reset(); }, [tab, scopeId]);
+  useEffect(() => () => { setToken(''); mutate.reset(); }, []);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -52,7 +59,7 @@ export default function CronHubStatusPage() {
   }, []);
 
   const groups = useQuery({ queryKey: ['cronhub', 'groups'], queryFn: () => coreApi.GET('/groups') });
-  const serviceAccounts = useQuery({ queryKey: ['cronhub', 'service-accounts', scopeId], enabled: !!scopeId && canPublish, queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200 } }) });
+  const serviceAccounts = useQuery({ queryKey: ['cronhub', 'service-accounts', scopeId], enabled: !!scopeId && canManage, queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200 } }) });
   const dashboard = useQuery({ queryKey: ['cronhub', 'dashboard', scopeId], enabled: !!scopeId && tab === 'dashboard', queryFn: () => api.GET('/cronhub/dashboard', { query: { scope_id: scopeId } }) });
   const runners = useQuery({ queryKey: ['cronhub', 'runners', scopeId], enabled: !!scopeId && (tab === 'runners' || tab === 'jobs'), queryFn: () => api.GET('/cronhub/runners', { query: { scope_id: scopeId } }) });
   const jobs = useQuery({ queryKey: ['cronhub', 'jobs', scopeId], enabled: !!scopeId && tab === 'jobs', queryFn: () => api.GET('/cronhub/jobs', { query: { scope_id: scopeId } }) });
@@ -69,13 +76,13 @@ export default function CronHubStatusPage() {
   const editingJob = jobItems.find(x => x.id === editingJobId);
   const selectedJob = jobItems.find(x => x.id === selectedJobId);
   const submitJob = () => {
-    const body = { catalog_id: catalog, catalog_version: taskVersion, policy_id: policy, policy_version: policyVersion, mode, target_ids: targets.split(',').map(x => x.trim()).filter(Boolean), schedule: schedule || undefined, reason };
+    const body = { catalog_id: catalog, catalog_version: taskVersion, policy_id: policy, policy_version: policyVersion, mode, target_ids: targets.split(',').map(x => x.trim()).filter(Boolean), schedule: mode === 'central' ? schedule || undefined : undefined, timezone: mode === 'central' ? timezone : undefined, reason };
     if (editingJob) runAction('revise', () => request('POST', `/cronhub/jobs/${editingJob.id}/revisions`, body, editingJob.version));
     else runAction('create', () => request('POST', '/cronhub/jobs', { ...body, slug, env }, undefined));
   };
   const editorEntry = settingsChoices.find(x => `${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}` === editorChoice);
   const refresh = () => qc.invalidateQueries({ queryKey: ['cronhub'] });
-  const mutate = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn(), onSuccess: () => { setReason(''); refresh(); }, onError: () => setOutput(t('common.requestFailed')) });
+  const mutate = useMutation({ gcTime: 0, mutationFn: async (fn: () => Promise<unknown>) => { const res = await fn(); const d = ((res as { data?: unknown } | null)?.data ?? res) as { enrollment_token?: string } | null; setToken(d?.enrollment_token ?? ''); return undefined; }, onSuccess: () => { setReason(''); refresh(); }, onError: () => setOutput(t('common.requestFailed')) });
   const request = (method: 'POST'|'PATCH', path: string, body: unknown, version?: number) => {
     const headers = { 'Idempotency-Key': key(), ...(version !== undefined ? { 'If-Match': `"${version}"` } : {}) };
     return method === 'POST'
@@ -84,7 +91,7 @@ export default function CronHubStatusPage() {
   };
   const runAction = (label: string, fn: () => Promise<unknown>) => {
     if (!reason.trim()) { setOutput(t('common.reasonRequired')); return; }
-    setOutput(''); mutate.mutate(fn, { onSuccess: data => { const d = data as { enrollment_token?: string }; setToken(d?.enrollment_token ?? ''); setOutput(t('common.saved')); } });
+    setOutput(''); setToken(''); mutate.mutate(fn, { onSuccess: () => setOutput(t('common.saved')) });
   };
   const activeQuery = tab === 'dashboard' ? dashboard : tab === 'runners' ? runners : tab === 'jobs' ? jobs : tab === 'runs' ? runs : settings;
   const jobAction = (row: Record<string, any>, act: string) => {
@@ -93,7 +100,7 @@ export default function CronHubStatusPage() {
     if (act === 'revise') {
       setEditingJobId(row.id); setSlug(row.slug); setCatalog(row.catalog_id); setTaskVersion(row.catalog_version);
       setPolicy(row.policy_id); setPolicyVersion(row.policy_version); setEditorChoice(`${row.catalog_id}@${row.catalog_version}|${row.policy_id}@${row.policy_version}`);
-      setMode(row.mode); setTargets((row.target_ids ?? []).join(',')); setSchedule(row.schedule ?? '');
+      setMode(row.mode); setTargets((row.target_ids ?? []).join(',')); setSchedule(row.schedule ?? ''); setTimezone(row.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       return;
     }
     if (act === 'approve' || act === 'publish') return runAction(act, () => request('POST', `/cronhub/jobs/${row.id}/revisions/${row.latest_revision_id}/${act}`, { reason }, row.version));
@@ -110,7 +117,7 @@ export default function CronHubStatusPage() {
     {!scopeId ? <Card><CardContent className="py-8 text-sm text-[var(--wk-muted-fg)]">{t('common.selectScope')}</CardContent></Card> : <>
       <DataRegion isLoading={activeQuery.isLoading} error={activeQuery.error} isEmpty={false} onRetry={() => void activeQuery.refetch()}>
         {tab === 'dashboard' && dashboard.data && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(dashboard.data).map(([k,v]) => <Card key={k}><CardHeader><CardTitle>{t(`dashboard.${k}`)}</CardTitle></CardHeader><CardContent className="text-3xl font-semibold">{String(v ?? '—')}</CardContent></Card>)}</div>}
-        {tab === 'runners' && <Card><CardHeader><CardTitle>{t('tabs.runners')}</CardTitle></CardHeader><CardContent className="space-y-4">{canPublish && <><div className="grid gap-2 sm:grid-cols-4"><Input aria-label={t('runner.name')} placeholder={t('runner.name')} value={name} onChange={e=>setName(e.target.value)}/><Select aria-label={t('runner.serviceAccount')} value={sa} onChange={e=>setSa(e.target.value)}><option value="">{t('runner.serviceAccount')}</option>{(serviceAccounts.data?.items ?? []).map((item: {id:string;name:string})=><option key={item.id} value={item.id}>{item.name}</option>)}</Select><Select value={env} onChange={e=>setEnv(e.target.value)}><option value="dev">dev</option><option value="staging">staging</option><option value="prod">prod</option></Select><Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e=>setReason(e.target.value)}/></div><Button disabled={mutate.isPending || !name || !sa} onClick={()=>runAction('register',()=>request('POST','/cronhub/runners',{name,env,service_account_id:sa,reason}))}>{t('runner.register')}</Button></>}{token && <Card className="border-[var(--wk-warning)]"><CardContent className="space-y-2 py-4"><strong>{t('runner.oneTimeToken')}</strong><Input readOnly value={token}/><p className="text-sm">{t('runner.tokenWarning')}</p></CardContent></Card>}<Rows items={runnerItems} columns={['name','env','enabled','last_seen_at']} action={(row,act)=>runAction(act,()=>request('POST',`/cronhub/runners/${row.id}/${act}`,{reason},row.version))} actions={canPublish?['disable','revoke','reenroll']:[]} t={t}/></CardContent></Card>}
+        {tab === 'runners' && <Card><CardHeader><CardTitle>{t('tabs.runners')}</CardTitle></CardHeader><CardContent className="space-y-4">{canManage && <><div className="grid gap-2 sm:grid-cols-4"><Input aria-label={t('runner.name')} placeholder={t('runner.name')} value={name} onChange={e=>setName(e.target.value)}/><Select aria-label={t('runner.serviceAccount')} value={sa} onChange={e=>setSa(e.target.value)}><option value="">{t('runner.serviceAccount')}</option>{(serviceAccounts.data?.items ?? []).map((item: {id:string;name:string})=><option key={item.id} value={item.id}>{item.name}</option>)}</Select><Select value={env} onChange={e=>setEnv(e.target.value)}><option value="dev">dev</option><option value="staging">staging</option><option value="prod">prod</option></Select><Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e=>setReason(e.target.value)}/></div><Button disabled={mutate.isPending || !name || !sa} onClick={()=>runAction('register',()=>request('POST','/cronhub/runners',{name,env,service_account_id:sa,reason}))}>{t('runner.register')}</Button></>}{token && <Card className="border-[var(--wk-warning)]"><CardContent className="space-y-2 py-4"><strong>{t('runner.oneTimeToken')}</strong><Input readOnly value={token}/><p className="text-sm">{t('runner.tokenWarning')}</p></CardContent></Card>}<Rows items={runnerItems} columns={['name','env','enabled','last_seen_at']} action={(row,act)=>runAction(act,()=>request('POST',`/cronhub/runners/${row.id}/${act}`,{reason},row.version))} actions={canManage?['disable','revoke','reenroll']:[]} t={t}/></CardContent></Card>}
         {tab === 'jobs' && <Card>
           <CardHeader><CardTitle>{t('tabs.jobs')}</CardTitle></CardHeader>
           <CardContent className="space-y-4">
@@ -131,25 +138,26 @@ export default function CronHubStatusPage() {
                     {runnerItems.filter(x => x.enabled && !x.revoked_at).map(x => <option key={x.id} value={x.id}>{x.name} · {x.env}</option>)}
                   </Select>
                   <Input aria-label={t('job.schedule')} placeholder={t('job.schedule')} value={schedule} onChange={e => setSchedule(e.target.value)} />
+                  {mode === 'central' && <Input aria-label={t('job.timezone')} placeholder={t('job.timezone')} value={timezone} onChange={e => setTimezone(e.target.value)} />}
                 </>}
               </div>
               <Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e => setReason(e.target.value)} />
-              {canWrite && <div className="flex gap-2"><Button disabled={mutate.isPending || (!editingJob && !slug) || !catalog || !policy || !targets} onClick={submitJob}>{t(editingJob ? 'job.createRevision' : 'job.createDraft')}</Button>{editingJob && <Button variant="outline" onClick={() => setEditingJobId('')}>{t('common.cancelEdit')}</Button>}</div>}
+              {canWrite && <div className="flex gap-2"><Button disabled={mutate.isPending || (!editingJob && !slug) || !catalog || !policy || !targets || (mode === 'central' && (!schedule || !timezone))} onClick={submitJob}>{t(editingJob ? 'job.createRevision' : 'job.createDraft')}</Button>{editingJob && <Button variant="outline" onClick={() => setEditingJobId('')}>{t('common.cancelEdit')}</Button>}</div>}
             </>}
             <Rows items={jobItems} columns={['slug','env','latest_state','mode','schedule']} actions={row => [
               'history',
               ...(canWrite ? ['revise'] : []),
-              ...(canPublish && row.latest_state === 'submitted' ? ['approve'] : []),
+              ...(canApprove && row.latest_state === 'submitted' ? ['approve'] : []),
               ...(canPublish && row.latest_state === 'approved' ? ['publish'] : []),
               ...(canRun && row.latest_state === 'published' && row.mode === 'manual' ? ['run'] : []),
-              ...(canWrite && row.mode === 'central' ? ['pause'] : []),
+              ...(canManage && row.mode === 'central' ? ['pause'] : []),
             ]} action={jobAction} t={t} />
             {selectedJob && <Card><CardHeader><CardTitle>{t('job.revisionHistory', { slug: selectedJob.slug })}</CardTitle></CardHeader><CardContent className="space-y-3"><DataRegion isLoading={revisions.isLoading} error={revisions.error} isEmpty={!revisions.data?.items.length} onRetry={() => void revisions.refetch()} emptyTitle={t('job.noRevisions')}><Rows items={revisions.data?.items ?? []} columns={['revision_number','state','active','created_at']} actions={canPublish ? ['rollback'] : []} action={jobAction} t={t} />{revisions.data?.items.length ? <Select aria-label={t('job.compareRevision')} value={compareRevisionId} onChange={e => setCompareRevisionId(e.target.value)}><option value="">{t('job.compareRevision')}</option>{revisions.data.items.map(r => <option key={r.id} value={r.id}>v{r.revision_number} · {r.state}</option>)}</Select> : null}{compareRevisionId && (() => { const left = revisions.data?.items.find(r => r.id === compareRevisionId); const right = revisions.data?.items.find(r => r.active); if (!left || !right) return null; const fields = ['catalog_id','catalog_version','policy_id','policy_version','mode','target_mode','target_ids','schedule','timezone'] as const; const changed = fields.filter(k => JSON.stringify(left[k]) !== JSON.stringify(right[k])); return <ul className="space-y-1 text-sm">{changed.length ? changed.map(k => <li key={k}><strong>{k}</strong>: {JSON.stringify(left[k])} → {JSON.stringify(right[k])}</li>) : <li>{t('job.noRevisionDiff')}</li>}</ul>; })()}</DataRegion></CardContent></Card>}
             <p className="text-sm text-[var(--wk-muted-fg)]">{t('job.approvalHint')}</p>
           </CardContent>
         </Card>}
-        {tab === 'runs' && <Card><CardHeader><CardTitle>{t('tabs.runs')}</CardTitle></CardHeader><CardContent className="space-y-4"><Rows items={runs.data?.items ?? []} columns={['slug','runner_name','status','trigger_kind','created_at']} actions={row=>[...(canRun && ['queued','running'].includes(row.status)?['cancel']:[]),...(canReadLogs?['logs']:[])]} action={(row,act)=>act==='logs'?setSelectedAttempt(row.attempt_id):runAction(act,()=>request('POST',`/cronhub/attempts/${row.attempt_id}/cancel`,{reason},row.version))} rowKeyField="attempt_id" t={t}/>{selectedAttempt && <Card><CardHeader><CardTitle>{t('run.logs')}</CardTitle></CardHeader><CardContent><DataRegion isLoading={logs.isLoading} error={logs.error} isEmpty={!logs.data?.output} onRetry={()=>void logs.refetch()} emptyTitle={t('run.logsEmpty')}>{logs.data?.output && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-4 text-xs">{logs.data.output}</pre>}</DataRegion></CardContent></Card>}</CardContent></Card>}
-        {tab === 'settings' && settings.data && <Card><CardHeader><CardTitle>{t('tabs.settings')}</CardTitle></CardHeader><CardContent className="space-y-3"><p>{t('settings.current')}: {settings.data.catalog_id ?? '—'} @{settings.data.catalog_version ?? '—'} · {settings.data.policy_id ?? '—'} @{settings.data.policy_version ?? '—'}</p>{canWrite && <><Select aria-label={t('settings.catalogChoice')} value={settingsChoice || (currentChoice ? `${currentChoice.task_id}@${currentChoice.task_version}|${currentChoice.policy_id}@${currentChoice.policy_version}` : '')} onChange={e=>setSettingsChoice(e.target.value)}><option value="">{t('settings.catalogChoice')}</option>{settingsChoices.map(c=><option key={`${c.task_id}@${c.task_version}|${c.policy_id}@${c.policy_version}`} value={`${c.task_id}@${c.task_version}|${c.policy_id}@${c.policy_version}`}>{c.task_id} @{c.task_version} · {c.policy_id} @{c.policy_version}</option>)}</Select><Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e=>setReason(e.target.value)}/><Button disabled={mutate.isPending || !currentChoice} onClick={()=>{const c=currentChoice; if(c) runAction('settings',()=>request('PATCH','/cronhub/settings',{catalog_id:c.task_id,catalog_version:c.task_version,policy_id:c.policy_id,policy_version:c.policy_version,reason},settings.data?.version));}}>{t('settings.applyCatalog')}</Button></>}<p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.catalogHint')}</p></CardContent></Card>}
+        {tab === 'runs' && <Card><CardHeader><CardTitle>{t('tabs.runs')}</CardTitle></CardHeader><CardContent className="space-y-4"><Rows items={runs.data?.items ?? []} columns={['slug','runner_name','status','trigger_kind','created_at']} actions={row=>[...(canCancel && ['queued','running'].includes(row.status)?['cancel']:[]),...(canReadLogs?['logs']:[])]} action={(row,act)=>act==='logs'?setSelectedAttempt(row.attempt_id):runAction(act,()=>request('POST',`/cronhub/attempts/${row.attempt_id}/cancel`,{reason},row.version))} rowKeyField="attempt_id" t={t}/>{selectedAttempt && <Card><CardHeader><CardTitle>{t('run.logs')}</CardTitle></CardHeader><CardContent><DataRegion isLoading={logs.isLoading} error={logs.error} isEmpty={!logs.data?.output} onRetry={()=>void logs.refetch()} emptyTitle={t('run.logsEmpty')}>{logs.data?.output && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-4 text-xs">{logs.data.output}</pre>}</DataRegion></CardContent></Card>}</CardContent></Card>}
+        {tab === 'settings' && settings.data && <Card><CardHeader><CardTitle>{t('tabs.settings')}</CardTitle></CardHeader><CardContent className="space-y-3"><p>{t('settings.current')}: {settings.data.catalog_id ?? '—'} @{settings.data.catalog_version ?? '—'} · {settings.data.policy_id ?? '—'} @{settings.data.policy_version ?? '—'}</p>{canManage && <><Select aria-label={t('settings.catalogChoice')} value={settingsChoice || (currentChoice ? `${currentChoice.task_id}@${currentChoice.task_version}|${currentChoice.policy_id}@${currentChoice.policy_version}` : '')} onChange={e=>setSettingsChoice(e.target.value)}><option value="">{t('settings.catalogChoice')}</option>{settingsChoices.map(c=><option key={`${c.task_id}@${c.task_version}|${c.policy_id}@${c.policy_version}`} value={`${c.task_id}@${c.task_version}|${c.policy_id}@${c.policy_version}`}>{c.task_id} @{c.task_version} · {c.policy_id} @{c.policy_version}</option>)}</Select><Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e=>setReason(e.target.value)}/><Button disabled={mutate.isPending || !currentChoice} onClick={()=>{const c=currentChoice; if(c) runAction('settings',()=>request('PATCH','/cronhub/settings',{catalog_id:c.task_id,catalog_version:c.task_version,policy_id:c.policy_id,policy_version:c.policy_version,reason},settings.data?.version));}}>{t('settings.applyCatalog')}</Button></>}<p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.catalogHint')}</p></CardContent></Card>}
       </DataRegion>
       {output && <p role="status" className="text-sm">{output}</p>}
     </>}
