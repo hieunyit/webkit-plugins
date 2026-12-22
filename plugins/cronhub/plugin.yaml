@@ -2,10 +2,19 @@ id: cronhub
 name:
   vi: CronHub
   en: CronHub
+description:
+  vi: Điều phối công việc định kỳ theo phạm vi khách hàng - soạn, duyệt, phát hành, chạy qua runner và lưu nhật ký thực thi
+  en: Scoped scheduled-job control plane - draft, approve, publish and run jobs through runners with archived execution logs
 version: "0.1.0"
 webkit_compat: ">=1.0.0 <2.0.0"
+# Third-party Go modules the backend imports (P7): anything else is refused by the analyzer.
+dependencies:
+  - github.com/google/uuid
+  - github.com/jackc/pgx/v5
 isolation: isolated
 tier: standard
+limits:
+  timeout: 30s
 default_enabled: false
 can_disable: true
 requires: []
