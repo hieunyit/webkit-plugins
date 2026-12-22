@@ -57,6 +57,40 @@ export const JobSchema = /* @__PURE__ */ (() =>
     timezone: z.string().nullable(),
   }))();
 
+export const JobDetailSchema = /* @__PURE__ */ (() =>
+  JobSchema.extend({
+    created_at: z.iso.datetime({ offset: true }),
+    pause_reason: z.string().nullable(),
+  }))();
+
+export const ExecutionDetailSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    scope_id: z.uuid(),
+    env: z.string(),
+    job_id: z.uuid(),
+    slug: z.string(),
+    revision_id: z.uuid(),
+    trigger_kind: z.enum(['schedule', 'manual', 'rerun']),
+    scheduled_for_utc: z.iso.datetime({ offset: true }).nullable(),
+    parent_id: z.uuid().nullable(),
+    created_at: z.iso.datetime({ offset: true }),
+    targets: z.array(z.strictObject({
+      id: z.uuid(),
+      runner_id: z.uuid(),
+      runner_name: z.string(),
+      revision_id: z.uuid(),
+      attempts: z.array(z.strictObject({
+        id: z.uuid(),
+        attempt_no: z.int(),
+        status: z.string(),
+        version: z.int(),
+        started_at: z.iso.datetime({ offset: true }).nullable(),
+        finished_at: z.iso.datetime({ offset: true }).nullable(),
+      })),
+    })),
+  }))();
+
 export const RunSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     id: z.uuid(),

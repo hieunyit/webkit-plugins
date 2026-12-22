@@ -144,6 +144,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get job */
+        get: operations["getCronhubJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/executions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get execution */
+        get: operations["getCronhubExecution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/jobs/{id}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -518,6 +552,48 @@ export interface components {
             target_ids: string[];
             schedule: string | null;
             timezone: string | null;
+        };
+        JobDetail: components["schemas"]["Job"] & {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Reason of the central pause request. Per-machine pause acknowledgements are not recorded, so no pending count is served. */
+            pause_reason: string | null;
+        };
+        ExecutionDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            scope_id: string;
+            env: string;
+            /** Format: uuid */
+            job_id: string;
+            slug: string;
+            /** Format: uuid */
+            revision_id: string;
+            /** @enum {string} */
+            trigger_kind: "schedule" | "manual" | "rerun";
+            scheduled_for_utc: string | null;
+            parent_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            targets: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                runner_id: string;
+                runner_name: string;
+                /** Format: uuid */
+                revision_id: string;
+                attempts: {
+                    /** Format: uuid */
+                    id: string;
+                    attempt_no: number;
+                    status: string;
+                    version: number;
+                    started_at: string | null;
+                    finished_at: string | null;
+                }[];
+            }[];
         };
         Run: {
             /** Format: uuid */
@@ -973,6 +1049,14 @@ export interface operations {
                 page_token?: components["parameters"]["PageToken"];
                 /** @description Send true to compute total_size (an extra count query). */
                 include_total?: components["parameters"]["IncludeTotal"];
+                /** @description Latest revision state; a comma list matches any */
+                latest_state?: "submitted" | "approved" | "rejected" | "published";
+                /** @description Latest revision mode; a comma list matches any */
+                mode?: "local" | "central" | "manual";
+                /** @description Environment, lowercase */
+                env?: string;
+                /** @description Case-insensitive substring of the job slug, 2 to 128 characters */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -1074,7 +1158,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -1184,6 +1268,14 @@ export interface operations {
                 page_token?: components["parameters"]["PageToken"];
                 /** @description Send true to compute total_size (an extra count query). */
                 include_total?: components["parameters"]["IncludeTotal"];
+                /** @description true: enrolled, not revoked and not disabled */
+                enabled?: boolean;
+                /** @description true: enrolment revoked */
+                revoked?: boolean;
+                /** @description Environment, lowercase */
+                env?: string;
+                /** @description Case-insensitive substring of the runner name, 2 to 128 characters */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -1285,7 +1377,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -1395,6 +1487,18 @@ export interface operations {
                 page_token?: components["parameters"]["PageToken"];
                 /** @description Send true to compute total_size (an extra count query). */
                 include_total?: components["parameters"]["IncludeTotal"];
+                /** @description Attempt status; a comma list matches any */
+                status?: "queued" | "claimed" | "running" | "cancel_requested" | "unknown" | "succeeded" | "failed" | "timed_out" | "cancelled" | "policy_denied" | "missed" | "skipped_overlap" | "skipped_maintenance";
+                /** @description Execution trigger; a comma list matches any */
+                trigger_kind?: "schedule" | "manual" | "rerun";
+                /** @description Target runner (UUID list); a runner outside the scope matches nothing */
+                runner_id?: string;
+                /** @description Job (UUID list); a job outside the scope matches nothing */
+                job_id?: string;
+                /** @description Execution created at or after this RFC 3339 time */
+                created_at_after?: string;
+                /** @description Execution created before this RFC 3339 time */
+                created_at_before?: string;
             };
             header?: never;
             path?: never;
@@ -1653,6 +1757,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path?: never;
@@ -1667,7 +1772,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -1885,6 +1990,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -1901,7 +2007,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -1992,6 +2098,204 @@ export interface operations {
             };
             /** @description Missing precondition */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubJob: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: {
+                /** @description ETag of a cached copy; an unchanged record answers 304 without a body */
+                "If-None-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job as listed, plus creation time and pause reason */
+            200: {
+                headers: {
+                    /** @description Job version as a strong ETag, "v<version>"; send it as If-Match on the job mutations */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubExecution: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: {
+                /** @description ETag of a cached copy; an unchanged record answers 304 without a body */
+                "If-None-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One execution with its targets and each target's attempts */
+            200: {
+                headers: {
+                    /** @description Change token of the execution, "v<n>" with n the sum of the attempt versions. It is not an If-Match target: cancel uses attempts[].version */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionDetail"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2114,7 +2418,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
-                /** @description Job version as a quoted decimal integer */
+                /** @description Job version as a strong ETag, "v<version>" (for example "v3"); the ETag of the last read */
                 "If-Match": string;
             };
             path: {
@@ -2257,6 +2561,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -2273,7 +2578,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -2398,6 +2703,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -2414,7 +2720,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -2539,6 +2845,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -2556,7 +2863,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -2681,6 +2988,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -2698,7 +3006,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -2823,6 +3131,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -2839,7 +3148,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -2964,6 +3273,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -2980,7 +3290,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -3105,6 +3415,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -3121,7 +3432,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -3424,6 +3735,7 @@ export interface operations {
             };
             header: {
                 "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
                 "If-Match": string;
             };
             path: {
@@ -3440,7 +3752,7 @@ export interface operations {
             /** @description Committed mutation or matching idempotent replay */
             200: {
                 headers: {
-                    /** @description Current version as a quoted decimal integer */
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
                     ETag?: string;
                     [name: string]: unknown;
                 };
