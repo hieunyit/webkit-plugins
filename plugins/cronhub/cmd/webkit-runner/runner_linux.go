@@ -154,7 +154,7 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 		mayBeLost = mayBeLost || responseMayBeLost(err)
 		r.lostSuspect = mayBeLost
 		if !retryable(err) {
-			if r.renewalTooEarly(ctx, old, err, mayBeLost) {
+			if r.renewalTooEarly(ctx, old, err) {
 				return credentials{}, fmt.Errorf("%w: %v", errRenewalTooEarly, err)
 			}
 			if ctx.Err() != nil {
@@ -163,7 +163,6 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			return credentials{}, r.requireReenroll(old, err, mayBeLost)
 		}
 		if attempt+1 >= renewAttempts {
-
 			return credentials{}, fmt.Errorf("%w: %v", errRenewalDeferred, err)
 		}
 		delay := backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc())
@@ -175,21 +174,22 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 }
 
 // renewalTooEarly decides whether a 401 on renewal is a timing refusal rather
-// than a revoked credential. All of these must hold:
+// than a revoked credential or a committed renewal. The server replaces
+// token_hash in place when it commits a renewal, so a heartbeat with the
+// CURRENT credential is the decisive probe in every case, including a marker
+// left by an earlier process or a lost response: if it is accepted, no
+// renewal was committed. Requirements:
 //   - the status is 401 (403 and 409 stay definite);
-//   - no earlier renewal response can have been lost, because then the old
-//     pair may already be retired and 401 means exactly that;
 //   - at least renewSkewGuard of validity remains, so waiting is safe;
-//   - a heartbeat with the SAME credential is still accepted, the second
-//     signal that the credential is alive and only the renewal was refused.
+//   - the heartbeat is accepted (nothing committed: clear the marker and defer)
+//     or fails transiently (proves nothing: defer, marker kept).
 //
-// A heartbeat that is refused (any complete non-retryable answer) is a
-// revocation and ends in re-enrollment. A heartbeat that fails for transient
-// reasons proves nothing, so the renewal is deferred as well, never turned
-// into a lockout.
-func (r *runner) renewalTooEarly(ctx context.Context, old credentials, err error, mayBeLost bool) bool {
+// A heartbeat that is refused (any complete non-retryable answer) means the
+// credential is dead, revoked or retired by a committed renewal, and ends in
+// re-enrollment.
+func (r *runner) renewalTooEarly(ctx context.Context, old credentials, err error) bool {
 	var status *statusError
-	if mayBeLost || !errors.As(err, &status) || status.status != http.StatusUnauthorized ||
+	if !errors.As(err, &status) || status.status != http.StatusUnauthorized ||
 		old.ExpiresAt.Sub(r.nowFunc()()) <= renewSkewGuard {
 		return false
 	}
@@ -199,6 +199,15 @@ func (r *runner) renewalTooEarly(ctx context.Context, old credentials, err error
 	}
 	if probe != nil {
 		log.Printf("renewal was refused with 401 and the credential check failed transiently (%v); not treating it as revoked", probe)
+	} else {
+		// The current credential works, so no renewal was committed and the
+		// marker (and any lost-response suspicion) no longer hides anything.
+		old.RenewalPending = false
+		if werr := r.state.write(credentialFile, old); werr != nil {
+			log.Printf("unable to clear the renewal marker: %v", werr)
+		} else {
+			r.lostSuspect = false
+		}
 	}
 	log.Printf("WARNING: server refused credential renewal with 401 but the current credential is still accepted and valid for %s; "+
 		"the runner clock is probably more than %s ahead of the server. Check NTP. Renewal will be retried, no re-enrollment is needed",
@@ -257,6 +266,9 @@ func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials
 	case ctx.Err() != nil:
 		return creds, nil
 	case errors.Is(err, errRenewalDeferred) && creds.ExpiresAt.After(now()):
+		if !r.lostSuspect && errors.Is(err, errRenewalTooEarly) {
+			creds.RenewalPending = false // the marker was cleared on disk too
+		}
 		delay := backoffDelay(renewCooldownBase, renewCooldownMax, r.renewFailures, r.jitterFunc())
 		r.renewFailures++
 		r.nextRenew = now().Add(delay)

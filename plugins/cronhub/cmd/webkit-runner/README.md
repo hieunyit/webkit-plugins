@@ -102,19 +102,19 @@ the exchange, so repeating the request is always safe:
 | --- | --- |
 | Success | Installs the new generation and clears the marker. |
 | Dial error, timeout, connection reset, 408, 429, any 5xx, unusable body | Retries up to 5 times with exponential backoff (2 s doubling to 30 s, jittered). If still failing it keeps working with the old credential and retries after a cooldown of 1 to 15 minutes. |
-| 401 while no response can have been lost, at least 15 minutes of validity remain and a heartbeat with the same credential is still accepted | Not yet renewable, normally a runner clock more than 1 hour ahead of the server. The runner logs a `WARNING` naming clock skew, keeps the credential and retries after the 1 to 15 minute cooldown. No re-enrollment. Fix NTP if it repeats. A heartbeat that fails transiently is treated the same way. |
+| 401 with at least 15 minutes of validity left and a heartbeat with the same credential still accepted | Nothing was committed: the server replaces the credential in place on commit, so an accepted current credential proves it. This holds even after a lost response, a timeout or a marker left by an earlier process. Normally a runner clock more than 1 hour ahead of the server. The runner clears the `renewal_pending` marker, logs a `WARNING` naming clock skew, keeps the credential and retries after the 1 to 15 minute cooldown. No re-enrollment. Fix NTP if it repeats. A heartbeat that fails transiently is treated as a deferral too (marker kept). |
 | Any other 401, 403, 409 or other 4xx | Definite refusal. The runner persists `reenroll_required`, logs the reason and exits with status 3. |
 | Credential expires before a renewal succeeds | The runner exits (status 1) and tries again with the old credential on restart. |
 
-A 401 is read as skew only with that second signal. If the heartbeat is also
-refused the credential is revoked, and a 401 after a lost response, after a
-marker left by an earlier process, or with less than 15 minutes of validity
-left is never read as skew.
+The heartbeat with the current credential decides every 401 (with 15 minutes
+of validity or more). Accepted means defer, refused means the credential is
+revoked or was retired by a committed renewal and ends in re-enrollment. With
+less than 15 minutes of validity left a 401 is final without a probe.
 
 A restart with the marker still set retries the renewal with the old
 credential first. If an earlier response was lost after the server
-committed it, the old pair is already retired and the retry is refused with
-401, which the runner reports as "probably lost" with exit status 3. Only
+committed it, the old pair is already retired, the retry is refused with
+401 and the heartbeat probe is refused too, which the runner reports as "probably lost" with exit status 3. Only
 then is manual recovery needed: revoke the binding credential, issue a fresh
 enrollment token, stop the service and run `enroll` again. The unit sets
 `RestartPreventExitStatus=3`, so systemd does not restart a runner that only

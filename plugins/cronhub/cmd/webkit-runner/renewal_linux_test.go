@@ -187,6 +187,9 @@ func TestRenewalLostResponseThenRefusalIsReportedAsLost(t *testing.T) {
 	f := newRenewalFixture(t)
 	f.respond = func(n int, w http.ResponseWriter) bool {
 		if n == 1 {
+			f.mu.Lock()
+			f.heartbeatStatus = http.StatusUnauthorized // committed: token_hash replaced in place
+			f.mu.Unlock()
 			panic(http.ErrAbortHandler) // the server processed the request, the answer never arrives
 		}
 		w.WriteHeader(http.StatusUnauthorized)
@@ -324,8 +327,8 @@ func TestRenewalClockSkewBeyondMarginIsDeferredNotLockedOut(t *testing.T) {
 		t.Fatalf("early refusal with a live credential must be deferred: %v (requests %d, probes %d)", err, f.requests, f.heartbeats)
 	}
 	stored := f.stored(t)
-	if stored.ReenrollRequired || !stored.RenewalPending || f.r.nextRenew.IsZero() {
-		t.Fatal("skew must keep the credential, the marker and schedule a later retry")
+	if stored.ReenrollRequired || stored.RenewalPending || f.r.nextRenew.IsZero() {
+		t.Fatal("skew must keep the credential, clear the marker (nothing was committed) and schedule a later retry")
 	}
 	// Nothing is retried before the cooldown elapses.
 	if _, err := f.r.maybeRenew(t.Context(), got); err != nil || f.requests != 1 {
@@ -367,29 +370,92 @@ func TestRenewalSkewNeverMasksRevocationOrLostResponses(t *testing.T) {
 			t.Fatalf("inside the guard a 401 is final: %v", err)
 		}
 	})
-	t.Run("lost response in the same call", func(t *testing.T) {
+	// commit models a committed renewal whose response is lost: the server
+	// replaced token_hash in place, so the old credential is dead.
+	commit := func(f *skewFixture) {
+		f.mu.Lock()
+		f.heartbeatStatus = http.StatusUnauthorized
+		f.mu.Unlock()
+	}
+	t.Run("committed renewal with lost response", func(t *testing.T) {
 		f := newSkewFixture(t, 0)
 		f.advanceToDue(t)
 		f.respond = func(n int, w http.ResponseWriter) bool {
 			if n == 1 {
+				commit(f)
 				panic(http.ErrAbortHandler)
 			}
 			w.WriteHeader(http.StatusUnauthorized)
 			return true
 		}
 		_, err := f.r.maybeRenew(t.Context(), f.first)
-		if !errors.Is(err, errReenrollRequired) || f.heartbeats != 0 || !strings.Contains(err.Error(), "probably lost") {
-			t.Fatalf("lost response followed by 401 must stay a re-enrollment: %v", err)
+		if !errors.Is(err, errReenrollRequired) || f.heartbeats != 1 || !strings.Contains(err.Error(), "probably lost") {
+			t.Fatalf("committed renewal with a lost response must be a re-enrollment: %v", err)
 		}
 	})
-	t.Run("marker left by an earlier process", func(t *testing.T) {
+	t.Run("lost response, nothing committed, then too early", func(t *testing.T) {
+		f := newSkewFixture(t, 2*time.Hour)
+		f.advanceToDue(t)
+		rule := f.respond
+		f.respond = func(n int, w http.ResponseWriter) bool {
+			if n == 1 {
+				panic(http.ErrAbortHandler) // attempt timed out; the server never committed
+			}
+			if n <= renewAttempts {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return true
+			}
+			return rule(n, w)
+		}
+		got, err := f.r.maybeRenew(t.Context(), f.first)
+		if err != nil || got.Generation != 1 || !f.r.lostSuspect {
+			t.Fatalf("outage must defer with a lost-response suspicion: %v", err)
+		}
+		f.r.nextRenew = time.Time{}
+		got, err = f.r.maybeRenew(t.Context(), got)
+		if err != nil || got.Generation != 1 || f.heartbeats != 1 || f.stored(t).ReenrollRequired || f.stored(t).RenewalPending || f.r.lostSuspect {
+			t.Fatalf("in-process too-early after a timeout must not lock out: %v (probes %d)", err, f.heartbeats)
+		}
+		f.advance(2*time.Hour + time.Minute)
+		f.r.nextRenew = time.Time{}
+		if got, err = f.r.maybeRenew(t.Context(), got); err != nil || got.Generation != 2 {
+			t.Fatalf("no recovery once the server window opened: %v", err)
+		}
+	})
+	t.Run("restart after too-early deferral", func(t *testing.T) {
+		f := newSkewFixture(t, 2*time.Hour)
+		f.advanceToDue(t)
+		if got, err := f.r.maybeRenew(t.Context(), f.first); err != nil || got.Generation != 1 {
+			t.Fatalf("too-early must defer: %v", err)
+		}
+		// New process: fresh runner state, credentials as persisted.
+		restarted := &runner{client: f.r.client, state: f.r.state, config: f.r.config, now: f.r.now, sleep: f.r.sleep, jitter: f.r.jitter}
+		stored := f.stored(t)
+		f.advance(2*time.Hour + time.Minute)
+		got, err := restarted.maybeRenew(t.Context(), stored)
+		if err != nil || got.Generation != 2 || f.stored(t).ReenrollRequired {
+			t.Fatalf("restart after a too-early deferral must recover: %v", err)
+		}
+	})
+	t.Run("restart with marker, still too early", func(t *testing.T) {
+		f := newSkewFixture(t, 2*time.Hour)
+		f.advanceToDue(t)
+		pending := f.first
+		pending.RenewalPending = true // left by a process that died mid-renewal
+		got, err := f.r.maybeRenew(t.Context(), pending)
+		if err != nil || got.Generation != 1 || got.RenewalPending || f.heartbeats != 1 || f.stored(t).ReenrollRequired || f.stored(t).RenewalPending {
+			t.Fatalf("an accepted current credential proves nothing was committed: %v", err)
+		}
+	})
+	t.Run("restart with marker after committed renewal", func(t *testing.T) {
 		f := newSkewFixture(t, 0)
 		f.advanceToDue(t)
 		pending := f.first
 		pending.RenewalPending = true
+		commit(f)
 		f.respond = func(_ int, w http.ResponseWriter) bool { w.WriteHeader(http.StatusUnauthorized); return true }
-		if _, err := f.r.maybeRenew(t.Context(), pending); !errors.Is(err, errReenrollRequired) || f.heartbeats != 0 {
-			t.Fatalf("an unexplained marker may hide a committed renewal: %v", err)
+		if _, err := f.r.maybeRenew(t.Context(), pending); !errors.Is(err, errReenrollRequired) || f.heartbeats != 1 {
+			t.Fatalf("a dead current credential after a marker means a committed renewal: %v", err)
 		}
 	})
 	t.Run("lost response then deferral then 401", func(t *testing.T) {
@@ -397,6 +463,7 @@ func TestRenewalSkewNeverMasksRevocationOrLostResponses(t *testing.T) {
 		f.advanceToDue(t)
 		f.respond = func(n int, w http.ResponseWriter) bool {
 			if n == 1 {
+				commit(f)
 				panic(http.ErrAbortHandler)
 			}
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -408,8 +475,8 @@ func TestRenewalSkewNeverMasksRevocationOrLostResponses(t *testing.T) {
 		}
 		f.r.nextRenew = time.Time{}
 		f.respond = func(_ int, w http.ResponseWriter) bool { w.WriteHeader(http.StatusUnauthorized); return true }
-		if _, err := f.r.maybeRenew(t.Context(), got); !errors.Is(err, errReenrollRequired) || f.heartbeats != 0 {
-			t.Fatalf("the earlier lost response must still count: %v", err)
+		if _, err := f.r.maybeRenew(t.Context(), got); !errors.Is(err, errReenrollRequired) || f.heartbeats != 1 {
+			t.Fatalf("the committed renewal must end in re-enrollment: %v", err)
 		}
 	})
 }
