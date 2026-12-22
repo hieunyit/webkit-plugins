@@ -49,7 +49,7 @@
     "serviceAccount": "ID tài khoản dịch vụ",
     "register": "Đăng ký runner",
     "oneTimeToken": "Mã đăng ký dùng một lần",
-    "tokenWarning": "Sao chép mã ngay. Mã chỉ được trả về một lần.",
+    "tokenWarning": "Hãy sao chép mã này ngay và lưu an toàn. Mã chỉ hiển thị một lần và không thể xem lại; đóng cửa sổ này sẽ hủy mã.",
     "emptyTitle": "Chưa có runner nào",
     "emptyHint": "Đăng ký runner để nhận công việc.",
     "registerTitle": "Đăng ký runner",
@@ -67,7 +67,11 @@
       "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
     },
     "noOwnServiceAccount": "Bạn chưa sở hữu tài khoản dịch vụ nào đang hoạt động. Để đăng ký runner, bạn phải là chủ của một tài khoản dịch vụ có quyền cronhub:runner trên không gian làm việc này. Hãy tạo mới hoặc nhờ quản trị viên.",
-    "registerForbidden": "Đăng ký runner bị từ chối. Tài khoản dịch vụ phải do bạn sở hữu và có quyền cronhub:runner trên không gian làm việc này."
+    "registerForbidden": "Đăng ký runner bị từ chối. Tài khoản dịch vụ phải do bạn sở hữu và có quyền cronhub:runner trên không gian làm việc này.",
+    "copyToken": "Sao chép mã",
+    "tokenCopied": "Đã sao chép mã",
+    "tokenCopyFailed": "Không sao chép được. Hãy chọn mã và sao chép thủ công.",
+    "tokenDone": "Tôi đã lưu mã"
   },
   "job": {
     "slug": "Tên công việc",

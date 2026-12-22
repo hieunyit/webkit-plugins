@@ -58,6 +58,8 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
       const result = await mutation.mutateAsync(spec.build(finalReason));
       toast({ title: t('common.saved'), tone: 'success' });
       onDone?.(result);
+      // Drop the response (it may carry a one-time token) from the mutation state right away.
+      resetMutation();
       onClose();
     } catch {
       // The message comes from mutation.errorMessage (translated per status/code) and is shown below.

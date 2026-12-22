@@ -2,13 +2,14 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
-import { Badge, Button, Card, CardContent, ListPage } from '@hieunyit/webkit-ui';
+import { Badge, Button, ListPage } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Runner } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { RunnerRegisterDialog } from '../components/RunnerRegisterDialog';
-import { Input } from '@hieunyit/webkit-ui';
+import { EnrollmentTokenDialog } from '../components/EnrollmentTokenDialog';
+import { useEnrollmentToken } from '../hooks/useEnrollmentToken';
 import { useCronHubLabels } from '../lib/labels';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
@@ -26,8 +27,7 @@ export default function RunnersTab() {
   const [url, setUrl] = useUrlState(URL_SPEC);
   const [registering, setRegistering] = useState(false);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
-  // Interim: replaced by the one-time token dialog in the enrollment step.
-  const [token, setToken] = useState('');
+  const enrollment = useEnrollmentToken();
   const runners = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId, url.page_size, url.page_token],
     enabled: !!scopeId,
@@ -64,16 +64,6 @@ export default function RunnersTab() {
 
   return (
     <>
-      {token && (
-        <Card className="border-[var(--wk-warning)]">
-          <CardContent className="space-y-2 py-4">
-            <strong>{t('runner.oneTimeToken')}</strong>
-            <Input readOnly value={token} aria-label={t('runner.oneTimeToken')} />
-            <p className="text-sm">{t('runner.tokenWarning')}</p>
-            <Button variant="outline" onClick={() => setToken('')}>{t('common.close')}</Button>
-          </CardContent>
-        </Card>
-      )}
       <ListPage<Runner>
         title={L.tab('runners')}
         headingLevel={2}
@@ -93,8 +83,9 @@ export default function RunnersTab() {
           emptyDescription: can.manage ? t('runner.emptyHint') : undefined,
         }}
       />
-      <RunnerRegisterDialog open={registering} onClose={() => setRegistering(false)} onRegistered={setToken} />
-      <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r) => setToken(r?.enrollment_token ?? '')} />
+      <RunnerRegisterDialog open={registering} onClose={() => setRegistering(false)} onRegistered={enrollment.show} />
+      <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r) => enrollment.show(r?.enrollment_token ?? '')} />
+      <EnrollmentTokenDialog token={enrollment.token} onClose={enrollment.clear} />
     </>
   );
 }

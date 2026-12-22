@@ -49,7 +49,7 @@
     "serviceAccount": "Service account ID",
     "register": "Register runner",
     "oneTimeToken": "One-time enrollment token",
-    "tokenWarning": "Copy this token now. It is only returned once.",
+    "tokenWarning": "Copy this token now and store it securely. It is shown only once and cannot be retrieved later; closing this window discards it.",
     "emptyTitle": "No runners registered",
     "emptyHint": "Register a runner to receive jobs.",
     "registerTitle": "Register a runner",
@@ -67,7 +67,11 @@
       "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
     },
     "noOwnServiceAccount": "You do not own an active service account. To register a runner you must own a service account that has the cronhub:runner permission on this workspace. Create one or ask an administrator.",
-    "registerForbidden": "Runner registration was denied. The service account must be owned by you and hold the cronhub:runner permission on this workspace."
+    "registerForbidden": "Runner registration was denied. The service account must be owned by you and hold the cronhub:runner permission on this workspace.",
+    "copyToken": "Copy token",
+    "tokenCopied": "Token copied",
+    "tokenCopyFailed": "Could not copy. Select the token and copy it manually.",
+    "tokenDone": "I have stored the token"
   },
   "job": {
     "slug": "Job name",

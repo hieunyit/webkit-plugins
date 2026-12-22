@@ -44,6 +44,8 @@ export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: bo
       const result = await mutation.mutateAsync({ kind: 'registerRunner', body: v });
       toast({ title: t('common.saved'), tone: 'success' });
       onRegistered(result?.enrollment_token ?? '');
+      // Drop the response (it carries the one-time token) from the mutation state right away.
+      resetMutation();
       onClose();
     } catch (err) {
       if (isApiError(err) && err.status === 403) setErrors([t('runner.registerForbidden')]);
