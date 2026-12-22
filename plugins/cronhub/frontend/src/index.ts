@@ -13,13 +13,18 @@ export default defineModule({
       page: () => import('./host/CronHubStatusPage'),
       permission: 'cronhub:read',
     },
+    ...(['runners', 'runs', 'settings'] as const).map((name) => ({
+      path: `/cronhub/${name}`,
+      page: () => import('./host/CronHubStatusPage'),
+      permission: 'cronhub:read',
+    })),
   ],
   nav: [
     {
       section: 'main',
       label: 'nav.cronhub',
       icon: 'server',
-      to: '/cronhub/jobs',
+      to: '/cronhub',
       permission: 'cronhub:read',
       order: 80,
     },

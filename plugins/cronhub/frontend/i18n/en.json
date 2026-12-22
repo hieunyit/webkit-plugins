@@ -1,26 +1,13 @@
 {
   "nav": { "cronhub": "CronHub" },
-  "page": {
-    "title": "CronHub",
-    "description": "View backend status and observed schedules. Runner registration and job management are not available in this build.",
-    "serviceTitle": "Service status",
-    "serviceDescription": "Connection to the CronHub backend in this Webkit deployment.",
-    "healthy": "Backend available",
-    "readOnly": "Read-only: runner registration, job creation, and schedule execution APIs are not implemented.",
-    "unavailable": "Status unavailable",
-    "retry": "Retry"
-  },
-  "observations": {
-    "title": "Runner observations",
-    "description": "Read the schedule snapshot currently stored by CronHub for a specific group and runner.",
-    "scopeId": "CronHub group ID",
-    "runnerId": "Runner ID",
-    "load": "Load observations",
-    "empty": "No observations are stored for this group and runner.",
-    "version": "Snapshot version {{version}}",
-    "source": "Source",
-    "ref": "Reference",
-    "calendar": "Schedule",
-    "timezone": "Time zone"
-  }
+  "page": { "title": "CronHub", "description": "Manage trusted runners, published tasks, and execution history." },
+  "tabs": { "dashboard": "Overview", "runners": "Runners", "jobs": "Jobs", "runs": "Runs", "settings": "Settings" },
+  "common": { "scope": "Workspace", "selectScope": "Select a workspace to continue", "navigation": "CronHub sections", "reason": "Reason", "reasonRequired": "Enter an audit reason before continuing.", "requestFailed": "The request failed. Check your access and current record version, then try again.", "saved": "Request completed.", "cancelEdit": "Cancel edit", "empty": "No records in this workspace.", "actions": "Actions" },
+  "dashboard": { "jobs": "Jobs", "runners": "Runners", "queued": "Queued", "running": "Running", "failed": "Failed", "succeeded": "Succeeded", "scheduler_checked_at": "Scheduler checked" },
+  "runner": { "name": "Runner name", "serviceAccount": "Service account ID", "register": "Register runner", "oneTimeToken": "One-time enrollment token", "tokenWarning": "Copy this token now. It is only returned once." },
+  "job": { "slug": "Job name", "task": "Approved task", "policy": "Execution policy", "taskPolicy": "Approved task and policy", "targets": "Target runners", "schedule": "Cron schedule (optional)", "createDraft": "Create draft", "createRevision": "Submit new revision", "approvalHint": "A separate authorized approver must approve and publish the revision before it can run.", "revisionHistory": "Revision history · {{slug}}", "noRevisions": "No revisions are available.", "compareRevision": "Compare revision with active", "noRevisionDiff": "No configuration differences." },
+  "settings": { "current": "Active catalog and policy", "catalogChoice": "Task and policy version", "applyCatalog": "Save selected catalog and policy", "catalogHint": "Only task and policy versions advertised by an enrolled runner are offered." },
+  "run": { "logs": "Execution log", "logsEmpty": "No log output is available for this attempt." },
+  "columns": { "name": "Name", "env": "Environment", "enabled": "Enabled", "last_seen_at": "Last heartbeat", "slug": "Job", "latest_state": "Revision state", "mode": "Dispatch", "schedule": "Schedule", "runner_name": "Runner", "status": "Status", "trigger_kind": "Trigger", "created_at": "Created", "revision_number": "Revision", "state": "State", "active": "Active" },
+  "actions": { "history": "History", "disable": "Disable", "revoke": "Revoke", "reenroll": "Re-enroll", "cancel": "Cancel", "logs": "View log", "approve": "Approve", "publish": "Publish", "run": "Run now", "pause": "Pause", "rollback": "Create rollback revision" }
 }

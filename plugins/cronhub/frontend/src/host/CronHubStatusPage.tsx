@@ -1,127 +1,163 @@
-import { useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, DataRegion, Input, PageContainer, PageHeader } from '@hieunyit/webkit-ui';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, DataRegion, Input, PageContainer, PageHeader, Select } from '@hieunyit/webkit-ui';
+import { useAuth, usePermission } from '@hieunyit/webkit-core';
 import { useCronHubApi } from './api';
+
+type Tab = 'dashboard' | 'runners' | 'jobs' | 'runs' | 'settings';
+const tabs: Tab[] = ['dashboard', 'runners', 'jobs', 'runs', 'settings'];
+const key = () => crypto.randomUUID();
 
 export default function CronHubStatusPage() {
   const { t } = useTranslation('cronhub');
   const api = useCronHubApi();
-  const [scopeInput, setScopeInput] = useState('');
-  const [runnerInput, setRunnerInput] = useState('');
-  const [request, setRequest] = useState<{ scopeID: string; runnerID: string } | null>(null);
-  const status = useQuery({
-    queryKey: ['cronhub', 'status'],
-    staleTime: 30_000,
-    queryFn: () => api.GET('/cronhub/status'),
-  });
-  const observations = useQuery({
-    queryKey: ['cronhub', 'observations', request?.scopeID, request?.runnerID],
-    enabled: request !== null,
-    queryFn: () => {
-      if (!request) throw new Error('Observation query requires a scope and runner.');
-      return api.GET('/cronhub/observations', {
-        query: { scope_id: request.scopeID, runner_id: request.runnerID },
-      });
-    },
-  });
+  const { api: coreApi, scope, setScope } = useAuth();
+  const qc = useQueryClient();
+  const initial = location.pathname.split('/')[2] as Tab | undefined;
+  const [tab, setTab] = useState<Tab>(tabs.includes(initial as Tab) ? initial as Tab : 'dashboard');
+  const scopeId = scope ?? '';
+  const canWrite = usePermission('cronhub:write', scopeId).allowed;
+  const canPublish = usePermission('cronhub:publish', scopeId).allowed;
+  const canRun = usePermission('cronhub:run', scopeId).allowed;
+  const canReadLogs = usePermission('cronhub:logs', scopeId).allowed;
+  const [reason, setReason] = useState('');
+  const [name, setName] = useState('');
+  const [env, setEnv] = useState('dev');
+  const [sa, setSa] = useState('');
+  const [slug, setSlug] = useState('');
+  const [editingJobId, setEditingJobId] = useState('');
+  const [selectedJobId, setSelectedJobId] = useState('');
+  const [compareRevisionId, setCompareRevisionId] = useState('');
+  const [catalog, setCatalog] = useState('');
+  const [editorChoice, setEditorChoice] = useState('');
+  const [settingsChoice, setSettingsChoice] = useState('');
+  const [taskVersion, setTaskVersion] = useState('');
+  const [policy, setPolicy] = useState('');
+  const [policyVersion, setPolicyVersion] = useState('');
+  const [targets, setTargets] = useState('');
+  const [mode, setMode] = useState('manual');
+  const [schedule, setSchedule] = useState('');
+  const [token, setToken] = useState('');
+  const [output, setOutput] = useState('');
+  const [selectedAttempt, setSelectedAttempt] = useState('');
 
-  function loadObservations(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setRequest({ scopeID: scopeInput.trim(), runnerID: runnerInput.trim() });
-  }
+  useEffect(() => {
+    const syncRoute = () => {
+      const part = location.pathname.split('/')[2] as Tab | undefined;
+      setTab(part && tabs.includes(part) ? part : 'dashboard');
+    };
+    addEventListener('popstate', syncRoute);
+    return () => removeEventListener('popstate', syncRoute);
+  }, []);
 
-  return (
-    <PageContainer className="space-y-6 px-6 py-6">
-      <PageHeader title={t('page.title')} description={t('page.description')} />
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('page.serviceTitle')}</CardTitle>
-          <CardDescription>{t('page.serviceDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <DataRegion
-            isLoading={status.isLoading}
-            error={status.error}
-            isEmpty={false}
-            onRetry={() => void status.refetch()}
-          >
-            {status.data?.status === 'ok' ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <Badge variant="success">{t('page.healthy')}</Badge>
-                <span className="text-[var(--wk-muted-fg)]">{t('page.readOnly')}</span>
+  const groups = useQuery({ queryKey: ['cronhub', 'groups'], queryFn: () => coreApi.GET('/groups') });
+  const serviceAccounts = useQuery({ queryKey: ['cronhub', 'service-accounts', scopeId], enabled: !!scopeId && canPublish, queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200 } }) });
+  const dashboard = useQuery({ queryKey: ['cronhub', 'dashboard', scopeId], enabled: !!scopeId && tab === 'dashboard', queryFn: () => api.GET('/cronhub/dashboard', { query: { scope_id: scopeId } }) });
+  const runners = useQuery({ queryKey: ['cronhub', 'runners', scopeId], enabled: !!scopeId && (tab === 'runners' || tab === 'jobs'), queryFn: () => api.GET('/cronhub/runners', { query: { scope_id: scopeId } }) });
+  const jobs = useQuery({ queryKey: ['cronhub', 'jobs', scopeId], enabled: !!scopeId && tab === 'jobs', queryFn: () => api.GET('/cronhub/jobs', { query: { scope_id: scopeId } }) });
+  const revisions = useQuery({ queryKey: ['cronhub', 'revisions', scopeId, selectedJobId], enabled: !!scopeId && !!selectedJobId && tab === 'jobs', queryFn: () => api.GET('/cronhub/jobs/{id}/revisions', { path: { id: selectedJobId }, query: { scope_id: scopeId } }) });
+  const runs = useQuery({ queryKey: ['cronhub', 'runs', scopeId], enabled: !!scopeId && tab === 'runs', queryFn: () => api.GET('/cronhub/runs', { query: { scope_id: scopeId } }) });
+  const logs = useQuery({ queryKey: ['cronhub', 'logs', scopeId, selectedAttempt], enabled: !!scopeId && !!selectedAttempt && tab === 'runs', queryFn: () => api.GET('/cronhub/attempts/{id}/logs', { path: { id: selectedAttempt }, query: { scope_id: scopeId } }) });
+  const settings = useQuery({ queryKey: ['cronhub', 'settings', scopeId], enabled: !!scopeId && tab === 'settings', queryFn: () => api.GET('/cronhub/settings', { query: { scope_id: scopeId } }) });
+  const catalogData = useQuery({ queryKey: ['cronhub', 'catalog', scopeId], enabled: !!scopeId && (tab === 'settings' || tab === 'jobs'), queryFn: () => api.GET('/cronhub/catalog', { query: { scope_id: scopeId } }) });
+  const runnerItems = runners.data?.items ?? [];
+  const jobItems = jobs.data?.items ?? [];
+  const catItems = catalogData.data?.items ?? [];
+  const settingsChoices = useMemo(() => [...new Map(catItems.map(x => [`${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}`, x])).values()], [catItems]);
+  const currentChoice = settingsChoices.find(x => `${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}` === settingsChoice) ?? settingsChoices[0];
+  const editingJob = jobItems.find(x => x.id === editingJobId);
+  const selectedJob = jobItems.find(x => x.id === selectedJobId);
+  const submitJob = () => {
+    const body = { catalog_id: catalog, catalog_version: taskVersion, policy_id: policy, policy_version: policyVersion, mode, target_ids: targets.split(',').map(x => x.trim()).filter(Boolean), schedule: schedule || undefined, reason };
+    if (editingJob) runAction('revise', () => request('POST', `/cronhub/jobs/${editingJob.id}/revisions`, body, editingJob.version));
+    else runAction('create', () => request('POST', '/cronhub/jobs', { ...body, slug, env }, undefined));
+  };
+  const editorEntry = settingsChoices.find(x => `${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}` === editorChoice);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['cronhub'] });
+  const mutate = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn(), onSuccess: () => { setReason(''); refresh(); }, onError: () => setOutput(t('common.requestFailed')) });
+  const request = (method: 'POST'|'PATCH', path: string, body: unknown, version?: number) => {
+    const headers = { 'Idempotency-Key': key(), ...(version !== undefined ? { 'If-Match': `"${version}"` } : {}) };
+    return method === 'POST'
+      ? api.POST(path as never, { query: { scope_id: scopeId }, headers, body } as never)
+      : api.PATCH(path as never, { query: { scope_id: scopeId }, headers, body } as never);
+  };
+  const runAction = (label: string, fn: () => Promise<unknown>) => {
+    if (!reason.trim()) { setOutput(t('common.reasonRequired')); return; }
+    setOutput(''); mutate.mutate(fn, { onSuccess: data => { const d = data as { enrollment_token?: string }; setToken(d?.enrollment_token ?? ''); setOutput(t('common.saved')); } });
+  };
+  const activeQuery = tab === 'dashboard' ? dashboard : tab === 'runners' ? runners : tab === 'jobs' ? jobs : tab === 'runs' ? runs : settings;
+  const jobAction = (row: Record<string, any>, act: string) => {
+    if (act === 'history') { setSelectedJobId(row.id); setCompareRevisionId(''); return; }
+    if (act === 'rollback') return selectedJob && runAction(act, () => request('POST', `/cronhub/jobs/${selectedJob.id}/revisions/${row.id}/rollback`, { reason }, selectedJob.version));
+    if (act === 'revise') {
+      setEditingJobId(row.id); setSlug(row.slug); setCatalog(row.catalog_id); setTaskVersion(row.catalog_version);
+      setPolicy(row.policy_id); setPolicyVersion(row.policy_version); setEditorChoice(`${row.catalog_id}@${row.catalog_version}|${row.policy_id}@${row.policy_version}`);
+      setMode(row.mode); setTargets((row.target_ids ?? []).join(',')); setSchedule(row.schedule ?? '');
+      return;
+    }
+    if (act === 'approve' || act === 'publish') return runAction(act, () => request('POST', `/cronhub/jobs/${row.id}/revisions/${row.latest_revision_id}/${act}`, { reason }, row.version));
+    if (act === 'run') return runAction(act, () => request('POST', `/cronhub/jobs/${row.id}/runs`, { reason }, row.version));
+    return runAction(act, () => request('POST', `/cronhub/jobs/${row.id}/pause`, { reason }, row.version));
+  };
+
+  return <PageContainer className="space-y-5 px-6 py-6">
+    <PageHeader title={t('page.title')} description={t('page.description')} />
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="grid gap-1 text-sm font-medium">{t('common.scope')}<Select value={scopeId} onChange={e => setScope(e.target.value || null)}><option value="">{t('common.selectScope')}</option>{(groups.data?.items ?? []).map((g: { id: string; name: string }) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select></label>
+      <nav aria-label={t('common.navigation')} className="flex flex-wrap gap-1">{tabs.map(x => <Button key={x} variant={tab === x ? 'primary' : 'ghost'} onClick={() => { setTab(x); history.replaceState(null, '', x === 'dashboard' ? '/cronhub' : `/cronhub/${x}`); }}>{t(`tabs.${x}`)}</Button>)}</nav>
+    </div>
+    {!scopeId ? <Card><CardContent className="py-8 text-sm text-[var(--wk-muted-fg)]">{t('common.selectScope')}</CardContent></Card> : <>
+      <DataRegion isLoading={activeQuery.isLoading} error={activeQuery.error} isEmpty={false} onRetry={() => void activeQuery.refetch()}>
+        {tab === 'dashboard' && dashboard.data && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(dashboard.data).map(([k,v]) => <Card key={k}><CardHeader><CardTitle>{t(`dashboard.${k}`)}</CardTitle></CardHeader><CardContent className="text-3xl font-semibold">{String(v ?? '—')}</CardContent></Card>)}</div>}
+        {tab === 'runners' && <Card><CardHeader><CardTitle>{t('tabs.runners')}</CardTitle></CardHeader><CardContent className="space-y-4">{canPublish && <><div className="grid gap-2 sm:grid-cols-4"><Input aria-label={t('runner.name')} placeholder={t('runner.name')} value={name} onChange={e=>setName(e.target.value)}/><Select aria-label={t('runner.serviceAccount')} value={sa} onChange={e=>setSa(e.target.value)}><option value="">{t('runner.serviceAccount')}</option>{(serviceAccounts.data?.items ?? []).map((item: {id:string;name:string})=><option key={item.id} value={item.id}>{item.name}</option>)}</Select><Select value={env} onChange={e=>setEnv(e.target.value)}><option value="dev">dev</option><option value="staging">staging</option><option value="prod">prod</option></Select><Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e=>setReason(e.target.value)}/></div><Button disabled={mutate.isPending || !name || !sa} onClick={()=>runAction('register',()=>request('POST','/cronhub/runners',{name,env,service_account_id:sa,reason}))}>{t('runner.register')}</Button></>}{token && <Card className="border-[var(--wk-warning)]"><CardContent className="space-y-2 py-4"><strong>{t('runner.oneTimeToken')}</strong><Input readOnly value={token}/><p className="text-sm">{t('runner.tokenWarning')}</p></CardContent></Card>}<Rows items={runnerItems} columns={['name','env','enabled','last_seen_at']} action={(row,act)=>runAction(act,()=>request('POST',`/cronhub/runners/${row.id}/${act}`,{reason},row.version))} actions={canPublish?['disable','revoke','reenroll']:[]} t={t}/></CardContent></Card>}
+        {tab === 'jobs' && <Card>
+          <CardHeader><CardTitle>{t('tabs.jobs')}</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            {(canWrite || canPublish) && <>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {canWrite && <>
+                  <Input aria-label={t('job.slug')} placeholder={t('job.slug')} value={slug} onChange={e => setSlug(e.target.value)} />
+                  <Select aria-label={t('job.taskPolicy')} value={editorChoice} onChange={e => {
+                    setEditorChoice(e.target.value);
+                    const choice = settingsChoices.find(x => `${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}` === e.target.value);
+                    if (choice) { setCatalog(choice.task_id); setTaskVersion(choice.task_version); setPolicy(choice.policy_id); setPolicyVersion(choice.policy_version); }
+                  }}>
+                    <option value="">{t('job.taskPolicy')}</option>
+                    {settingsChoices.map(x => <option key={`${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}`} value={`${x.task_id}@${x.task_version}|${x.policy_id}@${x.policy_version}`}>{x.task_id} @{x.task_version} · {x.policy_id} @{x.policy_version}</option>)}
+                  </Select>
+                  <Select value={mode} onChange={e => setMode(e.target.value)}><option value="manual">manual</option><option value="central">central</option></Select>
+                  <Select aria-label={t('job.targets')} multiple size={Math.min(5, Math.max(2, runnerItems.length))} value={targets ? targets.split(',') : []} onChange={e => setTargets(Array.from(e.target.selectedOptions, option => option.value).join(','))}>
+                    {runnerItems.filter(x => x.enabled && !x.revoked_at).map(x => <option key={x.id} value={x.id}>{x.name} · {x.env}</option>)}
+                  </Select>
+                  <Input aria-label={t('job.schedule')} placeholder={t('job.schedule')} value={schedule} onChange={e => setSchedule(e.target.value)} />
+                </>}
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-3">
-                <Badge variant="warning">{t('page.unavailable')}</Badge>
-                <Button variant="outline" onClick={() => void status.refetch()}>{t('page.retry')}</Button>
-              </div>
-            )}
-          </DataRegion>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('observations.title')}</CardTitle>
-          <CardDescription>{t('observations.description')}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" onSubmit={loadObservations}>
-            <label className="grid gap-1.5 text-[length:var(--wk-text-sm)] font-medium" htmlFor="cronhub-scope-id">
-              {t('observations.scopeId')}
-              <Input id="cronhub-scope-id" autoComplete="off" required value={scopeInput} onChange={event => setScopeInput(event.target.value)} />
-            </label>
-            <label className="grid gap-1.5 text-[length:var(--wk-text-sm)] font-medium" htmlFor="cronhub-runner-id">
-              {t('observations.runnerId')}
-              <Input id="cronhub-runner-id" autoComplete="off" required value={runnerInput} onChange={event => setRunnerInput(event.target.value)} />
-            </label>
-            <Button type="submit" disabled={!scopeInput.trim() || !runnerInput.trim() || observations.isFetching}>
-              {t('observations.load')}
-            </Button>
-          </form>
-          {request && (
-            <div className="mt-5">
-              <DataRegion
-                isLoading={observations.isLoading}
-                error={observations.error}
-                isEmpty={Boolean(observations.data && observations.data.entries.length === 0)}
-                emptyTitle={t('observations.empty')}
-                onRetry={() => void observations.refetch()}
-              >
-                {observations.data && observations.data.entries.length > 0 && (
-                  <div className="space-y-3">
-                    <p className="text-[length:var(--wk-text-sm)] text-[var(--wk-muted-fg)]">
-                      {t('observations.version', { version: observations.data.version })}
-                    </p>
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left text-[length:var(--wk-text-sm)]">
-                        <thead>
-                          <tr className="border-b border-[var(--wk-border)] text-[var(--wk-muted-fg)]">
-                            <th className="p-2 font-medium">{t('observations.source')}</th>
-                            <th className="p-2 font-medium">{t('observations.ref')}</th>
-                            <th className="p-2 font-medium">{t('observations.calendar')}</th>
-                            <th className="p-2 font-medium">{t('observations.timezone')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {observations.data.entries.map((entry, index) => (
-                            <tr className="border-b border-[var(--wk-border)] last:border-0" key={`${entry.source}:${entry.ref}:${index}`}>
-                              <td className="p-2">{entry.source}</td>
-                              <td className="p-2 break-all">{entry.ref}</td>
-                              <td className="p-2 font-mono">{entry.calendar}</td>
-                              <td className="p-2">{entry.tz}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </DataRegion>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </PageContainer>
-  );
+              <Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e => setReason(e.target.value)} />
+              {canWrite && <div className="flex gap-2"><Button disabled={mutate.isPending || (!editingJob && !slug) || !catalog || !policy || !targets} onClick={submitJob}>{t(editingJob ? 'job.createRevision' : 'job.createDraft')}</Button>{editingJob && <Button variant="outline" onClick={() => setEditingJobId('')}>{t('common.cancelEdit')}</Button>}</div>}
+            </>}
+            <Rows items={jobItems} columns={['slug','env','latest_state','mode','schedule']} actions={row => [
+              'history',
+              ...(canWrite ? ['revise'] : []),
+              ...(canPublish && row.latest_state === 'submitted' ? ['approve'] : []),
+              ...(canPublish && row.latest_state === 'approved' ? ['publish'] : []),
+              ...(canRun && row.latest_state === 'published' && row.mode === 'manual' ? ['run'] : []),
+              ...(canWrite && row.mode === 'central' ? ['pause'] : []),
+            ]} action={jobAction} t={t} />
+            {selectedJob && <Card><CardHeader><CardTitle>{t('job.revisionHistory', { slug: selectedJob.slug })}</CardTitle></CardHeader><CardContent className="space-y-3"><DataRegion isLoading={revisions.isLoading} error={revisions.error} isEmpty={!revisions.data?.items.length} onRetry={() => void revisions.refetch()} emptyTitle={t('job.noRevisions')}><Rows items={revisions.data?.items ?? []} columns={['revision_number','state','active','created_at']} actions={canPublish ? ['rollback'] : []} action={jobAction} t={t} />{revisions.data?.items.length ? <Select aria-label={t('job.compareRevision')} value={compareRevisionId} onChange={e => setCompareRevisionId(e.target.value)}><option value="">{t('job.compareRevision')}</option>{revisions.data.items.map(r => <option key={r.id} value={r.id}>v{r.revision_number} · {r.state}</option>)}</Select> : null}{compareRevisionId && (() => { const left = revisions.data?.items.find(r => r.id === compareRevisionId); const right = revisions.data?.items.find(r => r.active); if (!left || !right) return null; const fields = ['catalog_id','catalog_version','policy_id','policy_version','mode','target_mode','target_ids','schedule','timezone'] as const; const changed = fields.filter(k => JSON.stringify(left[k]) !== JSON.stringify(right[k])); return <ul className="space-y-1 text-sm">{changed.length ? changed.map(k => <li key={k}><strong>{k}</strong>: {JSON.stringify(left[k])} → {JSON.stringify(right[k])}</li>) : <li>{t('job.noRevisionDiff')}</li>}</ul>; })()}</DataRegion></CardContent></Card>}
+            <p className="text-sm text-[var(--wk-muted-fg)]">{t('job.approvalHint')}</p>
+          </CardContent>
+        </Card>}
+        {tab === 'runs' && <Card><CardHeader><CardTitle>{t('tabs.runs')}</CardTitle></CardHeader><CardContent className="space-y-4"><Rows items={runs.data?.items ?? []} columns={['slug','runner_name','status','trigger_kind','created_at']} actions={row=>[...(canRun && ['queued','running'].includes(row.status)?['cancel']:[]),...(canReadLogs?['logs']:[])]} action={(row,act)=>act==='logs'?setSelectedAttempt(row.attempt_id):runAction(act,()=>request('POST',`/cronhub/attempts/${row.attempt_id}/cancel`,{reason},row.version))} rowKeyField="attempt_id" t={t}/>{selectedAttempt && <Card><CardHeader><CardTitle>{t('run.logs')}</CardTitle></CardHeader><CardContent><DataRegion isLoading={logs.isLoading} error={logs.error} isEmpty={!logs.data?.output} onRetry={()=>void logs.refetch()} emptyTitle={t('run.logsEmpty')}>{logs.data?.output && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-4 text-xs">{logs.data.output}</pre>}</DataRegion></CardContent></Card>}</CardContent></Card>}
+        {tab === 'settings' && settings.data && <Card><CardHeader><CardTitle>{t('tabs.settings')}</CardTitle></CardHeader><CardContent className="space-y-3"><p>{t('settings.current')}: {settings.data.catalog_id ?? '—'} @{settings.data.catalog_version ?? '—'} · {settings.data.policy_id ?? '—'} @{settings.data.policy_version ?? '—'}</p>{canWrite && <><Select aria-label={t('settings.catalogChoice')} value={settingsChoice || (currentChoice ? `${currentChoice.task_id}@${currentChoice.task_version}|${currentChoice.policy_id}@${currentChoice.policy_version}` : '')} onChange={e=>setSettingsChoice(e.target.value)}><option value="">{t('settings.catalogChoice')}</option>{settingsChoices.map(c=><option key={`${c.task_id}@${c.task_version}|${c.policy_id}@${c.policy_version}`} value={`${c.task_id}@${c.task_version}|${c.policy_id}@${c.policy_version}`}>{c.task_id} @{c.task_version} · {c.policy_id} @{c.policy_version}</option>)}</Select><Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={reason} onChange={e=>setReason(e.target.value)}/><Button disabled={mutate.isPending || !currentChoice} onClick={()=>{const c=currentChoice; if(c) runAction('settings',()=>request('PATCH','/cronhub/settings',{catalog_id:c.task_id,catalog_version:c.task_version,policy_id:c.policy_id,policy_version:c.policy_version,reason},settings.data?.version));}}>{t('settings.applyCatalog')}</Button></>}<p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.catalogHint')}</p></CardContent></Card>}
+      </DataRegion>
+      {output && <p role="status" className="text-sm">{output}</p>}
+    </>}
+  </PageContainer>;
+}
+
+function Rows({items,columns,actions=[],action,rowKeyField='id',t}: {items: Array<Record<string, any>>; columns:string[]; actions?:string[] | ((row:Record<string,any>)=>string[]); action?:(row:Record<string, any>,act:string)=>void; rowKeyField?:string; t:(key:string)=>string}) {
+  if (!items.length) return <p className="py-6 text-sm text-[var(--wk-muted-fg)]">{t('common.empty')}</p>;
+  const hasActions = items.some(row => (typeof actions === 'function' ? actions(row) : actions).length > 0);
+  return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-[var(--wk-border)]">{columns.map(c=><th className="p-2 font-medium" key={c}>{t(`columns.${c}`)}</th>)}{hasActions&&<th className="p-2">{t('common.actions')}</th>}</tr></thead><tbody>{items.map(row=>{const rowActions=typeof actions==='function'?actions(row):actions;return <tr key={row[rowKeyField]} className="border-b border-[var(--wk-border)]">{columns.map(c=><td className="p-2" key={c}>{c.endsWith('_at')&&row[c]?new Date(row[c]).toLocaleString():typeof row[c]==='boolean'?<Badge variant={row[c]?'success':'default'}>{String(row[c])}</Badge>:String(row[c]??'—')}</td>)}{hasActions&&<td className="flex gap-2 p-2">{rowActions.map(a=><Button key={a} size="sm" variant={a==='revoke'||a==='cancel'?'danger':'outline'} onClick={()=>action?.(row,a)}>{t(`actions.${a}`)}</Button>)}</td>}</tr>})}</tbody></table></div>;
 }

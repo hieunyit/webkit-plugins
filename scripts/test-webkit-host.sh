@@ -13,7 +13,11 @@ git clone --depth 1 --branch "$webkit_ref" "$webkit_repo" "$tmp_root/webkit"
 webkit_root="$tmp_root/webkit"
 
 mkdir -p "$webkit_root/plugins/cronhub"
-tar -C "$plugin_root" --exclude=.git -cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
+tar -C "$plugin_root" \
+	--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \
+	--exclude=frontend/test-results --exclude=frontend/test-results.previous \
+	--exclude=frontend/playwright-report \
+	-cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
 rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum"
 
 # The platform generator requires an in-tree package path. The integration copy
@@ -22,10 +26,12 @@ rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum
 sed -i \
   -e 's#github.com/hieunyit/plugins/cronhub/backend#github.com/hieunyit/webkit/plugins/cronhub/backend#' \
   "$webkit_root/plugins/cronhub/plugin.yaml"
-cat >> "$webkit_root/plugins/cronhub/plugin.yaml" <<'EOF'
+if ! grep -q '^frontend:' "$webkit_root/plugins/cronhub/plugin.yaml"; then
+	cat >> "$webkit_root/plugins/cronhub/plugin.yaml" <<'EOF'
 frontend:
   entry: frontend/index.ts
 EOF
+fi
 cat > "$webkit_root/plugins/cronhub/frontend/index.ts" <<'EOF'
 export { default } from './src/index';
 EOF
@@ -35,6 +41,12 @@ export GOFLAGS="${GOFLAGS:+$GOFLAGS }-buildvcs=false"
 npm ci --prefix web
 node tools/webkit-plugin/bin/webkit-plugin.mjs sync
 npm install --prefix web --package-lock-only --ignore-scripts
+npm install --prefix web --ignore-scripts --no-audit --no-fund
+npm run lint --prefix web
+npm run typecheck --prefix web
+npm run build --prefix web
+npm run check:i18n --prefix web
+npm run check:budget --prefix web
 
 # The current in-repository generator insists on a package path below
 # plugins/<id>. For this external-repository test, keep its generated registry
