@@ -44,6 +44,23 @@ invalid_request`. A request without paging parameters returns the first page,
 so callers that need every row must follow `next_page_token`. The dashboard
 counters are still computed per request over the scope's attempts.
 
+List filters (all optional, all inside the caller's `scope_id`, and bound into
+the page token, so a token replayed with other filters is `400`):
+`jobs` takes `latest_state`, `mode`, `env` and `q` (slug substring); `runs`
+takes `status`, `trigger_kind`, `runner_id`, `job_id`, `created_at_after`
+(inclusive) and `created_at_before` (exclusive); `runners` takes `enabled`,
+`revoked`, `env` and `q` (name substring). Enum and UUID filters accept a comma
+list. A bad value is `422 validation_failed` with `errors[].parameter`; an
+unsupported parameter is `400`.
+
+`GET /jobs/{id}` and `GET /executions/{id}` read one record (`scope_id`
+required, `404` outside the scope). `ETag` is the standard strong `"v<n>"`;
+send it back as `If-Match` (`"v3"`) on job writes and answer `If-None-Match`
+with `304`. The job version is the job's `version`; the execution ETag is only
+a change token, cancel uses the attempt `version` from `attempts[]`. The job
+detail has no count of machines still to acknowledge a pause: the schema does
+not record per-machine acknowledgements.
+
 The revision history `GET /jobs/{id}/revisions` uses the same `page_size`, `page_token`
 and `include_total` (newest revision first); its token is bound to the scope and
 the job. The old `limit`, `before` and `next_before` are gone.
@@ -113,8 +130,8 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:attemptId`,
   `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
 - Lists use `ListPage`/`DataTable` with `page_size`/`page_token` in the URL (keyset pagination from the API).
-  There are no list filters until the API offers them. Details of jobs and executions are found by scanning list
-  pages because there is no single-record endpoint yet.
+  The API now offers list filters and the single-record reads `GET /jobs/{id}` and `GET /executions/{id}`; the UI
+  adopts them separately.
 - Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"`, as the CronHub contract
   requires), an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
@@ -136,7 +153,8 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 - A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`.
 - One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
-- Lists are capped at 500 rows without pagination.
+- Lists are paginated (page_size up to 200) but an execution detail returns all its targets in one response, and pause acknowledgement per machine is not recorded, so the UI cannot show pending acknowledgements yet.
+- Free-text search (`q`) is a substring match without a trigram index, fine for the pilot's per-scope sizes.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
 - Runner enrollment requires Webkit core machine authorization that is not yet on Webkit master; the plugin's `go.mod` pin must be bumped once it lands.
 - No end-to-end UI-to-runner test yet; the Compose stack has no runner service.
