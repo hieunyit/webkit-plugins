@@ -1,0 +1,108 @@
+/// <reference types="vitest/globals" />
+import { ApiError } from '@hieunyit/webkit-core';
+import type { Job } from '../api/client';
+import { click, flush, mount, typeInto } from '../testing/harness';
+import { JobEditDialog } from './JobEditDialog';
+
+const requestRaw = vi.fn();
+vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
+  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1' }),
+}));
+
+const catalog = { items: [{ runner_id: 'r1', task_id: 'backup', task_version: '1', policy_id: 'std', policy_version: '1' }] };
+const runners = { items: [{ id: 'r1', scope_id: 's', env: 'dev', name: 'run-1', last_seen_at: null, version: 1, revoked_at: null, disabled_at: null, enabled: true }] };
+const job: Job = {
+  id: 'j1', scope_id: 's', env: 'dev', slug: 'nightly', version: 3, active_revision_id: null, paused_at: null, latest_revision_id: 'rev', latest_state: 'published',
+  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null,
+};
+const problem = (status: number, errors?: unknown[], code = 'x') => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code, errors } as never });
+
+function route(path: string, init: { method: string }) {
+  if (init.method === 'GET' && path === '/cronhub/catalog') return { data: catalog };
+  if (init.method === 'GET' && path === '/cronhub/runners') return { data: runners };
+  if (init.method === 'GET' && path === '/cronhub/jobs') return { data: { items: [{ ...job, version: 4, target_ids: [] , mode: 'central', schedule: '0 * * * *', timezone: 'Asia/Tokyo' }] } };
+  return undefined;
+}
+let writes: Array<{ path: string; init: Record<string, unknown> }>;
+let writeImpl: () => unknown;
+beforeEach(() => {
+  document.body.replaceChildren();
+  writes = [];
+  writeImpl = () => ({ data: { id: 'j1', version: 4 } });
+  requestRaw.mockReset();
+  requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
+    const r = route(path, init);
+    if (r) return r;
+    writes.push({ path, init: init as unknown as Record<string, unknown> });
+    return writeImpl();
+  });
+});
+
+const q = (sel: string) => document.body.querySelector<HTMLInputElement & HTMLSelectElement>(sel)!;
+const field = (name: string) => q(`[name="${name}"]`);
+const submit = () => document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+async function open(j: Job | null) {
+  await mount(<JobEditDialog open job={j} onClose={() => undefined} />);
+  await flush();
+  await flush();
+}
+
+describe('JobEditDialog', () => {
+  it('sends no timezone for a manual job', async () => {
+    await open(job);
+    await typeInto(field('reason'), 'tweak');
+    await click(submit());
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.path).toBe('/cronhub/jobs/j1/revisions');
+    const body = writes[0]!.init.body as Record<string, unknown>;
+    expect(body.timezone).toBeUndefined();
+    expect(body.schedule).toBeUndefined();
+    expect(writes[0]!.init.ifMatch).toBe('"3"');
+  });
+
+  it('sends schedule and a valid IANA timezone for a central job, and rejects an invalid zone locally', async () => {
+    await open(job);
+    await typeInto(field('mode'), 'central');
+    await typeInto(field('schedule'), '0 3 * * *');
+    await typeInto(field('timezone'), 'Mars/Base');
+    await typeInto(field('reason'), 'move to central');
+    await click(submit());
+    expect(writes).toHaveLength(0);
+    expect(document.body.textContent).toContain('cronhub:validation.timezoneInvalid');
+    await typeInto(field('timezone'), 'Asia/Ho_Chi_Minh');
+    await click(submit());
+    expect(writes[0]!.init.body).toMatchObject({ mode: 'central', schedule: '0 3 * * *', timezone: 'Asia/Ho_Chi_Minh' });
+  });
+
+  it('requires a reason', async () => {
+    await open(job);
+    await click(submit());
+    expect(writes).toHaveLength(0);
+    expect(document.body.textContent).toContain('cronhub:validation.reasonRequired');
+  });
+
+  it('maps server field errors onto fields', async () => {
+    writeImpl = () => { throw problem(422, [{ pointer: '/reason', code: 'too_long', message: 'English text' }], 'validation_failed'); };
+    await open(job);
+    await typeInto(field('reason'), 'ok');
+    await click(submit());
+    await flush();
+    expect(document.body.querySelector('[aria-invalid="true"]')).not.toBeNull();
+  });
+
+  it('keeps local edits on 412 and offers the latest server copy for comparison', async () => {
+    writeImpl = () => { throw problem(412, undefined, 'etag_mismatch'); };
+    await open(job);
+    await typeInto(field('reason'), 'my reason');
+    await click(submit());
+    await flush();
+    await flush();
+    // the user's typed values are still in the form
+    expect(field('reason').value).toBe('my reason');
+    // a second request for the latest copy happened (GET /cronhub/jobs) and the comparison dialog is up
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(true);
+    expect(document.body.querySelectorAll('[role="dialog"]').length).toBeGreaterThan(1);
+  });
+});

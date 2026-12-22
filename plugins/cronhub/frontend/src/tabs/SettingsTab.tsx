@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, CardContent, CardHeader, CardTitle, DataRegion, Input, Select } from '@hieunyit/webkit-ui';
+import { Button, Card, CardContent, CardHeader, CardTitle, DataRegion, Select } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
-import { useActionRunner } from '../hooks/useActionRunner';
+import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { useCronHubLabels } from '../lib/labels';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
@@ -17,7 +17,7 @@ export default function SettingsTab() {
   const { scope } = useAuth();
   const scopeId = scope ?? '';
   const { can } = useCronHubPermissions(scopeId);
-  const runner = useActionRunner();
+  const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [choice, setChoice] = useState('');
   const settings = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
@@ -53,13 +53,22 @@ export default function SettingsTab() {
                     </option>
                   ))}
                 </Select>
-                <Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={runner.reason} onChange={(e) => runner.setReason(e.target.value)} />
                 <Button
-                  disabled={runner.isPending || !current}
-                  onClick={() => current && runner.run({
-                    kind: 'updateSettings',
-                    version: data.version,
-                    body: { catalog_id: current.task_id, catalog_version: current.task_version, policy_id: current.policy_id, policy_version: current.policy_version, reason: runner.reason },
+                  disabled={!current}
+                  onClick={() => current && setSpec({
+                    title: t('settings.applyTitle'),
+                    target: [
+                      t('settings.currentLine', { value: data.catalog_id ? t('settings.currentValue', { task: data.catalog_id, taskVersion: data.catalog_version, policy: data.policy_id, policyVersion: data.policy_version }) : t('common.notSet') }),
+                      t('settings.newLine', { value: t('job.catalogOption', { task: current.task_id, taskVersion: current.task_version, policy: current.policy_id, policyVersion: current.policy_version }) }),
+                    ],
+                    confirmLabel: t('settings.applyCatalog'),
+                    danger: false,
+                    confirm: true,
+                    build: (reason) => ({
+                      kind: 'updateSettings',
+                      version: data.version,
+                      body: { catalog_id: current.task_id, catalog_version: current.task_version, policy_id: current.policy_id, policy_version: current.policy_version, reason },
+                    }),
                   })}
                 >
                   {t('settings.applyCatalog')}
@@ -67,7 +76,7 @@ export default function SettingsTab() {
               </>
             )}
             <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.catalogHint')}</p>
-            {runner.output && <p role="status" className="text-sm">{runner.output}</p>}
+            <ActionDialog spec={spec} onClose={() => setSpec(null)} />
           </CardContent>
         </Card>
       )}

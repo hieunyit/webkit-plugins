@@ -27,7 +27,13 @@
     "yes": "Có",
     "no": "Không",
     "notSet": "Chưa cấu hình",
-    "actionOn": "{{action}}: {{name}}"
+    "actionOn": "{{action}}: {{name}}",
+    "continue": "Tiếp tục",
+    "reasonHint": "Được ghi vào nhật ký kiểm toán cùng thao tác này.",
+    "target": "Bản ghi bị ảnh hưởng",
+    "loading": "Đang tải...",
+    "create": "Tạo",
+    "close": "Đóng"
   },
   "dashboard": {
     "jobs": "Công việc",
@@ -46,7 +52,20 @@
     "tokenWarning": "Sao chép mã ngay. Mã chỉ được trả về một lần.",
     "emptyTitle": "Chưa có runner nào",
     "emptyHint": "Đăng ký runner để nhận công việc.",
-    "registerTitle": "Đăng ký runner"
+    "registerTitle": "Đăng ký runner",
+    "registerHint": "Runner nhận một mã đăng ký chỉ hiển thị một lần.",
+    "requiresManage": "Cần quyền cronhub:manage.",
+    "targetLine": "Runner {{name}} ({{env}})",
+    "dialog": {
+      "disable": "Vô hiệu hóa runner {{name}}",
+      "revoke": "Thu hồi runner {{name}}",
+      "reenroll": "Đăng ký lại runner {{name}}"
+    },
+    "consequence": {
+      "disable": "Runner ngừng nhận việc mới. Các lần chạy đang diễn ra không bị ngắt.",
+      "revoke": "Thông tin xác thực của runner bị vô hiệu vĩnh viễn và không thể hoàn tác; hãy đăng ký runner mới để thay thế.",
+      "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
+    }
   },
   "job": {
     "slug": "Tên công việc",
@@ -79,14 +98,42 @@
     "paused": "Đang tạm dừng",
     "activeRevision": "Bản đang dùng",
     "version": "Phiên bản bản ghi",
-    "noRevisionDiff": "Không có khác biệt cấu hình."
+    "noRevisionDiff": "Không có khác biệt cấu hình.",
+    "targetCount_one": "{{count}} runner đích",
+    "targetCount_other": "{{count}} runner đích",
+    "reviseTitle": "Bản mới của {{slug}}",
+    "createTitle": "Tạo công việc nháp",
+    "targetsHint": "Giữ Ctrl hoặc Cmd để chọn nhiều. Chỉ liệt kê runner đang bật.",
+    "preview": "Xem trước",
+    "previewRevise": "Gửi sẽ tạo bản mới không thể sửa, cần được phê duyệt và phát hành. Bản đang dùng vẫn chạy cho tới lúc đó.",
+    "previewCreate": "Gửi sẽ tạo công việc nháp cùng bản đầu tiên. Công việc chưa thể chạy cho tới khi được phê duyệt và phát hành.",
+    "createAction": "Tạo công việc",
+    "previewChange": "{{from}} → {{to}}",
+    "requiresWrite": "Cần quyền cronhub:write.",
+    "targetLine": "Công việc {{slug}} ({{env}})",
+    "dialog": {
+      "approve": "Phê duyệt bản mới nhất của {{slug}}",
+      "publish": "Phát hành bản mới nhất của {{slug}}",
+      "run": "Chạy {{slug}} ngay",
+      "pause": "Tạm dừng {{slug}}",
+      "rollback": "Khôi phục {{slug}} về bản {{number}}"
+    },
+    "consequence": {
+      "publish": "Bản này trở thành bản đang dùng và không thể sửa. Mọi thay đổi sau đó tạo bản mới.",
+      "run": "Tạo một lần thực thi của bản đã phát hành trên các runner đích.",
+      "pause": "Các lần chạy theo lịch dừng cho tới khi công việc được phát hành lại. Lần thực thi runner đã nhận không bị ngắt.",
+      "rollback": "Tạo bản mới sao chép bản {{number}}. Bản này phải được phê duyệt và phát hành lại mới có hiệu lực. Các thay đổi sẽ áp dụng liệt kê bên dưới."
+    }
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
     "catalogChoice": "Phiên bản tác vụ và chính sách",
     "applyCatalog": "Lưu catalog và chính sách đã chọn",
     "catalogHint": "Chỉ hiển thị phiên bản tác vụ và chính sách được runner đã đăng ký quảng bá.",
-    "currentValue": "Tác vụ {{task}} @{{taskVersion}}, chính sách {{policy}} @{{policyVersion}}"
+    "currentValue": "Tác vụ {{task}} @{{taskVersion}}, chính sách {{policy}} @{{policyVersion}}",
+    "applyTitle": "Đổi tác vụ và chính sách đang dùng",
+    "currentLine": "Hiện tại: {{value}}",
+    "newLine": "Mới: {{value}}"
   },
   "run": {
     "logs": "Nhật ký thực thi",
@@ -99,7 +146,10 @@
     "exitCode": "Mã thoát",
     "logsTruncated": "Log đã bị cắt bớt; chỉ hiển thị phần runner đã báo cáo.",
     "notFound": "Không tìm thấy lần thực thi này trong không gian làm việc đã chọn.",
-    "logsDenied": "Bạn không có quyền xem log."
+    "logsDenied": "Bạn không có quyền xem log.",
+    "cancelTitle": "Hủy lần thực thi {{name}}",
+    "cancelTarget": "{{name}} trên {{runner}} (hiện {{status}})",
+    "cancelScope": "Hủy chỉ dừng phần việc chưa hoàn tất; bước đã xong trên runner không được hoàn tác."
   },
   "columns": {
     "name": "Tên",
@@ -193,5 +243,16 @@
     "target_ids": "Runner đích",
     "schedule": "Lịch",
     "timezone": "Múi giờ"
+  },
+  "validation": {
+    "reasonRequired": "Nhập lý do để ghi vào nhật ký kiểm toán.",
+    "reasonTooLong": "Lý do tối đa 500 ký tự.",
+    "taskRequired": "Chọn tác vụ và chính sách đã duyệt.",
+    "targetsRequired": "Chọn ít nhất một runner đích.",
+    "slugRequired": "Nhập tên công việc.",
+    "scheduleRequired": "Công việc lịch trung tâm cần lịch cron.",
+    "timezoneInvalid": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
+    "nameRequired": "Nhập tên runner.",
+    "serviceAccountRequired": "Chọn tài khoản dịch vụ."
   }
 }

@@ -5,7 +5,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 declare global {
-  // eslint-disable-next-line no-var
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,3 +42,22 @@ export async function flush(): Promise<void> {
 }
 
 export { act };
+
+/** Set a controlled/uncontrolled input's value the way a user typing would (fires React's onChange). */
+export async function typeInto(el: HTMLInputElement | HTMLSelectElement, value: string): Promise<void> {
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+}
+
+export async function click(el: Element): Promise<void> {
+  await act(async () => {
+    (el as HTMLElement).click();
+  });
+  await flush();
+}
+
+export const byText = (text: string): HTMLElement | undefined =>
+  [...document.body.querySelectorAll<HTMLElement>('button, label, p, h2, h3, li, span')].find((n) => n.textContent === text);

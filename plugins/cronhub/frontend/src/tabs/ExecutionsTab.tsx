@@ -1,14 +1,14 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
-import { Input, ListPage } from '@hieunyit/webkit-ui';
+import { ListPage } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { RunStatusBadge } from '../components/badges';
 import { RowActions, type RowAction } from '../components/RowActions';
-import { useActionRunner } from '../hooks/useActionRunner';
+import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import type { CellContext, Columns } from '../lib/columns';
 import { useCronHubLabels } from '../lib/labels';
 import { executionPath, useCronHubNavigate } from '../lib/nav';
@@ -26,7 +26,7 @@ export default function ExecutionsTab() {
   const { scope } = useAuth();
   const scopeId = scope ?? '';
   const { can } = useCronHubPermissions(scopeId);
-  const runner = useActionRunner();
+  const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [url, setUrl] = useUrlState(URL_SPEC);
   const runs = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'runs', scopeId, url.page_size, url.page_token],
@@ -39,7 +39,15 @@ export default function ExecutionsTab() {
     can.cancel && ['queued', 'running'].includes(row.status)
       ? [{ id: 'cancel', label: L.action('cancel'), danger: true, ariaLabel: t('common.actionOn', { action: L.action('cancel'), name: row.slug }) }]
       : [];
-  const onAction = (row: RunRow) => runner.run({ kind: 'cancelAttempt', id: row.attempt_id, version: row.version, reason: runner.reason });
+  const onAction = (row: RunRow) =>
+    setSpec({
+      title: t('run.cancelTitle', { name: row.slug }),
+      target: [t('run.cancelTarget', { name: row.slug, runner: row.runner_name, status: L.status(row.status) }), t('run.cancelScope')],
+      confirmLabel: L.action('cancel'),
+      danger: true,
+      confirm: true,
+      build: (reason) => ({ kind: 'cancelAttempt', id: row.attempt_id, version: row.version, reason }),
+    });
   const handlers = useRef({ rowActions, onAction });
   handlers.current = { rowActions, onAction };
   const columns = useMemo<Columns<RunRow>>(() => [
@@ -52,7 +60,6 @@ export default function ExecutionsTab() {
   ], [L, t]);
   return (
     <>
-      {can.cancel && <Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={runner.reason} onChange={(e) => runner.setReason(e.target.value)} />}
       <ListPage<RunRow>
         title={L.tab('executions')}
         headingLevel={2}
@@ -71,7 +78,7 @@ export default function ExecutionsTab() {
           emptyTitle: t('run.emptyTitle'),
         }}
       />
-      {runner.output && <p role="status" className="text-sm">{runner.output}</p>}
+      <ActionDialog spec={spec} onClose={() => setSpec(null)} />
     </>
   );
 }

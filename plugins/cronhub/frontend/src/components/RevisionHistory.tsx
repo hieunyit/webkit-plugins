@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Badge, Card, CardContent, CardHeader, CardTitle, DataTable, Input, Select } from '@hieunyit/webkit-ui';
+import { Badge, Card, CardContent, CardHeader, CardTitle, DataTable, Select } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job, type JobRevision } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
-import { useActionRunner } from '../hooks/useActionRunner';
+import { ActionDialog, type ActionSpec } from './ActionDialog';
 import type { CellContext, Columns } from '../lib/columns';
 import { useCronHubLabels } from '../lib/labels';
 import { RevisionStateBadge } from './badges';
 import { RevisionDiff } from './RevisionDiff';
+import { diffRevisions } from '../lib/diff';
 import { RowActions } from './RowActions';
 
 /** Immutable revision history of a job: older revisions are read-only; rollback creates a new revision. */
@@ -20,7 +21,7 @@ export function RevisionHistory({ job }: { job: Job }) {
   const { scope } = useAuth();
   const scopeId = scope ?? '';
   const { can } = useCronHubPermissions(scopeId);
-  const runner = useActionRunner();
+  const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [compareId, setCompareId] = useState('');
   const revisions = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'revisions', scopeId, job.id],
@@ -30,7 +31,20 @@ export function RevisionHistory({ job }: { job: Job }) {
   const items: JobRevision[] = useMemo(() => revisions.data?.items ?? [], [revisions.data]);
   const selected = items.find((r) => r.id === compareId);
   const active = items.find((r) => r.active);
-  const rollback = (row: JobRevision) => runner.run({ kind: 'rollbackRevision', id: job.id, version: job.version, revisionId: row.id, reason: runner.reason });
+  const rollback = (row: JobRevision) =>
+    setSpec({
+      title: t('job.dialog.rollback', { slug: job.slug, number: row.revision_number }),
+      target: [
+        t('job.targetLine', { slug: job.slug, env: L.env(job.env) }),
+        t('job.consequence.rollback', { number: row.revision_number }),
+        ...(active ? diffRevisions(row, active).map((c) => t('job.diffChange', { field: L.jobField(c.field), from: c.to || t('common.notSet'), to: c.from || t('common.notSet') })) : []),
+      ],
+      revision: { jobId: job.id, revisionId: row.id },
+      confirmLabel: L.action('rollback'),
+      danger: true,
+      confirm: true,
+      build: (reason) => ({ kind: 'rollbackRevision', id: job.id, version: job.version, revisionId: row.id, reason }),
+    });
   const handlers = useRef({ rollback });
   handlers.current = { rollback };
   const columns = useMemo<Columns<JobRevision>>(() => [
@@ -53,7 +67,6 @@ export function RevisionHistory({ job }: { job: Job }) {
       <CardHeader><CardTitle>{t('job.revisionHistory', { slug: job.slug })}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-[var(--wk-muted-fg)]">{t('job.revisionsImmutable')}</p>
-        {can.publish && <Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={runner.reason} onChange={(e) => runner.setReason(e.target.value)} />}
         <DataTable<JobRevision>
           tableId="cronhub.revisions"
           data={items}
@@ -75,7 +88,7 @@ export function RevisionHistory({ job }: { job: Job }) {
         )}
         {selected && active && <RevisionDiff selected={selected} active={active} />}
         {selected && !active && <p className="text-sm">{t('job.noActiveRevision')}</p>}
-        {runner.output && <p role="status" className="text-sm">{runner.output}</p>}
+        <ActionDialog spec={spec} onClose={() => setSpec(null)} />
       </CardContent>
     </Card>
   );

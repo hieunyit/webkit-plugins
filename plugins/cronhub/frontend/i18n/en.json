@@ -27,7 +27,13 @@
     "yes": "Yes",
     "no": "No",
     "notSet": "Not configured",
-    "actionOn": "{{action}}: {{name}}"
+    "actionOn": "{{action}}: {{name}}",
+    "continue": "Continue",
+    "reasonHint": "Recorded in the audit log with this action.",
+    "target": "Affected record",
+    "loading": "Loading...",
+    "create": "Create",
+    "close": "Close"
   },
   "dashboard": {
     "jobs": "Jobs",
@@ -46,7 +52,20 @@
     "tokenWarning": "Copy this token now. It is only returned once.",
     "emptyTitle": "No runners registered",
     "emptyHint": "Register a runner to receive jobs.",
-    "registerTitle": "Register a runner"
+    "registerTitle": "Register a runner",
+    "registerHint": "The runner receives an enrollment token that is shown once.",
+    "requiresManage": "Requires the cronhub:manage permission.",
+    "targetLine": "Runner {{name}} ({{env}})",
+    "dialog": {
+      "disable": "Disable runner {{name}}",
+      "revoke": "Revoke runner {{name}}",
+      "reenroll": "Re-enroll runner {{name}}"
+    },
+    "consequence": {
+      "disable": "The runner stops receiving new work. Attempts already running are not interrupted.",
+      "revoke": "The runner credential is invalidated permanently. This cannot be undone; register a new runner to replace it.",
+      "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
+    }
   },
   "job": {
     "slug": "Job name",
@@ -79,14 +98,42 @@
     "paused": "Paused",
     "activeRevision": "Active revision",
     "version": "Record version",
-    "noRevisionDiff": "No configuration differences."
+    "noRevisionDiff": "No configuration differences.",
+    "targetCount_one": "{{count}} target runner",
+    "targetCount_other": "{{count}} target runners",
+    "reviseTitle": "New revision of {{slug}}",
+    "createTitle": "Create draft job",
+    "targetsHint": "Hold Ctrl or Cmd to select several. Only enabled runners are listed.",
+    "preview": "Preview",
+    "previewRevise": "Submitting creates a new immutable revision that must be approved and published. The active revision keeps running until then.",
+    "previewCreate": "Submitting creates a draft job with its first revision. It cannot run until approved and published.",
+    "createAction": "Create job",
+    "previewChange": "{{from}} → {{to}}",
+    "requiresWrite": "Requires the cronhub:write permission.",
+    "targetLine": "Job {{slug}} ({{env}})",
+    "dialog": {
+      "approve": "Approve the latest revision of {{slug}}",
+      "publish": "Publish the latest revision of {{slug}}",
+      "run": "Run {{slug}} now",
+      "pause": "Pause {{slug}}",
+      "rollback": "Roll back {{slug}} to revision {{number}}"
+    },
+    "consequence": {
+      "publish": "The revision becomes the active one and is immutable. Any later change creates a new revision.",
+      "run": "Creates one execution of the published revision on its target runners.",
+      "pause": "Scheduled runs stop until the job is published again. Executions already claimed by runners are not interrupted.",
+      "rollback": "Creates a new revision copying revision {{number}}. It must be approved and published again before it takes effect. Changes it would apply are listed below."
+    }
   },
   "settings": {
     "current": "Active catalog and policy",
     "catalogChoice": "Task and policy version",
     "applyCatalog": "Save selected catalog and policy",
     "catalogHint": "Only task and policy versions advertised by an enrolled runner are offered.",
-    "currentValue": "Task {{task}} @{{taskVersion}}, policy {{policy}} @{{policyVersion}}"
+    "currentValue": "Task {{task}} @{{taskVersion}}, policy {{policy}} @{{policyVersion}}",
+    "applyTitle": "Change the active task and policy",
+    "currentLine": "Current: {{value}}",
+    "newLine": "New: {{value}}"
   },
   "run": {
     "logs": "Execution log",
@@ -99,7 +146,10 @@
     "exitCode": "Exit code",
     "logsTruncated": "The log was truncated; only the beginning and end that the runner reported are shown.",
     "notFound": "This execution was not found in the selected workspace.",
-    "logsDenied": "You do not have permission to view logs."
+    "logsDenied": "You do not have permission to view logs.",
+    "cancelTitle": "Cancel execution of {{name}}",
+    "cancelTarget": "{{name}} on {{runner}} (currently {{status}})",
+    "cancelScope": "Cancel only stops work that has not finished; a step that already completed on the runner is not undone."
   },
   "columns": {
     "name": "Name",
@@ -193,5 +243,16 @@
     "target_ids": "Target runners",
     "schedule": "Schedule",
     "timezone": "Time zone"
+  },
+  "validation": {
+    "reasonRequired": "Enter a reason for the audit log.",
+    "reasonTooLong": "Keep the reason under 500 characters.",
+    "taskRequired": "Choose an approved task and policy.",
+    "targetsRequired": "Choose at least one target runner.",
+    "slugRequired": "Enter a job name.",
+    "scheduleRequired": "A central job needs a cron schedule.",
+    "timezoneInvalid": "Enter a valid IANA time zone, for example Asia/Ho_Chi_Minh.",
+    "nameRequired": "Enter a runner name.",
+    "serviceAccountRequired": "Choose a service account."
   }
 }

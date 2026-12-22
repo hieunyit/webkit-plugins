@@ -14,51 +14,53 @@ export interface ActionContext {
 interface Versioned {
   id: string;
   version: number | null | undefined;
+  /** Explicit If-Match (e.g. the one a 412 dialog reloaded); defaults to the quoted `version`. */
+  ifMatch?: string;
 }
 
-const write = (c: ActionContext, version?: number | null) => ({
+const write = (c: ActionContext, version?: number | null, ifMatch?: string) => ({
   query: { scope_id: c.scopeId },
   idempotencyKey: c.idempotencyKey,
-  ifMatch: cronhubIfMatch(version),
+  ifMatch: ifMatch ?? cronhubIfMatch(version),
 });
 
 export const cronhubActions = {
   createJob: (api: CronHubApi, c: ActionContext, body: Schemas['CreateJob']) =>
     api.POST('/cronhub/jobs', { ...write(c), body }),
   reviseJob: (api: CronHubApi, c: ActionContext, a: Versioned & { body: Schemas['CreateRevision'] }) =>
-    api.POST('/cronhub/jobs/{id}/revisions', { ...write(c, a.version), path: { id: a.id }, body: a.body }),
+    api.POST('/cronhub/jobs/{id}/revisions', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: a.body }),
   rollbackRevision: (api: CronHubApi, c: ActionContext, a: Versioned & { revisionId: string; reason: string }) =>
     api.POST('/cronhub/jobs/{id}/revisions/{revision}/rollback', {
-      ...write(c, a.version),
+      ...write(c, a.version, a.ifMatch),
       path: { id: a.id, revision: a.revisionId },
       body: { reason: a.reason },
     }),
   approveRevision: (api: CronHubApi, c: ActionContext, a: Versioned & { revisionId: string; reason: string }) =>
     api.POST('/cronhub/jobs/{id}/revisions/{revision}/approve', {
-      ...write(c, a.version),
+      ...write(c, a.version, a.ifMatch),
       path: { id: a.id, revision: a.revisionId },
       body: { reason: a.reason },
     }),
   publishRevision: (api: CronHubApi, c: ActionContext, a: Versioned & { revisionId: string; reason: string }) =>
     api.POST('/cronhub/jobs/{id}/revisions/{revision}/publish', {
-      ...write(c, a.version),
+      ...write(c, a.version, a.ifMatch),
       path: { id: a.id, revision: a.revisionId },
       body: { reason: a.reason },
     }),
   runJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/jobs/{id}/runs', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+    api.POST('/cronhub/jobs/{id}/runs', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   pauseJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/jobs/{id}/pause', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+    api.POST('/cronhub/jobs/{id}/pause', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   cancelAttempt: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/attempts/{id}/cancel', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+    api.POST('/cronhub/attempts/{id}/cancel', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   registerRunner: (api: CronHubApi, c: ActionContext, body: Schemas['CreateRunner']) =>
     api.POST('/cronhub/runners', { ...write(c), body }),
   disableRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/runners/{id}/disable', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+    api.POST('/cronhub/runners/{id}/disable', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   revokeRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/runners/{id}/revoke', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+    api.POST('/cronhub/runners/{id}/revoke', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   reenrollRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/runners/{id}/reenroll', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+    api.POST('/cronhub/runners/{id}/reenroll', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   // PATCH /cronhub/settings is a merge-patch: the shell client sends application/merge-patch+json for PATCH.
   updateSettings: (api: CronHubApi, c: ActionContext, a: { version: number; body: Schemas['UpdateSettings'] }) =>
     api.PATCH('/cronhub/settings', { ...write(c, a.version), body: a.body }),
