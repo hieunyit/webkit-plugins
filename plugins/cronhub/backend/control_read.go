@@ -83,6 +83,7 @@ func (p *Plugin) controlReads(r module.Router) {
 		}, module.Require("cronhub:read"), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub "+route.path))
 	}
 	p.listRoutes(r)
+	p.detailRoutes(r)
 }
 
 func (p *Plugin) readLogs(w http.ResponseWriter, r *http.Request) {
