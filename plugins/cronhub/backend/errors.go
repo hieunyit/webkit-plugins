@@ -27,7 +27,7 @@ var errIdempotencyReused = errors.New("idempotency key reused with a different r
 
 // controlError answers err as application/problem+json (docs/guides/module-authoring.md, "Lỗi"): every
 // CronHub failure carries a stable `code`, and validation failures carry `errors[].pointer` / `.parameter`.
-// Status codes: 400 malformed, 403 denied, 404 missing or outside scope, 409 state conflict, 412 stale
+// Status codes: 400 malformed, 403 denied, 404 missing or outside scope, 409 state conflict (self_action_forbidden), 412 stale
 // version, 422 field validation, 428 If-Match missing, 503 dependency unavailable, 500 anything else
 // (the cause is logged by the host and never put in the body).
 func controlError(w http.ResponseWriter, r *http.Request, err error) {
@@ -47,7 +47,7 @@ func toProblem(err error) error {
 	case errors.Is(err, module.ErrReauthenticationRequired), errors.Is(err, module.ErrPermissionDenied):
 		return apierr.From(err)
 	case errors.Is(err, governance.ErrSelfApproval):
-		return apierr.New(apierr.CodePermissionDenied).WithDetail("The author of a revision cannot decide its approval").WithCause(err)
+		return apierr.New("self_action_forbidden").WithDetail("The author of a revision cannot decide its approval").WithCause(err)
 	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ledger.ErrNotFound), errors.Is(err, governance.ErrNotFound):
 		return apierr.NotFound().WithCause(err)
 	case errors.Is(err, governance.ErrPreconditionRequired):

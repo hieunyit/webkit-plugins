@@ -31,7 +31,8 @@ Every error is `application/problem+json` with a stable `code`
 validation_failed` lists `errors[]` entries with a JSON `pointer` for a body
 field (for example `/schedule`) or a `parameter` for a query parameter (for
 example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
-is `503`. The runner protocol reads only the status code of an error.
+is `503`. An approver who authored the revision gets `409 self_action_forbidden`
+(the database CHECK stays as defense in depth). The runner protocol reads only the status code of an error.
 
 `jobs`, `runs`, `runners` and `catalog` are keyset-paginated: `page_size`
 (default 50, maximum 200), `page_token` and optional `include_total=true`; the
