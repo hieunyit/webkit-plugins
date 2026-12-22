@@ -11,6 +11,7 @@ info:
         - 'Every error response is application/problem+json (Problem, FieldError) with a stable code; validation failures are 422 validation_failed with errors[].pointer (body) or errors[].parameter (query). Bodies and query values that were 400 invalid request are now 422 with field errors; added 413, 415 and 422 responses. GET /cronhub/observations answers 503 (not 403) when Authz is unavailable.'
         - 'POST /cronhub/jobs/{id}/revisions/{revision}/approve answers 409 self_action_forbidden (was 403 permission_denied) when the approver authored the revision.'
         - 'An Idempotency-Key replayed with a different request body is now 422 idempotency_key_reused (the core code; was the custom 409 idempotency_key_conflict, which is removed). A same-body replay still returns the stored response.'
+        - 'GET /cronhub/jobs/{id}/revisions uses page_size (default 50, max 200), page_token and include_total instead of limit/before; the response carries next_page_token and total_size instead of next_before. A tampered token, or one replayed for another scope or job, is 400 invalid_request; the old limit and before parameters are now rejected as unknown (400).'
         - 'GET /cronhub/jobs, /runs, /runners and /catalog are keyset-paginated: page_size (default 50, max 200), page_token, include_total; the response gains next_page_token and total_size and is no longer truncated at 500/10000 rows. A tampered or cross-scope page_token is 400 invalid_request; unknown query parameters and order_by are 400.'
 x-module: cronhub
 x-permissions:
@@ -809,13 +810,9 @@ paths:
       parameters:
       - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
-      - name: before
-        in: query
-        description: Exclusive revision number from the previous page
-        schema: {type: integer, minimum: 1}
-      - name: limit
-        in: query
-        schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
       responses:
         '200':
           description: Revisions ordered newest first
@@ -3119,10 +3116,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JobRevision'
-        next_before:
-          type: [integer, 'null']
-          description: Exclusive cursor for an older page
-      required: [items, next_before]
+        next_page_token:
+          description: Opaque signed cursor of the next (older) page. Absent on the last page. Bound to scope_id and the job, so it is refused for another scope or job.
+          type: string
+        total_size:
+          description: Revision count of the job. Present only when include_total=true.
+          type: integer
+          minimum: 0
+      required: [items]
       additionalProperties: false
     RunnerList:
       type: object

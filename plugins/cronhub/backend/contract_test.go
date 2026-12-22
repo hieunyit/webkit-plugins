@@ -155,7 +155,7 @@ func TestOpenAPIListsArePaginated(t *testing.T) {
 	if err := yaml.Unmarshal((&backend.Plugin{}).OpenAPI(), &spec); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"jobs", "runs", "runners", "catalog"} {
+	for _, path := range []string{"jobs", "runs", "runners", "catalog", "jobs/{id}/revisions"} {
 		op := spec.Paths["/cronhub/"+path]["get"]
 		var refs []string
 		for _, p := range op.Parameters {

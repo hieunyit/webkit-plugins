@@ -44,6 +44,10 @@ invalid_request`. A request without paging parameters returns the first page,
 so callers that need every row must follow `next_page_token`. The dashboard
 counters are still computed per request over the scope's attempts.
 
+The revision history `GET /jobs/{id}/revisions` uses the same `page_size`, `page_token`
+and `include_total` (newest revision first); its token is bound to the scope and
+the job. The old `limit`, `before` and `next_before` are gone.
+
 ## Runner enrollment and task catalog
 
 An administrator first binds a runner name and environment to a Webkit service

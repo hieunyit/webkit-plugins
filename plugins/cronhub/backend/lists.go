@@ -36,6 +36,9 @@ type listSpec struct {
 	keys    []string
 	schema  query.Schema
 	summary string
+	// prepare, when set, runs after authorization and before any query: it may refuse (404) or return the
+	// request to serve (for example with a path parameter turned into a schema filter).
+	prepare func(ctx context.Context, p *Plugin, scope *module.ScopeRef, r *http.Request) (*http.Request, error)
 }
 
 func scopeSchema(scopeColumn string, defaultSort []query.SortTerm, idColumn string) query.Schema {
@@ -134,6 +137,12 @@ func (p *Plugin) listHandler(spec listSpec) http.HandlerFunc {
 		}
 		if err == nil && p.deps.DB == nil {
 			err = errUnavailable
+		}
+		if err == nil && spec.prepare != nil {
+			var served *http.Request
+			if served, err = spec.prepare(r.Context(), p, scope, r); err == nil {
+				r = served
+			}
 		}
 		if err != nil {
 			controlError(w, r, err)

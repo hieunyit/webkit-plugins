@@ -7,6 +7,7 @@ import (
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/webkit/go/module"
+	"github.com/hieunyit/webkit/go/platform/pagination"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -411,6 +413,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		t.Fatalf("scheduler queued=%d missed=%d", queued, missed)
 	}
 	p.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{scope: true, otherScope: true}}
+	p.deps.Pages = pagination.NewKeysetCodec([]byte("0123456789abcdef0123456789abcdef"))
 	history := func(readScope, jobID, revisionID uuid.UUID, query string, expected int, result any) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/?scope_id="+readScope.String()+query, nil)
@@ -431,7 +434,8 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	history(otherScope, job.ID, *job.Revision, "", 404, nil)
 	history(scope, job.ID, *scheduled.Revision, "", 404, nil)
 	history(uuid.New(), job.ID, uuid.Nil, "", 403, nil)
-	history(scope, job.ID, uuid.Nil, "&limit=101", 422, nil)
+	history(scope, job.ID, uuid.Nil, "&limit=2", 400, nil) // the old cursor parameters are unknown now
+	history(scope, job.ID, uuid.Nil, "&before=2", 400, nil)
 	type revision struct {
 		ID            uuid.UUID  `json:"id"`
 		Number        int        `json:"revision_number"`
@@ -442,8 +446,9 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		PolicyVersion string     `json:"policy_version"`
 	}
 	type revisionPage struct {
-		Items      []revision `json:"items"`
-		NextBefore *int       `json:"next_before"`
+		Items         []revision `json:"items"`
+		NextPageToken string     `json:"next_page_token"`
+		TotalSize     *int64     `json:"total_size"`
 	}
 	settings.PolicyVersion = "2"
 	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"1"`, settings, 200)
@@ -478,14 +483,19 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	call("rollback", job.ID, *job.Revision, key, `"6"`, changeRequest{Reason: "different"}, 422)
 	var page revisionPage
-	history(scope, job.ID, uuid.Nil, "&limit=2", 200, &page)
-	if len(page.Items) != 2 || page.NextBefore == nil || *page.NextBefore != 2 || page.Items[0].ID != *restored.Revision || page.Items[0].Number != 3 || !page.Items[1].Active {
+	history(scope, job.ID, uuid.Nil, "&page_size=2&include_total=true", 200, &page)
+	if len(page.Items) != 2 || page.NextPageToken == "" || page.TotalSize == nil || *page.TotalSize != 3 || page.Items[0].ID != *restored.Revision || page.Items[0].Number != 3 || !page.Items[1].Active {
 		t.Fatalf("unexpected first page %+v", page)
 	}
-	history(scope, job.ID, uuid.Nil, "&before=2", 200, &page)
-	if len(page.Items) != 1 || page.NextBefore != nil || page.Items[0].ID != *job.Revision || page.Items[0].PolicyVersion != "1" || page.Items[0].Active {
-		t.Fatalf("unexpected source revision in second page %+v", page)
+	token := page.NextPageToken
+	page = revisionPage{}
+	history(scope, job.ID, uuid.Nil, "&page_size=2&page_token="+url.QueryEscape(token), 200, &page)
+	if len(page.Items) != 1 || page.NextPageToken != "" || page.Items[0].ID != *job.Revision || page.Items[0].PolicyVersion != "1" || page.Items[0].Active {
+		t.Fatalf("unexpected source revision in last page %+v", page)
 	}
+	history(scope, job.ID, uuid.Nil, "&page_size=2&page_token="+url.QueryEscape(token[:len(token)-2]+"xx"), 400, nil) // tampered
+	history(scope, scheduled.ID, uuid.Nil, "&page_size=2&page_token="+url.QueryEscape(token), 400, nil)               // bound to the job
+	history(scope, uuid.New(), uuid.Nil, "&page_size=2", 404, nil)
 	var detail revision
 	history(scope, job.ID, *restored.Revision, "", 200, &detail)
 	if detail.State != "submitted" || detail.Active || detail.RollbackOf == nil || *detail.RollbackOf != *job.Revision || detail.PolicyVersion != "2" || detail.Mode != "manual" {
