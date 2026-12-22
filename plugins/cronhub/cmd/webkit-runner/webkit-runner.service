@@ -33,6 +33,8 @@ KillMode=control-group
 TimeoutStopSec=15s
 Restart=on-failure
 RestartSec=10s
+# Exit status 3: the server refused the credential; only a new enrollment helps.
+RestartPreventExitStatus=3
 
 [Install]
 WantedBy=multi-user.target

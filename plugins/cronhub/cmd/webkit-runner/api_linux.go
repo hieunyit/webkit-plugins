@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -89,11 +90,14 @@ type credentials struct {
 	ScopeID        string    `json:"scope_id"`
 	Environment    string    `json:"environment"`
 	RenewalPending bool      `json:"renewal_pending,omitempty"`
+	// ReenrollRequired is set once the server definitively refused the
+	// current credential during renewal; only a fresh enrollment recovers.
+	ReenrollRequired bool `json:"reenroll_required,omitempty"`
 }
 
 func (c credentials) validate(b binding) (tls.Certificate, error) {
-	if c.RenewalPending {
-		return tls.Certificate{}, errors.New("credential renewal is unresolved, enrollment recovery required")
+	if c.ReenrollRequired {
+		return tls.Certificate{}, fmt.Errorf("%w: the server refused the runner credential during renewal", errReenrollRequired)
 	}
 	if c.RunnerID != b.RunnerID || c.ScopeID != b.ScopeID || c.Environment != b.Environment ||
 		c.Generation < 1 || !validToken(c.Token, "wkmt_") || !time.Now().Before(c.ExpiresAt) {
@@ -245,7 +249,11 @@ func (a *apiClient) post(ctx context.Context, path string, payload, response any
 	req.Header.Set("Accept", "application/json")
 	resp, err := a.http.Do(req)
 	if err != nil {
-		return 0, errors.New("HTTPS request failed")
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		var op *net.OpError
+		return 0, &transportError{beforeSend: errors.As(err, &op) && op.Op == "dial"}
 	}
 	defer resp.Body.Close()
 	for _, code := range accepted {
@@ -257,12 +265,12 @@ func (a *apiClient) post(ctx context.Context, path string, payload, response any
 		}
 		data, err := readBounded(resp.Body, maxResponseBytes)
 		if err != nil || decodeJSON(bytes.NewReader(data), response) != nil {
-			return 0, errors.New("invalid HTTPS response body")
+			return 0, &bodyError{}
 		}
 		return code, nil
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
-	return 0, fmt.Errorf("unexpected HTTPS response status %d", resp.StatusCode)
+	return 0, &statusError{status: resp.StatusCode}
 }
 
 func newEventID() (string, error) {

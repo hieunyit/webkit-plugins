@@ -1,0 +1,242 @@
+package main
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// renewalFixture is a runner holding generation-1 credentials against a fake
+// renewal endpoint. respond is called with the 1-based request number and
+// returns true when it wrote the response itself; otherwise a valid renewal
+// is issued.
+type renewalFixture struct {
+	r        *runner
+	first    credentials
+	mu       sync.Mutex
+	requests int
+	respond  func(n int, w http.ResponseWriter) bool
+	delays   []time.Duration
+	onSleep  func()
+}
+
+func newRenewalFixture(t *testing.T) *renewalFixture {
+	t.Helper()
+	f := &renewalFixture{}
+	b := testBinding()
+	ca, caKey := testCA(t)
+	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
+		f.mu.Lock()
+		f.requests++
+		n := f.requests
+		respond := f.respond
+		f.mu.Unlock()
+		if req.URL.Path != "/api/v1/auth/machine-renewals" {
+			t.Errorf("unexpected path %s", req.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if respond != nil && respond(n, w) {
+			return
+		}
+		var request enrollmentRequest
+		if err := decodeJSON(req.Body, &request); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		block, _ := pem.Decode([]byte(request.CSR))
+		csr, err := x509.ParseCertificateRequest(block.Bytes)
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		expires := time.Now().Add(24 * time.Hour)
+		_ = json.NewEncoder(w).Encode(enrollmentResponse{
+			CertificatePEM: signClient(t, ca, caKey, csr.PublicKey, expires),
+			Token:          "wkmt_" + strings.Repeat("Q", 43), ExpiresAt: expires, Generation: 2,
+			ScopeID: b.ScopeID, Environment: b.Environment,
+		})
+	})
+	state := &stateStore{dir: t.TempDir()}
+	f.first = credentials{
+		Token: "wkmt_" + strings.Repeat("A", 43), ExpiresAt: time.Now().Add(time.Hour), Generation: 1,
+		RunnerID: b.RunnerID, ScopeID: b.ScopeID, Environment: b.Environment,
+	}
+	f.r = &runner{
+		client: client, state: state,
+		config: config{Server: client.origin, RunnerID: b.RunnerID, ScopeID: b.ScopeID, Environment: b.Environment},
+		jitter: func() float64 { return 0 },
+		sleep: func(_ context.Context, d time.Duration) error {
+			f.delays = append(f.delays, d)
+			if f.onSleep != nil {
+				f.onSleep()
+			}
+			return nil
+		},
+	}
+	return f
+}
+
+func (f *renewalFixture) stored(t *testing.T) credentials {
+	t.Helper()
+	var creds credentials
+	data, err := readBounded(mustOpen(t, f.r.state.dir+"/"+credentialFile), maxStateBytes)
+	if err != nil || json.Unmarshal(data, &creds) != nil {
+		t.Fatal("cannot read stored credentials")
+	}
+	return creds
+}
+
+func TestRenewalRetriesTransientServerErrorThenSucceeds(t *testing.T) {
+	f := newRenewalFixture(t)
+	f.respond = func(n int, w http.ResponseWriter) bool {
+		if n <= 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	}
+	creds, err := f.r.renew(t.Context(), f.first)
+	if err != nil || creds.Generation != 2 {
+		t.Fatalf("renewal did not recover from transient 503: %v", err)
+	}
+	if want := []time.Duration{2 * time.Second, 4 * time.Second}; len(f.delays) != 2 || f.delays[0] != want[0] || f.delays[1] != want[1] {
+		t.Fatalf("unexpected exponential backoff %v", f.delays)
+	}
+	if stored := f.stored(t); stored.RenewalPending || stored.Generation != 2 {
+		t.Fatal("successful renewal left the recovery marker behind")
+	}
+}
+
+func TestRenewalRetriesThrottlingAndDialErrors(t *testing.T) {
+	f := newRenewalFixture(t)
+	good := f.r.client.origin
+	f.respond = func(n int, w http.ResponseWriter) bool {
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return true
+		}
+		return false
+	}
+	// First attempt reaches the server (429), then the endpoint disappears
+	// until the runner sleeps once more, then it returns.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := "https://" + listener.Addr().String()
+	_ = listener.Close()
+	sleeps := 0
+	f.onSleep = func() {
+		sleeps++
+		if sleeps == 1 {
+			f.r.client.origin = dead
+		} else {
+			f.r.client.origin = good
+		}
+	}
+	creds, err := f.r.renew(t.Context(), f.first)
+	if err != nil || creds.Generation != 2 || len(f.delays) != 2 {
+		t.Fatalf("renewal did not recover from 429 followed by a dial error: %v %v", err, f.delays)
+	}
+}
+
+func TestRenewalRefusedIsDefinite(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict} {
+		f := newRenewalFixture(t)
+		f.respond = func(_ int, w http.ResponseWriter) bool { w.WriteHeader(status); return true }
+		_, err := f.r.renew(t.Context(), f.first)
+		if !errors.Is(err, errReenrollRequired) || f.requests != 1 || len(f.delays) != 0 {
+			t.Fatalf("status %d: want an immediate re-enrollment requirement, got %v after %d requests", status, err, f.requests)
+		}
+		stored := f.stored(t)
+		if !stored.ReenrollRequired || stored.RenewalPending {
+			t.Fatal("definite refusal was not persisted")
+		}
+		if _, err := newAPIClient(f.r.config, stored); !errors.Is(err, errReenrollRequired) {
+			t.Fatalf("restart must report the re-enrollment requirement, got %v", err)
+		}
+	}
+}
+
+func TestRenewalLostResponseThenRefusalIsReportedAsLost(t *testing.T) {
+	f := newRenewalFixture(t)
+	f.respond = func(n int, w http.ResponseWriter) bool {
+		if n == 1 {
+			panic(http.ErrAbortHandler) // the server processed the request, the answer never arrives
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		return true
+	}
+	_, err := f.r.renew(t.Context(), f.first)
+	if !errors.Is(err, errReenrollRequired) || !strings.Contains(err.Error(), "probably lost") {
+		t.Fatalf("expected a re-enrollment error explaining the lost response, got %v", err)
+	}
+}
+
+func TestRenewalDeferredKeepsOldCredentialAndRetriesLater(t *testing.T) {
+	f := newRenewalFixture(t)
+	f.respond = func(_ int, w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }
+	f.first.ExpiresAt = time.Now().Add(time.Hour)
+	got, err := f.r.maybeRenew(t.Context(), f.first)
+	if err != nil || got.Generation != 1 || f.requests != renewAttempts || len(f.delays) != renewAttempts-1 {
+		t.Fatalf("outage must keep the valid credential: %v, %d requests", err, f.requests)
+	}
+	if f.r.nextRenew.IsZero() || f.r.renewFailures != 1 {
+		t.Fatal("deferred renewal did not schedule a cooldown")
+	}
+	before := f.requests
+	if _, err := f.r.maybeRenew(t.Context(), got); err != nil || f.requests != before {
+		t.Fatal("renewal retried before its cooldown elapsed")
+	}
+	f.r.nextRenew = time.Now().Add(-time.Second)
+	f.respond = nil
+	got, err = f.r.maybeRenew(t.Context(), got)
+	if err != nil || got.Generation != 2 || f.r.renewFailures != 0 {
+		t.Fatalf("renewal did not recover after the cooldown: %v", err)
+	}
+}
+
+func TestRenewalDeferralFailsOnceCredentialExpires(t *testing.T) {
+	f := newRenewalFixture(t)
+	f.respond = func(_ int, w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }
+	f.first.ExpiresAt = time.Now().Add(-time.Second)
+	if _, err := f.r.maybeRenew(t.Context(), f.first); !errors.Is(err, errRenewalDeferred) {
+		t.Fatalf("an expired credential cannot be deferred, got %v", err)
+	}
+}
+
+func TestRestartWithPendingMarkerRenewsWithOldCredential(t *testing.T) {
+	f := newRenewalFixture(t)
+	pending := f.first
+	pending.RenewalPending = true
+	// A restart must accept the pending credential rather than refuse it.
+	if _, err := newAPIClient(f.r.config, pending); err != nil && !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("pending marker must not reject the old credential: %v", err)
+	}
+	got, err := f.r.maybeRenew(t.Context(), pending)
+	if err != nil || got.Generation != 2 || got.RenewalPending || f.requests != 1 {
+		t.Fatalf("restart did not complete the pending renewal: %v", err)
+	}
+}
+
+func mustOpen(t *testing.T, path string) *os.File {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	return file
+}

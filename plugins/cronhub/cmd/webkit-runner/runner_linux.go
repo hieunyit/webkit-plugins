@@ -15,6 +15,23 @@ const (
 	heartbeatInterval = 15 * time.Second
 	maxLease          = 120 * time.Second
 	renewBefore       = 12 * time.Hour
+
+	// Renewal retries: a short in-call burst, then a longer cooldown between
+	// bursts while the old credential (24 h, renewed with 12 h left) is valid.
+	renewAttempts     = 5
+	renewBackoffBase  = 2 * time.Second
+	renewBackoffMax   = 30 * time.Second
+	renewCooldownBase = time.Minute
+	renewCooldownMax  = 15 * time.Minute
+
+	// exitReenrollRequired lets supervisors stop restarting a runner that only
+	// a new enrollment can recover.
+	exitReenrollRequired = 3
+)
+
+var (
+	errReenrollRequired = errors.New("runner credential is no longer accepted, a new enrollment is required")
+	errRenewalDeferred  = errors.New("credential renewal deferred")
 )
 
 type runner struct {
@@ -23,18 +40,20 @@ type runner struct {
 	config        config
 	patterns      []*regexp.Regexp
 	nextHeartbeat time.Time
+	nextRenew     time.Time
+	renewFailures int
+	// sleep and jitter are replaced in tests; nil selects real time.
+	sleep  func(context.Context, time.Duration) error
+	jitter func() float64
 	// Integration tests can use their own UID to exercise the protocol without root.
 	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
 }
 
 func (r *runner) run(ctx context.Context, creds credentials) error {
 	for ctx.Err() == nil {
-		if time.Until(creds.ExpiresAt) <= renewBefore {
-			var err error
-			creds, err = r.renew(ctx, creds)
-			if err != nil {
-				return err
-			}
+		var err error
+		if creds, err = r.maybeRenew(ctx, creds); err != nil {
+			return err
 		}
 		retry, fatal := r.cycle(ctx)
 		if fatal != nil {
@@ -53,22 +72,97 @@ func (r *runner) run(ctx context.Context, creds credentials) error {
 	return nil
 }
 
+// renew exchanges the current credential for a fresh generation. The old pair
+// stays valid until the server commits the exchange, so a request that was not
+// processed can simply be repeated with it. A repeated request is also safe
+// when the response was lost: if the server did commit, the old pair is retired
+// and the repeat is refused with 401, which is then reported as a definite
+// re-enrollment requirement instead of an unexplained failure.
 func (r *runner) renew(ctx context.Context, old credentials) (credentials, error) {
 	old.RenewalPending = true
 	if err := r.state.write(credentialFile, old); err != nil {
 		return credentials{}, fmt.Errorf("persist renewal marker: %w", err)
 	}
-	creds, err := exchangeCredentials(ctx, r.state, r.client, "/api/v1/auth/machine-renewals", old.Generation)
-	if err != nil {
-		return credentials{}, fmt.Errorf("renew credentials, enrollment recovery required: %w", err)
+	mayBeLost := false
+	for attempt := 0; ; attempt++ {
+		creds, err := exchangeCredentials(ctx, r.state, r.client, "/api/v1/auth/machine-renewals", old.Generation)
+		if err == nil {
+			client, err := newAPIClient(r.config, creds)
+			if err != nil {
+				return credentials{}, err
+			}
+			r.client.http.CloseIdleConnections()
+			r.client = client
+			return creds, nil
+		}
+		if ctx.Err() != nil {
+			return credentials{}, ctx.Err()
+		}
+		mayBeLost = mayBeLost || responseMayBeLost(err)
+		if !retryable(err) {
+			return credentials{}, r.requireReenroll(old, err, mayBeLost)
+		}
+		if attempt+1 >= renewAttempts {
+			return credentials{}, fmt.Errorf("%w: %v", errRenewalDeferred, err)
+		}
+		delay := backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc())
+		log.Printf("credential renewal failed (%v); retrying in %s", err, delay)
+		if err := r.sleepFunc()(ctx, delay); err != nil {
+			return credentials{}, err
+		}
 	}
-	client, err := newAPIClient(r.config, creds)
-	if err != nil {
-		return credentials{}, err
+}
+
+// requireReenroll records a definite renewal refusal so later starts report it
+// instead of retrying, and returns the operator-facing error.
+func (r *runner) requireReenroll(old credentials, cause error, mayBeLost bool) error {
+	old.RenewalPending, old.ReenrollRequired = false, true
+	note := ""
+	if mayBeLost {
+		note = "; an earlier renewal response was probably lost after the server committed it"
 	}
-	r.client.http.CloseIdleConnections()
-	r.client = client
-	return creds, nil
+	if err := r.state.write(credentialFile, old); err != nil {
+		return fmt.Errorf("%w: renewal refused (%v)%s; persisting that state also failed: %v", errReenrollRequired, cause, note, err)
+	}
+	return fmt.Errorf("%w: renewal refused (%v)%s", errReenrollRequired, cause, note)
+}
+
+func (r *runner) sleepFunc() func(context.Context, time.Duration) error {
+	if r.sleep != nil {
+		return r.sleep
+	}
+	return sleepContext
+}
+
+func (r *runner) jitterFunc() func() float64 {
+	if r.jitter != nil {
+		return r.jitter
+	}
+	return randomJitter
+}
+
+// maybeRenew renews when due. A deferred (still transient) renewal keeps the
+// old, still valid credential and is attempted again after a growing cooldown.
+func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials, error) {
+	due := creds.RenewalPending || time.Until(creds.ExpiresAt) <= renewBefore
+	if !due || time.Now().Before(r.nextRenew) {
+		return creds, nil
+	}
+	renewed, err := r.renew(ctx, creds)
+	switch {
+	case err == nil:
+		r.renewFailures, r.nextRenew = 0, time.Time{}
+		return renewed, nil
+	case ctx.Err() != nil:
+		return creds, nil
+	case errors.Is(err, errRenewalDeferred) && time.Until(creds.ExpiresAt) > 0:
+		delay := backoffDelay(renewCooldownBase, renewCooldownMax, r.renewFailures, r.jitterFunc())
+		r.renewFailures++
+		r.nextRenew = time.Now().Add(delay)
+		log.Printf("credential renewal deferred, current credential kept for %s: %v", time.Until(creds.ExpiresAt).Round(time.Second), err)
+		return creds, nil
+	}
+	return creds, err
 }
 
 func (r *runner) cycle(ctx context.Context) (retry, fatal error) {

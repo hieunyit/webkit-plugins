@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -162,17 +163,18 @@ func TestRealEnrollmentRotatesMTLSAndBearerTogether(t *testing.T) {
 	if second.Generation != 2 || second.KeyPEM == first.KeyPEM || second.Token == first.Token || heartbeats.Load() != 2 {
 		t.Fatal("rotation did not replace both credentials and continue authenticated calls")
 	}
-	// A lost renewal response cannot silently retry an already consumed generation.
+	// A renewal outage keeps the pending marker and the still-valid old credential.
 	r.client.origin = server.URL + "/unavailable"
-	if _, err := r.renew(t.Context(), second); err == nil {
-		t.Fatal("failed renewal unexpectedly succeeded")
+	r.sleep = func(context.Context, time.Duration) error { return nil }
+	if _, err := r.renew(t.Context(), second); !errors.Is(err, errRenewalDeferred) {
+		t.Fatalf("outage must defer the renewal, got %v", err)
 	}
 	pending, err := cfg.loadCredentials()
 	if err != nil || !pending.RenewalPending {
 		t.Fatal("failed renewal did not retain a durable recovery marker")
 	}
-	if _, err := newAPIClient(cfg, pending); err == nil {
-		t.Fatal("restart accepted an unresolved credential generation")
+	if _, err := newAPIClient(cfg, pending); err != nil {
+		t.Fatalf("restart must retry the renewal with the old credential: %v", err)
 	}
 }
 

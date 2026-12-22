@@ -17,6 +17,9 @@ func main() {
 	defer stop()
 	if err := runCLI(ctx, os.Args[1:], os.Stdin); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		if errors.Is(err, errReenrollRequired) {
+			os.Exit(exitReenrollRequired)
+		}
 		os.Exit(1)
 	}
 }
