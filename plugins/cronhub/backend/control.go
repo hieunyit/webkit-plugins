@@ -175,12 +175,13 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			}
 		}
 		if c.id != uuid.Nil || o.op == "settings" {
-			if o.op != "settings" || strings.TrimSpace(r.Header.Get("If-Match")) != `"0"` {
-				c.version, err = governance.ParseIfMatch(r.Header.Get("If-Match"))
-				if err != nil {
-					controlError(w, r, err)
-					return
-				}
+			c.version, err = governance.ParseIfMatch(r.Header.Get("If-Match"))
+			if err == nil && c.version == 0 && o.op != "settings" {
+				err = governance.ErrStaleVersion
+			}
+			if err != nil {
+				controlError(w, r, err)
+				return
 			}
 		}
 		raw, _ := json.Marshal([]any{c.id, c.revision, c.version, c.changeRequest})

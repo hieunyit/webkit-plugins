@@ -216,12 +216,12 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	settings := changeRequest{CatalogID: "system-check", CatalogVersion: "1", PolicyID: "standard", PolicyVersion: "1", Reason: "control test"}
 	requestScope = uuid.New()
-	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"0"`, settings, 403)
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v0"`, settings, 403)
 	requestScope = scope
 	audit.fail = true
-	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"0"`, settings, 503)
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v0"`, settings, 503)
 	audit.fail = false
-	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"0"`, settings, 200)
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v0"`, settings, 200)
 	binding := changeRequest{Env: "test", Name: "runner-" + scope.String(), Reason: "test", ServiceAccountID: &machines.sa}
 	key := uuid.New()
 	runner := call("bind", uuid.Nil, uuid.Nil, key, "", binding, 200)
@@ -277,19 +277,22 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	job := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
 	reason := changeRequest{Reason: "test"}
-	call("approve", job.ID, *job.Revision, uuid.New(), `"1"`, reason, 409)
+	call("approve", job.ID, *job.Revision, uuid.New(), `"v1"`, reason, 409)
 	actor.ID = uuid.New()
-	call("approve", job.ID, *job.Revision, uuid.New(), `"1"`, reason, 200)
-	call("publish", job.ID, *job.Revision, uuid.New(), `"2"`, reason, 200)
+	call("approve", job.ID, *job.Revision, uuid.New(), `"v1"`, reason, 200)
+	call("publish", job.ID, *job.Revision, uuid.New(), `"v2"`, reason, 200)
 	requestScope = otherScope
-	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 404)
+	call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 404)
 	requestScope = scope
 	key = uuid.New()
-	run := call("run", job.ID, uuid.Nil, key, `"3"`, reason, 200)
-	if replay := call("run", job.ID, uuid.Nil, key, `"3"`, reason, 200); replay.ID != run.ID {
+	run := call("run", job.ID, uuid.Nil, key, `"v3"`, reason, 200)
+	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 412) // old bare form is no longer the contract
+	call("run", job.ID, uuid.Nil, uuid.New(), `W/"v3"`, reason, 412)
+	call("run", job.ID, uuid.Nil, uuid.New(), ``, reason, 428)
+	if replay := call("run", job.ID, uuid.Nil, key, `"v3"`, reason, 200); replay.ID != run.ID {
 		t.Fatal("duplicate run")
 	}
-	call("run", job.ID, uuid.Nil, key, `"3"`, changeRequest{Reason: "changed"}, 422)
+	call("run", job.ID, uuid.Nil, key, `"v3"`, changeRequest{Reason: "changed"}, 422)
 	m.Scope = uuid.New()
 	send("claim", 404)
 	m.Scope = scope
@@ -344,9 +347,9 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		t.Fatalf("result count %d %v", count, err)
 	}
 	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
-	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 200)
+	call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 200)
 	accept(send("claim", 200))
-	call("cancel", m.Attempt, uuid.Nil, uuid.New(), `"2"`, reason, 200)
+	call("cancel", m.Attempt, uuid.Nil, uuid.New(), `"v2"`, reason, 200)
 	m.Event = uuid.New()
 	if start := send("start", 200); string(start["canceled"]) != "true" {
 		t.Fatal("cancelled offer still granted start")
@@ -355,7 +358,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	m.Status = "cancelled"
 	send("result", 204)
 	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
-	call("run", job.ID, uuid.Nil, uuid.New(), `"3"`, reason, 200)
+	call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 200)
 	accept(send("claim", 200))
 	m.Event = uuid.New()
 	send("start", 200)
@@ -387,8 +390,8 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	draft.Slug = "scheduled-check"
 	scheduled := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
 	actor.ID = uuid.New()
-	call("approve", scheduled.ID, *scheduled.Revision, uuid.New(), `"1"`, reason, 200)
-	call("publish", scheduled.ID, *scheduled.Revision, uuid.New(), `"2"`, reason, 200)
+	call("approve", scheduled.ID, *scheduled.Revision, uuid.New(), `"v1"`, reason, 200)
+	call("publish", scheduled.ID, *scheduled.Revision, uuid.New(), `"v2"`, reason, 200)
 	if _, err := db.Exec(ctx, `UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '3 minutes' WHERE job_id=$1`, scheduled.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -451,29 +454,29 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		TotalSize     *int64     `json:"total_size"`
 	}
 	settings.PolicyVersion = "2"
-	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"1"`, settings, 200)
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v1"`, settings, 200)
 	m.Tasks = []taskRef{{"system-check", "1", "standard", "2"}}
 	send("heartbeat", 204)
 	draft.PolicyVersion = "2"
-	second := call("revise", job.ID, uuid.Nil, uuid.New(), `"3"`, draft, 200)
-	call("rollback", job.ID, *second.Revision, uuid.New(), `"4"`, reason, 409)
-	call("rollback", job.ID, *scheduled.Revision, uuid.New(), `"4"`, reason, 404)
+	second := call("revise", job.ID, uuid.Nil, uuid.New(), `"v3"`, draft, 200)
+	call("rollback", job.ID, *second.Revision, uuid.New(), `"v4"`, reason, 409)
+	call("rollback", job.ID, *scheduled.Revision, uuid.New(), `"v4"`, reason, 404)
 	actor.ID = uuid.New()
-	call("approve", job.ID, *second.Revision, uuid.New(), `"4"`, reason, 200)
-	call("publish", job.ID, *second.Revision, uuid.New(), `"5"`, reason, 200)
+	call("approve", job.ID, *second.Revision, uuid.New(), `"v4"`, reason, 200)
+	call("publish", job.ID, *second.Revision, uuid.New(), `"v5"`, reason, 200)
 	requestScope = otherScope
-	call("rollback", job.ID, *job.Revision, uuid.New(), `"6"`, reason, 404)
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"v6"`, reason, 404)
 	requestScope = scope
 	call("rollback", job.ID, *job.Revision, uuid.New(), "", reason, 428)
-	call("rollback", job.ID, *job.Revision, uuid.New(), `"5"`, reason, 412)
-	call("rollback", job.ID, *job.Revision, uuid.New(), `"6"`, draft, 422)
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"v5"`, reason, 412)
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"v6"`, draft, 422)
 	key = uuid.New()
 	audit.fail = true
-	call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 503)
+	call("rollback", job.ID, *job.Revision, key, `"v6"`, reason, 503)
 	audit.fail = false
 	beforeAudit := len(audit.entries)
-	restored := call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 200)
-	replayed := call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 200)
+	restored := call("rollback", job.ID, *job.Revision, key, `"v6"`, reason, 200)
+	replayed := call("rollback", job.ID, *job.Revision, key, `"v6"`, reason, 200)
 	if len(audit.entries) != beforeAudit+1 || replayed.Revision == nil || restored.Revision == nil || *replayed.Revision != *restored.Revision {
 		t.Fatal("rollback replay did not return the initial revision and one audit entry")
 	}
@@ -481,7 +484,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if entry.Action != "cronhub.rollback" || entry.Changes["rollback_of_id"] != job.Revision.String() || entry.Changes["revision_id"] != restored.Revision.String() {
 		t.Fatalf("unexpected rollback audit %+v", entry)
 	}
-	call("rollback", job.ID, *job.Revision, key, `"6"`, changeRequest{Reason: "different"}, 422)
+	call("rollback", job.ID, *job.Revision, key, `"v6"`, changeRequest{Reason: "different"}, 422)
 	var page revisionPage
 	history(scope, job.ID, uuid.Nil, "&page_size=2&include_total=true", 200, &page)
 	if len(page.Items) != 2 || page.NextPageToken == "" || page.TotalSize == nil || *page.TotalSize != 3 || page.Items[0].ID != *restored.Revision || page.Items[0].Number != 3 || !page.Items[1].Active {
@@ -501,16 +504,16 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if detail.State != "submitted" || detail.Active || detail.RollbackOf == nil || *detail.RollbackOf != *job.Revision || detail.PolicyVersion != "2" || detail.Mode != "manual" {
 		t.Fatalf("unexpected rollback revision %+v", detail)
 	}
-	call("publish", job.ID, *restored.Revision, uuid.New(), `"7"`, reason, 409)
-	call("approve", job.ID, *restored.Revision, uuid.New(), `"7"`, reason, 409)
+	call("publish", job.ID, *restored.Revision, uuid.New(), `"v7"`, reason, 409)
+	call("approve", job.ID, *restored.Revision, uuid.New(), `"v7"`, reason, 409)
 	actor.ID = uuid.New()
-	call("approve", job.ID, *restored.Revision, uuid.New(), `"7"`, reason, 200)
-	call("publish", job.ID, *restored.Revision, uuid.New(), `"8"`, reason, 200)
+	call("approve", job.ID, *restored.Revision, uuid.New(), `"v7"`, reason, 200)
+	call("publish", job.ID, *restored.Revision, uuid.New(), `"v8"`, reason, 200)
 	history(scope, job.ID, *restored.Revision, "", 200, &detail)
 	if detail.State != "published" || !detail.Active {
 		t.Fatalf("rollback revision did not become active after publication %+v", detail)
 	}
-	call("revoke", runner.ID, uuid.Nil, uuid.New(), `"1"`, reason, 200)
+	call("revoke", runner.ID, uuid.Nil, uuid.New(), `"v1"`, reason, 200)
 	send("heartbeat", 404)
 
 	var receipt string

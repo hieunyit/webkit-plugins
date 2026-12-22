@@ -117,9 +117,9 @@ func TestIfMatchAndConcurrentDrafts(t *testing.T) {
 	f := newFixture(t, "staging", nil)
 	_, err := ParseIfMatch("")
 	wantError(t, err, ErrPreconditionRequired)
-	for _, header := range []string{`"`, `W/"1"`, `*`, `"1", "2"`, `"01"`} {
+	for _, header := range []string{`"`, `W/"v1"`, `*`, `"v1", "v2"`, `"v01"`, `"1"`, `1`, `v1`} {
 		_, err = ParseIfMatch(header)
-		wantError(t, err, ErrInvalid)
+		wantError(t, err, ErrStaleVersion)
 	}
 	expected, err := ParseIfMatch(Version(1).ETag())
 	mustSucceed(t, err)

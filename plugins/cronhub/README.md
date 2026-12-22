@@ -115,7 +115,7 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 - Lists use `ListPage`/`DataTable` with `page_size`/`page_token` in the URL (keyset pagination from the API).
   There are no list filters until the API offers them. Details of jobs and executions are found by scanning list
   pages because there is no single-record endpoint yet.
-- Writes go through `useCronHubMutation`: scope, `If-Match` (plain quoted version, `"3"`, as the CronHub contract
+- Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"`, as the CronHub contract
   requires), an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
   (`useConflict412`); state-changing actions ask for a per-dialog reason and a `ConfirmDialog`.

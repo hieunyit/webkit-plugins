@@ -4,12 +4,12 @@ package governance
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hieunyit/webkit/go/platform/etag"
 )
 
 var (
@@ -25,21 +25,22 @@ var (
 
 type Version int64
 
-func (v Version) ETag() string { return strconv.Quote(strconv.FormatInt(int64(v), 10)) }
+// ETag formats the strong ETag the Webkit standard uses (`"v3"`, platform/etag.Format).
+func (v Version) ETag() string { return etag.Format(int64(v)) }
 
-// ParseIfMatch accepts an exact strong ETag. Wildcards and lists cannot
-// satisfy an optimistic version check.
+// ParseIfMatch accepts exactly one strong ETag in the standard `"v<n>"` form
+// (platform/etag.Parse). Missing is ErrPreconditionRequired (428); wildcards,
+// lists, weak and the old bare-number form are ErrStaleVersion (412), as
+// platform/etag.ParseIfMatch does. Version 0 is parsed (settings bootstrap);
+// callers decide whether it is allowed.
 func ParseIfMatch(header string) (Version, error) {
 	header = strings.TrimSpace(header)
 	if header == "" {
 		return 0, ErrPreconditionRequired
 	}
-	if len(header) < 3 || header[0] != '"' || header[len(header)-1] != '"' {
-		return 0, ErrInvalid
-	}
-	version, err := strconv.ParseInt(header[1:len(header)-1], 10, 64)
-	if err != nil || version < 1 || Version(version).ETag() != header {
-		return 0, ErrInvalid
+	version, ok := etag.Parse(header, false)
+	if !ok || Version(version).ETag() != header {
+		return 0, ErrStaleVersion
 	}
 	return Version(version), nil
 }
