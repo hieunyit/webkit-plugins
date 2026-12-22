@@ -1,0 +1,341 @@
+// Sinh tự động bởi web/scripts/gen-api.mjs từ cronhub.openapi.yaml. KHÔNG sửa tay: chạy `npm run gen:api`.
+// zod v4, mỗi schema một export (bọc /* @__PURE__ */ để tree-shake). Chỉ form nên import file này.
+import { z } from 'zod';
+
+export const FieldErrorSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    pointer: z.string().optional(),
+    parameter: z.string().optional(),
+    code: z.enum(['required', 'invalid_format', 'too_short', 'too_long', 'out_of_range', 'not_in_enum', 'unknown_field', 'read_only_field', 'duplicate', 'not_found_reference']),
+    message: z.string(),
+  }))();
+
+export const ProblemSchema = /* @__PURE__ */ (() =>
+  z.looseObject({
+    type: z.url(),
+    title: z.string(),
+    status: z.int().min(400).max(599),
+    detail: z.string().optional(),
+    instance: z.string().optional(),
+    code: z.string(),
+    request_id: z.string(),
+    errors: z.array(FieldErrorSchema).optional(),
+    required_permission: z.string().optional(),
+  }))();
+
+export const RunnerSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    scope_id: z.uuid(),
+    env: z.string(),
+    name: z.string(),
+    last_seen_at: z.iso.datetime({ offset: true }).nullable(),
+    version: z.int().nullable(),
+    revoked_at: z.iso.datetime({ offset: true }).nullable(),
+    disabled_at: z.iso.datetime({ offset: true }).nullable(),
+    enabled: z.boolean(),
+  }))();
+
+export const JobSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    scope_id: z.uuid(),
+    env: z.string(),
+    slug: z.string(),
+    version: z.int(),
+    active_revision_id: z.uuid().nullable(),
+    paused_at: z.iso.datetime({ offset: true }).nullable(),
+    latest_revision_id: z.uuid(),
+    latest_state: z.string(),
+    catalog_id: z.string(),
+    catalog_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+    mode: z.string(),
+    target_ids: z.array(z.uuid()),
+    schedule: z.string().nullable(),
+    timezone: z.string().nullable(),
+  }))();
+
+export const RunSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    job_id: z.uuid(),
+    slug: z.string(),
+    revision_id: z.uuid(),
+    runner_id: z.uuid(),
+    runner_name: z.string(),
+    attempt_id: z.uuid(),
+    version: z.int(),
+    status: z.string(),
+    trigger_kind: z.string(),
+    created_at: z.iso.datetime({ offset: true }),
+    started_at: z.iso.datetime({ offset: true }).nullable(),
+    finished_at: z.iso.datetime({ offset: true }).nullable(),
+  }))();
+
+export const JobRevisionSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    job_id: z.uuid(),
+    revision_number: z.int().min(1),
+    state: z.enum(['draft', 'submitted', 'approved', 'rejected', 'published']),
+    active: z.boolean(),
+    rollback_of_id: z.uuid().nullable(),
+    catalog_id: z.string(),
+    catalog_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+    mode: z.enum(['manual', 'central', 'local']),
+    target_mode: z.enum(['pinned', 'fan_out']),
+    target_ids: z.array(z.uuid()),
+    schedule: z.string().nullable(),
+    timezone: z.string().nullable(),
+    created_by: z.uuid(),
+    created_at: z.iso.datetime({ offset: true }),
+    submitted_at: z.iso.datetime({ offset: true }).nullable(),
+    decided_at: z.iso.datetime({ offset: true }).nullable(),
+    published_at: z.iso.datetime({ offset: true }).nullable(),
+  }))();
+
+export const JobRevisionListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(JobRevisionSchema),
+    next_before: z.int().nullable(),
+  }))();
+
+export const RunnerListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(RunnerSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const JobListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(JobSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const RunListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(RunSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const DashboardSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    jobs: z.int(),
+    runners: z.int(),
+    queued: z.int(),
+    running: z.int(),
+    failed: z.int(),
+    succeeded: z.int(),
+    scheduler_checked_at: z.iso.datetime({ offset: true }).nullable(),
+  }))();
+
+export const SettingsSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    version: z.int(),
+    catalog_id: z.string().nullable(),
+    catalog_version: z.string().nullable(),
+    policy_id: z.string().nullable(),
+    policy_version: z.string().nullable(),
+  }))();
+
+export const UpdateSettingsSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    catalog_id: z.string(),
+    catalog_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+    reason: z.string(),
+  }))();
+
+export const CreateJobSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    env: z.string(),
+    slug: z.string(),
+    catalog_id: z.string(),
+    catalog_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+    mode: z.string(),
+    target_ids: z.array(z.uuid()),
+    schedule: z.string().optional(),
+    timezone: z.string().optional(),
+    reason: z.string(),
+  }))();
+
+export const CreateRevisionSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    catalog_id: z.string(),
+    catalog_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+    mode: z.string(),
+    target_ids: z.array(z.uuid()),
+    schedule: z.string().optional(),
+    timezone: z.string().optional(),
+    reason: z.string(),
+  }))();
+
+export const CreateRunnerSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    env: z.string(),
+    name: z.string(),
+    service_account_id: z.uuid(),
+    reason: z.string(),
+  }))();
+
+export const ReasonSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    reason: z.string(),
+  }))();
+
+export const MutationSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    version: z.int(),
+    revision_id: z.uuid().optional(),
+    enrollment_token: z.string().optional(),
+    expires_at: z.iso.datetime({ offset: true }).optional(),
+  }))();
+
+export const TaskRefSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    task_id: z.string(),
+    task_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+  }))();
+
+export const CatalogItemSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    runner_id: z.uuid(),
+    task_id: z.string(),
+    task_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+  }))();
+
+export const CatalogSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(CatalogItemSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const LogChunkSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    seq: z.int(),
+    output: z.string(),
+  }))();
+
+export const AttemptLogsSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    attempt_id: z.uuid(),
+    output: z.string(),
+    truncated: z.boolean(),
+    exit_code: z.int().nullable(),
+    chunks: z.array(LogChunkSchema),
+  }))();
+
+export const MachineIdentitySchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+  }))();
+
+export const HeartbeatSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    tasks: z.array(TaskRefSchema).optional(),
+  }))();
+
+export const AttemptBindingSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    execution_id: z.uuid(),
+    target_id: z.uuid(),
+    attempt_id: z.uuid(),
+    revision_id: z.uuid(),
+  }))();
+
+export const StartAttemptSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    execution_id: z.uuid(),
+    target_id: z.uuid(),
+    attempt_id: z.uuid(),
+    revision_id: z.uuid(),
+    event_id: z.uuid(),
+  }))();
+
+export const ReportResultSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    execution_id: z.uuid(),
+    target_id: z.uuid(),
+    attempt_id: z.uuid(),
+    revision_id: z.uuid(),
+    event_id: z.uuid(),
+    status: z.string(),
+    exit_code: z.int().optional(),
+    log: z.string().optional(),
+    log_truncated: z.boolean().optional(),
+  }))();
+
+export const AppendLogSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    execution_id: z.uuid(),
+    target_id: z.uuid(),
+    attempt_id: z.uuid(),
+    revision_id: z.uuid(),
+    event_id: z.uuid(),
+    seq: z.int(),
+    log: z.string(),
+  }))();
+
+export const ClaimSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    execution_id: z.uuid(),
+    target_id: z.uuid(),
+    attempt_id: z.uuid(),
+    revision_id: z.uuid(),
+    task_id: z.string(),
+    task_version: z.string(),
+    policy_id: z.string(),
+    policy_version: z.string(),
+    expires_at: z.iso.datetime({ offset: true }),
+  }))();
+
+export const LeaseSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    canceled: z.boolean(),
+    expires_at: z.iso.datetime({ offset: true }),
+  }))();
