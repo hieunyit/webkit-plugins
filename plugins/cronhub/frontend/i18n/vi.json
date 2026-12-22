@@ -26,7 +26,8 @@
     "actions": "Thao tác",
     "yes": "Có",
     "no": "Không",
-    "notSet": "Chưa cấu hình"
+    "notSet": "Chưa cấu hình",
+    "actionOn": "{{action}}: {{name}}"
   },
   "dashboard": {
     "jobs": "Công việc",
@@ -42,7 +43,10 @@
     "serviceAccount": "ID tài khoản dịch vụ",
     "register": "Đăng ký runner",
     "oneTimeToken": "Mã đăng ký dùng một lần",
-    "tokenWarning": "Sao chép mã ngay. Mã chỉ được trả về một lần."
+    "tokenWarning": "Sao chép mã ngay. Mã chỉ được trả về một lần.",
+    "emptyTitle": "Chưa có runner nào",
+    "emptyHint": "Đăng ký runner để nhận công việc.",
+    "registerTitle": "Đăng ký runner"
   },
   "job": {
     "slug": "Tên công việc",
@@ -63,7 +67,10 @@
     "revisionOption": "Bản {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
     "diffChange": "{{field}}: {{from}} → {{to}}",
-    "backToList": "Quay lại danh sách công việc"
+    "backToList": "Quay lại danh sách công việc",
+    "editor": "Tạo hoặc sửa công việc",
+    "emptyTitle": "Chưa có công việc",
+    "emptyHint": "Tạo công việc nháp ở trên, sau đó phê duyệt và phát hành."
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -75,7 +82,8 @@
   "run": {
     "logs": "Nhật ký thực thi",
     "logsEmpty": "Lần chạy này chưa có đầu ra nhật ký.",
-    "backToList": "Quay lại danh sách lần thực thi"
+    "backToList": "Quay lại danh sách lần thực thi",
+    "emptyTitle": "Chưa có lần thực thi"
   },
   "columns": {
     "name": "Tên",

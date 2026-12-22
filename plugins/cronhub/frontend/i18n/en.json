@@ -26,7 +26,8 @@
     "actions": "Actions",
     "yes": "Yes",
     "no": "No",
-    "notSet": "Not configured"
+    "notSet": "Not configured",
+    "actionOn": "{{action}}: {{name}}"
   },
   "dashboard": {
     "jobs": "Jobs",
@@ -42,7 +43,10 @@
     "serviceAccount": "Service account ID",
     "register": "Register runner",
     "oneTimeToken": "One-time enrollment token",
-    "tokenWarning": "Copy this token now. It is only returned once."
+    "tokenWarning": "Copy this token now. It is only returned once.",
+    "emptyTitle": "No runners registered",
+    "emptyHint": "Register a runner to receive jobs.",
+    "registerTitle": "Register a runner"
   },
   "job": {
     "slug": "Job name",
@@ -63,7 +67,10 @@
     "revisionOption": "Revision {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
     "diffChange": "{{field}}: {{from}} → {{to}}",
-    "backToList": "Back to jobs"
+    "backToList": "Back to jobs",
+    "editor": "Create or revise a job",
+    "emptyTitle": "No jobs yet",
+    "emptyHint": "Create a draft job above, then have it approved and published."
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -75,7 +82,8 @@
   "run": {
     "logs": "Execution log",
     "logsEmpty": "No log output is available for this attempt.",
-    "backToList": "Back to executions"
+    "backToList": "Back to executions",
+    "emptyTitle": "No executions yet"
   },
   "columns": {
     "name": "Name",

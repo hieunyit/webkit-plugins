@@ -1,13 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, CardContent, CardHeader, CardTitle, DataRegion, Input, Select } from '@hieunyit/webkit-ui';
+import { useUrlState } from '@hieunyit/webkit-app';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, ListPage, Select } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Runner } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { useActionRunner } from '../hooks/useActionRunner';
 import { useCronHubLabels } from '../lib/labels';
-import { RowsTable } from '../components/RowsTable';
+import { RowActions, type RowAction } from '../components/RowActions';
+import type { CellContext, Columns } from '../lib/columns';
+
+// TODO(backend pagination): the runners endpoint has no cursor yet; filtering and paging are client-side.
+const URL_SPEC = {
+  q: { default: '' },
+  env: { default: '', oneOf: ['', 'dev', 'staging', 'prod'] },
+  enabled: { default: '', oneOf: ['', 'yes', 'no'] },
+} as const;
 
 export default function RunnersTab() {
   const { t } = useTranslation('cronhub');
@@ -30,15 +39,34 @@ export default function RunnersTab() {
     enabled: !!scopeId && can.manage,
     queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200 } }),
   });
+  const rowActions = (row: Runner): RowAction[] =>
+    can.manage
+      ? (['disable', 'revoke', 'reenroll'] as const).map((id) => ({ id, label: L.action(id), danger: id === 'revoke', ariaLabel: t('common.actionOn', { action: L.action(id), name: row.name }) }))
+      : [];
   const act = (row: Runner, action: string) => {
     const base = { id: row.id, version: row.version, reason: runner.reason };
     if (action === 'disable') runner.run({ kind: 'disableRunner', ...base });
     else if (action === 'revoke') runner.run({ kind: 'revokeRunner', ...base });
     else runner.run({ kind: 'reenrollRunner', ...base });
   };
+  const handlers = useRef({ rowActions, act });
+  handlers.current = { rowActions, act };
+  const [url, setUrl] = useUrlState(URL_SPEC);
+  const items = useMemo(
+    () => (runners.data?.items ?? []).filter((r) => (!url.env || r.env === url.env) && (!url.enabled || r.enabled === (url.enabled === 'yes'))),
+    [runners.data, url.env, url.enabled],
+  );
+  const columns = useMemo<Columns<Runner>>(() => [
+    { id: 'name', accessorKey: 'name', header: L.column('name') },
+    { id: 'env', accessorKey: 'env', header: L.column('env'), cell: ({ getValue }: CellContext<Runner>) => L.env(String(getValue())), meta: { hideOnMobile: true } },
+    { id: 'enabled', accessorKey: 'enabled', header: L.column('enabled'), cell: ({ getValue }: CellContext<Runner>) => <Badge dot variant={getValue() ? 'success' : 'default'}>{L.yesNo(Boolean(getValue()))}</Badge> },
+    { id: 'last_seen_at', accessorKey: 'last_seen_at', header: L.column('last_seen_at'), cell: ({ getValue }: CellContext<Runner>) => L.dateTime(getValue() as string | null), meta: { hideOnMobile: true } },
+    { id: 'actions', header: t('common.actions'), enableSorting: false, cell: ({ row }: CellContext<Runner>) => <RowActions actions={handlers.current.rowActions(row.original)} onAction={(a) => handlers.current.act(row.original, a)} /> },
+  ], [L, t]);
   return (
-    <Card>
-      <CardHeader><CardTitle>{L.tab('runners')}</CardTitle></CardHeader>
+    <>
+    {(can.manage || runner.token || runner.output) && <Card>
+      <CardHeader><CardTitle>{t('runner.registerTitle')}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         {can.manage && (
           <>
@@ -69,17 +97,32 @@ export default function RunnersTab() {
             </CardContent>
           </Card>
         )}
-        <DataRegion isLoading={runners.isLoading} error={runners.error} isEmpty={false} onRetry={() => void runners.refetch()}>
-          <RowsTable
-            items={runners.data?.items ?? []}
-            columns={['name', 'env', 'enabled', 'last_seen_at']}
-            rowKey={(r) => r.id}
-            actions={() => (can.manage ? ['disable', 'revoke', 'reenroll'] : [])}
-            onAction={act}
-          />
-        </DataRegion>
         {runner.output && <p role="status" className="text-sm">{runner.output}</p>}
       </CardContent>
-    </Card>
+    </Card>}
+    <ListPage<Runner>
+      title={L.tab('runners')}
+      headingLevel={2}
+      clientSide
+      searchValue={url.q}
+      onSearchChange={(v) => setUrl({ q: v }, { replace: true })}
+      filters={[
+        { key: 'env', label: L.column('env'), value: url.env, onChange: (v) => setUrl({ env: v }), options: (['dev', 'staging', 'prod'] as const).map((v) => ({ value: v, label: L.env(v) })) },
+        { key: 'enabled', label: L.column('enabled'), value: url.enabled, onChange: (v) => setUrl({ enabled: v }), options: [{ value: 'yes', label: L.yesNo(true) }, { value: 'no', label: L.yesNo(false) }] },
+      ]}
+      onClearAllFilters={() => setUrl({ q: '', env: '', enabled: '' })}
+      tableProps={{
+        tableId: 'cronhub.runners',
+        data: items,
+        columns,
+        isLoading: runners.isLoading,
+        error: runners.error,
+        onRetry: () => void runners.refetch(),
+        getRowLabel: (row: Runner) => row.name,
+        emptyTitle: t('runner.emptyTitle'),
+        emptyDescription: can.manage ? t('runner.emptyHint') : undefined,
+      }}
+    />
+    </>
   );
 }
