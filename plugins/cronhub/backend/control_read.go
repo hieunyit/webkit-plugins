@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/webkit/go/module"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 )
 
 const selectJobs = `SELECT j.id,j.scope_id,j.env,j.slug,j.version,j.active_revision_id,
@@ -46,12 +47,15 @@ const selectSettings = `SELECT coalesce(s.version,0) AS version,s.catalog_id,s.c
 
 func exactScope(r *http.Request) (*module.ScopeRef, error) {
 	vals := r.URL.Query()["scope_id"]
+	if len(vals) == 0 {
+		return nil, invalidParam("scope_id", apierr.FieldRequired, "scope_id is required")
+	}
 	if len(vals) != 1 {
-		return nil, errInput
+		return nil, invalidParam("scope_id", apierr.FieldInvalidFormat, "scope_id must be given exactly once")
 	}
 	id, err := uuid.Parse(vals[0])
 	if err != nil || id == uuid.Nil || id.String() != vals[0] {
-		return nil, errInput
+		return nil, invalidParam("scope_id", apierr.FieldInvalidFormat, "scope_id must be a canonical lowercase UUID")
 	}
 	return &module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: id}, nil
 }
@@ -67,7 +71,7 @@ func (p *Plugin) authorize(ctx context.Context, perm string, scope *module.Scope
 	case err == nil:
 		return nil
 	case errors.Is(err, module.ErrPermissionDenied):
-		return module.ErrPermissionDenied
+		return err // keeps *module.PermissionError, so the problem names required_permission
 	default:
 		return fmt.Errorf("%w: authz check: %v", errUnavailable, err)
 	}
@@ -91,20 +95,20 @@ func (p *Plugin) controlReads(r module.Router) {
 		r.GET("/cronhub/"+route.path, func(w http.ResponseWriter, r *http.Request) {
 			scope, err := exactScope(r)
 			if err != nil {
-				controlError(w, err)
+				controlError(w, r, err)
 				return
 			}
 			if err := p.authorize(r.Context(), "cronhub:read", scope); err != nil {
-				controlError(w, err)
+				controlError(w, r, err)
 				return
 			}
 			if p.deps.DB == nil {
-				controlError(w, errUnavailable)
+				controlError(w, r, errUnavailable)
 				return
 			}
 			var result json.RawMessage
 			if err := p.deps.DB.QueryRow(r.Context(), query, scope.ID).Scan(&result); err != nil {
-				controlError(w, err)
+				controlError(w, r, err)
 				return
 			}
 			writeJSON(w, 200, result)
@@ -115,20 +119,20 @@ func (p *Plugin) controlReads(r module.Router) {
 func (p *Plugin) readLogs(w http.ResponseWriter, r *http.Request) {
 	scope, err := exactScope(r)
 	if err != nil {
-		controlError(w, err)
+		controlError(w, r, err)
 		return
 	}
 	if err := p.authorize(r.Context(), "cronhub:logs", scope); err != nil {
-		controlError(w, err)
+		controlError(w, r, err)
 		return
 	}
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		controlError(w, errInput)
+		controlError(w, r, apierr.InvalidRequest("Invalid identifier in the path"))
 		return
 	}
 	if p.deps.DB == nil {
-		controlError(w, errUnavailable)
+		controlError(w, r, errUnavailable)
 		return
 	}
 	var result json.RawMessage
@@ -138,7 +142,7 @@ func (p *Plugin) readLogs(w http.ResponseWriter, r *http.Request) {
  LEFT JOIN LATERAL (SELECT output,truncated,exit_code FROM cronhub.attempt_results WHERE attempt_id=a.id ORDER BY (status='unknown') LIMIT 1) res ON true
  WHERE t.scope_id=$1 AND a.id=$2`, scope.ID, id).Scan(&result)
 	if err != nil {
-		controlError(w, err)
+		controlError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

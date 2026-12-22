@@ -25,6 +25,14 @@ publish, rollback, pause, run, and attempt cancellation. See
 [the OpenAPI contract](api/cronhub.openapi.yaml) for request shapes and
 permissions.
 
+Every error is `application/problem+json` with a stable `code`
+(`validation_failed`, `permission_denied`, `not_found`, `etag_mismatch`,
+`if_match_required`, `invalid_state_transition`, `unavailable`, ...). A `422
+validation_failed` lists `errors[]` entries with a JSON `pointer` for a body
+field (for example `/schedule`) or a `parameter` for a query parameter (for
+example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
+is `503`. The runner protocol reads only the status code of an error.
+
 ## Runner enrollment and task catalog
 
 An administrator first binds a runner name and environment to a Webkit service

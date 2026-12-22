@@ -3,21 +3,81 @@ package backend
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/calendar"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
 
-func validRefs(c changeRequest) bool {
-	return ident.MatchString(c.CatalogID) && ident.MatchString(c.CatalogVersion) && ident.MatchString(c.PolicyID) && ident.MatchString(c.PolicyVersion)
+// refErrors reports each malformed catalog/policy reference as its own field error.
+func refErrors(c changeRequest) []apierr.FieldError {
+	var errs []apierr.FieldError
+	for _, f := range []struct{ pointer, value string }{
+		{"/catalog_id", c.CatalogID}, {"/catalog_version", c.CatalogVersion}, {"/policy_id", c.PolicyID}, {"/policy_version", c.PolicyVersion},
+	} {
+		switch {
+		case f.value == "":
+			errs = append(errs, apierr.Field(f.pointer, apierr.FieldRequired, "This field is required"))
+		case !ident.MatchString(f.value):
+			errs = append(errs, apierr.Field(f.pointer, apierr.FieldInvalidFormat, "Must start with a letter or digit and contain only letters, digits, '.', '_' or '-' (max 128)"))
+		}
+	}
+	return errs
+}
+
+// requestErrors validates the request fields of a job revision.
+func requestErrors(c change) []apierr.FieldError {
+	errs := refErrors(c.changeRequest)
+	switch {
+	case len(c.TargetIDs) == 0:
+		errs = append(errs, apierr.Field("/target_ids", apierr.FieldRequired, "At least one target is required"))
+	case len(c.TargetIDs) > 128:
+		errs = append(errs, apierr.Field("/target_ids", apierr.FieldTooLong, "At most 128 targets"))
+	default:
+		seen := make(map[uuid.UUID]bool, len(c.TargetIDs))
+		for i, id := range c.TargetIDs {
+			pointer := "/target_ids/" + strconv.Itoa(i)
+			if id == uuid.Nil {
+				errs = append(errs, apierr.Field(pointer, apierr.FieldInvalidFormat, "Target ID must not be the nil UUID"))
+			} else if seen[id] {
+				errs = append(errs, apierr.Field(pointer, apierr.FieldDuplicate, "Duplicate target"))
+			}
+			seen[id] = true
+		}
+	}
+	switch c.Mode {
+	case governance.Manual:
+		if c.Schedule != "" {
+			errs = append(errs, apierr.Field("/schedule", apierr.FieldInvalidFormat, "Manual jobs have no schedule"))
+		}
+		if c.Timezone != "" {
+			errs = append(errs, apierr.Field("/timezone", apierr.FieldInvalidFormat, "Manual jobs have no timezone"))
+		}
+	case governance.Central:
+		if _, err := calendar.Parse(c.Schedule, c.Timezone); err != nil {
+			errs = append(errs, apierr.Field("/schedule", apierr.FieldInvalidFormat, "Invalid schedule or timezone"))
+		}
+	default:
+		errs = append(errs, apierr.Field("/mode", apierr.FieldNotInEnum, "Mode must be manual or central"))
+	}
+	if c.op == "create_job" {
+		if !ident.MatchString(c.Slug) {
+			errs = append(errs, apierr.Field("/slug", apierr.FieldInvalidFormat, "Invalid slug"))
+		}
+		if !ident.MatchString(c.Env) || c.Env != strings.ToLower(c.Env) {
+			errs = append(errs, apierr.Field("/env", apierr.FieldInvalidFormat, "Environment must be lowercase letters, digits, '.', '_' or '-'"))
+		}
+	}
+	return errs
 }
 func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
-	if !validRefs(c.changeRequest) {
-		return changed{}, errInput
+	if errs := refErrors(c.changeRequest); len(errs) > 0 {
+		return changed{}, apierr.Validation(errs...)
 	}
 	var version governance.Version
 	var err error
@@ -64,32 +124,10 @@ func lockJob(ctx context.Context, tx pgx.Tx, c *change) (*uuid.UUID, error) {
 	return active, err
 }
 func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
-	if !validRefs(c.changeRequest) || len(c.TargetIDs) == 0 || len(c.TargetIDs) > 128 {
-		return changed{}, errInput
-	}
-	seen := make(map[uuid.UUID]bool, len(c.TargetIDs))
-	for _, id := range c.TargetIDs {
-		if id == uuid.Nil || seen[id] {
-			return changed{}, errInput
-		}
-		seen[id] = true
-	}
-	switch c.Mode {
-	case governance.Manual:
-		if c.Schedule != "" || c.Timezone != "" {
-			return changed{}, errInput
-		}
-	case governance.Central:
-		if _, err := calendar.Parse(c.Schedule, c.Timezone); err != nil {
-			return changed{}, errInput
-		}
-	default:
-		return changed{}, errInput
+	if errs := requestErrors(c); len(errs) > 0 {
+		return changed{}, apierr.Validation(errs...)
 	}
 	if c.op == "create_job" {
-		if !ident.MatchString(c.Slug) || !ident.MatchString(c.Env) || c.Env != strings.ToLower(c.Env) {
-			return changed{}, errInput
-		}
 		c.id = uuid.New()
 		_, err := tx.Exec(ctx, `INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,$3,$4,$5,$6,$7)`, c.id, c.scope, c.Env, c.Slug, c.actor, c.now, c.Reason)
 		if err != nil {

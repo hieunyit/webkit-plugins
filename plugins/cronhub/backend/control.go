@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -13,10 +12,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
-	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
 	"github.com/hieunyit/webkit/go/module"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var (
@@ -24,32 +22,6 @@ var (
 	errUnavailable = errors.New("dependency unavailable")
 	ident          = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 )
-
-func controlError(w http.ResponseWriter, err error) {
-	status, msg := 500, "internal error"
-	var pg *pgconn.PgError
-	switch {
-	case errors.Is(err, errInput), errors.Is(err, ledger.ErrInvalid), errors.Is(err, governance.ErrInvalid):
-		status, msg = 400, "invalid request"
-	case errors.Is(err, errUnavailable):
-		status, msg = 503, "dependency unavailable"
-	case errors.Is(err, module.ErrReauthenticationRequired):
-		status, msg = 403, "reauthentication_required"
-	case errors.Is(err, module.ErrPermissionDenied), errors.Is(err, governance.ErrSelfApproval):
-		status, msg = 403, "forbidden"
-	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ledger.ErrNotFound), errors.Is(err, governance.ErrNotFound):
-		status, msg = 404, "not found"
-	case errors.Is(err, governance.ErrPreconditionRequired):
-		status, msg = 428, "If-Match required"
-	case errors.Is(err, governance.ErrStaleVersion):
-		status, msg = 412, "stale version"
-	case errors.Is(err, ledger.ErrConflict), errors.Is(err, ledger.ErrTransition), errors.Is(err, ledger.ErrOwner), errors.Is(err, governance.ErrConflict):
-		status, msg = 409, "state conflict"
-	case errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "23503" || pg.Code == "40001" || pg.Code == "40P01"):
-		status, msg = 409, "concurrent or conflicting change"
-	}
-	writeJSONError(w, status, msg)
-}
 
 type changeRequest struct {
 	Env              string          `json:"env,omitempty"`
@@ -64,7 +36,7 @@ type changeRequest struct {
 	TargetIDs        []uuid.UUID     `json:"target_ids,omitempty"`
 	Schedule         string          `json:"schedule,omitempty"`
 	Timezone         string          `json:"timezone,omitempty"`
-	Reason           string          `json:"reason"`
+	Reason           string          `json:"reason" validate:"trim,required,runes=..512"`
 }
 type change struct {
 	changeRequest
@@ -149,64 +121,56 @@ func (p *Plugin) controlWrites(router module.Router) {
 		register("/cronhub"+o.path, p.humanChange(o), opts...)
 	}
 }
-func decodeBody(w http.ResponseWriter, r *http.Request, out any, max int64) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, max))
-	d.DisallowUnknownFields()
-	if err := d.Decode(out); err != nil {
-		return errInput
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return errInput
-	}
-	return nil
-}
 func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		scope, err := exactScope(r)
 		if err != nil {
-			controlError(w, err)
+			controlError(w, r, err)
 			return
 		}
 		if p.deps.Human == nil || p.deps.Tx == nil || p.deps.Audit == nil {
-			controlError(w, errUnavailable)
+			controlError(w, r, errUnavailable)
 			return
 		}
 		actor, ok := module.ActorFrom(ctx)
 		if !ok || actor.SubjectType != "user" || actor.SessionID == uuid.Nil {
-			controlError(w, module.ErrPermissionDenied)
+			controlError(w, r, module.ErrPermissionDenied)
 			return
 		}
 		c := change{machines: p.deps.Machines, scope: scope.ID, actor: actor.ID, op: o.op}
 		if o.op == "rollback" {
 			var body struct {
-				Reason string `json:"reason"`
+				Reason string `json:"reason" validate:"trim,required,runes=..512"`
 			}
 			err = decodeBody(w, r, &body, 32768)
 			c.Reason = body.Reason
 		} else {
 			err = decodeBody(w, r, &c.changeRequest, 32768)
 		}
-		if err != nil || strings.TrimSpace(c.Reason) == "" || len(c.Reason) > 512 || strings.ContainsRune(c.Reason, 0) {
-			controlError(w, errInput)
+		if err == nil && strings.ContainsRune(c.Reason, 0) {
+			err = invalidField("/reason", apierr.FieldInvalidFormat, "Reason must not contain NUL characters")
+		}
+		if err != nil {
+			controlError(w, r, err)
 			return
 		}
 		c.key, err = uuid.Parse(r.Header.Get("Idempotency-Key"))
 		if err != nil || c.key == uuid.Nil {
-			controlError(w, errInput)
+			controlError(w, r, apierr.InvalidRequest("Idempotency-Key must be a UUID"))
 			return
 		}
 		if strings.Contains(o.path, "{id}") {
 			c.id, err = uuid.Parse(r.PathValue("id"))
 			if err != nil || c.id == uuid.Nil {
-				controlError(w, errInput)
+				controlError(w, r, apierr.InvalidRequest("Invalid job identifier"))
 				return
 			}
 		}
 		if strings.Contains(o.path, "{revision}") {
 			c.revision, err = uuid.Parse(r.PathValue("revision"))
 			if err != nil || c.revision == uuid.Nil {
-				controlError(w, errInput)
+				controlError(w, r, apierr.InvalidRequest("Invalid revision identifier"))
 				return
 			}
 		}
@@ -214,7 +178,7 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			if o.op != "settings" || strings.TrimSpace(r.Header.Get("If-Match")) != `"0"` {
 				c.version, err = governance.ParseIfMatch(r.Header.Get("If-Match"))
 				if err != nil {
-					controlError(w, err)
+					controlError(w, r, err)
 					return
 				}
 			}
@@ -253,7 +217,7 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 					return err
 				}
 				if !same {
-					return ledger.ErrConflict
+					return errIdempotencyReused
 				}
 				if err = json.Unmarshal(data, &result); err != nil {
 					return err
@@ -287,7 +251,7 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			return verify()
 		})
 		if err != nil {
-			controlError(w, err)
+			controlError(w, r, err)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")

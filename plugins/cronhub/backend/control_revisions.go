@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 )
 
 const selectJobRevision = `SELECT r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
@@ -38,7 +39,7 @@ func revisionPage(q url.Values) (*int64, int64, error) {
 	if q.Has("limit") {
 		value, err := strconv.ParseInt(q.Get("limit"), 10, 64)
 		if err != nil || value < 1 || value > 100 || len(q["limit"]) != 1 {
-			return nil, 0, errInput
+			return nil, 0, invalidParam("limit", apierr.FieldOutOfRange, "limit must be an integer between 1 and 100")
 		}
 		limit = value
 	}
@@ -47,7 +48,7 @@ func revisionPage(q url.Values) (*int64, int64, error) {
 	}
 	before, err := strconv.ParseInt(q.Get("before"), 10, 64)
 	if err != nil || before < 1 || len(q["before"]) != 1 {
-		return nil, 0, errInput
+		return nil, 0, invalidParam("before", apierr.FieldInvalidFormat, "before must be a positive revision number")
 	}
 	return &before, limit, nil
 }
@@ -56,21 +57,21 @@ func (p *Plugin) readJobRevisions(detail bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		scope, err := exactScope(r)
 		if err != nil {
-			controlError(w, err)
+			controlError(w, r, err)
 			return
 		}
 		ctx := r.Context()
 		if err := p.authorize(ctx, cronhubReadPermission, scope); err != nil {
-			controlError(w, err)
+			controlError(w, r, err)
 			return
 		}
 		id, err := uuid.Parse(r.PathValue("id"))
 		if err != nil || id == uuid.Nil {
-			controlError(w, errInput)
+			controlError(w, r, apierr.InvalidRequest("Invalid identifier in the path"))
 			return
 		}
 		if p.deps.DB == nil {
-			controlError(w, errUnavailable)
+			controlError(w, r, errUnavailable)
 			return
 		}
 		args := []any{scope.ID, id}
@@ -78,7 +79,7 @@ func (p *Plugin) readJobRevisions(detail bool) http.HandlerFunc {
 		if detail {
 			revision, err := uuid.Parse(r.PathValue("revision"))
 			if err != nil || revision == uuid.Nil {
-				controlError(w, errInput)
+				controlError(w, r, apierr.InvalidRequest("Invalid identifier in the path"))
 				return
 			}
 			query = jobRevisionDetail
@@ -86,14 +87,14 @@ func (p *Plugin) readJobRevisions(detail bool) http.HandlerFunc {
 		} else {
 			before, limit, err := revisionPage(r.URL.Query())
 			if err != nil {
-				controlError(w, err)
+				controlError(w, r, err)
 				return
 			}
 			args = append(args, before, limit)
 		}
 		var result json.RawMessage
 		if err = p.deps.DB.QueryRow(ctx, query, args...).Scan(&result); err != nil {
-			controlError(w, err)
+			controlError(w, r, err)
 			return
 		}
 		writeJSON(w, 200, result)

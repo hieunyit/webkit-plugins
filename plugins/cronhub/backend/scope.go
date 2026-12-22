@@ -24,15 +24,13 @@ var (
 	likeEscaper        = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 )
 
-func checkObservationRead(ctx context.Context, authz module.Authz, rawScopeID string) error {
+// authorizeObservations checks cronhub:read on the canonical scope_id, or system-wide when scope_id is absent or
+// malformed (the handler then answers 422 after the access decision). Denials are 403, infrastructure failures 503.
+func (p *Plugin) authorizeObservations(ctx context.Context, rawScopeID string) error {
 	if id, err := uuid.Parse(rawScopeID); err == nil && id.String() == rawScopeID {
-		return authz.Check(ctx, cronhubReadPermission, &module.ScopeRef{
-			Module: "cronhub",
-			Kind:   cronhubScopeKind,
-			ID:     id,
-		})
+		return p.authorize(ctx, cronhubReadPermission, &module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: id})
 	}
-	return authz.Check(ctx, cronhubReadPermission, nil)
+	return p.authorize(ctx, cronhubReadPermission, nil)
 }
 
 // Extensions registers CronHub module extensions.

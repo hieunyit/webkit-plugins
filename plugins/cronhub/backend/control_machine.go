@@ -7,12 +7,14 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
 	"github.com/hieunyit/webkit/go/module"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -52,19 +54,52 @@ func (p *Plugin) machineRoutes(router module.Router) {
 		router.POST(path+op, p.machine(op), module.MachineOnly("cronhub:runner"), module.Summary("Runner "+op))
 	}
 }
+
+// machineErrors checks the envelope of a runner message against the route (protocol 1, ids, addressing).
+func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldError {
+	var errs []apierr.FieldError
+	if m.Protocol != 1 {
+		errs = append(errs, apierr.Field("/protocol_version", apierr.FieldNotInEnum, "Only protocol version 1 is supported"))
+	}
+	if m.Scope == uuid.Nil {
+		errs = append(errs, apierr.Field("/scope_id", apierr.FieldRequired, "scope_id is required"))
+	}
+	if m.Runner == uuid.Nil || m.Runner.String() != r.PathValue("runner_id") {
+		errs = append(errs, apierr.Field("/runner_id", apierr.FieldInvalidFormat, "runner_id must match the path"))
+	}
+	if m.Env == "" {
+		errs = append(errs, apierr.Field("/environment", apierr.FieldRequired, "environment is required"))
+	}
+	if op == "heartbeat" || op == "claim" {
+		return errs
+	}
+	if m.Attempt == uuid.Nil || m.Attempt.String() != r.PathValue("attempt_id") {
+		errs = append(errs, apierr.Field("/attempt_id", apierr.FieldInvalidFormat, "attempt_id must match the path"))
+	}
+	for _, f := range []struct {
+		pointer string
+		id      uuid.UUID
+	}{{"/execution_id", m.Execution}, {"/target_id", m.Target}, {"/revision_id", m.Revision}} {
+		if f.id == uuid.Nil {
+			errs = append(errs, apierr.Field(f.pointer, apierr.FieldRequired, "This field is required"))
+		}
+	}
+	return errs
+}
+
 func (p *Plugin) machine(op string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var m machineMessage
-		if err := decodeBody(w, r, &m, 400000); err != nil || m.Protocol != 1 || m.Scope == uuid.Nil || m.Runner == uuid.Nil || m.Env == "" || m.Runner.String() != r.PathValue("runner_id") {
-			controlError(w, errInput)
+		if err := decodeBody(w, r, &m, 400000); err != nil {
+			controlError(w, r, err)
 			return
 		}
-		if op != "heartbeat" && op != "claim" && (m.Attempt.String() != r.PathValue("attempt_id") || m.Attempt == uuid.Nil || m.Execution == uuid.Nil || m.Target == uuid.Nil || m.Revision == uuid.Nil) {
-			controlError(w, errInput)
+		if errs := machineErrors(m, op, r); len(errs) > 0 {
+			controlError(w, r, apierr.Validation(errs...))
 			return
 		}
 		if p.deps.Tx == nil || p.deps.Machines == nil || p.deps.Audit == nil {
-			controlError(w, errUnavailable)
+			controlError(w, r, errUnavailable)
 			return
 		}
 		ctx := r.Context()
@@ -103,12 +138,15 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			switch op {
 			case "heartbeat":
 				if len(m.Tasks) > 128 {
-					return errInput
+					return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
 				}
 				seen := make(map[taskRef]bool, len(m.Tasks))
-				for _, task := range m.Tasks {
-					if seen[task] || !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
-						return errInput
+				for i, task := range m.Tasks {
+					if seen[task] {
+						return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task")
+					}
+					if !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
+						return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
 					}
 					seen[task] = true
 				}
@@ -144,7 +182,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			return err
 		})
 		if err != nil {
-			controlError(w, err)
+			controlError(w, r, err)
 			return
 		}
 		if reply == nil {

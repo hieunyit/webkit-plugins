@@ -14,7 +14,7 @@ func TestCheckObservationRead_ValidCanonicalUUID(t *testing.T) {
 	id := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
 	authz := &mockAuthz{}
 
-	if err := checkObservationRead(context.Background(), authz, id.String()); err != nil {
+	if err := (&Plugin{deps: module.Deps{Authz: authz}}).authorizeObservations(context.Background(), id.String()); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 	if authz.gotPerm != "cronhub:read" {
@@ -39,7 +39,7 @@ func TestCheckObservationRead_InvalidOrEmptyUUIDUsesNilScope(t *testing.T) {
 
 	for _, raw := range cases {
 		authz := &mockAuthz{}
-		if err := checkObservationRead(context.Background(), authz, raw); err != nil {
+		if err := (&Plugin{deps: module.Deps{Authz: authz}}).authorizeObservations(context.Background(), raw); err != nil {
 			t.Fatalf("raw=%q: expected nil error, got %v", raw, err)
 		}
 		if authz.gotPerm != "cronhub:read" {
@@ -52,11 +52,11 @@ func TestCheckObservationRead_InvalidOrEmptyUUIDUsesNilScope(t *testing.T) {
 }
 
 func TestCheckObservationRead_Denied(t *testing.T) {
-	errDenied := errors.New("forbidden")
+	errDenied := &module.PermissionError{Permission: "cronhub:read"}
 
 	for _, raw := range []string{"", "550e8400-e29b-41d4-a716-446655440000"} {
 		authz := &mockAuthz{err: errDenied}
-		err := checkObservationRead(context.Background(), authz, raw)
+		err := (&Plugin{deps: module.Deps{Authz: authz}}).authorizeObservations(context.Background(), raw)
 		if !errors.Is(err, errDenied) {
 			t.Fatalf("raw=%q: expected %v, got %v", raw, errDenied, err)
 		}

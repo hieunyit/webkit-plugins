@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/webkit/go/module"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -16,8 +17,18 @@ func changeRunner(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	var sa uuid.UUID
 	if c.op == "bind" {
-		if !ident.MatchString(c.Name) || !ident.MatchString(c.Env) || strings.ToLower(c.Env) != c.Env || c.ServiceAccountID == nil || *c.ServiceAccountID == uuid.Nil {
-			return changed{}, errInput
+		var errs []apierr.FieldError
+		if !ident.MatchString(c.Name) {
+			errs = append(errs, apierr.Field("/name", apierr.FieldInvalidFormat, "Invalid runner name"))
+		}
+		if !ident.MatchString(c.Env) || strings.ToLower(c.Env) != c.Env {
+			errs = append(errs, apierr.Field("/env", apierr.FieldInvalidFormat, "Environment must be lowercase letters, digits, '.', '_' or '-'"))
+		}
+		if c.ServiceAccountID == nil || *c.ServiceAccountID == uuid.Nil {
+			errs = append(errs, apierr.Field("/service_account_id", apierr.FieldRequired, "A service account is required"))
+		}
+		if len(errs) > 0 {
+			return changed{}, apierr.Validation(errs...)
 		}
 		c.id = uuid.New()
 		sa = *c.ServiceAccountID

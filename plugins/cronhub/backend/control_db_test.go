@@ -7,6 +7,7 @@ import (
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,19 @@ func controlSpecs(p *Plugin) map[string]module.RouteSpec {
 	r := &specRouter{specs: map[string]module.RouteSpec{}}
 	p.controlWrites(r)
 	return r.specs
+}
+
+var (
+	lastProblem     problem
+	wantProblemCode func(status int) string
+)
+
+func problemPointers(p problem) []string {
+	var out []string
+	for _, e := range p.Errors {
+		out = append(out, e.Pointer)
+	}
+	return out
 }
 
 func TestControlWritesAreTransactionalReplay(t *testing.T) {
@@ -159,6 +173,11 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		r := httptest.NewRequest("POST", "/?scope_id="+requestScope.String(), bytes.NewReader(data)).WithContext(module.WithActor(ctx, actor))
 		r.Header.Set("If-Match", version)
 		r.Header.Set("Idempotency-Key", key.String())
+		r.Header.Set("Content-Type", "application/json")
+		if op == "settings" {
+			r.Method = http.MethodPatch
+			r.Header.Set("Content-Type", "application/merge-patch+json")
+		}
 		r.SetPathValue("id", id.String())
 		r.SetPathValue("revision", rev.String())
 		if specs["/cronhub"+operation.path].TransactionalReplay {
@@ -170,6 +189,13 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 			t.Fatalf("%s: %d %s", op, w.Code, w.Body.String())
 		}
 		var result changed
+		if expect >= 400 {
+			code := wantProblemCode(expect)
+			if expect == 409 && strings.Contains(w.Body.String(), "idempotency_key_conflict") {
+				code = "idempotency_key_conflict"
+			}
+			lastProblem = decodeProblem(t, w, expect, code)
+		}
 		if expect == 200 {
 			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)
@@ -179,6 +205,10 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 			}
 		}
 		return result
+	}
+	// Every failure is application/problem+json with a stable code (rule #16).
+	wantProblemCode = func(status int) string {
+		return map[int]string{403: "permission_denied", 404: "not_found", 409: "invalid_state_transition", 412: "etag_mismatch", 422: "validation_failed", 428: "if_match_required", 503: "unavailable"}[status]
 	}
 	settings := changeRequest{CatalogID: "system-check", CatalogVersion: "1", PolicyID: "standard", PolicyVersion: "1", Reason: "control test"}
 	requestScope = uuid.New()
@@ -202,6 +232,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		t.Helper()
 		data, _ := json.Marshal(m)
 		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+		r.Header.Set("Content-Type", "application/json")
 		r.SetPathValue("runner_id", m.Runner.String())
 		r.SetPathValue("attempt_id", m.Attempt.String())
 		w := httptest.NewRecorder()
@@ -227,6 +258,19 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	draft.Mode = "manual"
 	draft.Env = "test"
 	draft.Slug = "system-check"
+	// Field errors carry JSON pointers so the form can place them.
+	invalid := draft
+	invalid.Slug, invalid.Mode, invalid.Reason, invalid.TargetIDs = "bad slug!", "central", "", nil
+	invalid.Schedule, invalid.Timezone = "not a schedule", "Mars/Base"
+	call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", invalid, 422)
+	if got := problemPointers(lastProblem); !slices.Equal(got, []string{"/reason"}) {
+		t.Fatalf("body validation pointers = %v, want [/reason]", got)
+	}
+	invalid.Reason = "test"
+	call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", invalid, 422)
+	if got := problemPointers(lastProblem); !slices.Equal(got, []string{"/target_ids", "/schedule", "/slug"}) {
+		t.Fatalf("revision validation pointers = %v", got)
+	}
 	job := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
 	reason := changeRequest{Reason: "test"}
 	call("approve", job.ID, *job.Revision, uuid.New(), `"1"`, reason, 403)
@@ -385,7 +429,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	history(otherScope, job.ID, *job.Revision, "", 404, nil)
 	history(scope, job.ID, *scheduled.Revision, "", 404, nil)
 	history(uuid.New(), job.ID, uuid.Nil, "", 403, nil)
-	history(scope, job.ID, uuid.Nil, "&limit=101", 400, nil)
+	history(scope, job.ID, uuid.Nil, "&limit=101", 422, nil)
 	type revision struct {
 		ID            uuid.UUID  `json:"id"`
 		Number        int        `json:"revision_number"`
@@ -415,7 +459,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	requestScope = scope
 	call("rollback", job.ID, *job.Revision, uuid.New(), "", reason, 428)
 	call("rollback", job.ID, *job.Revision, uuid.New(), `"5"`, reason, 412)
-	call("rollback", job.ID, *job.Revision, uuid.New(), `"6"`, draft, 400)
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"6"`, draft, 422)
 	key = uuid.New()
 	audit.fail = true
 	call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 503)

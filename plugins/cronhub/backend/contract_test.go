@@ -90,3 +90,41 @@ func TestOpenAPIAndProtectedRoutes(t *testing.T) {
 		t.Errorf("OpenAPI advertises unregistered paths %v", spec.Paths)
 	}
 }
+
+// Every 4xx/5xx response of the contract is application/problem+json with the shared Problem schema (rule #16).
+func TestOpenAPIErrorResponsesAreProblemJSON(t *testing.T) {
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `yaml:"$ref"`
+					} `yaml:"schema"`
+				} `yaml:"content"`
+			} `yaml:"responses"`
+		} `yaml:"paths"`
+		Components struct {
+			Schemas map[string]any `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal((&backend.Plugin{}).OpenAPI(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Problem", "FieldError"} {
+		if spec.Components.Schemas[name] == nil {
+			t.Errorf("components.schemas.%s missing", name)
+		}
+	}
+	for path, methods := range spec.Paths {
+		for method, op := range methods {
+			for status, resp := range op.Responses {
+				if status[0] != '4' && status[0] != '5' {
+					continue
+				}
+				if got := resp.Content["application/problem+json"].Schema.Ref; got != "#/components/schemas/Problem" || len(resp.Content) != 1 {
+					t.Errorf("%s %s %s: error body must be application/problem+json -> Problem, got %v", method, path, status, resp.Content)
+				}
+			}
+		}
+	}
+}

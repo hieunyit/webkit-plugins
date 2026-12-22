@@ -7,12 +7,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/observations"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
-
-type errorResponse struct {
-	Error string `json:"error"`
-}
 
 type observationEntryResponse struct {
 	Source   string `json:"source"`
@@ -29,29 +26,28 @@ type observationsResponse struct {
 }
 
 func (p *Plugin) handleGetObservations(w http.ResponseWriter, r *http.Request) {
-	if p.deps.Authz == nil {
-		writeJSONError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-	if err := checkObservationRead(r.Context(), p.deps.Authz, r.URL.Query().Get("scope_id")); err != nil {
-		writeJSONError(w, http.StatusForbidden, "forbidden")
+	query := r.URL.Query()
+	// Authorize before validating so a caller without access learns nothing about the inputs. A non-canonical
+	// scope_id is checked as a system-wide permission. A denial is 403, an Authz infrastructure failure or a
+	// missing Authz dependency is 503 (Plugin.authorize), never disguised as forbidden.
+	if err := p.authorizeObservations(r.Context(), query.Get("scope_id")); err != nil {
+		controlError(w, r, err)
 		return
 	}
 
-	query := r.URL.Query()
 	scopeID, ok := parseCanonicalUUID(query.Get("scope_id"))
 	if !ok {
-		writeJSONError(w, http.StatusBadRequest, "invalid scope_id")
+		controlError(w, r, invalidParam("scope_id", apierr.FieldInvalidFormat, "scope_id must be a canonical lowercase UUID"))
 		return
 	}
 	runnerID, ok := parseCanonicalUUID(query.Get("runner_id"))
 	if !ok {
-		writeJSONError(w, http.StatusBadRequest, "invalid runner_id")
+		controlError(w, r, invalidParam("runner_id", apierr.FieldInvalidFormat, "runner_id must be a canonical lowercase UUID"))
 		return
 	}
 
 	if p.deps.Tx == nil {
-		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		controlError(w, r, errUnavailable)
 		return
 	}
 
@@ -63,10 +59,10 @@ func (p *Plugin) handleGetObservations(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, observations.ErrInvalidScope) {
-			writeJSONError(w, http.StatusBadRequest, "invalid scope")
+			controlError(w, r, invalidParam("scope_id", apierr.FieldInvalidFormat, "scope_id is not a valid scope"))
 			return
 		}
-		writeJSONError(w, http.StatusInternalServerError, "failed to load observations")
+		controlError(w, r, err)
 		return
 	}
 
@@ -106,10 +102,6 @@ func parseCanonicalUUID(raw string) (string, bool) {
 		return "", false
 	}
 	return canonical, true
-}
-
-func writeJSONError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, errorResponse{Error: msg})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
