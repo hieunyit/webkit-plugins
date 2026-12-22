@@ -1,7 +1,7 @@
 package main
 
 import (
-	"bytes"
+	"bufio"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -18,9 +18,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -201,49 +203,67 @@ func TestExecutionTimeoutKillsGroupAndRedactsOutput(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 	dir := t.TempDir()
+	// The task announces its background child through a FIFO, so the test
+	// reacts to that event instead of polling the file system.
+	fifo := filepath.Join(dir, "ready.fifo")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ready, err := os.OpenFile(fifo, os.O_RDWR, 0) // read-write never blocks on open
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ready.Close()
+	type child struct {
+		pidfd int
+		err   error
+	}
+	announced := make(chan child, 1)
 	go func() {
-		ticker := time.NewTicker(10 * time.Millisecond)
-		defer ticker.Stop()
-		timeLimit := time.After(2 * time.Second)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-timeLimit:
-				cancel(errTimedOut)
-				return
-			case <-ticker.C:
-				if _, err := os.Stat(filepath.Join(dir, "child.pid")); err == nil {
-					cancel(errTimedOut)
-					return
-				}
-			}
+		line, err := bufio.NewReader(ready).ReadString('\n')
+		pid, convErr := strconv.Atoi(strings.TrimSpace(line))
+		if err == nil {
+			err = convErr
 		}
+		if err != nil {
+			announced <- child{err: err}
+			return
+		}
+		// A pidfd becomes readable when the process terminates, so the test can
+		// wait for the kill itself rather than poll /proc.
+		fd, _, errno := syscall.Syscall(sysPidfdOpen, uintptr(pid), 0, 0)
+		if errno != 0 {
+			err = errno
+		}
+		announced <- child{pidfd: int(fd), err: err}
+		cancel(errTimedOut)
 	}()
 	result := execute(ctx, task{
 		Executable: "/usr/bin/dash",
-		Args:       []string{"-c", "printf 'password=redact-this\nready\n'; sleep 30 & echo $! > child.pid; wait"},
+		Args:       []string{"-c", "printf 'password=redact-this\nready\n'; sleep 30 & echo $! > ready.fifo; wait"},
 		WorkingDir: dir, CaptureOutput: true,
 	}, nil, 256, defaultRedaction)
 	if result.status != "timed_out" || !strings.Contains(result.log, "[REDACTED]\nready\n") ||
 		strings.Contains(result.log, "redact-this") {
 		t.Fatalf("unexpected timeout or redaction result: status=%s", result.status)
 	}
-	pid, err := os.ReadFile(filepath.Join(dir, "child.pid"))
+	c := <-announced
+	if c.err != nil {
+		t.Fatalf("task did not announce its child: %v", c.err)
+	}
+	defer syscall.Close(c.pidfd)
+	epfd, err := syscall.EpollCreate1(syscall.EPOLL_CLOEXEC)
 	if err != nil {
 		t.Fatal(err)
 	}
-	statPath := filepath.Join("/proc", strings.TrimSpace(string(pid)), "stat")
-	deadline := time.Now().Add(time.Second)
-	for {
-		stat, err := os.ReadFile(statPath)
-		if errors.Is(err, os.ErrNotExist) || err == nil && bytes.Contains(stat, []byte(") Z ")) {
-			break
-		}
-		if !time.Now().Before(deadline) {
-			t.Fatal("child survived process-group termination")
-		}
-		time.Sleep(10 * time.Millisecond)
+	defer syscall.Close(epfd)
+	if err := syscall.EpollCtl(epfd, syscall.EPOLL_CTL_ADD, c.pidfd, &syscall.EpollEvent{Events: syscall.EPOLLIN, Fd: int32(c.pidfd)}); err != nil {
+		t.Fatal(err)
+	}
+	// Event wait; the timeout only bounds a failure, it is not a retry delay.
+	events := make([]syscall.EpollEvent, 1)
+	if n, err := syscall.EpollWait(epfd, events, 5000); err != nil || n != 1 {
+		t.Fatalf("child survived process-group termination (n=%d err=%v)", n, err)
 	}
 	capture := &logCapture{limit: 6, patterns: defaultRedaction}
 	_, _ = capture.Write([]byte("ready\npassword=truncated\n"))
@@ -583,3 +603,7 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 		t.Fatal("retired attempt still blocks the spool")
 	}
 }
+
+// sysPidfdOpen is pidfd_open(2); the number is the same on every Linux
+// architecture the runner supports (5.3+), and the syscall package omits it.
+const sysPidfdOpen = 434
