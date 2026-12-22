@@ -14,21 +14,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// codeIdempotencyConflict keeps the historical 409 for an Idempotency-Key replayed with another request body
-// (the core idempotency_key_reused code is 422, which would change this endpoint's status contract).
-const codeIdempotencyConflict = "idempotency_key_conflict"
-
-func init() {
-	apierr.Register(codeIdempotencyConflict, http.StatusConflict, "Idempotency key reused with a different request")
-}
-
 // errIdempotencyReused marks an Idempotency-Key replayed with a different request fingerprint.
 var errIdempotencyReused = errors.New("idempotency key reused with a different request")
 
 // controlError answers err as application/problem+json (docs/guides/module-authoring.md, "Lỗi"): every
 // CronHub failure carries a stable `code`, and validation failures carry `errors[].pointer` / `.parameter`.
 // Status codes: 400 malformed, 403 denied, 404 missing or outside scope, 409 state conflict (self_action_forbidden), 412 stale
-// version, 422 field validation, 428 If-Match missing, 503 dependency unavailable, 500 anything else
+// version, 422 field validation or idempotency_key_reused, 428 If-Match missing, 503 dependency unavailable, 500 anything else
 // (the cause is logged by the host and never put in the body).
 func controlError(w http.ResponseWriter, r *http.Request, err error) {
 	httpx.Fail(w, r, toProblem(err))
@@ -55,7 +47,7 @@ func toProblem(err error) error {
 	case errors.Is(err, governance.ErrStaleVersion):
 		return apierr.ETagMismatch().WithCause(err)
 	case errors.Is(err, errIdempotencyReused):
-		return apierr.New(codeIdempotencyConflict).WithCause(err)
+		return apierr.New("idempotency_key_reused").WithCause(err)
 	case errors.Is(err, ledger.ErrConflict), errors.Is(err, ledger.ErrTransition), errors.Is(err, ledger.ErrOwner), errors.Is(err, governance.ErrConflict):
 		return apierr.InvalidStateTransition("The resource state does not allow this operation").WithCause(err)
 	case errors.As(err, &pg) && pg.Code == "23505":

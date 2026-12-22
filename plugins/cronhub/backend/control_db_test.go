@@ -191,8 +191,8 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		var result changed
 		if expect >= 400 {
 			code := wantProblemCode(expect)
-			if expect == 409 && strings.Contains(w.Body.String(), "idempotency_key_conflict") {
-				code = "idempotency_key_conflict"
+			if strings.Contains(w.Body.String(), "idempotency_key_reused") {
+				code = "idempotency_key_reused"
 			} else if strings.Contains(w.Body.String(), "self_action_forbidden") {
 				code = "self_action_forbidden"
 			}
@@ -287,7 +287,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if replay := call("run", job.ID, uuid.Nil, key, `"3"`, reason, 200); replay.ID != run.ID {
 		t.Fatal("duplicate run")
 	}
-	call("run", job.ID, uuid.Nil, key, `"3"`, changeRequest{Reason: "changed"}, 409)
+	call("run", job.ID, uuid.Nil, key, `"3"`, changeRequest{Reason: "changed"}, 422)
 	m.Scope = uuid.New()
 	send("claim", 404)
 	m.Scope = scope
@@ -476,7 +476,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if entry.Action != "cronhub.rollback" || entry.Changes["rollback_of_id"] != job.Revision.String() || entry.Changes["revision_id"] != restored.Revision.String() {
 		t.Fatalf("unexpected rollback audit %+v", entry)
 	}
-	call("rollback", job.ID, *job.Revision, key, `"6"`, changeRequest{Reason: "different"}, 409)
+	call("rollback", job.ID, *job.Revision, key, `"6"`, changeRequest{Reason: "different"}, 422)
 	var page revisionPage
 	history(scope, job.ID, uuid.Nil, "&limit=2", 200, &page)
 	if len(page.Items) != 2 || page.NextBefore == nil || *page.NextBefore != 2 || page.Items[0].ID != *restored.Revision || page.Items[0].Number != 3 || !page.Items[1].Active {

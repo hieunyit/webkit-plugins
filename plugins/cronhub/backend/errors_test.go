@@ -35,7 +35,7 @@ func TestControlErrorProblemMapping(t *testing.T) {
 		{governance.ErrNotFound, 404, "not_found"},
 		{governance.ErrPreconditionRequired, 428, "if_match_required"},
 		{governance.ErrStaleVersion, 412, "etag_mismatch"},
-		{errIdempotencyReused, 409, codeIdempotencyConflict},
+		{errIdempotencyReused, 422, "idempotency_key_reused"},
 		{ledger.ErrConflict, 409, "invalid_state_transition"},
 		{ledger.ErrTransition, 409, "invalid_state_transition"},
 		{governance.ErrConflict, 409, "invalid_state_transition"},
