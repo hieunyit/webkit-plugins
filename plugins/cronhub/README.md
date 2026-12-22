@@ -1,0 +1,81 @@
+# CronHub
+
+CronHub is a Webkit plugin for governed scheduled and manual jobs executed by
+Linux runners. Its API-backed dashboard shows scoped runner, job, revision,
+settings, execution, and log state. The backend also retains the observations
+and status endpoints.
+
+## Control plane
+
+Users with the relevant Webkit permissions can manage runner bindings, scope
+catalog/policy settings, and job revisions. A job is created or revised against
+an advertised task and policy version, submitted for review, approved by a
+separate reviewer, then published. Published jobs may be paused, manually run,
+or rolled back to a prior published revision (rollback creates a new revision
+that follows approval and publication). Operators can inspect execution
+attempts and logs, or cancel attempts. Changes require reasons, elevated
+authorization, audit records, idempotency keys, and version preconditions.
+
+Useful API resources are `/api/v1/cronhub/dashboard`, `runners`, `catalog`,
+`settings`, `jobs`, and `runs`, each scoped with `scope_id`. Revision history is
+under `/api/v1/cronhub/jobs/{id}/revisions`; attempt output is under
+`/api/v1/cronhub/attempts/{id}/logs`. Write routes cover runner binding,
+re-enrollment, disable/revoke, settings, job creation/revision, approval,
+publish, rollback, pause, run, and attempt cancellation. See
+[the OpenAPI contract](api/cronhub.openapi.yaml) for request shapes and
+permissions.
+
+## Runner enrollment and task catalog
+
+An administrator first binds a runner name and environment to a Webkit service
+account. The response contains a short-lived, one-time enrollment token. Use it
+on the runner host with the enrollment command in the [Linux runner guide](cmd/webkit-runner/README.md).
+The runner generates its private key locally and stores credentials in its
+protected persistent state directory. Delete the enrollment token after use.
+To recover from a lost enrollment/renewal response or revoked credentials, an
+administrator re-enrolls the binding and issues a fresh token; stop the runner
+before enrolling again.
+
+Task execution is constrained by a local runner catalog. Each configured entry
+pins a task ID/version and policy ID/version to a locally installed executable,
+arguments, working directory, uid/gid, timeout, and output-capture choice. The
+server dispatches only catalog references; it does not provide commands or
+install executables. Heartbeats advertise catalog IDs and versions, and scope
+settings and published revisions must be compatible with an enabled runner.
+The bundled `report-v1` program is a harmless fixed-output lifecycle smoke
+example. It does not represent a production task catalog. Captured output is
+disabled by default and should be enabled only for output safe for authorized
+log readers.
+
+## Local Compose check
+
+From the repository root, start the isolated Webkit integration stack:
+
+```sh
+./scripts/compose-test.sh --keep
+```
+
+It clones the selected Webkit branch to a temporary directory, stages the
+CronHub plugin there, builds Webkit, and starts Webkit, PostgreSQL, Redis, and
+Mailpit with an empty database. It checks host health, anonymous API rejection,
+and SPA routing; it does not enroll a runner or run a job. Open
+`http://localhost:28080/cronhub/jobs`. Create a local test administrator and
+receive the invite in Mailpit with:
+
+```sh
+./scripts/create-test-admin.sh admin@example.test "CronHub Test Admin"
+```
+
+Open `http://localhost:28025` to follow the invite. The helper obtains the
+retained temporary Webkit path from the compose script. The script prints the
+exact cleanup command; it removes the test database volume. The stack uses
+development-only keys and settings and is not a production deployment recipe.
+
+Build and run backend tests from this directory with:
+
+```sh
+go test -race -p 1 ./backend/...
+```
+
+For runner build, install, enrollment, hardening, and recovery instructions,
+see [cmd/webkit-runner/README.md](cmd/webkit-runner/README.md).

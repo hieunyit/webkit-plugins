@@ -8,7 +8,7 @@ repository root.
 
 | Plugin | Path | Status |
 | --- | --- | --- |
-| CronHub | [`plugins/cronhub`](plugins/cronhub) | Read-only status and persisted observations; no runner execution API yet |
+| CronHub | [`plugins/cronhub`](plugins/cronhub) | API-backed job and runner control plane with revision governance and execution tracking |
 
 ## Run CronHub in the real Webkit integration stack
 
@@ -41,13 +41,40 @@ the cleanup command printed by `compose-test.sh`.
 The stack uses development-only keys, local PostgreSQL settings, and dev plugin
 auto-approval. It is for local integration testing only.
 
-## Current CronHub API coverage
+## CronHub API and runner
 
-The UI reads `/api/v1/cronhub/status` and `/api/v1/cronhub/observations`. The
-observations form needs a real group ID and runner ID and returns only rows
-actually stored in PostgreSQL. The backend does not yet expose a runner
-registration/write API or job administration endpoints, so a fresh database
-will correctly show no observations and cannot execute real crontab jobs.
+The dashboard reads scoped dashboard, runner, job, revision, catalog, settings,
+run, and log data from the API. Mutations can bind, disable, revoke, or re-enroll
+runners; change scope settings; create and revise jobs; submit revisions for
+approval; approve and publish revisions; request runs, pause jobs, cancel
+attempts, inspect logs, and roll back a published revision. These routes use
+Webkit permissions, elevated human authorization, audit records, idempotency
+keys, and version preconditions. The API and interface do not create local
+operating-system accounts, deploy runner machines, or install task binaries.
+
+Runner enrollment starts with a privileged user binding a runner to a Webkit
+service account. CronHub returns a short-lived, one-time enrollment token. On
+the runner host, the Linux runner creates its key and exchanges the token for
+machine credentials; remove the token after use and protect its persistent
+state directory. A lost enrollment/renewal response or revoked credentials
+requires an administrator to re-enroll the binding and a fresh token. See the
+[runner guide](plugins/cronhub/cmd/webkit-runner/README.md).
+
+Tasks and policies are a local, versioned allowlist configured on each runner;
+the server only dispatches catalog references and never sends shell commands.
+Runner heartbeats advertise task/policy IDs and versions. Scope settings and
+each job revision must match an advertised catalog entry. The included
+`report.health` task is a harmless smoke task, not a general-purpose job
+catalog. The runner executes approved local binaries under configured user,
+group, timeout, filesystem, and output-capture limits.
+
+The Compose stack above is a local integration check using development-only
+keys and an empty database. It verifies Webkit startup, protected API routing,
+and SPA delivery; it does not configure a production runner or establish
+production readiness. For interactive local use, follow the admin invite
+instructions above, then configure a scope, service account, runner binding,
+runner catalog, and job through the UI/API. Do not use its development keys or
+credentials outside this isolated test stack.
 
 Run CronHub backend tests from its plugin directory:
 
