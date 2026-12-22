@@ -8,6 +8,7 @@ import { useCronHubPermissions } from '../api/usePermissions';
 import { useActionRunner } from '../hooks/useActionRunner';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { useCronHubLabels } from '../lib/labels';
+import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 
 export default function SettingsTab() {
   const { t } = useTranslation('cronhub');
@@ -26,9 +27,9 @@ export default function SettingsTab() {
   const catalog = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'catalog', scopeId],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/catalog', { query: { scope_id: scopeId } }),
+    queryFn: () => collectAll((page_token) => api.GET('/cronhub/catalog', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } })),
   });
-  const choices = uniqueTaskPolicies(catalog.data?.items ?? []);
+  const choices = uniqueTaskPolicies(catalog.data ?? []);
   const current = choices.find((x) => taskPolicyKey(x) === choice) ?? choices[0];
   const data = settings.data;
   return (

@@ -6,6 +6,7 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { RevisionHistory } from '../components/RevisionHistory';
 import { RevisionStateBadge } from '../components/badges';
 import { useCronHubLabels } from '../lib/labels';
+import { MAX_PAGE_SIZE, findInPages } from '../lib/pages';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 
 /** /cronhub/jobs/:jobId. The API has no single-job endpoint yet, so the job is read from the scope's job list. */
@@ -19,14 +20,15 @@ export default function JobDetailPage() {
   // Back returns to the list with its URL filters when the user came from it.
   const back = useBackToList(TAB_PATHS.jobs);
   const jobs = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'jobs', scopeId],
-    enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/jobs', { query: { scope_id: scopeId } }),
+    queryKey: [CRONHUB_QUERY_ROOT, 'job', scopeId, jobId],
+    enabled: !!scopeId && !!jobId,
+    // No single-job endpoint yet: scan the scope's job pages for the id.
+    queryFn: async () => (await findInPages((page_token) => api.GET('/cronhub/jobs', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } }), (j) => j.id === jobId)) ?? null,
   });
-  const job = jobs.data?.items.find((j) => j.id === jobId);
+  const job = jobs.data ?? undefined;
   if (!scopeId) return <DetailPageFallback onBack={back} isLoading={false} error={new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } })} />;
   if (!job) {
-    const missing = jobs.data ? new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } }) : jobs.error;
+    const missing = jobs.data === null ? new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } }) : jobs.error;
     return <DetailPageFallback onBack={back} isLoading={jobs.isLoading} error={missing} onRetry={() => void jobs.refetch()} />;
   }
   return (

@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useUrlState } from '@hieunyit/webkit-app';
+import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
 import { Input, ListPage } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
@@ -14,13 +14,9 @@ import { useCronHubLabels } from '../lib/labels';
 import { executionPath, useCronHubNavigate } from '../lib/nav';
 import { toRunRows, type RunRow } from '../lib/rows';
 
-// TODO(backend pagination): the runs endpoint returns at most 500 rows with no cursor; paging is client-side for now.
-const URL_SPEC = {
-  q: { default: '' },
-  status: { default: '', oneOf: ['', 'queued', 'claimed', 'running', 'cancel_requested', 'unknown', 'succeeded', 'failed', 'timed_out', 'cancelled', 'policy_denied', 'missed', 'skipped_maintenance', 'skipped_overlap'] },
-  trigger: { default: '', oneOf: ['', 'schedule', 'manual'] },
-} as const;
-const STATUSES = ['queued', 'claimed', 'running', 'cancel_requested', 'unknown', 'succeeded', 'failed', 'timed_out', 'cancelled', 'policy_denied', 'missed', 'skipped_maintenance', 'skipped_overlap'] as const;
+// Page cursor and size live in the URL. The runs endpoint has no server-side filters yet, so no client-side filter is
+// offered: it would only filter the visible page.
+const URL_SPEC = { page_token: PAGE_TOKEN_FIELD, page_size: PAGE_SIZE_FIELD } as const;
 
 export default function ExecutionsTab() {
   const { t } = useTranslation('cronhub');
@@ -33,14 +29,12 @@ export default function ExecutionsTab() {
   const runner = useActionRunner();
   const [url, setUrl] = useUrlState(URL_SPEC);
   const runs = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'runs', scopeId],
+    queryKey: [CRONHUB_QUERY_ROOT, 'runs', scopeId, url.page_size, url.page_token],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/runs', { query: { scope_id: scopeId } }),
+    queryFn: () => api.GET('/cronhub/runs', { query: { scope_id: scopeId, page_size: Number(url.page_size), page_token: url.page_token || undefined, include_total: true } }),
   });
-  const items = useMemo(
-    () => toRunRows(runs.data?.items ?? []).filter((r) => (!url.status || r.status === url.status) && (!url.trigger || r.trigger_kind === url.trigger)),
-    [runs.data, url.status, url.trigger],
-  );
+  const paging = useUrlPagination(url.page_token, setUrl, runs.data?.next_page_token);
+  const items = useMemo(() => toRunRows(runs.data?.items ?? []), [runs.data]);
   const rowActions = (row: RunRow): RowAction[] =>
     can.cancel && ['queued', 'running'].includes(row.status)
       ? [{ id: 'cancel', label: L.action('cancel'), danger: true, ariaLabel: t('common.actionOn', { action: L.action('cancel'), name: row.slug }) }]
@@ -62,14 +56,6 @@ export default function ExecutionsTab() {
       <ListPage<RunRow>
         title={L.tab('executions')}
         headingLevel={2}
-        clientSide
-        searchValue={url.q}
-        onSearchChange={(v) => setUrl({ q: v }, { replace: true })}
-        filters={[
-          { key: 'status', label: L.column('status'), value: url.status, onChange: (v) => setUrl({ status: v }), options: STATUSES.map((v) => ({ value: v, label: L.status(v) })) },
-          { key: 'trigger', label: L.column('trigger_kind'), value: url.trigger, onChange: (v) => setUrl({ trigger: v }), options: (['schedule', 'manual'] as const).map((v) => ({ value: v, label: L.trigger(v) })) },
-        ]}
-        onClearAllFilters={() => setUrl({ q: '', status: '', trigger: '' })}
         tableProps={{
           tableId: 'cronhub.executions',
           data: items,
@@ -79,6 +65,9 @@ export default function ExecutionsTab() {
           onRetry: () => void runs.refetch(),
           onRowClick: (row: RunRow) => go(executionPath(row.attempt_id)),
           getRowLabel: (row: RunRow) => row.slug,
+          totalSize: runs.data?.total_size,
+          ...pagerProps(paging),
+          ...pageSizeProps(url.page_size, setUrl),
           emptyTitle: t('run.emptyTitle'),
         }}
       />

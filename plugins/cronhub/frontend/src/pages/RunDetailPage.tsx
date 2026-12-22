@@ -6,6 +6,7 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { RunStatusBadge } from '../components/badges';
 import { useCronHubLabels } from '../lib/labels';
+import { MAX_PAGE_SIZE, findInPages } from '../lib/pages';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 
 /** /cronhub/executions/:attemptId. The runs list is the only read model for executions today. */
@@ -19,11 +20,12 @@ export default function RunDetailPage() {
   const { can } = useCronHubPermissions(scopeId);
   const back = useBackToList(TAB_PATHS.executions);
   const runs = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'runs', scopeId],
-    enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/runs', { query: { scope_id: scopeId } }),
+    queryKey: [CRONHUB_QUERY_ROOT, 'run', scopeId, attemptId],
+    enabled: !!scopeId && !!attemptId,
+    // No single-execution endpoint yet: scan the scope's run pages for the attempt.
+    queryFn: async () => (await findInPages((page_token) => api.GET('/cronhub/runs', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } }), (r) => r.attempt_id === attemptId)) ?? null,
   });
-  const run = runs.data?.items.find((r) => r.attempt_id === attemptId);
+  const run = runs.data ?? undefined;
   // Log content is only requested with cronhub:logs and never placed in the URL.
   const logs = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'logs', scopeId, attemptId],
@@ -31,7 +33,7 @@ export default function RunDetailPage() {
     queryFn: () => api.GET('/cronhub/attempts/{id}/logs', { path: { id: attemptId }, query: { scope_id: scopeId } }),
   });
   if (!run) {
-    const missing = runs.data || !scopeId ? new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } }) : runs.error;
+    const missing = runs.data === null || !scopeId ? new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } }) : runs.error;
     return <DetailPageFallback onBack={back} isLoading={runs.isLoading} error={missing} onRetry={() => void runs.refetch()} />;
   }
   return (

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useUrlState } from '@hieunyit/webkit-app';
+import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, ListPage, Select } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Runner } from '../api/client';
@@ -11,12 +11,8 @@ import { useCronHubLabels } from '../lib/labels';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
 
-// TODO(backend pagination): the runners endpoint has no cursor yet; filtering and paging are client-side.
-const URL_SPEC = {
-  q: { default: '' },
-  env: { default: '', oneOf: ['', 'dev', 'staging', 'prod'] },
-  enabled: { default: '', oneOf: ['', 'yes', 'no'] },
-} as const;
+// Page cursor and size live in the URL; the runners endpoint has no server-side filters yet.
+const URL_SPEC = { page_token: PAGE_TOKEN_FIELD, page_size: PAGE_SIZE_FIELD } as const;
 
 export default function RunnersTab() {
   const { t } = useTranslation('cronhub');
@@ -26,14 +22,16 @@ export default function RunnersTab() {
   const scopeId = scope ?? '';
   const { can } = useCronHubPermissions(scopeId);
   const runner = useActionRunner();
+  const [url, setUrl] = useUrlState(URL_SPEC);
   const [name, setName] = useState('');
   const [env, setEnv] = useState('dev');
   const [sa, setSa] = useState('');
   const runners = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId],
+    queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId, url.page_size, url.page_token],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/runners', { query: { scope_id: scopeId } }),
+    queryFn: () => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: Number(url.page_size), page_token: url.page_token || undefined, include_total: true } }),
   });
+  const paging = useUrlPagination(url.page_token, setUrl, runners.data?.next_page_token);
   const serviceAccounts = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'service-accounts', scopeId],
     enabled: !!scopeId && can.manage,
@@ -51,11 +49,6 @@ export default function RunnersTab() {
   };
   const handlers = useRef({ rowActions, act });
   handlers.current = { rowActions, act };
-  const [url, setUrl] = useUrlState(URL_SPEC);
-  const items = useMemo(
-    () => (runners.data?.items ?? []).filter((r) => (!url.env || r.env === url.env) && (!url.enabled || r.enabled === (url.enabled === 'yes'))),
-    [runners.data, url.env, url.enabled],
-  );
   const columns = useMemo<Columns<Runner>>(() => [
     { id: 'name', accessorKey: 'name', header: L.column('name') },
     { id: 'env', accessorKey: 'env', header: L.column('env'), cell: ({ getValue }: CellContext<Runner>) => L.env(String(getValue())), meta: { hideOnMobile: true } },
@@ -103,22 +96,17 @@ export default function RunnersTab() {
     <ListPage<Runner>
       title={L.tab('runners')}
       headingLevel={2}
-      clientSide
-      searchValue={url.q}
-      onSearchChange={(v) => setUrl({ q: v }, { replace: true })}
-      filters={[
-        { key: 'env', label: L.column('env'), value: url.env, onChange: (v) => setUrl({ env: v }), options: (['dev', 'staging', 'prod'] as const).map((v) => ({ value: v, label: L.env(v) })) },
-        { key: 'enabled', label: L.column('enabled'), value: url.enabled, onChange: (v) => setUrl({ enabled: v }), options: [{ value: 'yes', label: L.yesNo(true) }, { value: 'no', label: L.yesNo(false) }] },
-      ]}
-      onClearAllFilters={() => setUrl({ q: '', env: '', enabled: '' })}
       tableProps={{
         tableId: 'cronhub.runners',
-        data: items,
+        data: runners.data?.items ?? [],
         columns,
         isLoading: runners.isLoading,
         error: runners.error,
         onRetry: () => void runners.refetch(),
         getRowLabel: (row: Runner) => row.name,
+        totalSize: runners.data?.total_size,
+        ...pagerProps(paging),
+        ...pageSizeProps(url.page_size, setUrl),
         emptyTitle: t('runner.emptyTitle'),
         emptyDescription: can.manage ? t('runner.emptyHint') : undefined,
       }}

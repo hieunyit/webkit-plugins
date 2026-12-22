@@ -142,7 +142,10 @@
     "conflict": "Bản ghi đang ở trạng thái không cho phép thao tác này. Hãy làm mới và xem lại.",
     "stale": "Có người đã thay đổi bản ghi sau khi bạn mở. Nội dung bạn nhập được giữ lại; hãy xem bản mới nhất rồi gửi lại.",
     "unsupportedMedia": "Máy chủ từ chối định dạng yêu cầu. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên.",
-    "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại."
+    "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại.",
+    "selfAction": "Bạn không thể tự phê duyệt hoặc phát hành thay đổi của mình. Hãy nhờ người có quyền khác.",
+    "idempotencyReused": "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang và gửi lại.",
+    "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại."
   },
   "status": {
     "queued": "Đang chờ",

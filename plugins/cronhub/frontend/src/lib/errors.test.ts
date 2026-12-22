@@ -14,13 +14,18 @@ describe('describeCronHubError', () => {
     [412, 'cronhub:errors.stale'],
     [415, 'cronhub:errors.unsupportedMedia'],
     [428, 'cronhub:errors.preconditionRequired'],
-    [500, 'cronhub:errors.generic'],
+    [422, 'cronhub:errors.validation'],
   ])('maps %i to its own message', (status, key) => {
     expect(describeCronHubError(apiError(status), t)).toBe(key);
   });
 
   it('separates a re-authentication 403 from a missing permission', () => {
     expect(describeCronHubError(apiError(403, 'reauthentication_required'), t)).toBe('cronhub:errors.reauthRequired');
+  });
+
+  it('gives self-approval and key reuse their own advice', () => {
+    expect(describeCronHubError(apiError(409, 'self_action_forbidden'), t)).toBe('cronhub:errors.selfAction');
+    expect(describeCronHubError(apiError(422, 'idempotency_key_reused'), t)).toBe('cronhub:errors.idempotencyReused');
   });
 
   it('falls back for non-API errors', () => {

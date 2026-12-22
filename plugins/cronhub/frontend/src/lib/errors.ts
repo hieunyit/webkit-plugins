@@ -1,4 +1,4 @@
-import { isApiError } from '@hieunyit/webkit-core';
+import { describeError, isApiError } from '@hieunyit/webkit-core';
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -14,6 +14,15 @@ export function errorStatus(error: unknown): number | undefined {
 export function describeCronHubError(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('cronhub:errors.generic');
   if (error.isNetworkError) return t('cronhub:errors.network');
+  // Stable problem `code`s with their own recovery advice come first; the server's English `detail` is never shown.
+  switch (error.code) {
+    case 'self_action_forbidden':
+      return t('cronhub:errors.selfAction');
+    case 'idempotency_key_reused':
+      return t('cronhub:errors.idempotencyReused');
+    default:
+      break;
+  }
   switch (error.status) {
     case 403:
       return error.code === 'reauthentication_required' ? t('cronhub:errors.reauthRequired') : t('cronhub:errors.forbidden');
@@ -27,7 +36,10 @@ export function describeCronHubError(error: unknown, t: Translate): string {
       return t('cronhub:errors.unsupportedMedia');
     case 428:
       return t('cronhub:errors.preconditionRequired');
+    case 422:
+      return t('cronhub:errors.validation');
     default:
-      return t('cronhub:errors.generic');
+      // Other codes (rate limits, maintenance, ...) are translated by the shell from the problem code.
+      return error.code ? describeError(error).message : t('cronhub:errors.generic');
   }
 }

@@ -142,7 +142,10 @@
     "conflict": "The record is in a state that does not allow this action. Refresh and review it.",
     "stale": "Someone changed this record after you opened it. Your edits were kept; review the latest version and submit again.",
     "unsupportedMedia": "The server rejected the request format. Reload the page; if it persists, report this to an administrator.",
-    "preconditionRequired": "The record version is missing from the request. Reload the page and try again."
+    "preconditionRequired": "The record version is missing from the request. Reload the page and try again.",
+    "selfAction": "You cannot approve or publish your own change. Ask another authorized person.",
+    "idempotencyReused": "This request was already sent with different content. Reload the page and submit again.",
+    "validation": "Some fields are invalid. Check the highlighted fields and try again."
   },
   "status": {
     "queued": "Queued",

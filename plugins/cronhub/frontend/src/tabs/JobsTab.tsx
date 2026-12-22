@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useUrlState } from '@hieunyit/webkit-app';
+import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, ListPage, Select } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
@@ -10,20 +10,16 @@ import { useActionRunner } from '../hooks/useActionRunner';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { defaultTimeZone } from '../lib/format';
 import { useCronHubLabels } from '../lib/labels';
+import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { jobPath, useCronHubNavigate } from '../lib/nav';
 import { RevisionStateBadge } from '../components/badges';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
 
-// Filters live in the URL so a list state can be shared and survives back/forward.
-// TODO(backend pagination): the API returns at most 500 rows and has no cursor yet. Filtering/sorting/paging run on the
-// client (ListPage `clientSide`) until the list endpoints accept page_size/page_token; then wire useUrlPagination here.
-const URL_SPEC = {
-  q: { default: '' },
-  env: { default: '', oneOf: ['', 'dev', 'staging', 'prod'] },
-  mode: { default: '', oneOf: ['', 'manual', 'central', 'local'] },
-  state: { default: '', oneOf: ['', 'draft', 'submitted', 'approved', 'rejected', 'published'] },
-} as const;
+// Page cursor and size live in the URL so a list position can be shared and survives back/forward.
+// The API filters nothing server-side yet (only page_size/page_token/include_total), so the list has no search or
+// filters: client-side filtering of one page would silently hide matching rows on other pages.
+const URL_SPEC = { page_token: PAGE_TOKEN_FIELD, page_size: PAGE_SIZE_FIELD } as const;
 
 export default function JobsTab() {
   const { t } = useTranslation('cronhub');
@@ -43,24 +39,27 @@ export default function JobsTab() {
   const [timezone, setTimezone] = useState(() => defaultTimeZone());
   const [editing, setEditing] = useState<Job | null>(null);
 
+  const [url, setUrl] = useUrlState(URL_SPEC);
   const jobs = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'jobs', scopeId],
+    queryKey: [CRONHUB_QUERY_ROOT, 'jobs', scopeId, url.page_size, url.page_token],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/jobs', { query: { scope_id: scopeId } }),
+    queryFn: () => api.GET('/cronhub/jobs', { query: { scope_id: scopeId, page_size: Number(url.page_size), page_token: url.page_token || undefined, include_total: true } }),
   });
+  const paging = useUrlPagination(url.page_token, setUrl, jobs.data?.next_page_token);
+  // Pickers need the whole set, not the visible page.
   const runners = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId],
+    queryKey: [CRONHUB_QUERY_ROOT, 'runners', 'all', scopeId],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/runners', { query: { scope_id: scopeId } }),
+    queryFn: () => collectAll((page_token) => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } })),
   });
   const catalog = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'catalog', scopeId],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/catalog', { query: { scope_id: scopeId } }),
+    queryFn: () => collectAll((page_token) => api.GET('/cronhub/catalog', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } })),
   });
-  const choices = uniqueTaskPolicies(catalog.data?.items ?? []);
+  const choices = uniqueTaskPolicies(catalog.data ?? []);
   const picked = choices.find((x) => taskPolicyKey(x) === choice);
-  const runnerItems = runners.data?.items ?? [];
+  const runnerItems = runners.data ?? [];
 
   const edit = (row: Job) => {
     setEditing(row);
@@ -107,8 +106,6 @@ export default function JobsTab() {
   // Column cells read the latest handlers through a ref so the column definitions stay referentially stable.
   const handlers = useRef({ rowActions, onAction });
   handlers.current = { rowActions, onAction };
-  const [url, setUrl] = useUrlState(URL_SPEC);
-  const items = useMemo(() => (jobs.data?.items ?? []).filter((j) => (!url.env || j.env === url.env) && (!url.mode || j.mode === url.mode) && (!url.state || j.latest_state === url.state)), [jobs.data, url.env, url.mode, url.state]);
   const columns = useMemo<Columns<Job>>(() => [
     { id: 'slug', accessorKey: 'slug', header: L.column('slug') },
     { id: 'env', accessorKey: 'env', header: L.column('env'), cell: ({ getValue }: CellContext<Job>) => L.env(String(getValue())), meta: { hideOnMobile: true } },
@@ -167,24 +164,18 @@ export default function JobsTab() {
     <ListPage<Job>
       title={L.tab('jobs')}
       headingLevel={2}
-      clientSide
-      searchValue={url.q}
-      onSearchChange={(v) => setUrl({ q: v }, { replace: true })}
-      filters={[
-        { key: 'env', label: L.column('env'), value: url.env, onChange: (v) => setUrl({ env: v }), options: (['dev', 'staging', 'prod'] as const).map((v) => ({ value: v, label: L.env(v) })) },
-        { key: 'mode', label: L.column('mode'), value: url.mode, onChange: (v) => setUrl({ mode: v }), options: (['manual', 'central', 'local'] as const).map((v) => ({ value: v, label: L.mode(v) })) },
-        { key: 'state', label: L.column('latest_state'), value: url.state, onChange: (v) => setUrl({ state: v }), options: (['draft', 'submitted', 'approved', 'rejected', 'published'] as const).map((v) => ({ value: v, label: L.revisionState(v) })) },
-      ]}
-      onClearAllFilters={() => setUrl({ q: '', env: '', mode: '', state: '' })}
       tableProps={{
         tableId: 'cronhub.jobs',
-        data: items,
+        data: jobs.data?.items ?? [],
         columns,
         isLoading: jobs.isLoading,
         error: jobs.error,
         onRetry: () => void jobs.refetch(),
         onRowClick: (row: Job) => go(jobPath(row.id)),
         getRowLabel: (row: Job) => row.slug,
+        totalSize: jobs.data?.total_size,
+        ...pagerProps(paging),
+        ...pageSizeProps(url.page_size, setUrl),
         emptyTitle: t('job.emptyTitle'),
         emptyDescription: can.write ? t('job.emptyHint') : undefined,
       }}
