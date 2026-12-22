@@ -36,6 +36,27 @@ jobs:
           WEBKIT_TEST_DB: postgres://webkit:webkit@localhost:5432/webkit?sslmode=disable
         run: go test -race -p 1 -count=1 ./backend/... ./cmd/...
         working-directory: plugins/cronhub
+      - name: Run root-only runner tests as root
+        # These tests call t.Skip unless euid == 0. Run them under sudo and fail
+        # if either one is skipped, so CI cannot silently pass without them.
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/root-runner-tests.log"
+          sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            go test -race -count=1 -v \
+            -run '^(TestRealEnrollmentRotatesMTLSAndBearerTogether|TestTaskUserDropsSupervisorCredentials)$' \
+            ./cmd/webkit-runner/ 2>&1 | tee "$log"
+          for t in TestRealEnrollmentRotatesMTLSAndBearerTogether TestTaskUserDropsSupervisorCredentials; do
+            if grep -Eq -- "--- SKIP: $t( |$)" "$log"; then
+              echo "::error::$t was skipped; root-only test must run"
+              exit 1
+            fi
+            if ! grep -Eq -- "--- PASS: $t( |$)" "$log"; then
+              echo "::error::$t did not report PASS"
+              exit 1
+            fi
+          done
+        working-directory: plugins/cronhub
 
   webkit-host:
     runs-on: ubuntu-latest
