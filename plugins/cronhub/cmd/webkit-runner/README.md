@@ -86,11 +86,33 @@ sudo systemctl enable --now webkit-runner.service
 Remove the one-time token file after enrollment. The runner creates its
 P-256 private key locally and stores the issued client certificate and
 dedicated bearer with that key in a root-only file within the state
-directory. It renews credentials when idle with 12 hours remaining.
-If the enrollment or renewal response is lost, ask the administrator to
-revoke the affected binding credential and issue a fresh enrollment
-token. Stop the service before running enrollment again. Keep the state
-directory and its attempt record during recoveries.
+directory.
+
+### Credential renewal
+
+The runner renews when idle with 12 hours of the 24-hour credential left. It
+writes a `renewal_pending` marker first, then asks for a new generation with
+a fresh local key. The old credential stays valid until the server commits
+the exchange, so repeating the request is always safe:
+
+| Outcome of the renewal call | Runner behaviour |
+| --- | --- |
+| Success | Installs the new generation and clears the marker. |
+| Dial error, timeout, connection reset, 408, 429, any 5xx, unusable body | Retries up to 5 times with exponential backoff (2 s doubling to 30 s, jittered). If still failing it keeps working with the old credential and retries after a cooldown of 1 to 15 minutes. |
+| 401, 403, 409 or any other 4xx | Definite refusal. The runner persists `reenroll_required`, logs the reason and exits with status 3. |
+| Credential expires before a renewal succeeds | The runner exits (status 1) and tries again with the old credential on restart. |
+
+A restart with the marker still set retries the renewal with the old
+credential first. If an earlier response was lost after the server
+committed it, the old pair is already retired and the retry is refused with
+401, which the runner reports as "probably lost" with exit status 3. Only
+then is manual recovery needed: revoke the binding credential, issue a fresh
+enrollment token, stop the service and run `enroll` again. The unit sets
+`RestartPreventExitStatus=3`, so systemd does not restart a runner that only
+re-enrollment can fix; apply the same rule to a container restart policy.
+Keep the state directory and its attempt record during recoveries. A lost
+response to the first enrollment has no old credential to retry and always
+needs a fresh token.
 
 For a container build, use `docker build -t webkit-runner ./cmd/webkit-runner`
 from the plugin directory. Mount the protected configuration and persistent
@@ -98,6 +120,15 @@ state directory, enable `no-new-privileges`, restrict Linux capabilities to
 `SETUID`, `SETGID` and `KILL`, and install the local catalog executables
 into the runner image. Restrict supervisor network egress to DNS and the
 configured Webkit HTTPS endpoint as appropriate for your deployment.
+
+The image starts the runner under [tini](https://github.com/krallin/tini)
+v0.19.0 (static binary, pinned by SHA-256 per architecture in the
+Dockerfile), which is PID 1. If you override the entrypoint, use
+`docker run --init` or an equivalent so PID 1 still forwards signals.
+The runner also marks itself a child subreaper (`PR_SET_CHILD_SUBREAPER`)
+and reaps any adopted orphan, for example a task that called `setsid` and
+outlived its parent, under systemd as well. It only collects zombie
+children that it did not start itself, so task exit statuses are unaffected.
 
 ## Execution and recovery
 
@@ -119,6 +150,14 @@ it. Keep secret-bearing output disabled.
 
 An interrupted attempt without a durable result is reported as `unknown`.
 An unacknowledged result is replayed with the same event ID. The runner
-waits for acknowledgment before claiming more work. A permanently
-conflicting result requires operator reconciliation of the affected
-attempt. Use persistent storage for the private state directory.
+waits for acknowledgment before claiming more work.
+
+Reporting retries only failures that can succeed later: network errors,
+401 (a credential problem, not a verdict on the attempt), 408, 429 and 5xx,
+with growing backoff between cycles (capped at two minutes). Any other 4xx
+answer, such as 409 for a late result after cancellation or reconciliation,
+404 or 412, is final. The runner logs it, moves the spool entry to
+`rejected/` in the state directory as an audit copy with the HTTP status,
+and resumes claiming. The newest 50 copies from the last 30 days are kept.
+Review them when the controller shows an attempt the runner already
+finished. Use persistent storage for the private state directory.
