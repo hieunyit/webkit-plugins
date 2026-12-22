@@ -62,7 +62,6 @@
     "revisionHistory": "Revision history · {{slug}}",
     "noRevisions": "No revisions are available.",
     "compareRevision": "Compare revision with active",
-    "noRevisionDiff": "No configuration differences.",
     "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
     "revisionOption": "Revision {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
@@ -70,7 +69,17 @@
     "backToList": "Back to jobs",
     "editor": "Create or revise a job",
     "emptyTitle": "No jobs yet",
-    "emptyHint": "Create a draft job above, then have it approved and published."
+    "emptyHint": "Create a draft job above, then have it approved and published.",
+    "diffCaption": "Revision {{selected}} compared with the active revision {{active}}",
+    "diffField": "Field",
+    "diffSelected": "Revision {{number}}",
+    "diffActive": "Active (revision {{number}})",
+    "revisionsImmutable": "Revisions are immutable. Any change, including a rollback, creates a new revision that must be approved and published again.",
+    "noActiveRevision": "No revision is active yet, so there is nothing to compare with.",
+    "paused": "Paused",
+    "activeRevision": "Active revision",
+    "version": "Record version",
+    "noRevisionDiff": "No configuration differences."
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -83,7 +92,14 @@
     "logs": "Execution log",
     "logsEmpty": "No log output is available for this attempt.",
     "backToList": "Back to executions",
-    "emptyTitle": "No executions yet"
+    "emptyTitle": "No executions yet",
+    "revision": "Revision",
+    "startedAt": "Started",
+    "finishedAt": "Finished",
+    "exitCode": "Exit code",
+    "logsTruncated": "The log was truncated; only the beginning and end that the runner reported are shown.",
+    "notFound": "This execution was not found in the selected workspace.",
+    "logsDenied": "You do not have permission to view logs."
   },
   "columns": {
     "name": "Name",

@@ -62,7 +62,6 @@
     "revisionHistory": "Lịch sử phiên bản · {{slug}}",
     "noRevisions": "Không có phiên bản nào.",
     "compareRevision": "So sánh với phiên bản đang hoạt động",
-    "noRevisionDiff": "Không có khác biệt cấu hình.",
     "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
     "revisionOption": "Bản {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
@@ -70,7 +69,17 @@
     "backToList": "Quay lại danh sách công việc",
     "editor": "Tạo hoặc sửa công việc",
     "emptyTitle": "Chưa có công việc",
-    "emptyHint": "Tạo công việc nháp ở trên, sau đó phê duyệt và phát hành."
+    "emptyHint": "Tạo công việc nháp ở trên, sau đó phê duyệt và phát hành.",
+    "diffCaption": "Bản {{selected}} so với bản đang dùng {{active}}",
+    "diffField": "Trường",
+    "diffSelected": "Bản {{number}}",
+    "diffActive": "Đang dùng (bản {{number}})",
+    "revisionsImmutable": "Các bản không thể sửa. Mọi thay đổi, kể cả khôi phục, đều tạo bản mới và phải được phê duyệt, phát hành lại.",
+    "noActiveRevision": "Chưa có bản nào đang dùng nên không có gì để so sánh.",
+    "paused": "Đang tạm dừng",
+    "activeRevision": "Bản đang dùng",
+    "version": "Phiên bản bản ghi",
+    "noRevisionDiff": "Không có khác biệt cấu hình."
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -83,7 +92,14 @@
     "logs": "Nhật ký thực thi",
     "logsEmpty": "Lần chạy này chưa có đầu ra nhật ký.",
     "backToList": "Quay lại danh sách lần thực thi",
-    "emptyTitle": "Chưa có lần thực thi"
+    "emptyTitle": "Chưa có lần thực thi",
+    "revision": "Bản",
+    "startedAt": "Bắt đầu",
+    "finishedAt": "Kết thúc",
+    "exitCode": "Mã thoát",
+    "logsTruncated": "Log đã bị cắt bớt; chỉ hiển thị phần runner đã báo cáo.",
+    "notFound": "Không tìm thấy lần thực thi này trong không gian làm việc đã chọn.",
+    "logsDenied": "Bạn không có quyền xem log."
   },
   "columns": {
     "name": "Tên",

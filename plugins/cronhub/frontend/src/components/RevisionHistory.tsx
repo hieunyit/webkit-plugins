@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardHeader, CardTitle, DataRegion, Input, Select } from '@hieunyit/webkit-ui';
+import { Badge, Card, CardContent, CardHeader, CardTitle, DataTable, Input, Select } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job, type JobRevision } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { useActionRunner } from '../hooks/useActionRunner';
-import { diffRevisions } from '../lib/diff';
+import type { CellContext, Columns } from '../lib/columns';
 import { useCronHubLabels } from '../lib/labels';
-import { RowsTable } from './RowsTable';
+import { RevisionStateBadge } from './badges';
+import { RevisionDiff } from './RevisionDiff';
+import { RowActions } from './RowActions';
 
+/** Immutable revision history of a job: older revisions are read-only; rollback creates a new revision. */
 export function RevisionHistory({ job }: { job: Job }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
@@ -24,33 +27,54 @@ export function RevisionHistory({ job }: { job: Job }) {
     enabled: !!scopeId,
     queryFn: () => api.GET('/cronhub/jobs/{id}/revisions', { path: { id: job.id }, query: { scope_id: scopeId } }),
   });
-  const items: JobRevision[] = revisions.data?.items ?? [];
-  const left = items.find((r) => r.id === compareId);
-  const right = items.find((r) => r.active);
-  const changes = left && right ? diffRevisions(left, right) : null;
+  const items: JobRevision[] = useMemo(() => revisions.data?.items ?? [], [revisions.data]);
+  const selected = items.find((r) => r.id === compareId);
+  const active = items.find((r) => r.active);
+  const rollback = (row: JobRevision) => runner.run({ kind: 'rollbackRevision', id: job.id, version: job.version, revisionId: row.id, reason: runner.reason });
+  const handlers = useRef({ rollback });
+  handlers.current = { rollback };
+  const columns = useMemo<Columns<JobRevision>>(() => [
+    { id: 'revision_number', accessorKey: 'revision_number', header: L.column('revision_number') },
+    { id: 'state', accessorKey: 'state', header: L.column('state'), cell: ({ getValue }: CellContext<JobRevision>) => <RevisionStateBadge state={String(getValue())} /> },
+    { id: 'active', accessorKey: 'active', header: L.column('active'), cell: ({ getValue }: CellContext<JobRevision>) => (getValue() ? <Badge dot variant="success">{L.yesNo(true)}</Badge> : L.yesNo(false)) },
+    { id: 'created_at', accessorKey: 'created_at', header: L.column('created_at'), cell: ({ getValue }: CellContext<JobRevision>) => L.dateTime(String(getValue())), meta: { hideOnMobile: true } },
+    {
+      id: 'actions', header: t('common.actions'), enableSorting: false,
+      cell: ({ row }: CellContext<JobRevision>) => (
+        <RowActions
+          actions={can.publish && !row.original.active ? [{ id: 'rollback', label: L.action('rollback'), ariaLabel: t('common.actionOn', { action: L.action('rollback'), name: t('job.revisionOption', { number: row.original.revision_number, state: L.revisionState(row.original.state) }) }) }] : []}
+          onAction={() => handlers.current.rollback(row.original)}
+        />
+      ),
+    },
+  ], [L, t, can.publish]);
   return (
     <Card>
       <CardHeader><CardTitle>{t('job.revisionHistory', { slug: job.slug })}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
+        <p className="text-sm text-[var(--wk-muted-fg)]">{t('job.revisionsImmutable')}</p>
         {can.publish && <Input aria-label={t('common.reason')} placeholder={t('common.reason')} value={runner.reason} onChange={(e) => runner.setReason(e.target.value)} />}
-        <DataRegion isLoading={revisions.isLoading} error={revisions.error} isEmpty={!items.length} onRetry={() => void revisions.refetch()} emptyTitle={t('job.noRevisions')}>
-          <RowsTable
-            items={items}
-            columns={['revision_number', 'state', 'active', 'created_at']}
-            rowKey={(r) => r.id}
-            actions={() => (can.publish ? ['rollback'] : [])}
-            onAction={(row) => runner.run({ kind: 'rollbackRevision', id: job.id, version: job.version, revisionId: row.id, reason: runner.reason })}
-          />
-          <Select aria-label={t('job.compareRevision')} value={compareId} onChange={(e) => setCompareId(e.target.value)}>
-            <option value="">{t('job.compareRevision')}</option>
-            {items.map((r) => <option key={r.id} value={r.id}>{t('job.revisionOption', { number: r.revision_number, state: L.revisionState(r.state) })}</option>)}
-          </Select>
-          {changes && (
-            <ul className="space-y-1 text-sm">
-              {changes.length ? changes.map((c) => <li key={c.field}>{t('job.diffChange', { field: L.jobField(c.field), from: c.from, to: c.to })}</li>) : <li>{t('job.noRevisionDiff')}</li>}
-            </ul>
-          )}
-        </DataRegion>
+        <DataTable<JobRevision>
+          tableId="cronhub.revisions"
+          data={items}
+          columns={columns}
+          isLoading={revisions.isLoading}
+          error={revisions.error}
+          onRetry={() => void revisions.refetch()}
+          emptyTitle={t('job.noRevisions')}
+          getRowLabel={(r) => t('job.revisionOption', { number: r.revision_number, state: L.revisionState(r.state) })}
+        />
+        {items.length > 0 && (
+          <label className="grid max-w-sm gap-1 text-sm font-medium">
+            {t('job.compareRevision')}
+            <Select value={compareId} onChange={(e) => setCompareId(e.target.value)}>
+              <option value="">{t('job.compareRevision')}</option>
+              {items.filter((r) => !r.active).map((r) => <option key={r.id} value={r.id}>{t('job.revisionOption', { number: r.revision_number, state: L.revisionState(r.state) })}</option>)}
+            </Select>
+          </label>
+        )}
+        {selected && active && <RevisionDiff selected={selected} active={active} />}
+        {selected && !active && <p className="text-sm">{t('job.noActiveRevision')}</p>}
         {runner.output && <p role="status" className="text-sm">{runner.output}</p>}
       </CardContent>
     </Card>

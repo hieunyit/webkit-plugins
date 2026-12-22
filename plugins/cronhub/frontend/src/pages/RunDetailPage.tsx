@@ -1,23 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError, useAuth } from '@hieunyit/webkit-core';
-import { Badge, DataRegion, DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
+import { DataRegion, DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
+import { RunStatusBadge } from '../components/badges';
 import { useCronHubLabels } from '../lib/labels';
-import { TAB_PATHS, useCronHubNavigate, useRouteParam } from '../lib/nav';
+import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 
 /** /cronhub/executions/:attemptId. The runs list is the only read model for executions today. */
 export default function RunDetailPage() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const go = useCronHubNavigate();
   const { scope } = useAuth();
   const scopeId = scope ?? '';
   const attemptId = useRouteParam('attemptId');
   const { can } = useCronHubPermissions(scopeId);
-  const back = () => go(TAB_PATHS.executions);
+  const back = useBackToList(TAB_PATHS.executions);
   const runs = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'runs', scopeId],
     enabled: !!scopeId,
@@ -36,16 +36,21 @@ export default function RunDetailPage() {
   }
   return (
     <PageContainer className="space-y-4 px-6 py-6">
-      <DetailPage title={run.slug} copyableId={run.attempt_id} onBack={back} backLabel={t('run.backToList')} statusBadge={<Badge>{L.status(run.status)}</Badge>}>
+      <DetailPage title={run.slug} copyableId={run.attempt_id} onBack={back} backLabel={t('run.backToList')} statusBadge={<RunStatusBadge status={run.status} />}>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <div><dt className="font-medium">{L.column('runner_name')}</dt><dd>{run.runner_name}</dd></div>
           <div><dt className="font-medium">{L.column('trigger_kind')}</dt><dd>{L.trigger(run.trigger_kind)}</dd></div>
           <div><dt className="font-medium">{L.column('created_at')}</dt><dd>{L.dateTime(run.created_at)}</dd></div>
+          <div><dt className="font-medium">{t('run.startedAt')}</dt><dd>{L.dateTime(run.started_at)}</dd></div>
+          <div><dt className="font-medium">{t('run.finishedAt')}</dt><dd>{L.dateTime(run.finished_at)}</dd></div>
+          <div><dt className="font-medium">{t('run.revision')}</dt><dd>{run.revision_id}</dd></div>
         </dl>
         {can.logs && (
           <section aria-labelledby="cronhub-run-log" className="space-y-2">
             <h2 id="cronhub-run-log" className="text-base font-semibold">{t('run.logs')}</h2>
             <DataRegion isLoading={logs.isLoading} error={logs.error} isEmpty={!logs.data?.output} onRetry={() => void logs.refetch()} emptyTitle={t('run.logsEmpty')}>
+              {logs.data?.truncated && <p className="pb-2 text-sm">{t('run.logsTruncated')}</p>}
+              {typeof logs.data?.exit_code === 'number' && <p className="pb-2 text-sm">{t('run.exitCode')}: {logs.data.exit_code}</p>}
               {logs.data?.output && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-4 text-xs">{logs.data.output}</pre>}
             </DataRegion>
           </section>

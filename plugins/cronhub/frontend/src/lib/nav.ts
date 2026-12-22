@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
+import { useCanGoBack, useLocation, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 
 export const TAB_IDS = ['dashboard', 'jobs', 'executions', 'runners', 'settings'] as const;
 export type TabId = (typeof TAB_IDS)[number];
@@ -28,4 +28,15 @@ export function useRouteParam(name: 'jobId' | 'attemptId'): string {
 
 export function useCurrentPath(): string {
   return useLocation().pathname;
+}
+
+/**
+ * Back button for detail pages: returns to the previous entry (the list with its filters and search in the URL)
+ * when the user came from inside the app, otherwise to the list's default URL.
+ */
+export function useBackToList(fallback: string) {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const go = useCronHubNavigate();
+  return useCallback(() => (canGoBack ? router.history.back() : go(fallback)), [canGoBack, router, go, fallback]);
 }
