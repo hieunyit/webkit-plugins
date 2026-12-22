@@ -3,6 +3,13 @@ info:
   title: CronHub Plugin API
   version: 0.1.0
   description: Scoped job governance, machine bindings and durable execution history.
+  x-changelog:
+    - version: 0.1.0
+      date: '2026-12-23'
+      changes:
+        - 'PATCH /cronhub/settings is router-enforced merge-patch: 415 unless application/merge-patch+json, 428 when If-Match is missing, 412 on a stale version.'
+        - 'Every error response is application/problem+json (Problem, FieldError) with a stable code; validation failures are 422 validation_failed with errors[].pointer (body) or errors[].parameter (query). Bodies and query values that were 400 invalid request are now 422 with field errors; added 413, 415 and 422 responses. An Idempotency-Key replayed with another body is 409 idempotency_key_conflict. GET /cronhub/observations answers 503 (not 403) when Authz is unavailable.'
+        - 'GET /cronhub/jobs, /runs, /runners and /catalog are keyset-paginated: page_size (default 50, max 200), page_token, include_total; the response gains next_page_token and total_size and is no longer truncated at 500/10000 rows. A tampered or cross-scope page_token is 400 invalid_request; unknown query parameters and order_by are 400.'
 x-module: cronhub
 x-permissions:
 - cronhub:read
