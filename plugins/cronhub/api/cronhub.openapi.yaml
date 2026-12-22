@@ -12,6 +12,7 @@ info:
         - 'ETag and If-Match use the standard Webkit strong format "v<version>" (for example "v3"), as platform/etag does, on every mutating route and response header. The old bare quoted number ("3") is no longer accepted: a malformed, weak, wildcard, list or bare-number If-Match is 412 etag_mismatch (was 400), a missing one is 428. The first settings write sends "v0".'
         - 'PATCH /cronhub/settings is router-enforced merge-patch: 415 unless application/merge-patch+json, 428 when If-Match is missing, 412 on a stale version.'
         - 'Every error response is application/problem+json (Problem, FieldError) with a stable code; validation failures are 422 validation_failed with errors[].pointer (body) or errors[].parameter (query). Bodies and query values that were 400 invalid request are now 422 with field errors; added 413, 415 and 422 responses. GET /cronhub/observations answers 503 (not 403) when Authz is unavailable.'
+        - 'New POST /cronhub/attempts/{id}/reconcile (cronhub:manage, elevated session, If-Match = attempt version, Idempotency-Key): body {outcome: succeeded|failed|timed_out|cancelled, reason}. Records the authorized decision for an unknown attempt, makes it terminal and releases its runner; a later runner result is 409. Audit action cronhub.reconcile carries outcome.'
         - 'POST /cronhub/jobs/{id}/revisions/{revision}/approve answers 409 self_action_forbidden (was 403 permission_denied) when the approver authored the revision.'
         - 'An Idempotency-Key replayed with a different request body is now 422 idempotency_key_reused (the core code; was the custom 409 idempotency_key_conflict, which is removed). A same-body replay still returns the stored response.'
         - 'GET /cronhub/jobs/{id}/revisions uses page_size (default 50, max 200), page_token and include_total instead of limit/before; the response carries next_page_token and total_size instead of next_before. A tampered token, or one replayed for another scope or job, is 400 invalid_request; the old limit and before parameters are now rejected as unknown (400).'
@@ -1982,6 +1983,131 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /cronhub/attempts/{id}/reconcile:
+    post:
+      operationId: postCronhubAttemptsIdReconcile
+      tags:
+      - cronhub
+      summary: POST /attempts/{id}/reconcile
+      x-summary-en: POST /attempts/{id}/reconcile
+      x-permission: cronhub:manage
+      description: |-
+        Records the authorized decision for an attempt whose status is unknown (the runner or the lease observer could not confirm the result). The caller must send If-Match with the attempt version (attempts[].version of GET /cronhub/executions/{id}), a required reason and an outcome. The attempt becomes terminal with that outcome, the history is kept, the runner is released for new claims, and a later runner result for the attempt is 409 invalid_state_transition. 409 also answers an attempt that is not unknown, or an outcome the attempt cannot take (an attempt that never started can only be cancelled). Requires a recently elevated session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReconcileRequest'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 'Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412.'
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a strong ETag, `"v<version>"` (for example `"v3"`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The attempt is not unknown, or the outcome is not allowed for it (invalid_state_transition)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Stale version
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Missing precondition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /cronhub/runners/{id}/disable:
     post:
       operationId: postCronhubRunnersIdDisable
@@ -2301,7 +2427,7 @@ paths:
       tags:
       - cronhub
       summary: getCronhubLogs
-      x-summary-en: POST /attempts/{id}/cancel
+      x-summary-en: getCronhubLogs
       x-permission: cronhub:logs
       parameters:
       - name: scope_id
@@ -3633,6 +3759,20 @@ components:
       required:
       - reason
       additionalProperties: false
+    ReconcileRequest:
+      type: object
+      properties:
+        outcome:
+          description: Outcome the operator established for the unknown attempt. cancelled is the only outcome for an attempt that never started.
+          type: string
+          enum: [succeeded, failed, timed_out, cancelled]
+        reason:
+          description: Evidence and decision, kept in the audit log (1 to 512 characters)
+          type: string
+      required:
+      - outcome
+      - reason
+      additionalProperties: false
     Mutation:
       type: object
       properties:
@@ -3641,6 +3781,10 @@ components:
           format: uuid
         version:
           type: integer
+        outcome:
+          description: Outcome recorded by POST /cronhub/attempts/{id}/reconcile
+          type: string
+          enum: [succeeded, failed, timed_out, cancelled]
         revision_id:
           type: string
           format: uuid

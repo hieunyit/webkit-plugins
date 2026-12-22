@@ -36,6 +36,7 @@ type changeRequest struct {
 	TargetIDs        []uuid.UUID     `json:"target_ids,omitempty"`
 	Schedule         string          `json:"schedule,omitempty"`
 	Timezone         string          `json:"timezone,omitempty"`
+	Outcome          string          `json:"outcome,omitempty"`
 	Reason           string          `json:"reason" validate:"trim,required,runes=..512"`
 }
 type change struct {
@@ -52,6 +53,7 @@ type changed struct {
 	Token    string             `json:"enrollment_token,omitempty"`
 	Expires  *time.Time         `json:"expires_at,omitempty"`
 	Revision *uuid.UUID         `json:"revision_id,omitempty"`
+	Outcome  string             `json:"outcome,omitempty"`
 }
 type operation struct {
 	path, op, perm string
@@ -64,6 +66,7 @@ var operations = []operation{
 	{"/jobs/{id}/revisions/{revision}/approve", "approve", "approve", transitionJob},
 	{"/jobs/{id}/revisions/{revision}/publish", "publish", "publish", transitionJob}, {"/jobs/{id}/pause", "pause", "manage", transitionJob},
 	{"/jobs/{id}/runs", "run", "run", transitionJob}, {"/attempts/{id}/cancel", "cancel", "cancel", cancelAttempt},
+	{"/attempts/{id}/reconcile", "reconcile", "manage", reconcileAttempt},
 	{"/runners/{id}/reenroll", "reenroll", "manage", changeRunner},
 	{"/runners", "bind", "manage", changeRunner}, {"/runners/{id}/revoke", "revoke", "manage", changeRunner}, {"/runners/{id}/disable", "disable", "manage", changeRunner},
 	{"/settings", "settings", "manage", changeSettings},
@@ -79,6 +82,7 @@ var auditLabels = map[string][2]string{
 	"pause":          {"Tạm dừng công việc", "Pause job"},
 	"run":            {"Chạy công việc", "Run job"},
 	"cancel":         {"Hủy lần chạy", "Cancel attempt"},
+	"reconcile":      {"Đối soát lần chạy chưa xác định", "Reconcile unknown attempt"},
 	"reenroll":       {"Đăng ký lại runner", "Re-enroll runner"},
 	"bind":           {"Liên kết runner", "Bind runner"},
 	"revoke":         {"Thu hồi runner", "Revoke runner"},
@@ -95,6 +99,9 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		fields := []string{"version", "revision_id"}
 		if o.op == "rollback" {
 			fields = append(fields, "rollback_of_id")
+		}
+		if o.op == "reconcile" {
+			fields = append(fields, "outcome")
 		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
@@ -242,6 +249,9 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			fields := map[string]any{"version": result.Version}
 			if result.Revision != nil {
 				fields["revision_id"] = result.Revision.String()
+			}
+			if result.Outcome != "" {
+				fields["outcome"] = result.Outcome
 			}
 			if c.op == "rollback" {
 				fields["rollback_of_id"] = c.revision.String()

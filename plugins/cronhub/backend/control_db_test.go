@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -129,11 +131,12 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	defer db.Close()
 	scope := uuid.New()
 	otherScope := uuid.New()
+	deniedPermission := "-"
 	actor := module.Actor{SubjectType: "user", ID: uuid.New(), SessionID: uuid.New()}
 	audit := &testControlAudit{}
 	machines := &testControlMachines{sa: uuid.New(), allow: true}
 	p := &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines, Human: module.HumanFunc(func(ctx context.Context, _ pgx.Tx, i module.HumanIntent) (module.HumanRef, error) {
-		if i.Scope == nil || !i.RequireElevated || (i.Scope.ID != scope && i.Scope.ID != otherScope) {
+		if i.Permission == deniedPermission || i.Scope == nil || !i.RequireElevated || (i.Scope.ID != scope && i.Scope.ID != otherScope) {
 			return module.HumanRef{}, module.ErrPermissionDenied
 		}
 		a, _ := module.ActorFrom(ctx)
@@ -372,15 +375,102 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if lease := send("check", 200); string(lease["canceled"]) != "true" {
 		t.Fatal("expired lease still active")
 	}
+	// The lease observer marked the attempt unknown. The real runner reports unknown
+	// as its final word (cmd/webkit-runner: lost evidence) and never follows it with a result.
+	attemptState := func(id uuid.UUID) (state string, version int64) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `SELECT status,version FROM cronhub.execution_attempts WHERE id=$1`, id).Scan(&state, &version); err != nil {
+			t.Fatal(err)
+		}
+		return state, version
+	}
 	m.Event = uuid.New()
 	m.Status = "unknown"
 	send("result", 204)
+	unknownAttempt, unknownMessage := m.Attempt, m
+	if state, _ := attemptState(unknownAttempt); state != "unknown" {
+		t.Fatalf("unknown report left status %q", state)
+	}
+	// An unknown attempt keeps its runner: nothing else is offered until a decision is recorded
+	// (docs/plans/cronhub-acceptance.md line 13).
+	queuedRun := call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 200)
+	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
+	send("claim", 204)
+	// Reconcile: required outcome and reason, If-Match, permission, scope.
+	_, unknownVersion := attemptState(unknownAttempt)
+	etag := func(v int64) string { return `"v` + strconv.FormatInt(v, 10) + `"` }
+	reconcile := changeRequest{Outcome: "failed", Reason: "operator checked the host: the process was not running"}
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion), changeRequest{Reason: "no outcome"}, 422)
+	if got := problemPointers(lastProblem); !slices.Equal(got, []string{"/outcome"}) {
+		t.Fatalf("missing outcome pointers = %v", got)
+	}
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion), changeRequest{Outcome: "abandoned", Reason: "x"}, 422)
+	if got := problemPointers(lastProblem); !slices.Equal(got, []string{"/outcome"}) {
+		t.Fatalf("invalid outcome pointers = %v", got)
+	}
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion), changeRequest{Outcome: "failed"}, 422)
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), "", reconcile, 428)
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion+1), reconcile, 412)
+	deniedPermission = "cronhub:manage"
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion), reconcile, 403)
+	deniedPermission = ""
+	requestScope = otherScope
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion), reconcile, 404)
+	requestScope = scope
+	if state, _ := attemptState(unknownAttempt); state != "unknown" {
+		t.Fatalf("rejected reconcile changed the attempt to %q", state)
+	}
+	beforeReconcile := len(audit.entries)
+	key = uuid.New()
+	reconciled := call("reconcile", unknownAttempt, uuid.Nil, key, etag(unknownVersion), reconcile, 200)
+	if reconciled.ID != unknownAttempt || reconciled.Outcome != "failed" || reconciled.Version != governance.Version(unknownVersion+1) {
+		t.Fatalf("unexpected reconcile result %+v", reconciled)
+	}
+	if replay := call("reconcile", unknownAttempt, uuid.Nil, key, etag(unknownVersion), reconcile, 200); replay.Version != reconciled.Version || len(audit.entries) != beforeReconcile+1 {
+		t.Fatal("reconcile replay repeated its audit entry or changed the response")
+	}
+	if e := audit.entries[beforeReconcile]; e.Action != "cronhub.reconcile" || e.Reason != reconcile.Reason || e.Changes["outcome"] != "failed" || e.TargetID != unknownAttempt {
+		t.Fatalf("unexpected reconcile audit %+v", e)
+	}
+	if state, version := attemptState(unknownAttempt); state != "failed" || version != unknownVersion+1 {
+		t.Fatalf("reconciled attempt = %q v%d", state, version)
+	}
+	call("reconcile", unknownAttempt, uuid.Nil, uuid.New(), etag(unknownVersion+1), reconcile, 409) // already terminal
+	// A late runner result must not overwrite the recorded decision, whether it repeats unknown or claims success.
+	m = unknownMessage
+	m.Event = uuid.New()
+	m.Status = "succeeded"
+	send("result", 409)
+	m.Event = uuid.New()
+	m.Status = "unknown"
+	send("result", 409)
+	if state, version := attemptState(unknownAttempt); state != "failed" || version != unknownVersion+1 {
+		t.Fatalf("late result changed the reconciled attempt to %q v%d", state, version)
+	}
+	// The runner is free again: the queued run is offered and can finish.
+	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
+	accept(send("claim", 200))
+	if m.Execution != queuedRun.ID || m.Attempt == unknownAttempt {
+		t.Fatal("the run queued behind the unknown attempt was not offered after reconcile")
+	}
+	m.Event = uuid.New()
+	send("start", 200)
+	// A later unknown observed by the lease observer is resolved by the runner's own late result
+	// (docs/plans/plugin-cronhub.md line 62: a late result for the same attempt may resolve unknown).
+	if _, err := db.Exec(ctx, `UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp() WHERE id=$1`, m.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.dispatch(ctx, module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := attemptState(m.Attempt); state != "unknown" {
+		t.Fatalf("expired lease left status %q", state)
+	}
 	m.Event = uuid.New()
 	m.Status = "succeeded"
 	send("result", 204)
-	var state string
-	if err := db.QueryRow(ctx, `SELECT status FROM cronhub.execution_attempts WHERE id=$1`, m.Attempt).Scan(&state); err != nil || state != "succeeded" {
-		t.Fatalf("late result left status %q: %v", state, err)
+	if state, _ := attemptState(m.Attempt); state != "succeeded" {
+		t.Fatalf("late result left status %q", state)
 	}
 	// Backdate a scheduled publication in this test only so the host worker
 	// observes three due UTC minutes without sleeping for real clock ticks.

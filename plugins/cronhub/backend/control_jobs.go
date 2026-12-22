@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -277,4 +278,44 @@ func cancelAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	_, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: next, At: c.now, SourceID: c.key}, c.now)
 	return changed{ID: c.id, Version: ver + 1}, err
+}
+
+// reconcileOutcomes are the outcomes an operator may record for an attempt left unknown. Unknown is
+// only an observation of missing evidence (docs/plans/plugin-cronhub.md §2.3, line 62), so the
+// operator's decision is the evidence that makes the attempt terminal and frees the runner.
+var reconcileOutcomes = []string{string(ledger.Succeeded), string(ledger.Failed), string(ledger.TimedOut), string(ledger.Cancelled)}
+
+// reconcileAttempt records the authorized decision for an unknown attempt (docs/plans/cronhub-acceptance.md
+// line 13: "ghi bằng chứng đối soát và quyết định của người có quyền trước khi cho phép thao tác mới").
+// It runs through the same ledger transition as every other event, so history is kept, a never-started
+// attempt can only be cancelled, and a later runner result is rejected by the terminal state (409).
+func reconcileAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if !slices.Contains(reconcileOutcomes, c.Outcome) {
+		code := apierr.FieldNotInEnum
+		if c.Outcome == "" {
+			code = apierr.FieldRequired
+		}
+		return changed{}, invalidField("/outcome", code, "Outcome must be one of "+strings.Join(reconcileOutcomes, ", "))
+	}
+	var addr ledger.Address
+	var ver governance.Version
+	var status ledger.Status
+	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status)
+	if err != nil {
+		return changed{}, err
+	}
+	if ver != c.version {
+		return changed{}, governance.ErrStaleVersion
+	}
+	if status != ledger.Unknown {
+		return changed{}, governance.ErrConflict
+	}
+	addr.AttemptID = c.id
+	addr.ScopeID = c.scope
+	if _, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: ledger.Status(c.Outcome), At: c.now, SourceID: c.key}, c.now); err != nil {
+		return changed{}, err
+	}
+	return changed{ID: c.id, Version: ver + 1, Outcome: c.Outcome}, nil
 }
