@@ -141,7 +141,7 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
   (`useConflict412`); state-changing actions ask for a per-dialog reason and a `ConfirmDialog`.
 - Permissions: approve `cronhub:approve`, cancel `cronhub:cancel`, publish/rollback `cronhub:publish`, run
-  `cronhub:run`, write `cronhub:write`, logs `cronhub:logs`, runner admin/pause/settings `cronhub:manage`. While
+  `cronhub:run`, write `cronhub:write`, logs `cronhub:logs`, runner admin/pause/settings/reconcile `cronhub:manage`. While
   permissions load, actions stay hidden and no "denied" state is shown. The API remains the authority.
 - A central job's time zone is sent only for central jobs. Timestamps use the active locale and name their zone.
 - Enrollment tokens are shown once in a dialog, kept in component state only, and cleared on close, scope change
@@ -154,11 +154,17 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 
 - Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
 - Job modes: Manual and Central only. Local (offline) mode is not implemented.
-- A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`.
+- A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`. An `unknown` attempt blocks its runner (nothing new is claimed and nothing is retried) until an authorized user reconciles it: `POST /cronhub/attempts/{id}/reconcile` (`cronhub:manage`, recently elevated session) records the evidence and the decision (`succeeded`, `failed`, `timed_out` or `cancelled`; only `cancelled` for an attempt that never started), keeps the history and releases the runner. The Executions list and the execution detail page offer it.
 - One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
 - Lists are paginated (page_size up to 200) but an execution detail returns all its targets in one response, and pause acknowledgement per machine is not recorded, so the UI cannot show pending acknowledgements yet.
 - Free-text search (`q`) is a substring match without a trigram index, fine for the pilot's per-scope sizes.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
+- Deviations from the plan that are not built yet:
+  - No `cronhub:download` permission and no log download (`cronhub-ui.md`, `plugin-cronhub.md`): logs can only be read in the page, with `cronhub:logs`.
+  - No Calendar and timeline view (CH11).
+  - No resume after a pause: only publishing a new revision clears a pause.
+  - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
+  - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
 - Runner enrollment requires Webkit core machine authorization that is not yet on Webkit master; the plugin's `go.mod` pin must be bumped once it lands.
 - No end-to-end UI-to-runner test yet; the Compose stack has no runner service.
