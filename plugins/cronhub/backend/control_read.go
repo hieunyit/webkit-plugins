@@ -54,6 +54,8 @@ func exactScope(r *http.Request) (*module.ScopeRef, error) {
 }
 func (p *Plugin) controlReads(r module.Router) {
 	r.GET("/cronhub/attempts/{id}/logs", p.readLogs, module.Require("cronhub:logs"), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Read attempt logs"))
+	r.GET("/cronhub/jobs/{id}/revisions", p.readJobRevisions(false), module.Require(cronhubReadPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("List job revisions"))
+	r.GET("/cronhub/jobs/{id}/revisions/{revision}", p.readJobRevisions(true), module.Require(cronhubReadPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get job revision"))
 	for _, route := range []struct {
 		path, sql string
 		list      bool

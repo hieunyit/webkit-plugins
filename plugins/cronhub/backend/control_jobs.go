@@ -103,17 +103,49 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if err := checkTargets(ctx, tx, c); err != nil {
 		return changed{}, err
 	}
-	var num int64
-	if err := tx.QueryRow(ctx, `SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$1`, c.id).Scan(&num); err != nil {
+	targetMode := governance.Pinned
+	if len(c.TargetIDs) > 1 {
+		targetMode = governance.FanOut
+	}
+	return insertSubmittedRevision(ctx, tx, c, targetMode, nil)
+}
+
+func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if _, err := lockJob(ctx, tx, &c); err != nil {
 		return changed{}, err
 	}
-	rid := uuid.New()
-	targetMode := "pinned"
-	if len(c.TargetIDs) > 1 {
-		targetMode = "fan_out"
+	var published bool
+	var targetMode governance.TargetMode
+	err := tx.QueryRow(ctx, `SELECT r.catalog_id,r.catalog_version,r.mode,r.target_mode,r.target_ids,
+ coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL
+ FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
+ WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
+		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published)
+	if err != nil {
+		return changed{}, err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason)
- VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,''),nullif($9,''),$10,$11,$12,$13,$14,$15)`, rid, c.id, num, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason)
+	if !published {
+		return changed{}, governance.ErrConflict
+	}
+	err = tx.QueryRow(ctx, `SELECT policy_id,policy_version FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope).
+		Scan(&c.PolicyID, &c.PolicyVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return changed{}, governance.ErrConflict
+	}
+	if err != nil {
+		return changed{}, err
+	}
+	if err = checkTargets(ctx, tx, c); err != nil {
+		return changed{}, err
+	}
+	return insertSubmittedRevision(ctx, tx, c, targetMode, &c.revision)
+}
+
+func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID) (changed, error) {
+	rid := uuid.New()
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id)
+ VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15)`,
+		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source)
 	if err != nil {
 		return changed{}, err
 	}

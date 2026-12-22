@@ -456,6 +456,35 @@ paths:
         '500':
           description: Internal server error
   /cronhub/jobs/{id}/revisions:
+    get:
+      operationId: listCronhubJobRevisions
+      tags: [cronhub]
+      summary: List job revisions
+      x-summary-en: List job revisions
+      x-permission: cronhub:read
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: before
+        in: query
+        description: Exclusive revision number from the previous page
+        schema: {type: integer, minimum: 1}
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '200':
+          description: Revisions ordered newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRevisionList'
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Exact scope permission required}
+        '404': {description: Job outside scope or missing}
+        '500': {description: Internal server error}
+        '503': {description: Dependency unavailable}
     post:
       operationId: postCronhubJobsIdRevisions
       tags:
@@ -523,6 +552,70 @@ paths:
           description: Dependency unavailable
         '500':
           description: Internal server error
+  /cronhub/jobs/{id}/revisions/{revision}:
+    get:
+      operationId: getCronhubJobRevision
+      tags: [cronhub]
+      summary: Get job revision
+      x-summary-en: Get job revision
+      x-permission: cronhub:read
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revision, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Immutable configuration and current workflow state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobRevision'
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Exact scope permission required}
+        '404': {description: Job or revision outside scope or missing}
+        '500': {description: Internal server error}
+        '503': {description: Dependency unavailable}
+  /cronhub/jobs/{id}/revisions/{revision}/rollback:
+    post:
+      operationId: rollbackCronhubJobRevision
+      tags: [cronhub]
+      summary: Roll back to a published job revision
+      x-summary-en: Roll back to a published job revision
+      description: Creates a new submitted revision from the published source using the current scope policy. The new revision requires approval and publication.
+      x-permission: cronhub:publish
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revision, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      - {name: If-Match, in: header, required: true, schema: {type: string}, description: Job version as a quoted decimal integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      responses:
+        '200':
+          description: New submitted revision or matching idempotent replay
+          headers:
+            ETag:
+              schema: {type: string}
+              description: Updated job version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Exact scope permission and a recently elevated session are required}
+        '404': {description: Job, revision or one of its targets is outside scope or missing}
+        '409': {description: Source is unpublished, scope settings no longer allow the task, or the idempotency key was reused}
+        '412': {description: Stale job version}
+        '428': {description: If-Match required}
+        '500': {description: Internal server error}
+        '503': {description: Dependency unavailable}
   /cronhub/jobs/{id}/runs:
     post:
       operationId: postCronhubJobsIdRuns
@@ -1599,6 +1692,61 @@ components:
       - created_at
       - started_at
       - finished_at
+      additionalProperties: false
+    JobRevision:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        revision_number: {type: integer, minimum: 1}
+        state:
+          type: string
+          enum: [draft, submitted, approved, rejected, published]
+        active: {type: boolean}
+        rollback_of_id:
+          type: [string, 'null']
+          format: uuid
+        catalog_id: {type: string}
+        catalog_version: {type: string}
+        policy_id: {type: string}
+        policy_version: {type: string}
+        mode:
+          type: string
+          enum: [manual, central, local]
+        target_mode:
+          type: string
+          enum: [pinned, fan_out]
+        target_ids:
+          type: array
+          items: {type: string, format: uuid}
+        schedule:
+          type: [string, 'null']
+        timezone:
+          type: [string, 'null']
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        submitted_at:
+          type: [string, 'null']
+          format: date-time
+        decided_at:
+          type: [string, 'null']
+          format: date-time
+        published_at:
+          type: [string, 'null']
+          format: date-time
+      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, created_by, created_at, submitted_at, decided_at, published_at]
+      additionalProperties: false
+    JobRevisionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobRevision'
+        next_before:
+          type: [integer, 'null']
+          description: Exclusive cursor for an older page
+      required: [items, next_before]
       additionalProperties: false
     RunnerList:
       type: object

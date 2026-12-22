@@ -88,6 +88,7 @@ type operation struct {
 
 var operations = []operation{
 	{"/jobs", "create_job", "write", writeRevision}, {"/jobs/{id}/revisions", "revise", "write", writeRevision},
+	{"/jobs/{id}/revisions/{revision}/rollback", "rollback", "publish", rollbackRevision},
 	{"/jobs/{id}/revisions/{revision}/approve", "approve", "approve", transitionJob},
 	{"/jobs/{id}/revisions/{revision}/publish", "publish", "publish", transitionJob}, {"/jobs/{id}/pause", "pause", "manage", transitionJob},
 	{"/jobs/{id}/runs", "run", "run", transitionJob}, {"/attempts/{id}/cancel", "cancel", "cancel", cancelAttempt},
@@ -99,7 +100,11 @@ var operations = []operation{
 func (p *Plugin) AuditActions() []module.AuditAction {
 	var out []module.AuditAction
 	for _, o := range operations {
-		out = append(out, module.Action("cronhub."+o.op, o.op, o.op).WithFields("version", "revision_id"))
+		fields := []string{"version", "revision_id"}
+		if o.op == "rollback" {
+			fields = append(fields, "rollback_of_id")
+		}
+		out = append(out, module.Action("cronhub."+o.op, o.op, o.op).WithFields(fields...))
 	}
 	for _, op := range []string{"claim", "start", "result"} {
 		out = append(out, module.Action("cronhub.machine_"+op, op, op).WithFields("runner_id", "generation", "revision_id"))
@@ -144,7 +149,16 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			return
 		}
 		c := change{machines: p.deps.Machines, scope: scope.ID, actor: actor.ID, op: o.op}
-		if err := decodeBody(w, r, &c.changeRequest, 32768); err != nil || strings.TrimSpace(c.Reason) == "" || len(c.Reason) > 512 || strings.ContainsRune(c.Reason, 0) {
+		if o.op == "rollback" {
+			var body struct {
+				Reason string `json:"reason"`
+			}
+			err = decodeBody(w, r, &body, 32768)
+			c.Reason = body.Reason
+		} else {
+			err = decodeBody(w, r, &c.changeRequest, 32768)
+		}
+		if err != nil || strings.TrimSpace(c.Reason) == "" || len(c.Reason) > 512 || strings.ContainsRune(c.Reason, 0) {
 			controlError(w, errInput)
 			return
 		}
@@ -234,6 +248,9 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			fields := map[string]any{"version": result.Version}
 			if result.Revision != nil {
 				fields["revision_id"] = result.Revision.String()
+			}
+			if c.op == "rollback" {
+				fields["rollback_of_id"] = c.revision.String()
 			}
 			if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub." + c.op, TargetType: "cronhub", TargetID: result.ID, Changes: fields, Reason: c.Reason, Scope: scope}); err != nil {
 				return err

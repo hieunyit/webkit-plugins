@@ -23,12 +23,16 @@ func (t testControlTx) WithTx(ctx context.Context, fn func(pgx.Tx) error) error 
 	return pgx.BeginFunc(ctx, t.db, fn)
 }
 
-type testControlAudit struct{ fail bool }
+type testControlAudit struct {
+	fail    bool
+	entries []module.AuditEntry
+}
 
 func (a *testControlAudit) InTx(ctx context.Context, tx pgx.Tx, entry module.AuditEntry) error {
 	if a.fail {
 		return errUnavailable
 	}
+	a.entries = append(a.entries, entry)
 	return nil
 }
 
@@ -82,6 +86,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 			`DELETE FROM cronhub.execution_attempts WHERE target_id IN(SELECT id FROM cronhub.execution_targets WHERE scope_id=$1)`,
 			`DELETE FROM cronhub.execution_targets WHERE scope_id=$1`, `DELETE FROM cronhub.job_executions WHERE scope_id=$1`,
 			`DELETE FROM cronhub.schedule_cursors WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`, `UPDATE cronhub.jobs SET active_revision_id=NULL WHERE scope_id=$1`,
+			`UPDATE cronhub.job_revisions SET rollback_of_id=NULL WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`,
 			`DELETE FROM cronhub.job_publications WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`, `DELETE FROM cronhub.job_approvals WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`,
 			`DELETE FROM cronhub.job_submissions WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`, `DELETE FROM cronhub.job_revisions WHERE job_id IN(SELECT id FROM cronhub.jobs WHERE scope_id=$1)`,
 			`DELETE FROM cronhub.jobs WHERE scope_id=$1`, `DELETE FROM cronhub.runner_bindings WHERE runner_id IN(SELECT id FROM cronhub.runners WHERE scope_id=$1)`, `DELETE FROM cronhub.runners WHERE scope_id=$1`,
@@ -118,6 +123,9 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		if expect == 200 {
 			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)
+			}
+			if w.Header().Get("ETag") != result.Version.ETag() {
+				t.Fatalf("%s: ETag does not match version %d", op, result.Version)
 			}
 		}
 		return result
@@ -305,6 +313,96 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	if queued != 1 || missed != 2 {
 		t.Fatalf("scheduler queued=%d missed=%d", queued, missed)
+	}
+	p.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{scope: true, otherScope: true}}
+	history := func(readScope, jobID, revisionID uuid.UUID, query string, expected int, result any) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/?scope_id="+readScope.String()+query, nil)
+		r.SetPathValue("id", jobID.String())
+		r.SetPathValue("revision", revisionID.String())
+		w := httptest.NewRecorder()
+		p.readJobRevisions(revisionID != uuid.Nil)(w, r)
+		if w.Code != expected {
+			t.Fatalf("history: %d %s", w.Code, w.Body.String())
+		}
+		if result != nil {
+			if err := json.Unmarshal(w.Body.Bytes(), result); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	history(otherScope, job.ID, uuid.Nil, "", 404, nil)
+	history(otherScope, job.ID, *job.Revision, "", 404, nil)
+	history(scope, job.ID, *scheduled.Revision, "", 404, nil)
+	history(uuid.New(), job.ID, uuid.Nil, "", 403, nil)
+	history(scope, job.ID, uuid.Nil, "&limit=101", 400, nil)
+	type revision struct {
+		ID            uuid.UUID  `json:"id"`
+		Number        int        `json:"revision_number"`
+		State         string     `json:"state"`
+		Active        bool       `json:"active"`
+		RollbackOf    *uuid.UUID `json:"rollback_of_id"`
+		Mode          string     `json:"mode"`
+		PolicyVersion string     `json:"policy_version"`
+	}
+	type revisionPage struct {
+		Items      []revision `json:"items"`
+		NextBefore *int       `json:"next_before"`
+	}
+	settings.PolicyVersion = "2"
+	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"1"`, settings, 200)
+	m.Tasks = []taskRef{{"system-check", "1", "standard", "2"}}
+	send("heartbeat", 204)
+	draft.PolicyVersion = "2"
+	second := call("revise", job.ID, uuid.Nil, uuid.New(), `"3"`, draft, 200)
+	call("rollback", job.ID, *second.Revision, uuid.New(), `"4"`, reason, 409)
+	call("rollback", job.ID, *scheduled.Revision, uuid.New(), `"4"`, reason, 404)
+	actor.ID = uuid.New()
+	call("approve", job.ID, *second.Revision, uuid.New(), `"4"`, reason, 200)
+	call("publish", job.ID, *second.Revision, uuid.New(), `"5"`, reason, 200)
+	requestScope = otherScope
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"6"`, reason, 404)
+	requestScope = scope
+	call("rollback", job.ID, *job.Revision, uuid.New(), "", reason, 428)
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"5"`, reason, 412)
+	call("rollback", job.ID, *job.Revision, uuid.New(), `"6"`, draft, 400)
+	key = uuid.New()
+	audit.fail = true
+	call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 503)
+	audit.fail = false
+	beforeAudit := len(audit.entries)
+	restored := call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 200)
+	replayed := call("rollback", job.ID, *job.Revision, key, `"6"`, reason, 200)
+	if len(audit.entries) != beforeAudit+1 || replayed.Revision == nil || restored.Revision == nil || *replayed.Revision != *restored.Revision {
+		t.Fatal("rollback replay did not return the initial revision and one audit entry")
+	}
+	entry := audit.entries[beforeAudit]
+	if entry.Action != "cronhub.rollback" || entry.Changes["rollback_of_id"] != job.Revision.String() || entry.Changes["revision_id"] != restored.Revision.String() {
+		t.Fatalf("unexpected rollback audit %+v", entry)
+	}
+	call("rollback", job.ID, *job.Revision, key, `"6"`, changeRequest{Reason: "different"}, 409)
+	var page revisionPage
+	history(scope, job.ID, uuid.Nil, "&limit=2", 200, &page)
+	if len(page.Items) != 2 || page.NextBefore == nil || *page.NextBefore != 2 || page.Items[0].ID != *restored.Revision || page.Items[0].Number != 3 || !page.Items[1].Active {
+		t.Fatalf("unexpected first page %+v", page)
+	}
+	history(scope, job.ID, uuid.Nil, "&before=2", 200, &page)
+	if len(page.Items) != 1 || page.NextBefore != nil || page.Items[0].ID != *job.Revision || page.Items[0].PolicyVersion != "1" || page.Items[0].Active {
+		t.Fatalf("unexpected source revision in second page %+v", page)
+	}
+	var detail revision
+	history(scope, job.ID, *restored.Revision, "", 200, &detail)
+	if detail.State != "submitted" || detail.Active || detail.RollbackOf == nil || *detail.RollbackOf != *job.Revision || detail.PolicyVersion != "2" || detail.Mode != "manual" {
+		t.Fatalf("unexpected rollback revision %+v", detail)
+	}
+	call("publish", job.ID, *restored.Revision, uuid.New(), `"7"`, reason, 409)
+	call("approve", job.ID, *restored.Revision, uuid.New(), `"7"`, reason, 403)
+	actor.ID = uuid.New()
+	call("approve", job.ID, *restored.Revision, uuid.New(), `"7"`, reason, 200)
+	call("publish", job.ID, *restored.Revision, uuid.New(), `"8"`, reason, 200)
+	history(scope, job.ID, *restored.Revision, "", 200, &detail)
+	if detail.State != "published" || !detail.Active {
+		t.Fatalf("rollback revision did not become active after publication %+v", detail)
 	}
 	call("revoke", runner.ID, uuid.Nil, uuid.New(), `"1"`, reason, 200)
 	send("heartbeat", 404)
