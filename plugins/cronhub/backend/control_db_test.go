@@ -278,6 +278,13 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if got := problemPointers(lastProblem); !slices.Equal(got, []string{"/target_ids", "/schedule", "/slug"}) {
 		t.Fatalf("revision validation pointers = %v", got)
 	}
+	// A target that is not an enabled runner of this scope is a field error, not a missing resource.
+	unknownTarget := draft
+	unknownTarget.TargetIDs = []uuid.UUID{runner.ID, uuid.New()}
+	call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", unknownTarget, 422)
+	if got := problemPointers(lastProblem); !slices.Equal(got, []string{"/target_ids/1"}) {
+		t.Fatalf("unknown target pointers = %v, want [/target_ids/1]", got)
+	}
 	job := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
 	reason := changeRequest{Reason: "test"}
 	call("approve", job.ID, *job.Revision, uuid.New(), `"v1"`, reason, 409)

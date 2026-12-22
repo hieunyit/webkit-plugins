@@ -104,17 +104,58 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c change) error {
 	if err != nil {
 		return err
 	}
-	var count int
 	// Claims and starts lock the binding and revalidate the catalog. Keep
 	// this lookup read-only to preserve the lock order with those requests.
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
- WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[]) AND b.disabled_at IS NULL AND b.revoked_at IS NULL
- AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&count)
-	if err == nil && count != len(c.TargetIDs) {
-		return pgx.ErrNoRows
+	rows, err := tx.Query(ctx, `SELECT t.i-1 FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
+ WHERE NOT EXISTS(SELECT FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
+ AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
+ ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var invalid targetErrors
+	for rows.Next() {
+		var i int
+		if err = rows.Scan(&i); err != nil {
+			return err
+		}
+		invalid = append(invalid, i)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if len(invalid) > 0 {
+		return invalid
+	}
+	return nil
+}
+
+// targetErrors lists the indexes of target_ids that are not an enabled runner of this scope and
+// environment advertising the task and policy. The request that submitted them answers 422 with
+// /target_ids/<i>; a stored revision whose runners changed since is a state conflict (409).
+type targetErrors []int
+
+func (e targetErrors) Error() string { return "invalid revision targets" }
+
+func (e targetErrors) validation() error {
+	errs := make([]apierr.FieldError, len(e))
+	for n, i := range e {
+		errs[n] = apierr.Field("/target_ids/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Not an enabled runner of this scope and environment that advertises the task and policy")
+	}
+	return apierr.Validation(errs...)
+}
+
+// stored converts a target failure of an already stored revision into a state conflict.
+func stored(err error) error {
+	var te targetErrors
+	if errors.As(err, &te) {
+		return governance.ErrConflict
 	}
 	return err
 }
+
 func lockJob(ctx context.Context, tx pgx.Tx, c *change) (*uuid.UUID, error) {
 	var ver governance.Version
 	var active *uuid.UUID
@@ -140,6 +181,10 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		}
 	}
 	if err := checkTargets(ctx, tx, c); err != nil {
+		var te targetErrors
+		if errors.As(err, &te) {
+			err = te.validation()
+		}
 		return changed{}, err
 	}
 	targetMode := governance.Pinned
@@ -175,7 +220,7 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 		return changed{}, err
 	}
 	if err = checkTargets(ctx, tx, c); err != nil {
-		return changed{}, err
+		return changed{}, stored(err)
 	}
 	return insertSubmittedRevision(ctx, tx, c, targetMode, &c.revision)
 }
@@ -223,7 +268,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		return changed{}, err
 	}
 	if err = checkTargets(ctx, tx, c); err != nil {
-		return changed{}, err
+		return changed{}, stored(err)
 	}
 	switch c.op {
 	case "approve":
