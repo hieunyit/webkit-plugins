@@ -1,11 +1,20 @@
 # CronHub Webkit module
 
-The module entry is `src/index.ts`. It registers `/cronhub/jobs`, loads the
-`cronhub` vi/en namespace, and calls the authenticated Webkit API client. The
-page shows live backend status and can query persisted observations by the
-user-provided CronHub group and runner IDs. It has no demo reader or seeded UI
-data.
+Frontend of the CronHub plugin. The entry is `src/index.ts` (routes, nav, i18n bundles); see the
+"Frontend" section of [../README.md](../README.md) for routes, permissions and behaviour.
 
-Frontend TypeScript compilation and bundling run as part of the Webkit host
-integration in `../scripts/compose-test.sh`; the test stack uses the same
-plugin module shipped by `plugin.yaml`.
+```
+src/
+  index.ts            routes and module definition
+  pages/              lazy route pages (hub tabs, job and execution detail)
+  tabs/               tab bodies (jobs, executions, runners, settings, dashboard)
+  components/         dialogs, badges, revision history/diff
+  api/                typed client, write actions, useCronHubMutation, permissions
+  hooks/ lib/         enrollment token, formatting, labels, validation, paging helpers
+  testing/            test harness (tests only)
+api/                  generated schema.d.ts / schema.zod.ts (do not edit)
+i18n/                 vi.json, en.json (same keys)
+```
+
+Build, lint, i18n, budget and unit tests run inside a Webkit checkout through
+`scripts/test-webkit-host.sh`; the unit tests are `*.test.ts(x)` files next to the code.

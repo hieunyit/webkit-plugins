@@ -103,6 +103,32 @@ go test -race -p 1 ./backend/...
 For runner build, install, enrollment, hardening, and recovery instructions,
 see [cmd/webkit-runner/README.md](cmd/webkit-runner/README.md).
 
+## Frontend
+
+The UI follows the Webkit frontend standard (`web/AGENTS.md`, `docs/ai/frontend/*`) and the CronHub UI plan.
+Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are generated from
+`api/cronhub.openapi.yaml` with Webkit's `gen-api` and must not be edited by hand.
+
+- Routes (all need `cronhub:read`, pages are lazy): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
+  `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:attemptId`,
+  `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
+- Lists use `ListPage`/`DataTable` with `page_size`/`page_token` in the URL (keyset pagination from the API).
+  There are no list filters until the API offers them. Details of jobs and executions are found by scanning list
+  pages because there is no single-record endpoint yet.
+- Writes go through `useCronHubMutation`: scope, `If-Match` (plain quoted version, `"3"`, as the CronHub contract
+  requires), an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
+  403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
+  (`useConflict412`); state-changing actions ask for a per-dialog reason and a `ConfirmDialog`.
+- Permissions: approve `cronhub:approve`, cancel `cronhub:cancel`, publish/rollback `cronhub:publish`, run
+  `cronhub:run`, write `cronhub:write`, logs `cronhub:logs`, runner admin/pause/settings `cronhub:manage`. While
+  permissions load, actions stay hidden and no "denied" state is shown. The API remains the authority.
+- A central job's time zone is sent only for central jobs. Timestamps use the active locale and name their zone.
+- Enrollment tokens are shown once in a dialog, kept in component state only, and cleared on close, scope change
+  and unmount. Runner registration lists only the caller's own active service accounts.
+- Tests run inside a Webkit checkout, not standalone: `scripts/test-webkit-host.sh` syncs the
+  plugin into Webkit and runs `npm test --prefix web -- cronhub` (vitest) next to lint, typecheck, build,
+  `check:i18n` and `check:budget`.
+
 ## Current limitations
 
 - Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.

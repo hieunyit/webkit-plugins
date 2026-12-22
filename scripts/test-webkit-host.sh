@@ -50,6 +50,8 @@ npm run typecheck --prefix web
 npm run build --prefix web
 npm run check:i18n --prefix web
 npm run check:budget --prefix web
+# Plugin frontend unit tests: Webkit's vitest config includes every plugin workspace registered by `sync`.
+npm test --prefix web -- cronhub
 
 # The current in-repository generator insists on a package path below
 # plugins/<id>. For this external-repository test, keep its generated registry
