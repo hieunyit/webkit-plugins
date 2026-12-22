@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, FormDialog, FormErrorSummary, FormField, Input, useToast, useWebkitForm } from '@hieunyit/webkit-ui';
-import { useAuth } from '@hieunyit/webkit-core';
+import { isApiError, useAuth } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
@@ -20,6 +20,8 @@ export interface ActionSpec {
   danger: boolean;
   /** Ask for a second confirmation after the reason (irreversible or state-changing actions). */
   confirm: boolean;
+  /** Shown instead of the generic permission message when the server answers 403 (not for a missing step-up). */
+  forbiddenMessage?: string;
   /** Revision shown in the dialog so approve/publish name the exact target revision. */
   revision?: { jobId: string; revisionId: string };
   build: (reason: string) => CronHubAction;
@@ -29,7 +31,7 @@ export interface ActionSpec {
  * Reason + confirmation flow for every state-changing action that is not a field form. The reason is a field of
  * this dialog (its own state, validated by zod), then ConfirmDialog asks for the final go-ahead.
  */
-export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | null; onClose: () => void; onDone?: (result: Mutation | null | undefined) => void }) {
+export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | null; onClose: () => void; onDone?: (result: Mutation | null | undefined, action: CronHubAction) => void }) {
   const { t } = useTranslation('cronhub');
   const { toast } = useToast();
   const [stage, setStage] = useState<'reason' | 'confirm'>('reason');
@@ -55,9 +57,10 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
     if (!spec) return;
     setErrors([]);
     try {
-      const result = await mutation.mutateAsync(spec.build(finalReason));
+      const action = spec.build(finalReason);
+      const result = await mutation.mutateAsync(action);
       toast({ title: t('common.saved'), tone: 'success' });
-      onDone?.(result);
+      onDone?.(result, action);
       // Drop the response (it may carry a one-time token) from the mutation state right away.
       resetMutation();
       onClose();
@@ -71,7 +74,8 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
     else await run(values.reason);
   });
 
-  const failure = mutation.errorMessage;
+  const deniedByOwner = spec?.forbiddenMessage && isApiError(mutation.error) && mutation.error.status === 403 && mutation.error.code !== 'reauthentication_required';
+  const failure = deniedByOwner ? (spec?.forbiddenMessage ?? null) : mutation.errorMessage;
   if (!spec) return null;
   return (
     <>

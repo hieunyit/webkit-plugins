@@ -13,6 +13,7 @@ import { EnrollmentTokenDialog } from '../components/EnrollmentTokenDialog';
 import { useEnrollmentToken } from '../hooks/useEnrollmentToken';
 import { BOOLEANS, ENVIRONMENTS, filterProblems, searchParam, toBoolean } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
+import { runnerActionsFor } from '../lib/rules';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
 
@@ -75,12 +76,14 @@ export default function RunnersTab() {
       confirmLabel: L.action(action),
       danger: action !== 'reenroll',
       confirm: true,
+      // Core only lets the service account's owner re-enroll; the runner does not expose its owner, so a 403 is explained.
+      forbiddenMessage: action === 'reenroll' ? t('runner.reenrollForbidden') : undefined,
       build: (reason) => ({ kind: kinds[action], ...base, reason }),
     });
   };
   const rowActions = (row: Runner): RowAction[] =>
     can.manage
-      ? (['disable', 'revoke', 'reenroll'] as const).map((id) => ({ id, label: L.action(id), danger: id === 'revoke', ariaLabel: t('common.actionOn', { action: L.action(id), name: row.name }) }))
+      ? runnerActionsFor(row).map((id) => ({ id, label: L.action(id), danger: id === 'revoke', ariaLabel: t('common.actionOn', { action: L.action(id), name: row.name }) }))
       : [];
   const handlers = useRef({ rowActions, ask });
   handlers.current = { rowActions, ask };
@@ -122,8 +125,8 @@ export default function RunnersTab() {
         }}
       />
       <RunnerRegisterDialog open={registering} onClose={() => setRegistering(false)} onRegistered={enrollment.show} />
-      <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r) => enrollment.show(r?.enrollment_token ?? '')} />
-      <EnrollmentTokenDialog token={enrollment.token} onClose={enrollment.clear} />
+      <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r, action) => { if (action.kind === 'reenrollRunner') enrollment.show(r?.enrollment_token ?? ''); }} />
+      <EnrollmentTokenDialog token={enrollment.token} replayed={enrollment.replayed} onClose={enrollment.clear} />
     </>
   );
 }

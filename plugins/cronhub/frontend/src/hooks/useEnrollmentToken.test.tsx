@@ -12,7 +12,7 @@ vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
 let api: ReturnType<typeof useEnrollmentToken>;
 function Probe() {
   api = useEnrollmentToken();
-  return <EnrollmentTokenDialog token={api.token} onClose={api.clear} />;
+  return <EnrollmentTokenDialog token={api.token} replayed={api.replayed} onClose={api.clear} />;
 }
 const text = () => document.body.textContent ?? '';
 const tokenInput = () => document.body.querySelector<HTMLInputElement>('input[readonly]');
@@ -56,5 +56,14 @@ describe('enrollment token hygiene', () => {
     await act(async () => { m.root.render(<Probe />); });
     expect(api.token).toBe('');
     expect(tokenInput()).toBeNull();
+  });
+
+  it('says the token was already shown once instead of opening an empty dialog', async () => {
+    await mount(<Probe />);
+    await act(async () => api.show(''));
+    expect(tokenInput()).toBeNull();
+    expect(text()).toContain('runner.tokenReplayed');
+    await act(async () => api.clear());
+    expect(text()).not.toContain('runner.tokenReplayed');
   });
 });

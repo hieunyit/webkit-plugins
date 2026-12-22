@@ -21,8 +21,8 @@ const base: Job = {
 const jobs: Job[] = [
   { ...base, id: 'j1', slug: 'to-approve', latest_state: 'submitted' },
   { ...base, id: 'j2', slug: 'to-publish', latest_state: 'approved' },
-  { ...base, id: 'j3', slug: 'to-run', latest_state: 'published' },
-  { ...base, id: 'j4', slug: 'central-one', latest_state: 'published', mode: 'central', schedule: '0 * * * *', timezone: 'Asia/Tokyo' },
+  { ...base, id: 'j3', slug: 'to-run', latest_state: 'published', active_revision_id: 'r' },
+  { ...base, id: 'j4', slug: 'central-one', latest_state: 'published', active_revision_id: 'r', mode: 'central', schedule: '0 * * * *', timezone: 'Asia/Tokyo' },
 ];
 
 const buttons = () => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].map((b) => b.textContent);
@@ -65,6 +65,19 @@ describe('JobsTab permission gating', () => {
     expect(has('actions.pause')).toBe(true);
     expect(has('actions.approve')).toBe(false);
     expect(buttons().filter((b) => b?.includes('actions.pause'))).toHaveLength(1);
+  });
+
+  it('run needs an active revision: a newer draft keeps it, a job never published has none', async () => {
+    const draftOver = { ...base, id: 'j5', slug: 'newer-draft', active_revision_id: 'a', latest_revision_id: 'b', latest_state: 'draft' } as Job;
+    const neverPublished = { ...base, id: 'j6', slug: 'never-published', latest_state: 'approved' } as Job;
+    state.granted = new Set(['cronhub:run']);
+    requestRaw.mockImplementation(async () => ({ data: { items: [draftOver, neverPublished] } }));
+    await mountAt(<JobsTab />, '/cronhub/jobs');
+    await settle();
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    const runIn = (slug: string) => rows.find((r) => r.textContent?.includes(slug))!.textContent?.includes('actions.run');
+    expect(runIn('newer-draft')).toBe(true);
+    expect(runIn('never-published')).toBe(false);
   });
 
   it('write allows proposing a revision on every row', async () => {

@@ -14,6 +14,7 @@ import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
 import { ENVIRONMENTS, JOB_MODES, JOB_STATES, filterProblems, searchParam } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
+import { canRunJob } from '../lib/rules';
 import { jobPath, useCronHubNavigate } from '../lib/nav';
 
 // Filters, search, page cursor and size live in the URL so a list position can be shared and survives back/forward.
@@ -73,7 +74,7 @@ export default function JobsTab() {
       ...(can.write ? (['revise'] as const) : []),
       ...(can.approve && row.latest_state === 'submitted' ? (['approve'] as const) : []),
       ...(can.publish && row.latest_state === 'approved' ? (['publish'] as const) : []),
-      ...(can.run && row.latest_state === 'published' && row.mode === 'manual' ? (['run'] as const) : []),
+      ...(can.run && canRunJob(row) ? (['run'] as const) : []),
       ...(can.manage && row.mode === 'central' ? (['pause'] as const) : []),
     ];
     return ids.map((id) => ({ id, label: L.action(id), ariaLabel: t('common.actionOn', { action: L.action(id), name: row.slug }) }));
