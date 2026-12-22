@@ -2,20 +2,30 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
-import { Badge, Button, ListPage } from '@hieunyit/webkit-ui';
+import { Badge, Button, ListPage, type ListFilter } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Runner } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
+import { FilterProblems } from '../components/FilterProblems';
 import { RunnerRegisterDialog } from '../components/RunnerRegisterDialog';
 import { EnrollmentTokenDialog } from '../components/EnrollmentTokenDialog';
 import { useEnrollmentToken } from '../hooks/useEnrollmentToken';
+import { BOOLEANS, ENVIRONMENTS, filterProblems, searchParam, toBoolean } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
 
-// Page cursor and size live in the URL; the runners endpoint has no server-side filters yet.
-const URL_SPEC = { page_token: PAGE_TOKEN_FIELD, page_size: PAGE_SIZE_FIELD } as const;
+// Filters, search, page cursor and size live in the URL; the server filters and binds them into page_token, and
+// useUrlState drops page_token whenever a filter changes.
+const URL_SPEC = {
+  q: { default: '' },
+  enabled: { default: '', oneOf: ['', ...BOOLEANS] },
+  revoked: { default: '', oneOf: ['', ...BOOLEANS] },
+  env: { default: '', oneOf: ['', ...ENVIRONMENTS] },
+  page_token: PAGE_TOKEN_FIELD,
+  page_size: PAGE_SIZE_FIELD,
+} as const;
 
 export default function RunnersTab() {
   const { t } = useTranslation('cronhub');
@@ -28,11 +38,31 @@ export default function RunnersTab() {
   const [registering, setRegistering] = useState(false);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const enrollment = useEnrollmentToken();
+  const filterKey = [url.q, url.enabled, url.revoked, url.env].join('|');
   const runners = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId, url.page_size, url.page_token],
+    queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId, filterKey, url.page_size, url.page_token],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: Number(url.page_size), page_token: url.page_token || undefined, include_total: true } }),
+    queryFn: () => api.GET('/cronhub/runners', {
+      query: {
+        scope_id: scopeId,
+        page_size: Number(url.page_size),
+        page_token: url.page_token || undefined,
+        include_total: true,
+        q: searchParam(url.q),
+        enabled: toBoolean(url.enabled),
+        revoked: toBoolean(url.revoked),
+        env: url.env || undefined,
+      },
+    }),
   });
+  const problems = filterProblems(runners.error);
+  const yesNo = BOOLEANS.map((v) => ({ value: v, label: L.yesNo(v === 'true') }));
+  const filters: ListFilter[] = [
+    { key: 'enabled', label: L.filter('enabled'), value: url.enabled, options: yesNo, onChange: (v) => setUrl({ enabled: v }) },
+    { key: 'revoked', label: L.filter('revoked'), value: url.revoked, options: yesNo, onChange: (v) => setUrl({ revoked: v }) },
+    { key: 'env', label: L.filter('env'), value: url.env, options: ENVIRONMENTS.map((v) => ({ value: v, label: L.env(v) })), onChange: (v) => setUrl({ env: v }) },
+  ];
+  const filterLabels = Object.fromEntries(['q', 'enabled', 'revoked', 'env'].map((k) => [k, L.filter(k)]));
   const paging = useUrlPagination(url.page_token, setUrl, runners.data?.next_page_token);
 
   const ask = (row: Runner, action: 'disable' | 'revoke' | 'reenroll') => {
@@ -64,16 +94,24 @@ export default function RunnersTab() {
 
   return (
     <>
+      <FilterProblems id="cronhub-runners-filter-problems" problems={problems} labels={filterLabels} />
       <ListPage<Runner>
         title={L.tab('runners')}
         headingLevel={2}
+        searchValue={url.q}
+        onSearchChange={(q) => setUrl({ q }, { replace: true })}
+        searchDebounceMs={300}
+        searchPlaceholder={t('filters.searchRunners')}
+        filters={filters}
+        onClearAllFilters={() => setUrl({ q: '', enabled: '', revoked: '', env: '' })}
         primaryAction={<Button disabledReason={can.manage ? undefined : t('runner.requiresManage')} onClick={() => setRegistering(true)}>{t('runner.register')}</Button>}
         tableProps={{
           tableId: 'cronhub.runners',
           data: runners.data?.items ?? [],
           columns,
           isLoading: runners.isLoading,
-          error: runners.error,
+          error: problems.length > 0 ? null : runners.error,
+          filtered: Boolean(searchParam(url.q) || url.enabled || url.revoked || url.env),
           onRetry: () => void runners.refetch(),
           getRowLabel: (row: Runner) => row.name,
           totalSize: runners.data?.total_size,

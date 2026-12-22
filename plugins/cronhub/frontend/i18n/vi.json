@@ -237,7 +237,8 @@
   },
   "trigger": {
     "schedule": "Theo lịch",
-    "manual": "Thủ công"
+    "manual": "Thủ công",
+    "rerun": "Chạy lại"
   },
   "jobFields": {
     "catalog_id": "Tác vụ",
@@ -260,5 +261,25 @@
     "timezoneInvalid": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
     "nameRequired": "Nhập tên runner.",
     "serviceAccountRequired": "Chọn tài khoản dịch vụ."
+  },
+  "filters": {
+    "latest_state": "Trạng thái phiên bản",
+    "mode": "Phân phối",
+    "env": "Môi trường",
+    "q": "Tìm kiếm",
+    "status": "Trạng thái",
+    "trigger_kind": "Nguồn chạy",
+    "runner_id": "Runner",
+    "job_id": "Công việc",
+    "created_at_after": "Tạo từ",
+    "created_at_before": "Tạo trước",
+    "enabled": "Đang bật",
+    "revoked": "Đã thu hồi",
+    "searchJobs": "Tìm theo tên công việc (từ 2 ký tự)",
+    "searchRunners": "Tìm theo tên runner (từ 2 ký tự)",
+    "invalidTitle": "Một số bộ lọc không hợp lệ nên danh sách chưa được tải.",
+    "problem": "{{filter}}: {{message}}",
+    "timeZoneHint": "Thời gian theo múi giờ của trình duyệt ({{zone}}).",
+    "timeRange": "Khoảng thời gian tạo"
   }
 }

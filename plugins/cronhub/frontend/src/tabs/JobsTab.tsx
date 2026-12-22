@@ -2,22 +2,31 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
-import { Button, ListPage } from '@hieunyit/webkit-ui';
+import { Button, ListPage, type ListFilter } from '@hieunyit/webkit-ui';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
+import { FilterProblems } from '../components/FilterProblems';
 import { RevisionStateBadge } from '../components/badges';
 import { JobEditDialog } from '../components/JobEditDialog';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
+import { ENVIRONMENTS, JOB_MODES, JOB_STATES, filterProblems, searchParam } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
 import { jobPath, useCronHubNavigate } from '../lib/nav';
 
-// Page cursor and size live in the URL so a list position can be shared and survives back/forward.
-// The API filters nothing server-side yet (only page_size/page_token/include_total), so the list has no search or
-// filters: client-side filtering of one page would silently hide matching rows on other pages.
-const URL_SPEC = { page_token: PAGE_TOKEN_FIELD, page_size: PAGE_SIZE_FIELD } as const;
+// Filters, search, page cursor and size live in the URL so a list position can be shared and survives back/forward.
+// The API filters server-side and binds the filters into page_token; useUrlState drops page_token whenever a filter
+// changes, so the next request starts at the first page.
+const URL_SPEC = {
+  q: { default: '' },
+  latest_state: { default: '', oneOf: ['', ...JOB_STATES] },
+  mode: { default: '', oneOf: ['', ...JOB_MODES] },
+  env: { default: '', oneOf: ['', ...ENVIRONMENTS] },
+  page_token: PAGE_TOKEN_FIELD,
+  page_size: PAGE_SIZE_FIELD,
+} as const;
 
 type JobActionId = 'revise' | 'approve' | 'publish' | 'run' | 'pause';
 
@@ -33,11 +42,30 @@ export default function JobsTab() {
   const [editor, setEditor] = useState<{ job: Job | null } | null>(null);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
 
+  const filterKey = [url.q, url.latest_state, url.mode, url.env].join('|');
   const jobs = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'jobs', scopeId, url.page_size, url.page_token],
+    queryKey: [CRONHUB_QUERY_ROOT, 'jobs', scopeId, filterKey, url.page_size, url.page_token],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/jobs', { query: { scope_id: scopeId, page_size: Number(url.page_size), page_token: url.page_token || undefined, include_total: true } }),
+    queryFn: () => api.GET('/cronhub/jobs', {
+      query: {
+        scope_id: scopeId,
+        page_size: Number(url.page_size),
+        page_token: url.page_token || undefined,
+        include_total: true,
+        q: searchParam(url.q),
+        latest_state: url.latest_state ? (url.latest_state as (typeof JOB_STATES)[number]) : undefined,
+        mode: url.mode ? (url.mode as (typeof JOB_MODES)[number]) : undefined,
+        env: url.env || undefined,
+      },
+    }),
   });
+  const problems = filterProblems(jobs.error);
+  const filterLabels = Object.fromEntries(['q', 'latest_state', 'mode', 'env'].map((k) => [k, L.filter(k)]));
+  const filters: ListFilter[] = [
+    { key: 'latest_state', label: L.filter('latest_state'), value: url.latest_state, options: JOB_STATES.map((v) => ({ value: v, label: L.revisionState(v) })), onChange: (v) => setUrl({ latest_state: v }) },
+    { key: 'mode', label: L.filter('mode'), value: url.mode, options: JOB_MODES.map((v) => ({ value: v, label: L.mode(v) })), onChange: (v) => setUrl({ mode: v }) },
+    { key: 'env', label: L.filter('env'), value: url.env, options: ENVIRONMENTS.map((v) => ({ value: v, label: L.env(v) })), onChange: (v) => setUrl({ env: v }) },
+  ];
   const paging = useUrlPagination(url.page_token, setUrl, jobs.data?.next_page_token);
 
   const rowActions = (row: Job): RowAction[] => {
@@ -85,17 +113,25 @@ export default function JobsTab() {
 
   return (
     <>
+      <FilterProblems id="cronhub-jobs-filter-problems" problems={problems} labels={filterLabels} />
       <ListPage<Job>
         title={L.tab('jobs')}
         description={t('job.approvalHint')}
         headingLevel={2}
+        searchValue={url.q}
+        onSearchChange={(q) => setUrl({ q }, { replace: true })}
+        searchDebounceMs={300}
+        searchPlaceholder={t('filters.searchJobs')}
+        filters={filters}
+        onClearAllFilters={() => setUrl({ q: '', latest_state: '', mode: '', env: '' })}
         primaryAction={<Button disabledReason={can.write ? undefined : t('job.requiresWrite')} onClick={() => setEditor({ job: null })}>{t('job.createAction')}</Button>}
         tableProps={{
           tableId: 'cronhub.jobs',
           data: jobs.data?.items ?? [],
           columns,
           isLoading: jobs.isLoading,
-          error: jobs.error,
+          error: problems.length > 0 ? null : jobs.error,
+          filtered: Boolean(searchParam(url.q) || url.latest_state || url.mode || url.env),
           onRetry: () => void jobs.refetch(),
           onRowClick: (row: Job) => go(jobPath(row.id)),
           getRowLabel: (row: Job) => row.slug,

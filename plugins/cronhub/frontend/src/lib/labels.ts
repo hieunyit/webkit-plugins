@@ -58,6 +58,7 @@ export function useCronHubLabels() {
       switch (v) {
         case 'schedule': return t('trigger.schedule');
         case 'manual': return t('trigger.manual');
+        case 'rerun': return t('trigger.rerun');
         default: return v;
       }
     };
@@ -103,6 +104,23 @@ export function useCronHubLabels() {
         default: return v;
       }
     };
+    const filter = (v: string): string => {
+      switch (v) {
+        case 'latest_state': return t('filters.latest_state');
+        case 'mode': return t('filters.mode');
+        case 'env': return t('filters.env');
+        case 'q': return t('filters.q');
+        case 'status': return t('filters.status');
+        case 'trigger_kind': return t('filters.trigger_kind');
+        case 'runner_id': return t('filters.runner_id');
+        case 'job_id': return t('filters.job_id');
+        case 'created_at_after': return t('filters.created_at_after');
+        case 'created_at_before': return t('filters.created_at_before');
+        case 'enabled': return t('filters.enabled');
+        case 'revoked': return t('filters.revoked');
+        default: return v;
+      }
+    };
     const action = (v: string): string => {
       switch (v) {
         case 'history': return t('actions.history');
@@ -138,6 +156,6 @@ export function useCronHubLabels() {
     const yesNo = (v: boolean): string => (v ? t('common.yes') : t('common.no'));
     const dateTime = (value: string | null | undefined, timeZone?: string | null) => formatTimestamp(value, { locale, timeZone });
     const number = (value: number | null | undefined) => formatCount(value, locale);
-    return { locale, tab, dashboard, column, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number };
+    return { locale, tab, dashboard, column, filter, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number };
   }, [t, locale]);
 }

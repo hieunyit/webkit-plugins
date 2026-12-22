@@ -237,7 +237,8 @@
   },
   "trigger": {
     "schedule": "Schedule",
-    "manual": "Manual"
+    "manual": "Manual",
+    "rerun": "Re-run"
   },
   "jobFields": {
     "catalog_id": "Task",
@@ -260,5 +261,25 @@
     "timezoneInvalid": "Enter a valid IANA time zone, for example Asia/Ho_Chi_Minh.",
     "nameRequired": "Enter a runner name.",
     "serviceAccountRequired": "Choose a service account."
+  },
+  "filters": {
+    "latest_state": "Revision state",
+    "mode": "Distribution",
+    "env": "Environment",
+    "q": "Search",
+    "status": "Status",
+    "trigger_kind": "Trigger",
+    "runner_id": "Runner",
+    "job_id": "Job",
+    "created_at_after": "Created from",
+    "created_at_before": "Created before",
+    "enabled": "Enabled",
+    "revoked": "Revoked",
+    "searchJobs": "Search by job name (2+ characters)",
+    "searchRunners": "Search by runner name (2+ characters)",
+    "invalidTitle": "Some filters are not valid, so the list was not loaded.",
+    "problem": "{{filter}}: {{message}}",
+    "timeZoneHint": "Times use your browser time zone ({{zone}}).",
+    "timeRange": "Created between"
   }
 }

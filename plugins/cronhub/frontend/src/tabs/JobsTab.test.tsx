@@ -1,6 +1,8 @@
 /// <reference types="vitest/globals" />
+import { ApiError } from '@hieunyit/webkit-core';
 import type { Job } from '../api/client';
-import { flush, mount } from '../testing/harness';
+import { typeInto } from '../testing/harness';
+import { mountAt, settle } from '../testing/router';
 import JobsTab from './JobsTab';
 
 const requestRaw = vi.fn();
@@ -9,11 +11,6 @@ vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
   useAuth: () => ({ api: { requestRaw }, scope: 'scope-1', user: { id: 'me' } }),
   usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: state.loading }),
-}));
-vi.mock('@hieunyit/webkit-app', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@hieunyit/webkit-app')>()),
-  useUrlState: () => [{ page_token: '', page_size: '50' }, vi.fn()],
-  useUrlPagination: () => ({ pageToken: undefined, hasPrevPage: false, hasNextPage: false, onNextPage: vi.fn(), onPrevPage: vi.fn() }),
 }));
 vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/nav')>()), useCronHubNavigate: () => vi.fn() }));
 
@@ -31,12 +28,13 @@ const jobs: Job[] = [
 const buttons = () => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].map((b) => b.textContent);
 const has = (needle: string) => buttons().some((b) => b?.includes(needle));
 
-async function render(granted: string[], loading = false) {
+async function render(granted: string[], loading = false, url = '/cronhub/jobs') {
   state.granted = new Set(granted);
   state.loading = loading;
   requestRaw.mockImplementation(async () => ({ data: { items: jobs } }));
-  await mount(<JobsTab />);
-  for (let i = 0; i < 6; i += 1) await flush();
+  const m = await mountAt(<JobsTab />, url);
+  await settle();
+  return m;
 }
 beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); });
 
@@ -72,5 +70,55 @@ describe('JobsTab permission gating', () => {
   it('write allows proposing a revision on every row', async () => {
     await render(['cronhub:write']);
     expect(buttons().filter((b) => b?.includes('actions.revise'))).toHaveLength(jobs.length);
+  });
+});
+
+const lastQuery = () => requestRaw.mock.calls.at(-1)![1].query as Record<string, unknown>;
+
+describe('JobsTab filters', () => {
+  it('sends the URL filters and search to the server, with the page token', async () => {
+    await render([], false, '/cronhub/jobs?latest_state=approved&mode=central&env=prod&q=nightly&page_token=tok1');
+    expect(lastQuery()).toMatchObject({ scope_id: 'scope-1', latest_state: 'approved', mode: 'central', env: 'prod', q: 'nightly', page_token: 'tok1' });
+  });
+
+  it('does not send a search shorter than the API minimum', async () => {
+    await render([], false, '/cronhub/jobs?q=n');
+    expect(lastQuery().q).toBeUndefined();
+  });
+
+  it('ignores a filter value outside the enum instead of sending it', async () => {
+    await render([], false, '/cronhub/jobs?latest_state=bogus');
+    expect(lastQuery().latest_state).toBeUndefined();
+  });
+
+  it('changing a filter resets paging: page_token leaves the URL and the next request starts at the first page', async () => {
+    const m = await render([], false, '/cronhub/jobs?page_token=tok1&env=dev');
+    expect(m.search()).toMatchObject({ page_token: 'tok1', env: 'dev' });
+    const add = document.body.querySelector<HTMLSelectElement>('[data-testid="wk-add-filter-mode"]')!;
+    await typeInto(add, 'central');
+    await settle();
+    expect(m.search()).toMatchObject({ mode: 'central', env: 'dev' });
+    expect(m.search().page_token).toBeUndefined();
+    expect(lastQuery()).toMatchObject({ mode: 'central', env: 'dev' });
+    expect(lastQuery().page_token).toBeUndefined();
+  });
+
+  it('maps a 422 errors[].parameter answer to the filters instead of a retry error', async () => {
+    state.granted = new Set();
+    requestRaw.mockRejectedValue(new ApiError({
+      status: 422,
+      problem: { type: 'about:blank', title: 'v', status: 422, code: 'validation_failed', errors: [{ parameter: 'latest_state', code: 'not_in_enum', message: 'bad' }] } as never,
+    }));
+    await mountAt(<JobsTab />, '/cronhub/jobs');
+    await settle();
+    expect(document.body.textContent).toContain('filters.invalidTitle');
+    expect(document.body.querySelector('#cronhub-jobs-filter-problems li')).not.toBeNull();
+  });
+
+  it('keeps the table error and retry for failures that are not filter validation', async () => {
+    requestRaw.mockRejectedValue(new ApiError({ status: 503, problem: { type: 'about:blank', title: 'x', status: 503, code: 'unavailable' } as never }));
+    await mountAt(<JobsTab />, '/cronhub/jobs');
+    await settle();
+    expect(document.body.textContent).not.toContain('filters.invalidTitle');
   });
 });
