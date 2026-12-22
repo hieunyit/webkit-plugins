@@ -5,6 +5,7 @@ import { DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { RevisionHistory } from '../components/RevisionHistory';
 import { RevisionStateBadge } from '../components/badges';
+import { isNotFound } from '../lib/errors';
 import { useCronHubLabels } from '../lib/labels';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 
@@ -30,7 +31,8 @@ export default function JobDetailPage() {
   });
   const job = jobQuery.data;
   if (!job) {
-    return <DetailPageFallback onBack={back} backLabel={t('job.backToList')} isLoading={jobQuery.isLoading} error={scopeId ? jobQuery.error : outsideScope()} onRetry={() => void jobQuery.refetch()} />;
+    const failure = scopeId ? jobQuery.error : outsideScope();
+    return <DetailPageFallback onBack={back} backLabel={t('job.backToList')} isLoading={jobQuery.isLoading} error={failure} onRetry={isNotFound(failure) ? undefined : () => void jobQuery.refetch()} />;
   }
   return (
     <PageContainer className="space-y-4 px-6 py-6">

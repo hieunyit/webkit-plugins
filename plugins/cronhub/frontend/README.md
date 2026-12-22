@@ -6,7 +6,7 @@ Frontend of the CronHub plugin. The entry is `src/index.ts` (routes, nav, i18n b
 ```
 src/
   index.ts            routes and module definition
-  pages/              lazy route pages (hub tabs, job and execution detail)
+  pages/              lazy route pages (hub tabs, job and execution detail, single-record reads)
   tabs/               tab bodies (jobs, executions, runners, settings, dashboard)
   components/         dialogs, badges, revision history/diff
   api/                typed client, write actions, useCronHubMutation, permissions

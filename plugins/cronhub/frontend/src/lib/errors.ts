@@ -43,3 +43,8 @@ export function describeCronHubError(error: unknown, t: Translate): string {
       return error.code ? describeError(error).message : t('cronhub:errors.generic');
   }
 }
+
+/** A record that is missing or outside the selected scope. Retrying cannot help, so detail pages offer no retry. */
+export function isNotFound(error: unknown): boolean {
+  return errorStatus(error) === 404;
+}

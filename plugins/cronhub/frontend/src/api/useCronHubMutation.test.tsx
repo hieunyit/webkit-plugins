@@ -73,4 +73,23 @@ describe('useCronHubMutation', () => {
     });
     expect(requestRaw.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', ifMatch: '\"v7\"' });
   });
+
+  it('sends the first settings write with the initial version v0', async () => {
+    requestRaw.mockResolvedValue({ data: {} });
+    await mount(<Probe />);
+    await act(async () => {
+      await current.mutateAsync({ kind: 'updateSettings', version: 0, body: { catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', reason: 'r' } });
+    });
+    expect(requestRaw.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', ifMatch: '"v0"' });
+  });
+
+  it('sends no If-Match when the record has no version, so the server answers 428', async () => {
+    requestRaw.mockRejectedValue(problem(428));
+    await mount(<Probe />);
+    await act(async () => { await current.mutateAsync({ ...pause, version: undefined }).catch(() => undefined); });
+    await flush();
+    expect(requestRaw.mock.calls[0]![1].ifMatch).toBeUndefined();
+    expect(current.errorStatus).toBe(428);
+    expect(current.errorMessage).toBe('cronhub:errors.preconditionRequired');
+  });
 });

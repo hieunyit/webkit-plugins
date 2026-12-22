@@ -127,13 +127,17 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 `api/cronhub.openapi.yaml` with Webkit's `gen-api` and must not be edited by hand.
 
 - Routes (all need `cronhub:read`, pages are lazy): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
-  `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:attemptId`,
+  `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
   `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
-- Lists use `ListPage`/`DataTable` with `page_size`/`page_token` in the URL (keyset pagination from the API).
-  The API now offers list filters and the single-record reads `GET /jobs/{id}` and `GET /executions/{id}`; the UI
-  adopts them separately.
-- Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"`, as the CronHub contract
-  requires), an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
+- Lists use `ListPage`/`DataTable` with filters, search, `page_size` and `page_token` in the URL (keyset pagination).
+  Jobs filter by revision state, distribution, environment and name; executions by status, trigger, runner, job and
+  created-at window; runners by enabled, revoked, environment and name. Changing a filter drops `page_token`, and a
+  `422` with `errors[].parameter` is shown against the matching filter.
+- Detail pages read one record: `GET /jobs/{id}` (created time, pause reason) and `GET /executions/{id}` (targets and
+  attempts; cancel sends the attempt's own `version` as `If-Match`). A `404` shows "not found" without a retry. The
+  number of machines still to acknowledge a pause is not shown: the API has no such data.
+- Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"` through `versionIfMatch`),
+  an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
   (`useConflict412`); state-changing actions ask for a per-dialog reason and a `ConfirmDialog`.
 - Permissions: approve `cronhub:approve`, cancel `cronhub:cancel`, publish/rollback `cronhub:publish`, run

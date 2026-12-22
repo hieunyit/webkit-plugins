@@ -10,6 +10,7 @@ import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { RunStatusBadge } from '../components/badges';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
+import { isNotFound } from '../lib/errors';
 import { useCronHubLabels } from '../lib/labels';
 import { TAB_PATHS, jobPath, useBackToList, useCronHubNavigate, useRouteParam } from '../lib/nav';
 import { toAttemptRows, type AttemptRow } from '../lib/rows';
@@ -83,7 +84,8 @@ export default function ExecutionDetailPage() {
   ], [L, t]);
 
   if (!detail) {
-    return <DetailPageFallback onBack={back} backLabel={t('run.backToList')} isLoading={execution.isLoading} error={scopeId ? execution.error : outsideScope()} onRetry={() => void execution.refetch()} />;
+    const failure = scopeId ? execution.error : outsideScope();
+    return <DetailPageFallback onBack={back} backLabel={t('run.backToList')} isLoading={execution.isLoading} error={failure} onRetry={isNotFound(failure) ? undefined : () => void execution.refetch()} />;
   }
   return (
     <PageContainer className="space-y-4 px-6 py-6">
