@@ -356,7 +356,15 @@ func (r *runner) catalogKeys() []taskKey {
 // lease, so the wait is bounded too.
 func (r *runner) unknownMayStillBeAccepted(record attemptRecord, status int) bool {
 	return status == http.StatusConflict && record.Result.Status == "unknown" &&
-		r.nowFunc()().Before(record.Offer.ExpiresAt.Add(unknownRetryGrace))
+		r.nowFunc()().Before(r.unknownRetryDeadline(record))
+}
+
+// unknownRetryDeadline bounds the wait: the offer expiry plus grace, but never
+// more than maxLease plus grace from now, so a far-future or corrupt expiry
+// cannot block new claims.
+func (r *runner) unknownRetryDeadline(record attemptRecord) time.Time {
+	now := r.nowFunc()()
+	return earliest(record.Offer.ExpiresAt, now.Add(maxLease)).Add(unknownRetryGrace)
 }
 
 func (r *runner) heartbeat(ctx context.Context) error {

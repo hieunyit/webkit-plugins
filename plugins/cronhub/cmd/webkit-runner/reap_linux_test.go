@@ -63,13 +63,16 @@ func TestSubreaperReapsOrphanWithoutStealingTrackedChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = gate.Close() // releases the grandchild
-	select {
-	case pid := <-reaped:
-		if pid != grandchild {
-			t.Fatalf("reaped pid %d, want orphan %d", pid, grandchild)
+	// The subreaper attribute is process-wide, so orphans left by other tests
+	// (killed task children) may be reaped here first; they are not ours.
+	timeout := time.After(10 * time.Second)
+	for done := false; !done; {
+		select {
+		case pid := <-reaped:
+			done = pid == grandchild
+		case <-timeout:
+			t.Fatal("orphaned grandchild was never reaped")
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("orphaned grandchild was never reaped")
 	}
 	if _, err := os.Stat("/proc/" + strconv.Itoa(grandchild)); !os.IsNotExist(err) {
 		t.Fatalf("orphan %d is still present as a zombie", grandchild)

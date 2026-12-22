@@ -227,6 +227,7 @@ func TestExecutionTimeoutKillsGroupAndRedactsOutput(t *testing.T) {
 		}
 		if err != nil {
 			announced <- child{err: err}
+			cancel(err) // fail fast instead of waiting for the task to time out
 			return
 		}
 		// A pidfd becomes readable when the process terminates, so the test can
@@ -243,13 +244,13 @@ func TestExecutionTimeoutKillsGroupAndRedactsOutput(t *testing.T) {
 		Args:       []string{"-c", "printf 'password=redact-this\nready\n'; sleep 30 & echo $! > ready.fifo; wait"},
 		WorkingDir: dir, CaptureOutput: true,
 	}, nil, 256, defaultRedaction)
-	if result.status != "timed_out" || !strings.Contains(result.log, "[REDACTED]\nready\n") ||
-		strings.Contains(result.log, "redact-this") {
-		t.Fatalf("unexpected timeout or redaction result: status=%s", result.status)
-	}
 	c := <-announced
 	if c.err != nil {
 		t.Fatalf("task did not announce its child: %v", c.err)
+	}
+	if result.status != "timed_out" || !strings.Contains(result.log, "[REDACTED]\nready\n") ||
+		strings.Contains(result.log, "redact-this") {
+		t.Fatalf("unexpected timeout or redaction result: status=%s", result.status)
 	}
 	defer syscall.Close(c.pidfd)
 	epfd, err := syscall.EpollCreate1(syscall.EPOLL_CLOEXEC)
@@ -261,9 +262,19 @@ func TestExecutionTimeoutKillsGroupAndRedactsOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Event wait; the timeout only bounds a failure, it is not a retry delay.
+	// EINTR (SIGCHLD, SIGURG preemption) only resumes the same wait against
+	// the remaining deadline.
 	events := make([]syscall.EpollEvent, 1)
-	if n, err := syscall.EpollWait(epfd, events, 5000); err != nil || n != 1 {
-		t.Fatalf("child survived process-group termination (n=%d err=%v)", n, err)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		n, err := syscall.EpollWait(epfd, events, int(max(time.Until(deadline), 0).Milliseconds()))
+		if err == syscall.EINTR {
+			continue
+		}
+		if err != nil || n != 1 {
+			t.Fatalf("child survived process-group termination (n=%d err=%v)", n, err)
+		}
+		break
 	}
 	capture := &logCapture{limit: 6, patterns: defaultRedaction}
 	_, _ = capture.Write([]byte("ready\npassword=truncated\n"))
