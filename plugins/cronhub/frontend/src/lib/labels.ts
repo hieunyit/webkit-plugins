@@ -66,7 +66,7 @@ export function useCronHubLabels() {
         case 'dashboard': return t('tabs.dashboard');
         case 'runners': return t('tabs.runners');
         case 'jobs': return t('tabs.jobs');
-        case 'runs': return t('tabs.runs');
+        case 'executions': return t('tabs.executions');
         case 'settings': return t('tabs.settings');
         default: return v;
       }
@@ -111,6 +111,7 @@ export function useCronHubLabels() {
         case 'reenroll': return t('actions.reenroll');
         case 'cancel': return t('actions.cancel');
         case 'logs': return t('actions.logs');
+        case 'open': return t('actions.open');
         case 'approve': return t('actions.approve');
         case 'publish': return t('actions.publish');
         case 'run': return t('actions.run');

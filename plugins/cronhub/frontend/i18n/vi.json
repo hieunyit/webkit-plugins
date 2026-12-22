@@ -10,8 +10,8 @@
     "dashboard": "Tổng quan",
     "runners": "Runner",
     "jobs": "Công việc",
-    "runs": "Lần chạy",
-    "settings": "Cấu hình"
+    "settings": "Cấu hình",
+    "executions": "Lần thực thi"
   },
   "common": {
     "scope": "Không gian làm việc",
@@ -62,7 +62,8 @@
     "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
     "revisionOption": "Bản {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
-    "diffChange": "{{field}}: {{from}} → {{to}}"
+    "diffChange": "{{field}}: {{from}} → {{to}}",
+    "backToList": "Quay lại danh sách công việc"
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -73,7 +74,8 @@
   },
   "run": {
     "logs": "Nhật ký thực thi",
-    "logsEmpty": "Lần chạy này chưa có đầu ra nhật ký."
+    "logsEmpty": "Lần chạy này chưa có đầu ra nhật ký.",
+    "backToList": "Quay lại danh sách lần thực thi"
   },
   "columns": {
     "name": "Tên",
@@ -104,7 +106,8 @@
     "run": "Chạy ngay",
     "pause": "Tạm dừng",
     "rollback": "Tạo phiên bản khôi phục",
-    "revise": "Sửa (tạo bản mới)"
+    "revise": "Sửa (tạo bản mới)",
+    "open": "Mở"
   },
   "errors": {
     "generic": "Yêu cầu thất bại. Hãy thử lại.",

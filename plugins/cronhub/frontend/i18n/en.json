@@ -10,8 +10,8 @@
     "dashboard": "Overview",
     "runners": "Runners",
     "jobs": "Jobs",
-    "runs": "Runs",
-    "settings": "Settings"
+    "settings": "Settings",
+    "executions": "Executions"
   },
   "common": {
     "scope": "Workspace",
@@ -62,7 +62,8 @@
     "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
     "revisionOption": "Revision {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
-    "diffChange": "{{field}}: {{from}} → {{to}}"
+    "diffChange": "{{field}}: {{from}} → {{to}}",
+    "backToList": "Back to jobs"
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -73,7 +74,8 @@
   },
   "run": {
     "logs": "Execution log",
-    "logsEmpty": "No log output is available for this attempt."
+    "logsEmpty": "No log output is available for this attempt.",
+    "backToList": "Back to executions"
   },
   "columns": {
     "name": "Name",
@@ -104,7 +106,8 @@
     "run": "Run now",
     "pause": "Pause",
     "rollback": "Create rollback revision",
-    "revise": "Edit (new revision)"
+    "revise": "Edit (new revision)",
+    "open": "Open"
   },
   "errors": {
     "generic": "The request failed. Try again.",

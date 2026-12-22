@@ -13,12 +13,32 @@
     "@hieunyit/webkit-ui": "^1.0.0",
     "@tanstack/react-query": "^5.62.7",
     "react": "^18.3.1",
-    "react-i18next": "^16.6.6"
+    "react-i18next": "^16.6.6",
+    "@tanstack/react-router": "^1.93.2",
+    "zod": "^4.6.7",
+    "@hieunyit/webkit-app": "^1.0.0"
   },
   "peerDependenciesMeta": {
-    "@hieunyit/webkit-core": { "optional": true },
-    "@hieunyit/webkit-ui": { "optional": true },
-    "@tanstack/react-query": { "optional": true },
-    "react-i18next": { "optional": true }
+    "@hieunyit/webkit-core": {
+      "optional": true
+    },
+    "@hieunyit/webkit-ui": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "react-i18next": {
+      "optional": true
+    },
+    "@tanstack/react-router": {
+      "optional": true
+    },
+    "@hieunyit/webkit-app": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }

@@ -1,0 +1,21 @@
+/// <reference types="vitest/globals" />
+import type { JobRevision } from '../api/client';
+import { diffRevisions } from './diff';
+
+const rev = (over: Partial<JobRevision>): JobRevision => ({
+  id: 'r', job_id: 'j', revision_number: 1, state: 'published', active: false, rollback_of_id: null,
+  catalog_id: 'backup', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'manual', target_mode: 'pinned',
+  target_ids: ['a'], schedule: null, timezone: null, created_by: 'u', created_at: '2026-01-01T00:00:00Z',
+  submitted_at: null, decided_at: null, published_at: null, ...over,
+});
+
+describe('diffRevisions', () => {
+  it('lists only changed fields', () => {
+    const changes = diffRevisions(rev({}), rev({ catalog_version: '2', target_ids: ['a', 'b'], schedule: '0 * * * *', mode: 'central', timezone: 'Asia/Tokyo' }));
+    expect(changes.map((c) => c.field)).toEqual(['catalog_version', 'mode', 'target_ids', 'schedule', 'timezone']);
+    expect(changes.find((c) => c.field === 'target_ids')).toMatchObject({ from: 'a', to: 'a, b' });
+  });
+  it('is empty for identical revisions', () => {
+    expect(diffRevisions(rev({}), rev({ id: 'other' }))).toEqual([]);
+  });
+});
