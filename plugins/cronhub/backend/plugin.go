@@ -107,16 +107,18 @@ func (p *Plugin) Migrations() fs.FS {
 
 // Permissions declares the permissions required by CronHub.
 func (p *Plugin) Permissions() []module.Permission {
+	// Default role grants (least privilege): viewer reads status and logs only; editor drafts and runs; owner also
+	// approves, publishes, cancels and manages. cronhub:runner is the machine protocol and goes to no human role.
 	return []module.Permission{
-		module.Perm("cronhub:read", "Xem trạng thái CronHub", "Read CronHub status"),
-		module.Perm("cronhub:write", "Soạn công việc", "Draft jobs"),
-		module.Perm("cronhub:approve", "Duyệt công việc", "Approve revisions"),
-		module.Perm("cronhub:publish", "Phát hành công việc", "Publish revisions"),
-		module.Perm("cronhub:run", "Chạy công việc", "Run jobs"),
-		module.Perm("cronhub:cancel", "Hủy lần chạy", "Cancel attempts"),
-		module.Perm("cronhub:manage", "Quản trị CronHub", "Manage scope settings and runners"),
+		module.Perm("cronhub:read", "Xem trạng thái CronHub", "Read CronHub status", module.RoleOwner, module.RoleEditor, module.RoleViewer),
+		module.Perm("cronhub:write", "Soạn công việc", "Draft jobs", module.RoleOwner, module.RoleEditor),
+		module.Perm("cronhub:approve", "Duyệt công việc", "Approve revisions", module.RoleOwner),
+		module.Perm("cronhub:publish", "Phát hành công việc", "Publish revisions", module.RoleOwner),
+		module.Perm("cronhub:run", "Chạy công việc", "Run jobs", module.RoleOwner, module.RoleEditor),
+		module.Perm("cronhub:cancel", "Hủy lần chạy", "Cancel attempts", module.RoleOwner),
+		module.Perm("cronhub:manage", "Quản trị CronHub", "Manage scope settings and runners", module.RoleOwner),
 		module.Perm("cronhub:runner", "Chạy tác vụ", "Machine protocol"),
-		module.Perm("cronhub:logs", "Xem nhật ký", "Read attempt output"),
+		module.Perm("cronhub:logs", "Xem nhật ký", "Read attempt output", module.RoleOwner, module.RoleEditor, module.RoleViewer),
 	}
 }
 
