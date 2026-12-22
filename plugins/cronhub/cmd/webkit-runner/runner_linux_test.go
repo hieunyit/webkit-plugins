@@ -99,10 +99,19 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 		}
 	})
 	client.token = token
+	// The catalog only advertises executables that pass trustedExecutable, which
+	// rejects symlinks. /usr/bin/touch is a symlink on images that ship uutils
+	// coreutils (ubuntu-26.04), and a multicall binary cannot be exec'd through
+	// its resolved path anyway, so use dash, a real file everywhere. Surface the
+	// rejection reason instead of failing later with an opaque heartbeat error.
+	const catalogExecutable = "/usr/bin/dash"
+	if _, err := trustedExecutable(catalogExecutable); err != nil {
+		t.Fatalf("test fixture executable %s is not trusted by the runner: %v", catalogExecutable, err)
+	}
 	var runs atomic.Int32
 	cfg := config{LogLimitBytes: defaultLogBytes, Tasks: []task{{
 		ID: offer.TaskID, Version: offer.TaskVersion, PolicyID: offer.PolicyID, PolicyVersion: offer.PolicyVersion,
-		Executable: "/usr/bin/touch", Args: []string{"ran-from-catalog"}, WorkingDir: workdir, TimeoutSeconds: 4,
+		Executable: catalogExecutable, Args: []string{"-c", ": > ran-from-catalog"}, WorkingDir: workdir, TimeoutSeconds: 4,
 	}}}
 	service := runner{
 		client: client, state: state, config: cfg,
