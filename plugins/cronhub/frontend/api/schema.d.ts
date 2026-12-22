@@ -1382,7 +1382,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateSettings"];
+                "application/merge-patch+json": components["schemas"]["UpdateSettings"];
             };
         };
         responses: {
@@ -1434,6 +1434,13 @@ export interface operations {
             };
             /** @description Stale version */
             412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Content-Type must be application/merge-patch+json */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

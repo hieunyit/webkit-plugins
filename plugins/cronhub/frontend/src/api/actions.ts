@@ -1,0 +1,105 @@
+// One typed function per CronHub write endpoint. Callers supply the scope and an Idempotency-Key (see
+// useCronHubMutation: the key is reused when the same submission is retried). Record versions go through
+// cronhubIfMatch. Nothing here casts the client: a wrong path, body or parameter fails to compile.
+import { cronhubIfMatch, type CronHubApi } from './client';
+import type { components } from '../../api/schema';
+
+type Schemas = components['schemas'];
+
+export interface ActionContext {
+  scopeId: string;
+  idempotencyKey: string;
+}
+
+interface Versioned {
+  id: string;
+  version: number | null | undefined;
+}
+
+const write = (c: ActionContext, version?: number | null) => ({
+  query: { scope_id: c.scopeId },
+  idempotencyKey: c.idempotencyKey,
+  ifMatch: cronhubIfMatch(version),
+});
+
+export const cronhubActions = {
+  createJob: (api: CronHubApi, c: ActionContext, body: Schemas['CreateJob']) =>
+    api.POST('/cronhub/jobs', { ...write(c), body }),
+  reviseJob: (api: CronHubApi, c: ActionContext, a: Versioned & { body: Schemas['CreateRevision'] }) =>
+    api.POST('/cronhub/jobs/{id}/revisions', { ...write(c, a.version), path: { id: a.id }, body: a.body }),
+  rollbackRevision: (api: CronHubApi, c: ActionContext, a: Versioned & { revisionId: string; reason: string }) =>
+    api.POST('/cronhub/jobs/{id}/revisions/{revision}/rollback', {
+      ...write(c, a.version),
+      path: { id: a.id, revision: a.revisionId },
+      body: { reason: a.reason },
+    }),
+  approveRevision: (api: CronHubApi, c: ActionContext, a: Versioned & { revisionId: string; reason: string }) =>
+    api.POST('/cronhub/jobs/{id}/revisions/{revision}/approve', {
+      ...write(c, a.version),
+      path: { id: a.id, revision: a.revisionId },
+      body: { reason: a.reason },
+    }),
+  publishRevision: (api: CronHubApi, c: ActionContext, a: Versioned & { revisionId: string; reason: string }) =>
+    api.POST('/cronhub/jobs/{id}/revisions/{revision}/publish', {
+      ...write(c, a.version),
+      path: { id: a.id, revision: a.revisionId },
+      body: { reason: a.reason },
+    }),
+  runJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/jobs/{id}/runs', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+  pauseJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/jobs/{id}/pause', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+  cancelAttempt: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/attempts/{id}/cancel', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+  registerRunner: (api: CronHubApi, c: ActionContext, body: Schemas['CreateRunner']) =>
+    api.POST('/cronhub/runners', { ...write(c), body }),
+  disableRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/runners/{id}/disable', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+  revokeRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/runners/{id}/revoke', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+  reenrollRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/runners/{id}/reenroll', { ...write(c, a.version), path: { id: a.id }, body: { reason: a.reason } }),
+  // PATCH /cronhub/settings is a merge-patch: the shell client sends application/merge-patch+json for PATCH.
+  updateSettings: (api: CronHubApi, c: ActionContext, a: { version: number; body: Schemas['UpdateSettings'] }) =>
+    api.PATCH('/cronhub/settings', { ...write(c, a.version), body: a.body }),
+};
+
+type Params<K extends keyof typeof cronhubActions> = Parameters<(typeof cronhubActions)[K]>[2];
+type Tagged<K extends keyof typeof cronhubActions> = { kind: K } & Params<K>;
+
+/**
+ * A serialisable description of one write. Because it is plain data, useCronHubMutation can fingerprint it and
+ * reuse the Idempotency-Key when the very same submission is retried.
+ */
+export type CronHubAction =
+  | { kind: 'createJob'; body: Params<'createJob'> }
+  | Tagged<'reviseJob'>
+  | Tagged<'rollbackRevision'>
+  | Tagged<'approveRevision'>
+  | Tagged<'publishRevision'>
+  | Tagged<'runJob'>
+  | Tagged<'pauseJob'>
+  | Tagged<'cancelAttempt'>
+  | { kind: 'registerRunner'; body: Params<'registerRunner'> }
+  | Tagged<'disableRunner'>
+  | Tagged<'revokeRunner'>
+  | Tagged<'reenrollRunner'>
+  | Tagged<'updateSettings'>;
+
+export function performAction(api: CronHubApi, c: ActionContext, action: CronHubAction) {
+  switch (action.kind) {
+    case 'createJob': return cronhubActions.createJob(api, c, action.body);
+    case 'reviseJob': return cronhubActions.reviseJob(api, c, action);
+    case 'rollbackRevision': return cronhubActions.rollbackRevision(api, c, action);
+    case 'approveRevision': return cronhubActions.approveRevision(api, c, action);
+    case 'publishRevision': return cronhubActions.publishRevision(api, c, action);
+    case 'runJob': return cronhubActions.runJob(api, c, action);
+    case 'pauseJob': return cronhubActions.pauseJob(api, c, action);
+    case 'cancelAttempt': return cronhubActions.cancelAttempt(api, c, action);
+    case 'registerRunner': return cronhubActions.registerRunner(api, c, action.body);
+    case 'disableRunner': return cronhubActions.disableRunner(api, c, action);
+    case 'revokeRunner': return cronhubActions.revokeRunner(api, c, action);
+    case 'reenrollRunner': return cronhubActions.reenrollRunner(api, c, action);
+    case 'updateSettings': return cronhubActions.updateSettings(api, c, action);
+  }
+}

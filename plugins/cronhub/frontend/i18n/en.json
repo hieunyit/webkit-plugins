@@ -1,13 +1,149 @@
 {
-  "nav": { "cronhub": "CronHub" },
-  "page": { "title": "CronHub", "description": "Manage trusted runners, published tasks, and execution history." },
-  "tabs": { "dashboard": "Overview", "runners": "Runners", "jobs": "Jobs", "runs": "Runs", "settings": "Settings" },
-  "common": { "scope": "Workspace", "selectScope": "Select a workspace to continue", "navigation": "CronHub sections", "reason": "Reason", "reasonRequired": "Enter an audit reason before continuing.", "requestFailed": "The request failed. Check your access and current record version, then try again.", "saved": "Request completed.", "cancelEdit": "Cancel edit", "empty": "No records in this workspace.", "actions": "Actions" },
-  "dashboard": { "jobs": "Jobs", "runners": "Runners", "queued": "Queued", "running": "Running", "failed": "Failed", "succeeded": "Succeeded", "scheduler_checked_at": "Scheduler checked" },
-  "runner": { "name": "Runner name", "serviceAccount": "Service account ID", "register": "Register runner", "oneTimeToken": "One-time enrollment token", "tokenWarning": "Copy this token now. It is only returned once." },
-  "job": { "slug": "Job name", "task": "Approved task", "policy": "Execution policy", "taskPolicy": "Approved task and policy", "targets": "Target runners", "schedule": "Cron schedule (optional)", "timezone": "Time zone (IANA, required for central mode)", "createDraft": "Create draft", "createRevision": "Submit new revision", "approvalHint": "A separate authorized approver must approve and publish the revision before it can run.", "revisionHistory": "Revision history · {{slug}}", "noRevisions": "No revisions are available.", "compareRevision": "Compare revision with active", "noRevisionDiff": "No configuration differences." },
-  "settings": { "current": "Active catalog and policy", "catalogChoice": "Task and policy version", "applyCatalog": "Save selected catalog and policy", "catalogHint": "Only task and policy versions advertised by an enrolled runner are offered." },
-  "run": { "logs": "Execution log", "logsEmpty": "No log output is available for this attempt." },
-  "columns": { "name": "Name", "env": "Environment", "enabled": "Enabled", "last_seen_at": "Last heartbeat", "slug": "Job", "latest_state": "Revision state", "mode": "Dispatch", "schedule": "Schedule", "runner_name": "Runner", "status": "Status", "trigger_kind": "Trigger", "created_at": "Created", "revision_number": "Revision", "state": "State", "active": "Active" },
-  "actions": { "history": "History", "disable": "Disable", "revoke": "Revoke", "reenroll": "Re-enroll", "cancel": "Cancel", "logs": "View log", "approve": "Approve", "publish": "Publish", "run": "Run now", "pause": "Pause", "rollback": "Create rollback revision" }
+  "nav": {
+    "cronhub": "CronHub"
+  },
+  "page": {
+    "title": "CronHub",
+    "description": "Manage trusted runners, published tasks, and execution history."
+  },
+  "tabs": {
+    "dashboard": "Overview",
+    "runners": "Runners",
+    "jobs": "Jobs",
+    "runs": "Runs",
+    "settings": "Settings"
+  },
+  "common": {
+    "scope": "Workspace",
+    "selectScope": "Select a workspace to continue",
+    "navigation": "CronHub sections",
+    "reason": "Reason",
+    "reasonRequired": "Enter an audit reason before continuing.",
+    "requestFailed": "The request failed. Check your access and current record version, then try again.",
+    "saved": "Request completed.",
+    "cancelEdit": "Cancel edit",
+    "empty": "No records in this workspace.",
+    "actions": "Actions",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "dashboard": {
+    "jobs": "Jobs",
+    "runners": "Runners",
+    "queued": "Queued",
+    "running": "Running",
+    "failed": "Failed",
+    "succeeded": "Succeeded",
+    "scheduler_checked_at": "Scheduler checked"
+  },
+  "runner": {
+    "name": "Runner name",
+    "serviceAccount": "Service account ID",
+    "register": "Register runner",
+    "oneTimeToken": "One-time enrollment token",
+    "tokenWarning": "Copy this token now. It is only returned once."
+  },
+  "job": {
+    "slug": "Job name",
+    "task": "Approved task",
+    "policy": "Execution policy",
+    "taskPolicy": "Approved task and policy",
+    "targets": "Target runners",
+    "schedule": "Cron schedule (optional)",
+    "timezone": "Time zone (IANA, required for central mode)",
+    "createDraft": "Create draft",
+    "createRevision": "Submit new revision",
+    "approvalHint": "A separate authorized approver must approve and publish the revision before it can run.",
+    "revisionHistory": "Revision history · {{slug}}",
+    "noRevisions": "No revisions are available.",
+    "compareRevision": "Compare revision with active",
+    "noRevisionDiff": "No configuration differences."
+  },
+  "settings": {
+    "current": "Active catalog and policy",
+    "catalogChoice": "Task and policy version",
+    "applyCatalog": "Save selected catalog and policy",
+    "catalogHint": "Only task and policy versions advertised by an enrolled runner are offered."
+  },
+  "run": {
+    "logs": "Execution log",
+    "logsEmpty": "No log output is available for this attempt."
+  },
+  "columns": {
+    "name": "Name",
+    "env": "Environment",
+    "enabled": "Enabled",
+    "last_seen_at": "Last heartbeat",
+    "slug": "Job",
+    "latest_state": "Revision state",
+    "mode": "Dispatch",
+    "schedule": "Schedule",
+    "runner_name": "Runner",
+    "status": "Status",
+    "trigger_kind": "Trigger",
+    "created_at": "Created",
+    "revision_number": "Revision",
+    "state": "State",
+    "active": "Active"
+  },
+  "actions": {
+    "history": "History",
+    "disable": "Disable",
+    "revoke": "Revoke",
+    "reenroll": "Re-enroll",
+    "cancel": "Cancel",
+    "logs": "View log",
+    "approve": "Approve",
+    "publish": "Publish",
+    "run": "Run now",
+    "pause": "Pause",
+    "rollback": "Create rollback revision"
+  },
+  "errors": {
+    "generic": "The request failed. Try again.",
+    "network": "Cannot reach the server. Check your connection and try again.",
+    "forbidden": "You do not have permission to do this in this workspace.",
+    "reauthRequired": "Confirm your identity again, then retry.",
+    "notFound": "This record no longer exists or is outside the selected workspace.",
+    "conflict": "The record is in a state that does not allow this action. Refresh and review it.",
+    "stale": "Someone changed this record after you opened it. Your edits were kept; review the latest version and submit again.",
+    "unsupportedMedia": "The server rejected the request format. Reload the page; if it persists, report this to an administrator.",
+    "preconditionRequired": "The record version is missing from the request. Reload the page and try again."
+  },
+  "status": {
+    "queued": "Queued",
+    "claimed": "Claimed",
+    "running": "Running",
+    "cancel_requested": "Cancel requested",
+    "unknown": "Unknown",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "timed_out": "Timed out",
+    "cancelled": "Cancelled",
+    "policy_denied": "Blocked by policy",
+    "missed": "Missed",
+    "skipped_maintenance": "Skipped (maintenance)",
+    "skipped_overlap": "Skipped (overlap)"
+  },
+  "revisionState": {
+    "draft": "Draft",
+    "submitted": "Awaiting approval",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "published": "Published"
+  },
+  "mode": {
+    "manual": "Manual",
+    "central": "Central schedule",
+    "local": "Runner schedule"
+  },
+  "env": {
+    "dev": "Development",
+    "staging": "Staging",
+    "prod": "Production"
+  },
+  "trigger": {
+    "schedule": "Schedule",
+    "manual": "Manual"
+  }
 }

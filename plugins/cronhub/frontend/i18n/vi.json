@@ -1,13 +1,149 @@
 {
-  "nav": { "cronhub": "CronHub" },
-  "page": { "title": "CronHub", "description": "Quản lý runner được tin cậy, tác vụ đã phát hành và lịch sử thực thi." },
-  "tabs": { "dashboard": "Tổng quan", "runners": "Runner", "jobs": "Công việc", "runs": "Lần chạy", "settings": "Cấu hình" },
-  "common": { "scope": "Không gian làm việc", "selectScope": "Chọn không gian làm việc để tiếp tục", "navigation": "Khu vực CronHub", "reason": "Lý do", "reasonRequired": "Nhập lý do kiểm toán trước khi tiếp tục.", "requestFailed": "Yêu cầu thất bại. Kiểm tra quyền và phiên bản bản ghi hiện tại rồi thử lại.", "saved": "Đã xử lý yêu cầu.", "cancelEdit": "Hủy chỉnh sửa", "empty": "Không có dữ liệu trong không gian làm việc này.", "actions": "Thao tác" },
-  "dashboard": { "jobs": "Công việc", "runners": "Runner", "queued": "Đang chờ", "running": "Đang chạy", "failed": "Thất bại", "succeeded": "Thành công", "scheduler_checked_at": "Lần kiểm tra lịch gần nhất" },
-  "runner": { "name": "Tên runner", "serviceAccount": "ID tài khoản dịch vụ", "register": "Đăng ký runner", "oneTimeToken": "Mã đăng ký dùng một lần", "tokenWarning": "Sao chép mã ngay. Mã chỉ được trả về một lần." },
-  "job": { "slug": "Tên công việc", "task": "Tác vụ đã duyệt", "policy": "Chính sách thực thi", "taskPolicy": "Tác vụ và chính sách đã duyệt", "targets": "Runner đích", "schedule": "Lịch cron (không bắt buộc)", "timezone": "Múi giờ (IANA, bắt buộc với chế độ central)", "createDraft": "Tạo bản nháp", "createRevision": "Gửi phiên bản mới", "approvalHint": "Người có quyền khác phải duyệt và phát hành phiên bản trước khi có thể chạy.", "revisionHistory": "Lịch sử phiên bản · {{slug}}", "noRevisions": "Không có phiên bản nào.", "compareRevision": "So sánh với phiên bản đang hoạt động", "noRevisionDiff": "Không có khác biệt cấu hình." },
-  "settings": { "current": "Catalog và chính sách đang dùng", "catalogChoice": "Phiên bản tác vụ và chính sách", "applyCatalog": "Lưu catalog và chính sách đã chọn", "catalogHint": "Chỉ hiển thị phiên bản tác vụ và chính sách được runner đã đăng ký quảng bá." },
-  "run": { "logs": "Nhật ký thực thi", "logsEmpty": "Lần chạy này chưa có đầu ra nhật ký." },
-  "columns": { "name": "Tên", "env": "Môi trường", "enabled": "Đang bật", "last_seen_at": "Heartbeat gần nhất", "slug": "Công việc", "latest_state": "Trạng thái phiên bản", "mode": "Phân phối", "schedule": "Lịch", "runner_name": "Runner", "status": "Trạng thái", "trigger_kind": "Nguồn chạy", "created_at": "Thời điểm tạo", "revision_number": "Phiên bản", "state": "Trạng thái", "active": "Đang chạy" },
-  "actions": { "history": "Lịch sử", "disable": "Tắt", "revoke": "Thu hồi", "reenroll": "Đăng ký lại", "cancel": "Hủy", "logs": "Xem nhật ký", "approve": "Duyệt", "publish": "Phát hành", "run": "Chạy ngay", "pause": "Tạm dừng", "rollback": "Tạo phiên bản khôi phục" }
+  "nav": {
+    "cronhub": "CronHub"
+  },
+  "page": {
+    "title": "CronHub",
+    "description": "Quản lý runner được tin cậy, tác vụ đã phát hành và lịch sử thực thi."
+  },
+  "tabs": {
+    "dashboard": "Tổng quan",
+    "runners": "Runner",
+    "jobs": "Công việc",
+    "runs": "Lần chạy",
+    "settings": "Cấu hình"
+  },
+  "common": {
+    "scope": "Không gian làm việc",
+    "selectScope": "Chọn không gian làm việc để tiếp tục",
+    "navigation": "Khu vực CronHub",
+    "reason": "Lý do",
+    "reasonRequired": "Nhập lý do kiểm toán trước khi tiếp tục.",
+    "requestFailed": "Yêu cầu thất bại. Kiểm tra quyền và phiên bản bản ghi hiện tại rồi thử lại.",
+    "saved": "Đã xử lý yêu cầu.",
+    "cancelEdit": "Hủy chỉnh sửa",
+    "empty": "Không có dữ liệu trong không gian làm việc này.",
+    "actions": "Thao tác",
+    "yes": "Có",
+    "no": "Không"
+  },
+  "dashboard": {
+    "jobs": "Công việc",
+    "runners": "Runner",
+    "queued": "Đang chờ",
+    "running": "Đang chạy",
+    "failed": "Thất bại",
+    "succeeded": "Thành công",
+    "scheduler_checked_at": "Lần kiểm tra lịch gần nhất"
+  },
+  "runner": {
+    "name": "Tên runner",
+    "serviceAccount": "ID tài khoản dịch vụ",
+    "register": "Đăng ký runner",
+    "oneTimeToken": "Mã đăng ký dùng một lần",
+    "tokenWarning": "Sao chép mã ngay. Mã chỉ được trả về một lần."
+  },
+  "job": {
+    "slug": "Tên công việc",
+    "task": "Tác vụ đã duyệt",
+    "policy": "Chính sách thực thi",
+    "taskPolicy": "Tác vụ và chính sách đã duyệt",
+    "targets": "Runner đích",
+    "schedule": "Lịch cron (không bắt buộc)",
+    "timezone": "Múi giờ (IANA, bắt buộc với chế độ central)",
+    "createDraft": "Tạo bản nháp",
+    "createRevision": "Gửi phiên bản mới",
+    "approvalHint": "Người có quyền khác phải duyệt và phát hành phiên bản trước khi có thể chạy.",
+    "revisionHistory": "Lịch sử phiên bản · {{slug}}",
+    "noRevisions": "Không có phiên bản nào.",
+    "compareRevision": "So sánh với phiên bản đang hoạt động",
+    "noRevisionDiff": "Không có khác biệt cấu hình."
+  },
+  "settings": {
+    "current": "Catalog và chính sách đang dùng",
+    "catalogChoice": "Phiên bản tác vụ và chính sách",
+    "applyCatalog": "Lưu catalog và chính sách đã chọn",
+    "catalogHint": "Chỉ hiển thị phiên bản tác vụ và chính sách được runner đã đăng ký quảng bá."
+  },
+  "run": {
+    "logs": "Nhật ký thực thi",
+    "logsEmpty": "Lần chạy này chưa có đầu ra nhật ký."
+  },
+  "columns": {
+    "name": "Tên",
+    "env": "Môi trường",
+    "enabled": "Đang bật",
+    "last_seen_at": "Heartbeat gần nhất",
+    "slug": "Công việc",
+    "latest_state": "Trạng thái phiên bản",
+    "mode": "Phân phối",
+    "schedule": "Lịch",
+    "runner_name": "Runner",
+    "status": "Trạng thái",
+    "trigger_kind": "Nguồn chạy",
+    "created_at": "Thời điểm tạo",
+    "revision_number": "Phiên bản",
+    "state": "Trạng thái",
+    "active": "Đang chạy"
+  },
+  "actions": {
+    "history": "Lịch sử",
+    "disable": "Tắt",
+    "revoke": "Thu hồi",
+    "reenroll": "Đăng ký lại",
+    "cancel": "Hủy",
+    "logs": "Xem nhật ký",
+    "approve": "Duyệt",
+    "publish": "Phát hành",
+    "run": "Chạy ngay",
+    "pause": "Tạm dừng",
+    "rollback": "Tạo phiên bản khôi phục"
+  },
+  "errors": {
+    "generic": "Yêu cầu thất bại. Hãy thử lại.",
+    "network": "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
+    "forbidden": "Bạn không có quyền thực hiện thao tác này trong không gian làm việc này.",
+    "reauthRequired": "Hãy xác thực lại danh tính rồi thử lại.",
+    "notFound": "Bản ghi không còn tồn tại hoặc nằm ngoài không gian làm việc đã chọn.",
+    "conflict": "Bản ghi đang ở trạng thái không cho phép thao tác này. Hãy làm mới và xem lại.",
+    "stale": "Có người đã thay đổi bản ghi sau khi bạn mở. Nội dung bạn nhập được giữ lại; hãy xem bản mới nhất rồi gửi lại.",
+    "unsupportedMedia": "Máy chủ từ chối định dạng yêu cầu. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên.",
+    "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại."
+  },
+  "status": {
+    "queued": "Đang chờ",
+    "claimed": "Đã nhận",
+    "running": "Đang chạy",
+    "cancel_requested": "Đã yêu cầu hủy",
+    "unknown": "Chưa xác định",
+    "succeeded": "Thành công",
+    "failed": "Thất bại",
+    "timed_out": "Quá thời gian",
+    "cancelled": "Đã hủy",
+    "policy_denied": "Bị chính sách chặn",
+    "missed": "Bị lỡ lịch",
+    "skipped_maintenance": "Bỏ qua (bảo trì)",
+    "skipped_overlap": "Bỏ qua (chồng lịch)"
+  },
+  "revisionState": {
+    "draft": "Bản nháp",
+    "submitted": "Chờ phê duyệt",
+    "approved": "Đã phê duyệt",
+    "rejected": "Bị từ chối",
+    "published": "Đã phát hành"
+  },
+  "mode": {
+    "manual": "Thủ công",
+    "central": "Lịch trung tâm",
+    "local": "Lịch trên runner"
+  },
+  "env": {
+    "dev": "Phát triển",
+    "staging": "Staging",
+    "prod": "Sản xuất"
+  },
+  "trigger": {
+    "schedule": "Theo lịch",
+    "manual": "Thủ công"
+  }
 }
