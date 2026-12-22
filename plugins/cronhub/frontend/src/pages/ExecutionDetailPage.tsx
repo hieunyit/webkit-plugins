@@ -1,0 +1,125 @@
+import { useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useUrlState } from '@hieunyit/webkit-app';
+import { ApiError, useAuth } from '@hieunyit/webkit-core';
+import { DataRegion, DataTable, DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
+import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
+import { useCronHubPermissions } from '../api/usePermissions';
+import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
+import { RunStatusBadge } from '../components/badges';
+import { RowActions, type RowAction } from '../components/RowActions';
+import type { CellContext, Columns } from '../lib/columns';
+import { useCronHubLabels } from '../lib/labels';
+import { TAB_PATHS, jobPath, useBackToList, useCronHubNavigate, useRouteParam } from '../lib/nav';
+import { toAttemptRows, type AttemptRow } from '../lib/rows';
+
+const outsideScope = () => new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } });
+// The attempt whose log is open is kept in the URL (an id, never log content).
+const URL_SPEC = { attempt: { default: '' } } as const;
+
+/**
+ * /cronhub/executions/:executionId reads GET /cronhub/executions/{id}: the execution with its targets and attempts.
+ * Cancel acts on one attempt and sends that attempt's own `version` as If-Match. A missing or out-of-scope execution
+ * is a 404 (no retry); other failures keep a retry.
+ */
+export default function ExecutionDetailPage() {
+  const { t } = useTranslation('cronhub');
+  const L = useCronHubLabels();
+  const api = useCronHubApi();
+  const { scope } = useAuth();
+  const scopeId = scope ?? '';
+  const executionId = useRouteParam('executionId');
+  const { can } = useCronHubPermissions(scopeId);
+  const back = useBackToList(TAB_PATHS.executions);
+  const go = useCronHubNavigate();
+  const [url, setUrl] = useUrlState(URL_SPEC);
+  const [spec, setSpec] = useState<ActionSpec | null>(null);
+  const execution = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'execution', scopeId, executionId],
+    enabled: !!scopeId && !!executionId,
+    queryFn: () => api.GET('/cronhub/executions/{id}', { path: { id: executionId }, query: { scope_id: scopeId } }),
+  });
+  const detail = execution.data;
+  const attempts = useMemo(() => (detail ? toAttemptRows(detail) : []), [detail]);
+  const selected = attempts.find((a) => a.id === url.attempt) ?? attempts.at(-1);
+  // Log content is only requested with cronhub:logs, for the selected attempt, and never placed in the URL.
+  const logs = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'logs', scopeId, selected?.id ?? ''],
+    enabled: !!scopeId && can.logs && !!selected,
+    queryFn: () => api.GET('/cronhub/attempts/{id}/logs', { path: { id: selected?.id ?? '' }, query: { scope_id: scopeId } }),
+  });
+
+  const rowActions = (row: AttemptRow): RowAction[] => [
+    ...(can.logs ? [{ id: 'logs', label: L.action('logs'), ariaLabel: t('common.actionOn', { action: L.action('logs'), name: row.runner_name }) }] : []),
+    ...(can.cancel && ['queued', 'running'].includes(row.status)
+      ? [{ id: 'cancel', label: L.action('cancel'), danger: true, ariaLabel: t('common.actionOn', { action: L.action('cancel'), name: row.runner_name }) }]
+      : []),
+  ];
+  const onAction = (row: AttemptRow, action: string) => {
+    if (action === 'logs') {
+      setUrl({ attempt: row.id }, { replace: true });
+      return;
+    }
+    setSpec({
+      title: t('run.cancelTitle', { name: detail?.slug ?? '' }),
+      target: [t('run.cancelTarget', { name: detail?.slug ?? '', runner: row.runner_name, status: L.status(row.status) }), t('run.cancelScope')],
+      confirmLabel: L.action('cancel'),
+      danger: true,
+      confirm: true,
+      // The attempt's own version, as returned by this execution, is the If-Match of the cancel.
+      build: (reason) => ({ kind: 'cancelAttempt', id: row.id, version: row.version, reason }),
+    });
+  };
+  const handlers = useRef({ rowActions, onAction });
+  handlers.current = { rowActions, onAction };
+  const columns = useMemo<Columns<AttemptRow>>(() => [
+    { id: 'runner_name', accessorKey: 'runner_name', header: L.column('runner_name') },
+    { id: 'attempt_no', accessorKey: 'attempt_no', header: L.column('attempt_no') },
+    { id: 'status', accessorKey: 'status', header: L.column('status'), cell: ({ getValue }: CellContext<AttemptRow>) => <RunStatusBadge status={String(getValue())} /> },
+    { id: 'started_at', accessorKey: 'started_at', header: t('run.startedAt'), cell: ({ getValue }: CellContext<AttemptRow>) => L.dateTime(getValue() as string | null), meta: { hideOnMobile: true } },
+    { id: 'finished_at', accessorKey: 'finished_at', header: t('run.finishedAt'), cell: ({ getValue }: CellContext<AttemptRow>) => L.dateTime(getValue() as string | null), meta: { hideOnMobile: true } },
+    { id: 'actions', header: t('common.actions'), enableSorting: false, cell: ({ row }: CellContext<AttemptRow>) => <RowActions actions={handlers.current.rowActions(row.original)} onAction={(a) => handlers.current.onAction(row.original, a)} /> },
+  ], [L, t]);
+
+  if (!detail) {
+    return <DetailPageFallback onBack={back} backLabel={t('run.backToList')} isLoading={execution.isLoading} error={scopeId ? execution.error : outsideScope()} onRetry={() => void execution.refetch()} />;
+  }
+  return (
+    <PageContainer className="space-y-4 px-6 py-6">
+      <DetailPage title={detail.slug} copyableId={detail.id} onBack={back} backLabel={t('run.backToList')}>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          <div><dt className="font-medium">{L.column('env')}</dt><dd>{L.env(detail.env)}</dd></div>
+          <div><dt className="font-medium">{L.column('trigger_kind')}</dt><dd>{L.trigger(detail.trigger_kind)}</dd></div>
+          <div><dt className="font-medium">{L.column('created_at')}</dt><dd>{L.dateTime(detail.created_at)}</dd></div>
+          {detail.scheduled_for_utc && <div><dt className="font-medium">{t('run.scheduledFor')}</dt><dd>{L.dateTime(detail.scheduled_for_utc)}</dd></div>}
+          <div><dt className="font-medium">{t('run.revision')}</dt><dd>{detail.revision_id}</dd></div>
+          <div><dt className="font-medium">{t('run.job')}</dt><dd><button type="button" className="underline" onClick={() => go(jobPath(detail.job_id))}>{detail.slug}</button></dd></div>
+        </dl>
+        <section aria-labelledby="cronhub-run-attempts" className="space-y-2">
+          <h2 id="cronhub-run-attempts" className="text-base font-semibold">{t('run.attempts')}</h2>
+          <DataTable<AttemptRow>
+            tableId="cronhub.execution.attempts"
+            data={attempts}
+            columns={columns}
+            isLoading={false}
+            error={null}
+            emptyTitle={t('run.noAttempts')}
+            getRowLabel={(r) => t('run.attemptLabel', { runner: r.runner_name, number: r.attempt_no })}
+          />
+        </section>
+        {can.logs && (
+          <section aria-labelledby="cronhub-run-log" className="space-y-2">
+            <h2 id="cronhub-run-log" className="text-base font-semibold">{selected ? t('run.logsOf', { runner: selected.runner_name, number: selected.attempt_no }) : t('run.logs')}</h2>
+            <DataRegion isLoading={logs.isLoading} error={logs.error} isEmpty={!logs.data?.output} onRetry={() => void logs.refetch()} emptyTitle={t('run.logsEmpty')}>
+              {logs.data?.truncated && <p className="pb-2 text-sm">{t('run.logsTruncated')}</p>}
+              {typeof logs.data?.exit_code === 'number' && <p className="pb-2 text-sm">{t('run.exitCode')}: {logs.data.exit_code}</p>}
+              {logs.data?.output && <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-4 text-xs">{logs.data.output}</pre>}
+            </DataRegion>
+          </section>
+        )}
+      </DetailPage>
+      <ActionDialog spec={spec} onClose={() => setSpec(null)} />
+    </PageContainer>
+  );
+}

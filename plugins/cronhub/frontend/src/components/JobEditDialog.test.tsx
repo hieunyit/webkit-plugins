@@ -21,7 +21,7 @@ const problem = (status: number, errors?: unknown[], code = 'x') => new ApiError
 function route(path: string, init: { method: string }) {
   if (init.method === 'GET' && path === '/cronhub/catalog') return { data: catalog };
   if (init.method === 'GET' && path === '/cronhub/runners') return { data: runners };
-  if (init.method === 'GET' && path === '/cronhub/jobs') return { data: { items: [{ ...job, version: 4, target_ids: [] , mode: 'central', schedule: '0 * * * *', timezone: 'Asia/Tokyo' }] } };
+  if (init.method === 'GET' && path === '/cronhub/jobs/j1') return { data: { ...job, version: 4, target_ids: [] , mode: 'central', schedule: '0 * * * *', timezone: 'Asia/Tokyo' } };
   return undefined;
 }
 let writes: Array<{ path: string; init: Record<string, unknown> }>;
@@ -101,8 +101,10 @@ describe('JobEditDialog', () => {
     await flush();
     // the user's typed values are still in the form
     expect(field('reason').value).toBe('my reason');
-    // a second request for the latest copy happened (GET /cronhub/jobs) and the comparison dialog is up
-    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(true);
+    // the latest copy is read with the single-record endpoint (no list scan) and the comparison dialog is up
+    const reload = requestRaw.mock.calls.find((c) => c[0] === '/cronhub/jobs/j1' && c[1].method === 'GET');
+    expect(reload?.[1].query).toEqual({ scope_id: 'scope-1' });
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(false);
     expect(document.body.querySelectorAll('[role="dialog"]').length).toBeGreaterThan(1);
   });
 });

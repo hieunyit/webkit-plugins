@@ -7,7 +7,7 @@ describe('cronhub module routes', () => {
   it('exposes the hub tabs, both detail pages and the legacy URL', () => {
     expect(paths).toEqual(expect.arrayContaining([
       '/cronhub', '/cronhub/dashboard', '/cronhub/jobs', '/cronhub/jobs/$jobId',
-      '/cronhub/executions', '/cronhub/executions/$attemptId', '/cronhub/runners', '/cronhub/settings', '/cronhub/runs',
+      '/cronhub/executions', '/cronhub/executions/$executionId', '/cronhub/runners', '/cronhub/settings', '/cronhub/runs',
     ]));
   });
 

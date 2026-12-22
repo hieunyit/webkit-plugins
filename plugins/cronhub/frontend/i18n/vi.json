@@ -129,7 +129,8 @@
       "run": "Tạo một lần thực thi của bản đã phát hành trên các runner đích.",
       "pause": "Các lần chạy theo lịch dừng cho tới khi công việc được phát hành lại. Lần thực thi runner đã nhận không bị ngắt.",
       "rollback": "Tạo bản mới sao chép bản {{number}}. Bản này phải được phê duyệt và phát hành lại mới có hiệu lực. Các thay đổi sẽ áp dụng liệt kê bên dưới."
-    }
+    },
+    "pauseReason": "Lý do tạm dừng"
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -155,7 +156,13 @@
     "logsDenied": "Bạn không có quyền xem log.",
     "cancelTitle": "Hủy lần thực thi {{name}}",
     "cancelTarget": "{{name}} trên {{runner}} (hiện {{status}})",
-    "cancelScope": "Hủy chỉ dừng phần việc chưa hoàn tất; bước đã xong trên runner không được hoàn tác."
+    "cancelScope": "Hủy chỉ dừng phần việc chưa hoàn tất; bước đã xong trên runner không được hoàn tác.",
+    "scheduledFor": "Lên lịch lúc",
+    "job": "Công việc",
+    "attempts": "Các lượt chạy",
+    "noAttempts": "Lần thực thi này chưa có lượt chạy nào.",
+    "logsOf": "Nhật ký thực thi: {{runner}}, lượt {{number}}",
+    "attemptLabel": "{{runner}}, lượt {{number}}"
   },
   "columns": {
     "name": "Tên",
@@ -172,7 +179,8 @@
     "created_at": "Thời điểm tạo",
     "revision_number": "Phiên bản",
     "state": "Trạng thái",
-    "active": "Đang chạy"
+    "active": "Đang chạy",
+    "attempt_no": "Lượt"
   },
   "actions": {
     "history": "Lịch sử",

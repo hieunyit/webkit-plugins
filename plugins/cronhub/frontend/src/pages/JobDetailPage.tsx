@@ -6,10 +6,14 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { RevisionHistory } from '../components/RevisionHistory';
 import { RevisionStateBadge } from '../components/badges';
 import { useCronHubLabels } from '../lib/labels';
-import { MAX_PAGE_SIZE, findInPages } from '../lib/pages';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 
-/** /cronhub/jobs/:jobId. The API has no single-job endpoint yet, so the job is read from the scope's job list. */
+const outsideScope = () => new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } });
+
+/**
+ * /cronhub/jobs/:jobId reads GET /cronhub/jobs/{id}. A job that is missing or outside the selected scope answers 404,
+ * which DetailPageFallback shows as "not found" without a retry; any other failure keeps its retry.
+ */
 export default function JobDetailPage() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
@@ -19,17 +23,14 @@ export default function JobDetailPage() {
   const jobId = useRouteParam('jobId');
   // Back returns to the list with its URL filters when the user came from it.
   const back = useBackToList(TAB_PATHS.jobs);
-  const jobs = useQuery({
+  const jobQuery = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'job', scopeId, jobId],
     enabled: !!scopeId && !!jobId,
-    // No single-job endpoint yet: scan the scope's job pages for the id.
-    queryFn: async () => (await findInPages((page_token) => api.GET('/cronhub/jobs', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } }), (j) => j.id === jobId)) ?? null,
+    queryFn: () => api.GET('/cronhub/jobs/{id}', { path: { id: jobId }, query: { scope_id: scopeId } }),
   });
-  const job = jobs.data ?? undefined;
-  if (!scopeId) return <DetailPageFallback onBack={back} isLoading={false} error={new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } })} />;
+  const job = jobQuery.data;
   if (!job) {
-    const missing = jobs.data === null ? new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } }) : jobs.error;
-    return <DetailPageFallback onBack={back} isLoading={jobs.isLoading} error={missing} onRetry={() => void jobs.refetch()} />;
+    return <DetailPageFallback onBack={back} backLabel={t('job.backToList')} isLoading={jobQuery.isLoading} error={scopeId ? jobQuery.error : outsideScope()} onRetry={() => void jobQuery.refetch()} />;
   }
   return (
     <PageContainer className="space-y-4 px-6 py-6">
@@ -48,7 +49,12 @@ export default function JobDetailPage() {
             <dd>{job.schedule ? (job.timezone ? `${job.schedule} (${job.timezone})` : job.schedule) : t('common.notSet')}</dd>
           </div>
           <div><dt className="font-medium">{t('job.targets')}</dt><dd>{job.target_ids.length}</dd></div>
+          <div><dt className="font-medium">{L.column('created_at')}</dt><dd>{L.dateTime(job.created_at)}</dd></div>
+          <div><dt className="font-medium">{t('job.version')}</dt><dd>{L.number(job.version)}</dd></div>
           <div><dt className="font-medium">{t('job.paused')}</dt><dd>{job.paused_at ? L.dateTime(job.paused_at, job.timezone) : L.yesNo(false)}</dd></div>
+          {job.paused_at && (
+            <div><dt className="font-medium">{t('job.pauseReason')}</dt><dd>{job.pause_reason || t('common.notSet')}</dd></div>
+          )}
         </dl>
         <RevisionHistory job={job} />
       </DetailPage>

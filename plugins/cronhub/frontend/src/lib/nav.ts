@@ -13,7 +13,7 @@ export const TAB_PATHS: Record<TabId, string> = {
 };
 
 export const jobPath = (jobId: string) => `/cronhub/jobs/${encodeURIComponent(jobId)}`;
-export const executionPath = (attemptId: string) => `/cronhub/executions/${encodeURIComponent(attemptId)}`;
+export const executionPath = (executionId: string) => `/cronhub/executions/${encodeURIComponent(executionId)}`;
 
 /** Navigation inside the plugin. Only plugin-owned paths are ever passed, never external URLs. */
 export function useCronHubNavigate() {
@@ -21,7 +21,7 @@ export function useCronHubNavigate() {
   return useCallback((to: string, options?: { replace?: boolean }) => void navigate({ to, replace: options?.replace }), [navigate]);
 }
 
-export function useRouteParam(name: 'jobId' | 'attemptId'): string {
+export function useRouteParam(name: 'jobId' | 'executionId'): string {
   const params = useParams({ strict: false }) as Record<string, string | undefined>;
   return params[name] ?? '';
 }

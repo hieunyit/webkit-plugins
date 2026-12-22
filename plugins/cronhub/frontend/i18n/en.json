@@ -129,7 +129,8 @@
       "run": "Creates one execution of the published revision on its target runners.",
       "pause": "Scheduled runs stop until the job is published again. Executions already claimed by runners are not interrupted.",
       "rollback": "Creates a new revision copying revision {{number}}. It must be approved and published again before it takes effect. Changes it would apply are listed below."
-    }
+    },
+    "pauseReason": "Pause reason"
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -155,7 +156,13 @@
     "logsDenied": "You do not have permission to view logs.",
     "cancelTitle": "Cancel execution of {{name}}",
     "cancelTarget": "{{name}} on {{runner}} (currently {{status}})",
-    "cancelScope": "Cancel only stops work that has not finished; a step that already completed on the runner is not undone."
+    "cancelScope": "Cancel only stops work that has not finished; a step that already completed on the runner is not undone.",
+    "scheduledFor": "Scheduled for",
+    "job": "Job",
+    "attempts": "Attempts",
+    "noAttempts": "This execution has no attempts yet.",
+    "logsOf": "Execution log: {{runner}}, attempt {{number}}",
+    "attemptLabel": "{{runner}}, attempt {{number}}"
   },
   "columns": {
     "name": "Name",
@@ -172,7 +179,8 @@
     "created_at": "Created",
     "revision_number": "Revision",
     "state": "State",
-    "active": "Active"
+    "active": "Active",
+    "attempt_no": "Attempt"
   },
   "actions": {
     "history": "History",

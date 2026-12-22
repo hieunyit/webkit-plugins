@@ -98,6 +98,7 @@ export function useCronHubLabels() {
         case 'status': return t('columns.status');
         case 'trigger_kind': return t('columns.trigger_kind');
         case 'created_at': return t('columns.created_at');
+        case 'attempt_no': return t('columns.attempt_no');
         case 'revision_number': return t('columns.revision_number');
         case 'state': return t('columns.state');
         case 'active': return t('columns.active');

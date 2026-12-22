@@ -12,7 +12,7 @@ import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { describeCronHubError } from '../lib/errors';
 import { defaultTimeZone } from '../lib/format';
 import { useCronHubLabels } from '../lib/labels';
-import { MAX_PAGE_SIZE, collectAll, findInPages } from '../lib/pages';
+import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { jobFormSchema, type JobFormValues } from '../lib/validation';
 import { ChangePreview, type PreviewRow } from './ChangePreview';
 
@@ -65,8 +65,8 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     form,
     fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone') },
     loadLatest: async () => {
-      const latest = await findInPages((page_token) => api.GET('/cronhub/jobs', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } }), (j) => j.id === job?.id);
-      if (!latest) throw new Error('job disappeared');
+      if (!job) throw new Error('no job to reload');
+      const latest = await api.GET('/cronhub/jobs/{id}', { path: { id: job.id }, query: { scope_id: scopeId } });
       // Keep the user's reason; everything else comes from the latest server copy.
       return { values: { ...toValues(latest), reason: form.getValues('reason') }, etag: versionIfMatch(latest.version) };
     },
