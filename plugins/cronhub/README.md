@@ -33,6 +33,16 @@ field (for example `/schedule`) or a `parameter` for a query parameter (for
 example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
 is `503`. The runner protocol reads only the status code of an error.
 
+`jobs`, `runs`, `runners` and `catalog` are keyset-paginated: `page_size`
+(default 50, maximum 200), `page_token` and optional `include_total=true`; the
+response is `{items, next_page_token, total_size?}` and `next_page_token` is
+absent on the last page. Each list has one stable order (jobs and runs newest
+first, runners by name, catalog by runner and task) and the token is bound to
+`scope_id`, so a tampered token or one replayed for another scope is `400
+invalid_request`. A request without paging parameters returns the first page,
+so callers that need every row must follow `next_page_token`. The dashboard
+counters are still computed per request over the scope's attempts.
+
 ## Runner enrollment and task catalog
 
 An administrator first binds a runner name and environment to a Webkit service

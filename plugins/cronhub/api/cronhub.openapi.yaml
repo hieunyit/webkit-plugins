@@ -165,6 +165,9 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
       responses:
         '200':
           description: Success
@@ -327,6 +330,9 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
       responses:
         '200':
           description: Success
@@ -489,6 +495,9 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
       responses:
         '200':
           description: Success
@@ -2012,6 +2021,9 @@ paths:
         schema:
           type: string
           format: uuid
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
       responses:
         '200':
           description: Success
@@ -2802,6 +2814,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 components:
+  parameters:
+    PageSize:
+      name: page_size
+      in: query
+      description: Items per page (default 50, maximum 200; larger values are clamped).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    PageToken:
+      name: page_token
+      in: query
+      description: Opaque signed cursor from next_page_token. A tampered token, or one replayed for another scope_id, is 400 invalid_request.
+      schema:
+        type: string
+    IncludeTotal:
+      name: include_total
+      in: query
+      description: Send true to compute total_size (an extra count query).
+      schema:
+        type: boolean
+        default: false
   schemas:
     Problem:
       description: RFC 9457 problem+json, the body of every error response (docs/guides/module-authoring.md, errors).
@@ -3087,6 +3122,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Runner'
+        next_page_token:
+          description: Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id, so it is refused for another scope.
+          type: string
+        total_size:
+          description: Row count of the scope. Present only when include_total=true.
+          type: integer
+          minimum: 0
       required:
       - items
       additionalProperties: false
@@ -3097,6 +3139,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Job'
+        next_page_token:
+          description: Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id, so it is refused for another scope.
+          type: string
+        total_size:
+          description: Row count of the scope. Present only when include_total=true.
+          type: integer
+          minimum: 0
       required:
       - items
       additionalProperties: false
@@ -3107,6 +3156,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Run'
+        next_page_token:
+          description: Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id, so it is refused for another scope.
+          type: string
+        total_size:
+          description: Row count of the scope. Present only when include_total=true.
+          type: integer
+          minimum: 0
       required:
       - items
       additionalProperties: false
@@ -3351,6 +3407,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CatalogItem'
+        next_page_token:
+          description: Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id, so it is refused for another scope.
+          type: string
+        total_size:
+          description: Row count of the scope. Present only when include_total=true.
+          type: integer
+          minimum: 0
       required:
       - items
       additionalProperties: false

@@ -128,3 +128,48 @@ func TestOpenAPIErrorResponsesAreProblemJSON(t *testing.T) {
 		}
 	}
 }
+
+// The four list endpoints follow the standard keyset contract: page_size / page_token / include_total
+// parameters and a next_page_token in the response (rule #17).
+func TestOpenAPIListsArePaginated(t *testing.T) {
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Parameters []struct {
+				Name string `yaml:"name"`
+				Ref  string `yaml:"$ref"`
+			} `yaml:"parameters"`
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `yaml:"$ref"`
+					} `yaml:"schema"`
+				} `yaml:"content"`
+			} `yaml:"responses"`
+		} `yaml:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `yaml:"properties"`
+			} `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal((&backend.Plugin{}).OpenAPI(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"jobs", "runs", "runners", "catalog"} {
+		op := spec.Paths["/cronhub/"+path]["get"]
+		var refs []string
+		for _, p := range op.Parameters {
+			refs = append(refs, p.Ref)
+		}
+		for _, want := range []string{"PageSize", "PageToken", "IncludeTotal"} {
+			if !slices.Contains(refs, "#/components/parameters/"+want) {
+				t.Errorf("GET /cronhub/%s lacks the %s parameter", path, want)
+			}
+		}
+		ref := op.Responses["200"].Content["application/json"].Schema.Ref
+		schema := spec.Components.Schemas[strings.TrimPrefix(ref, "#/components/schemas/")]
+		if schema.Properties["next_page_token"] == nil || schema.Properties["total_size"] == nil {
+			t.Errorf("GET /cronhub/%s response %s lacks next_page_token / total_size", path, ref)
+		}
+	}
+}
