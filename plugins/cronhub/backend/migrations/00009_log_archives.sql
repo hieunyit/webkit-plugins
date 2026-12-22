@@ -1,15 +1,15 @@
 -- +goose Up
 -- This quota covers the whole CronHub namespace, including pending uploads and
 -- objects awaiting confirmed deletion.
-CREATE TABLE cronhub.log_archive_usage (
+CREATE TABLE IF NOT EXISTS cronhub.log_archive_usage (
     singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
     used_bytes BIGINT NOT NULL CHECK (used_bytes >= 0),
     used_objects BIGINT NOT NULL CHECK (used_objects >= 0)
 );
 INSERT INTO cronhub.log_archive_usage (used_bytes, used_objects) VALUES (0, 0);
 
-CREATE SEQUENCE cronhub.log_archive_sweep;
-CREATE TABLE cronhub.log_archives (
+CREATE SEQUENCE IF NOT EXISTS cronhub.log_archive_sweep;
+CREATE TABLE IF NOT EXISTS cronhub.log_archives (
     scope_id UUID NOT NULL,
     attempt_id UUID NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'retiring', 'removed')),
@@ -26,9 +26,9 @@ CREATE TABLE cronhub.log_archives (
     CHECK (num_nonnulls(object_size, object_sha256, raw_bytes, raw_sha256, truncated, recover_after, retain_until)
         = CASE WHEN state = 'removed' THEN 0 ELSE 7 END)
 );
-CREATE INDEX log_archives_expiry ON cronhub.log_archives (retain_until) WHERE state <> 'removed';
-CREATE INDEX log_archives_recovery ON cronhub.log_archives (recover_after) WHERE state = 'pending';
-CREATE INDEX log_archives_retiring ON cronhub.log_archives (sweep_order) WHERE state = 'retiring';
+CREATE INDEX IF NOT EXISTS log_archives_expiry ON cronhub.log_archives (retain_until) WHERE state <> 'removed';
+CREATE INDEX IF NOT EXISTS log_archives_recovery ON cronhub.log_archives (recover_after) WHERE state = 'pending';
+CREATE INDEX IF NOT EXISTS log_archives_retiring ON cronhub.log_archives (sweep_order) WHERE state = 'retiring';
 
 -- +goose Down
 DROP TABLE cronhub.log_archives;
