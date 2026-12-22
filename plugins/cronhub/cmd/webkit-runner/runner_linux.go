@@ -39,6 +39,12 @@ const (
 	renewCooldownBase = time.Minute
 	renewCooldownMax  = 15 * time.Minute
 
+	// An "unknown" report that arrives while the server still considers the
+	// lease live is refused with 409. It is kept and retried until the lease
+	// has expired by this much on the runner clock, then handled as any other
+	// permanent refusal.
+	unknownRetryGrace = 30 * time.Second
+
 	cycleBackoffBase = time.Second
 	cycleBackoffMax  = 2 * time.Minute
 
@@ -299,7 +305,9 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 		return nil, nil
 	}
 	if err := r.client.report(ctx, *record.Result); err != nil {
-		if status, ok := rejected(err); ok {
+		if status, ok := rejected(err); ok && r.unknownMayStillBeAccepted(*record, status) {
+			return fmt.Errorf("report unknown attempt %s before its lease expired (status %d); keeping the spool entry until the lease has expired", record.Offer.AttemptID, status), nil
+		} else if ok {
 			// The server will never accept this result (for example 409 after a
 			// cancel or reconcile, 404, 412). Retrying would block all new claims.
 			log.Printf("server permanently rejected the result for attempt %s with status %d; dropping it (audit copy kept in %s/)",
@@ -326,6 +334,17 @@ func (r *runner) catalogKeys() []taskKey {
 		}
 	}
 	return tasks
+}
+
+// unknownMayStillBeAccepted reports whether a 409 for an unknown result is only
+// premature. The plan (section 2.3) lets a late result resolve an unknown
+// attempt and keeps history on both sides, so the runner's evidence for an
+// attempt it could not confirm, for example after a fast restart, must not be
+// discarded while the server still holds the lease. The offer expiry bounds the
+// lease, so the wait is bounded too.
+func (r *runner) unknownMayStillBeAccepted(record attemptRecord, status int) bool {
+	return status == http.StatusConflict && record.Result.Status == "unknown" &&
+		r.nowFunc()().Before(record.Offer.ExpiresAt.Add(unknownRetryGrace))
 }
 
 func (r *runner) heartbeat(ctx context.Context) error {

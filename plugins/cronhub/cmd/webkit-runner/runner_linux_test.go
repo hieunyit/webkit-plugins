@@ -515,3 +515,71 @@ func TestFailingCyclesBackOffWithCap(t *testing.T) {
 		t.Fatalf("success must reset the backoff, got %v", d)
 	}
 }
+
+func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
+	state := &stateStore{dir: t.TempDir()}
+	ref := testAttempt(testBinding())
+	expires := time.Date(2026, 12, 1, 0, 1, 0, 0, time.UTC)
+	record := attemptRecord{
+		Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: expires},
+		StartEventID: "10000000-0000-4000-8000-0000000000aa",
+		Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "unknown"},
+	}
+	if err := state.write(attemptFile, record); err != nil {
+		t.Fatal(err)
+	}
+	var reports atomic.Int32
+	accept := atomic.Bool{}
+	client := testHTTPS(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/heartbeat"):
+			w.WriteHeader(http.StatusNoContent)
+		case strings.HasSuffix(r.URL.Path, "/result"):
+			reports.Add(1)
+			if accept.Load() {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			w.WriteHeader(http.StatusConflict)
+		}
+	})
+	clock := expires.Add(-30 * time.Second)
+	service := runner{client: client, state: state, config: config{}, now: func() time.Time { return clock }}
+	spool := filepath.Join(state.dir, attemptFile)
+	retired := func() int { e, _ := os.ReadDir(filepath.Join(state.dir, rejectedDir)); return len(e) }
+
+	// Lease still live: the evidence is kept and the cycle asks for a retry.
+	if retry, fatal := service.cycle(t.Context()); retry == nil || fatal != nil {
+		t.Fatalf("unknown refused before lease expiry must be retried: retry=%v fatal=%v", retry, fatal)
+	}
+	if _, err := os.Stat(spool); err != nil || retired() != 0 {
+		t.Fatalf("evidence was discarded early: %v", err)
+	}
+	// Past the lease but inside the grace: still kept.
+	clock = expires.Add(unknownRetryGrace - time.Second)
+	service.nextHeartbeat = time.Time{}
+	if retry, _ := service.cycle(t.Context()); retry == nil {
+		t.Fatal("must keep retrying inside the grace after lease expiry")
+	}
+	// After expiry the server takes the late result.
+	accept.Store(true)
+	if retry, fatal := service.cycle(t.Context()); retry != nil || fatal != nil {
+		t.Fatalf("accepted late report: %v %v", retry, fatal)
+	}
+	if _, err := os.Stat(spool); !errors.Is(err, os.ErrNotExist) || retired() != 0 {
+		t.Fatal("acknowledged unknown report must clear the spool without an audit copy")
+	}
+
+	// The wait is bounded: a 409 that persists beyond the grace is retired as before.
+	accept.Store(false)
+	if err := state.write(attemptFile, record); err != nil {
+		t.Fatal(err)
+	}
+	clock = expires.Add(unknownRetryGrace)
+	if retry, fatal := service.cycle(t.Context()); retry != nil || fatal != nil || retired() != 1 {
+		t.Fatalf("persistent 409 after the grace must be retired: %v %v %d", retry, fatal, retired())
+	}
+	if _, err := os.Stat(spool); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("retired attempt still blocks the spool")
+	}
+}
