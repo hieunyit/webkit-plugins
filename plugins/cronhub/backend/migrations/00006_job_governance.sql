@@ -1,5 +1,5 @@
 -- +goose Up
-CREATE TABLE IF NOT EXISTS cronhub.jobs (
+CREATE TABLE cronhub.jobs (
     id UUID PRIMARY KEY,
     scope_id UUID NOT NULL,
     env TEXT NOT NULL CHECK (env = lower(env)),
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS cronhub.jobs (
 );
 
 -- Revision and lifecycle history is insert-only through the governance domain.
-CREATE TABLE IF NOT EXISTS cronhub.job_revisions (
+CREATE TABLE cronhub.job_revisions (
     id UUID PRIMARY KEY,
     job_id UUID NOT NULL REFERENCES cronhub.jobs (id),
     revision_number BIGINT NOT NULL CHECK (revision_number >= 1),
@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS cronhub.job_revisions (
     CHECK (rollback_of_id <> id)
 );
 
-CREATE TABLE IF NOT EXISTS cronhub.job_submissions (
+CREATE TABLE cronhub.job_submissions (
     job_id UUID NOT NULL,
     revision_id UUID NOT NULL,
     revision_author UUID NOT NULL,
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS cronhub.job_submissions (
         REFERENCES cronhub.job_revisions (job_id, id, created_by)
 );
 
-CREATE TABLE IF NOT EXISTS cronhub.job_approvals (
+CREATE TABLE cronhub.job_approvals (
     job_id UUID NOT NULL,
     revision_id UUID NOT NULL,
     revision_author UUID NOT NULL,
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS cronhub.job_approvals (
         REFERENCES cronhub.job_submissions (job_id, revision_id, revision_author)
 );
 
-CREATE TABLE IF NOT EXISTS cronhub.job_publications (
+CREATE TABLE cronhub.job_publications (
     job_id UUID NOT NULL,
     revision_id UUID NOT NULL,
     decision TEXT NOT NULL DEFAULT 'approve' CHECK (decision = 'approve'),

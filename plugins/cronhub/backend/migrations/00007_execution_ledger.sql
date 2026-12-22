@@ -3,7 +3,7 @@ ALTER TABLE cronhub.jobs ADD CONSTRAINT jobs_scope_env_id UNIQUE (scope_id, env,
 
 -- The ledger serializes assignment changes on the job row. Expiry alone
 -- never releases ownership. A handoff also requires stop confirmation.
-CREATE TABLE IF NOT EXISTS cronhub.schedule_assignments (
+CREATE TABLE cronhub.schedule_assignments (
     job_id UUID NOT NULL,
     revision_id UUID NOT NULL,
     runner_id UUID NOT NULL,
@@ -18,10 +18,10 @@ CREATE TABLE IF NOT EXISTS cronhub.schedule_assignments (
     FOREIGN KEY (job_id, revision_id) REFERENCES cronhub.job_publications (job_id, revision_id),
     CHECK (effective_from < effective_until)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS assignments_unreleased ON cronhub.schedule_assignments
+CREATE UNIQUE INDEX assignments_unreleased ON cronhub.schedule_assignments
     (job_id, runner_id) WHERE stopped_at IS NULL;
 
-CREATE TABLE IF NOT EXISTS cronhub.job_executions (
+CREATE TABLE cronhub.job_executions (
     id UUID PRIMARY KEY,
     scope_id UUID NOT NULL,
     env TEXT NOT NULL,
@@ -46,13 +46,13 @@ CREATE TABLE IF NOT EXISTS cronhub.job_executions (
     CHECK ((trigger_kind = 'schedule') = (actor_id IS NULL)),
     CHECK ((trigger_kind = 'schedule') = (idempotency_key IS NULL))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_execution_per_tick ON cronhub.job_executions
+CREATE UNIQUE INDEX one_execution_per_tick ON cronhub.job_executions
     (job_id, scheduled_for_utc) WHERE trigger_kind = 'schedule';
-CREATE UNIQUE INDEX IF NOT EXISTS one_execution_per_request ON cronhub.job_executions
+CREATE UNIQUE INDEX one_execution_per_request ON cronhub.job_executions
     (scope_id, actor_id, trigger_kind, idempotency_key) WHERE trigger_kind <> 'schedule';
-CREATE INDEX IF NOT EXISTS execution_history ON cronhub.job_executions (scope_id, created_at DESC, id DESC);
+CREATE INDEX execution_history ON cronhub.job_executions (scope_id, created_at DESC, id DESC);
 
-CREATE TABLE IF NOT EXISTS cronhub.execution_targets (
+CREATE TABLE cronhub.execution_targets (
     id UUID PRIMARY KEY,
     execution_id UUID NOT NULL,
     job_id UUID NOT NULL,
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS cronhub.execution_targets (
         REFERENCES cronhub.job_publications (job_id, revision_id)
 );
 
-CREATE TABLE IF NOT EXISTS cronhub.execution_attempts (
+CREATE TABLE cronhub.execution_attempts (
     id UUID PRIMARY KEY,
     target_id UUID NOT NULL REFERENCES cronhub.execution_targets (id),
     attempt_no INTEGER NOT NULL CHECK (attempt_no >= 1),
@@ -85,11 +85,11 @@ CREATE TABLE IF NOT EXISTS cronhub.execution_attempts (
     CHECK ((status NOT IN ('queued','claimed','running','cancel_requested','unknown')) = (finished_at IS NOT NULL)),
     CHECK (started_at <= finished_at)
 );
-CREATE INDEX IF NOT EXISTS attempts_reconciliation ON cronhub.execution_attempts (lease_until, id)
+CREATE INDEX attempts_reconciliation ON cronhub.execution_attempts (lease_until, id)
     WHERE lease_until IS NOT NULL;
 
 -- Keep only typed evidence. Source timestamps need not match arrival order.
-CREATE TABLE IF NOT EXISTS cronhub.execution_events (
+CREATE TABLE cronhub.execution_events (
     attempt_id UUID NOT NULL REFERENCES cronhub.execution_attempts (id),
     source_id UUID NOT NULL,
     version BIGINT NOT NULL CHECK (version > 1),
