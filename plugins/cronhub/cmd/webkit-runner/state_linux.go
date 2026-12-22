@@ -7,14 +7,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
 	credentialFile = "credentials.json"
 	attemptFile    = "attempt.json"
 	maxStateBytes  = 400 << 10
+
+	// Audit copies of results the server permanently refused are kept in a
+	// subdirectory, bounded by count and age.
+	rejectedDir       = "rejected"
+	maxRejectedCopies = 50
+	maxRejectedAge    = 30 * 24 * time.Hour
 )
 
 type stateStore struct {
@@ -87,6 +95,10 @@ func (s *stateStore) readAttempt(identity binding) (*attemptRecord, error) {
 }
 
 func (s *stateStore) write(name string, value any) error {
+	return s.writeIn(s.dir, name, value)
+}
+
+func (s *stateStore) writeIn(dir, name string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -94,7 +106,7 @@ func (s *stateStore) write(name string, value any) error {
 	if len(data) > maxStateBytes {
 		return errors.New("runner state exceeds the allowed size")
 	}
-	tmp, err := os.CreateTemp(s.dir, ".runner-write-*")
+	tmp, err := os.CreateTemp(dir, ".runner-write-*")
 	if err != nil {
 		return err
 	}
@@ -110,10 +122,10 @@ func (s *stateStore) write(name string, value any) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(s.dir, name)); err != nil {
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
 		return err
 	}
-	return s.sync()
+	return syncDir(dir)
 }
 
 func (s *stateStore) clearAttempt() error {
@@ -123,11 +135,63 @@ func (s *stateStore) clearAttempt() error {
 	return s.sync()
 }
 
-func (s *stateStore) sync() error {
-	dir, err := os.Open(s.dir)
+func (s *stateStore) sync() error { return syncDir(s.dir) }
+
+func syncDir(path string) error {
+	dir, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
 	return dir.Sync()
+}
+
+// rejectedAttempt is the audit copy of a result the server permanently refused.
+type rejectedAttempt struct {
+	RejectedAt time.Time     `json:"rejected_at"`
+	HTTPStatus int           `json:"http_status"`
+	Record     attemptRecord `json:"record"`
+}
+
+// reject keeps an audit copy of a permanently refused attempt, prunes old
+// copies, and only then removes the active spool entry so a crash in between
+// replays the report instead of losing it.
+func (s *stateStore) reject(record attemptRecord, status int, now time.Time) error {
+	dir := filepath.Join(s.dir, rejectedDir)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	name := now.UTC().Format("20060102T150405.000000000Z") + "-" + record.Offer.AttemptID + ".json"
+	if err := s.writeIn(dir, name, rejectedAttempt{RejectedAt: now.UTC(), HTTPStatus: status, Record: record}); err != nil {
+		return err
+	}
+	if err := s.sync(); err != nil {
+		return err
+	}
+	s.pruneRejected(dir, now)
+	return s.clearAttempt()
+}
+
+// pruneRejected is best effort: a failed prune never blocks claiming work.
+func (s *stateStore) pruneRejected(dir string, now time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	var copies []string
+	for _, entry := range entries {
+		switch name := entry.Name(); {
+		case strings.HasPrefix(name, ".runner-write-"):
+			_ = os.Remove(filepath.Join(dir, name))
+		case strings.HasSuffix(name, ".json"):
+			copies = append(copies, name)
+		}
+	}
+	sort.Strings(copies) // names start with a sortable UTC timestamp
+	cutoff := now.Add(-maxRejectedAge).UTC().Format("20060102T150405.000000000Z")
+	for i, name := range copies {
+		if len(copies)-i > maxRejectedCopies || name < cutoff {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
+	}
 }

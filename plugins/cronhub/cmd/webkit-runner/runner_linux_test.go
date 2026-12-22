@@ -393,3 +393,125 @@ func TestTaskUserDropsSupervisorCredentials(t *testing.T) {
 		t.Fatal("catalog process inherited supervisor credentials or supplementary groups")
 	}
 }
+
+func TestPermanentlyRejectedResultIsRetiredAndClaimingContinues(t *testing.T) {
+	for _, status := range []int{http.StatusNotFound, http.StatusConflict, http.StatusPreconditionFailed, http.StatusUnprocessableEntity} {
+		state := &stateStore{dir: t.TempDir()}
+		b := testBinding()
+		ref := testAttempt(b)
+		record := attemptRecord{
+			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)},
+			StartEventID: "10000000-0000-4000-8000-0000000000aa",
+		}
+		record.Result = &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"}
+		if err := state.write(attemptFile, record); err != nil {
+			t.Fatal(err)
+		}
+		var claims atomic.Int32
+		client := testHTTPS(t, func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/heartbeat"):
+				w.WriteHeader(http.StatusNoContent)
+			case strings.HasSuffix(r.URL.Path, "/result"):
+				w.WriteHeader(status)
+			case strings.HasSuffix(r.URL.Path, "/claim"):
+				claims.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			}
+		})
+		service := runner{client: client, state: state, config: config{}}
+		if retry, fatal := service.cycle(t.Context()); retry != nil || fatal != nil {
+			t.Fatalf("status %d: rejected result must not be retried: retry=%v fatal=%v", status, retry, fatal)
+		}
+		if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("status %d: rejected attempt still blocks the spool", status)
+		}
+		entries, err := os.ReadDir(filepath.Join(state.dir, rejectedDir))
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("status %d: expected one audit copy, got %v %v", status, entries, err)
+		}
+		var audit rejectedAttempt
+		data, _ := os.ReadFile(filepath.Join(state.dir, rejectedDir, entries[0].Name()))
+		if json.Unmarshal(data, &audit) != nil || audit.HTTPStatus != status || audit.Record.Offer.AttemptID != ref.AttemptID {
+			t.Fatalf("status %d: audit copy is incomplete", status)
+		}
+		if retry, fatal := service.cycle(t.Context()); retry != nil || fatal != nil || claims.Load() != 1 {
+			t.Fatalf("status %d: runner did not continue claiming: %v %v", status, retry, fatal)
+		}
+	}
+}
+
+func TestRetryableReportFailuresKeepTheSpool(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusRequestTimeout, http.StatusTooManyRequests,
+		http.StatusInternalServerError, http.StatusServiceUnavailable} {
+		state := &stateStore{dir: t.TempDir()}
+		ref := testAttempt(testBinding())
+		record := attemptRecord{
+			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)},
+			StartEventID: "10000000-0000-4000-8000-0000000000aa",
+			Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"},
+		}
+		if err := state.write(attemptFile, record); err != nil {
+			t.Fatal(err)
+		}
+		client := testHTTPS(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/heartbeat") {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			w.WriteHeader(status)
+		})
+		service := runner{client: client, state: state, config: config{}}
+		if retry, fatal := service.cycle(t.Context()); retry == nil || fatal != nil {
+			t.Fatalf("status %d: result must be retried", status)
+		}
+		if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); err != nil {
+			t.Fatalf("status %d: spool entry lost: %v", status, err)
+		}
+	}
+}
+
+func TestRejectedAuditCopiesAreBounded(t *testing.T) {
+	state := &stateStore{dir: t.TempDir()}
+	ref := testAttempt(testBinding())
+	record := attemptRecord{Offer: assignment{attemptRef: ref}}
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range maxRejectedCopies + 10 {
+		if err := state.write(attemptFile, record); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.reject(record, http.StatusConflict, start.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(state.dir, rejectedDir))
+	if len(entries) != maxRejectedCopies {
+		t.Fatalf("retention by count not enforced: %d", len(entries))
+	}
+	// An entry older than the retention window is dropped on the next rejection.
+	if err := state.write(attemptFile, record); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.reject(record, http.StatusConflict, start.Add(maxRejectedAge+24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ = os.ReadDir(filepath.Join(state.dir, rejectedDir))
+	if len(entries) != 1 {
+		t.Fatalf("retention by age not enforced: %d", len(entries))
+	}
+}
+
+func TestFailingCyclesBackOffWithCap(t *testing.T) {
+	r := runner{config: config{PollSeconds: 5}, jitter: func() float64 { return 0 }}
+	boom := errors.New("boom")
+	var got []time.Duration
+	for range 12 {
+		got = append(got, r.nextDelay(boom))
+	}
+	if got[0] != 6*time.Second || got[1] != 7*time.Second || got[2] != 9*time.Second || got[11] != 5*time.Second+cycleBackoffMax {
+		t.Fatalf("unexpected backoff schedule %v", got)
+	}
+	if d := r.nextDelay(nil); d != 5*time.Second || r.cycleFailures != 0 {
+		t.Fatalf("success must reset the backoff, got %v", d)
+	}
+}

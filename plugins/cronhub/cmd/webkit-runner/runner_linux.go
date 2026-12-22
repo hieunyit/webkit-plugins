@@ -24,6 +24,9 @@ const (
 	renewCooldownBase = time.Minute
 	renewCooldownMax  = 15 * time.Minute
 
+	cycleBackoffBase = time.Second
+	cycleBackoffMax  = 2 * time.Minute
+
 	// exitReenrollRequired lets supervisors stop restarting a runner that only
 	// a new enrollment can recover.
 	exitReenrollRequired = 3
@@ -42,6 +45,7 @@ type runner struct {
 	nextHeartbeat time.Time
 	nextRenew     time.Time
 	renewFailures int
+	cycleFailures int
 	// sleep and jitter are replaced in tests; nil selects real time.
 	sleep  func(context.Context, time.Duration) error
 	jitter func() float64
@@ -62,7 +66,7 @@ func (r *runner) run(ctx context.Context, creds credentials) error {
 		if retry != nil && ctx.Err() == nil {
 			log.Printf("runner will retry: %v", retry)
 		}
-		timer := time.NewTimer(time.Duration(r.config.PollSeconds) * time.Second)
+		timer := time.NewTimer(r.nextDelay(retry))
 		select {
 		case <-ctx.Done():
 		case <-timer.C:
@@ -70,6 +74,18 @@ func (r *runner) run(ctx context.Context, creds credentials) error {
 		timer.Stop()
 	}
 	return nil
+}
+
+// nextDelay is the poll interval, extended with capped exponential backoff
+// while consecutive cycles keep failing (network, 5xx, 429).
+func (r *runner) nextDelay(retry error) time.Duration {
+	delay := time.Duration(r.config.PollSeconds) * time.Second
+	if retry == nil {
+		r.cycleFailures = 0
+		return delay
+	}
+	r.cycleFailures++
+	return delay + backoffDelay(cycleBackoffBase, cycleBackoffMax, r.cycleFailures-1, r.jitterFunc())
 }
 
 // renew exchanges the current credential for a fresh generation. The old pair
@@ -204,6 +220,16 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 		return nil, nil
 	}
 	if err := r.client.report(ctx, *record.Result); err != nil {
+		if status, ok := rejected(err); ok {
+			// The server will never accept this result (for example 409 after a
+			// cancel or reconcile, 404, 412). Retrying would block all new claims.
+			log.Printf("server permanently rejected the result for attempt %s with status %d; dropping it (audit copy kept in %s/)",
+				record.Offer.AttemptID, status, rejectedDir)
+			if err := r.state.reject(*record, status, time.Now()); err != nil {
+				return nil, fmt.Errorf("retire rejected attempt: %w", err)
+			}
+			return nil, nil
+		}
 		return fmt.Errorf("report durable attempt: %w", err), nil
 	}
 	if err := r.state.clearAttempt(); err != nil {
