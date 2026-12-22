@@ -47,7 +47,56 @@ func (m *testControlMachines) RequireInTx(ctx context.Context, tx pgx.Tx, i modu
 	}
 	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, ServiceAccountID: m.sa, Generation: 1}, nil
 }
-func (m *testControlMachines) CreateEnrollmentInTx(context.Context, pgx.Tx, module.EnrollmentIntent) (module.EnrollmentRef, error) {
+
+// testReplayKey stands in for the host's private actorctx flag, set only by the test dispatcher
+// for routes registered with module.TransactionalReplay().
+type testReplayKeyT struct{}
+
+var testReplayKey testReplayKeyT
+
+type specRouter struct {
+	module.Router
+	specs map[string]module.RouteSpec
+}
+
+func (s *specRouter) capture(path string, opts []module.RouteOption) {
+	var spec module.RouteSpec
+	for _, o := range opts {
+		o(&spec)
+	}
+	s.specs[path] = spec
+}
+func (s *specRouter) POST(path string, _ http.HandlerFunc, opts ...module.RouteOption) {
+	s.capture(path, opts)
+}
+func (s *specRouter) PATCH(path string, _ http.HandlerFunc, opts ...module.RouteOption) {
+	s.capture(path, opts)
+}
+
+func controlSpecs(p *Plugin) map[string]module.RouteSpec {
+	r := &specRouter{specs: map[string]module.RouteSpec{}}
+	p.controlWrites(r)
+	return r.specs
+}
+
+func TestControlWritesAreTransactionalReplay(t *testing.T) {
+	specs := controlSpecs(&Plugin{})
+	if len(specs) != len(operations) {
+		t.Fatalf("registered %d routes, want %d", len(specs), len(operations))
+	}
+	for _, o := range operations {
+		spec, ok := specs["/cronhub"+o.path]
+		if !ok || !spec.TransactionalReplay {
+			t.Errorf("%s (%s) must be registered with module.TransactionalReplay()", o.op, o.path)
+		}
+	}
+}
+
+func (m *testControlMachines) CreateEnrollmentInTx(ctx context.Context, _ pgx.Tx, _ module.EnrollmentIntent) (module.EnrollmentRef, error) {
+	// Same precondition as core auth machineAdapter.manage (non-revoke).
+	if ctx.Value(testReplayKey) != true {
+		return module.EnrollmentRef{}, module.ErrPermissionDenied
+	}
 	return module.EnrollmentRef{Token: "test-enrollment", Generation: 1, ExpiresAt: time.Now().Add(time.Minute)}, nil
 }
 func (m *testControlMachines) RevokeInTx(context.Context, pgx.Tx, module.EnrollmentIntent) error {
@@ -99,6 +148,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		}
 	}()
 	requestScope := scope
+	specs := controlSpecs(p)
 	call := func(op string, id, rev, key uuid.UUID, version string, body any, expect int) changed {
 		t.Helper()
 		var operation operation
@@ -114,6 +164,9 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		r.Header.Set("Idempotency-Key", key.String())
 		r.SetPathValue("id", id.String())
 		r.SetPathValue("revision", rev.String())
+		if specs["/cronhub"+operation.path].TransactionalReplay {
+			r = r.WithContext(context.WithValue(r.Context(), testReplayKey, true))
+		}
 		w := httptest.NewRecorder()
 		p.humanChange(operation)(w, r)
 		if w.Code != expect {

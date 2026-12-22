@@ -111,13 +111,19 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 	}
 	return out
 }
+
+// controlWrites marks every admin write TransactionalReplay: humanChange owns duplicate
+// handling itself (cronhub.mutation_receipts keyed by Idempotency-Key, with the token scrubbed
+// from the stored response) and re-runs Human.RequireInTx on every attempt including replays.
+// The host HTTP idempotency store must not cache or replay these responses, and the core
+// machine adapter requires the flag to mint an enrollment token (bind, reenroll).
 func (p *Plugin) controlWrites(router module.Router) {
 	for _, o := range operations {
 		register := router.POST
 		if o.op == "settings" {
 			register = router.PATCH
 		}
-		register("/cronhub"+o.path, p.humanChange(o), module.Require("cronhub:"+o.perm), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("CronHub "+o.op))
+		register("/cronhub"+o.path, p.humanChange(o), module.Require("cronhub:"+o.perm), module.AnyScope("cronhub."+cronhubScopeKind), module.TransactionalReplay(), module.Summary("CronHub "+o.op))
 	}
 }
 func decodeBody(w http.ResponseWriter, r *http.Request, out any, max int64) error {
