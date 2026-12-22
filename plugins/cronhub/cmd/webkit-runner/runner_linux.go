@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"regexp"
 	"syscall"
 	"time"
@@ -14,7 +15,21 @@ const (
 	checkInterval     = 2 * time.Second
 	heartbeatInterval = 15 * time.Second
 	maxLease          = 120 * time.Second
-	renewBefore       = 12 * time.Hour
+
+	// serverRenewWindow is the server rule (core auth machine_credentials.go):
+	// a renewal is accepted only while the credential expires within 12 h of
+	// the SERVER clock. The runner starts renewing renewSkewMargin earlier, so
+	// it tolerates a runner clock running up to 1 h ahead of the server, plus
+	// the poll and jitter delay between the due check and the request.
+	// A fresh credential lives 24 h, so renewal starts with 11 h still left.
+	serverRenewWindow = 12 * time.Hour
+	renewSkewMargin   = time.Hour
+	renewBefore       = serverRenewWindow - renewSkewMargin
+
+	// A renewal 401 is only read as "not yet renewable" (clock skew beyond the
+	// margin) while at least this much validity remains, so a deferral can
+	// never run the credential out; below it the 401 is final.
+	renewSkewGuard = 15 * time.Minute
 
 	// Renewal retries: a short in-call burst, then a longer cooldown between
 	// bursts while the old credential (24 h, renewed with 12 h left) is valid.
@@ -35,6 +50,9 @@ const (
 var (
 	errReenrollRequired = errors.New("runner credential is no longer accepted, a new enrollment is required")
 	errRenewalDeferred  = errors.New("credential renewal deferred")
+	// errRenewalTooEarly wraps errRenewalDeferred: the server refused a renewal
+	// that its own clock says is premature while the credential still works.
+	errRenewalTooEarly = fmt.Errorf("%w: server does not accept the renewal yet (runner clock probably ahead of the server)", errRenewalDeferred)
 )
 
 type runner struct {
@@ -45,6 +63,14 @@ type runner struct {
 	nextHeartbeat time.Time
 	nextRenew     time.Time
 	renewFailures int
+	// renewTried: this process has started a renewal. A pending marker present
+	// before that was written by an earlier process, which may have died while
+	// the server committed the renewal. lostSuspect: a renewal response of this
+	// process may have been lost since the last success.
+	renewTried  bool
+	lostSuspect bool
+	// now replaces time.Now in tests; nil selects real time.
+	now           func() time.Time
 	cycleFailures int
 	// sleep and jitter are replaced in tests; nil selects real time.
 	sleep  func(context.Context, time.Duration) error
@@ -95,11 +121,15 @@ func (r *runner) nextDelay(retry error) time.Duration {
 // and the repeat is refused with 401, which is then reported as a definite
 // re-enrollment requirement instead of an unexplained failure.
 func (r *runner) renew(ctx context.Context, old credentials) (credentials, error) {
+	wasPending := old.RenewalPending
 	old.RenewalPending = true
 	if err := r.state.write(credentialFile, old); err != nil {
 		return credentials{}, fmt.Errorf("persist renewal marker: %w", err)
 	}
-	mayBeLost := false
+	// A marker left by an earlier process, or by a deferral that lost a
+	// response, may hide a renewal the server committed.
+	mayBeLost := r.lostSuspect || wasPending && !r.renewTried
+	r.renewTried = true
 	for attempt := 0; ; attempt++ {
 		creds, err := exchangeCredentials(ctx, r.state, r.client, "/api/v1/auth/machine-renewals", old.Generation)
 		if err == nil {
@@ -109,16 +139,25 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			}
 			r.client.http.CloseIdleConnections()
 			r.client = client
+			r.lostSuspect = false
 			return creds, nil
 		}
 		if ctx.Err() != nil {
 			return credentials{}, ctx.Err()
 		}
 		mayBeLost = mayBeLost || responseMayBeLost(err)
+		r.lostSuspect = mayBeLost
 		if !retryable(err) {
+			if r.renewalTooEarly(ctx, old, err, mayBeLost) {
+				return credentials{}, fmt.Errorf("%w: %v", errRenewalTooEarly, err)
+			}
+			if ctx.Err() != nil {
+				return credentials{}, ctx.Err()
+			}
 			return credentials{}, r.requireReenroll(old, err, mayBeLost)
 		}
 		if attempt+1 >= renewAttempts {
+
 			return credentials{}, fmt.Errorf("%w: %v", errRenewalDeferred, err)
 		}
 		delay := backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc())
@@ -127,6 +166,45 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			return credentials{}, err
 		}
 	}
+}
+
+// renewalTooEarly decides whether a 401 on renewal is a timing refusal rather
+// than a revoked credential. All of these must hold:
+//   - the status is 401 (403 and 409 stay definite);
+//   - no earlier renewal response can have been lost, because then the old
+//     pair may already be retired and 401 means exactly that;
+//   - at least renewSkewGuard of validity remains, so waiting is safe;
+//   - a heartbeat with the SAME credential is still accepted, the second
+//     signal that the credential is alive and only the renewal was refused.
+//
+// A heartbeat that is refused (any complete non-retryable answer) is a
+// revocation and ends in re-enrollment. A heartbeat that fails for transient
+// reasons proves nothing, so the renewal is deferred as well, never turned
+// into a lockout.
+func (r *runner) renewalTooEarly(ctx context.Context, old credentials, err error, mayBeLost bool) bool {
+	var status *statusError
+	if mayBeLost || !errors.As(err, &status) || status.status != http.StatusUnauthorized ||
+		old.ExpiresAt.Sub(r.nowFunc()()) <= renewSkewGuard {
+		return false
+	}
+	probe := r.client.heartbeat(ctx, r.catalogKeys())
+	if probe != nil && !retryable(probe) {
+		return false
+	}
+	if probe != nil {
+		log.Printf("renewal was refused with 401 and the credential check failed transiently (%v); not treating it as revoked", probe)
+	}
+	log.Printf("WARNING: server refused credential renewal with 401 but the current credential is still accepted and valid for %s; "+
+		"the runner clock is probably more than %s ahead of the server. Check NTP. Renewal will be retried, no re-enrollment is needed",
+		old.ExpiresAt.Sub(r.nowFunc()()).Round(time.Second), renewSkewMargin)
+	return true
+}
+
+func (r *runner) nowFunc() func() time.Time {
+	if r.now != nil {
+		return r.now
+	}
+	return time.Now
 }
 
 // requireReenroll records a definite renewal refusal so later starts report it
@@ -160,8 +238,9 @@ func (r *runner) jitterFunc() func() float64 {
 // maybeRenew renews when due. A deferred (still transient) renewal keeps the
 // old, still valid credential and is attempted again after a growing cooldown.
 func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials, error) {
-	due := creds.RenewalPending || time.Until(creds.ExpiresAt) <= renewBefore
-	if !due || time.Now().Before(r.nextRenew) {
+	now := r.nowFunc()
+	due := creds.RenewalPending || creds.ExpiresAt.Sub(now()) <= renewBefore
+	if !due || now().Before(r.nextRenew) {
 		return creds, nil
 	}
 	renewed, err := r.renew(ctx, creds)
@@ -171,11 +250,11 @@ func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials
 		return renewed, nil
 	case ctx.Err() != nil:
 		return creds, nil
-	case errors.Is(err, errRenewalDeferred) && time.Until(creds.ExpiresAt) > 0:
+	case errors.Is(err, errRenewalDeferred) && creds.ExpiresAt.After(now()):
 		delay := backoffDelay(renewCooldownBase, renewCooldownMax, r.renewFailures, r.jitterFunc())
 		r.renewFailures++
-		r.nextRenew = time.Now().Add(delay)
-		log.Printf("credential renewal deferred, current credential kept for %s: %v", time.Until(creds.ExpiresAt).Round(time.Second), err)
+		r.nextRenew = now().Add(delay)
+		log.Printf("credential renewal deferred, current credential kept for %s: %v", creds.ExpiresAt.Sub(now()).Round(time.Second), err)
 		return creds, nil
 	}
 	return creds, err
@@ -238,17 +317,22 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 	return nil, nil
 }
 
-func (r *runner) heartbeat(ctx context.Context) error {
-	if time.Now().Before(r.nextHeartbeat) {
-		return nil
-	}
+// catalogKeys lists the catalog tasks whose executables are currently trusted.
+func (r *runner) catalogKeys() []taskKey {
 	tasks := make([]taskKey, 0, len(r.config.Tasks))
 	for _, entry := range r.config.Tasks {
 		if _, err := trustedExecutable(entry.Executable); err == nil {
 			tasks = append(tasks, entry.key())
 		}
 	}
-	if err := r.client.heartbeat(ctx, tasks); err != nil {
+	return tasks
+}
+
+func (r *runner) heartbeat(ctx context.Context) error {
+	if time.Now().Before(r.nextHeartbeat) {
+		return nil
+	}
+	if err := r.client.heartbeat(ctx, r.catalogKeys()); err != nil {
 		return err
 	}
 	r.nextHeartbeat = time.Now().Add(heartbeatInterval)
