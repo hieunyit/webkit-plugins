@@ -4,7 +4,10 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 plugin_root="$repo_root/plugins/cronhub"
 webkit_repo="${WEBKIT_REPO_URL:-https://github.com/hieunyit/webkit.git}"
-webkit_ref="${WEBKIT_REF:-master}"
+# shellcheck source=lib/webkit-ref.sh
+source "$repo_root/scripts/lib/webkit-ref.sh"
+webkit_resolve_ref "$plugin_root"
+webkit_ref="$WEBKIT_RESOLVED_REF"
 project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
 state_file="${TMPDIR:-/tmp}/cronhub-compose-test.${project}.webkit-root"
 keep_stack=0
@@ -32,7 +35,7 @@ trap cleanup EXIT
 command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo 'curl is required.' >&2; exit 1; }
 
-git clone --depth 1 --branch "$webkit_ref" "$webkit_repo" "$webkit_root"
+webkit_fetch "$webkit_repo" "$webkit_ref" "$webkit_root"
 mkdir -p "$webkit_root/plugins/cronhub"
 tar -C "$plugin_root" \
 	--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \

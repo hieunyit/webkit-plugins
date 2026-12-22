@@ -4,12 +4,15 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 plugin_root="$repo_root/plugins/cronhub"
 webkit_repo="${WEBKIT_REPO_URL:-https://github.com/hieunyit/webkit.git}"
-webkit_ref="${WEBKIT_REF:-master}"
+# shellcheck source=lib/webkit-ref.sh
+source "$repo_root/scripts/lib/webkit-ref.sh"
+webkit_resolve_ref "$plugin_root"
+webkit_ref="$WEBKIT_RESOLVED_REF"
 tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/cronhub-webkit-test.XXXXXX")"
 cleanup() { rm -rf "$tmp_root"; }
 trap cleanup EXIT
 
-git clone --depth 1 --branch "$webkit_ref" "$webkit_repo" "$tmp_root/webkit"
+webkit_fetch "$webkit_repo" "$webkit_ref" "$tmp_root/webkit"
 webkit_root="$tmp_root/webkit"
 
 mkdir -p "$webkit_root/plugins/cronhub"
