@@ -230,10 +230,17 @@ export const ReasonSchema = /* @__PURE__ */ (() =>
     reason: z.string(),
   }))();
 
+export const ReconcileRequestSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    outcome: z.enum(['succeeded', 'failed', 'timed_out', 'cancelled']),
+    reason: z.string(),
+  }))();
+
 export const MutationSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     id: z.uuid(),
     version: z.int(),
+    outcome: z.enum(['succeeded', 'failed', 'timed_out', 'cancelled']).optional(),
     revision_id: z.uuid().optional(),
     enrollment_token: z.string().optional(),
     expires_at: z.iso.datetime({ offset: true }).optional(),

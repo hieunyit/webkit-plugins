@@ -300,6 +300,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/attempts/{id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * POST /attempts/{id}/reconcile
+         * @description Records the authorized decision for an attempt whose status is unknown (the runner or the lease observer could not confirm the result). The caller must send If-Match with the attempt version (attempts[].version of GET /cronhub/executions/{id}), a required reason and an outcome. The attempt becomes terminal with that outcome, the history is kept, the runner is released for new claims, and a later runner result for the attempt is 409 invalid_state_transition. 409 also answers an attempt that is not unknown, or an outcome the attempt cannot take (an attempt that never started can only be cancelled). Requires a recently elevated session.
+         */
+        post: operations["postCronhubAttemptsIdReconcile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/runners/{id}/disable": {
         parameters: {
             query?: never;
@@ -734,10 +754,24 @@ export interface components {
         Reason: {
             reason: string;
         };
+        ReconcileRequest: {
+            /**
+             * @description Outcome the operator established for the unknown attempt. cancelled is the only outcome for an attempt that never started.
+             * @enum {string}
+             */
+            outcome: "succeeded" | "failed" | "timed_out" | "cancelled";
+            /** @description Evidence and decision, kept in the audit log (1 to 512 characters) */
+            reason: string;
+        };
         Mutation: {
             /** Format: uuid */
             id: string;
             version: number;
+            /**
+             * @description Outcome recorded by POST /cronhub/attempts/{id}/reconcile
+             * @enum {string}
+             */
+            outcome?: "succeeded" | "failed" | "timed_out" | "cancelled";
             /** Format: uuid */
             revision_id?: string;
             /** @description One-time enrollment token returned only on a new binding or reenrollment */
@@ -3193,6 +3227,148 @@ export interface operations {
                 };
             };
             /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Stale version */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing precondition */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubAttemptsIdReconcile: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+                /** @description Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay */
+            200: {
+                headers: {
+                    /** @description Current version as a strong ETag, `"v<version>"` (for example `"v3"`) */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Exact scope permission and a recently elevated session are required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The attempt is not unknown, or the outcome is not allowed for it (invalid_state_transition) */
             409: {
                 headers: {
                     [name: string]: unknown;
