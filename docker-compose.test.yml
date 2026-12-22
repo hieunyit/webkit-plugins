@@ -30,7 +30,7 @@ services:
   migrate:
     image: cronhub-webkit-test:local
     build:
-      context: ${WEBKIT_TEST_ROOT:?Run scripts/compose-test.sh to prepare an isolated Webkit checkout}
+      context: ${WEBKIT_TEST_ROOT:-.}
       dockerfile: deploy/Dockerfile
       args:
         VERSION: cronhub-test

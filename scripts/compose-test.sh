@@ -8,6 +8,7 @@ webkit_ref="${WEBKIT_REF:-master}"
 project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
 state_file="${TMPDIR:-/tmp}/cronhub-compose-test.${project}.webkit-root"
 keep_stack=0
+stack_started=0
 if [[ "${1:-}" == "--keep" ]]; then keep_stack=1; fi
 
 tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/cronhub-compose-test.XXXXXX")"
@@ -16,7 +17,7 @@ export WEBKIT_TEST_ROOT="$webkit_root"
 compose=(docker compose --project-name "$project" --project-directory "$repo_root" -f "$repo_root/docker-compose.test.yml")
 
 cleanup() {
-	if [[ "$keep_stack" == 1 ]]; then
+	if [[ "$keep_stack" == 1 && "$stack_started" == 1 ]]; then
 		printf '%s\n' "$webkit_root" > "$state_file"
 		printf 'Test stack is still running. Stop it with: docker compose --project-name %s --project-directory %s -f %s down -v\n' "$project" "$repo_root" "$repo_root/docker-compose.test.yml"
 		printf 'Temporary Webkit build source: %s\n' "$webkit_root"
@@ -35,7 +36,8 @@ git clone --depth 1 --branch "$webkit_ref" "$webkit_repo" "$webkit_root"
 mkdir -p "$webkit_root/plugins/cronhub"
 tar -C "$plugin_root" \
 	--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \
-	--exclude=frontend/test-results --exclude=frontend/playwright-report \
+	--exclude=frontend/test-results --exclude=frontend/test-results.previous \
+	--exclude=frontend/playwright-report \
 	-cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
 rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum"
 
@@ -48,13 +50,22 @@ sed -i \
 find "$webkit_root/plugins/cronhub" -type f -name '*.go' -exec \
 	sed -i 's#github.com/hieunyit/plugins/cronhub#github.com/hieunyit/webkit/plugins/cronhub#g' {} +
 
-cd "$webkit_root"
-npm ci --prefix web
-node tools/webkit-plugin/bin/webkit-plugin.mjs sync
-npm install --prefix web --package-lock-only --ignore-scripts
+if command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+	cd "$webkit_root"
+	npm ci --prefix web
+	node tools/webkit-plugin/bin/webkit-plugin.mjs sync
+	npm install --prefix web --package-lock-only --ignore-scripts
+else
+	docker run --rm -v "$webkit_root:/src" -w /src node:24-alpine sh -eu -c '
+		npm ci --prefix web
+		node tools/webkit-plugin/bin/webkit-plugin.mjs sync
+		npm install --prefix web --package-lock-only --ignore-scripts
+	'
+fi
 
 cd "$plugin_root"
 "${compose[@]}" up --build -d
+stack_started=1
 
 http_port="${WEBKIT_TEST_HTTP_PORT:-28080}"
 ready=0

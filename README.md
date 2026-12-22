@@ -21,7 +21,8 @@ only `plugins/cronhub` there, runs plugin synchronization and builds the actual
 Webkit image. Compose starts Webkit, PostgreSQL, Redis, and Mailpit with an
 empty database; it does not insert demo rows. It checks Webkit health, verifies
 that CronHub's status endpoint rejects anonymous requests, and checks the SPA
-route.
+route. The host needs Docker, Docker Compose, Git, and curl. If Node.js/npm are
+not installed, the script uses the Node Docker image for plugin synchronization.
 
 Open `http://localhost:28080/cronhub/jobs`. To create a real local admin and
 receive its invite in Mailpit, run:
