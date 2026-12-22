@@ -79,3 +79,15 @@ go test -race -p 1 ./backend/...
 
 For runner build, install, enrollment, hardening, and recovery instructions,
 see [cmd/webkit-runner/README.md](cmd/webkit-runner/README.md).
+
+## Current limitations
+
+- Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
+- Job modes: Manual and Central only. Local (offline) mode is not implemented.
+- A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`.
+- One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
+- Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
+- Lists are capped at 500 rows without pagination.
+- The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
+- Runner enrollment requires Webkit core machine authorization that is not yet on Webkit master; the plugin's `go.mod` pin must be bumped once it lands.
+- No end-to-end UI-to-runner test yet; the Compose stack has no runner service.
