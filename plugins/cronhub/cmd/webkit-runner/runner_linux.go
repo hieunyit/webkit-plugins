@@ -1,0 +1,246 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"regexp"
+	"syscall"
+	"time"
+)
+
+const (
+	checkInterval     = 2 * time.Second
+	heartbeatInterval = 15 * time.Second
+	maxLease          = 120 * time.Second
+	renewBefore       = 12 * time.Hour
+)
+
+type runner struct {
+	client        *apiClient
+	state         *stateStore
+	config        config
+	patterns      []*regexp.Regexp
+	nextHeartbeat time.Time
+	// Integration tests can use their own UID to exercise the protocol without root.
+	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
+}
+
+func (r *runner) run(ctx context.Context, creds credentials) error {
+	for ctx.Err() == nil {
+		if time.Until(creds.ExpiresAt) <= renewBefore {
+			var err error
+			creds, err = r.renew(ctx, creds)
+			if err != nil {
+				return err
+			}
+		}
+		retry, fatal := r.cycle(ctx)
+		if fatal != nil {
+			return fatal
+		}
+		if retry != nil && ctx.Err() == nil {
+			log.Printf("runner will retry: %v", retry)
+		}
+		timer := time.NewTimer(time.Duration(r.config.PollSeconds) * time.Second)
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+	return nil
+}
+
+func (r *runner) renew(ctx context.Context, old credentials) (credentials, error) {
+	old.RenewalPending = true
+	if err := r.state.write(credentialFile, old); err != nil {
+		return credentials{}, fmt.Errorf("persist renewal marker: %w", err)
+	}
+	creds, err := exchangeCredentials(ctx, r.state, r.client, "/api/v1/auth/machine-renewals", old.Generation)
+	if err != nil {
+		return credentials{}, fmt.Errorf("renew credentials, enrollment recovery required: %w", err)
+	}
+	client, err := newAPIClient(r.config, creds)
+	if err != nil {
+		return credentials{}, err
+	}
+	r.client.http.CloseIdleConnections()
+	r.client = client
+	return creds, nil
+}
+
+func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
+	if err := r.heartbeat(ctx); err != nil {
+		return fmt.Errorf("heartbeat: %w", err), nil
+	}
+	record, err := r.state.readAttempt(r.client.runner)
+	if err != nil {
+		return nil, fmt.Errorf("read attempt spool: %w", err)
+	}
+	if record == nil {
+		offer, err := r.client.claim(ctx)
+		if err != nil {
+			return fmt.Errorf("claim: %w", err), nil
+		}
+		if offer == nil {
+			return nil, nil
+		}
+		startEvent, err := newEventID()
+		if err != nil {
+			return nil, err
+		}
+		record = &attemptRecord{Offer: *offer, StartEventID: startEvent}
+		if err := r.state.write(attemptFile, record); err != nil {
+			return nil, fmt.Errorf("persist claimed attempt: %w", err)
+		}
+		if err := r.saveOutcome(record, r.runAssignment(ctx, *record)); err != nil {
+			return nil, err
+		}
+	}
+	if record.Result == nil {
+		// An interruption between claim and durable completion leaves execution
+		// uncertain. Reconcile the attempt from disk without invoking the task.
+		if err := r.saveOutcome(record, outcome{status: "unknown"}); err != nil {
+			return nil, err
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, nil
+	}
+	if err := r.client.report(ctx, *record.Result); err != nil {
+		return fmt.Errorf("report durable attempt: %w", err), nil
+	}
+	if err := r.state.clearAttempt(); err != nil {
+		return nil, fmt.Errorf("clear acknowledged attempt: %w", err)
+	}
+	return nil, nil
+}
+
+func (r *runner) heartbeat(ctx context.Context) error {
+	if time.Now().Before(r.nextHeartbeat) {
+		return nil
+	}
+	tasks := make([]taskKey, 0, len(r.config.Tasks))
+	for _, entry := range r.config.Tasks {
+		if _, err := trustedExecutable(entry.Executable); err == nil {
+			tasks = append(tasks, entry.key())
+		}
+	}
+	if err := r.client.heartbeat(ctx, tasks); err != nil {
+		return err
+	}
+	r.nextHeartbeat = time.Now().Add(heartbeatInterval)
+	return nil
+}
+
+func (r *runner) saveOutcome(record *attemptRecord, result outcome) error {
+	id, err := newEventID()
+	if err != nil {
+		return err
+	}
+	record.Result = &resultReport{
+		attemptRef: record.Offer.attemptRef, EventID: id, Status: result.status,
+		ExitCode: result.exitCode, Log: result.log, LogTruncated: result.logTruncated,
+	}
+	if err := r.state.write(attemptFile, record); err != nil {
+		return fmt.Errorf("persist attempt result: %w", err)
+	}
+	return nil
+}
+
+func (r *runner) runAssignment(ctx context.Context, record attemptRecord) outcome {
+	offer := record.Offer
+	catalogTask, err := r.catalogTask(offer)
+	if err != nil {
+		return outcome{status: "policy_denied"}
+	}
+	if ctx.Err() != nil || !time.Now().Before(offer.ExpiresAt) {
+		return outcome{status: "unknown"}
+	}
+	active, err := r.client.start(ctx, offer.attemptRef, record.StartEventID)
+	if err != nil {
+		log.Printf("unable to confirm attempt start: %v", err)
+		return outcome{status: "unknown"}
+	}
+	if *active.Canceled {
+		return outcome{status: "cancelled"}
+	}
+	now := time.Now()
+	leaseExpires := earliest(offer.ExpiresAt, active.ExpiresAt, now.Add(maxLease))
+	if !now.Before(leaseExpires) {
+		return outcome{status: "unknown"}
+	}
+	return r.monitor(ctx, catalogTask, offer.attemptRef, leaseExpires)
+}
+
+func (r *runner) catalogTask(a assignment) (task, error) {
+	wanted := taskKey{a.TaskID, a.TaskVersion, a.PolicyID, a.PolicyVersion}
+	for _, t := range r.config.Tasks {
+		if t.key() == wanted {
+			executable, err := trustedExecutable(t.Executable)
+			t.Executable = executable
+			return t, err
+		}
+	}
+	return task{}, errors.New("task and policy versions are absent from the local catalog")
+}
+
+func (r *runner) monitor(ctx context.Context, t task, ref attemptRef, leaseExpires time.Time) outcome {
+	processCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	localTimer := time.AfterFunc(time.Duration(t.TimeoutSeconds)*time.Second, func() { cancel(errTimedOut) })
+	defer localTimer.Stop()
+	leaseTimer := time.AfterFunc(time.Until(leaseExpires), func() { cancel(errLease) })
+	defer leaseTimer.Stop()
+
+	results := make(chan outcome, 1)
+	go func() { results <- r.runTask(processCtx, t, r.config.LogLimitBytes, r.patterns) }()
+	poll := time.NewTicker(checkInterval)
+	defer poll.Stop()
+	for {
+		select {
+		case result := <-results:
+			return result
+		case <-processCtx.Done():
+			return <-results
+		case <-poll.C:
+			active, err := r.client.check(processCtx, ref)
+			if err != nil {
+				cancel(errLease)
+				return <-results
+			}
+			if *active.Canceled {
+				cancel(errCancelled)
+				return <-results
+			}
+			if active.ExpiresAt.Before(leaseExpires) {
+				leaseExpires = active.ExpiresAt
+				if time.Until(leaseExpires) <= 0 {
+					cancel(errLease)
+					return <-results
+				}
+				leaseTimer.Reset(time.Until(leaseExpires))
+			}
+			if err := r.heartbeat(processCtx); err != nil {
+				cancel(errLease)
+				return <-results
+			}
+		}
+	}
+}
+
+func earliest(times ...time.Time) time.Time {
+	result := times[0]
+	for _, candidate := range times[1:] {
+		if candidate.Before(result) {
+			result = candidate
+		}
+	}
+	return result
+}
+
+func runAsTaskUser(ctx context.Context, t task, logLimit int, patterns []*regexp.Regexp) outcome {
+	return execute(ctx, t, &syscall.Credential{Uid: t.UID, Gid: t.GID}, logLimit, patterns)
+}

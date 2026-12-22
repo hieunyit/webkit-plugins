@@ -1,0 +1,5 @@
+#!/bin/sh
+# Fixed, harmless local task for checking the runner lifecycle.
+set -eu
+test "$#" -eq 0
+printf '%s\n' '{"task":"report.health","version":"1.0.0","status":"ok"}'

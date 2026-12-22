@@ -1,0 +1,236 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+)
+
+const (
+	maxConfigBytes  = 1 << 20
+	defaultLogBytes = 16 << 10
+	maxLogBytes     = 64 << 10
+)
+
+var (
+	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+)
+
+type config struct {
+	Server        string   `json:"server"`
+	RunnerID      string   `json:"runner_id"`
+	ScopeID       string   `json:"scope_id"`
+	Environment   string   `json:"environment"`
+	CA            string   `json:"ca_file,omitempty"`
+	StateDir      string   `json:"state_dir"`
+	PollSeconds   int      `json:"poll_seconds"`
+	LogLimitBytes int      `json:"log_limit_bytes"`
+	Redact        []string `json:"redact,omitempty"`
+	Tasks         []task   `json:"tasks"`
+}
+
+type task struct {
+	ID             string   `json:"id"`
+	Version        string   `json:"version"`
+	PolicyID       string   `json:"policy_id"`
+	PolicyVersion  string   `json:"policy_version"`
+	Executable     string   `json:"executable"`
+	Args           []string `json:"args,omitempty"`
+	WorkingDir     string   `json:"working_directory"`
+	UID            uint32   `json:"uid"`
+	GID            uint32   `json:"gid"`
+	TimeoutSeconds int      `json:"timeout_seconds"`
+	CaptureOutput  bool     `json:"capture_output,omitempty"`
+}
+
+type taskKey struct {
+	ID            string `json:"task_id"`
+	Version       string `json:"task_version"`
+	PolicyID      string `json:"policy_id"`
+	PolicyVersion string `json:"policy_version"`
+}
+
+func (t task) key() taskKey {
+	return taskKey{t.ID, t.Version, t.PolicyID, t.PolicyVersion}
+}
+
+func loadConfig(path string) (config, error) {
+	var cfg config
+	data, err := readTrustedFile(path, maxConfigBytes, false)
+	if err != nil {
+		return cfg, fmt.Errorf("read runner configuration: %w", err)
+	}
+	if err := decodeJSON(strings.NewReader(string(data)), &cfg); err != nil {
+		return cfg, errors.New("invalid runner JSON configuration")
+	}
+	return cfg, cfg.validate()
+}
+
+func (c *config) validate() error {
+	origin, err := url.Parse(c.Server)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil ||
+		(origin.Path != "" && origin.Path != "/") || origin.RawPath != "" || origin.RawQuery != "" ||
+		origin.ForceQuery || origin.Fragment != "" {
+		return errors.New("server must be an HTTPS origin")
+	}
+	if !validUUID(c.RunnerID) || !validUUID(c.ScopeID) || !namePattern.MatchString(c.Environment) {
+		return errors.New("runner_id, scope_id and environment are required")
+	}
+	if !filepath.IsAbs(c.StateDir) || filepath.Clean(c.StateDir) != c.StateDir || c.StateDir == "/" {
+		return errors.New("state_dir must be an absolute clean directory path")
+	}
+	if c.CA != "" && (!filepath.IsAbs(c.CA) || filepath.Clean(c.CA) != c.CA) {
+		return errors.New("ca_file must be an absolute clean path")
+	}
+	if c.PollSeconds == 0 {
+		c.PollSeconds = 2
+	}
+	if c.PollSeconds < 1 || c.PollSeconds > 30 {
+		return errors.New("poll_seconds must be between 1 and 30")
+	}
+	if c.LogLimitBytes == 0 {
+		c.LogLimitBytes = defaultLogBytes
+	}
+	if c.LogLimitBytes < 1 || c.LogLimitBytes > maxLogBytes {
+		return errors.New("log_limit_bytes exceeds the supported range")
+	}
+	if len(c.Redact) > 32 {
+		return errors.New("at most 32 redaction patterns are allowed")
+	}
+	if len(c.Tasks) > 128 {
+		return errors.New("at most 128 catalog entries are allowed")
+	}
+	seen := make(map[taskKey]bool, len(c.Tasks))
+	for _, task := range c.Tasks {
+		if err := task.validate(); err != nil {
+			return fmt.Errorf("invalid catalog entry %q: %w", task.ID, err)
+		}
+		if seen[task.key()] {
+			return fmt.Errorf("duplicate catalog entry %q", task.ID)
+		}
+		seen[task.key()] = true
+	}
+	return nil
+}
+
+func (t task) validate() error {
+	if !namePattern.MatchString(t.ID) || !namePattern.MatchString(t.PolicyID) || !namePattern.MatchString(t.Version) || !namePattern.MatchString(t.PolicyVersion) {
+		return errors.New("task and policy IDs and versions are required")
+	}
+	if !filepath.IsAbs(t.Executable) || !filepath.IsAbs(t.WorkingDir) {
+		return errors.New("executable and working_directory must be absolute")
+	}
+	if t.UID == 0 || t.UID > 1<<31-1 || t.GID == 0 || t.GID > 1<<31-1 {
+		return errors.New("UID and GID must identify a non-root task account")
+	}
+	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > 120 {
+		return errors.New("timeout_seconds must be between 1 and 120")
+	}
+	for _, arg := range t.Args {
+		if strings.ContainsRune(arg, 0) {
+			return errors.New("catalog arguments cannot contain NUL")
+		}
+	}
+	return nil
+}
+
+func validUUID(value string) bool {
+	return uuidPattern.MatchString(value) && value != "00000000-0000-0000-0000-000000000000"
+}
+
+func decodeJSON(r io.Reader, dst any) error {
+	decoder := json.NewDecoder(r)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("unexpected trailing JSON data")
+	}
+	return nil
+}
+
+func readTrustedFile(path string, maxBytes int64, private bool) ([]byte, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return nil, errors.New("expected an absolute clean file path")
+	}
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	forbidden := os.FileMode(0022)
+	if private {
+		forbidden = 0077
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&forbidden != 0 || info.Sys().(*syscall.Stat_t).Uid != 0 {
+		return nil, errors.New("expected a root-owned regular file with protected permissions")
+	}
+	if err := trustedDirectories(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	return readBounded(file, maxBytes)
+}
+
+func trustedDirectories(path string) error {
+	for {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() || info.Sys().(*syscall.Stat_t).Uid != 0 || info.Mode().Perm()&0022 != 0 {
+			return errors.New("expected root-owned directories with protected permissions")
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return nil
+		}
+		path = parent
+	}
+}
+
+func trustedExecutable(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	if resolved != path {
+		return "", errors.New("executable must use its canonical path")
+	}
+	if err := trustedDirectories(filepath.Dir(resolved)); err != nil {
+		return "", err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Sys().(*syscall.Stat_t).Uid != 0 || info.Mode().Perm()&0022 != 0 ||
+		info.Mode().Perm()&0111 == 0 || info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
+		return "", errors.New("expected a protected, root-owned executable")
+	}
+	return resolved, nil
+}
+
+func readBounded(r io.Reader, maxBytes int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("input exceeds the allowed size")
+	}
+	return data, nil
+}
