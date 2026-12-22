@@ -3,9 +3,9 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/hieunyit/plugins/cronhub/backend/observations"
@@ -22,10 +22,8 @@ func (t *testReadTx) WithTx(_ context.Context, fn func(pgx.Tx) error) error {
 }
 
 func TestHandleGetObservationsOK(t *testing.T) {
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
+	testdb.Seed(t, dsn)
 
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dsn)

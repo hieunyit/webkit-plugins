@@ -3,7 +3,7 @@ package backend
 import (
 	"context"
 	"errors"
-	"os"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,10 +12,8 @@ import (
 )
 
 func TestScopeDatabase(t *testing.T) {
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
+	testdb.Seed(t, dsn)
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {

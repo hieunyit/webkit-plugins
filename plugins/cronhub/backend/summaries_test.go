@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"reflect"
 	"testing"
 	"time"
@@ -170,10 +170,7 @@ func TestCronHubSummaryQueriesAreScopeBounded(t *testing.T) {
 }
 
 func TestRunnerHealthDatasetAndMCPApplyDatabaseScope(t *testing.T) {
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
 	ctx := context.Background()
 	db, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -255,10 +252,7 @@ func TestRunnerHealthDatasetAndMCPApplyDatabaseScope(t *testing.T) {
 }
 
 func TestExecutionDailyDatasetAndMCPApplyDatabaseScope(t *testing.T) {
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
 	ctx := context.Background()
 	db, err := pgxpool.New(ctx, dsn)
 	if err != nil {

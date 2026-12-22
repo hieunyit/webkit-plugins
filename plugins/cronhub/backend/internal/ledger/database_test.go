@@ -3,8 +3,10 @@ package ledger
 import (
 	"context"
 	"errors"
-	"os"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,11 +15,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+var reset sync.Map
+
 func connect(t *testing.T) *pgx.Conn {
 	t.Helper()
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
+	// Reset the schema once per top-level test; a test opens several connections to the same data.
+	root, _, _ := strings.Cut(t.Name(), "/")
+	dsn := testdb.DSN(t)
+	if _, done := reset.LoadOrStore(root, true); !done {
+		testdb.Reset(t)
 	}
 	conn, err := pgx.Connect(t.Context(), dsn)
 	if err != nil {

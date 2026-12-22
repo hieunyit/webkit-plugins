@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -104,10 +104,7 @@ func (m *testControlMachines) RevokeInTx(context.Context, pgx.Tx, module.Enrollm
 }
 
 func TestControlPlaneHTTPWithPostgres(t *testing.T) {
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
 	ctx := t.Context()
 	db, err := pgxpool.New(ctx, dsn)
 	if err != nil {

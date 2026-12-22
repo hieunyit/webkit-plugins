@@ -3,7 +3,7 @@ package observations
 import (
 	"context"
 	"errors"
-	"os"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -17,10 +17,8 @@ const (
 
 func openTestTx(t *testing.T) (context.Context, pgx.Tx) {
 	t.Helper()
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
+	testdb.Seed(t, dsn)
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"os"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"sync"
 	"testing"
 	"time"
@@ -16,10 +16,7 @@ import (
 
 func archivePools(t *testing.T) (*PostgresRepository, *PostgresRepository, *pgxpool.Pool, uuid.UUID) {
 	t.Helper()
-	dsn := os.Getenv("WEBKIT_TEST_DB")
-	if dsn == "" {
-		t.Skip("WEBKIT_TEST_DB not set")
-	}
+	dsn := testdb.Reset(t)
 	open := func() (*PostgresRepository, *pgxpool.Pool) {
 		t.Helper()
 		pool, err := pgxpool.New(t.Context(), dsn)
