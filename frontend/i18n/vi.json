@@ -8,6 +8,19 @@
     "healthy": "Backend đang hoạt động",
     "readOnly": "Tích hợp hiện tại chỉ hỗ trợ đọc dữ liệu.",
     "unavailable": "Không lấy được trạng thái",
-    "retryHint": "Dùng nút thử lại trong thông báo lỗi phía trên."
+    "retry": "Thử lại"
+  },
+  "observations": {
+    "title": "Lịch runner đã quan sát",
+    "description": "Đọc snapshot lịch hiện được CronHub lưu cho một nhóm và runner cụ thể.",
+    "scopeId": "Mã nhóm CronHub",
+    "runnerId": "Mã runner",
+    "load": "Tải observations",
+    "empty": "Không có observation nào được lưu cho nhóm và runner này.",
+    "version": "Phiên bản snapshot {{version}}",
+    "source": "Nguồn",
+    "ref": "Tham chiếu",
+    "calendar": "Lịch",
+    "timezone": "Múi giờ"
   }
 }

@@ -8,6 +8,19 @@
     "healthy": "Backend available",
     "readOnly": "The current host integration is read-only.",
     "unavailable": "Status unavailable",
-    "retryHint": "Use the retry action in the error message above."
+    "retry": "Retry"
+  },
+  "observations": {
+    "title": "Runner observations",
+    "description": "Read the schedule snapshot currently stored by CronHub for a specific group and runner.",
+    "scopeId": "CronHub group ID",
+    "runnerId": "Runner ID",
+    "load": "Load observations",
+    "empty": "No observations are stored for this group and runner.",
+    "version": "Snapshot version {{version}}",
+    "source": "Source",
+    "ref": "Reference",
+    "calendar": "Schedule",
+    "timezone": "Time zone"
   }
 }
