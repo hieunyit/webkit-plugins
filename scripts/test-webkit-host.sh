@@ -64,7 +64,7 @@ rm -rf plugins/cronhub/backend
 rm -f plugins/cronhub/manifest.go plugins/cronhub/openapi.go
 
 if command -v go >/dev/null 2>&1; then
-	go mod edit -require=github.com/hieunyit/plugins/cronhub@v0.1.0
+	go mod edit -require=github.com/hieunyit/plugins/cronhub@v0.2.0
 	go mod edit -replace=github.com/hieunyit/plugins/cronhub="$plugin_root"
 	go mod tidy
 	go test -vet=off -p 1 ./cmd/server
@@ -76,7 +76,7 @@ elif command -v docker >/dev/null 2>&1; then
 		-v cronhub-go-mod:/go/pkg/mod -v cronhub-go-build:/root/.cache/go-build -w /src \
 		-e GOFLAGS=-buildvcs=false \
 		golang:1.26 sh -eu -c '
-			go mod edit -require=github.com/hieunyit/plugins/cronhub@v0.1.0
+			go mod edit -require=github.com/hieunyit/plugins/cronhub@v0.2.0
 			go mod edit -replace=github.com/hieunyit/plugins/cronhub=/plugin
 			go mod tidy
 			go test -vet=off -p 1 ./cmd/server
