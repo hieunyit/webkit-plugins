@@ -5,8 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/hieunyit/webkit/go/module"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/hieunyit/webkit/go/platform/pagination"
 	"github.com/hieunyit/webkit/go/platform/query"
 )
@@ -35,20 +42,171 @@ type listSpec struct {
 	payload string
 	keys    []string
 	schema  query.Schema
+	filters []listFilter
 	summary string
 	// prepare, when set, runs after authorization and before any query: it may refuse (404) or return the
 	// request to serve (for example with a path parameter turned into a schema filter).
 	prepare func(ctx context.Context, p *Plugin, scope *module.ScopeRef, r *http.Request) (*http.Request, error)
 }
 
-func scopeSchema(scopeColumn string, defaultSort []query.SortTerm, idColumn string) query.Schema {
+// listFilter is one server-side filter of a list (docs/plans/cronhub-ui.md "Khám phá chỉ đọc trước": state, name
+// search and time filters; docs/guides/module-authoring.md list filters). column is a trusted SQL expression. The
+// value is validated here (422 with errors[].parameter) before query.Schema builds the bound condition, and the
+// parsed filters are part of the page-token checksum, so a token replayed with other filters is 400.
+type listFilter struct {
+	name, column string
+	kind         query.FieldKind
+	enum         []string       // KindString: allowed values
+	pattern      *regexp.Regexp // KindString without enum: allowed shape
+	timeRange    bool           // KindTime: serves name_after (>=) and name_before (<) only
+}
+
+var (
+	envFilterPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+	attemptStatuses    = []string{"queued", "claimed", "running", "cancel_requested", "unknown", "succeeded", "failed", "timed_out", "cancelled", "policy_denied", "missed", "skipped_overlap", "skipped_maintenance"}
+	jobStates          = []string{"submitted", "approved", "rejected", "published"}
+	jobModes           = []string{"local", "central", "manual"}
+	triggerKinds       = []string{"schedule", "manual", "rerun"}
+	maxFilterValues    = 20
+	minSearchRunes     = 2
+	maxSearchRunes     = 128
+	reservedListParams = map[string]bool{"scope_id": true, "page_size": true, "page_token": true, "include_total": true}
+	boolFilterLiterals = []string{"true", "false"}
+	timeFilterSuffixes = []string{"_after", "_before"}
+)
+
+func scopeSchema(scopeColumn string, defaultSort []query.SortTerm, idColumn string, filters []listFilter, searchColumns ...string) query.Schema {
+	fields := map[string]query.FieldSpec{"scope_id": {Column: scopeColumn, Kind: query.KindUUID}}
+	for _, f := range filters {
+		fields[f.name] = query.FieldSpec{Column: f.column, Kind: f.kind, TimeCol: f.timeRange}
+	}
 	return query.Schema{
-		Fields:      map[string]query.FieldSpec{"scope_id": {Column: scopeColumn, Kind: query.KindUUID}},
-		SortFields:  map[string]string{}, // no order_by: one stable order per list
-		DefaultSort: defaultSort,
-		IDColumn:    idColumn,
+		Fields:        fields,
+		SearchColumns: searchColumns,
+		SortFields:    map[string]string{}, // no order_by: one stable order per list
+		DefaultSort:   defaultSort,
+		IDColumn:      idColumn,
 	}
 }
+
+// validateFilters checks the spec's filter parameters and returns 422 validation_failed with one
+// errors[].parameter per problem. Names the list does not offer are left to query.Schema (400 invalid_request).
+func (s listSpec) validateFilters(vals map[string][]string) error {
+	var errs []apierr.FieldError
+	bad := func(name, code, msg string) { errs = append(errs, apierr.Param(name, code, msg)) }
+	known := map[string]listFilter{}
+	for _, f := range s.filters {
+		known[f.name] = f
+	}
+	for name, raw := range vals {
+		if reservedListParams[name] {
+			continue
+		}
+		if name == "q" {
+			switch q := strings.TrimSpace(raw[len(raw)-1]); {
+			case len(raw) > 1:
+				bad(name, apierr.FieldDuplicate, "q must be given once")
+			case q == "":
+			case len(s.schema.SearchColumns) == 0:
+				bad(name, apierr.FieldUnknownField, "q is not supported on this list")
+			case utf8.RuneCountInString(q) < minSearchRunes:
+				bad(name, apierr.FieldTooShort, fmt.Sprintf("q needs at least %d characters", minSearchRunes))
+			case utf8.RuneCountInString(q) > maxSearchRunes:
+				bad(name, apierr.FieldTooLong, fmt.Sprintf("q must be at most %d characters", maxSearchRunes))
+			}
+			continue
+		}
+		f, ok := known[name]
+		if !ok {
+			for _, suffix := range timeFilterSuffixes {
+				if base, cut := strings.CutSuffix(name, suffix); cut {
+					if g, found := known[base]; found && g.timeRange {
+						f, ok = g, true
+					}
+				}
+			}
+		}
+		if ok && f.timeRange && name == f.name {
+			return apierr.InvalidRequest(fmt.Sprintf("Unsupported filter parameter %q: use %s_after and %s_before", name, name, name))
+		}
+		if !ok {
+			continue // not a filter of this list: query.Schema answers 400
+		}
+		if len(raw) > 1 {
+			bad(name, apierr.FieldDuplicate, name+" must be given once")
+			continue
+		}
+		value := strings.TrimSpace(raw[0])
+		if value == "" {
+			continue
+		}
+		if f.timeRange {
+			if _, err := time.Parse(time.RFC3339, value); err != nil {
+				bad(name, apierr.FieldInvalidFormat, name+" must be an RFC 3339 timestamp")
+			}
+			continue
+		}
+		var parts []string
+		for _, part := range strings.Split(value, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				parts = append(parts, part)
+			}
+		}
+		if len(parts) > maxFilterValues {
+			bad(name, apierr.FieldTooLong, fmt.Sprintf("%s takes at most %d values", name, maxFilterValues))
+			continue
+		}
+	values:
+		for _, part := range parts {
+			switch {
+			case f.kind == query.KindUUID:
+				if id, err := uuid.Parse(part); err != nil || id.String() != part {
+					bad(name, apierr.FieldInvalidFormat, name+" must be canonical lowercase UUIDs")
+				}
+			case f.kind == query.KindBool:
+				if len(parts) != 1 || !slices.Contains(boolFilterLiterals, part) {
+					bad(name, apierr.FieldInvalidFormat, name+" must be true or false")
+					break values // one error per parameter
+				}
+			case len(f.enum) > 0:
+				if !slices.Contains(f.enum, part) {
+					bad(name, apierr.FieldNotInEnum, fmt.Sprintf("%s must be one of %s", name, strings.Join(f.enum, ", ")))
+				}
+			case f.pattern != nil && !f.pattern.MatchString(part):
+				bad(name, apierr.FieldInvalidFormat, name+" has an invalid value")
+			}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	slices.SortFunc(errs, func(a, b apierr.FieldError) int { return strings.Compare(a.Parameter, b.Parameter) })
+	return apierr.Validation(errs...)
+}
+
+// The latest-state expression is the one the jobs payload serves, so the filter and the item never disagree.
+const jobLatestState = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
+ WHEN a.decision='reject' THEN 'rejected' ELSE 'submitted' END)`
+
+var (
+	jobFilters = []listFilter{
+		{name: "latest_state", column: jobLatestState, kind: query.KindString, enum: jobStates},
+		{name: "mode", column: "r.mode", kind: query.KindString, enum: jobModes},
+		{name: "env", column: "j.env", kind: query.KindString, pattern: envFilterPattern},
+	}
+	runFilters = []listFilter{
+		{name: "status", column: "a.status", kind: query.KindString, enum: attemptStatuses},
+		{name: "trigger_kind", column: "e.trigger_kind", kind: query.KindString, enum: triggerKinds},
+		{name: "runner_id", column: "t.runner_id", kind: query.KindUUID},
+		{name: "job_id", column: "e.job_id", kind: query.KindUUID},
+		{name: "created_at", column: "e.created_at", kind: query.KindTime, timeRange: true},
+	}
+	runnerFilters = []listFilter{
+		{name: "enabled", column: "(b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL)", kind: query.KindBool},
+		{name: "revoked", column: "(b.revoked_at IS NOT NULL)", kind: query.KindBool},
+		{name: "env", column: "r.env", kind: query.KindString, pattern: envFilterPattern},
+	}
+)
 
 var listSpecs = []listSpec{
 	{
@@ -58,13 +216,12 @@ var listSpecs = []listSpec{
  LEFT JOIN cronhub.job_approvals a ON a.job_id=j.id AND a.revision_id=r.id
  LEFT JOIN cronhub.job_publications pub ON pub.job_id=j.id AND pub.revision_id=r.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT j.id,j.scope_id,j.env,j.slug,j.version,j.active_revision_id,
- j.pause_requested_at AS paused_at,r.id AS latest_revision_id,
- CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
- WHEN a.decision='reject' THEN 'rejected' ELSE 'submitted' END AS latest_state,
+ j.pause_requested_at AS paused_at,r.id AS latest_revision_id,` + jobLatestState + ` AS latest_state,
  r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone) x)`,
-		keys: []string{"j.created_at", "j.id"},
+		keys:    []string{"j.created_at", "j.id"},
+		filters: jobFilters,
 		schema: scopeSchema("j.scope_id",
-			[]query.SortTerm{{Field: "created_at", Column: "j.created_at", Desc: true}}, "j.id"),
+			[]query.SortTerm{{Field: "created_at", Column: "j.created_at", Desc: true}}, "j.id", jobFilters, "j.slug"),
 	},
 	{
 		path: "runs", summary: "List CronHub runs",
@@ -72,18 +229,20 @@ var listSpecs = []listSpec{
  JOIN cronhub.execution_targets t ON t.execution_id=e.id JOIN cronhub.execution_attempts a ON a.target_id=t.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT e.id,e.job_id,j.slug,t.revision_id,t.runner_id,t.runner_name,a.id AS attempt_id,
  a.version,a.status,e.trigger_kind,e.created_at,a.started_at,a.finished_at) x)`,
-		keys: []string{"e.created_at", "a.id"},
+		keys:    []string{"e.created_at", "a.id"},
+		filters: runFilters,
 		schema: scopeSchema("e.scope_id",
-			[]query.SortTerm{{Field: "created_at", Column: "e.created_at", Desc: true}}, "a.id"),
+			[]query.SortTerm{{Field: "created_at", Column: "e.created_at", Desc: true}}, "a.id", runFilters),
 	},
 	{
 		path: "runners", summary: "List CronHub runners",
 		from: `cronhub.runners r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=r.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id,r.scope_id,r.name,r.env,r.last_seen_at,b.version,b.revoked_at,b.disabled_at,
  (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL) AS enabled) x)`,
-		keys: []string{"r.name", "r.id"},
+		keys:    []string{"r.name", "r.id"},
+		filters: runnerFilters,
 		schema: scopeSchema("r.scope_id",
-			[]query.SortTerm{{Field: "name", Column: "r.name"}}, "r.id"),
+			[]query.SortTerm{{Field: "name", Column: "r.name"}}, "r.id", runnerFilters, "r.name"),
 	},
 	{
 		// One row per advertised (runner, task, policy) reference. The five columns are NOT NULL (the heartbeat
@@ -97,7 +256,7 @@ var listSpecs = []listSpec{
 		schema: scopeSchema("r.scope_id", []query.SortTerm{
 			{Field: "runner_id", Column: "r.id"}, {Field: "task_id", Column: "ref.task_id"},
 			{Field: "task_version", Column: "ref.task_version"}, {Field: "policy_id", Column: "ref.policy_id"},
-		}, "ref.policy_version"),
+		}, "ref.policy_version", nil),
 	},
 }
 
@@ -143,6 +302,9 @@ func (p *Plugin) listHandler(spec listSpec) http.HandlerFunc {
 			if served, err = spec.prepare(r.Context(), p, scope, r); err == nil {
 				r = served
 			}
+		}
+		if err == nil {
+			err = spec.validateFilters(r.URL.Query())
 		}
 		if err != nil {
 			controlError(w, r, err)

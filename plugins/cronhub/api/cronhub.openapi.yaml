@@ -7,6 +7,7 @@ info:
     - version: 0.1.0
       date: '2026-12-23'
       changes:
+        - 'Server-side list filters. GET /cronhub/jobs: latest_state (submitted, approved, rejected, published), mode (local, central, manual), env, q (slug substring). GET /cronhub/runs: status, trigger_kind (schedule, manual, rerun), runner_id, job_id, created_at_after (>=) and created_at_before (<). GET /cronhub/runners: enabled, revoked, env, q (name substring). Enum, UUID and list filters take a comma list; every filter is scope-checked (ANDed to scope_id) and bound into the page_token, so a token replayed with other filters is 400 invalid_request. An invalid filter value is 422 validation_failed with errors[].parameter; an unsupported parameter stays 400. Migration 00012 adds the supporting indexes.'
         - 'ETag and If-Match use the standard Webkit strong format "v<version>" (for example "v3"), as platform/etag does, on every mutating route and response header. The old bare quoted number ("3") is no longer accepted: a malformed, weak, wildcard, list or bare-number If-Match is 412 etag_mismatch (was 400), a missing one is 428. The first settings write sends "v0".'
         - 'PATCH /cronhub/settings is router-enforced merge-patch: 415 unless application/merge-patch+json, 428 when If-Match is missing, 412 on a stale version.'
         - 'Every error response is application/problem+json (Problem, FieldError) with a stable code; validation failures are 422 validation_failed with errors[].pointer (body) or errors[].parameter (query). Bodies and query values that were 400 invalid request are now 422 with field errors; added 413, 415 and 422 responses. GET /cronhub/observations answers 503 (not 403) when Authz is unavailable.'
@@ -179,6 +180,26 @@ paths:
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/IncludeTotal'
+      - name: latest_state
+        in: query
+        required: false
+        description: 'Latest revision state; a comma list matches any'
+        schema: {type: string, enum: [submitted, approved, rejected, published]}
+      - name: mode
+        in: query
+        required: false
+        description: 'Latest revision mode; a comma list matches any'
+        schema: {type: string, enum: [local, central, manual]}
+      - name: env
+        in: query
+        required: false
+        description: 'Environment, lowercase'
+        schema: {type: string, pattern: '^[a-z0-9][a-z0-9_.-]{0,62}$'}
+      - name: q
+        in: query
+        required: false
+        description: 'Case-insensitive substring of the job slug, 2 to 128 characters'
+        schema: {type: string, minLength: 2, maxLength: 128}
       responses:
         '200':
           description: Success
@@ -344,6 +365,26 @@ paths:
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/IncludeTotal'
+      - name: enabled
+        in: query
+        required: false
+        description: 'true: enrolled, not revoked and not disabled'
+        schema: {type: boolean}
+      - name: revoked
+        in: query
+        required: false
+        description: 'true: enrolment revoked'
+        schema: {type: boolean}
+      - name: env
+        in: query
+        required: false
+        description: 'Environment, lowercase'
+        schema: {type: string, pattern: '^[a-z0-9][a-z0-9_.-]{0,62}$'}
+      - name: q
+        in: query
+        required: false
+        description: 'Case-insensitive substring of the runner name, 2 to 128 characters'
+        schema: {type: string, minLength: 2, maxLength: 128}
       responses:
         '200':
           description: Success
@@ -509,6 +550,36 @@ paths:
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/IncludeTotal'
+      - name: status
+        in: query
+        required: false
+        description: 'Attempt status; a comma list matches any'
+        schema: {type: string, enum: [queued, claimed, running, cancel_requested, unknown, succeeded, failed, timed_out, cancelled, policy_denied, missed, skipped_overlap, skipped_maintenance]}
+      - name: trigger_kind
+        in: query
+        required: false
+        description: 'Execution trigger; a comma list matches any'
+        schema: {type: string, enum: [schedule, manual, rerun]}
+      - name: runner_id
+        in: query
+        required: false
+        description: 'Target runner (UUID list); a runner outside the scope matches nothing'
+        schema: {type: string}
+      - name: job_id
+        in: query
+        required: false
+        description: 'Job (UUID list); a job outside the scope matches nothing'
+        schema: {type: string}
+      - name: created_at_after
+        in: query
+        required: false
+        description: 'Execution created at or after this RFC 3339 time'
+        schema: {type: string, format: date-time}
+      - name: created_at_before
+        in: query
+        required: false
+        description: 'Execution created before this RFC 3339 time'
+        schema: {type: string, format: date-time}
       responses:
         '200':
           description: Success
