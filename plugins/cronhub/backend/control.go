@@ -119,11 +119,14 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 // machine adapter requires the flag to mint an enrollment token (bind, reenroll).
 func (p *Plugin) controlWrites(router module.Router) {
 	for _, o := range operations {
+		opts := []module.RouteOption{module.Require("cronhub:" + o.perm), module.AnyScope("cronhub." + cronhubScopeKind), module.TransactionalReplay(), module.Summary("CronHub " + o.op)}
 		register := router.POST
 		if o.op == "settings" {
+			// Router-enforced 415 (merge-patch only) and 428 (If-Match missing); the handler still compares the version (412).
 			register = router.PATCH
+			opts = append(opts, module.MergePatch(), module.RequireIfMatch())
 		}
-		register("/cronhub"+o.path, p.humanChange(o), module.Require("cronhub:"+o.perm), module.AnyScope("cronhub."+cronhubScopeKind), module.TransactionalReplay(), module.Summary("CronHub "+o.op))
+		register("/cronhub"+o.path, p.humanChange(o), opts...)
 	}
 }
 func decodeBody(w http.ResponseWriter, r *http.Request, out any, max int64) error {

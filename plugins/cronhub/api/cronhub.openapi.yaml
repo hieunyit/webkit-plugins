@@ -404,7 +404,7 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          application/merge-patch+json:
             schema:
               $ref: '#/components/schemas/UpdateSettings'
       parameters:
@@ -451,6 +451,8 @@ paths:
           description: Stale version
         '428':
           description: Missing precondition
+        '415':
+          description: Content-Type must be application/merge-patch+json
         '503':
           description: Dependency unavailable
         '500':
