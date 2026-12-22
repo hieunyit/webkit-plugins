@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+plugin_root="$repo_root/plugins/cronhub"
 webkit_repo="${WEBKIT_REPO_URL:-https://github.com/hieunyit/webkit.git}"
 webkit_ref="${WEBKIT_REF:-master}"
 tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/cronhub-webkit-test.XXXXXX")"

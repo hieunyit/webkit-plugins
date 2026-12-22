@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+plugin_root="$repo_root/plugins/cronhub"
 webkit_repo="${WEBKIT_REPO_URL:-https://github.com/hieunyit/webkit.git}"
 webkit_ref="${WEBKIT_REF:-master}"
 project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
+state_file="${TMPDIR:-/tmp}/cronhub-compose-test.${project}.webkit-root"
 keep_stack=0
 if [[ "${1:-}" == "--keep" ]]; then keep_stack=1; fi
 
 tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/cronhub-compose-test.XXXXXX")"
 webkit_root="$tmp_root/webkit"
 export WEBKIT_TEST_ROOT="$webkit_root"
-compose=(docker compose --project-name "$project" --project-directory "$plugin_root" -f "$plugin_root/docker-compose.test.yml")
+compose=(docker compose --project-name "$project" --project-directory "$repo_root" -f "$repo_root/docker-compose.test.yml")
 
 cleanup() {
 	if [[ "$keep_stack" == 1 ]]; then
-		printf 'Test stack is still running. Stop it with: docker compose --project-name %s --project-directory %s -f %s down -v\n' "$project" "$plugin_root" "$plugin_root/docker-compose.test.yml"
+		printf '%s\n' "$webkit_root" > "$state_file"
+		printf 'Test stack is still running. Stop it with: docker compose --project-name %s --project-directory %s -f %s down -v\n' "$project" "$repo_root" "$repo_root/docker-compose.test.yml"
 		printf 'Temporary Webkit build source: %s\n' "$webkit_root"
 	else
+		rm -f "$state_file"
 		"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 		rm -rf "$tmp_root"
 	fi

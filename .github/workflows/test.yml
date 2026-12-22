@@ -16,8 +16,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
-          cache-dependency-path: go.sum
+          cache-dependency-path: plugins/cronhub/go.sum
       - run: go test -race -p 1 -count=1 ./backend/...
+        working-directory: plugins/cronhub
 
   webkit-host:
     runs-on: ubuntu-latest
