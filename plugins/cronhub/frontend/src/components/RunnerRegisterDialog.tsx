@@ -8,6 +8,7 @@ import { CRONHUB_QUERY_ROOT, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { describeCronHubError } from '../lib/errors';
 import { useCronHubLabels } from '../lib/labels';
+import { ownActiveServiceAccounts, type ServiceAccountLike } from '../lib/serviceAccounts';
 import { runnerFormSchema, type RunnerFormValues } from '../lib/validation';
 
 const FIELDS = ['name', 'env', 'service_account_id', 'reason'];
@@ -15,17 +16,20 @@ const FIELDS = ['name', 'env', 'service_account_id', 'reason'];
 export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: boolean; onClose: () => void; onRegistered: (token: string) => void }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
-  const { api: coreApi, scope } = useAuth();
+  const { api: coreApi, scope, user } = useAuth();
   const { toast } = useToast();
   const [errors, setErrors] = useState<string[]>([]);
   const schema = useMemo(() => runnerFormSchema((k) => t(k)), [t]);
   const form = useWebkitForm<RunnerFormValues>(schema, { defaultValues: { name: '', env: 'dev', service_account_id: '', reason: '' } });
   const mutation = useCronHubMutation<CronHubAction, Mutation | null | undefined>({ mutationFn: (a, ctx, action) => performAction(a, ctx, action) });
   const accounts = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'service-accounts', scope ?? ''],
-    enabled: open && !!scope,
-    queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200 } }),
+    queryKey: [CRONHUB_QUERY_ROOT, 'service-accounts', 'own', user?.id ?? ''],
+    enabled: open && !!scope && !!user,
+    // Core requires the service account's owner to be the acting user, so only offer those (server-side filter).
+    queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200, owner_user_id: user?.id, status: 'active' } }),
   });
+  const own = ownActiveServiceAccounts((accounts.data?.items ?? []) as ServiceAccountLike[], user?.id);
+  const listDenied = isApiError(accounts.error) && accounts.error.status === 403;
   const { reset: resetMutation } = mutation;
   useEffect(() => {
     if (!open) return;
@@ -42,7 +46,8 @@ export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: bo
       onRegistered(result?.enrollment_token ?? '');
       onClose();
     } catch (err) {
-      if (isApiError(err) && err.problem.errors?.length) setErrors(applyProblemErrorsToForm(err, form.setError, FIELDS));
+      if (isApiError(err) && err.status === 403) setErrors([t('runner.registerForbidden')]);
+      else if (isApiError(err) && err.problem.errors?.length) setErrors(applyProblemErrorsToForm(err, form.setError, FIELDS));
       else setErrors([describeCronHubError(err, t)]);
     }
   });
@@ -56,6 +61,7 @@ export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: bo
       isSubmitting={form.formState.isSubmitting}
       isDirty={form.formState.isDirty}
       submitLabel={t('runner.register')}
+      submitDisabled={own.length === 0}
       onSubmit={onSubmit}
     >
       <FormErrorSummary errors={errors} />
@@ -65,9 +71,11 @@ export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: bo
       <FormField label={t('runner.serviceAccount')} error={form.formState.errors.service_account_id?.message} required>
         <Select {...form.register('service_account_id')}>
           <option value="">{t('runner.serviceAccount')}</option>
-          {(accounts.data?.items ?? []).map((item: { id: string; name: string }) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {own.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </Select>
       </FormField>
+      {open && accounts.isSuccess && own.length === 0 && <p role="status" className="text-sm">{t('runner.noOwnServiceAccount')}</p>}
+      {open && listDenied && <p role="status" className="text-sm">{t('runner.registerForbidden')}</p>}
       <FormField label={L.column('env')} error={form.formState.errors.env?.message}>
         <Select {...form.register('env')}>
           <option value="dev">{L.env('dev')}</option>

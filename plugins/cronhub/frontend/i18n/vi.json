@@ -65,7 +65,9 @@
       "disable": "Runner ngừng nhận việc mới. Các lần chạy đang diễn ra không bị ngắt.",
       "revoke": "Thông tin xác thực của runner bị vô hiệu vĩnh viễn và không thể hoàn tác; hãy đăng ký runner mới để thay thế.",
       "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
-    }
+    },
+    "noOwnServiceAccount": "Bạn chưa sở hữu tài khoản dịch vụ nào đang hoạt động. Để đăng ký runner, bạn phải là chủ của một tài khoản dịch vụ có quyền cronhub:runner trên không gian làm việc này. Hãy tạo mới hoặc nhờ quản trị viên.",
+    "registerForbidden": "Đăng ký runner bị từ chối. Tài khoản dịch vụ phải do bạn sở hữu và có quyền cronhub:runner trên không gian làm việc này."
   },
   "job": {
     "slug": "Tên công việc",

@@ -65,7 +65,9 @@
       "disable": "The runner stops receiving new work. Attempts already running are not interrupted.",
       "revoke": "The runner credential is invalidated permanently. This cannot be undone; register a new runner to replace it.",
       "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
-    }
+    },
+    "noOwnServiceAccount": "You do not own an active service account. To register a runner you must own a service account that has the cronhub:runner permission on this workspace. Create one or ask an administrator.",
+    "registerForbidden": "Runner registration was denied. The service account must be owned by you and hold the cronhub:runner permission on this workspace."
   },
   "job": {
     "slug": "Job name",
