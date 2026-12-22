@@ -32,6 +32,9 @@ const execution = {
     { id: 'att-2', attempt_no: 2, status: 'running', version: 7, started_at: null, finished_at: null },
   ] }],
 };
+const withAttempts = (attempts: Array<Record<string, unknown>>) => ({ ...execution, targets: [{ ...execution.targets[0]!, attempts }] });
+const attempt = (id: string, status: string, started_at: string | null = null) => ({ id, attempt_no: 1, status, version: 3, started_at, finished_at: null });
+const rowButtons = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].filter((b) => b.textContent === label);
 const retry = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'app.retry');
 
 beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); state.granted = new Set(); });
@@ -99,5 +102,47 @@ describe('ExecutionDetailPage', () => {
     const write = requestRaw.mock.calls.find((c) => c[1].method === 'POST')!;
     expect(write[0]).toBe('/cronhub/attempts/att-2/cancel');
     expect(write[1]).toMatchObject({ ifMatch: '"v7"', body: { reason: 'stuck' } });
+  });
+
+  it('offers cancel for queued, claimed and running attempts and not for the others', async () => {
+    state.granted = new Set(['cronhub:cancel']);
+    requestRaw.mockResolvedValue({ data: withAttempts(['queued', 'claimed', 'running', 'cancel_requested', 'unknown', 'succeeded'].map((s, i) => attempt(`a${i}`, s))) });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(rowButtons('actions.cancel')).toHaveLength(3);
+  });
+
+  it('explains an unknown attempt and offers reconcile only with cronhub:manage', async () => {
+    requestRaw.mockResolvedValue({ data: withAttempts([attempt('u1', 'unknown', '2026-12-22T00:00:00Z'), attempt('r1', 'running')]) });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(document.body.textContent).toContain('run.unknownBanner');
+    expect(document.body.textContent).toContain('run.unknownBannerNoAccess');
+    expect(rowButtons('actions.reconcile')).toHaveLength(0);
+  });
+
+  it('does not show the banner when no attempt is unknown', async () => {
+    requestRaw.mockResolvedValue({ data: execution });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(document.body.textContent).not.toContain('run.unknownBanner');
+  });
+
+  it('reconciles an unknown attempt that never started: only cancelled, with the attempt version', async () => {
+    state.granted = new Set(['cronhub:manage']);
+    requestRaw.mockImplementation(async (_p: string, init: { method: string }) => (init.method === 'GET' ? { data: withAttempts([attempt('u1', 'unknown')]) } : { data: { id: 'u1', version: 4, outcome: 'cancelled' } }));
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(document.body.textContent).not.toContain('run.unknownBannerNoAccess');
+    await click(rowButtons('actions.reconcile')[0]!);
+    const { typeInto } = await import('../testing/harness');
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect([...dialog.querySelectorAll('select option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['cancelled']);
+    await typeInto(dialog.querySelector<HTMLInputElement>('input')!, 'host never confirmed the claim');
+    await click(document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+    await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
+    const write = requestRaw.mock.calls.find((c) => c[1].method === 'POST')!;
+    expect(write[0]).toBe('/cronhub/attempts/u1/reconcile');
+    expect(write[1]).toMatchObject({ ifMatch: '"v3"', body: { outcome: 'cancelled', reason: 'host never confirmed the claim' } });
   });
 });

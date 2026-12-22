@@ -20,6 +20,8 @@ export function describeCronHubError(error: unknown, t: Translate): string {
       return t('cronhub:errors.selfAction');
     case 'idempotency_key_reused':
       return t('cronhub:errors.idempotencyReused');
+    case 'invalid_state_transition':
+      return t('cronhub:errors.invalidTransition');
     default:
       break;
   }

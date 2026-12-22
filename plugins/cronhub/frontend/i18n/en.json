@@ -71,7 +71,9 @@
     "copyToken": "Copy token",
     "tokenCopied": "Token copied",
     "tokenCopyFailed": "Could not copy. Select the token and copy it manually.",
-    "tokenDone": "I have stored the token"
+    "tokenDone": "I have stored the token",
+    "tokenReplayed": "The enrollment token for this request was already shown once and cannot be shown again. If it was lost, re-enroll the runner to issue a new one.",
+    "reenrollForbidden": "Re-enroll was denied. The service account bound to this runner must be owned by you; ask its owner or an administrator."
   },
   "job": {
     "slug": "Job name",
@@ -162,7 +164,22 @@
     "attempts": "Attempts",
     "noAttempts": "This execution has no attempts yet.",
     "logsOf": "Execution log: {{runner}}, attempt {{number}}",
-    "attemptLabel": "{{runner}}, attempt {{number}}"
+    "attemptLabel": "{{runner}}, attempt {{number}}",
+    "unknownBanner": "This execution has attempts with an unknown result: the runner did not confirm it. Each affected runner receives no new work until the attempt is reconciled with a recorded decision.",
+    "unknownBannerNoAccess": "Reconciling needs the cronhub:manage permission.",
+    "reconcile": {
+      "title": "Reconcile {{name}}",
+      "target": "{{name}} on {{runner}}, attempt {{number}} (currently {{status}})",
+      "hint": "Record the evidence you checked and your decision. The attempt becomes final with the outcome you choose, its history is kept, the runner is released for new work, and a later result from the runner for this attempt is rejected.",
+      "neverStarted": "This attempt never started, so it can only be recorded as cancelled.",
+      "outcome": "Outcome",
+      "outcomeChoose": "Choose an outcome",
+      "reasonHint": "State the evidence for this decision (for example the host log you checked). It is recorded in the audit log.",
+      "confirmLabel": "Record decision",
+      "outcomeLine": "Outcome: {{outcome}}",
+      "confirmWarning": "This decision is final and cannot be changed.",
+      "targetShort": "{{name}} on {{runner}} (currently {{status}})"
+    }
   },
   "columns": {
     "name": "Name",
@@ -195,7 +212,8 @@
     "pause": "Pause",
     "rollback": "Create rollback revision",
     "revise": "Edit (new revision)",
-    "open": "Open"
+    "open": "Open",
+    "reconcile": "Reconcile"
   },
   "errors": {
     "generic": "The request failed. Try again.",
@@ -209,7 +227,8 @@
     "preconditionRequired": "The record version is missing from the request. Reload the page and try again.",
     "selfAction": "You cannot approve or publish your own change. Ask another authorized person.",
     "idempotencyReused": "This request was already sent with different content. Reload the page and submit again.",
-    "validation": "Some fields are invalid. Check the highlighted fields and try again."
+    "validation": "Some fields are invalid. Check the highlighted fields and try again.",
+    "invalidTransition": "The attempt is no longer in a state that allows this action, or it cannot take the chosen outcome. Reload the page and review it."
   },
   "status": {
     "queued": "Queued",
@@ -268,7 +287,8 @@
     "scheduleRequired": "A central job needs a cron schedule.",
     "timezoneInvalid": "Enter a valid IANA time zone, for example Asia/Ho_Chi_Minh.",
     "nameRequired": "Enter a runner name.",
-    "serviceAccountRequired": "Choose a service account."
+    "serviceAccountRequired": "Choose a service account.",
+    "outcomeRequired": "Choose an outcome."
   },
   "filters": {
     "latest_state": "Revision state",

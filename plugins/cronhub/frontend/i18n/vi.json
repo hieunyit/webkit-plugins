@@ -71,7 +71,9 @@
     "copyToken": "Sao chép mã",
     "tokenCopied": "Đã sao chép mã",
     "tokenCopyFailed": "Không sao chép được. Hãy chọn mã và sao chép thủ công.",
-    "tokenDone": "Tôi đã lưu mã"
+    "tokenDone": "Tôi đã lưu mã",
+    "tokenReplayed": "Mã đăng ký của yêu cầu này đã được hiển thị một lần và không thể hiển thị lại. Nếu bị mất, hãy đăng ký lại runner để cấp mã mới.",
+    "reenrollForbidden": "Đăng ký lại bị từ chối. Tài khoản dịch vụ gắn với runner này phải do bạn sở hữu; hãy nhờ chủ sở hữu hoặc quản trị viên."
   },
   "job": {
     "slug": "Tên công việc",
@@ -162,7 +164,22 @@
     "attempts": "Các lượt chạy",
     "noAttempts": "Lần thực thi này chưa có lượt chạy nào.",
     "logsOf": "Nhật ký thực thi: {{runner}}, lượt {{number}}",
-    "attemptLabel": "{{runner}}, lượt {{number}}"
+    "attemptLabel": "{{runner}}, lượt {{number}}",
+    "unknownBanner": "Lần thực thi này có lượt chạy chưa xác định kết quả: runner không xác nhận. Mỗi runner bị ảnh hưởng không nhận việc mới cho đến khi lượt chạy được đối soát bằng một quyết định đã ghi nhận.",
+    "unknownBannerNoAccess": "Đối soát cần quyền cronhub:manage.",
+    "reconcile": {
+      "title": "Đối soát {{name}}",
+      "target": "{{name}} trên {{runner}}, lượt {{number}} (hiện {{status}})",
+      "hint": "Ghi lại bằng chứng bạn đã kiểm tra và quyết định của bạn. Lượt chạy trở thành kết quả cuối theo lựa chọn, lịch sử được giữ nguyên, runner được giải phóng để nhận việc mới và kết quả đến muộn từ runner cho lượt này sẽ bị từ chối.",
+      "neverStarted": "Lượt chạy này chưa từng bắt đầu nên chỉ có thể ghi nhận là đã hủy.",
+      "outcome": "Kết quả",
+      "outcomeChoose": "Chọn kết quả",
+      "reasonHint": "Nêu bằng chứng cho quyết định này (ví dụ log trên máy chủ đã kiểm tra). Nội dung được ghi vào nhật ký kiểm toán.",
+      "confirmLabel": "Ghi nhận quyết định",
+      "outcomeLine": "Kết quả: {{outcome}}",
+      "confirmWarning": "Quyết định này là cuối cùng và không thể thay đổi.",
+      "targetShort": "{{name}} trên {{runner}} (hiện {{status}})"
+    }
   },
   "columns": {
     "name": "Tên",
@@ -195,7 +212,8 @@
     "pause": "Tạm dừng",
     "rollback": "Tạo phiên bản khôi phục",
     "revise": "Sửa (tạo bản mới)",
-    "open": "Mở"
+    "open": "Mở",
+    "reconcile": "Đối soát"
   },
   "errors": {
     "generic": "Yêu cầu thất bại. Hãy thử lại.",
@@ -209,7 +227,8 @@
     "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại.",
     "selfAction": "Bạn không thể tự phê duyệt hoặc phát hành thay đổi của mình. Hãy nhờ người có quyền khác.",
     "idempotencyReused": "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang và gửi lại.",
-    "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại."
+    "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại.",
+    "invalidTransition": "Lượt chạy không còn ở trạng thái cho phép thao tác này, hoặc không thể nhận kết quả đã chọn. Hãy tải lại trang và xem lại."
   },
   "status": {
     "queued": "Đang chờ",
@@ -268,7 +287,8 @@
     "scheduleRequired": "Công việc lịch trung tâm cần lịch cron.",
     "timezoneInvalid": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
     "nameRequired": "Nhập tên runner.",
-    "serviceAccountRequired": "Chọn tài khoản dịch vụ."
+    "serviceAccountRequired": "Chọn tài khoản dịch vụ.",
+    "outcomeRequired": "Chọn kết quả."
   },
   "filters": {
     "latest_state": "Trạng thái phiên bản",

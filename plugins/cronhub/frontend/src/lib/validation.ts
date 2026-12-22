@@ -44,3 +44,12 @@ export function runnerFormSchema(t: Translate) {
   });
 }
 export type RunnerFormValues = z.infer<ReturnType<typeof runnerFormSchema>>;
+
+/** Reconcile an unknown attempt: an explicit outcome (only those the attempt can take) and a required reason. */
+export function reconcileFormSchema(t: Translate, allowed: readonly string[]) {
+  return z.object({
+    outcome: z.string().refine((v) => allowed.includes(v), t('cronhub:validation.outcomeRequired')),
+    reason: reasonSchema(t),
+  });
+}
+export type ReconcileFormValues = z.infer<ReturnType<typeof reconcileFormSchema>>;

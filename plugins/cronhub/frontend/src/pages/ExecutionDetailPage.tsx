@@ -3,15 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useUrlState } from '@hieunyit/webkit-app';
 import { ApiError, useAuth } from '@hieunyit/webkit-core';
-import { DataRegion, DataTable, DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
+import { Alert, DataRegion, DataTable, DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { RunStatusBadge } from '../components/badges';
+import { ReconcileDialog, type ReconcileTarget } from '../components/ReconcileDialog';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
 import { isNotFound } from '../lib/errors';
 import { useCronHubLabels } from '../lib/labels';
+import { canCancelAttempt, canReconcileAttempt } from '../lib/rules';
 import { TAB_PATHS, jobPath, useBackToList, useCronHubNavigate, useRouteParam } from '../lib/nav';
 import { toAttemptRows, type AttemptRow } from '../lib/rows';
 
@@ -21,7 +23,7 @@ const URL_SPEC = { attempt: { default: '' } } as const;
 
 /**
  * /cronhub/executions/:executionId reads GET /cronhub/executions/{id}: the execution with its targets and attempts.
- * Cancel acts on one attempt and sends that attempt's own `version` as If-Match. A missing or out-of-scope execution
+ * Cancel and reconcile act on one attempt and send that attempt's own `version` as If-Match. A missing or out-of-scope execution
  * is a 404 (no retry); other failures keep a retry.
  */
 export default function ExecutionDetailPage() {
@@ -36,6 +38,7 @@ export default function ExecutionDetailPage() {
   const go = useCronHubNavigate();
   const [url, setUrl] = useUrlState(URL_SPEC);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
+  const [reconciling, setReconciling] = useState<ReconcileTarget | null>(null);
   const execution = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'execution', scopeId, executionId],
     enabled: !!scopeId && !!executionId,
@@ -53,13 +56,20 @@ export default function ExecutionDetailPage() {
 
   const rowActions = (row: AttemptRow): RowAction[] => [
     ...(can.logs ? [{ id: 'logs', label: L.action('logs'), ariaLabel: t('common.actionOn', { action: L.action('logs'), name: row.runner_name }) }] : []),
-    ...(can.cancel && ['queued', 'running'].includes(row.status)
+    ...(can.cancel && canCancelAttempt(row.status)
       ? [{ id: 'cancel', label: L.action('cancel'), danger: true, ariaLabel: t('common.actionOn', { action: L.action('cancel'), name: row.runner_name }) }]
+      : []),
+    ...(can.manage && canReconcileAttempt(row.status)
+      ? [{ id: 'reconcile', label: L.action('reconcile'), ariaLabel: t('common.actionOn', { action: L.action('reconcile'), name: row.runner_name }) }]
       : []),
   ];
   const onAction = (row: AttemptRow, action: string) => {
     if (action === 'logs') {
       setUrl({ attempt: row.id }, { replace: true });
+      return;
+    }
+    if (action === 'reconcile') {
+      setReconciling({ executionId, attemptId: row.id, version: row.version, slug: detail?.slug ?? '', runnerName: row.runner_name, attemptNo: row.attempt_no, status: row.status, startedAt: row.started_at });
       return;
     }
     setSpec({
@@ -98,6 +108,11 @@ export default function ExecutionDetailPage() {
           <div><dt className="font-medium">{t('run.revision')}</dt><dd>{detail.revision_id}</dd></div>
           <div><dt className="font-medium">{t('run.job')}</dt><dd><button type="button" className="underline" onClick={() => go(jobPath(detail.job_id))}>{detail.slug}</button></dd></div>
         </dl>
+        {attempts.some((a) => canReconcileAttempt(a.status)) && (
+          <Alert variant="warning" role="status">
+            {t('run.unknownBanner')}{can.manage ? '' : ` ${t('run.unknownBannerNoAccess')}`}
+          </Alert>
+        )}
         <section aria-labelledby="cronhub-run-attempts" className="space-y-2">
           <h2 id="cronhub-run-attempts" className="text-base font-semibold">{t('run.attempts')}</h2>
           <DataTable<AttemptRow>
@@ -122,6 +137,7 @@ export default function ExecutionDetailPage() {
         )}
       </DetailPage>
       <ActionDialog spec={spec} onClose={() => setSpec(null)} />
+      <ReconcileDialog target={reconciling} onClose={() => setReconciling(null)} />
     </PageContainer>
   );
 }

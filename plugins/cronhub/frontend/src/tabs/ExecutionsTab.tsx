@@ -9,11 +9,13 @@ import { useCronHubPermissions } from '../api/usePermissions';
 import { RunStatusBadge } from '../components/badges';
 import { RowActions, type RowAction } from '../components/RowActions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
+import { ReconcileDialog, type ReconcileTarget } from '../components/ReconcileDialog';
 import { FilterProblems } from '../components/FilterProblems';
 import { TimeRangeFilter } from '../components/TimeRangeFilter';
 import type { CellContext, Columns } from '../lib/columns';
 import { RUN_STATUSES, TRIGGER_KINDS, filterProblems, toInstant } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
+import { canCancelAttempt, canReconcileAttempt } from '../lib/rules';
 import { MAX_PAGE_SIZE } from '../lib/pages';
 import { executionPath, useCronHubNavigate } from '../lib/nav';
 import { toRunRows, type RunRow } from '../lib/rows';
@@ -40,6 +42,7 @@ export default function ExecutionsTab() {
   const scopeId = scope ?? '';
   const { can } = useCronHubPermissions(scopeId);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
+  const [reconciling, setReconciling] = useState<ReconcileTarget | null>(null);
   const [url, setUrl] = useUrlState(URL_SPEC);
   const filterKey = [url.status, url.trigger_kind, url.runner_id, url.job_id, url.after, url.before].join('|');
   const runs = useQuery({
@@ -83,11 +86,19 @@ export default function ExecutionsTab() {
   const anyFilter = Boolean(url.status || url.trigger_kind || url.runner_id || url.job_id || url.after || url.before);
   const paging = useUrlPagination(url.page_token, setUrl, runs.data?.next_page_token);
   const items = useMemo(() => toRunRows(runs.data?.items ?? []), [runs.data]);
-  const rowActions = (row: RunRow): RowAction[] =>
-    can.cancel && ['queued', 'running'].includes(row.status)
+  const rowActions = (row: RunRow): RowAction[] => [
+    ...(can.cancel && canCancelAttempt(row.status)
       ? [{ id: 'cancel', label: L.action('cancel'), danger: true, ariaLabel: t('common.actionOn', { action: L.action('cancel'), name: row.slug }) }]
-      : [];
-  const onAction = (row: RunRow) =>
+      : []),
+    ...(can.manage && canReconcileAttempt(row.status)
+      ? [{ id: 'reconcile', label: L.action('reconcile'), ariaLabel: t('common.actionOn', { action: L.action('reconcile'), name: row.slug }) }]
+      : []),
+  ];
+  const onAction = (row: RunRow, action: string) => {
+    if (action === 'reconcile') {
+      setReconciling({ executionId: row.execution_id, attemptId: row.attempt_id, version: row.version, slug: row.slug, runnerName: row.runner_name, status: row.status, startedAt: row.started_at });
+      return;
+    }
     setSpec({
       title: t('run.cancelTitle', { name: row.slug }),
       target: [t('run.cancelTarget', { name: row.slug, runner: row.runner_name, status: L.status(row.status) }), t('run.cancelScope')],
@@ -96,6 +107,7 @@ export default function ExecutionsTab() {
       confirm: true,
       build: (reason) => ({ kind: 'cancelAttempt', id: row.attempt_id, version: row.version, reason }),
     });
+  };
   const handlers = useRef({ rowActions, onAction });
   handlers.current = { rowActions, onAction };
   const columns = useMemo<Columns<RunRow>>(() => [
@@ -104,7 +116,7 @@ export default function ExecutionsTab() {
     { id: 'status', accessorKey: 'status', header: L.column('status'), cell: ({ getValue }: CellContext<RunRow>) => <RunStatusBadge status={String(getValue())} /> },
     { id: 'trigger_kind', accessorKey: 'trigger_kind', header: L.column('trigger_kind'), cell: ({ getValue }: CellContext<RunRow>) => L.trigger(String(getValue())), meta: { hideOnMobile: true } },
     { id: 'created_at', accessorKey: 'created_at', header: L.column('created_at'), cell: ({ getValue }: CellContext<RunRow>) => L.dateTime(String(getValue())) },
-    { id: 'actions', header: t('common.actions'), enableSorting: false, cell: ({ row }: CellContext<RunRow>) => <RowActions actions={handlers.current.rowActions(row.original)} onAction={() => handlers.current.onAction(row.original)} /> },
+    { id: 'actions', header: t('common.actions'), enableSorting: false, cell: ({ row }: CellContext<RunRow>) => <RowActions actions={handlers.current.rowActions(row.original)} onAction={(a) => handlers.current.onAction(row.original, a)} /> },
   ], [L, t]);
   return (
     <>
@@ -142,6 +154,7 @@ export default function ExecutionsTab() {
         }}
       />
       <ActionDialog spec={spec} onClose={() => setSpec(null)} />
+      <ReconcileDialog target={reconciling} onClose={() => setReconciling(null)} />
     </>
   );
 }

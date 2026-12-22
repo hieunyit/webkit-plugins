@@ -1,14 +1,15 @@
 /// <reference types="vitest/globals" />
 import { ApiError } from '@hieunyit/webkit-core';
-import { typeInto } from '../testing/harness';
+import { click, typeInto } from '../testing/harness';
 import { mountAt, settle } from '../testing/router';
 import ExecutionsTab from './ExecutionsTab';
 
 const requestRaw = vi.fn();
+const state = { granted: new Set<string>() };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
   useAuth: () => ({ api: { requestRaw }, scope: 'scope-1', user: { id: 'me' } }),
-  usePermission: () => ({ allowed: false, isLoading: false }),
+  usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
 }));
 vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/nav')>()), useCronHubNavigate: () => vi.fn() }));
 
@@ -21,7 +22,7 @@ const lists = (path: string) => {
 const runCalls = () => requestRaw.mock.calls.filter((c) => c[0] === '/cronhub/runs');
 const lastRunQuery = () => runCalls().at(-1)![1].query as Record<string, unknown>;
 
-beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); requestRaw.mockImplementation(async (path: string) => lists(path)); });
+beforeEach(() => { state.granted = new Set(); document.body.replaceChildren(); requestRaw.mockReset(); requestRaw.mockImplementation(async (path: string) => lists(path)); });
 
 describe('ExecutionsTab filters', () => {
   it('sends status, trigger, runner, job and the created-at window from the URL', async () => {
@@ -59,5 +60,42 @@ describe('ExecutionsTab filters', () => {
     expect(after!.getAttribute('aria-invalid')).toBe('true');
     expect(after!.getAttribute('aria-describedby')).toBe('cronhub-runs-filter-problems');
     expect(before!.getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+const run = (attempt_id: string, status: string, started_at: string | null = null) => ({
+  id: `exec-${attempt_id}`, job_id: 'job-1', slug: 'nightly', revision_id: 'rev', runner_id: RUNNER, runner_name: 'run-1', attempt_id, version: 4, status,
+  trigger_kind: 'manual', created_at: '2026-12-22T00:00:00Z', started_at, finished_at: null,
+});
+const rowButtons = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].filter((b) => b.textContent === label);
+const serveRuns = (items: unknown[]) => requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
+  if (init.method === 'POST') return { data: { id: 'x', version: 5 } };
+  return path === '/cronhub/runs' ? { data: { items } } : lists(path);
+});
+
+describe('ExecutionsTab row actions', () => {
+  it('cancels queued, claimed and running attempts only', async () => {
+    state.granted = new Set(['cronhub:cancel']);
+    serveRuns(['queued', 'claimed', 'running', 'cancel_requested', 'unknown', 'failed'].map((s, i) => run(`a${i}`, s)));
+    await mountAt(<ExecutionsTab />, '/cronhub/executions');
+    await settle();
+    expect(rowButtons('actions.cancel')).toHaveLength(3);
+    expect(rowButtons('actions.reconcile')).toHaveLength(0);
+  });
+
+  it('offers reconcile on unknown attempts with cronhub:manage and sends the attempt version', async () => {
+    state.granted = new Set(['cronhub:manage']);
+    serveRuns([run('u1', 'unknown'), run('r1', 'running')]);
+    await mountAt(<ExecutionsTab />, '/cronhub/executions');
+    await settle();
+    expect(rowButtons('actions.reconcile')).toHaveLength(1);
+    await click(rowButtons('actions.reconcile')[0]!);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    await typeInto(dialog.querySelector<HTMLInputElement>('input')!, 'no proof the process ran');
+    await click(document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+    await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
+    const write = requestRaw.mock.calls.find((c) => c[1].method === 'POST')!;
+    expect(write[0]).toBe('/cronhub/attempts/u1/reconcile');
+    expect(write[1]).toMatchObject({ ifMatch: '"v4"', body: { outcome: 'cancelled' } });
   });
 });

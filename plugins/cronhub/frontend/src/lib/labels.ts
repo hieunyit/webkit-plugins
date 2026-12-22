@@ -129,6 +129,7 @@ export function useCronHubLabels() {
         case 'revoke': return t('actions.revoke');
         case 'reenroll': return t('actions.reenroll');
         case 'cancel': return t('actions.cancel');
+        case 'reconcile': return t('actions.reconcile');
         case 'logs': return t('actions.logs');
         case 'open': return t('actions.open');
         case 'approve': return t('actions.approve');
