@@ -27,7 +27,7 @@ describe('useCronHubMutation', () => {
     await act(async () => { await current.mutateAsync(pause); });
     const [path, init] = requestRaw.mock.calls[0]!;
     expect(path).toBe('/cronhub/jobs/j1/pause');
-    expect(init).toMatchObject({ method: 'POST', ifMatch: '"3"', query: { scope_id: 'scope-1' }, body: { reason: 'maintenance' } });
+    expect(init).toMatchObject({ method: 'POST', ifMatch: '\"v3\"', query: { scope_id: 'scope-1' }, body: { reason: 'maintenance' } });
     expect(init.idempotencyKey).toMatch(/\S+/);
   });
 
@@ -71,6 +71,6 @@ describe('useCronHubMutation', () => {
     await act(async () => {
       await current.mutateAsync({ kind: 'updateSettings', version: 7, body: { catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', reason: 'r' } });
     });
-    expect(requestRaw.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', ifMatch: '"7"' });
+    expect(requestRaw.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', ifMatch: '\"v7\"' });
   });
 });

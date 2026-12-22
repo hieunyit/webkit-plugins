@@ -43,7 +43,7 @@ describe('ActionDialog', () => {
     await click(confirm!);
     const [path, init] = requestRaw.mock.calls[0]!;
     expect(path).toBe('/cronhub/jobs/j1/pause');
-    expect(init).toMatchObject({ ifMatch: '"4"', body: { reason: 'maintenance window' } });
+    expect(init).toMatchObject({ ifMatch: '\"v4\"', body: { reason: 'maintenance window' } });
     expect(onClose).toHaveBeenCalled();
   });
 

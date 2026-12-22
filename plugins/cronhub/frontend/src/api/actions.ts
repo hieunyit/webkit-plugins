@@ -1,7 +1,8 @@
 // One typed function per CronHub write endpoint. Callers supply the scope and an Idempotency-Key (see
 // useCronHubMutation: the key is reused when the same submission is retried). Record versions go through
-// cronhubIfMatch. Nothing here casts the client: a wrong path, body or parameter fails to compile.
-import { cronhubIfMatch, type CronHubApi } from './client';
+// versionIfMatch. Nothing here casts the client: a wrong path, body or parameter fails to compile.
+import { versionIfMatch } from '@hieunyit/webkit-ui';
+import type { CronHubApi } from './client';
 import type { components } from '../../api/schema';
 
 type Schemas = components['schemas'];
@@ -14,14 +15,14 @@ export interface ActionContext {
 interface Versioned {
   id: string;
   version: number | null | undefined;
-  /** Explicit If-Match (e.g. the one a 412 dialog reloaded); defaults to the quoted `version`. */
+  /** Explicit If-Match (e.g. the one a 412 dialog reloaded); defaults to the `version` as a strong ETag (`"v<n>"`). */
   ifMatch?: string;
 }
 
 const write = (c: ActionContext, version?: number | null, ifMatch?: string) => ({
   query: { scope_id: c.scopeId },
   idempotencyKey: c.idempotencyKey,
-  ifMatch: ifMatch ?? cronhubIfMatch(version),
+  ifMatch: ifMatch ?? versionIfMatch(version),
 });
 
 export const cronhubActions = {

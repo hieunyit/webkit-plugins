@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
-  FormDialog, FormErrorSummary, FormField, Input, Select, applyProblemErrorsToForm, useConflict412, useToast, useWebkitForm,
+  FormDialog, FormErrorSummary, FormField, Input, Select, applyProblemErrorsToForm, useConflict412, useToast, useWebkitForm, versionIfMatch,
 } from '@hieunyit/webkit-ui';
 import { isApiError, useAuth } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
-import { CRONHUB_QUERY_ROOT, cronhubIfMatch, useCronHubApi, type Job } from '../api/client';
+import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { describeCronHubError } from '../lib/errors';
@@ -68,7 +68,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       const latest = await findInPages((page_token) => api.GET('/cronhub/jobs', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } }), (j) => j.id === job?.id);
       if (!latest) throw new Error('job disappeared');
       // Keep the user's reason; everything else comes from the latest server copy.
-      return { values: { ...toValues(latest), reason: form.getValues('reason') }, etag: cronhubIfMatch(latest.version) };
+      return { values: { ...toValues(latest), reason: form.getValues('reason') }, etag: versionIfMatch(latest.version) };
     },
   });
   const { begin } = conflict;
@@ -76,7 +76,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
   useEffect(() => {
     if (!open) return;
     form.reset(job ? toValues(job) : EMPTY);
-    begin(cronhubIfMatch(job?.version));
+    begin(versionIfMatch(job?.version));
     setErrors([]);
     resetMutation();
   }, [open, job, form, begin, resetMutation]);

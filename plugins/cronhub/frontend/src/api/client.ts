@@ -24,13 +24,3 @@ export function useCronHubApi(): CronHubApi {
   const { api } = useAuth();
   return useMemo(() => createTypedClient<paths>(api), [api]);
 }
-
-/**
- * If-Match value for a CronHub aggregate version. The CronHub contract (see `If-Match` in the OpenAPI spec and
- * governance.ParseIfMatch) is a strong ETag holding the plain decimal version, e.g. `"3"`. This differs from the
- * core-wide `versionIfMatch` helper of webkit-ui (`"v3"`), which the CronHub backend rejects, so CronHub routes
- * must use this helper until the backend adopts the core format.
- */
-export function cronhubIfMatch(version: number | null | undefined): string | undefined {
-  return typeof version === 'number' ? `"${version}"` : undefined;
-}

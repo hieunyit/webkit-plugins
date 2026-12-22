@@ -59,7 +59,7 @@ describe('JobEditDialog', () => {
     const body = writes[0]!.init.body as Record<string, unknown>;
     expect(body.timezone).toBeUndefined();
     expect(body.schedule).toBeUndefined();
-    expect(writes[0]!.init.ifMatch).toBe('"3"');
+    expect(writes[0]!.init.ifMatch).toBe('\"v3\"');
   });
 
   it('sends schedule and a valid IANA timezone for a central job, and rejects an invalid zone locally', async () => {
