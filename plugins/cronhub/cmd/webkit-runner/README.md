@@ -90,8 +90,11 @@ directory.
 
 ### Credential renewal
 
-The runner renews when idle with 12 hours of the 24-hour credential left. It
-writes a `renewal_pending` marker first, then asks for a new generation with
+The server accepts a renewal only when the credential expires within 12
+hours of the server clock. To tolerate clock skew, the runner starts renewing
+with 11 hours of the 24-hour credential left on its own clock, a 1 hour
+margin that absorbs a runner clock up to 1 hour ahead of the server plus poll
+and jitter delay. It writes a `renewal_pending` marker first, then asks for a new generation with
 a fresh local key. The old credential stays valid until the server commits
 the exchange, so repeating the request is always safe:
 
@@ -99,8 +102,14 @@ the exchange, so repeating the request is always safe:
 | --- | --- |
 | Success | Installs the new generation and clears the marker. |
 | Dial error, timeout, connection reset, 408, 429, any 5xx, unusable body | Retries up to 5 times with exponential backoff (2 s doubling to 30 s, jittered). If still failing it keeps working with the old credential and retries after a cooldown of 1 to 15 minutes. |
-| 401, 403, 409 or any other 4xx | Definite refusal. The runner persists `reenroll_required`, logs the reason and exits with status 3. |
+| 401 while no response can have been lost, at least 15 minutes of validity remain and a heartbeat with the same credential is still accepted | Not yet renewable, normally a runner clock more than 1 hour ahead of the server. The runner logs a `WARNING` naming clock skew, keeps the credential and retries after the 1 to 15 minute cooldown. No re-enrollment. Fix NTP if it repeats. A heartbeat that fails transiently is treated the same way. |
+| Any other 401, 403, 409 or other 4xx | Definite refusal. The runner persists `reenroll_required`, logs the reason and exits with status 3. |
 | Credential expires before a renewal succeeds | The runner exits (status 1) and tries again with the old credential on restart. |
+
+A 401 is read as skew only with that second signal. If the heartbeat is also
+refused the credential is revoked, and a 401 after a lost response, after a
+marker left by an earlier process, or with less than 15 minutes of validity
+left is never read as skew.
 
 A restart with the marker still set retries the renewal with the old
 credential first. If an earlier response was lost after the server
@@ -154,9 +163,12 @@ waits for acknowledgment before claiming more work.
 
 Reporting retries only failures that can succeed later: network errors,
 401 (a credential problem, not a verdict on the attempt), 408, 429 and 5xx,
-with growing backoff between cycles (capped at two minutes). Any other 4xx
-answer, such as 409 for a late result after cancellation or reconciliation,
-404 or 412, is final. The runner logs it, moves the spool entry to
+with growing backoff between cycles (capped at two minutes). A 409 for an
+`unknown` result, which a fast restart can send while the server still holds
+the lease, is kept and retried until 30 seconds after the offer expired, so
+the evidence can still resolve the attempt as a late result. Any other 4xx
+answer, such as 409 for another late result after cancellation or
+reconciliation, 404 or 412, is final. The runner logs it, moves the spool entry to
 `rejected/` in the state directory as an audit copy with the HTTP status,
 and resumes claiming. The newest 50 copies from the last 30 days are kept.
 Review them when the controller shows an attempt the runner already
