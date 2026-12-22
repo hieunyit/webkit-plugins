@@ -1,7 +1,10 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -52,6 +55,24 @@ func exactScope(r *http.Request) (*module.ScopeRef, error) {
 	}
 	return &module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: id}, nil
 }
+
+// authorize runs Authz.Check and keeps the two failure classes apart: a denial stays 403, an
+// infrastructure failure (or a missing Authz dependency) is a 503, never disguised as forbidden.
+func (p *Plugin) authorize(ctx context.Context, perm string, scope *module.ScopeRef) error {
+	if p.deps.Authz == nil {
+		return errUnavailable
+	}
+	err := p.deps.Authz.Check(ctx, perm, scope)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, module.ErrPermissionDenied):
+		return module.ErrPermissionDenied
+	default:
+		return fmt.Errorf("%w: authz check: %v", errUnavailable, err)
+	}
+}
+
 func (p *Plugin) controlReads(r module.Router) {
 	r.GET("/cronhub/attempts/{id}/logs", p.readLogs, module.Require("cronhub:logs"), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Read attempt logs"))
 	r.GET("/cronhub/jobs/{id}/revisions", p.readJobRevisions(false), module.Require(cronhubReadPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("List job revisions"))
@@ -73,8 +94,8 @@ func (p *Plugin) controlReads(r module.Router) {
 				controlError(w, err)
 				return
 			}
-			if p.deps.Authz == nil || p.deps.Authz.Check(r.Context(), "cronhub:read", scope) != nil {
-				controlError(w, module.ErrPermissionDenied)
+			if err := p.authorize(r.Context(), "cronhub:read", scope); err != nil {
+				controlError(w, err)
 				return
 			}
 			if p.deps.DB == nil {
@@ -97,8 +118,8 @@ func (p *Plugin) readLogs(w http.ResponseWriter, r *http.Request) {
 		controlError(w, err)
 		return
 	}
-	if p.deps.Authz == nil || p.deps.Authz.Check(r.Context(), "cronhub:logs", scope) != nil {
-		controlError(w, module.ErrPermissionDenied)
+	if err := p.authorize(r.Context(), "cronhub:logs", scope); err != nil {
+		controlError(w, err)
 		return
 	}
 	id, err := uuid.Parse(r.PathValue("id"))

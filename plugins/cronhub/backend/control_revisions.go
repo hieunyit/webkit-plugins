@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
-	"github.com/hieunyit/webkit/go/module"
 )
 
 const selectJobRevision = `SELECT r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
@@ -61,8 +60,8 @@ func (p *Plugin) readJobRevisions(detail bool) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		if p.deps.Authz == nil || p.deps.Authz.Check(ctx, cronhubReadPermission, scope) != nil {
-			controlError(w, module.ErrPermissionDenied)
+		if err := p.authorize(ctx, cronhubReadPermission, scope); err != nil {
+			controlError(w, err)
 			return
 		}
 		id, err := uuid.Parse(r.PathValue("id"))
