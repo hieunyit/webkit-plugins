@@ -96,6 +96,11 @@ if [[ "$cronhub_page" != 200 ]] || ! grep -Eq '<div id="root"|<div id="app"' "$t
 	echo "Expected Webkit SPA shell for /cronhub/jobs; got HTTP ${cronhub_page}." >&2
 	exit 1
 fi
+cronhub_root="$(curl --silent --show-error -o /dev/null -w '%{http_code}' "http://127.0.0.1:${http_port}/cronhub")"
+if [[ "$cronhub_root" != 200 ]]; then
+	echo "Expected Webkit SPA shell for /cronhub; got HTTP ${cronhub_root}." >&2
+	exit 1
+fi
 
-printf 'PASS: Webkit is healthy, CronHub API is protected, and /cronhub/jobs is served by the integrated Webkit SPA.\n'
+printf 'PASS: Webkit is healthy, CronHub API is protected, and /cronhub plus /cronhub/jobs are served by the integrated Webkit SPA.\n'
 printf 'Webkit + CronHub: http://127.0.0.1:%s/cronhub/jobs\n' "$http_port"

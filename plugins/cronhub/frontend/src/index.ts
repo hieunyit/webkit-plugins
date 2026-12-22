@@ -4,6 +4,11 @@ export default defineModule({
   id: 'cronhub',
   routes: [
     {
+      path: '/cronhub',
+      page: () => import('./host/CronHubStatusPage'),
+      permission: 'cronhub:read',
+    },
+    {
       path: '/cronhub/jobs',
       page: () => import('./host/CronHubStatusPage'),
       permission: 'cronhub:read',

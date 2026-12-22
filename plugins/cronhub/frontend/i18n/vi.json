@@ -2,11 +2,11 @@
   "nav": { "cronhub": "CronHub" },
   "page": {
     "title": "CronHub",
-    "description": "Quản lý lịch chạy và trạng thái runner.",
+    "description": "Theo dõi trạng thái backend và lịch đã quan sát. Bản này chưa có chức năng đăng ký runner hoặc quản lý job.",
     "serviceTitle": "Trạng thái dịch vụ",
     "serviceDescription": "Kết nối tới backend CronHub trong Webkit hiện tại.",
     "healthy": "Backend đang hoạt động",
-    "readOnly": "Tích hợp hiện tại chỉ hỗ trợ đọc dữ liệu.",
+    "readOnly": "Chỉ hỗ trợ đọc; chưa có API đăng ký runner, tạo job hoặc thực thi lịch.",
     "unavailable": "Không lấy được trạng thái",
     "retry": "Thử lại"
   },

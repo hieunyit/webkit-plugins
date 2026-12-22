@@ -2,11 +2,11 @@
   "nav": { "cronhub": "CronHub" },
   "page": {
     "title": "CronHub",
-    "description": "Scheduled job administration and runner health.",
+    "description": "View backend status and observed schedules. Runner registration and job management are not available in this build.",
     "serviceTitle": "Service status",
     "serviceDescription": "Connection to the CronHub backend in this Webkit deployment.",
     "healthy": "Backend available",
-    "readOnly": "The current host integration is read-only.",
+    "readOnly": "Read-only: runner registration, job creation, and schedule execution APIs are not implemented.",
     "unavailable": "Status unavailable",
     "retry": "Retry"
   },
