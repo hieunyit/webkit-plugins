@@ -97,6 +97,26 @@ var operations = []operation{
 	{"/settings", "settings", "manage", changeSettings},
 }
 
+// auditLabels are the vi/en audit-log labels of the human operations and machine events.
+var auditLabels = map[string][2]string{
+	"create_job":     {"Tạo công việc", "Create job"},
+	"revise":         {"Soạn phiên bản công việc", "Revise job"},
+	"rollback":       {"Khôi phục phiên bản công việc", "Roll back job revision"},
+	"approve":        {"Duyệt phiên bản công việc", "Approve job revision"},
+	"publish":        {"Phát hành phiên bản công việc", "Publish job revision"},
+	"pause":          {"Tạm dừng công việc", "Pause job"},
+	"run":            {"Chạy công việc", "Run job"},
+	"cancel":         {"Hủy lần chạy", "Cancel attempt"},
+	"reenroll":       {"Đăng ký lại runner", "Re-enroll runner"},
+	"bind":           {"Liên kết runner", "Bind runner"},
+	"revoke":         {"Thu hồi runner", "Revoke runner"},
+	"disable":        {"Vô hiệu hóa runner", "Disable runner"},
+	"settings":       {"Đổi cài đặt phạm vi", "Change scope settings"},
+	"machine_claim":  {"Runner nhận lần chạy", "Runner claimed attempt"},
+	"machine_start":  {"Runner bắt đầu lần chạy", "Runner started attempt"},
+	"machine_result": {"Runner báo kết quả lần chạy", "Runner reported attempt result"},
+}
+
 func (p *Plugin) AuditActions() []module.AuditAction {
 	var out []module.AuditAction
 	for _, o := range operations {
@@ -104,10 +124,10 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		if o.op == "rollback" {
 			fields = append(fields, "rollback_of_id")
 		}
-		out = append(out, module.Action("cronhub."+o.op, o.op, o.op).WithFields(fields...))
+		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
 	for _, op := range []string{"claim", "start", "result"} {
-		out = append(out, module.Action("cronhub.machine_"+op, op, op).WithFields("runner_id", "generation", "revision_id"))
+		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id"))
 	}
 	return out
 }
