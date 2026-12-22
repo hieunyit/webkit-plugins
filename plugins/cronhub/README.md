@@ -166,5 +166,5 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   - No resume after a pause: only publishing a new revision clears a pause.
   - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
-- Runner enrollment requires Webkit core machine authorization that is not yet on Webkit master; the plugin's `go.mod` pin must be bumped once it lands.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, not yet merged). `go.mod` pins that branch commit (`d643e97`); bump the pin to the merge commit once PR #89 lands. The harness checks out the same commit.
 - No end-to-end UI-to-runner test yet; the Compose stack has no runner service.

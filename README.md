@@ -92,5 +92,5 @@ go test -race -p 1 ./backend/...
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
 - Lists are capped at 500 rows without pagination.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
-- Runner enrollment requires Webkit core machine authorization that is not yet on Webkit master; the plugin's `go.mod` pin must be bumped once it lands.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, not yet merged). `go.mod` pins that branch commit (`d643e97`); bump the pin to the merge commit once PR #89 lands. The harness checks out the same commit.
 - No end-to-end UI-to-runner test yet; the Compose stack has no runner service.
