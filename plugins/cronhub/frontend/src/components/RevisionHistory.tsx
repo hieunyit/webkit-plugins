@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Badge, Card, CardContent, CardHeader, CardTitle, DataTable, Select } from '@hieunyit/webkit-ui';
+import { useLocalPagination } from '@hieunyit/webkit-app';
 import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job, type JobRevision } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
@@ -23,14 +24,22 @@ export function RevisionHistory({ job }: { job: Job }) {
   const { can } = useCronHubPermissions(scopeId);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [compareId, setCompareId] = useState('');
+  const [pageToken, setPageToken] = useState('');
   const revisions = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'revisions', scopeId, job.id],
+    queryKey: [CRONHUB_QUERY_ROOT, 'revisions', scopeId, job.id, pageToken],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions', { path: { id: job.id }, query: { scope_id: scopeId } }),
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions', { path: { id: job.id }, query: { scope_id: scopeId, page_size: 20, page_token: pageToken || undefined, include_total: true } }),
+  });
+  const paging = useLocalPagination(pageToken, setPageToken, revisions.data?.next_page_token);
+  // The active revision may sit on another page, so read it directly by id (immutable, safe to cache).
+  const activeQuery = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, job.id, job.active_revision_id],
+    enabled: !!scopeId && !!job.active_revision_id,
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions/{revision}', { path: { id: job.id, revision: job.active_revision_id ?? '' }, query: { scope_id: scopeId } }),
   });
   const items: JobRevision[] = useMemo(() => revisions.data?.items ?? [], [revisions.data]);
   const selected = items.find((r) => r.id === compareId);
-  const active = items.find((r) => r.active);
+  const active = activeQuery.data;
   const rollback = (row: JobRevision) =>
     setSpec({
       title: t('job.dialog.rollback', { slug: job.slug, number: row.revision_number }),
@@ -75,6 +84,8 @@ export function RevisionHistory({ job }: { job: Job }) {
           error={revisions.error}
           onRetry={() => void revisions.refetch()}
           emptyTitle={t('job.noRevisions')}
+          totalSize={revisions.data?.total_size}
+          {...paging}
           getRowLabel={(r) => t('job.revisionOption', { number: r.revision_number, state: L.revisionState(r.state) })}
         />
         {items.length > 0 && (
