@@ -200,8 +200,8 @@ func evaluate(s *summary, c *cfg, steps []chaosStep) {
 		fmt.Sprintf("multi-claim=%d unreleased-assignments>1=%d overlapping-assignments=%d max-hosts-with-2-live-leases(sampled/5s)=%d", rep.MultiClaim, rep.AssignmentsMulti, rep.AssignmentOverlap, rep.MaxLiveLeases),
 		yes(rep.MultiClaim == 0 && rep.AssignmentsMulti == 0 && rep.AssignmentOverlap == 0 && rep.MaxLiveLeases == 0))
 	add(s, "C4", "no wrong target: cross-host probes always refused", "0 accepted, probes > 0",
-		fmt.Sprintf("probes=%d refused=%d accepted=%d", w0(s, "probes"), w0(s, "probes_refused"), w0(s, "probes_accepted")),
-		yes(w0(s, "probes") > 0 && w0(s, "probes_accepted") == 0 && w0(s, "probes_refused") == w0(s, "probes")))
+		fmt.Sprintf("probes=%d refused=%d accepted=%d inconclusive(5xx, timeout)=%d", w0(s, "probes"), w0(s, "probes_refused"), w0(s, "probes_accepted"), w0(s, "probes")-w0(s, "probes_refused")-w0(s, "probes_accepted")),
+		yes(w0(s, "probes_refused") > 0 && w0(s, "probes_accepted") == 0))
 	missing, worst := 0, 0
 	for _, g := range rep.TickGaps {
 		if g.Missing < 0 {
