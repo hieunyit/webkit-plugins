@@ -135,7 +135,7 @@ export default function SettingsTab() {
                   ))}
                 </Select>
                 <Button
-                  disabled={!data.catalog_id || Number(runCap || data.max_run_cap_seconds) === data.max_run_cap_seconds}
+                  disabledReason={!data.catalog_id ? t('settings.needCatalog') : Number(runCap || data.max_run_cap_seconds) === data.max_run_cap_seconds ? t('settings.runCapUnchanged') : undefined}
                   onClick={() => data.catalog_id && data.catalog_version && data.policy_id && data.policy_version && setSpec({
                     title: t('settings.runCapApplyTitle'),
                     target: [

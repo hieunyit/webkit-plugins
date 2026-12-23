@@ -31,6 +31,8 @@ export interface ActionSpec {
   approving?: boolean;
   /** Publish: count the runs of this job that are still in flight (they keep running, ADR 2.4) and link to them. */
   inFlightJobId?: string;
+  /** Publish: what the drain means, from the ACTIVE revision's run maximum (the one whose runs keep going). */
+  drain?: { jobId: string; activeRevisionId: string | null; local: boolean };
   build: (reason: string) => CronHubAction;
 }
 
@@ -96,7 +98,7 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
         onSubmit={submitReason}
       >
         <FormErrorSummary errors={[...errors, ...(failure && stage === 'reason' ? [failure] : [])]} />
-        <TargetSummary lines={spec.target} revision={spec.revision} approving={spec.approving} inFlightJobId={spec.inFlightJobId} />
+        <TargetSummary lines={spec.target} revision={spec.revision} approving={spec.approving} inFlightJobId={spec.inFlightJobId} drain={spec.drain} />
         <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>
           <Input autoComplete="off" {...form.register('reason')} />
         </FormField>
@@ -116,12 +118,13 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   );
 }
 
-function TargetSummary({ lines, revision, approving, inFlightJobId }: { lines: string[]; revision?: { jobId: string; revisionId: string }; approving?: boolean; inFlightJobId?: string }) {
+function TargetSummary({ lines, revision, approving, inFlightJobId, drain }: { lines: string[]; revision?: { jobId: string; revisionId: string }; approving?: boolean; inFlightJobId?: string; drain?: { jobId: string; activeRevisionId: string | null; local: boolean } }) {
   const { t } = useTranslation('cronhub');
   return (
     <section aria-label={t('common.target')} className="space-y-1 rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-3 text-sm">
       {lines.map((line) => <p key={line}>{line}</p>)}
       {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} approving={approving} />}
+      {drain?.activeRevisionId && <DrainNotes jobId={drain.jobId} revisionId={drain.activeRevisionId} local={drain.local} />}
       {inFlightJobId && <InFlightRuns jobId={inFlightJobId} />}
     </section>
   );
@@ -165,14 +168,39 @@ function InFlightRuns({ jobId }: { jobId: string }) {
   const q = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'in-flight', scopeId, jobId],
     enabled: !!scopeId,
-    queryFn: () => api.GET('/cronhub/runs', { query: { scope_id: scopeId, job_id: jobId, status: 'claimed,running,cancel_requested' as 'running', page_size: 1, include_total: true } }),
+    // Only attempts that already started (claimed ones have not and follow the new revision).
+    queryFn: async () => {
+      const [running, cancelling] = await Promise.all((['running', 'cancel_requested'] as const).map((status) =>
+        api.GET('/cronhub/runs', { query: { scope_id: scopeId, job_id: jobId, status, page_size: 1, include_total: true } })));
+      return (running?.total_size ?? 0) + (cancelling?.total_size ?? 0);
+    },
   });
-  const count = q.data?.total_size ?? 0;
+  const count = q.data ?? 0;
   if (!count) return null;
   return (
     <p>
       {t('job.inFlight', { count })}{' '}
       <Button type="button" size="sm" variant="outline" onClick={() => go(TAB_PATHS.executions, { search: { job_id: jobId } })}>{t('job.inFlightOpen')}</Button>
     </p>
+  );
+}
+
+/** Drain and handover times from the active revision: its runs are the ones that keep going after a publish. */
+function DrainNotes({ jobId, revisionId, local }: { jobId: string; revisionId: string; local: boolean }) {
+  const { t } = useTranslation('cronhub');
+  const api = useCronHubApi();
+  const scopeId = useScopeId();
+  const q = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, jobId, revisionId],
+    enabled: !!scopeId,
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions/{revision}', { path: { id: jobId, revision: revisionId }, query: { scope_id: scopeId } }),
+  });
+  if (!q.data) return null;
+  const seconds = q.data.max_run_seconds;
+  return (
+    <>
+      <p>{t('job.consequence.publishDrain', { duration: formatDuration(seconds, t) })}</p>
+      {local && <p>{t('job.consequence.publishLocal', { hours: Math.ceil((2 * seconds) / 3600) })}</p>}
+    </>
   );
 }

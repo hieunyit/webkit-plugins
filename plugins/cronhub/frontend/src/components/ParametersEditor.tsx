@@ -43,7 +43,7 @@ export function ParametersEditor({ drafts, onChange, problems, serverProblems }:
         const label = d.name || String(i + 1);
         const error = problemText(i);
         return (
-          <fieldset key={i} className="space-y-2 rounded-[var(--wk-r-2)] border border-[var(--wk-border)] p-3">
+          <fieldset key={d.uid} className="space-y-2 rounded-[var(--wk-r-2)] border border-[var(--wk-border)] p-3">
             <legend className="px-1 text-sm font-medium">{t('script.param.entry', { name: label })}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               <FormField label={t('script.param.name')} required>

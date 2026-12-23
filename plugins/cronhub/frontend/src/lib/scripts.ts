@@ -22,19 +22,28 @@ export const byteLength = (text: string): number => new TextEncoder().encode(tex
 const SPACE_LIKE = /[   -   　]/;
 const SPACE_LIKE_G = new RegExp(SPACE_LIKE.source, 'g');
 
-export type TextPart = { kind: 'text'; text: string } | { kind: 'space'; code: string; char: string };
+/**
+ * Characters the API refuses as hidden (controls except TAB, format characters, separators, private use and the
+ * blank-looking ones). They never reach a stored version, but the editor shows the line the server complained about,
+ * so a reviewer-to-be can find them.
+ */
+const HIDDEN_G = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0\u{E0100}-\u{E01EF}]/gu;
+const SPACE_OR_HIDDEN_G = new RegExp(`${SPACE_LIKE.source}|${HIDDEN_G.source}`, 'gu');
+
+export type TextPart = { kind: 'text'; text: string } | { kind: 'space'; code: string; char: string; hidden: boolean };
 
 /** `U+00A0` for a character. */
 export const codePointLabel = (char: string): string => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 
 /** Splits text into plain runs and space-like characters that must be drawn visibly. */
-export function splitVisible(text: string): TextPart[] {
+export function splitVisible(text: string, includeHidden = false): TextPart[] {
   const parts: TextPart[] = [];
   let last = 0;
-  for (const m of text.matchAll(SPACE_LIKE_G)) {
+  for (const m of text.matchAll(includeHidden ? SPACE_OR_HIDDEN_G : SPACE_LIKE_G)) {
+    if (m[0] === '\t') continue;
     const at = m.index ?? 0;
     if (at > last) parts.push({ kind: 'text', text: text.slice(last, at) });
-    parts.push({ kind: 'space', code: codePointLabel(m[0]), char: m[0] });
+    parts.push({ kind: 'space', code: codePointLabel(m[0]), char: m[0], hidden: !SPACE_LIKE.test(m[0]) });
     last = at + m[0].length;
   }
   if (last < text.length) parts.push({ kind: 'text', text: text.slice(last) });

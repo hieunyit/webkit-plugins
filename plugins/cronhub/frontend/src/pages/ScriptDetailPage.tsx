@@ -75,7 +75,7 @@ export default function ScriptDetailPage() {
         {!can.write && !can.approve && <Alert variant="info">{t('script.metadataOnly')}</Alert>}
         <ScriptVersions scriptId={script.id} slug={script.slug} latest={script.latest_version_number ?? 0} />
       </DetailPage>
-      <ScriptEditorDialog open={editor} script={script} onClose={() => setEditor(false)} />
+      <ScriptEditorDialog open={editor} scriptId={script.id} onClose={() => setEditor(false)} />
       <ActionDialog spec={spec} onClose={() => setSpec(null)} />
     </PageContainer>
   );

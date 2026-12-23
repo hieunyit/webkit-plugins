@@ -114,7 +114,7 @@ export default function ScriptsTab() {
           emptyDescription: can.write ? t('script.emptyHint') : undefined,
         }}
       />
-      <ScriptEditorDialog open={editor !== null} script={editor?.script ?? null} onClose={() => setEditor(null)} onSaved={(r) => { if (!editor?.script && r?.id) go(scriptPath(r.id)); }} />
+      <ScriptEditorDialog open={editor !== null} scriptId={editor?.script?.id ?? null} onClose={() => setEditor(null)} onSaved={(r) => { if (!editor?.script && r?.id) go(scriptPath(r.id)); }} />
       <ActionDialog spec={spec} onClose={() => setSpec(null)} />
     </>
   );

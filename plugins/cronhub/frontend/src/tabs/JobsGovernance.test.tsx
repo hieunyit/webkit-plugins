@@ -22,6 +22,7 @@ const base: Job = {
 let jobs: Job[];
 let revisionAuthor: string;
 let inFlight: number;
+let activeMaxRun: number;
 beforeEach(() => {
   document.body.replaceChildren();
   requestRaw.mockReset();
@@ -29,10 +30,11 @@ beforeEach(() => {
   jobs = [base];
   revisionAuthor = 'me';
   inFlight = 0;
+  activeMaxRun = 7200;
   requestRaw.mockImplementation(async (path: string) => {
     if (path === '/cronhub/jobs') return { data: { items: jobs } };
     if (path === '/cronhub/runs') return { data: { items: [], total_size: inFlight } };
-    if (path.includes('/revisions/')) return { data: { id: 'rev-1', job_id: 'j', revision_number: 2, state: 'submitted', active: false, catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_mode: 'pinned', target_ids: ['x'], schedule: null, timezone: null, offline_ttl_seconds: null, max_run_seconds: 21600, created_by: revisionAuthor, created_at: '2026-12-01T00:00:00Z' } };
+    if (path.includes('/revisions/')) return { data: { id: path.split('/').pop(), max_run_seconds: path.endsWith('active-rev') ? activeMaxRun : 21600, job_id: 'j', revision_number: 2, state: 'submitted', active: false, catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_mode: 'pinned', target_ids: ['x'], schedule: null, timezone: null, offline_ttl_seconds: null, created_by: revisionAuthor, created_at: '2026-12-01T00:00:00Z' } };
     return { data: {} };
   });
 });
@@ -83,16 +85,26 @@ describe('approve dialog', () => {
 
 describe('publish dialog copy', () => {
   it('explains drain; a Local job adds the handover time (twice the run maximum), a paused job says publishing clears the pause', async () => {
-    jobs = [{ ...base, mode: 'local', paused_at: '2026-12-01T00:00:00Z' }];
+    jobs = [{ ...base, mode: 'local', paused_at: '2026-12-01T00:00:00Z', active_revision_id: 'active-rev', max_run_seconds: 21600 }];
     await render(['cronhub:publish']);
     await click(rowButton('actions.publish'));
     await settle();
     expect(dialogText()).toContain('job.consequence.publishDrain');
     expect(dialogText()).toContain('job.consequence.publishClearsPause');
     expect(dialogText()).toContain('job.consequence.publishLocal');
+    // The numbers come from the ACTIVE revision (2 h), not from the revision being published (6 h).
+    expect(requestRaw.mock.calls.some((c) => String(c[0]).endsWith('/revisions/active-rev'))).toBe(true);
+  });
+
+  it('a job never published has no previous runs, so no drain sentence', async () => {
+    await render(['cronhub:publish']);
+    await click(rowButton('actions.publish'));
+    await settle();
+    expect(dialogText()).not.toContain('job.consequence.publishDrain');
   });
 
   it('a running Central job that is not paused gets neither the pause nor the Local sentence', async () => {
+    jobs = [{ ...base, active_revision_id: 'active-rev' }];
     await render(['cronhub:publish']);
     await click(rowButton('actions.publish'));
     await settle();
@@ -110,6 +122,9 @@ describe('publish dialog copy', () => {
     expect(dialogText()).toContain('job.inFlight');
     expect(dialogText()).toContain('job.inFlightOpen');
     const run = requestRaw.mock.calls.find((c) => c[0] === '/cronhub/runs')![1].query;
-    expect(run).toMatchObject({ job_id: 'j', status: 'claimed,running,cancel_requested' });
+    // claimed attempts have not started and follow the new revision, so only running and cancelling ones count
+    const statuses = requestRaw.mock.calls.filter((c) => c[0] === '/cronhub/runs').map((c) => c[1].query.status).sort();
+    expect(statuses).toEqual(['cancel_requested', 'running']);
+    expect(run.job_id).toBe('j');
   });
 });

@@ -5,6 +5,8 @@ import type { ScriptParameter } from '../api/client';
 import { MAX_PARAMETERS, PARAMETER_TYPES, type ParameterType } from './scripts';
 
 export interface ParameterDraft {
+  /** Stable React key; never sent. */
+  uid: number;
   name: string;
   type: ParameterType;
   required: boolean;
@@ -19,8 +21,9 @@ export interface ParameterDraft {
   values: string;
 }
 
+let nextUid = 1;
 export const emptyDraft = (): ParameterDraft => ({
-  name: '', type: 'string', required: false, manual: false, default: '', description: '', maxLength: '', pattern: '', min: '', max: '', values: '',
+  uid: nextUid++, name: '', type: 'string', required: false, manual: false, default: '', description: '', maxLength: '', pattern: '', min: '', max: '', values: '',
 });
 
 export function fromParameter(p: ScriptParameter): ParameterDraft {

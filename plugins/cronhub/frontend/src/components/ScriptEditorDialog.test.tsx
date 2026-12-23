@@ -14,15 +14,19 @@ const problem = (status: number, code: string, extra: Record<string, unknown> = 
 const script: Script = { id: 's1', scope_id: 'sc', slug: 'backup', name: 'Backup', description: 'd', version: 3, created_at: '2026-12-01T00:00:00Z', created_by: 'u', latest_version_id: 'v2', latest_version_number: 2, latest_sha256: 'ab'.repeat(32), latest_interpreter: 'sh', latest_size_bytes: 10 };
 const latestVersion = { id: 'v2', script_id: 's1', version_number: 2, sha256: 'ab'.repeat(32), size_bytes: 10, interpreter: 'sh', parameters: [{ name: 'mode', type: 'enum', values: ['a', 'b'], default: 'a', manual: true }], created_by: 'u', created_at: '2026-12-01T00:00:00Z', reason: 'r', revoked: false, content: 'echo old\n' };
 
+let row: Record<string, unknown>;
 let writes: Array<{ path: string; init: Record<string, any> }>;
 let writeImpl: () => unknown;
 beforeEach(() => {
   document.body.replaceChildren();
   writes = [];
+  row = { ...script };
   writeImpl = () => ({ data: { id: 's1', version: 4 } });
   requestRaw.mockReset();
   requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
+    if (init.method === 'GET' && path === '/cronhub/scripts/s1') return { data: row };
     if (init.method === 'GET' && path === '/cronhub/scripts/s1/versions/2') return { data: latestVersion };
+    if (init.method === 'GET' && path === '/cronhub/scripts/s1/versions/3') return { data: { ...latestVersion, version_number: 3, content: 'echo theirs\n' } };
     writes.push({ path, init: init as never });
     return writeImpl();
   });
@@ -33,8 +37,8 @@ const field = (name: string) => q(`[name="${name}"]`);
 const submit = () => document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const ack = () => document.body.querySelector<HTMLInputElement>('input[type="checkbox"]:not([aria-label])')!;
 
-async function open(s: Script | null) {
-  await mount(<ScriptEditorDialog open script={s} onClose={() => undefined} />);
+async function open(id: string | null) {
+  await mount(<ScriptEditorDialog open scriptId={id} onClose={() => undefined} />);
   await flush();
   await flush();
 }
@@ -147,6 +151,9 @@ describe('secret guard', () => {
     await fillCreate();
     await click(submit());
     expect(document.body.textContent).toContain('script.secretBlockedPointer');
+    // The finding belongs to the parameter drafts: changing them clears it.
+    await click([...document.body.querySelectorAll('button')].find((b) => b.textContent === 'script.param.add')!);
+    expect(document.body.textContent).not.toContain('script.secretBlockedPointer');
   });
 });
 
@@ -160,6 +167,15 @@ describe('field errors from the server', () => {
     expect(document.body.textContent).toContain('script.hiddenCharacterAction');
     expect(document.body.textContent).toContain('script.lineExcerpt');
     expect(document.body.querySelector('[data-space-marker="U+00A0"]')).not.toBeNull();
+  });
+
+  it('marks control and format characters of the offending line, not only spaces', async () => {
+    writeImpl = () => { throw problem(422, 'validation_failed', { errors: [{ pointer: '/content', code: 'invalid_format', message: 'Line 1 contains an invisible or bidirectional formatting character, which can hide code from a reviewer' }] }); };
+    await open(null);
+    await fillCreate('a\u202Eb\u200Bc\n');
+    await click(submit());
+    const marks = [...document.body.querySelectorAll('[data-hidden-char="true"]')].map((e) => e.textContent);
+    expect(marks).toEqual(['U+202E', 'U+200B']);
   });
 
   it('puts a parameter error on its own parameter', async () => {
@@ -188,7 +204,7 @@ describe('field errors from the server', () => {
 
 describe('ScriptEditorDialog add version', () => {
   it('starts from the latest version (source, interpreter, contract) and sends If-Match with the script version', async () => {
-    await open(script);
+    await open('s1');
     expect(field('content').value).toBe('echo old\n');
     expect(field('interpreter').value).toBe('sh');
     expect(q('[aria-label="script.param.nameOf"]').value).toBe('mode');
@@ -202,13 +218,60 @@ describe('ScriptEditorDialog add version', () => {
     expect(writes[0]!.init.body).toMatchObject({ interpreter: 'sh', content: 'echo new\n', reason: 'update', parameters: [{ name: 'mode', type: 'enum', values: ['a', 'b'], default: 'a', manual: true }] });
   });
 
-  it('keeps the edits and asks for a review after a 412', async () => {
+  it('412: keeps the typed text although the script row changes underneath, and does not apply the other version over it', async () => {
     writeImpl = () => { throw problem(412, 'etag_mismatch'); };
-    await open(script);
+    await open('s1');
     await typeInto(field('content'), 'echo mine\n');
     await typeInto(field('reason'), 'update');
+    // Somebody adds version 3 before the user saves.
+    row = { ...script, version: 4, latest_version_number: 3, latest_sha256: 'cd'.repeat(32) };
     await click(submit());
-    expect(document.body.textContent).toContain('cronhub:errors.stale');
+    await flush();
+    await flush();
     expect(field('content').value).toBe('echo mine\n');
+    expect(field('reason').value).toBe('update');
+    expect(document.body.querySelectorAll('[role="dialog"]').length).toBeGreaterThan(1);
+  });
+
+  it('412: after the comparison the resubmit carries the new If-Match and succeeds, still with the typed text', async () => {
+    let first = true;
+    writeImpl = () => {
+      if (first) { first = false; throw problem(412, 'etag_mismatch'); }
+      return { data: { id: 's1', version: 5 } };
+    };
+    await open('s1');
+    await typeInto(field('content'), 'echo mine\n');
+    await typeInto(field('reason'), 'update');
+    row = { ...script, version: 4, latest_version_number: 3, latest_sha256: 'cd'.repeat(32) };
+    await click(submit());
+    await flush();
+    await flush();
+    await click([...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('errors.reloadLatest'))!);
+    await flush();
+    await click(submit());
+    expect(writes).toHaveLength(2);
+    expect(writes[0]!.init.ifMatch).toBe('"v3"');
+    expect(writes[1]!.init.ifMatch).toBe('"v4"');
+    expect(writes[1]!.init.body.content).toBe('echo mine\n');
+    expect(writes[1]!.init.idempotencyKey).not.toBe(writes[0]!.init.idempotencyKey);
+  });
+
+  it('does not overwrite typing that started before the latest version arrived', async () => {
+    await open('s1');
+    await typeInto(field('reason'), 'typed early');
+    expect(field('reason').value).toBe('typed early');
+  });
+
+  it('blocks submit and says so when the latest version cannot be loaded', async () => {
+    requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
+      if (init.method === 'GET' && path === '/cronhub/scripts/s1') return { data: row };
+      if (init.method === 'GET') throw problem(500, 'internal');
+      writes.push({ path, init: init as never });
+      return { data: {} };
+    });
+    await open('s1');
+    await flush();
+    expect(document.body.textContent).toContain('script.loadFailed');
+    expect(submit().disabled).toBe(true);
   });
 });

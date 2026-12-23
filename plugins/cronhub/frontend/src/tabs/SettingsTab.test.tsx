@@ -51,6 +51,6 @@ describe('SettingsTab run maximum limit', () => {
     await mountAt(<SettingsTab />, '/cronhub/settings');
     await settle();
     const apply = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'settings.applyRunCap')!;
-    expect(apply.disabled).toBe(true);
+    expect(apply.disabled || apply.getAttribute('aria-disabled') === 'true').toBe(true);
   });
 });

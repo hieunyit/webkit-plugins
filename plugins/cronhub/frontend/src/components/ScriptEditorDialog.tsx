@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Alert, Checkbox, FormDialog, FormErrorSummary, FormField, Input, Select, Textarea, useToast, useWebkitForm } from '@hieunyit/webkit-ui';
+import { Alert, Checkbox, FormDialog, FormErrorSummary, FormField, Input, Select, Textarea, useConflict412, useToast, useWebkitForm, versionIfMatch } from '@hieunyit/webkit-ui';
 import { describeFieldError, isApiError } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
-import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation, type Script } from '../api/client';
+import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
-import { describeCronHubError, errorStatus } from '../lib/errors';
+import { describeCronHubError } from '../lib/errors';
 import { draftProblems, fromParameter, toParameter, type ParameterDraft } from '../lib/scriptParams';
 import { INTERPRETERS, MAX_SCRIPT_BYTES, byteLength, excerpt, secretProblem, scriptFieldProblems, spaceLikeLines, type SecretBlock, type SecretWarning } from '../lib/scripts';
 import { useScopeId } from '../lib/scope';
@@ -20,58 +20,99 @@ const FIELDS = ['slug', 'name', 'description', 'interpreter', 'content', 'reason
 type Failure = { kind: 'warning'; lines: number[] } | { kind: 'blocking'; line?: number; secretKind?: string; pointer?: string };
 
 /**
- * Create a script (script === null) with its version 1, or add the next version of `script`. Versions are immutable,
- * so editing always means adding one; the reason goes into the audit entry. The secret guard has two tiers: a blocking
- * finding is refused, a warning (password-style assignment) is sent again with an explicit acknowledgement.
+ * Create a script (scriptId === null) with its version 1, or add the next version of the script `scriptId`. Versions
+ * are immutable, so editing always means adding one; the reason goes into the audit entry. The secret guard has two
+ * tiers: a blocking finding is refused, a warning (password-style assignment) is sent again with an explicit
+ * acknowledgement.
+ *
+ * The dialog reads the live script row itself and fixes its If-Match when it opens. A 412 (someone added a version)
+ * keeps the user's text, opens the standard comparison with the latest row and, once the user accepts it, continues
+ * with the new If-Match; the latest version is applied to the form once, only while the form is still pristine.
  */
-export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: boolean; script: Script | null; onClose: () => void; onSaved?: (result: Mutation | null | undefined) => void }) {
+export function ScriptEditorDialog({ open, scriptId, onClose, onSaved }: { open: boolean; scriptId: string | null; onClose: () => void; onSaved?: (result: Mutation | null | undefined) => void }) {
   const { t } = useTranslation('cronhub');
   const api = useCronHubApi();
-  const qc = useQueryClient();
   const { toast } = useToast();
   const scopeId = useScopeId();
-  const mode = script ? 'version' : 'create';
-  const scriptId = script?.id ?? '';
-  const latestNumber = script?.latest_version_number ?? 0;
+  const mode = scriptId ? 'version' : 'create';
   const [errors, setErrors] = useState<string[]>([]);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [drafts, setDrafts] = useState<ParameterDraft[]>([]);
+  const [initialDrafts, setInitialDrafts] = useState('[]');
   const [serverParamProblems, setServerParamProblems] = useState<Map<number, string>>(new Map());
   const [hiddenLines, setHiddenLines] = useState<number[]>([]);
   const [attempted, setAttempted] = useState(false);
+  // The script row and its latest version number as the user first saw them (this open).
+  const [base, setBase] = useState<{ number: number; sha256: string } | null>(null);
+  const applied = useRef(false);
   const schema = useMemo(() => scriptFormSchema((k) => t(k), mode), [t, mode]);
   const form = useWebkitForm<ScriptFormValues>(schema, { defaultValues: EMPTY });
   const mutation = useCronHubMutation<CronHubAction, Mutation | null | undefined>({ mutationFn: (a, ctx, action) => performAction(a, ctx, action) });
   const { reset: resetMutation } = mutation;
 
-  // A new version starts from the latest one, which the author may read (write permission), as the base to change.
-  const latest = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'script-version', scopeId, scriptId, latestNumber],
-    enabled: !!scopeId && open && !!script && latestNumber > 0,
-    gcTime: 0,
-    queryFn: () => api.GET('/cronhub/scripts/{id}/versions/{version}', { path: { id: scriptId, version: latestNumber }, query: { scope_id: scopeId } }),
+  const row = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'script', scopeId, scriptId ?? ''],
+    enabled: !!scopeId && open && !!scriptId,
+    queryFn: () => api.GET('/cronhub/scripts/{id}', { path: { id: scriptId ?? '' }, query: { scope_id: scopeId } }),
   });
-  const latestData = latest.data;
+  const script = row.data;
+
+  const conflict = useConflict412<{ latest_version: number; sha256: string }>({
+    fieldLabels: { latest_version: t('script.conflictLatest'), sha256: t('script.sha256') },
+    loadLatest: async () => {
+      const latest = await api.GET('/cronhub/scripts/{id}', { path: { id: scriptId ?? '' }, query: { scope_id: scopeId } });
+      return { values: { latest_version: latest.latest_version_number ?? 0, sha256: latest.latest_sha256 ?? '' }, etag: versionIfMatch(latest.version) };
+    },
+    // Keep what the user typed; accepting the latest row only moves the If-Match forward.
+    onReloadLatest: (latest) => setBase({ number: latest.values.latest_version, sha256: latest.values.sha256 }),
+  });
+  const { begin } = conflict;
 
   useEffect(() => {
     if (!open) return;
-    form.reset(script ? { ...EMPTY, slug: script.slug, name: script.name, description: script.description, interpreter: script.latest_interpreter ?? 'bash' } : EMPTY);
+    form.reset(EMPTY);
     setDrafts([]);
+    setInitialDrafts('[]');
     setErrors([]);
     setFailure(null);
     setAcknowledged(false);
     setServerParamProblems(new Map());
     setHiddenLines([]);
     setAttempted(false);
+    setBase(null);
+    applied.current = false;
+    begin(undefined);
     resetMutation();
-    // Reset only when the dialog opens for another target, never because a refetch handed it a fresher script row.
-  }, [open, scriptId, form, resetMutation]);
+  }, [open, scriptId, form, resetMutation, begin]);
 
+  // The row is read once per open: its version is the If-Match of the first submit, its latest number picks the
+  // version the new one starts from. Later refetches never touch either.
   useEffect(() => {
-    if (!open || !latestData) return;
+    if (!open || !scriptId || !script || base || row.isFetching) return;
+    begin(versionIfMatch(script.version));
+    setBase({ number: script.latest_version_number ?? 0, sha256: script.latest_sha256 ?? '' });
+    form.reset({ ...EMPTY, slug: script.slug, name: script.name, description: script.description, interpreter: script.latest_interpreter ?? 'bash' });
+  }, [open, scriptId, script, base, row.isFetching, begin, form]);
+
+  // A new version starts from the latest one, which the author may read (write permission).
+  const baseNumber = base?.number ?? 0;
+  const latest = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'script-version', scopeId, scriptId ?? '', baseNumber],
+    enabled: !!scopeId && open && !!scriptId && baseNumber > 0,
+    gcTime: 0,
+    queryFn: () => api.GET('/cronhub/scripts/{id}/versions/{version}', { path: { id: scriptId ?? '', version: baseNumber }, query: { scope_id: scopeId } }),
+  });
+  const latestData = latest.data;
+  useEffect(() => {
+    if (!open || !latestData || applied.current) return;
+    applied.current = true;
+    // Only a pristine form takes the latest source; anything the user already typed stays.
+    if (form.formState.isDirty) return;
     form.reset({ ...form.getValues(), interpreter: latestData.interpreter, content: latestData.content ?? '' });
-    setDrafts(latestData.parameters.map(fromParameter));
+    const next = latestData.parameters.map(fromParameter);
+    setDrafts(next);
+    setInitialDrafts(JSON.stringify(next.map(toParameter)));
   }, [open, latestData, form]);
 
   const values = form.watch();
@@ -79,6 +120,9 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
   const size = byteLength(content);
   const spaces = spaceLikeLines(content);
   const problems = draftProblems(drafts);
+  const draftsDirty = JSON.stringify(drafts.map(toParameter)) !== initialDrafts;
+  const loadFailed = !!scriptId && (row.isError || latest.isError);
+  const loading = !!scriptId && !loadFailed && (row.isLoading || latest.isLoading || !base);
   const needsAck = failure?.kind === 'warning';
 
   // A finding refers to the text that was sent; once the text changes, the warning and its acknowledgement are void.
@@ -99,8 +143,8 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
     }
     const parameters = drafts.map(toParameter);
     const ack = needsAck && acknowledged ? { acknowledge_secret_warning: true as const } : {};
-    const action: CronHubAction = script
-      ? { kind: 'addScriptVersion', id: script.id, version: script.version, body: { interpreter: v.interpreter, content: v.content, parameters, reason: v.reason, ...ack } }
+    const action: CronHubAction = scriptId
+      ? { kind: 'addScriptVersion', id: scriptId, version: script?.version, ifMatch: conflict.ifMatch, body: { interpreter: v.interpreter, content: v.content, parameters, reason: v.reason, ...ack } }
       : { kind: 'createScript', body: { slug: v.slug, name: v.name, description: v.description || undefined, interpreter: v.interpreter, content: v.content, parameters, reason: v.reason, ...ack } };
     try {
       const result = await mutation.mutateAsync(action);
@@ -108,9 +152,20 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
       onSaved?.(result);
       onClose();
     } catch (err) {
+      if (await conflict.handle(err, { latest_version: base?.number ?? 0, sha256: base?.sha256 ?? '' })) return;
       handleFailure(err);
     }
   });
+
+  const changeDrafts = (next: ParameterDraft[]) => {
+    setDrafts(next);
+    setServerParamProblems(new Map());
+    setFailure((f) => (f?.kind === 'blocking' && f.pointer?.startsWith('/parameters') ? null : f));
+  };
+  const pointerLabel = (pointer: string): string => {
+    const m = /^\/parameters\/(\d+)\/(\w+)/.exec(pointer);
+    return m ? t('script.paramPointer', { name: drafts[Number(m[1])]?.name || String(Number(m[1]) + 1), field: m[2] }) : pointer;
+  };
 
   function handleFailure(err: unknown) {
     const secret = secretProblem(err);
@@ -144,7 +199,6 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
       setErrors(general);
       return;
     }
-    if (errorStatus(err) === 412) void qc.invalidateQueries({ queryKey: [CRONHUB_QUERY_ROOT] });
     setErrors([describeCronHubError(err, t)]);
   }
 
@@ -166,16 +220,17 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
       open={open}
       onClose={onClose}
       title={script ? t('script.versionTitle', { slug: script.slug }) : t('script.createTitle')}
-      description={script ? t('script.versionHint', { number: latestNumber + 1 }) : t('script.createHint')}
+      description={script ? t('script.versionHint', { number: baseNumber + 1 }) : t('script.createHint')}
       isSubmitting={form.formState.isSubmitting}
-      isDirty={form.formState.isDirty || drafts.length > 0}
-      submitLabel={script ? t('script.versionSubmit') : t('script.createSubmit')}
-      submitDisabled={(needsAck && !acknowledged) || (!!script && latest.isLoading)}
+      isDirty={form.formState.isDirty || draftsDirty}
+      submitLabel={scriptId ? t('script.versionSubmit') : t('script.createSubmit')}
+      submitDisabled={(needsAck && !acknowledged) || loadFailed || loading}
       onSubmit={submit}
+      conflict={conflict}
       size="xl"
     >
-      <FormErrorSummary errors={[...errors, ...(mutationError ? [mutationError] : [])]} />
-      {!script && (
+      <FormErrorSummary errors={[...errors, ...(mutationError ? [mutationError] : []), ...(loadFailed ? [t('script.loadFailed')] : [])]} />
+      {!scriptId && (
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={t('script.slug')} description={t('script.slugHint')} error={form.formState.errors.slug?.message} required>
             <Input autoComplete="off" {...form.register('slug')} />
@@ -203,7 +258,6 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
           autoComplete="off"
           wrap="off"
           className="font-mono text-xs"
-          aria-describedby="script-content-size"
           {...form.register('content')}
         />
       </FormField>
@@ -222,7 +276,7 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
         <Alert variant="danger">
           <p>{t('script.hiddenCharacterAction')}</p>
           <ul className="mt-1 font-mono text-xs">
-            {shown.map((x) => <li key={x.line}>{t('script.lineExcerpt', { line: x.line })} <VisibleText text={x.text} /></li>)}
+            {shown.map((x) => <li key={x.line}>{t('script.lineExcerpt', { line: x.line })} <VisibleText text={x.text} hidden /></li>)}
           </ul>
         </Alert>
       )}
@@ -230,7 +284,7 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
         <Alert variant="danger">
           <p>
             {failure.pointer
-              ? t('script.secretBlockedPointer', { kind: secretKindLabel(failure.secretKind), pointer: failure.pointer })
+              ? t('script.secretBlockedPointer', { kind: secretKindLabel(failure.secretKind), pointer: pointerLabel(failure.pointer) })
               : t('script.secretBlockedLine', { kind: secretKindLabel(failure.secretKind), line: failure.line ?? 0 })}
           </p>
           <p className="mt-1">{t('script.secretBlockedHint')}</p>
@@ -248,7 +302,7 @@ export function ScriptEditorDialog({ open, script, onClose, onSaved }: { open: b
           </label>
         </Alert>
       )}
-      <ParametersEditor drafts={drafts} onChange={setDrafts} problems={attempted ? problems : new Map()} serverProblems={serverParamProblems} />
+      <ParametersEditor drafts={drafts} onChange={changeDrafts} problems={attempted ? problems : new Map()} serverProblems={serverParamProblems} />
       <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>
         <Input autoComplete="off" {...form.register('reason')} />
       </FormField>

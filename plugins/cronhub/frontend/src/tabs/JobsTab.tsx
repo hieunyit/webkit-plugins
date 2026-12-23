@@ -14,7 +14,6 @@ import type { CellContext, Columns } from '../lib/columns';
 import { APPROVAL_KINDS, ENVIRONMENTS, JOB_MODES, JOB_STATES, filterProblems, searchParam } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
 import { canRunJob } from '../lib/rules';
-import { formatDuration } from '../lib/format';
 import { jobPath, useCronHubNavigate } from '../lib/nav';
 import { useScopeId } from '../lib/scope';
 
@@ -87,9 +86,7 @@ export default function JobsTab() {
   // What publishing does to work that is already running, spelled out (drain, pause, Local handover: ADR 2.2 and 2.4).
   const publishNotes = (row: Job): string[] => [
     t('job.consequence.publish'),
-    t('job.consequence.publishDrain', { duration: formatDuration(row.max_run_seconds, t) }),
     ...(row.paused_at ? [t('job.consequence.publishClearsPause')] : []),
-    ...(row.mode === 'local' ? [t('job.consequence.publishLocal', { hours: Math.ceil((2 * row.max_run_seconds) / 3600) })] : []),
   ];
   const ask = (row: Job, action: string) => {
     const target = [t('job.targetLine', { slug: row.slug, env: L.env(row.env) })];
@@ -102,7 +99,7 @@ export default function JobsTab() {
         setSpec({ title: t('job.dialog.approve', { slug: row.slug }), target, revision: { jobId: row.id, revisionId: row.latest_revision_id }, approving: true, confirmLabel: L.action('approve'), danger: false, confirm: true, build: (reason) => ({ kind: 'approveRevision', ...base, revisionId: row.latest_revision_id, reason }) });
         break;
       case 'publish':
-        setSpec({ title: t('job.dialog.publish', { slug: row.slug }), target: [...target, ...publishNotes(row)], inFlightJobId: row.id, revision: { jobId: row.id, revisionId: row.latest_revision_id }, confirmLabel: L.action('publish'), danger: false, confirm: true, build: (reason) => ({ kind: 'publishRevision', ...base, revisionId: row.latest_revision_id, reason }) });
+        setSpec({ title: t('job.dialog.publish', { slug: row.slug }), target: [...target, ...publishNotes(row)], inFlightJobId: row.id, drain: { jobId: row.id, activeRevisionId: row.active_revision_id, local: row.mode === 'local' }, revision: { jobId: row.id, revisionId: row.latest_revision_id }, confirmLabel: L.action('publish'), danger: false, confirm: true, build: (reason) => ({ kind: 'publishRevision', ...base, revisionId: row.latest_revision_id, reason }) });
         break;
       case 'run':
         setSpec({ title: t('job.dialog.run', { slug: row.slug }), target: [...target, t('job.consequence.run')], confirmLabel: L.action('run'), danger: false, confirm: false, build: (reason) => ({ kind: 'runJob', ...base, reason }) });

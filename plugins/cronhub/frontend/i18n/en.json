@@ -174,7 +174,9 @@
     "maxRunRefused": "The run maximum is above the workspace limit or the limit of a target runner. Lower it, or change the limit in Settings.",
     "inFlight_one": "{{count}} run of the previous revision is still in flight. Publishing does not stop it.",
     "inFlight_other": "{{count}} runs of the previous revision are still in flight. Publishing does not stop them.",
-    "inFlightOpen": "Open executions"
+    "inFlightOpen": "Open executions",
+    "maxRunKeep": "Keep current",
+    "maxRunHintRevise": "1 to 360 minutes. Leave it unchanged (or empty) to keep the current value of this job exactly. The workspace limit is {{cap}}, and a target runner may have a lower limit of its own. A runner without long-run support only accepts 1 h."
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -201,7 +203,8 @@
     "applyRunCap": "Save run maximum limit",
     "runCapApplyTitle": "Change the run maximum limit",
     "runCapHint": "The default for a new revision is 6 h or this limit, whichever is lower. A hung run keeps its runner busy for up to the run maximum.",
-    "runCapLowered": "Lowering it never stops a running attempt. Revisions above the new limit can no longer be approved, published or run, and their scheduled work is denied."
+    "runCapLowered": "Lowering it never stops a running attempt. Revisions above the new limit can no longer be approved, published or run, and their scheduled work is denied.",
+    "runCapUnchanged": "Choose a different value first."
   },
   "run": {
     "logs": "Execution log",
@@ -610,7 +613,7 @@
     },
     "consequence": {
       "archive": "No new version and no new revision can use this script. Published revisions keep running.",
-      "revoke": "Irreversible emergency brake: runs that use this version are stopped and no revision can run it. This is not an approval and cannot be undone."
+      "revoke": "Irreversible emergency brake: runs that use this version are stopped and no revision can run it. This is not an approval and cannot be undone. A Local runner that is offline keeps running a revoked version until its offline window expires; it learns of the revocation only when it reaches the center."
     },
     "param": {
       "title": "Parameters",
@@ -661,6 +664,10 @@
         "integerDefault": "The default must be a whole number within the range.",
         "maxLength": "The longest value must be a whole number between 1 and 1024."
       }
-    }
+    },
+    "hiddenMarker": "Hidden character {{code}}",
+    "conflictLatest": "Latest version",
+    "loadFailed": "The current version of this script could not be loaded, so nothing can be saved. Close the dialog and try again.",
+    "paramPointer": "parameter {{name}} ({{field}})"
   }
 }

@@ -174,7 +174,9 @@
     "maxRunRefused": "Thời gian chạy tối đa vượt giới hạn của workspace hoặc của một runner đích. Hãy giảm xuống, hoặc đổi giới hạn trong Cấu hình.",
     "inFlight_other": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
     "inFlightOpen": "Mở danh sách thực thi",
-    "inFlight_one": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng."
+    "inFlight_one": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
+    "maxRunKeep": "Giữ giá trị hiện tại",
+    "maxRunHintRevise": "Từ 1 đến 360 phút. Để nguyên (hoặc để trống) để giữ đúng giá trị hiện tại của công việc. Giới hạn của workspace là {{cap}}, và runner đích có thể có giới hạn thấp hơn. Runner không hỗ trợ chạy dài chỉ nhận 1 giờ."
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -201,7 +203,8 @@
     "applyRunCap": "Lưu giới hạn thời gian chạy",
     "runCapApplyTitle": "Đổi giới hạn thời gian chạy tối đa",
     "runCapHint": "Mặc định của phiên bản mới là 6 giờ hoặc giới hạn này, lấy giá trị thấp hơn. Một lần chạy bị treo giữ runner bận tới hết thời gian chạy tối đa.",
-    "runCapLowered": "Hạ giới hạn không dừng lần chạy đang chạy. Phiên bản vượt giới hạn mới không còn được duyệt, phát hành hay chạy, và các lần chạy theo lịch của nó bị từ chối."
+    "runCapLowered": "Hạ giới hạn không dừng lần chạy đang chạy. Phiên bản vượt giới hạn mới không còn được duyệt, phát hành hay chạy, và các lần chạy theo lịch của nó bị từ chối.",
+    "runCapUnchanged": "Hãy chọn một giá trị khác trước."
   },
   "run": {
     "logs": "Nhật ký thực thi",
@@ -597,8 +600,8 @@
     "diffNewLine": "Mới",
     "diffAdded": "Dòng thêm",
     "diffRemoved": "Dòng xoá",
-    "diffBusy": "Máy chủ đang bận so sánh cho người khác. Hãy thử lại sau một lát.",
-    "diffBusyAfter": "Máy chủ đang bận so sánh cho người khác. Hãy thử lại sau {{seconds}} giây.",
+    "diffBusy": "Máy chủ đang bận với các phép so sánh khác. Hãy thử lại sau một lát.",
+    "diffBusyAfter": "Máy chủ đang bận với các phép so sánh khác. Hãy thử lại sau {{seconds}} giây.",
     "diffRetry": "Thử lại",
     "targetLine": "Script {{slug}}",
     "targetVersionLine": "Script {{slug}}, phiên bản {{number}}",
@@ -608,7 +611,7 @@
     },
     "consequence": {
       "archive": "Không phiên bản hay phiên bản công việc mới nào dùng được script này. Phiên bản công việc đã phát hành vẫn tiếp tục chạy.",
-      "revoke": "Phanh khẩn cấp, không thể hoàn tác: các lần chạy dùng phiên bản này bị dừng và không phiên bản công việc nào chạy được nó. Đây không phải là một lần duyệt."
+      "revoke": "Phanh khẩn cấp, không thể hoàn tác: các lần chạy dùng phiên bản này bị dừng và không phiên bản công việc nào chạy được nó. Đây không phải là một lần duyệt. Runner Local đang ngoại tuyến vẫn tiếp tục chạy phiên bản đã thu hồi cho đến hết thời hạn ngoại tuyến; nó chỉ biết việc thu hồi khi kết nối lại với máy chủ."
     },
     "param": {
       "title": "Tham số",
@@ -661,6 +664,10 @@
       }
     },
     "bytes_one": "{{count}} byte",
-    "spaceLikeNotice_one": "{{count}} dòng có ký tự giống khoảng trắng nhưng không phải dấu cách thường (ví dụ dấu cách không ngắt). Trình xem và so sánh hiển thị nó bằng dấu đánh dấu:"
+    "spaceLikeNotice_one": "{{count}} dòng có ký tự giống khoảng trắng nhưng không phải dấu cách thường (ví dụ dấu cách không ngắt). Trình xem và so sánh hiển thị nó bằng dấu đánh dấu:",
+    "hiddenMarker": "Ký tự ẩn {{code}}",
+    "conflictLatest": "Phiên bản mới nhất",
+    "loadFailed": "Không tải được phiên bản hiện tại của script nên chưa thể lưu. Hãy đóng hộp thoại và thử lại.",
+    "paramPointer": "tham số {{name}} ({{field}})"
   }
 }

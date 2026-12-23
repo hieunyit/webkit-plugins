@@ -115,7 +115,9 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       schedule: isScheduled ? v.schedule : undefined,
       timezone: isScheduled ? v.timezone : undefined,
       offline_ttl_seconds: v.mode === 'local' ? Number(v.offline_minutes) * 60 : undefined,
-      max_run_seconds: v.max_run_minutes ? Number(v.max_run_minutes) * 60 : undefined,
+      // Revising: an empty or untouched field sends nothing, so the server keeps the latest value to the second (a
+      // value that is not a whole number of minutes would otherwise be rounded here).
+      max_run_seconds: v.max_run_minutes && !(job && v.max_run_minutes === toValues(job).max_run_minutes) ? Number(v.max_run_minutes) * 60 : undefined,
       reason: v.reason,
     };
     try {
@@ -144,7 +146,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     { label: L.column('mode'), before: job ? L.mode(job.mode) : undefined, after: L.mode(values.mode) },
     { label: t('job.targets'), before: job ? String(job.target_ids.length) : undefined, after: String(values.target_ids.length) },
     ...(scheduled ? [{ label: t('job.schedule'), before: job?.schedule ?? undefined, after: `${values.schedule} (${values.timezone})` }] : []),
-    { label: t('job.maxRunMinutes'), before: job ? formatDuration(job.max_run_seconds, t) : undefined, after: values.max_run_minutes ? formatDuration(Number(values.max_run_minutes) * 60, t) : t('job.maxRunDefault') },
+    { label: t('job.maxRunMinutes'), before: job ? formatDuration(job.max_run_seconds, t) : undefined, after: job && (!values.max_run_minutes || values.max_run_minutes === toValues(job).max_run_minutes) ? formatDuration(job.max_run_seconds, t) : values.max_run_minutes ? formatDuration(Number(values.max_run_minutes) * 60, t) : t('job.maxRunDefault') },
     ...(local ? [{ label: t('job.offlineMinutes'), before: job?.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : undefined, after: values.offline_minutes }] : []),
   ];
   function taskLabel(x: { task_id: string; task_version: string; policy_id: string; policy_version: string }) {
@@ -220,10 +222,10 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       )}
       <FormField
         label={t('job.maxRunMinutes')}
-        description={t('job.maxRunHint', { cap: formatDuration(settings.data?.max_run_cap_seconds ?? 21600, t) })}
+        description={t(job ? 'job.maxRunHintRevise' : 'job.maxRunHint', { cap: formatDuration(settings.data?.max_run_cap_seconds ?? 21600, t) })}
         error={form.formState.errors.max_run_minutes?.message}
       >
-        <Input inputMode="numeric" autoComplete="off" placeholder={t('job.maxRunDefault')} {...form.register('max_run_minutes')} />
+        <Input inputMode="numeric" autoComplete="off" placeholder={job ? t('job.maxRunKeep') : t('job.maxRunDefault')} {...form.register('max_run_minutes')} />
       </FormField>
       <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHung')}</p>
       {local && <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHandover')}</p>}

@@ -165,6 +165,14 @@ describe('JobEditDialog', () => {
     expect((writes[0]!.init.body as Record<string, unknown>).max_run_seconds).toBe(7200);
   });
 
+  it('revising with an untouched run maximum sends nothing, so a value that is not whole minutes is kept exactly', async () => {
+    await open({ ...job, max_run_seconds: 3630 });
+    await typeInto(field('reason'), 'tweak');
+    await click(submit());
+    expect(writes).toHaveLength(1);
+    expect((writes[0]!.init.body as Record<string, unknown>).max_run_seconds).toBeUndefined();
+  });
+
   it('leaves the run maximum out for a new job so the server default applies, and checks the range', async () => {
     await open(null);
     expect(field('max_run_minutes').value).toBe('');
