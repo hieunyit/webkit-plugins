@@ -1,0 +1,15 @@
+# after-schema-upgrade-old-build-serving at 12:30:03 UTC
+plugin migrations applied 14 16
+executions 9
+targets 30
+attempts 30
+events 22
+results 6
+log chunks 0
+non-final attempts 24
+audit events (cronhub.*) 55
+incident tables 3
+index attempts_recent_finish 1
+invalid indexes 0
+core jobs cronhub.archive_reconcile succeeded 1
+core jobs cronhub.dispatch succeeded 3

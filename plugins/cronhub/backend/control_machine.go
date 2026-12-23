@@ -121,7 +121,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 		}
 		ctx := r.Context()
 		var reply any
-		err := p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
+		err := p.hostTx(ctx, func(tx pgx.Tx) error {
 			var scope, sa uuid.UUID
 			var env string
 			var generation int64

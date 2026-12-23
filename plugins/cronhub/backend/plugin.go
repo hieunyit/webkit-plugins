@@ -27,11 +27,14 @@ type Plugin struct {
 	module.Base
 	deps    module.Deps
 	archive *logstore.Service
+	// gate bounds the transactions that call into the host while holding a pool connection (txgate.go).
+	gate gateState
 }
 
 // Init initializes the CronHub plugin with runtime dependencies.
 func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	p.deps = d
+	p.sizeGate()
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
 		return nil // Control-plane operations use PostgreSQL independently of archive storage.
 	}

@@ -1,0 +1,15 @@
+# new-build-serving at 12:32:04 UTC
+plugin migrations applied 14 16
+executions 11
+targets 32
+attempts 32
+events 94
+results 31
+log chunks 0
+non-final attempts 0
+audit events (cronhub.*) 126
+incident tables 3
+index attempts_recent_finish 1
+invalid indexes 0
+core jobs cronhub.archive_reconcile succeeded 1
+core jobs cronhub.dispatch succeeded 4

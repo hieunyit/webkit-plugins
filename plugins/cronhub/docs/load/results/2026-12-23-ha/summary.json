@@ -1,0 +1,1043 @@
+{
+  "failovers": [
+    {
+      "killed": "webkit2",
+      "at": "13:37:00",
+      "pre_rate_per_s": 12.683333333333334,
+      "post_rate_per_s": 25.387922390515268
+    },
+    {
+      "killed": "webkit",
+      "at": "13:41:00",
+      "pre_rate_per_s": 0,
+      "post_rate_per_s": 25.100571677460508
+    }
+  ],
+  "label": "ha",
+  "loadgen_version": "ch14-1",
+  "webkit_ref": "725e3a87eda68ae4b713ec78464a80d635b3ec37",
+  "plugin_sha": "78f4c4804ce4+dirty",
+  "hosts": 100,
+  "replicas": 2,
+  "poll_seconds": "5s",
+  "started": "2026-12-23T20:31:23.599212215+07:00",
+  "measure_from": "2026-12-23T20:35:00+07:00",
+  "measure_to": "2026-12-23T20:45:00+07:00",
+  "ended": "2026-12-23T20:45:23.394275888+07:00",
+  "drained": true,
+  "chaos_events": [
+    {
+      "at": "2026-12-23T20:37:00.000825651+07:00",
+      "offset": "2m0s",
+      "action": "kill",
+      "service": "webkit2",
+      "done": "2026-12-23T20:37:00.95626621+07:00"
+    },
+    {
+      "at": "2026-12-23T20:38:30.00008932+07:00",
+      "offset": "3m30s",
+      "action": "start",
+      "service": "webkit2",
+      "done": "2026-12-23T20:38:34.55624949+07:00"
+    },
+    {
+      "at": "2026-12-23T20:41:00.000736486+07:00",
+      "offset": "6m0s",
+      "action": "kill",
+      "service": "webkit",
+      "done": "2026-12-23T20:41:00.958667532+07:00"
+    },
+    {
+      "at": "2026-12-23T20:42:30.001147496+07:00",
+      "offset": "7m30s",
+      "action": "start",
+      "service": "webkit",
+      "done": "2026-12-23T20:42:33.664448774+07:00"
+    }
+  ],
+  "client_counters": {
+    "cycle_backoffs": 142,
+    "dropped_connections": 1,
+    "enrolled": 100,
+    "offers_claimed": 399,
+    "probes": 64,
+    "probes_accepted": 0,
+    "probes_refused": 64,
+    "replica_failovers": 150,
+    "requests_sent": 23090,
+    "results_accepted": 399,
+    "results_rejected_by_server": 0,
+    "simulated_executions": 399
+  },
+  "results_reported_by_status": {
+    "cancelled": 1,
+    "failed": 29,
+    "succeeded": 368,
+    "unknown": 1
+  },
+  "latency_by_op_and_class": {
+    "check": {
+      "burst": {
+        "n": 408,
+        "p50_ms": 124.51399993896484,
+        "p95_ms": 168.00799560546875,
+        "p99_ms": 197.96800231933594,
+        "p999_ms": 283.0199890136719,
+        "max_ms": 283.0199890136719,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 515,
+        "p50_ms": 125.28500366210938,
+        "p95_ms": 206.6929931640625,
+        "p99_ms": 286.4750061035156,
+        "p999_ms": 342.2090148925781,
+        "max_ms": 362.07000732421875,
+        "errors": 10
+      }
+    },
+    "claim": {
+      "burst": {
+        "n": 2096,
+        "p50_ms": 150.83399963378906,
+        "p95_ms": 207.62899780273438,
+        "p99_ms": 246.48399353027344,
+        "p999_ms": 285.6099853515625,
+        "max_ms": 300.5570068359375,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 8859,
+        "p50_ms": 151.25599670410156,
+        "p95_ms": 219.031005859375,
+        "p99_ms": 270.5979919433594,
+        "p999_ms": 348.62701416015625,
+        "max_ms": 459.9280090332031,
+        "errors": 68
+      }
+    },
+    "enroll": {
+      "burst": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      }
+    },
+    "heartbeat": {
+      "burst": {
+        "n": 711,
+        "p50_ms": 123.1780014038086,
+        "p95_ms": 173.44000244140625,
+        "p99_ms": 201.58799743652344,
+        "p999_ms": 226.34300231933594,
+        "max_ms": 261.6369934082031,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 3077,
+        "p50_ms": 124.28700256347656,
+        "p95_ms": 191.06100463867188,
+        "p99_ms": 251.3300018310547,
+        "p999_ms": 330.83099365234375,
+        "max_ms": 374.9259948730469,
+        "errors": 72
+      }
+    },
+    "probe": {
+      "burst": {
+        "n": 10,
+        "p50_ms": 101.7490005493164,
+        "p95_ms": 132.9969940185547,
+        "p99_ms": 132.9969940185547,
+        "p999_ms": 132.9969940185547,
+        "max_ms": 132.9969940185547,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 48,
+        "p50_ms": 107.93000030517578,
+        "p95_ms": 168.19400024414062,
+        "p99_ms": 224.968994140625,
+        "p999_ms": 224.968994140625,
+        "max_ms": 224.968994140625,
+        "errors": 0
+      }
+    },
+    "renew": {
+      "burst": {
+        "n": 13,
+        "p50_ms": 132.74000549316406,
+        "p95_ms": 154.16000366210938,
+        "p99_ms": 158.94400024414062,
+        "p999_ms": 158.94400024414062,
+        "max_ms": 158.94400024414062,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 17,
+        "p50_ms": 132.26400756835938,
+        "p95_ms": 167.66799926757812,
+        "p99_ms": 174.43899536132812,
+        "p999_ms": 174.43899536132812,
+        "max_ms": 174.43899536132812,
+        "errors": 0
+      }
+    },
+    "result": {
+      "burst": {
+        "n": 129,
+        "p50_ms": 151.14199829101562,
+        "p95_ms": 211.2790069580078,
+        "p99_ms": 252.78199768066406,
+        "p999_ms": 253.88999938964844,
+        "max_ms": 253.88999938964844,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 220,
+        "p50_ms": 148.58700561523438,
+        "p95_ms": 273.0509948730469,
+        "p99_ms": 340.87799072265625,
+        "p999_ms": 355.81500244140625,
+        "max_ms": 355.81500244140625,
+        "errors": 0
+      }
+    },
+    "start": {
+      "burst": {
+        "n": 130,
+        "p50_ms": 142.80099487304688,
+        "p95_ms": 214.41799926757812,
+        "p99_ms": 233.80599975585938,
+        "p999_ms": 269.1159973144531,
+        "max_ms": 269.1159973144531,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 219,
+        "p50_ms": 151.52000427246094,
+        "p95_ms": 289.114990234375,
+        "p99_ms": 335.56201171875,
+        "p999_ms": 429.2959899902344,
+        "max_ms": 429.2959899902344,
+        "errors": 0
+      }
+    },
+    "ui_jobs": {
+      "burst": {
+        "n": 120,
+        "p50_ms": 12.42300033569336,
+        "p95_ms": 20.361000061035156,
+        "p99_ms": 21.666000366210938,
+        "p999_ms": 25.27899932861328,
+        "max_ms": 25.27899932861328,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 480,
+        "p50_ms": 13.170000076293945,
+        "p95_ms": 20.42799949645996,
+        "p99_ms": 27.347999572753906,
+        "p999_ms": 30.384000778198242,
+        "max_ms": 30.384000778198242,
+        "errors": 95
+      }
+    },
+    "ui_overview": {
+      "burst": {
+        "n": 120,
+        "p50_ms": 13.470000267028809,
+        "p95_ms": 21.014999389648438,
+        "p99_ms": 24.452999114990234,
+        "p999_ms": 24.74799919128418,
+        "max_ms": 24.74799919128418,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 480,
+        "p50_ms": 14.005000114440918,
+        "p95_ms": 21.649999618530273,
+        "p99_ms": 24.964000701904297,
+        "p999_ms": 74.3949966430664,
+        "max_ms": 74.3949966430664,
+        "errors": 95
+      }
+    },
+    "ui_runs": {
+      "burst": {
+        "n": 120,
+        "p50_ms": 18.12299919128418,
+        "p95_ms": 30.266000747680664,
+        "p99_ms": 41.9109992980957,
+        "p999_ms": 43.40700149536133,
+        "max_ms": 43.40700149536133,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 480,
+        "p50_ms": 17.554000854492188,
+        "p95_ms": 28.381000518798828,
+        "p99_ms": 35.654998779296875,
+        "p999_ms": 62.21699905395508,
+        "max_ms": 62.21699905395508,
+        "errors": 95
+      }
+    }
+  },
+  "responses_by_op_class_code": {
+    "check": {
+      "burst": {
+        "2xx": 408
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 505,
+        "transport": 10
+      }
+    },
+    "claim": {
+      "burst": {
+        "2xx": 2096
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 8791,
+        "transport": 68
+      }
+    },
+    "enroll": {
+      "burst": {},
+      "normal": {},
+      "recovery": {}
+    },
+    "heartbeat": {
+      "burst": {
+        "2xx": 711
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 3005,
+        "transport": 72
+      }
+    },
+    "probe": {
+      "burst": {
+        "404 not_found": 5,
+        "422 validation_failed": 5
+      },
+      "normal": {},
+      "recovery": {
+        "404 not_found": 24,
+        "422 validation_failed": 24
+      }
+    },
+    "renew": {
+      "burst": {
+        "2xx": 13
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 17
+      }
+    },
+    "result": {
+      "burst": {
+        "2xx": 129
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 220
+      }
+    },
+    "start": {
+      "burst": {
+        "2xx": 130
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 219
+      }
+    },
+    "ui_jobs": {
+      "burst": {
+        "2xx": 120
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 385,
+        "transport": 95
+      }
+    },
+    "ui_overview": {
+      "burst": {
+        "2xx": 120
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 385,
+        "transport": 95
+      }
+    },
+    "ui_runs": {
+      "burst": {
+        "2xx": 120
+      },
+      "normal": {},
+      "recovery": {
+        "2xx": 385,
+        "transport": 95
+      }
+    }
+  },
+  "ledger": {
+    "executions": 139,
+    "requested_targets": 400,
+    "attempts": 400,
+    "attempts_by_status": {
+      "cancelled": 1,
+      "failed": 29,
+      "skipped_overlap": 1,
+      "succeeded": 368,
+      "unknown": 1
+    },
+    "non_final_attempts": 0,
+    "targets_with_more_than_one_attempt": 0,
+    "duplicate_ticks": 0,
+    "duplicate_targets": 0,
+    "attempts_with_multiple_running_events": 0,
+    "attempts_claimed_more_than_once": 0,
+    "jobs_with_two_unreleased_assignments": 0,
+    "overlapping_assignments": 0,
+    "tick_gaps": null,
+    "dropped_attempts_checked": 1,
+    "dropped_attempts_not_unknown": 0,
+    "unknown_after_start_seconds": {
+      "n": 1,
+      "p50": 150.150835,
+      "p95": 150.150835,
+      "max": 150.150835
+    },
+    "claim_delay_after_tick_seconds": {
+      "burst": {
+        "n": 170,
+        "p50": 10.0287315,
+        "p95": 19.951737399999985,
+        "max": 25.618589
+      },
+      "fanout": {
+        "n": 63,
+        "p50": 6.344132,
+        "p95": 12.267039299999999,
+        "max": 15.022155
+      },
+      "steady": {
+        "n": 130,
+        "p50": 6.8355485,
+        "p95": 12.831024149999998,
+        "max": 17.302707
+      }
+    },
+    "last_claim_after_tick_seconds_by_job_kind": {
+      "burst": {
+        "n": 2,
+        "p50": 24.701255,
+        "p95": 25.5268556,
+        "max": 25.618589
+      },
+      "fanout": {
+        "n": 7,
+        "p50": 7.94636,
+        "p95": 14.317560599999998,
+        "max": 15.022155
+      },
+      "steady": {
+        "n": 130,
+        "p50": 6.8355485,
+        "p95": 12.831024149999998,
+        "max": 17.302707
+      }
+    },
+    "tick_to_execution_created_seconds": {
+      "n": 139,
+      "p50": 2.898223,
+      "p95": 6.5419482,
+      "max": 6.732276
+    },
+    "claimed_inside_own_minute": {
+      "attempts_of_fast_hosts": 363,
+      "claimed_or_run": 363
+    },
+    "incidents_by_kind": {
+      "attempt_failed": 12,
+      "attempt_unknown": 1
+    },
+    "core_jobs": [
+      {
+        "name": "cronhub.archive_reconcile",
+        "status": "succeeded",
+        "n": 3,
+        "p95_seconds": 0.0180445,
+        "max_seconds": 0.018106,
+        "max_attempt": 1
+      },
+      {
+        "name": "cronhub.dispatch",
+        "status": "succeeded",
+        "n": 14,
+        "p95_seconds": 0.46860589999999996,
+        "max_seconds": 0.511489,
+        "max_attempt": 1
+      },
+      {
+        "name": "cronhub.incidents",
+        "status": "succeeded",
+        "n": 14,
+        "p95_seconds": 0.074663,
+        "max_seconds": 0.086909,
+        "max_attempt": 1
+      }
+    ],
+    "core_jobs_duplicate_minutes": 0,
+    "pg_deadlocks": 0,
+    "max_runners_with_two_live_leases_sampled": 0,
+    "top_statements": [
+      {
+        "query": "SELECT core_api.machine_require($1)",
+        "calls": 33749,
+        "mean_ms": 8.106500174553238,
+        "max_ms": 195.08361399999998
+      },
+      {
+        "query": "SELECT id,name FROM (SELECT id,name FROM core_api.groups_public WHERE id=$1 UNION ALL SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE sc",
+        "calls": 35453,
+        "mean_ms": 1.3086974664767461,
+        "max_ms": 15.113149
+      },
+      {
+        "query": "(SELECT coalesce(CASE WHEN g.plugin_id IS NULL THEN session_user::text NOT LIKE 'webkit\\_plugin\\_%' -- a core role WHEN p.id IS NULL THEN false -- A2: no core.p",
+        "calls": 35460,
+        "mean_ms": 0.7069050271855646,
+        "max_ms": 14.208211
+      },
+      {
+        "query": "SELECT least(c.expires_at, rb.expires_at, p.expires_at) FROM core.machine_credentials c JOIN core.service_accounts sa ON sa.id = c.service_account_id AND sa.sta",
+        "calls": 33750,
+        "mean_ms": 0.2262898965333329,
+        "max_ms": 7.2405170000000005
+      },
+      {
+        "query": "SELECT c.plugin_id,c.runner_id,c.service_account_id,c.scope_kind,c.scope_id,c.env,c.protocol,c.generation FROM core.machine_credentials c JOIN core.plugins pl O",
+        "calls": 16925,
+        "mean_ms": 0.3914529211226011,
+        "max_ms": 4.468857
+      },
+      {
+        "query": "SELECT coalesce(( SELECT array_agg(e) FROM unnest(list) e WHERE EXISTS (SELECT $3 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(approved) = $4 THEN appr",
+        "calls": 209710,
+        "mean_ms": 0.030461576634399714,
+        "max_ms": 10.099779999999999
+      },
+      {
+        "query": "INSERT INTO core.machine_tx_proofs (id,plugin_id,transaction_id,action,runner_id,service_account_id,scope_kind,scope_id,env,protocol,generation,human_proof,toke",
+        "calls": 33750,
+        "mean_ms": 0.12306867119999977,
+        "max_ms": 3.018794
+      },
+      {
+        "query": "SELECT e.id,t.id,a.id,r.id,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,a.lease_until FROM cronhub.execution_attempts a JOIN cronhub.execution_ta",
+        "calls": 11335,
+        "mean_ms": 0.35307519999999815,
+        "max_ms": 36.775909000000006
+      }
+    ]
+  },
+  "resources_measured_window": [
+    {
+      "container": "cronhub-ch14-ha-db-1",
+      "samples": 120,
+      "cpu_mean_pct": 373.63766666666686,
+      "cpu_p95_pct": 549.34,
+      "cpu_max_pct": 642.98,
+      "rss_start_mib": 629.1,
+      "rss_max_mib": 658.3,
+      "rss_end_mib": 401.7,
+      "rss_growth_pct": -36.14687649022413
+    },
+    {
+      "container": "cronhub-ch14-ha-mailpit-1",
+      "samples": 120,
+      "cpu_mean_pct": 1.4684166666666667,
+      "cpu_p95_pct": 14.24,
+      "cpu_max_pct": 16.99,
+      "rss_start_mib": 5.645,
+      "rss_max_mib": 7.008,
+      "rss_end_mib": 5.789,
+      "rss_growth_pct": 2.55093002657219
+    },
+    {
+      "container": "cronhub-ch14-ha-redis-1",
+      "samples": 120,
+      "cpu_mean_pct": 4.582333333333336,
+      "cpu_p95_pct": 14.68,
+      "cpu_max_pct": 16.25,
+      "rss_start_mib": 3.543,
+      "rss_max_mib": 5.156,
+      "rss_end_mib": 3.629,
+      "rss_growth_pct": 2.4273214789726176
+    },
+    {
+      "container": "cronhub-ch14-ha-webkit-1",
+      "samples": 102,
+      "cpu_mean_pct": 20.954803921568644,
+      "cpu_p95_pct": 46.37,
+      "cpu_max_pct": 99.15,
+      "rss_start_mib": 43.71,
+      "rss_max_mib": 71.08,
+      "rss_end_mib": 35.9,
+      "rss_growth_pct": -17.867764813543815
+    },
+    {
+      "container": "cronhub-ch14-ha-webkit2-1",
+      "samples": 101,
+      "cpu_mean_pct": 17.521089108910893,
+      "cpu_p95_pct": 40.93,
+      "cpu_max_pct": 49.16,
+      "rss_start_mib": 40.74,
+      "rss_max_mib": 60.35,
+      "rss_end_mib": 45.17,
+      "rss_growth_pct": 10.873834069710357
+    }
+  ],
+  "client_violations": null,
+  "checks": [
+    {
+      "id": "C1",
+      "what": "processed == requested (every attempt of every tick is final or unknown)",
+      "limit": "0 non-final; attempts == targets",
+      "observed": "targets=400 attempts=400 non-final=0 extra-attempts=0 drained=true by-status=map[cancelled:1 failed:29 skipped_overlap:1 succeeded:368 unknown:1]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2",
+      "what": "no duplicate execution (ticks, targets, running events, client starts)",
+      "limit": "0",
+      "observed": "dup-ticks=0 dup-targets=0 multi-running=0 client-violations=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3",
+      "what": "no lease double owner",
+      "limit": "0",
+      "observed": "multi-claim=0 unreleased-assignments\u003e1=0 overlapping-assignments=0 max-hosts-with-2-live-leases(sampled/5s)=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C4",
+      "what": "no wrong target: cross-host probes always refused",
+      "limit": "0 accepted, probes \u003e 0",
+      "observed": "probes=64 refused=64 accepted=0 inconclusive(5xx, timeout)=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C5",
+      "what": "tick coverage: every scheduled (job, minute) has an execution",
+      "limit": "\u003c= 1 absent minute per job (replica stop)",
+      "observed": "jobs-with-gaps=0 total-missing=0 worst-per-job=0 gaps=[]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C6",
+      "what": "dropped attempts end unknown, no retry",
+      "limit": "all unknown, 0 extra attempts",
+      "observed": "dropped=1 not-unknown=0 extra-attempts=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L1-normal",
+      "what": "claim p95 normal",
+      "limit": "\u003c= 250 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "L1-burst",
+      "what": "claim p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=208 ms p99.9=286 max=301 n=2096 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L1-recovery",
+      "what": "claim p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=219 ms p99.9=349 max=460 n=8859 errors=68",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L2-normal",
+      "what": "heartbeat p95 normal",
+      "limit": "\u003c= 250 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "L2-burst",
+      "what": "heartbeat p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=173 ms p99.9=226 max=262 n=711 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L2-recovery",
+      "what": "heartbeat p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=191 ms p99.9=331 max=375 n=3077 errors=72",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L3-normal",
+      "what": "start/renew/check p95 normal",
+      "limit": "\u003c= 300 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "L3-burst",
+      "what": "start/renew/check p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=214 ms p99.9=283 max=283 n=551 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L3-recovery",
+      "what": "start/renew/check p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=289 ms p99.9=429 max=429 n=751 errors=10",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L4-normal",
+      "what": "result p95 normal",
+      "limit": "\u003c= 300 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "L4-burst",
+      "what": "result p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=211 ms p99.9=254 max=254 n=129 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L4-recovery",
+      "what": "result p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=273 ms p99.9=356 max=356 n=220 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U1-normal",
+      "what": "ui_jobs p95 normal",
+      "limit": "\u003c= 200 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "U1-burst",
+      "what": "ui_jobs p95 burst",
+      "limit": "\u003c= 200 ms",
+      "observed": "p95=20 ms max=25 n=120 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U2-normal",
+      "what": "ui_runs p95 normal",
+      "limit": "\u003c= 300 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "U2-burst",
+      "what": "ui_runs p95 burst",
+      "limit": "\u003c= 300 ms",
+      "observed": "p95=30 ms max=43 n=120 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U3-normal",
+      "what": "ui_overview p95 normal",
+      "limit": "\u003c= 500 ms",
+      "observed": "no samples",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "U3-burst",
+      "what": "ui_overview p95 burst",
+      "limit": "\u003c= 500 ms",
+      "observed": "p95=21 ms max=25 n=120 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D1",
+      "what": "burst queue drain (last claim of a synchronized tick, fast hosts)",
+      "limit": "\u003c= 30 s",
+      "observed": "ticks=2 p50=24.7s p95=25.5s max=25.6s (claim delay p95=20.0s; tick to execution created p95=6.5s)",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D2",
+      "what": "Central attempts of fast hosts claimed inside their minute",
+      "limit": "\u003e= 99.5 %",
+      "observed": "100.00 % (363 of 363; the rest are missed/skipped_overlap, overlap is expected for hosts that also run a slow job)",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D3",
+      "what": "dropped attempt reads unknown within lease + 90 s",
+      "limit": "\u003c= 210 s after start",
+      "observed": "n=1 p50=150s p95=150s max=150s",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D4",
+      "what": "client timeouts (8 s) in normal and burst classes",
+      "limit": "0",
+      "observed": "0 of 3487 requests",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D5",
+      "what": "5xx and transport failures, and 429 (plugin rate limit), in normal and burst classes",
+      "limit": "0 / 0",
+      "observed": "5xx+transport=0 429=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D6",
+      "what": "401/403 outside the designed probe, and failing admin (UI) requests",
+      "limit": "0 / 0",
+      "observed": "401/403=0 ui-errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D7",
+      "what": "rejections by code are explained (409/404 with a stable code)",
+      "limit": "no other code",
+      "observed": "[]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R3-cpu",
+      "what": "cronhub-ch14-ha-db-1 CPU mean",
+      "limit": "\u003c= 60 %",
+      "observed": "mean=374% p95=549% max=643% n=120 rss-max=658 MiB",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "R1-cronhub-ch14-ha-webkit-1",
+      "what": "cronhub-ch14-ha-webkit-1 CPU",
+      "limit": "mean \u003c= 50 %",
+      "observed": "mean=21% p95=46% max=99% n=102",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R2-cronhub-ch14-ha-webkit-1",
+      "what": "cronhub-ch14-ha-webkit-1 RSS (reported; the 1 GiB gate applies at 1 000 hosts)",
+      "limit": "-",
+      "observed": "max=71 MiB",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "R1-cronhub-ch14-ha-webkit2-1",
+      "what": "cronhub-ch14-ha-webkit2-1 CPU",
+      "limit": "mean \u003c= 50 %",
+      "observed": "mean=18% p95=41% max=49% n=101",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R2-cronhub-ch14-ha-webkit2-1",
+      "what": "cronhub-ch14-ha-webkit2-1 RSS (reported; the 1 GiB gate applies at 1 000 hosts)",
+      "limit": "-",
+      "observed": "max=60 MiB",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "R2-growth",
+      "what": "Webkit RSS growth after the last restart",
+      "limit": "\u003c= 25 %",
+      "observed": "observation window shorter than 10 minutes",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "R3-conns",
+      "what": "PostgreSQL connections",
+      "limit": "\u003c= 80 % of max_connections",
+      "observed": "max=35 of 200",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R4",
+      "what": "no panic in Webkit logs, no deadlock and no lock timeout in PostgreSQL",
+      "limit": "0",
+      "observed": "panics=0 deadlock-log=0 pg_stat_database-deadlocks=0 lock-timeouts=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R5",
+      "what": "mean time of the heaviest statements (top 8 by total time)",
+      "limit": "\u003c= 50 ms",
+      "observed": "worst mean=8.1 ms over 8 statements",
+      "verdict": "PASS"
+    },
+    {
+      "id": "H3",
+      "what": "scheduler and incident pass single-owner: no minute with two runs of one cronhub job",
+      "limit": "0",
+      "observed": "duplicate (job, minute) pairs=0; core job runs=[{cronhub.archive_reconcile succeeded 3 0.0180445 0.018106 1} {cronhub.dispatch succeeded 14 0.46860589999999996 0.511489 1} {cronhub.incidents succeeded 14 0.074663 0.086909 1}]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "H4",
+      "what": "lease renewals through either replica are accepted (no lease_revoked for a live task)",
+      "limit": "0 renewal 4xx",
+      "observed": "renew 4xx=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "H2",
+      "what": "hosts of a killed replica resume on the survivor within 30 s (survivor's successful claim+heartbeat rate x1.7 or more)",
+      "limit": "\u003e= 1.7 x the pre-kill rate",
+      "observed": "webkit2 killed at 13:37:00: 12.7 -\u003e 25.4 req/s (x2.00)",
+      "verdict": "PASS"
+    },
+    {
+      "id": "H2",
+      "what": "hosts of a killed replica resume on the survivor within 30 s (survivor's successful claim+heartbeat rate x1.7 or more)",
+      "limit": "\u003e= 1.7 x the pre-kill rate",
+      "observed": "webkit killed at 13:41:00: 0.0 -\u003e 25.1 req/s (x25100.57)",
+      "verdict": "PASS"
+    }
+  ],
+  "max_pg_connections": 35,
+  "pg_max_connections": 200,
+  "log_hits": {
+    "deadlock:db": 0,
+    "lock_timeout:db": 0,
+    "panic:db": 0,
+    "panic:webkit": 0,
+    "panic:webkit2": 0
+  }
+}

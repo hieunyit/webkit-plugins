@@ -1,0 +1,16 @@
+# end-of-run at 12:38:22 UTC
+plugin migrations applied 14 16
+executions 16
+targets 38
+attempts 38
+events 112
+results 37
+log chunks 0
+non-final attempts 0
+audit events (cronhub.*) 152
+incident tables 3
+index attempts_recent_finish 1
+invalid indexes 0
+core jobs cronhub.archive_reconcile succeeded 1
+core jobs cronhub.dispatch succeeded 7
+core jobs cronhub.incidents succeeded 2
