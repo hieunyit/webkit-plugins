@@ -81,7 +81,11 @@ func openStateStore(dir string) (*stateStore, error) {
 
 // readAttempts returns the durable attempt records, oldest file name first. It first moves a legacy attempt.json
 // into attempts/ (idempotent, so a test or an operator that placed one is handled at any time, not only at start).
-func (s *stateStore) readAttempts(identity binding) ([]*attemptRecord, error) {
+func (s *stateStore) readAttempts(identity binding, active ...map[string]bool) ([]*attemptRecord, error) {
+	var busy map[string]bool
+	if len(active) > 0 {
+		busy = active[0]
+	}
 	if err := s.migrateLegacyAttempt(); err != nil {
 		return nil, err
 	}
@@ -100,6 +104,16 @@ func (s *stateStore) readAttempts(identity binding) ([]*attemptRecord, error) {
 			continue
 		}
 		path := filepath.Join(s.dir, attemptsDir, name)
+		if id, ok := strings.CutSuffix(name, ".json"); ok && busy[id] {
+			// A worker of this process owns the attempt: its file is never set aside, whatever it looks like
+			// (the worker rewrites it, and a second worker for the same attempt would run the task twice).
+			if record, err := s.readAttemptFile(path, identity); err == nil {
+				records = append(records, record)
+			} else {
+				records = append(records, &attemptRecord{Offer: assignment{attemptRef: attemptRef{AttemptID: id}}})
+			}
+			continue
+		}
 		record, err := s.readAttemptFile(path, identity)
 		if err == nil && name != record.Offer.AttemptID+".json" {
 			err = errors.New("the file name does not match its attempt")

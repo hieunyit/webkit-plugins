@@ -946,25 +946,82 @@ func TestRunnerHoldsStateReadsTheLockTable(t *testing.T) {
 	}
 }
 
-func TestDrainMarkerNamesALiveRunner(t *testing.T) {
+func TestDrainMarkerMustNameTheLockHolder(t *testing.T) {
 	dir := t.TempDir()
 	if drainCapable(dir) {
 		t.Fatal("no marker")
 	}
+	file, err := os.OpenFile(filepath.Join(dir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
 	if err := writeDrainMarker(dir); err != nil {
 		t.Fatal(err)
 	}
-	if !drainCapable(dir) {
-		t.Fatal("the marker of this process was not accepted")
+	if drainCapable(dir) {
+		t.Fatal("a marker without a lock holder was accepted")
 	}
-	// A marker left by a process that is gone (a crash, then a downgrade) means nothing.
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	if !drainCapable(dir) {
+		t.Fatal("this process holds the lock and wrote the marker")
+	}
+	// A marker of another PID (a crashed 0.6 runner, then an older runner holding the lock) means nothing.
 	if err := os.WriteFile(filepath.Join(dir, drainMarker), []byte("2147483646\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if drainCapable(dir) {
-		t.Fatal("a stale marker was accepted")
+		t.Fatal("a marker of another process was accepted")
 	}
 	removeDrainMarker(dir)
+}
+
+func TestParseLockHolderMatchesDeviceInodeAndKind(t *testing.T) {
+	table := `1: POSIX  ADVISORY  WRITE 111 08:01:500 0 EOF
+2: FLOCK  ADVISORY  WRITE 222 08:02:500 0 EOF
+3: FLOCK  ADVISORY  WRITE 333 08:01:500 0 EOF
+4: FLOCK  ADVISORY  READ  444 08:01:501 0 EOF
+5: OFDLCK ADVISORY  WRITE 555 08:01:500 0 EOF
+`
+	if pid, ok := parseLockHolder(table, 8, 1, 500); !ok || pid != 333 {
+		t.Fatalf("holder %d %v, want 333 (same inode on another device and other lock kinds must not match)", pid, ok)
+	}
+	if pid, ok := parseLockHolder(table, 8, 2, 500); !ok || pid != 222 {
+		t.Fatalf("holder %d %v, want 222", pid, ok)
+	}
+	if _, ok := parseLockHolder(table, 9, 1, 500); ok {
+		t.Fatal("matched a device that holds nothing")
+	}
+	if _, ok := parseLockHolder(table, 8, 1, 50); ok {
+		t.Fatal("matched a prefix of an inode number")
+	}
+}
+
+func TestAnActiveAttemptIsNeverSetAsideOrStartedTwice(t *testing.T) {
+	f := &fakeCentral{t: t, offers: []assignment{offerN(1), offerN(1)}}
+	r, state, gate := slotRunner(t, f, executionConfig{CentralSlots: 3})
+	r.mustCycle(t, t.Context())
+	gate.waitStarted(t)
+	path := filepath.Join(state.dir, attemptsDir, attemptN(1).AttemptID+".json")
+	if err := os.WriteFile(path, []byte("{not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The record of a running attempt is damaged: it stays where it is, no worker is added, and the replayed offer
+	// (the server's second answer for the same attempt) is ignored although no held id names it.
+	r.mustCycle(t, t.Context())
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the record of an active attempt was moved: %v", err)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(state.dir, rejectedDir)); len(entries) != 0 {
+		t.Fatal("an active record was quarantined")
+	}
+	if len(gate.started) != 0 || len(r.activeIDs()) != 1 {
+		t.Fatalf("a second worker ran for the same attempt")
+	}
+	gate.finish(1, outcome{status: "succeeded"})
+	r.wait()
 }
 
 func TestDrainStopsClaimingWaitsForTheRunAndExitsClean(t *testing.T) {

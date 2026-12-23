@@ -75,6 +75,14 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		return err
 	}
 	defer state.lock.Close()
+	if args[0] == "run" {
+		// Announced right after the lock is taken (so the startup window never looks like a runner before 0.6) and
+		// removed before the lock is released, after everything else has ended (deferred calls run in reverse).
+		if err := writeDrainMarker(cfg.StateDir); err != nil {
+			return err
+		}
+		defer removeDrainMarker(cfg.StateDir)
+	}
 
 	if args[0] == "enroll" {
 		value, err := readEnrollmentToken(*token, *tokenFile, input)
@@ -120,10 +128,6 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	}
 	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser}
 	defer func() { service.client.http.CloseIdleConnections() }()
-	if err := writeDrainMarker(cfg.StateDir); err != nil {
-		return err
-	}
-	defer removeDrainMarker(cfg.StateDir)
 	go func() {
 		for {
 			select {

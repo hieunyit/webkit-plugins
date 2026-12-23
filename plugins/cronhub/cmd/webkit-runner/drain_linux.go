@@ -46,7 +46,9 @@ func writeDrainMarker(dir string) error {
 
 func removeDrainMarker(dir string) { _ = os.Remove(filepath.Join(dir, drainMarker)) }
 
-// drainCapable reports whether the runner holding the state directory announced itself as drain-capable.
+// drainCapable reports whether the runner holding the state directory lock announced itself as drain-capable: the
+// marker's PID must be the PID of the lock holder, so a marker left by a dead process, or by a runner that was replaced
+// by an older one, means nothing.
 func drainCapable(dir string) bool {
 	data, err := os.ReadFile(filepath.Join(dir, drainMarker))
 	if err != nil {
@@ -56,8 +58,8 @@ func drainCapable(dir string) bool {
 	if err != nil || pid < 1 {
 		return false
 	}
-	_, err = os.Stat("/proc/" + strconv.Itoa(pid))
-	return err == nil
+	holder, ok := lockHolder(dir)
+	return ok && holder == pid
 }
 
 // beginDrain starts draining; it is idempotent.
@@ -177,25 +179,43 @@ func realDrainDeps() drainDeps {
 // for its whole life). It reads /proc/locks instead of trying the lock, so that probing can never make a runner that
 // is starting lose the lock to the probe.
 func runnerHoldsState(dir string) bool {
+	_, ok := lockHolder(dir)
+	return ok
+}
+
+// lockHolder returns the PID that holds the flock of <dir>/runner.lock, matched by device and inode.
+func lockHolder(dir string) (int, bool) {
 	info, err := os.Stat(filepath.Join(dir, "runner.lock"))
 	if err != nil {
-		return false
+		return 0, false
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return false
+		return 0, false
 	}
 	data, err := os.ReadFile("/proc/locks")
 	if err != nil {
-		return false
+		return 0, false
 	}
-	suffix := ":" + strconv.FormatUint(stat.Ino, 10) + " "
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.Contains(line, "FLOCK") && strings.Contains(line, suffix) {
-			return true
+	major := uint32((stat.Dev>>8)&0xfff | (stat.Dev>>32)&^0xfff)
+	minor := uint32(stat.Dev&0xff | (stat.Dev>>12)&^0xff)
+	return parseLockHolder(string(data), major, minor, stat.Ino)
+}
+
+// parseLockHolder finds the FLOCK write lock on (major:minor, inode) in /proc/locks text. A line looks like
+// `1: FLOCK  ADVISORY  WRITE 1234 08:01:131075 0 EOF`: the device is hexadecimal, the inode decimal.
+func parseLockHolder(table string, major, minor uint32, inode uint64) (int, bool) {
+	want := fmt.Sprintf("%02x:%02x:%d", major, minor, inode)
+	for _, line := range strings.Split(table, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 6 || fields[1] != "FLOCK" || fields[5] != want {
+			continue
+		}
+		if pid, err := strconv.Atoi(fields[4]); err == nil {
+			return pid, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 const drainPoll = time.Second
@@ -218,6 +238,9 @@ func runDrain(ctx context.Context, dir string, wait bool, timeout time.Duration,
 			return errDrainUnsupported
 		}
 	}
+	// Decided once, before asking: the marker disappears while the runner shuts down, and a runner that was drain-capable
+	// at the start must still be waited for until its process (the lock) is gone.
+	waitForExit := wait && !probe && deps.running(dir) && deps.capable(dir)
 	if !probe {
 		if err := os.WriteFile(filepath.Join(dir, drainFile), nil, 0600); err != nil {
 			return fmt.Errorf("ask the runner to drain: %w", err)
@@ -231,7 +254,7 @@ func runDrain(ctx context.Context, dir string, wait bool, timeout time.Duration,
 			return fmt.Errorf("read the runner state: %w", err)
 		}
 		switch {
-		case attempts+local == 0 && wait && !probe && deps.running(dir) && deps.capable(dir):
+		case attempts+local == 0 && waitForExit && deps.running(dir):
 			// The records are gone but the process has not exited: wait for it, or an install could replace the binary
 			// under a runner that is still shutting down.
 			if timeout > 0 && !deps.now().Before(deadline) {

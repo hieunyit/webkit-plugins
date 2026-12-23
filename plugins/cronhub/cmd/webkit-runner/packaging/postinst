@@ -37,7 +37,7 @@ then restart it:
     $binary drain --wait --timeout 0 --config $config && systemctl restart $unit
 MSG
 	;;
-*)
+4)
 	cat >&2 <<MSG
 webkit-runner has attempts in flight, so the old binary keeps running and is not restarted.
 When you are ready to switch, drain it (it stops claiming work and exits when its runs are reported):
@@ -47,5 +47,8 @@ When you are ready to switch, drain it (it stops claiming work and exits when it
 
 After a clean drain the runner exits 0 and stays stopped; start it again as shown above.
 MSG
+	;;
+*)
+	echo "webkit-runner: the in-flight check failed with exit status $rc (not a report of attempts in flight); the running runner is left as it is and was not restarted. Run '$binary drain --wait --timeout 0 --config $config' by hand to see why." >&2
 	;;
 esac

@@ -2,6 +2,7 @@ package backend
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http/httptest"
 	"testing"
 
@@ -41,5 +42,26 @@ func TestMachineMessageDecodesTheRunnerBodies(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	if err := decodeBody(httptest.NewRecorder(), r, &m, 400000); err == nil {
 		t.Fatal("an unknown profile field was accepted")
+	}
+}
+
+// A server that does not know a heartbeat field refuses it with 422 and errors[].code unknown_field: that exact answer
+// is what makes a 0.6 runner step down to the older heartbeat. The real handler is asked, not a copy of its answer.
+func TestUnknownHeartbeatFieldIsAnUnknownFieldRefusal(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("strict-heartbeat", slotsCapability)
+	body := `{"protocol_version":1,"runner_id":"` + r.id.String() + `","scope_id":"` + h.scope.String() + `","environment":"test","tasks":[],"profile":{"slots":1},"bogus":1}`
+	req := httptest.NewRequest("POST", "/", bytes.NewReader([]byte(body)))
+	req.Header.Set("Content-Type", "application/json")
+	req.SetPathValue("runner_id", r.id.String())
+	w := httptest.NewRecorder()
+	h.p.machine("heartbeat")(w, req)
+	var problem struct {
+		Errors []struct {
+			Code string `json:"code"`
+		} `json:"errors"`
+	}
+	if w.Code != 422 || json.Unmarshal(w.Body.Bytes(), &problem) != nil || len(problem.Errors) == 0 || problem.Errors[0].Code != "unknown_field" {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

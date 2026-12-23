@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -175,7 +176,7 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 	// The workers are listed before the records are read. A worker that finished before the listing has written its
 	// result, so the read sees it; a worker listed here is left alone this pass even if it finishes meanwhile.
 	busy := r.activeIDs()
-	records, err := r.state.readAttempts(r.api().runner)
+	records, err := r.state.readAttempts(r.api().runner, busy)
 	if err != nil {
 		return fmt.Errorf("read attempt spool: %w", err), nil
 	}
@@ -274,13 +275,11 @@ func (r *runner) claimNew(ctx context.Context, held []string) (retry, fatal erro
 	if offer == nil {
 		return nil, nil
 	}
-	for _, id := range held {
-		if id == offer.AttemptID {
-			// The server replayed an attempt this runner already holds (it should have skipped it, see
-			// held_attempt_ids). Starting it twice would run the task twice.
-			log.Printf("the server offered attempt %s again although it is held; ignoring the offer", id)
-			return nil, nil
-		}
+	if r.activeIDs()[offer.AttemptID] || slices.Contains(held, offer.AttemptID) {
+		// The server replayed an attempt this runner already holds or runs (it should have skipped it, see
+		// held_attempt_ids). Starting it twice would run the task twice.
+		log.Printf("the server offered attempt %s again although it is held; ignoring the offer", offer.AttemptID)
+		return nil, nil
 	}
 	startEvent, err := newEventID()
 	if err != nil {
