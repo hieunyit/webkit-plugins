@@ -194,11 +194,20 @@ case "$mode" in
 		rc=$?
 		set -e
 		if [[ "$mode" == incidents ]]; then
-			sql="$tmp_root/incident.sql"
-			awk '/^const incidentReconcileSQL = `/{flag=1; sub(/^const incidentReconcileSQL = `/,""); print; next} flag{ if ($0 ~ /`$/) {sub(/`$/,""); print; exit} print }' \
-				"$plugin_root/backend/incidents.go" > "$sql"
-			[[ -s "$sql" ]] || { echo "could not extract incidentReconcileSQL" >&2; exit 1; }
-			"$loadgen_bin" incident-bench -pg "$pg_url" -sql-file "$sql" -out "$results" -wait "${CRONHUB_LOAD_INCIDENT_WAIT:-6m}"
+			# The statements are extracted from backend/incidents.go, never copied: the incremental derivation, the full one
+			# of CH12 (measured for comparison), the state reconciliation and the pruning of every pass.
+			extract_sql() {
+				awk -v name="$1" 'BEGIN{start="^const " name " = `"} $0 ~ start{flag=1; sub(start,""); if ($0 ~ /`$/) {sub(/`$/,""); print; exit} print; next} flag{ if ($0 ~ /`$/) {sub(/`$/,""); print; exit} print }' \
+					"$plugin_root/backend/incidents.go" > "$2"
+				[[ -s "$2" ]] || { echo "could not extract $1" >&2; exit 1; }
+			}
+			extract_sql incidentReconcileSQL "$tmp_root/incident.sql"
+			extract_sql incidentFullReconcileSQL "$tmp_root/incident-full.sql"
+			extract_sql incidentRebuildSQL "$tmp_root/incident-rebuild.sql"
+			extract_sql incidentPruneEventsSQL "$tmp_root/incident-prune-events.sql"
+			extract_sql incidentPrunePairsSQL "$tmp_root/incident-prune-pairs.sql"
+			"$loadgen_bin" incident-bench -pg "$pg_url" -sql-file "$tmp_root/incident.sql" -full-sql-file "$tmp_root/incident-full.sql" \
+				-rebuild-sql-file "$tmp_root/incident-rebuild.sql" -prune-sql-file "$tmp_root/incident-prune-events.sql,$tmp_root/incident-prune-pairs.sql" -out "$results" -wait "${CRONHUB_LOAD_INCIDENT_WAIT:-6m}"
 		fi
 		exit "$rc"
 		;;
@@ -275,7 +284,7 @@ set -euo pipefail
 $(declare -f snap)
 results='$results'; compose=($cq)
 # Runbook step 4: jobs are paused (the pause step ran before this one); reconcile what is running, then return to the
-# compatible build. The schema stays at 00016 (only the image is rolled back, docs/runbook.md of Webkit).
+# compatible build. The schema stays at the newest migration (only the image is rolled back, docs/runbook.md of Webkit).
 for _ in \$(seq 1 60); do
   n=\$("\${compose[@]}" exec -T db psql -U webkit -d webkit -At -c "SELECT count(*) FROM cronhub.execution_attempts WHERE status IN ('queued','claimed','running','cancel_requested')")
   [ "\$n" = 0 ] && break
