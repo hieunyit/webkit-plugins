@@ -29,7 +29,14 @@ type Failure = { kind: 'warning'; lines: number[] } | { kind: 'blocking'; line?:
  * keeps the user's text, opens the standard comparison with the latest row and, once the user accepts it, continues
  * with the new If-Match; the latest version is applied to the form once, only while the form is still pristine.
  */
-export function ScriptEditorDialog({ open, scriptId, onClose, onSaved }: { open: boolean; scriptId: string | null; onClose: () => void; onSaved?: (result: Mutation | null | undefined) => void }) {
+type EditorProps = { open: boolean; scriptId: string | null; onClose: () => void; onSaved?: (result: Mutation | null | undefined) => void };
+
+/** The body is mounted only while open, so every open starts from a clean state and never sees data cached by an earlier one. */
+export function ScriptEditorDialog(props: EditorProps) {
+  return props.open ? <ScriptEditorBody {...props} /> : null;
+}
+
+function ScriptEditorBody({ open, scriptId, onClose, onSaved }: EditorProps) {
   const { t } = useTranslation('cronhub');
   const api = useCronHubApi();
   const { toast } = useToast();
@@ -105,7 +112,8 @@ export function ScriptEditorDialog({ open, scriptId, onClose, onSaved }: { open:
   });
   const latestData = latest.data;
   useEffect(() => {
-    if (!open || !latestData || applied.current) return;
+    // Only the version this open started from (a cached older one must never land on the form).
+    if (!open || !latestData || applied.current || latestData.version_number !== base?.number) return;
     applied.current = true;
     // Only a pristine form takes the latest source; anything the user already typed stays.
     if (form.formState.isDirty) return;
@@ -113,7 +121,7 @@ export function ScriptEditorDialog({ open, scriptId, onClose, onSaved }: { open:
     const next = latestData.parameters.map(fromParameter);
     setDrafts(next);
     setInitialDrafts(JSON.stringify(next.map(toParameter)));
-  }, [open, latestData, form]);
+  }, [open, latestData, base, form]);
 
   const values = form.watch();
   const content = values.content ?? '';

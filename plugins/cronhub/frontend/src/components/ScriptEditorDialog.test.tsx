@@ -257,9 +257,55 @@ describe('ScriptEditorDialog add version', () => {
   });
 
   it('does not overwrite typing that started before the latest version arrived', async () => {
-    await open('s1');
-    await typeInto(field('reason'), 'typed early');
-    expect(field('reason').value).toBe('typed early');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
+      if (init.method === 'GET' && path === '/cronhub/scripts/s1') return { data: row };
+      if (init.method === 'GET' && path === '/cronhub/scripts/s1/versions/2') { await gate; return { data: latestVersion }; }
+      return { data: {} };
+    });
+    await mount(<ScriptEditorDialog open scriptId="s1" onClose={() => undefined} />);
+    await flush();
+    await typeInto(field('content'), 'echo typed first\n');
+    release();
+    await flush();
+    await flush();
+    expect(field('content').value).toBe('echo typed first\n');
+  });
+
+  it('reopening on the same script shows the latest source again, and after another version landed the new one with its parameters and If-Match', async () => {
+    const { act } = await import('../testing/harness');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const m = await mount(<ScriptEditorDialog open scriptId="s1" onClose={() => undefined} />);
+    await flush();
+    await flush();
+    expect(field('content').value).toBe('echo old\n');
+    const render = async (isOpen: boolean) => {
+      await act(async () => { m.root.render(<QueryClientProvider client={m.client}><ScriptEditorDialog open={isOpen} scriptId="s1" onClose={() => undefined} /></QueryClientProvider>); });
+      await flush();
+      await flush();
+    };
+    await render(false);
+    expect(document.body.querySelector('[name="content"]')).toBeNull();
+    await render(true);
+    expect(field('content').value).toBe('echo old\n');
+    expect(q('[aria-label="script.param.nameOf"]').value).toBe('mode');
+    await render(false);
+    // Someone adds version 3 (different source and contract) while the dialog is closed.
+    row = { ...script, version: 4, latest_version_number: 3, latest_sha256: 'cd'.repeat(32) };
+    requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
+      if (init.method === 'GET' && path === '/cronhub/scripts/s1') return { data: row };
+      if (init.method === 'GET' && path === '/cronhub/scripts/s1/versions/3') return { data: { ...latestVersion, version_number: 3, content: 'echo theirs\n', parameters: [] } };
+      writes.push({ path, init: init as never });
+      return { data: { id: 's1', version: 5 } };
+    });
+    await render(true);
+    expect(field('content').value).toBe('echo theirs\n');
+    expect(document.body.querySelector('[aria-label="script.param.nameOf"]')).toBeNull();
+    await typeInto(field('reason'), 'on top of 3');
+    await click(submit());
+    expect(writes[0]!.init.ifMatch).toBe('"v4"');
+    expect(writes[0]!.init.body).toMatchObject({ content: 'echo theirs\n', parameters: [] });
   });
 
   it('blocks submit and says so when the latest version cannot be loaded', async () => {
