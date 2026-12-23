@@ -31,6 +31,7 @@ type check struct {
 }
 
 type summary struct {
+	Failovers      []failoverStat                       `json:"failovers,omitempty"`
 	Label          string                               `json:"label"`
 	Version        string                               `json:"loadgen_version"`
 	WebkitRef      string                               `json:"webkit_ref"`
@@ -160,6 +161,7 @@ func buildSummary(c *cfg, w *world, rep *ledgerReport, smp *sampler, events []ch
 	s.LogHits["deadlock:db"] = logCount(c.compose, "db", "deadlock detected")
 	s.LogHits["lock_timeout:db"] = logCount(c.compose, "db", "canceling statement due to lock timeout")
 
+	s.Failovers = failoverStats(w, events)
 	evaluate(s, c, steps)
 	return s
 }
@@ -415,11 +417,61 @@ func evaluate(s *summary, c *cfg, steps []chaosStep) {
 		}
 		add(s, "H4", "lease renewals through either replica are accepted (no lease_revoked for a live task)", "0 renewal 4xx", fmt.Sprintf("renew 4xx=%d", renew4xx), yes(renew4xx == 0))
 	}
+	for _, f := range s.Failovers {
+		add(s, "H2", "hosts of a killed replica resume on the survivor within 30 s (survivor's successful claim+heartbeat rate x1.7 or more)", ">= 1.7 x the pre-kill rate",
+			fmt.Sprintf("%s killed at %s: %.1f -> %.1f req/s (x%.2f)", f.Killed, f.At, f.PreRate, f.PostRate, f.PostRate/max(f.PreRate, 0.001)), yes(f.PostRate >= 1.7*f.PreRate))
+	}
 	for _, ev := range s.Events {
 		if ev.Err != "" {
 			add(s, "CHAOS", "chaos step "+ev.Action+" "+ev.Service, "no error", ev.Err, yes(false))
 		}
 	}
+}
+
+// failoverStat compares the successful claim and heartbeat rate the surviving replica serves before a replica is killed
+// with the rate between 30 s and 90 s after: hosts that failed over double it (each replica carried half the fleet).
+type failoverStat struct {
+	Killed   string  `json:"killed"`
+	At       string  `json:"at"`
+	PreRate  float64 `json:"pre_rate_per_s"`
+	PostRate float64 `json:"post_rate_per_s"`
+}
+
+func failoverStats(w *world, events []chaosEvent) []failoverStat {
+	var out []failoverStat
+	for i, ev := range events {
+		if ev.Action != "kill" && ev.Action != "stop" {
+			continue
+		}
+		killed := 0
+		if ev.Service == "webkit2" {
+			killed = 1
+		}
+		survivor := uint8(1 - killed)
+		endPost := ev.Done.Add(90 * time.Second)
+		for _, later := range events[i+1:] {
+			if later.Action == "start" && later.Service == ev.Service && later.At.Before(endPost) {
+				endPost = later.At
+			}
+		}
+		count := func(from, to time.Time) float64 {
+			n := 0
+			for _, op := range []string{"claim", "heartbeat"} {
+				for _, sm := range w.rec.get(op) {
+					if sm.ep == survivor && (sm.status == 200 || sm.status == 204) && sm.at >= from.UnixMilli() && sm.at < to.UnixMilli() {
+						n++
+					}
+				}
+			}
+			return float64(n) / to.Sub(from).Seconds()
+		}
+		postFrom := ev.Done.Add(30 * time.Second)
+		if !endPost.After(postFrom) {
+			continue
+		}
+		out = append(out, failoverStat{Killed: ev.Service, At: ev.At.UTC().Format("15:04:05"), PreRate: count(ev.At.Add(-60*time.Second), ev.At), PostRate: count(postFrom, endPost)})
+	}
+	return out
 }
 
 func w0(s *summary, k string) int64 { return s.Client[k] }
