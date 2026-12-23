@@ -107,6 +107,7 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
+	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id"))
 	}

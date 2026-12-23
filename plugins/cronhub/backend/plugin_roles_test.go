@@ -11,15 +11,16 @@ import (
 // and the machine permission is not granted to any human role.
 func TestDefaultRoleGrantsAreLeastPrivilege(t *testing.T) {
 	want := map[string][]string{
-		"cronhub:read":    {module.RoleOwner, module.RoleEditor, module.RoleViewer},
-		"cronhub:logs":    {module.RoleOwner, module.RoleEditor, module.RoleViewer},
-		"cronhub:write":   {module.RoleOwner, module.RoleEditor},
-		"cronhub:run":     {module.RoleOwner, module.RoleEditor},
-		"cronhub:approve": {module.RoleOwner},
-		"cronhub:publish": {module.RoleOwner},
-		"cronhub:cancel":  {module.RoleOwner},
-		"cronhub:manage":  {module.RoleOwner},
-		"cronhub:runner":  nil,
+		"cronhub:read":     {module.RoleOwner, module.RoleEditor, module.RoleViewer},
+		"cronhub:logs":     {module.RoleOwner, module.RoleEditor, module.RoleViewer},
+		"cronhub:download": {module.RoleOwner, module.RoleEditor},
+		"cronhub:write":    {module.RoleOwner, module.RoleEditor},
+		"cronhub:run":      {module.RoleOwner, module.RoleEditor},
+		"cronhub:approve":  {module.RoleOwner},
+		"cronhub:publish":  {module.RoleOwner},
+		"cronhub:cancel":   {module.RoleOwner},
+		"cronhub:manage":   {module.RoleOwner},
+		"cronhub:runner":   nil,
 	}
 	for _, perm := range (&Plugin{}).Permissions() {
 		roles, ok := want[perm.Code]

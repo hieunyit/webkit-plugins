@@ -7,6 +7,7 @@ info:
     - version: 0.3.0
       date: '2026-12-23'
       changes:
+        - 'GET /cronhub/attempts/{id}/logs/download (new, permission cronhub:download, plus cronhub:logs, both checked on the exact scope_id on every request): the stored, already redacted output as text/plain with Content-Disposition attachment (attempt-<id>.log), Cache-Control no-store and X-Log-Truncated when truncated. Each download is audited as cronhub.download_log (bytes, truncated) in the same transaction as the read; if the audit cannot be written nothing is sent (503). New permission cronhub:download, default roles owner and editor (not viewer). No migration.'
         - 'POST /cronhub/jobs/{id}/resume (new, cronhub:manage, elevated session, Idempotency-Key, If-Match "v<job version>", body {reason}; audit action cronhub.resume): lifts a pause. Only a paused job can resume (otherwise 409 invalid_state_transition; 412 for a stale version, 428 without If-Match). Ticks that fell inside the pause are skipped, not replayed: the schedule cursor moves to the resume instant, so no execution or missed record is created for the paused minutes. Attempts are not touched: cancelled ones stay cancelled, a running one keeps its lease, an unknown one stays unknown until reconciled and keeps blocking its runner.'
         - 'GET /cronhub/scopes (new, cronhub:read on any workspace): lists the workspaces (scope kind cronhub_group) the caller holds cronhub:read on, system-wide roles seeing all of them; page_size 1-100 (default 50), q narrows by name or id, has_more says the list was cut. A user whose role is bound only to a workspace can pick one without core group listing. GET /cronhub/status now also passes for a workspace-bound role. Fix (UI): the shell scope is the core scope reference cronhub.cronhub_group:<id>, which /me/permissions requires; the API still takes the plain scope_id.'
     - version: 0.2.0
@@ -34,6 +35,7 @@ x-permissions:
 - cronhub:manage
 - cronhub:runner
 - cronhub:logs
+- cronhub:download
 servers:
 - url: /api/v1
 paths:
@@ -2646,6 +2648,90 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '403':
           description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/attempts/{id}/logs/download:
+    get:
+      operationId: downloadCronhubLogs
+      tags:
+      - cronhub
+      summary: Download attempt logs
+      x-summary-en: Download attempt logs
+      x-permission: cronhub:download
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The stored, already redacted output of the attempt (the final result's output, or the chunks received so far) as a text attachment. Needs cronhub:download and cronhub:logs on the exact scope_id; every download is audited (cronhub.download_log) and answered 503 when the audit cannot be written.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: 'attachment; filename="attempt-<attempt id>.log"'
+            Cache-Control:
+              schema:
+                type: string
+              description: no-store
+            X-Log-Truncated:
+              schema:
+                type: string
+                enum: ['true']
+              description: Present when the runner truncated the output.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: cronhub:download and cronhub:logs are both required on the exact scope
           content:
             application/problem+json:
               schema:

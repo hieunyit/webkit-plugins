@@ -119,6 +119,8 @@ func (p *Plugin) Permissions() []module.Permission {
 		module.Perm("cronhub:manage", "Quản trị CronHub", "Manage scope settings and runners", module.RoleOwner),
 		module.Perm("cronhub:runner", "Chạy tác vụ", "Machine protocol"),
 		module.Perm("cronhub:logs", "Xem nhật ký", "Read attempt output", module.RoleOwner, module.RoleEditor, module.RoleViewer),
+		// Download exports the stored output as a file, so it is not part of the viewer role (plugin-cronhub.md line 98).
+		module.Perm("cronhub:download", "Tải nhật ký", "Download attempt output", module.RoleOwner, module.RoleEditor),
 	}
 }
 

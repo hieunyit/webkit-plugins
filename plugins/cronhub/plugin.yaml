@@ -43,6 +43,7 @@ capabilities:
     - "cronhub:manage"
     - "cronhub:runner"
     - "cronhub:logs"
+    - "cronhub:download"
   datasets:
     - cronhub.execution_daily
     - cronhub.runner_health
