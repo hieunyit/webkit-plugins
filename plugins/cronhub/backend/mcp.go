@@ -84,5 +84,6 @@ func (p *Plugin) MCPTools() []module.MCPTool {
 			executionDaily, module.DatasetQuery{GroupBy: []string{"day"}, Metrics: []string{"failing"}, Limit: 7}),
 		makeTool("list_offline_runners", "Count runners in one CronHub group last seen at least 90 seconds ago. Unknown contact times are excluded.",
 			runnerHealth, module.DatasetQuery{Filters: []module.DatasetFilterValue{{Field: "status", Values: []string{"offline"}}}, Limit: 1}),
+		p.incidentListTool(), p.incidentGetTool(),
 	}
 }
