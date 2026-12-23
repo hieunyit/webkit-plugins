@@ -36,6 +36,10 @@ const (
 	// localSkew is how far a runner clock may run ahead of the server before a report is refused (plan line 38,
 	// "abnormal clock"). The runner suspends itself earlier (one minute).
 	localSkew = 2 * time.Minute
+	// localRunnerSkew is how far ahead of the server a runner may believe it is while still firing (the runner suspends
+	// itself beyond a minute, cmd/webkit-runner localSkewGuard). A runner that was 59 s fast fires the tick of the next
+	// minute 59 s early, so the center must not tick anything that label could cover after a release.
+	localRunnerSkew = time.Minute
 
 	codeLocalRefused = "local_report_refused"
 	codeLocalNotDue  = "local_report_not_due"
@@ -58,6 +62,9 @@ type localHolding struct {
 	// Status is active (may fire), paused, stopped (will not fire, snapshot dropped soon), expired or suspended
 	// (clock anomaly). Only active and paused confirm that the runner is alive and holds the exact snapshot.
 	Status string `json:"status"`
+	// LastFired is the latest tick the runner handled (fired, skipped or reported missed) for this job. It lets the
+	// center release the schedule without ever ticking a label the runner may have fired on its own clock.
+	LastFired *time.Time `json:"last_fired_tick,omitempty"`
 }
 
 var holdingStatuses = []string{"active", "paused", "stopped", "expired", "suspended"}
@@ -161,7 +168,9 @@ func decideLocal(in localInput) localDecision {
 		}
 		return d
 	}
-	if !holds(in.Active, in.Digest) {
+	// Only a runner that is alive and holds the exact snapshot starts owning (a stopped, expired or suspended
+	// holding is offered again, never assigned).
+	if !holds(in.Active, in.Digest) || (in.Held.Status != "active" && in.Held.Status != "paused") {
 		d.State = "offer"
 		return d
 	}
@@ -314,14 +323,18 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 			}
 		}
 		if d.Release {
+			// A runner whose clock is ahead fires a label before the server reaches it, so the interval ends, and the
+			// center resumes, only after every label that runner can have fired: its own last tick, and anything
+			// up to localRunnerSkew ahead of now (a runner that lost its state cannot say).
+			stoppedAt, resumeAfter := releaseBounds(in.Held, now)
 			tag, e := tx.Exec(ctx, `UPDATE cronhub.schedule_assignments SET stopped_at=greatest($3::timestamptz,effective_from+interval '1 microsecond'),version=version+1
- WHERE job_id=$1 AND runner_id=$2 AND stopped_at IS NULL`, id, m.Runner, now)
+ WHERE job_id=$1 AND runner_id=$2 AND stopped_at IS NULL`, id, m.Runner, stoppedAt)
 			if e != nil {
 				return nil, nil, e
 			}
 			if tag.RowsAffected() == 1 {
 				// The center never replays ticks that belonged to the runner (single owner, plan lines 37 and 40).
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$2) WHERE job_id=$1`, id, now); e != nil {
+				if _, e = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$2) WHERE job_id=$1`, id, resumeAfter); e != nil {
 					return nil, nil, e
 				}
 				notes = append(notes, auditNote{"cronhub.machine_local_release", id, id, in.heldRevision()})
@@ -341,6 +354,26 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 		grants = append(grants, map[string]any{"job_id": id, "revision_id": held[id].Revision, "state": "stop"})
 	}
 	return map[string]any{"protocol_version": 1, "server_time": now, "grants": grants}, notes, nil
+}
+
+// releaseBounds returns where a released assignment ends and the instant after which the center may tick again. The
+// runner's reported last tick is clamped to the skew the center tolerates, so a wrong report cannot park the schedule.
+func releaseBounds(held *localHolding, now time.Time) (stoppedAt, resumeAfter time.Time) {
+	stoppedAt, resumeAfter = now, now.Add(localRunnerSkew)
+	if held == nil || held.LastFired == nil {
+		return
+	}
+	last := held.LastFired.UTC().Truncate(time.Minute)
+	if limit := now.Add(localSkew).Truncate(time.Minute); last.After(limit) {
+		last = limit
+	}
+	if end := last.Add(time.Microsecond); end.After(stoppedAt) {
+		stoppedAt = end
+	}
+	if last.After(resumeAfter) {
+		resumeAfter = last
+	}
+	return
 }
 
 func (in localInput) heldRevision() uuid.UUID {

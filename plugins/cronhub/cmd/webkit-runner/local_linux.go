@@ -42,7 +42,8 @@ const (
 	phaseOwned    = "owned"
 	phasePaused   = "paused"
 	phaseHold     = "hold"
-	phaseStopping = "stopping"
+	phaseStopping = "stopping" // a stop was received while a run is in flight; it finishes, nothing new fires
+	phaseStopped  = "stopped"  // nothing fires and nothing runs; the center is told, then the snapshot is dropped
 )
 
 type localRun struct {
@@ -67,7 +68,10 @@ type localJobState struct {
 	OwnedFrom     time.Time `json:"owned_from,omitempty"`
 	ValidUntil    time.Time `json:"valid_until,omitempty"`
 	LastTick      time.Time `json:"last_tick,omitempty"`
-	Running       *localRun `json:"running,omitempty"`
+	// LastFired is the latest tick this runner handled (fired, skipped or reported missed), on the tick's own label.
+	// It is reported to the center so a release never lets the center tick a label this runner may have fired.
+	LastFired time.Time `json:"last_fired,omitempty"`
+	Running   *localRun `json:"running,omitempty"`
 }
 
 type localState struct {
@@ -97,6 +101,8 @@ type localHolding struct {
 	RevisionID string `json:"revision_id"`
 	Digest     string `json:"digest"`
 	Status     string `json:"status"`
+	// LastFiredTick is the latest tick handled for the job; the center resumes its own ticks only after it.
+	LastFiredTick *time.Time `json:"last_fired_tick,omitempty"`
 }
 
 type localGrant struct {
@@ -149,6 +155,9 @@ type localScheduler struct {
 	syncFail int
 	nextSend time.Time
 	sendFail int
+	// stoppedSent names the jobs whose "stopped" holding went out in the sync being applied: only a stop answered
+	// to that holding may drop the snapshot, because the center has then seen the last tick fired.
+	stoppedSent map[string]bool
 }
 
 func newLocalScheduler(r *runner) *localScheduler {
@@ -278,7 +287,7 @@ func (s *localScheduler) tickLocked(ctx context.Context, now time.Time) {
 	dirty := false
 	for _, id := range ids {
 		job := s.st.Jobs[id]
-		if job.Phase == phaseOffered || job.Phase == phaseStopping {
+		if job.Phase == phaseOffered || job.Phase == phaseStopping || job.Phase == phaseStopped {
 			continue
 		}
 		from := cur
@@ -304,6 +313,10 @@ func (s *localScheduler) tickLocked(ctx context.Context, now time.Time) {
 			// Ticks near the window edges could be refused by a server whose clock differs a little: not fired.
 			if tick.Before(job.OwnedFrom.Add(localSkewGuard)) || !tick.Add(localSkewGuard).Before(job.ValidUntil.Add(-localExpiryMargin)) {
 				continue
+			}
+			if tick.After(job.LastFired) {
+				job.LastFired = tick // durable with the Running marker or the progress save below, before anything is sent
+				dirty = true
 			}
 			s.handleTick(ctx, job, tick, tick.Equal(cur), now)
 		}
@@ -389,6 +402,9 @@ func (s *localScheduler) execute(ctx context.Context, job *localJobState, t task
 	delete(s.running, job.JobID)
 	if current := s.st.Jobs[job.JobID]; current != nil {
 		current.Running = nil
+		if current.Phase == phaseStopping {
+			current.Phase = phaseStopped // idle now: the next sync tells the center it may release
+		}
 	}
 	if err := s.saveLocked(); err != nil {
 		log.Printf("unable to persist the end of a local run: %v", err)
@@ -458,6 +474,12 @@ func (s *localScheduler) sync(ctx context.Context) {
 	s.mu.Lock()
 	sent := s.now()
 	holdings := s.holdingsLocked(sent)
+	stopped := map[string]bool{}
+	for _, h := range holdings {
+		if h.Status == "stopped" {
+			stopped[h.JobID] = true
+		}
+	}
 	s.mu.Unlock()
 	reply, err := s.r.api().localSync(ctx, holdings)
 	received := s.now()
@@ -488,9 +510,11 @@ func (s *localScheduler) sync(ctx context.Context) {
 			job.LastTick = received.UTC().Truncate(time.Minute)
 		}
 	}
+	s.stoppedSent = stopped
 	for _, g := range reply.Grants {
 		s.applyLocked(g, sent, reply.ServerTime, trusted)
 	}
+	s.stoppedSent = nil
 	if err := s.saveLocked(); err != nil {
 		log.Printf("unable to persist local schedule state: %v", err)
 	}
@@ -501,6 +525,8 @@ func (s *localScheduler) holdingsLocked(now time.Time) []localHolding {
 	for _, job := range s.st.Jobs {
 		status := "active"
 		switch {
+		case job.Phase == phaseStopped:
+			status = "stopped" // idle and not firing: the center may release (never while a run is in flight)
 		case s.st.Suspended != "":
 			status = "suspended"
 		case job.Phase == phasePaused:
@@ -508,7 +534,12 @@ func (s *localScheduler) holdingsLocked(now time.Time) []localHolding {
 		case job.Phase == phaseOwned && !now.Before(job.ValidUntil.Add(-localExpiryMargin)):
 			status = "expired"
 		}
-		out = append(out, localHolding{JobID: job.JobID, RevisionID: job.RevisionID, Digest: job.Digest, Status: status})
+		h := localHolding{JobID: job.JobID, RevisionID: job.RevisionID, Digest: job.Digest, Status: status}
+		if !job.LastFired.IsZero() {
+			last := job.LastFired
+			h.LastFiredTick = &last
+		}
+		out = append(out, h)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].JobID < out[j].JobID })
 	return out
@@ -527,10 +558,16 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 			return
 		}
 		if job.Running != nil || s.running[job.JobID] {
-			job.Phase = phaseStopping // finishes the run in flight, then is dropped
+			job.Phase = phaseStopping // finishes the run in flight, then reports stopped
 			return
 		}
-		delete(s.st.Jobs, g.JobID)
+		// Nothing fires from here on, before any acknowledgement. The snapshot stays until the center has seen the
+		// stopped holding with the last tick (the next sync) and answers stop to it.
+		if job.Phase == phaseStopped && s.stoppedSent[job.JobID] {
+			delete(s.st.Jobs, g.JobID)
+			return
+		}
+		job.Phase = phaseStopped
 		return
 	case "offer", "run", "pause", "hold":
 	default:

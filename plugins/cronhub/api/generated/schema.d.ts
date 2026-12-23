@@ -1164,6 +1164,11 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "paused" | "stopped" | "expired" | "suspended";
+            /**
+             * Format: date-time
+             * @description The latest tick the runner handled for the job (fired, skipped or reported missed). On release the center resumes its own ticks only after it, and never earlier than one minute after its own clock, because a runner clock up to a minute ahead fires a label before the server reaches it. Omitted when the runner never handled a tick.
+             */
+            last_fired_tick?: string;
         };
         LocalSync: {
             protocol_version: number;

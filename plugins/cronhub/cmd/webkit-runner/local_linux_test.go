@@ -550,3 +550,52 @@ func TestLocalDigestMatchesTheServerVector(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Review finding (single owner on release): the runner trusts a clock up to a minute off, so it may fire a tick label
+// before the center's clock reaches it. It must stop at the stop grant, and report the last tick it handled so the
+// center never ticks that label itself.
+func TestLocalStopReportsTheLastTickAndNothingFiresAfterIt(t *testing.T) {
+	f := newLocalFixture(t)
+	f.own()
+	f.advance(2 * time.Minute) // 10:02:20, ticks 10:02 fires
+	f.tick()
+	f.settle()
+	if len(f.ran) != 1 {
+		t.Fatalf("one run: %d", len(f.ran))
+	}
+	job := f.s.st.Jobs[testJob]
+	if !job.LastFired.Equal(time.Date(2026, 3, 2, 10, 2, 0, 0, time.UTC)) {
+		t.Fatalf("last fired tick: %v", job.LastFired)
+	}
+	f.center.state = "stop"
+	f.sync()
+	if job = f.s.st.Jobs[testJob]; job == nil || job.Phase != phaseStopped {
+		t.Fatalf("the stop is applied when received: %+v", job)
+	}
+	f.advance(2 * time.Minute) // later ticks would fire if the job were still owned
+	f.tick()
+	f.settle()
+	if len(f.ran) != 1 {
+		t.Fatal("nothing fires after the stop was received")
+	}
+	// The acknowledgement carries the last tick; only the answer to it drops the snapshot.
+	f.sync()
+	f.center.mu.Lock()
+	last := f.center.holdings[len(f.center.holdings)-1]
+	f.center.mu.Unlock()
+	if len(last) != 1 || last[0].Status != "stopped" || last[0].LastFiredTick == nil || !last[0].LastFiredTick.Equal(time.Date(2026, 3, 2, 10, 2, 0, 0, time.UTC)) {
+		t.Fatalf("stopped holding: %+v", last)
+	}
+	if f.s.st.Jobs[testJob] != nil {
+		t.Fatal("dropped once the center answered the stopped holding")
+	}
+	// The tick is also durable across a restart, so a crash between stop and acknowledgement loses nothing.
+	f.own()
+	f.advance(2 * time.Minute)
+	f.tick()
+	f.settle()
+	f.restart()
+	if got := f.s.st.Jobs[testJob].LastFired; got.IsZero() {
+		t.Fatal("the last fired tick survives a restart")
+	}
+}

@@ -108,11 +108,16 @@ Central to Local, per runner:
 
 Local to Central (or to a new Local revision), per runner:
 
-1. The runner sees in its next sync that its snapshot is no longer the active one. It stops starting ticks, waits for its
-   running process to end, then acknowledges **stopped**.
-2. The center releases the assignment (`stopped_at` = acknowledgement time) only if no attempt is unfinished or `unknown`
-   (the existing `Assign` rule), then moves the schedule cursor to that instant. The Central scheduler resumes from the
-   next minute and never covers the Local interval.
+1. The runner sees in its next sync that its snapshot is no longer the active one. It stops starting ticks **at once**
+   (before it acknowledges anything), waits for its running process to end, then acknowledges **stopped** and reports
+   the last tick it handled (`last_fired_tick`). It keeps the snapshot until the center answers `stop` to that holding.
+2. The center releases the assignment only if no attempt is unfinished or `unknown` (the existing `Assign` rule). The
+   runner's clock is trusted up to 60 s, so a fast runner fires the label of the next minute before the server reaches
+   it: `stopped_at` is therefore the later of the acknowledgement and the last fired tick (the tick stays inside the
+   interval and its report is accepted), and the schedule cursor moves to the latest of its own value, the last fired
+   tick and one minute ahead of the server clock (a runner that lost its state cannot say, so the margin applies). The
+   Central scheduler resumes after that label, so a tick the runner fired is never ticked a second time; the minute or
+   so in between belongs to nobody (the cost of single ownership).
 3. Until every runner has released, the center does not tick the job (single owner, "no stop confirmation, no handover").
 
 A runner that fires a tick before it learned of the change still holds a valid assignment for it; its report is accepted
@@ -141,6 +146,7 @@ report whose tick is not on its own calendar, so the worst case is a refused rep
 | Duplicate delivery of a result | No new event, audit or notification | Removes the spool entry on any success |
 | Result for a tick outside the interval | Refused `local_report_refused` | Keeps `rejected/` copy |
 | Restart with a run in flight | Receives `unknown` | Reports `unknown`, never starts the task again |
+| Release while the runner clock is fast (up to 60 s) | Interval and cursor end after the runner's last fired tick and one minute past now | Stops at the stop grant, reports the last tick with `stopped` |
 | Clock jump or skew over 60 s | Reports accepted only inside 2 minutes of skew | Suspends scheduling until a normal sync |
 | Spool full | Not involved | Stops starting runs (cannot keep the evidence) |
 

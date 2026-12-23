@@ -448,6 +448,7 @@ export const LocalHoldingSchema = /* @__PURE__ */ (() =>
     revision_id: z.uuid(),
     digest: z.string().min(64).max(64),
     status: z.enum(['active', 'paused', 'stopped', 'expired', 'suspended']),
+    last_fired_tick: z.iso.datetime({ offset: true }).optional(),
   }))();
 
 export const LocalSyncSchema = /* @__PURE__ */ (() =>

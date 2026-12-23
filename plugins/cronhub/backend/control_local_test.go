@@ -602,3 +602,59 @@ func TestLocalConcurrency(t *testing.T) {
 		t.Fatal("the center never ticks while a Local owner exists")
 	}
 }
+
+// Review finding (single owner on release): a runner whose clock is 59 s ahead fires the next minute's label before the
+// center's clock reaches it, so the release must keep the center from ticking that label (and report it as owned).
+func TestLocalReleaseNeverLetsTheCenterTickALabelTheRunnerFired(t *testing.T) {
+	for name, reportsTick := range map[string]bool{"the runner reports its last tick": true, "a runner that lost its state": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newLocalHarness(t)
+			jobKey := h.job.String()
+			h.sync()
+			h.sync(h.holding(h.local, h.snapshot, "active"))
+			// The next minute's label, fired by a runner up to 59 s fast before the server reached it.
+			before := time.Now().UTC()
+			label := before.Truncate(time.Minute).Add(time.Minute)
+			h.publish(uuid.New(), 3, "central", nil, before.Add(-time.Second))
+			stopping := h.holding(h.local, h.snapshot, "active")
+			if reportsTick {
+				stopping["last_fired_tick"] = label
+			}
+			if g := h.sync(stopping)[jobKey]; g["state"] != "stop" {
+				t.Fatalf("superseded: %v", g)
+			}
+			stopped := h.holding(h.local, h.snapshot, "stopped")
+			if reportsTick {
+				stopped["last_fired_tick"] = label
+			}
+			var grants map[string]map[string]any
+			if reportsTick {
+				grants = h.sync(stopped)
+			} else {
+				grants = h.sync() // the holding is gone
+			}
+			_ = grants
+			if h.count(`SELECT count(*) FROM cronhub.schedule_assignments WHERE stopped_at IS NULL`) != 0 {
+				t.Fatal("released")
+			}
+			var cursor, stoppedAt time.Time
+			if err := h.db.QueryRow(context.Background(), `SELECT checked_at FROM cronhub.schedule_cursors WHERE job_id=$1`, h.job).Scan(&cursor); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.db.QueryRow(context.Background(), `SELECT stopped_at FROM cronhub.schedule_assignments WHERE job_id=$1`, h.job).Scan(&stoppedAt); err != nil {
+				t.Fatal(err)
+			}
+			// dispatchOne ticks from the first minute after the cursor: it must lie beyond everything the runner could fire.
+			if first := cursor.Truncate(time.Minute).Add(time.Minute); !first.After(before.Add(localRunnerSkew)) || (reportsTick && !first.After(label)) {
+				t.Fatalf("the center would tick %s again (cursor %s, label %s, release at %s)", first, cursor, label, before)
+			}
+			if reportsTick && !stoppedAt.After(label) {
+				t.Fatalf("the tick the runner fired must lie inside its interval to be accepted: stopped_at %s, label %s", stoppedAt, label)
+			}
+			h.dispatch()
+			if h.scheduleExecutions() != 0 {
+				t.Fatal("the center does not tick inside the runner's reach")
+			}
+		})
+	}
+}
