@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"github.com/hieunyit/webkit/go/module"
 	"github.com/hieunyit/webkit/go/platform/pagination"
@@ -259,8 +260,17 @@ func (f *incidentFixture) attempt(scope uuid.UUID, j fxJob, r fxRunner, status s
 		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status,lease_until) VALUES($1,$2,1,'unknown',$3)`, attempt, target, finished.Add(time.Hour))
 	} else {
 		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status,finished_at) VALUES($1,$2,1,$3,$4)`, attempt, target, status, finished)
+		f.mirror(attempt)
 	}
 	return attempt
+}
+
+// mirror does what the result path does in the transaction that finishes an attempt: it feeds the incident state.
+func (f *incidentFixture) mirror(attempt uuid.UUID) {
+	f.t.Helper()
+	if err := f.p.deps.Tx.WithTx(f.t.Context(), func(tx pgx.Tx) error { return ledger.MirrorFinished(f.t.Context(), tx, attempt) }); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 type incidentRow struct {
@@ -319,7 +329,7 @@ func TestIncidentFailureLifecycleWithFakeClock(t *testing.T) {
 	r := f.runner(scope, "runner-1", ptr(f.at(0)))
 	j := f.job(scope, "nightly", r)
 
-	if s := f.tick(0); s != (incidentStats{}) {
+	if s := f.tick(0); s.Opened+s.Refreshed+s.Resolved+s.Repaired != 0 {
 		t.Fatalf("empty database changed %+v", s)
 	}
 	f.attempt(scope, j, r, "failed", f.at(-10*time.Minute))
@@ -426,7 +436,7 @@ func TestIncidentKindsAreDerivedAndClear(t *testing.T) {
 	f.exec(`UPDATE cronhub.runners SET last_seen_at=$2 WHERE id=$1`, silent.id, f.at(time.Minute))
 	f.exec(`UPDATE cronhub.runner_bindings SET revoked_at=NULL WHERE runner_id=$1`, revoked.id)
 	f.exec(`UPDATE cronhub.execution_attempts SET status='cancelled',lease_until=NULL,finished_at=$1 WHERE status='unknown'`, f.at(time.Minute))
-	f.exec(`UPDATE cronhub.execution_attempts SET status='succeeded' WHERE status='missed'`)
+	f.attempt(scope, jm, online, "succeeded", f.at(time.Minute)) // a later success ends the episode (a finished attempt never changes)
 	f.exec(`UPDATE cronhub.schedule_assignments SET valid_until=$2 WHERE job_id=$1`, jl.id, f.at(5*time.Hour))
 	f.exec(`UPDATE cronhub.schedule_assignments SET pause_acked_at=$2 WHERE job_id=$1`, jp.id, f.at(time.Minute))
 	f.tick(2 * time.Minute)

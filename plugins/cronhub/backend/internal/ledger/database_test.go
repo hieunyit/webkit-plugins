@@ -638,3 +638,80 @@ func TestClaimLifecycleAndChronology(t *testing.T) {
 		})
 	}
 }
+
+// The result path mirrors every finished attempt into the incident state tables in its own transaction (CH14 F7): a
+// failure is an event, a success moves the last success of the (job, runner) forward and never back, and an attempt
+// that is not finished writes nothing.
+func TestIngestMirrorsFinishedAttemptsForIncidents(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	ref, ids := fixture(t, tx, governance.Local)
+	if err := Assign(ctx, tx, ref, ids[0], tick, tick.Add(time.Hour), time.Time{}, tick); err != nil {
+		t.Fatal(err)
+	}
+	now := tick.Add(10 * time.Minute)
+	run := func(minute int, final Status, at time.Time) uuid.UUID {
+		t.Helper()
+		start := tick.Add(time.Duration(minute) * time.Minute)
+		id, _, err := Record(ctx, tx, Request{Revision: ref, ScheduledFor: start}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := Address{ScopeID: ref.ScopeID, RevisionID: ref.RevisionID, ExecutionID: id, RunnerID: ids[0], Environment: "test"}
+		if err := tx.QueryRow(ctx, `SELECT t.id,a.id FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id WHERE t.execution_id=$1`, id).Scan(&key.TargetID, &key.AttemptID); err != nil {
+			t.Fatal(err)
+		}
+		started := []Event{evidence(Claimed, start.Add(time.Second)), evidence(Running, start.Add(2*time.Second))}
+		if final == Missed {
+			started = nil // a missed tick never started
+		}
+		for _, e := range started {
+			if _, err := Ingest(ctx, tx, key, e, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var events int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.incident_events WHERE attempt_id=$1`, key.AttemptID).Scan(&events); err != nil || events != 0 {
+			t.Fatalf("an unfinished attempt left %d events (%v)", events, err)
+		}
+		if _, err := Ingest(ctx, tx, key, evidence(final, at), now); err != nil {
+			t.Fatal(err)
+		}
+		return key.AttemptID
+	}
+	failedAt, okAt := tick.Add(3*time.Minute), tick.Add(5*time.Minute)
+	failed := run(1, Failed, failedAt)
+	var kind string
+	var finished time.Time
+	if err := tx.QueryRow(ctx, `SELECT kind, finished_at FROM cronhub.incident_events WHERE attempt_id=$1 AND job_id=$2 AND runner_id=$3`, failed, ref.JobID, ids[0]).Scan(&kind, &finished); err != nil || kind != "attempt_failed" || !finished.Equal(failedAt) {
+		t.Fatalf("failed attempt: kind %q finished %v err %v", kind, finished, err)
+	}
+	var pairs int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.incident_pair_state WHERE job_id=$1`, ref.JobID).Scan(&pairs); err != nil || pairs != 0 {
+		t.Fatalf("a failure wrote %d pair rows (%v)", pairs, err)
+	}
+	run(2, Succeeded, okAt)
+	var left int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.incident_events WHERE attempt_id=$1`, failed).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("a later success left %d events of the failure it ended (%v)", left, err)
+	}
+	// A failure that commits late, older than the last success, can never count again and is not recorded.
+	late := run(0, Failed, tick.Add(4*time.Minute))
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.incident_events WHERE attempt_id=$1`, late).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("a failure older than the last success was recorded (%d, %v)", left, err)
+	}
+	var last time.Time
+	if err := tx.QueryRow(ctx, `SELECT last_success_at FROM cronhub.incident_pair_state WHERE job_id=$1 AND runner_id=$2`, ref.JobID, ids[0]).Scan(&last); err != nil || !last.Equal(okAt) {
+		t.Fatalf("last success %v err %v, want %v", last, err, okAt)
+	}
+	// A success that commits late with an older finished_at never moves the last success back.
+	run(3, Succeeded, tick.Add(4*time.Minute))
+	if err := tx.QueryRow(ctx, `SELECT last_success_at FROM cronhub.incident_pair_state WHERE job_id=$1 AND runner_id=$2`, ref.JobID, ids[0]).Scan(&last); err != nil || !last.Equal(okAt) {
+		t.Fatalf("a late older success moved the last success to %v (%v)", last, err)
+	}
+	run(4, Missed, tick.Add(6*time.Minute))
+	var missed int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.incident_events WHERE job_id=$1 AND kind='tick_missed'`, ref.JobID).Scan(&missed); err != nil || missed != 1 {
+		t.Fatalf("missed events = %d (%v)", missed, err)
+	}
+}

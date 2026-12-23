@@ -117,7 +117,16 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
 	_, err = tx.Exec(ctx, `UPDATE cronhub.execution_attempts SET status=$2,version=$3,
         lease_until=$4,started_at=$5,finished_at=$6 WHERE id=$1`, a.ID, next.Status, next.Version,
 		nullableTime(next.LeaseUntil), nullableTime(next.StartedAt), nullableTime(next.FinishedAt))
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	if !next.FinishedAt.IsZero() {
+		// The incident derivation reads a mirror of the finished attempts (CH14 F7), written with the attempt.
+		if err = MirrorFinished(ctx, tx, a.ID); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // SummaryFor ignores superseded attempts even if evidence for an older
