@@ -248,7 +248,7 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	var previousLease *time.Time
 	// Replay a lost claim response for the same credential generation until
 	// start is accepted. Unresolved running attempts bar any new claim.
-	err := tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,a.lease_until
+	err := tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,a.lease_until
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
  JOIN cronhub.job_executions e ON e.id=t.execution_id JOIN cronhub.job_revisions r ON r.id=t.revision_id
  JOIN cronhub.jobs j ON j.id=e.job_id

@@ -232,7 +232,7 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	}
 	var published bool
 	var targetMode governance.TargetMode
-	err := tx.QueryRow(ctx, `SELECT r.catalog_id,r.catalog_version,r.mode,r.target_mode,r.target_ids,
+	err := tx.QueryRow(ctx, `SELECT coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.mode,r.target_mode,r.target_ids,
  coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds
  FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
  WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
@@ -298,7 +298,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		c.revision = *active
 	}
 	var author uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT created_by,catalog_id,catalog_version,policy_id,policy_version,target_ids,mode,offline_ttl_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds)
+	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds)
 	if err != nil {
 		return changed{}, err
 	}
@@ -310,7 +310,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		if author == c.actor {
 			return changed{}, governance.ErrSelfApproval
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals VALUES($1,$2,$3,'approve',$4,$5,$6)`, c.id, c.revision, author, c.actor, c.now, c.Reason)
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals(job_id,revision_id,revision_author,decision,decided_by,decided_at,reason) VALUES($1,$2,$3,'approve',$4,$5,$6)`, c.id, c.revision, author, c.actor, c.now, c.Reason)
 	case "publish":
 		var newer bool
 		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision_number FROM cronhub.job_revisions WHERE id=$1),0)<(SELECT revision_number FROM cronhub.job_revisions WHERE id=$2)`, active, c.revision).Scan(&newer)
