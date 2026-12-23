@@ -110,10 +110,22 @@ func (s *cronhubGroupScopeProvider) List(ctx context.Context, q string, limit in
 		return nil, nil
 	}
 
+	return s.search(ctx, q, limit, nil)
+}
+
+// search lists scope objects by name or id, optionally restricted to ids (the scopes an actor holds a permission
+// on). The caller bounds limit.
+func (s *cronhubGroupScopeProvider) search(ctx context.Context, q string, limit int, ids []uuid.UUID) ([]module.ScopeInfo, error) {
 	pattern := "%" + likeEscaper.Replace(q) + "%"
+	restrict := ""
+	args := []any{pattern, limit}
+	if ids != nil {
+		restrict = " AND id = ANY($3)"
+		args = append(args, ids)
+	}
 	rows, err := s.p.deps.DB.Query(ctx, `SELECT id,name FROM (`+s.groupsSQL()+`) groups
-		WHERE name ILIKE $1 ESCAPE '\' OR id::text ILIKE $1 ESCAPE '\'
-		ORDER BY name,id LIMIT $2`, pattern, limit)
+		WHERE (name ILIKE $1 ESCAPE '\' OR id::text ILIKE $1 ESCAPE '\')`+restrict+`
+		ORDER BY name,id LIMIT $2`, args...)
 	if err != nil {
 		return nil, err
 	}

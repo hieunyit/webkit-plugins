@@ -128,6 +128,7 @@ func (p *Plugin) Routes(r module.Router) {
 		"/cronhub/status",
 		p.handleStatus,
 		module.Require("cronhub:read"),
+		module.AnyScope("cronhub."+cronhubScopeKind),
 		module.Summary("Get CronHub plugin status"),
 	)
 	r.GET(
@@ -136,6 +137,13 @@ func (p *Plugin) Routes(r module.Router) {
 		module.Require("cronhub:read"),
 		module.AnyScope("cronhub."+cronhubScopeKind),
 		module.Summary("Get CronHub observations"),
+	)
+	r.GET(
+		"/cronhub/scopes",
+		p.listScopes,
+		module.Require("cronhub:read"),
+		module.AnyScope("cronhub."+cronhubScopeKind),
+		module.Summary("List workspaces the caller can read"),
 	)
 	p.controlReads(r)
 	p.controlWrites(r)

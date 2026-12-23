@@ -5,7 +5,7 @@ name:
 description:
   vi: Điều phối công việc định kỳ theo phạm vi khách hàng - soạn, duyệt, phát hành, chạy qua runner và lưu nhật ký thực thi
   en: Scoped scheduled-job control plane - draft, approve, publish and run jobs through runners with archived execution logs
-version: "0.2.0"
+version: "0.3.0"
 webkit_compat: ">=1.0.0 <2.0.0"
 # Third-party Go modules the backend imports (P7): anything else is refused by the analyzer.
 dependencies:

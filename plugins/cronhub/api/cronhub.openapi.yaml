@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: CronHub Plugin API
-  version: 0.2.0
+  version: 0.3.0
   description: Scoped job governance, machine bindings and durable execution history.
   x-changelog:
+    - version: 0.3.0
+      date: '2026-12-23'
+      changes:
+        - 'GET /cronhub/scopes (new, cronhub:read on any workspace): lists the workspaces (scope kind cronhub_group) the caller holds cronhub:read on, system-wide roles seeing all of them; page_size 1-100 (default 50), q narrows by name or id, has_more says the list was cut. A user whose role is bound only to a workspace can pick one without core group listing. GET /cronhub/status now also passes for a workspace-bound role. Fix (UI): the shell scope is the core scope reference cronhub.cronhub_group:<id>, which /me/permissions requires; the API still takes the plain scope_id.'
     - version: 0.2.0
       date: '2026-12-23'
       changes:
@@ -161,6 +165,60 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '403':
           description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scopes:
+    get:
+      tags:
+      - cronhub
+      summary: List workspaces the caller can read
+      x-summary-en: List workspaces the caller can read
+      operationId: listCronhubScopes
+      x-permission: cronhub:read
+      parameters:
+      - name: q
+        in: query
+        description: Case-insensitive substring of the workspace name or id (at most 128 characters).
+        schema:
+          type: string
+          maxLength: 128
+      - name: page_size
+        in: query
+        description: Maximum workspaces returned (default 50, maximum 100). Out of range is 422.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: Workspaces the caller holds cronhub:read on, ordered by name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopeList'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid page_size or q (errors[].parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Authorization unavailable
           content:
             application/problem+json:
               schema:
@@ -3836,6 +3894,30 @@ components:
       - task_version
       - policy_id
       - policy_version
+      additionalProperties: false
+    ScopeList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+            required:
+            - id
+            - name
+            additionalProperties: false
+        has_more:
+          description: True when more workspaces match than page_size returned; narrow with q.
+          type: boolean
+      required:
+      - items
+      - has_more
       additionalProperties: false
     Catalog:
       type: object

@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List workspaces the caller can read */
+        get: operations["listCronhubScopes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/jobs": {
         parameters: {
             query?: never;
@@ -793,6 +810,15 @@ export interface components {
             policy_id: string;
             policy_version: string;
         };
+        ScopeList: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            /** @description True when more workspaces match than page_size returned; narrow with q. */
+            has_more: boolean;
+        };
         Catalog: {
             items: components["schemas"]["CatalogItem"][];
             /** @description Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id, so it is refused for another scope. */
@@ -1064,6 +1090,67 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCronhubScopes: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the workspace name or id (at most 128 characters). */
+                q?: string;
+                /** @description Maximum workspaces returned (default 50, maximum 100). Out of range is 422. */
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspaces the caller holds cronhub:read on, ordered by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid page_size or q (errors[].parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authorization unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

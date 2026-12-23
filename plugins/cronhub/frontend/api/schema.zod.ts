@@ -263,6 +263,15 @@ export const CatalogItemSchema = /* @__PURE__ */ (() =>
     policy_version: z.string(),
   }))();
 
+export const ScopeListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(z.strictObject({
+      id: z.uuid(),
+      name: z.string(),
+    })),
+    has_more: z.boolean(),
+  }))();
+
 export const CatalogSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     items: z.array(CatalogItemSchema),
