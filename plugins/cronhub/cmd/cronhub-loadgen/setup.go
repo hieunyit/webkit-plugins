@@ -60,7 +60,7 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 	var group struct {
 		ID string `json:"id"`
 	}
-	res, err := f.admin.ok(ctx, "POST", "/groups", map[string]string{"name": "Load CronHub group"}, nil)
+	res, err := f.admin.okRetry(ctx, "POST", "/groups", map[string]string{"name": "Load CronHub group"}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 	var role struct {
 		ID string `json:"id"`
 	}
-	res, err = f.admin.ok(ctx, "POST", "/roles", map[string]any{"name": "Load CronHub runner identity", "permissions": []string{"cronhub:runner"}}, nil)
+	res, err = f.admin.okRetry(ctx, "POST", "/roles", map[string]any{"name": "Load CronHub runner identity", "permissions": []string{"cronhub:runner"}}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -94,19 +94,19 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 			var sa struct {
 				ID string `json:"id"`
 			}
-			res, e := f.admin.ok(ctx, "POST", "/service-accounts", map[string]string{"name": name, "owner_user_id": f.admin.userID}, nil)
+			res, e := f.admin.okRetry(ctx, "POST", "/service-accounts", map[string]string{"name": name, "owner_user_id": f.admin.userID}, nil)
 			if e == nil {
 				e = res.decode(&sa)
 			}
 			if e == nil {
-				_, e = f.admin.ok(ctx, "POST", "/role-bindings", map[string]any{"subject_type": "service_account", "subject_id": sa.ID, "role_id": role.ID, "scope": scope}, nil)
+				_, e = f.admin.okRetry(ctx, "POST", "/role-bindings", map[string]any{"subject_type": "service_account", "subject_id": sa.ID, "role_id": role.ID, "scope": scope}, nil)
 			}
 			var created struct {
 				ID    string `json:"id"`
 				Token string `json:"enrollment_token"`
 			}
 			if e == nil {
-				res, e = f.admin.ok(ctx, "POST", "/cronhub/runners"+f.scopeQuery(), map[string]string{"env": f.env, "name": name, "service_account_id": sa.ID, "reason": "load: bind fake host"}, nil)
+				res, e = f.admin.okRetry(ctx, "POST", "/cronhub/runners"+f.scopeQuery(), map[string]string{"env": f.env, "name": name, "service_account_id": sa.ID, "reason": "load: bind fake host"}, nil)
 			}
 			if e == nil {
 				e = res.decode(&created)
@@ -132,7 +132,7 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 }
 
 func (f *fixture) setCatalog(ctx context.Context) error {
-	res, err := f.admin.ok(ctx, "GET", "/cronhub/settings"+f.scopeQuery(), nil, nil)
+	res, err := f.admin.okRetry(ctx, "GET", "/cronhub/settings"+f.scopeQuery(), nil, nil)
 	if err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func (f *fixture) setCatalog(ctx context.Context) error {
 	if err = res.decode(&s); err != nil {
 		return err
 	}
-	_, err = f.admin.ok(ctx, "PATCH", "/cronhub/settings"+f.scopeQuery(), map[string]any{
+	_, err = f.admin.okRetry(ctx, "PATCH", "/cronhub/settings"+f.scopeQuery(), map[string]any{
 		"catalog_id": "load-echo", "catalog_version": "1", "policy_id": "load-policy", "policy_version": "1",
 		"reason": "load: allow the simulated task",
 	}, map[string]string{"Content-Type": "application/merge-patch+json", "If-Match": fmt.Sprintf("\"v%d\"", s.Version), "Idempotency-Key": uuid.NewString()})
@@ -186,7 +186,7 @@ func (f *fixture) createJobs(ctx context.Context) error {
 			}
 			body := map[string]any{"env": f.env, "slug": j.Slug, "catalog_id": "load-echo", "catalog_version": "1", "policy_id": "load-policy",
 				"policy_version": "1", "mode": "central", "target_ids": j.Targets, "schedule": j.Schedule, "timezone": "UTC", "reason": "load: create job"}
-			res, e := f.admin.ok(ctx, "POST", "/cronhub/jobs"+f.scopeQuery(), body, nil)
+			res, e := f.admin.okRetry(ctx, "POST", "/cronhub/jobs"+f.scopeQuery(), body, nil)
 			if e == nil {
 				e = res.decode(&created)
 			}
@@ -199,7 +199,7 @@ func (f *fixture) createJobs(ctx context.Context) error {
 					Version int64 `json:"version"`
 				}
 				path := fmt.Sprintf("/cronhub/jobs/%s/revisions/%s/%s%s", created.ID, created.RevisionID, step, f.scopeQuery())
-				res, e = f.reviewer.ok(ctx, "POST", path, map[string]string{"reason": "load: " + step}, map[string]string{"If-Match": fmt.Sprintf("\"v%d\"", version)})
+				res, e = f.reviewer.okRetry(ctx, "POST", path, map[string]string{"reason": "load: " + step}, map[string]string{"If-Match": fmt.Sprintf("\"v%d\"", version)})
 				if e == nil {
 					if e = res.decode(&m); e == nil && m.Version > 0 {
 						version = m.Version
@@ -229,7 +229,7 @@ func (f *fixture) resumeJobs(ctx context.Context) error {
 		return err
 	}
 	for _, j := range f.jobs {
-		res, e := f.admin.ok(ctx, http.MethodGet, "/cronhub/jobs/"+j.ID+f.scopeQuery(), nil, nil)
+		res, e := f.admin.okRetry(ctx, http.MethodGet, "/cronhub/jobs/"+j.ID+f.scopeQuery(), nil, nil)
 		var cur struct {
 			Version int64 `json:"version"`
 		}
@@ -237,7 +237,7 @@ func (f *fixture) resumeJobs(ctx context.Context) error {
 			e = res.decode(&cur)
 		}
 		if e == nil {
-			_, e = f.admin.ok(ctx, "POST", "/cronhub/jobs/"+j.ID+"/resume"+f.scopeQuery(), map[string]string{"reason": "load: resume"}, map[string]string{"If-Match": fmt.Sprintf("\"v%d\"", cur.Version)})
+			_, e = f.admin.okRetry(ctx, "POST", "/cronhub/jobs/"+j.ID+"/resume"+f.scopeQuery(), map[string]string{"reason": "load: resume"}, map[string]string{"If-Match": fmt.Sprintf("\"v%d\"", cur.Version)})
 		}
 		if e != nil {
 			return fmt.Errorf("resume %s: %w", j.Slug, e)
@@ -260,7 +260,7 @@ func (f *fixture) pauseJobs(ctx context.Context) error {
 		go func(j jobInfo) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res, e := f.admin.ok(ctx, http.MethodGet, "/cronhub/jobs/"+j.ID+f.scopeQuery(), nil, nil)
+			res, e := f.admin.okRetry(ctx, http.MethodGet, "/cronhub/jobs/"+j.ID+f.scopeQuery(), nil, nil)
 			var cur struct {
 				Version int64 `json:"version"`
 			}
@@ -268,7 +268,7 @@ func (f *fixture) pauseJobs(ctx context.Context) error {
 				e = res.decode(&cur)
 			}
 			if e == nil {
-				_, e = f.admin.ok(ctx, "POST", "/cronhub/jobs/"+j.ID+"/pause"+f.scopeQuery(), map[string]string{"reason": "load: end of run"}, map[string]string{"If-Match": fmt.Sprintf("\"v%d\"", cur.Version)})
+				_, e = f.admin.okRetry(ctx, "POST", "/cronhub/jobs/"+j.ID+"/pause"+f.scopeQuery(), map[string]string{"reason": "load: end of run"}, map[string]string{"If-Match": fmt.Sprintf("\"v%d\"", cur.Version)})
 			}
 			if e != nil {
 				errs <- fmt.Errorf("pause %s: %w", j.Slug, e)

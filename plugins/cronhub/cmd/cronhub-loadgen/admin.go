@@ -112,6 +112,33 @@ func (s *adminSession) do(ctx context.Context, method, path string, body any, he
 	return apiResult{Status: resp.StatusCode, Body: data}, nil
 }
 
+// okRetry is ok for the setup and teardown phases, which run while the fleet is already polling: the plugin answers
+// 503 plugin_unavailable (reason concurrency) when its request slots are taken, and the request is sent again with the
+// same Idempotency-Key, so a request that did commit is replayed, not repeated. The measured traffic never retries.
+func (s *adminSession) okRetry(ctx context.Context, method, path string, body any, headers map[string]string) (apiResult, error) {
+	h := map[string]string{}
+	if method == http.MethodPost && !strings.HasPrefix(path, "/auth") {
+		h["Idempotency-Key"] = uuid.NewString()
+	}
+	for k, v := range headers {
+		h[k] = v
+	}
+	var res apiResult
+	var err error
+	for attempt := 1; attempt <= 10; attempt++ {
+		res, err = s.ok(ctx, method, path, body, h)
+		if err == nil || res.Status != http.StatusServiceUnavailable {
+			return res, err
+		}
+		select {
+		case <-ctx.Done():
+			return res, ctx.Err()
+		case <-time.After(time.Duration(attempt) * 2 * time.Second):
+		}
+	}
+	return res, err
+}
+
 // ok sends the request (POSTs outside /auth carry an Idempotency-Key) and fails on any status >= 300.
 func (s *adminSession) ok(ctx context.Context, method, path string, body any, headers map[string]string) (apiResult, error) {
 	h := map[string]string{}
