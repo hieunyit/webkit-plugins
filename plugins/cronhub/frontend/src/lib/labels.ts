@@ -68,6 +68,7 @@ export function useCronHubLabels() {
         case 'runners': return t('tabs.runners');
         case 'jobs': return t('tabs.jobs');
         case 'executions': return t('tabs.executions');
+        case 'calendar': return t('tabs.calendar');
         case 'settings': return t('tabs.settings');
         default: return v;
       }

@@ -16,6 +16,7 @@ export default defineModule({
     { path: '/cronhub/jobs/$jobId', page: () => import('./pages/JobDetailPage'), ...read },
     { path: '/cronhub/executions', page: () => import('./pages/ExecutionsPage'), ...read },
     { path: '/cronhub/executions/$executionId', page: () => import('./pages/ExecutionDetailPage'), ...read },
+    { path: '/cronhub/calendar', page: () => import('./pages/CalendarPage'), ...read },
     { path: '/cronhub/runners', page: () => import('./pages/RunnersPage'), ...read },
     { path: '/cronhub/settings', page: () => import('./pages/SettingsPage'), ...read },
     // Legacy URL from the single-page layout.

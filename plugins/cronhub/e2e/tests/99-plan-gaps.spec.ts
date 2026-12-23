@@ -33,7 +33,7 @@ test('a user whose CronHub role is bound only to the workspace can open CronHub 
   await signIn(page, 'limited', 'recovery');
 
   // The menu entry is there although nothing is granted system-wide, and with no workspace the page asks for one.
-  await expect(page.getByRole('link', { name: 'CronHub' }).first()).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'CronHub' })).toBeVisible();
   await page.goto('/cronhub/jobs');
   await expect(page.getByText('Select a workspace to continue').last()).toBeVisible();
   // The workspace is offered by the plugin's own list (core's group listing is not allowed for this user).
@@ -49,5 +49,21 @@ test('a user whose CronHub role is bound only to the workspace can open CronHub 
   const scoped = permissionCalls.filter((c) => c.url.includes('scope='));
   expect(scoped.length).toBeGreaterThan(0);
   expect(scoped.filter((c) => c.status >= 400 && decodeURIComponent(c.url).includes(`scope=cronhub.cronhub_group:`)), 'core rejected a well-formed scope').toEqual([]);
+  await ctx.close();
+});
+
+test('calendar: the tab is reachable, bounded by the API and offers no manual job', async ({ browser }) => {
+  const { group } = readFixtures();
+  const ctx = await newContext(browser, 'admin');
+  const page = await ctx.newPage();
+  await openTab(page, 'calendar');
+  await expect(page.getByLabel('Window')).toHaveValue('7');
+  // The suite's published job is manual, which has no schedule: it is not offered, and the agenda has nothing to show.
+  await expect(page.getByLabel('Job', { exact: true }).locator('option', { hasText: 'e2e-echo' })).toHaveCount(0);
+  await expect(page.getByText('No scheduled runs in this window')).toBeVisible();
+  // The server refuses a window over 31 days with a per-parameter 422.
+  const tooWide = await adminApi().request('GET', `/cronhub/calendar?scope_id=${group.id}&until=2999-01-01T00:00:00Z`);
+  expect(tooWide.status).toBe(422);
+  expect(JSON.stringify(tooWide.json.errors)).toContain('until');
   await ctx.close();
 });

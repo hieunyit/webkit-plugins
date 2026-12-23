@@ -11,7 +11,8 @@
     "runners": "Runners",
     "jobs": "Jobs",
     "settings": "Settings",
-    "executions": "Executions"
+    "executions": "Executions",
+    "calendar": "Calendar"
   },
   "common": {
     "scope": "Workspace",
@@ -186,7 +187,15 @@
       "targetShort": "{{name}} on {{runner}} (currently {{status}})"
     },
     "download": "Download log",
-    "downloadUnavailable": "No log output to download for this attempt."
+    "downloadUnavailable": "No log output to download for this attempt.",
+    "timeline": "Timeline",
+    "timelineHint": "Times come from the execution record. An attempt that never started has no start entry; the status next to a finish is the attempt's current status.",
+    "timelineKind": {
+      "scheduled": "Planned for this time",
+      "created": "Execution created",
+      "attempt_started": "{{runner}}, attempt {{number}} started",
+      "attempt_finished": "{{runner}}, attempt {{number}} finished"
+    }
   },
   "columns": {
     "name": "Name",
@@ -317,5 +326,24 @@
     "problem": "{{filter}}: {{message}}",
     "timeZoneHint": "Times use your browser time zone ({{zone}}).",
     "timeRange": "Created between"
+  },
+  "calendar": {
+    "start": "From",
+    "span": "Window",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "allJobs": "All scheduled jobs",
+    "hint": "Planned runs of published scheduled jobs, not a record of what ran. Days are in your time zone ({{zone}}); each run also shows the job's own time zone and UTC.",
+    "limit": "Limit",
+    "jobsTruncated": "More than 100 scheduled jobs exist, so only the first 100 are shown. Pick a job to see its runs.",
+    "quietTitle": "These jobs have no upcoming runs:",
+    "pausedJob": "{{slug}} is paused.",
+    "invalidJob": "{{slug}} has a schedule the calendar cannot read.",
+    "empty": "No scheduled runs in this window",
+    "emptyHint": "Only published central or local jobs with a schedule appear here. Widen the window or pick another start.",
+    "inZone": "{{zone}} time",
+    "utc": "{{time}} UTC",
+    "otherDay": "{{day}} there",
+    "more": "Show more runs"
   }
 }

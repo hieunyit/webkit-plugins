@@ -204,3 +204,25 @@ describe('ExecutionDetailPage log download', () => {
     expect(downloadButton()?.disabled).toBe(false);
   });
 });
+
+describe('ExecutionDetailPage timeline', () => {
+  it('lists the planned instant, creation and the attempt start and finish in order', async () => {
+    requestRaw.mockResolvedValue({ data: {
+      ...execution, scheduled_for_utc: '2026-12-22T00:00:00Z', created_at: '2026-12-22T00:00:05Z',
+      targets: [{ ...execution.targets[0]!, attempts: [{ id: 'att-1', attempt_no: 1, status: 'failed', version: 5, started_at: '2026-12-22T00:00:10Z', finished_at: '2026-12-22T00:01:00Z' }] }],
+    } });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    const section = document.body.querySelector('section[aria-labelledby="cronhub-run-timeline"]')!;
+    expect(section.querySelector('ol')).not.toBeNull();
+    const entries = [...section.querySelectorAll('ol > li')].map((li) => li.textContent ?? '');
+    expect(entries).toHaveLength(4);
+    expect(entries[0]).toContain('run.timelineKind.scheduled');
+    expect(entries[1]).toContain('run.timelineKind.created');
+    expect(entries[2]).toContain('run.timelineKind.attempt_started');
+    expect(entries[3]).toContain('run.timelineKind.attempt_finished');
+    expect([...section.querySelectorAll('time')].map((t) => t.getAttribute('dateTime'))).toEqual([
+      '2026-12-22T00:00:00Z', '2026-12-22T00:00:05Z', '2026-12-22T00:00:10Z', '2026-12-22T00:01:00Z',
+    ]);
+  });
+});

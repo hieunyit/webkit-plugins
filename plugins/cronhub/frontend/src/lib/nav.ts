@@ -1,13 +1,14 @@
 import { useCallback } from 'react';
 import { useCanGoBack, useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 
-export const TAB_IDS = ['dashboard', 'jobs', 'executions', 'runners', 'settings'] as const;
+export const TAB_IDS = ['dashboard', 'jobs', 'executions', 'calendar', 'runners', 'settings'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 export const TAB_PATHS: Record<TabId, string> = {
   dashboard: '/cronhub/dashboard',
   jobs: '/cronhub/jobs',
   executions: '/cronhub/executions',
+  calendar: '/cronhub/calendar',
   runners: '/cronhub/runners',
   settings: '/cronhub/settings',
 };

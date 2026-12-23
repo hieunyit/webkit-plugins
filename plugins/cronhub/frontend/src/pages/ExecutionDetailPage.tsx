@@ -8,6 +8,7 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { RunStatusBadge } from '../components/badges';
+import { ExecutionTimeline } from '../components/ExecutionTimeline';
 import { LogDownloadButton } from '../components/LogDownloadButton';
 import { ReconcileDialog, type ReconcileTarget } from '../components/ReconcileDialog';
 import { RowActions, type RowAction } from '../components/RowActions';
@@ -126,6 +127,7 @@ export default function ExecutionDetailPage() {
             getRowLabel={(r) => t('run.attemptLabel', { runner: r.runner_name, number: r.attempt_no })}
           />
         </section>
+        <ExecutionTimeline detail={detail} />
         {can.logs && (
           <section aria-labelledby="cronhub-run-log" className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">

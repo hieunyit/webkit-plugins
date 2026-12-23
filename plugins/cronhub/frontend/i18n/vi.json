@@ -11,7 +11,8 @@
     "runners": "Runner",
     "jobs": "Công việc",
     "settings": "Cấu hình",
-    "executions": "Lần thực thi"
+    "executions": "Lần thực thi",
+    "calendar": "Lịch chạy"
   },
   "common": {
     "scope": "Không gian làm việc",
@@ -186,7 +187,15 @@
       "targetShort": "{{name}} trên {{runner}} (hiện {{status}})"
     },
     "download": "Tải nhật ký",
-    "downloadUnavailable": "Lần chạy này chưa có nhật ký để tải."
+    "downloadUnavailable": "Lần chạy này chưa có nhật ký để tải.",
+    "timeline": "Dòng thời gian",
+    "timelineHint": "Thời điểm lấy từ bản ghi thực thi. Lần thử chưa bắt đầu thì không có mục bắt đầu; trạng thái cạnh mục kết thúc là trạng thái hiện tại của lần thử.",
+    "timelineKind": {
+      "scheduled": "Dự kiến chạy vào lúc này",
+      "created": "Tạo lượt thực thi",
+      "attempt_started": "{{runner}}, lần thử {{number}} bắt đầu",
+      "attempt_finished": "{{runner}}, lần thử {{number}} kết thúc"
+    }
   },
   "columns": {
     "name": "Tên",
@@ -317,5 +326,24 @@
     "problem": "{{filter}}: {{message}}",
     "timeZoneHint": "Thời gian theo múi giờ của trình duyệt ({{zone}}).",
     "timeRange": "Khoảng thời gian tạo"
+  },
+  "calendar": {
+    "start": "Từ",
+    "span": "Khoảng thời gian",
+    "days_one": "{{count}} ngày",
+    "days_other": "{{count}} ngày",
+    "allJobs": "Tất cả công việc có lịch",
+    "hint": "Các lượt dự kiến của công việc đã phát hành có lịch, không phải bản ghi những gì đã chạy. Ngày tính theo múi giờ của bạn ({{zone}}); mỗi lượt còn hiển thị múi giờ của công việc và UTC.",
+    "limit": "Giới hạn",
+    "jobsTruncated": "Có hơn 100 công việc có lịch nên chỉ hiển thị 100 công việc đầu. Hãy chọn một công việc để xem các lượt của nó.",
+    "quietTitle": "Các công việc sau không có lượt sắp tới:",
+    "pausedJob": "{{slug}} đang tạm dừng.",
+    "invalidJob": "{{slug}} có lịch mà lịch chạy không đọc được.",
+    "empty": "Không có lượt chạy theo lịch trong khoảng này",
+    "emptyHint": "Chỉ hiển thị công việc central hoặc local đã phát hành và có lịch. Hãy mở rộng khoảng thời gian hoặc chọn thời điểm bắt đầu khác.",
+    "inZone": "giờ {{zone}}",
+    "utc": "{{time}} UTC",
+    "otherDay": "{{day}} tại đó",
+    "more": "Xem thêm lượt chạy"
   }
 }
