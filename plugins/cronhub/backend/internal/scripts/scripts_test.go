@@ -328,6 +328,7 @@ func TestHiddenCharacterCategories(t *testing.T) {
 		0x180b, 0x180c, 0x180d, 0x180e, 0x180f, // Mongolian selectors and separator
 		0xfe00, 0xfe0f, 0xe0100, 0xe01ef, // variation selectors
 		0x034f, 0x17b4, 0x17b5, // combining grapheme joiner, Khmer inherent vowels
+		0x2800,                           // Braille pattern blank
 		0x1d173, 0x1d17a, 0x206a, 0x206f, // musical and deprecated format controls
 		0x2065, 0x0378, 0xfdd0, // unassigned
 		0xe000, 0xf8ff, // private use
