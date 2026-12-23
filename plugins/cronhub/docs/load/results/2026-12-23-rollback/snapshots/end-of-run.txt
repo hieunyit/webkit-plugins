@@ -1,0 +1,18 @@
+# end-of-run at 12:52:22 UTC
+plugin migrations applied 14 16
+executions 22
+targets 64
+attempts 64
+events 190
+results 63
+log chunks 0
+non-final attempts 0
+audit events (cronhub.*) 234
+incident tables 3
+index attempts_recent_finish 1
+invalid indexes 0
+schedule cronhub.archive_reconcile 2026-12-23 12:50:03.074034+00 2026-12-23 12:55:00+00
+schedule cronhub.dispatch 2026-12-23 12:52:03.074129+00 2026-12-23 12:53:00+00
+core jobs cronhub.archive_reconcile succeeded 2
+core jobs cronhub.dispatch succeeded 11
+core jobs cronhub.incidents succeeded 2

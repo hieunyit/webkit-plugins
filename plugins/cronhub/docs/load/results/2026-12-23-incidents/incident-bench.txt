@@ -1,0 +1,266 @@
+scope 01a2a2fc-eaa8-78db-9ae3-18278d499127: 1000 runners, 109 jobs
+seeded 502800 attempts in 1m17s
+attempts finished in the last 24 h: 502504 (table total 502800)
+cold pass (opens everything the volume implies, committed): 2.307s  opened=51 refreshed=0 resolved=0
+first warm pass result: opened=0 refreshed=0 resolved=0
+warm passes (n=10): p50=2.08s p95=2.77s max=2.77s
+
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF), executed in a rolled back transaction:
+Result (actual time=2070.621..2070.661 rows=1 loops=1)
+  Buffers: shared hit=16749, temp read=17487 written=17487
+  I/O Timings: temp read=85.492 write=350.015
+  CTE fin
+    ->  Hash Join (actual time=418.007..1318.613 rows=494716 loops=1)
+          Hash Cond: (a.target_id = t.id)
+          Buffers: shared hit=16291, temp read=10119 written=10119
+          I/O Timings: temp read=51.241 write=222.216
+          ->  Seq Scan on execution_attempts a (actual time=0.016..253.927 rows=494716 loops=1)
+                Filter: ((finished_at > '2026-12-22 13:02:52.140878+00'::timestamp with time zone) AND (finished_at <= '2026-12-23 13:02:52.140878+00'::timestamp with time zone) AND (status = ANY ('{failed,timed_out,missed,succeeded}'::text[])))
+                Rows Removed by Filter: 8084
+                Buffers: shared hit=7622
+          ->  Hash (actual time=417.383..417.384 rows=502800 loops=1)
+                Buckets: 131072  Batches: 8  Memory Usage: 8764kB
+                Buffers: shared hit=8669, temp written=6118
+                I/O Timings: temp write=126.512
+                ->  Seq Scan on execution_targets t (actual time=0.008..120.135 rows=502800 loops=1)
+                      Buffers: shared hit=8669
+  CTE conds
+    ->  Subquery Scan on g (actual time=2069.966..2070.368 rows=51 loops=1)
+          Filter: ((g.existing_id IS NOT NULL) OR (g.last_event_at IS NOT NULL) OR (NOT (hashed SubPlan 3)))
+          Buffers: shared hit=16743, temp read=17487 written=17487
+          I/O Timings: temp read=85.492 write=350.015
+          ->  GroupAggregate (actual time=2069.964..2070.356 rows=51 loops=1)
+                Group Key: "*SELECT* 1".scope_id, "*SELECT* 1".kind, "*SELECT* 1".subject_key, i.id
+                Buffers: shared hit=16743, temp read=17487 written=17487
+                I/O Timings: temp read=85.492 write=350.015
+                ->  Sort (actual time=2069.914..2069.949 rows=157 loops=1)
+                      Sort Key: "*SELECT* 1".scope_id, "*SELECT* 1".kind, "*SELECT* 1".subject_key, i.id, "*SELECT* 1".event_at DESC NULLS LAST, "*SELECT* 1".attempt_id
+                      Sort Method: quicksort  Memory: 57kB
+                      Buffers: shared hit=16743, temp read=17487 written=17487
+                      I/O Timings: temp read=85.492 write=350.015
+                      ->  Hash Left Join (actual time=1931.600..2069.259 rows=157 loops=1)
+                            Hash Cond: (("*SELECT* 1".scope_id = i.scope_id) AND ("*SELECT* 1".kind = i.kind) AND ("*SELECT* 1".subject_key = i.subject_key))
+                            Buffers: shared hit=16743, temp read=17487 written=17487
+                            I/O Timings: temp read=85.492 write=350.015
+                            ->  Append (actual time=1931.527..2069.033 rows=157 loops=1)
+                                  Buffers: shared hit=16740, temp read=17487 written=17487
+                                  I/O Timings: temp read=85.492 write=350.015
+                                  ->  Subquery Scan on "*SELECT* 1" (actual time=1931.526..2068.115 rows=102 loops=1)
+                                        Buffers: shared hit=16297, temp read=17487 written=17487
+                                        I/O Timings: temp read=85.492 write=350.015
+                                        ->  Hash Left Join (actual time=1931.524..2068.073 rows=102 loops=1)
+                                              Hash Cond: ((f.scope_id = fl.scope_id) AND (CASE WHEN (f.status = 'missed'::text) THEN 'tick_missed'::text ELSE 'attempt_failed'::text END = fl.kind) AND ((f.job_id)::text = fl.subject_key))
+                                              Filter: ((fl.at IS NULL) OR (f.finished_at > fl.at))
+                                              Buffers: shared hit=16297, temp read=17487 written=17487
+                                              I/O Timings: temp read=85.492 write=350.015
+                                              ->  Hash Left Join (actual time=1931.477..2067.802 rows=102 loops=1)
+                                                    Hash Cond: ((f.job_id = ok.job_id) AND (f.runner_id = ok.runner_id))
+                                                    Filter: ((ok.at IS NULL) OR (f.finished_at > ok.at))
+                                                    Rows Removed by Filter: 37661
+                                                    Buffers: shared hit=16296, temp read=17487 written=17487
+                                                    I/O Timings: temp read=85.492 write=350.015
+                                                    ->  Hash Join (actual time=418.224..546.010 rows=37763 loops=1)
+                                                          Hash Cond: (f.job_id = j.id)
+                                                          Buffers: shared hit=8677, temp read=7368 written=6119
+                                                          I/O Timings: temp read=34.251 write=126.535
+                                                          ->  CTE Scan on fin f (actual time=418.139..534.990 rows=37763 loops=1)
+                                                                Filter: (status <> 'succeeded'::text)
+                                                                Rows Removed by Filter: 456953
+                                                                Buffers: shared hit=8672, temp read=7368 written=6119
+                                                                I/O Timings: temp read=34.251 write=126.535
+                                                          ->  Hash (actual time=0.068..0.069 rows=109 loops=1)
+                                                                Buckets: 1024  Batches: 1  Memory Usage: 15kB
+                                                                Buffers: shared hit=5
+                                                                ->  Seq Scan on jobs j (actual time=0.010..0.040 rows=109 loops=1)
+                                                                      Buffers: shared hit=5
+                                                    ->  Hash (actual time=1511.668..1511.671 rows=1200 loops=1)
+                                                          Buckets: 4096  Batches: 1  Memory Usage: 117kB
+                                                          Buffers: shared hit=7619, temp read=10119 written=11368
+                                                          I/O Timings: temp read=51.241 write=223.480
+                                                          ->  Subquery Scan on ok (actual time=1510.989..1511.374 rows=1200 loops=1)
+                                                                Buffers: shared hit=7619, temp read=10119 written=11368
+                                                                I/O Timings: temp read=51.241 write=223.480
+                                                                ->  HashAggregate (actual time=1510.987..1511.238 rows=1200 loops=1)
+                                                                      Group Key: fin.job_id, fin.runner_id
+                                                                      Batches: 1  Memory Usage: 241kB
+                                                                      Buffers: shared hit=7619, temp read=10119 written=11368
+                                                                      I/O Timings: temp read=51.241 write=223.480
+                                                                      ->  CTE Scan on fin (actual time=0.003..1384.242 rows=456953 loops=1)
+                                                                            Filter: (status = 'succeeded'::text)
+                                                                            Rows Removed by Filter: 37763
+                                                                            Buffers: shared hit=7619, temp read=10119 written=11368
+                                                                            I/O Timings: temp read=51.241 write=223.480
+                                              ->  Hash (actual time=0.020..0.022 rows=0 loops=1)
+                                                    Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                    Buffers: shared hit=1
+                                                    ->  Subquery Scan on fl (actual time=0.019..0.021 rows=0 loops=1)
+                                                          Buffers: shared hit=1
+                                                          ->  Unique (actual time=0.018..0.019 rows=0 loops=1)
+                                                                Buffers: shared hit=1
+                                                                ->  Index Scan using incidents_recently_resolved on incidents h_1 (actual time=0.017..0.018 rows=0 loops=1)
+                                                                      Index Cond: (resolved_at > '2026-12-22 13:02:52.140878+00'::timestamp with time zone)
+                                                                      Filter: (kind = ANY ('{attempt_failed,tick_missed}'::text[]))
+                                                                      Buffers: shared hit=1
+                                  ->  Subquery Scan on "*SELECT* 2" (actual time=0.070..0.564 rows=55 loops=1)
+                                        Buffers: shared hit=388
+                                        ->  Nested Loop (actual time=0.069..0.553 rows=55 loops=1)
+                                              Buffers: shared hit=388
+                                              ->  Nested Loop (actual time=0.059..0.446 rows=55 loops=1)
+                                                    Buffers: shared hit=278
+                                                    ->  Index Scan using attempts_by_status on execution_attempts a_1 (actual time=0.042..0.131 rows=55 loops=1)
+                                                          Index Cond: (status = 'unknown'::text)
+                                                          Buffers: shared hit=58
+                                                    ->  Index Scan using execution_targets_pkey on execution_targets t_1 (actual time=0.005..0.005 rows=1 loops=55)
+                                                          Index Cond: (id = a_1.target_id)
+                                                          Buffers: shared hit=220
+                                              ->  Index Scan using jobs_pkey on jobs j_1 (actual time=0.001..0.001 rows=1 loops=55)
+                                                    Index Cond: (id = t_1.job_id)
+                                                    Buffers: shared hit=110
+                                  ->  Subquery Scan on "*SELECT* 3" (actual time=0.115..0.116 rows=0 loops=1)
+                                        Buffers: shared hit=18
+                                        ->  Nested Loop (actual time=0.114..0.115 rows=0 loops=1)
+                                              Buffers: shared hit=18
+                                              ->  Seq Scan on runners r_1 (actual time=0.114..0.114 rows=0 loops=1)
+                                                    Filter: ((last_seen_at IS NOT NULL) AND (last_seen_at <= '2026-12-23 12:57:52.140878+00'::timestamp with time zone))
+                                                    Rows Removed by Filter: 1000
+                                                    Buffers: shared hit=18
+                                              ->  Index Scan using runner_bindings_pkey on runner_bindings b (never executed)
+                                                    Index Cond: (runner_id = r_1.id)
+                                                    Filter: ((revoked_at IS NULL) AND (disabled_at IS NULL))
+                                  ->  Subquery Scan on "*SELECT* 4" (actual time=0.133..0.138 rows=0 loops=1)
+                                        Buffers: shared hit=30
+                                        ->  Nested Loop Semi Join (actual time=0.133..0.136 rows=0 loops=1)
+                                              Buffers: shared hit=30
+                                              ->  Nested Loop (actual time=0.132..0.133 rows=0 loops=1)
+                                                    Buffers: shared hit=30
+                                                    ->  Seq Scan on runner_bindings b_1 (actual time=0.132..0.132 rows=0 loops=1)
+                                                          Filter: (revoked_at IS NOT NULL)
+                                                          Rows Removed by Filter: 1000
+                                                          Buffers: shared hit=30
+                                                    ->  Index Scan using runners_pkey on runners r_2 (never executed)
+                                                          Index Cond: (id = b_1.runner_id)
+                                              ->  Hash Join (never executed)
+                                                    Hash Cond: (j_2.active_revision_id = v.id)
+                                                    Join Filter: (r_2.id = ANY (v.target_ids))
+                                                    ->  Index Scan using jobs_scope_history on jobs j_2 (never executed)
+                                                          Index Cond: (scope_id = r_2.scope_id)
+                                                          Filter: (archived_at IS NULL)
+                                                    ->  Hash (never executed)
+                                                          ->  Seq Scan on job_revisions v (never executed)
+                                  ->  Subquery Scan on "*SELECT* 5" (actual time=0.024..0.028 rows=0 loops=1)
+                                        Buffers: shared hit=2
+                                        ->  Nested Loop (actual time=0.024..0.027 rows=0 loops=1)
+                                              Buffers: shared hit=2
+                                              ->  Hash Join (actual time=0.023..0.026 rows=0 loops=1)
+                                                    Hash Cond: (j_3.id = sa.job_id)
+                                                    Buffers: shared hit=2
+                                                    ->  Seq Scan on jobs j_3 (actual time=0.006..0.006 rows=1 loops=1)
+                                                          Filter: (archived_at IS NULL)
+                                                          Buffers: shared hit=1
+                                                    ->  Hash (actual time=0.004..0.006 rows=0 loops=1)
+                                                          Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                          Buffers: shared hit=1
+                                                          ->  Bitmap Heap Scan on schedule_assignments sa (actual time=0.004..0.005 rows=0 loops=1)
+                                                                Recheck Cond: (stopped_at IS NULL)
+                                                                Filter: (valid_until <= '2026-12-23 13:02:52.140878+00'::timestamp with time zone)
+                                                                Buffers: shared hit=1
+                                                                ->  Bitmap Index Scan on assignments_unreleased (actual time=0.003..0.003 rows=0 loops=1)
+                                                                      Buffers: shared hit=1
+                                              ->  Index Scan using runners_pkey on runners r_3 (never executed)
+                                                    Index Cond: (id = sa.runner_id)
+                                  ->  Subquery Scan on "*SELECT* 6" (actual time=0.024..0.026 rows=0 loops=1)
+                                        Buffers: shared hit=5
+                                        ->  Nested Loop (actual time=0.024..0.025 rows=0 loops=1)
+                                              Buffers: shared hit=5
+                                              ->  Nested Loop (actual time=0.023..0.024 rows=0 loops=1)
+                                                    Buffers: shared hit=5
+                                                    ->  Seq Scan on jobs j_4 (actual time=0.022..0.023 rows=0 loops=1)
+                                                          Filter: ((archived_at IS NULL) AND (pause_requested_at IS NOT NULL) AND (pause_requested_at <= '2026-12-23 12:57:52.140878+00'::timestamp with time zone))
+                                                          Rows Removed by Filter: 109
+                                                          Buffers: shared hit=5
+                                                    ->  Index Scan using assignments_unreleased on schedule_assignments sa_1 (never executed)
+                                                          Index Cond: (job_id = j_4.id)
+                                                          Filter: ((pause_acked_at IS NULL) AND (valid_until > '2026-12-23 13:02:52.140878+00'::timestamp with time zone))
+                                              ->  Index Scan using runners_pkey on runners r_4 (never executed)
+                                                    Index Cond: (id = sa_1.runner_id)
+                            ->  Hash (actual time=0.059..0.060 rows=51 loops=1)
+                                  Buckets: 1024  Batches: 1  Memory Usage: 15kB
+                                  Buffers: shared hit=3
+                                  ->  Seq Scan on incidents i (actual time=0.018..0.039 rows=51 loops=1)
+                                        Filter: (status <> 'resolved'::text)
+                                        Buffers: shared hit=3
+          SubPlan 3
+            ->  Index Scan using incidents_recently_resolved on incidents h (never executed)
+                  Index Cond: (resolved_at > '2026-12-23 12:02:52.140878+00'::timestamp with time zone)
+                  Filter: (resolution = 'manual'::text)
+  CTE resolved
+    ->  Update on incidents n (actual time=0.079..0.082 rows=0 loops=1)
+          Buffers: shared hit=3
+          ->  Hash Right Anti Join (actual time=0.079..0.080 rows=0 loops=1)
+                Hash Cond: (c.existing_id = n.id)
+                Buffers: shared hit=3
+                ->  CTE Scan on conds c (actual time=0.004..0.030 rows=51 loops=1)
+                ->  Hash (actual time=0.031..0.031 rows=51 loops=1)
+                      Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                      Buffers: shared hit=3
+                      ->  Seq Scan on incidents n (actual time=0.005..0.020 rows=51 loops=1)
+                            Filter: (status <> 'resolved'::text)
+                            Buffers: shared hit=3
+  CTE refreshed
+    ->  Update on incidents n_1 (actual time=0.143..0.146 rows=0 loops=1)
+          Buffers: shared hit=3
+          ->  Hash Join (actual time=0.142..0.144 rows=0 loops=1)
+                Hash Cond: (c_1.existing_id = n_1.id)
+                Join Filter: ((c_1.new_events > 0) OR ((c_1.kind = 'attempt_unknown'::text) AND (c_1.rows_n > n_1.occurrences)) OR (n_1.subject_label IS DISTINCT FROM c_1.label) OR (n_1.detail IS DISTINCT FROM c_1.detail))
+                Rows Removed by Join Filter: 51
+                Buffers: shared hit=3
+                ->  CTE Scan on conds c_1 (actual time=0.009..0.039 rows=51 loops=1)
+                ->  Hash (actual time=0.056..0.057 rows=51 loops=1)
+                      Buckets: 1024  Batches: 1  Memory Usage: 20kB
+                      Buffers: shared hit=3
+                      ->  Seq Scan on incidents n_1 (actual time=0.010..0.036 rows=51 loops=1)
+                            Filter: (status <> 'resolved'::text)
+                            Buffers: shared hit=3
+  CTE opened
+    ->  Insert on incidents (actual time=2070.386..2070.388 rows=0 loops=1)
+          Conflict Resolution: NOTHING
+          Conflict Arbiter Indexes: incidents_dedupe
+          Tuples Inserted: 0
+          Conflicting Tuples: 0
+          Buffers: shared hit=16743, temp read=17487 written=17487
+          I/O Timings: temp read=85.492 write=350.015
+          ->  Subquery Scan on "*SELECT*" (actual time=2070.385..2070.385 rows=0 loops=1)
+                Buffers: shared hit=16743, temp read=17487 written=17487
+                I/O Timings: temp read=85.492 write=350.015
+                ->  CTE Scan on conds c_2 (actual time=2070.384..2070.384 rows=0 loops=1)
+                      Filter: (existing_id IS NULL)
+                      Rows Removed by Filter: 51
+                      Buffers: shared hit=16743, temp read=17487 written=17487
+                      I/O Timings: temp read=85.492 write=350.015
+  InitPlan 8 (returns $23)
+    ->  Aggregate (actual time=2070.389..2070.390 rows=1 loops=1)
+          Buffers: shared hit=16743, temp read=17487 written=17487
+          I/O Timings: temp read=85.492 write=350.015
+          ->  CTE Scan on opened (actual time=2070.388..2070.388 rows=0 loops=1)
+                Buffers: shared hit=16743, temp read=17487 written=17487
+                I/O Timings: temp read=85.492 write=350.015
+  InitPlan 9 (returns $24)
+    ->  Aggregate (actual time=0.146..0.146 rows=1 loops=1)
+          Buffers: shared hit=3
+          ->  CTE Scan on refreshed (actual time=0.144..0.145 rows=0 loops=1)
+                Buffers: shared hit=3
+  InitPlan 10 (returns $25)
+    ->  Aggregate (actual time=0.082..0.082 rows=1 loops=1)
+          Buffers: shared hit=3
+          ->  CTE Scan on resolved (actual time=0.080..0.080 rows=0 loops=1)
+                Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=82
+Planning Time: 4.882 ms
+Execution Time: 2104.253 ms
+
+sequential scans over execution_attempts in the plan: 1
+
+waiting 6m0s for the real periodic jobs to run at this volume ...
+core job cronhub.dispatch succeeded: n=6 p95=0.16s max=0.16s
+core job cronhub.incidents succeeded: n=6 p95=3.05s max=3.08s
