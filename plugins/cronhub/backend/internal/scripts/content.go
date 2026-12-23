@@ -4,6 +4,7 @@
 package scripts
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -48,7 +49,40 @@ func ContentErrors(content string) []apierr.FieldError {
 	case strings.Contains(content, "\r\n"):
 		return []apierr.FieldError{apierr.Field(pointer, apierr.FieldInvalidFormat, "Content must use LF line endings; CR LF is not accepted")}
 	}
+	if line, what := hiddenCharacter(content); line > 0 {
+		return []apierr.FieldError{apierr.Field(pointer, apierr.FieldInvalidFormat, fmt.Sprintf("Line %d contains %s, which can hide code from a reviewer", line, what))}
+	}
 	return nil
+}
+
+// hiddenCharacter finds the first character that can make the code a reviewer reads differ from the code that runs
+// (Trojan Source): a lone CR (rewinds the line on a terminal), C0 controls other than TAB and LF (ESC and ANSI
+// sequences), DEL, C1 controls, bidirectional controls (U+061C, U+202A-202E, U+2066-2069), line and paragraph
+// separators (U+2028, U+2029), the BOM and zero-width space family (U+FEFF, U+200B-U+200F, U+2060-U+2064), the soft
+// hyphen (U+00AD), the Mongolian vowel separator (U+180E) and the interlinear annotation marks (U+FFF9-U+FFFB).
+// It returns the 1-based line and a name, or 0.
+func hiddenCharacter(content string) (int, string) {
+	line := 1
+	for _, r := range content {
+		switch {
+		case r == '\n':
+			line++
+		case r == '\t':
+		case r == '\r':
+			return line, "a carriage return"
+		case r < 0x20 || r == 0x7f:
+			return line, "a control character"
+		case r >= 0x80 && r <= 0x9f:
+			return line, "a control character"
+		case r == 0x061c, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+			return line, "a bidirectional control character"
+		case r == 0x2028 || r == 0x2029:
+			return line, "a Unicode line or paragraph separator"
+		case r == 0xfeff, r >= 0x200b && r <= 0x200f, r >= 0x2060 && r <= 0x2064, r == 0x00ad, r == 0x180e, r >= 0xfff9 && r <= 0xfffb:
+			return line, "an invisible formatting character"
+		}
+	}
+	return 0, ""
 }
 
 // Tier of a secret-guard finding.

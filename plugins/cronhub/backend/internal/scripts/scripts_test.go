@@ -15,7 +15,22 @@ func TestContentErrors(t *testing.T) {
 		"ok":       {"#!/bin/sh\necho hi\n", false},
 		"empty":    {"", true},
 		"crlf":     {"echo hi\r\n", true},
-		"lone cr":  {"echo hi\r", false},
+		"lone cr":  {"echo hi\r", true},
+		"tab":      {"if x; then\n\techo\nfi\n", false},
+		"unicode":  {"echo \u00e9\u4e2d\n", false},
+		"esc":      {"echo \x1b[2K\n", true},
+		"bell":     {"echo \x07\n", true},
+		"del":      {"echo \x7f\n", true},
+		"c1":       {"echo \u0085\n", true},
+		"bidi rlo": {"echo \u202eok\n", true},
+		"bidi lri": {"echo \u2066ok\u2069\n", true},
+		"alm":      {"echo \u061c\n", true},
+		"ls":       {"echo \u2028\n", true},
+		"ps":       {"echo \u2029\n", true},
+		"bom":      {"echo ok\n\ufeff", true},
+		"zwsp":     {"echo \u200bok\n", true},
+		"wj":       {"echo \u2060ok\n", true},
+		"shy":      {"echo \u00adok\n", true},
 		"nul":      {"echo\x00hi\n", true},
 		"not utf8": {"echo \xff\n", true},
 		"max":      {strings.Repeat("a", MaxContentBytes), false},
@@ -276,5 +291,32 @@ func TestUnifiedDiffIsBounded(t *testing.T) {
 	}
 	if got := apply(t, a.String(), d.Unified); got != b.String() {
 		t.Fatal("bounded diff does not reconstruct the target")
+	}
+}
+
+func TestHiddenCharacterNamesTheLine(t *testing.T) {
+	errs := ContentErrors("a\nb\nc\u202e\n")
+	if len(errs) != 1 || errs[0].Pointer != "/content" || !strings.Contains(errs[0].Message, "Line 3") {
+		t.Fatalf("%+v", errs)
+	}
+}
+
+func TestSecretInPattern(t *testing.T) {
+	_, errs := Normalize([]Param{{Name: "a", Type: TypeString, Pattern: "wkmt_AbCdEf0123456789"}})
+	if len(errs) != 1 || errs[0].Pointer != "/parameters/0/pattern" || errs[0].Code != "script_contains_secret" {
+		t.Fatalf("%+v", errs)
+	}
+}
+
+func TestUnifiedDiffBeyondTheCapStillReconstructs(t *testing.T) {
+	// More than maxEditDistance differing lines in the middle: the fallback block must still be a correct diff.
+	var a, b strings.Builder
+	for i := 0; i < 1500; i++ {
+		fmt.Fprintf(&a, "keep %d\nold %d\n", i, i)
+		fmt.Fprintf(&b, "keep %d\nnew %d\n", i, i)
+	}
+	d := Unified("a", "b", a.String(), b.String())
+	if got := apply(t, a.String(), d.Unified); got != b.String() {
+		t.Fatal("fallback diff does not reconstruct the target")
 	}
 }

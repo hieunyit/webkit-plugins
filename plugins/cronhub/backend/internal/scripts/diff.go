@@ -8,9 +8,9 @@ import (
 const (
 	diffContext = 3
 	// maxEditDistance bounds the Myers search so two unrelated 256 KiB files cannot cost quadratic time or memory
-	// (the trace of one run is about D squared ints). Past it the middle is shown as one block replaced, which is
+	// (the trace of one run is about D squared ints: 500 keeps the worst case near 0.1 s). Past it the middle is shown as one block replaced, which is
 	// still a valid unified diff, only not a minimal one.
-	maxEditDistance = 2000
+	maxEditDistance = 500
 )
 
 // DiffResult is a unified diff and its size.

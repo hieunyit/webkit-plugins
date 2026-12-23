@@ -45,6 +45,25 @@ func refuseForeignScriptFields(op string, c changeRequest) error {
 	case op == "add_script_version" && c.Name != "":
 		field = "/name"
 	}
+	if field == "" && (op == "create_script" || op == "add_script_version" || op == "archive_script" || op == "revoke_script_version") {
+		// Job fields do not apply to a script operation either.
+		for _, f := range []struct {
+			pointer string
+			set     bool
+		}{
+			{"/env", c.Env != ""}, {"/catalog_id", c.CatalogID != ""}, {"/catalog_version", c.CatalogVersion != ""},
+			{"/policy_id", c.PolicyID != ""}, {"/policy_version", c.PolicyVersion != ""}, {"/mode", c.Mode != ""},
+			{"/target_ids", len(c.TargetIDs) > 0}, {"/schedule", c.Schedule != ""}, {"/timezone", c.Timezone != ""},
+			{"/outcome", c.Outcome != ""}, {"/service_account_id", c.ServiceAccountID != nil},
+			{"/offline_ttl_seconds", c.OfflineTTLSeconds != nil}, {"/offline_max_seconds", c.OfflineMaxSeconds != nil},
+			{"/slug", c.Slug != "" && op != "create_script"}, {"/name", c.Name != "" && op != "create_script"},
+		} {
+			if f.set {
+				field = f.pointer
+				break
+			}
+		}
+	}
 	if field == "" {
 		return nil
 	}
@@ -181,6 +200,13 @@ func writeScript(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	if err != nil {
 		return changed{}, err
+	}
+	// The name and description are shown to every reader, so they get the blocking tier too.
+	for _, f := range []struct{ pointer, value string }{{"/name", c.Name}, {"/description", c.Description}} {
+		if c.op == "create_script" && scripts.ContainsBlocking(f.value) {
+			return changed{}, apierr.New(codeScriptSecret).With("tier", scripts.TierBlocking).With("pointer", f.pointer).
+				WithDetail("The " + strings.TrimPrefix(f.pointer, "/") + " must not carry a secret")
+		}
 	}
 	if c.op == "create_script" {
 		c.id = uuid.New()

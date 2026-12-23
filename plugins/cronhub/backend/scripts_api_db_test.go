@@ -815,3 +815,56 @@ func TestScriptConcurrentWritersWithPostgres(t *testing.T) {
 		t.Fatalf("%d winners (%v)", ok, codes)
 	}
 }
+
+func TestScriptHardeningWithPostgres(t *testing.T) {
+	e := newScriptEnv(t)
+	secret := "wkmt_AbCdEf0123456789XYZ"
+	// Hidden characters in content are 422 /content (the full list is unit-tested in internal/scripts).
+	for name, c := range map[string]string{"lone cr": "echo a\rb\n", "bidi": "echo \xe2\x80\xaeok\n", "esc": "echo \x1b[2K\n", "bom": "\xef\xbb\xbfecho\n"} {
+		r := e.expect(e.write("create_script", uuid.Nil, 0, "", scriptBody("hid", c), 422), 422, "validation_failed")
+		if p := r.json["errors"].([]any)[0].(map[string]any)["pointer"]; p != "/content" {
+			t.Errorf("%s: pointer %v", name, p)
+		}
+	}
+	// Name, description and a parameter pattern take the blocking tier, with the same problem shape.
+	for pointer, mut := range map[string]func(map[string]any){
+		"/name":        func(b map[string]any) { b["name"] = "n " + secret },
+		"/description": func(b map[string]any) { b["description"] = "AKIAIOSFODNN7EXAMPLE" },
+		"/parameters/0/pattern": func(b map[string]any) {
+			b["parameters"] = []map[string]any{{"name": "a", "type": "string", "pattern": secret}}
+		},
+	} {
+		b := scriptBody("sec", "echo ok\n")
+		mut(b)
+		r := e.expect(e.write("create_script", uuid.Nil, 0, "", b, 422), 422, "script_contains_secret")
+		if r.json["pointer"] != pointer || r.json["tier"] != "blocking" || strings.Contains(r.Body.String(), secret) {
+			t.Errorf("%s: %s", pointer, r.Body.String())
+		}
+	}
+	if e.count(`SELECT count(*) FROM cronhub.scripts`) != 0 {
+		t.Fatal("a refused write left a script")
+	}
+	// Job fields do not apply to a script operation.
+	b := scriptBody("jobfield", "echo ok\n")
+	b["mode"] = "manual"
+	e.expect(e.write("create_script", uuid.Nil, 0, "", b, 422), 422, "validation_failed")
+	s := e.create("ok", "echo 1\n")
+	e.write("archive_script", s.ID, 0, `"v1"`, map[string]any{"reason": "r", "env": "prod"}, 422)
+	// A non-canonical script id on the versions list is refused.
+	e.expect(e.get(e.p.listHandler(scriptVersionListSpec), e.scope, map[string]string{"id": strings.ToUpper(s.ID.String())}, nil, nil), 400, "invalid_request")
+
+	// The diff is bounded: when every slot is busy the answer is 429, and it works again once one is free.
+	e.addVersion(s.ID, `"v1"`, "echo 2\n")
+	path := map[string]string{"id": s.ID.String(), "version": "2"}
+	for i := 0; i < cap(diffSlots); i++ {
+		diffSlots <- struct{}{}
+	}
+	e.expect(e.get(e.p.diffScriptVersions, e.scope, path, url.Values{"against": {"1"}}, nil), 429, "rate_limited")
+	for i := 0; i < cap(diffSlots); i++ {
+		<-diffSlots
+	}
+	e.expect(e.get(e.p.diffScriptVersions, e.scope, path, url.Values{"against": {"1"}}, nil), 200, "")
+	if len(diffSlots) != 0 {
+		t.Fatal("a diff leaked its slot")
+	}
+}

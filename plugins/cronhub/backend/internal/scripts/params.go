@@ -102,6 +102,8 @@ func Normalize(in []Param) ([]Param, []apierr.FieldError) {
 			} else if p.Pattern != "" {
 				if _, err := anchored(p.Pattern); err != nil {
 					bad(i, "pattern", apierr.FieldInvalidFormat, "Pattern is not a valid RE2 expression")
+				} else if ContainsBlocking(p.Pattern) {
+					errs = append(errs, secretField(i, "pattern"))
 				}
 			}
 		case TypeInteger:

@@ -68,7 +68,7 @@ var scriptVersionListSpec = listSpec{
 	// A script outside the scope is 404 before any version is read or counted.
 	prepare: func(ctx context.Context, p *Plugin, scope *module.ScopeRef, r *http.Request) (*http.Request, error) {
 		id, err := uuid.Parse(r.PathValue("id"))
-		if err != nil || id == uuid.Nil {
+		if err != nil || id == uuid.Nil || id.String() != r.PathValue("id") {
 			return nil, apierr.InvalidRequest("Invalid identifier in the path")
 		}
 		var found bool
@@ -196,6 +196,9 @@ func etagListMatches(header, tag string) bool {
 	return false
 }
 
+// diffSlots bounds the concurrent diffs of the whole process.
+var diffSlots = make(chan struct{}, 4)
+
 type scriptDiffResponse struct {
 	ScriptID    uuid.UUID `json:"script_id"`
 	FromVersion int       `json:"from_version"`
@@ -239,6 +242,15 @@ func (p *Plugin) diffScriptVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && p.deps.DB == nil {
 		err = errUnavailable
+	}
+	// Diffing costs CPU and memory, so at most diffSlots run at once; the rest are told to retry (429 rate_limited).
+	if err == nil {
+		select {
+		case diffSlots <- struct{}{}:
+			defer func() { <-diffSlots }()
+		default:
+			err = apierr.RateLimited(1)
+		}
 	}
 	var fromBody, toBody []byte
 	var fromSum, toSum string
