@@ -204,9 +204,10 @@ case "$mode" in
 			extract_sql incidentReconcileSQL "$tmp_root/incident.sql"
 			extract_sql incidentFullReconcileSQL "$tmp_root/incident-full.sql"
 			extract_sql incidentRebuildSQL "$tmp_root/incident-rebuild.sql"
-			extract_sql incidentPruneSQL "$tmp_root/incident-prune.sql"
+			extract_sql incidentPruneEventsSQL "$tmp_root/incident-prune-events.sql"
+			extract_sql incidentPrunePairsSQL "$tmp_root/incident-prune-pairs.sql"
 			"$loadgen_bin" incident-bench -pg "$pg_url" -sql-file "$tmp_root/incident.sql" -full-sql-file "$tmp_root/incident-full.sql" \
-				-rebuild-sql-file "$tmp_root/incident-rebuild.sql" -prune-sql-file "$tmp_root/incident-prune.sql" -out "$results" -wait "${CRONHUB_LOAD_INCIDENT_WAIT:-6m}"
+				-rebuild-sql-file "$tmp_root/incident-rebuild.sql" -prune-sql-file "$tmp_root/incident-prune-events.sql,$tmp_root/incident-prune-pairs.sql" -out "$results" -wait "${CRONHUB_LOAD_INCIDENT_WAIT:-6m}"
 		fi
 		exit "$rc"
 		;;

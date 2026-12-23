@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +20,24 @@ import (
 // streams and compare the whole incidents table after every pass.
 
 var equivalenceSeed atomic.Uint64
+
+// equivalenceSeeds are the seeds of the randomized tests. By default a fixed list, so a run is reproducible and a
+// failure can be replayed; CRONHUB_EQUIV_SEED=<n> runs only that seed (to replay a failure printed by a run);
+// CRONHUB_EQUIV_RANDOM=1 draws a fresh seed per run, which is how -count=N explores more streams.
+func equivalenceSeeds(t *testing.T) []uint64 {
+	t.Helper()
+	if v := os.Getenv("CRONHUB_EQUIV_SEED"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			t.Fatalf("CRONHUB_EQUIV_SEED: %v", err)
+		}
+		return []uint64{n}
+	}
+	if os.Getenv("CRONHUB_EQUIV_RANDOM") != "" {
+		return []uint64{equivalenceSeed.Add(1)*7919 + uint64(time.Now().UnixNano())}
+	}
+	return []uint64{1, 2, 3, 4, 5, 6}
+}
 
 // incidentDump is the incidents table in a form two runs can be compared on: every column that carries meaning, none
 // that is random (the id) or owned by the notifier (notified_at).
@@ -60,7 +80,7 @@ func (f *incidentFixture) run(full, commit bool) passResult {
 	if full {
 		r.stats, err = reconcileIncidentsFull(ctx, tx, f.now)
 	} else {
-		r.stats, err = reconcileIncidents(ctx, tx, f.now)
+		r.stats, err = reconcileIncidents(ctx, tx, f.now, nil)
 	}
 	if err != nil {
 		f.t.Fatal(err)
@@ -122,8 +142,13 @@ func (f *incidentFixture) stateDrift() int64 {
 var randomStatuses = []string{"failed", "failed", "timed_out", "missed", "missed", "succeeded", "succeeded", "succeeded", "cancelled", "skipped_overlap", "unknown"}
 
 func TestIncidentIncrementalPassEqualsFullDerivation(t *testing.T) {
-	seed := equivalenceSeed.Add(1)*7919 + uint64(time.Now().UnixNano())
-	t.Logf("seed %d", seed)
+	for _, seed := range equivalenceSeeds(t) {
+		t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) { incrementalEqualsFull(t, seed) })
+	}
+}
+
+func incrementalEqualsFull(t *testing.T, seed uint64) {
+	t.Logf("seed %d (replay with CRONHUB_EQUIV_SEED=%d)", seed, seed)
 	rng := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	// Reconcile about every 6 simulated hours, so most passes are incremental and some start with a rebuild.
 	prev := incidentReconcileEvery
@@ -211,8 +236,13 @@ func TestIncidentIncrementalPassEqualsFullDerivation(t *testing.T) {
 // A state table that lost, gained or changed rows (a replica of an older build, a restore, a manual change) is repaired
 // by the next reconciliation, and the pass that repairs it already derives what the full derivation does.
 func TestIncidentReconciliationRepairsDrift(t *testing.T) {
-	seed := equivalenceSeed.Add(1)*104729 + uint64(time.Now().UnixNano())
-	t.Logf("seed %d", seed)
+	for _, seed := range equivalenceSeeds(t) {
+		t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) { reconciliationRepairsDrift(t, seed) })
+	}
+}
+
+func reconciliationRepairsDrift(t *testing.T, seed uint64) {
+	t.Logf("seed %d (replay with CRONHUB_EQUIV_SEED=%d)", seed, seed)
 	rng := rand.New(rand.NewPCG(seed, seed^0xdeadbeef))
 	prev := incidentReconcileEvery
 	incidentReconcileEvery = time.Hour
@@ -277,5 +307,98 @@ func TestIncidentIncrementalAndFullSQLShareTheirTail(t *testing.T) {
 	}
 	if strings.Contains(incidentReconcileSQL, "execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id\n  WHERE a.finished_at") {
 		t.Fatal("the incremental derivation scans the finished attempts again")
+	}
+}
+
+// A replica of the previous build finishes a failure without mirroring it and its full pass opens the incident; the next
+// pass of this build must not read "no event in the state" as "the failure is over".
+func TestIncidentOldReplicaFailureIsNotResolvedByTheNewBuild(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 7))
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	r := f.runner(scope, "r1", ptr(f.at(1000*time.Hour)))
+	j := f.job(scope, "nightly", r)
+	f.attempt(scope, j, r, "succeeded", f.at(-time.Hour))
+	f.run(false, true) // this build builds the state
+	f.now = f.now.Add(time.Minute)
+	f.attemptMirrored(scope, j, r, "failed", f.at(-30*time.Second), false) // finished by an old replica: no state
+	f.now = f.now.Add(time.Minute)
+	if s := f.run(true, true).stats; s.Opened != 1 { // the old replica's pass
+		t.Fatalf("old replica pass %+v, want the failure opened", s)
+	}
+	f.now = f.now.Add(time.Minute)
+	got := f.both(rng, "after the old replica") // the new build's pass equals what an all-old fleet derives
+	if !got.stats.Reconciled || got.stats.Resolved != 0 {
+		t.Fatalf("new pass %+v: want a rebuild instead of a resolution", got.stats)
+	}
+	if inc := f.only(scope, "attempt_failed", "open"); inc.Occurrences != 1 {
+		t.Fatalf("incident %+v", inc)
+	}
+	// A real success still resolves it without a rebuild.
+	f.now = f.now.Add(time.Minute)
+	f.attempt(scope, j, r, "succeeded", f.at(-time.Second))
+	if s := f.both(rng, "success").stats; s.Resolved != 1 || s.Reconciled {
+		t.Fatalf("after a success %+v, want one resolution and no rebuild", s)
+	}
+}
+
+// A process distrusts the state for its first hour (an older replica may still be writing without mirroring), and a pass
+// that was told to rebuild does so on every pass of that hour, then no more.
+func TestIncidentYoungProcessRebuildsOnEveryPass(t *testing.T) {
+	f := newIncidentFixture(t)
+	policy := &incidentRebuildPolicy{}
+	pass := func() incidentStats {
+		var s incidentStats
+		if err := f.p.deps.Tx.WithTx(t.Context(), func(tx pgx.Tx) (err error) {
+			s, err = reconcileIncidents(t.Context(), tx, f.now, policy)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for i := 0; i < 3; i++ {
+		if s := pass(); !s.Reconciled {
+			t.Fatalf("pass %d of a young process did not rebuild", i)
+		}
+		f.now = f.now.Add(10 * time.Minute)
+	}
+	f.now = f.now.Add(time.Hour)
+	pass() // due by the stored time anyway
+	f.now = f.now.Add(time.Minute)
+	if s := pass(); s.Reconciled {
+		t.Fatalf("an old process rebuilt again right after a rebuild: %+v", s)
+	}
+}
+
+// A reconciliation that fails (a statement timeout, a lock timeout) must not stop the pass: the pass derives from the
+// state it has, backs off, and a later pass rebuilds again once the cause is gone.
+func TestIncidentFailedRebuildDoesNotFreezeThePass(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	r := f.runner(scope, "r1", ptr(f.at(1000*time.Hour)))
+	j := f.job(scope, "nightly", r)
+	f.run(false, true)
+	prev := incidentRebuildStmt
+	incidentRebuildStmt = `SELECT 1/0, 0::bigint, 0::bigint, 0::bigint, 0::bigint, 0::bigint` // fails the way a timeout would
+	t.Cleanup(func() { incidentRebuildStmt = prev })
+	f.now = f.now.Add(2 * time.Hour) // due
+	f.attempt(scope, j, r, "failed", f.at(-time.Minute))
+	s := f.run(false, true).stats
+	if s.RebuildErr == nil || s.Reconciled || s.Opened != 1 {
+		t.Fatalf("pass with a failing rebuild %+v: want the error reported and the failure still opened", s)
+	}
+	f.now = f.now.Add(time.Minute)
+	if s := f.run(false, true).stats; s.RebuildErr != nil {
+		t.Fatalf("a failed rebuild was retried a minute later: %+v", s)
+	}
+	f.now = f.now.Add(5 * time.Minute)
+	if s := f.run(false, true).stats; s.RebuildErr == nil {
+		t.Fatalf("the rebuild was not retried after the back-off: %+v", s)
+	}
+	incidentRebuildStmt = prev
+	f.now = f.now.Add(6 * time.Minute)
+	if s := f.run(false, true).stats; s.RebuildErr != nil || !s.Reconciled {
+		t.Fatalf("the rebuild did not recover: %+v", s)
 	}
 }

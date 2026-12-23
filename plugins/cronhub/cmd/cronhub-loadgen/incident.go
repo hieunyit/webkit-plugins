@@ -29,7 +29,7 @@ func incidentBench(args []string) error {
 	sqlFile := fs.String("sql-file", "", "file with the incidentReconcileSQL statement text")
 	fullFile := fs.String("full-sql-file", "", "file with the incidentFullReconcileSQL text (the full derivation, measured for comparison)")
 	rebuildFile := fs.String("rebuild-sql-file", "", "file with the incidentRebuildSQL text (state reconciliation, one parameter: the state horizon)")
-	pruneFile := fs.String("prune-sql-file", "", "file with the incidentPruneSQL text (run before the derivation on every steady-state pass)")
+	pruneFile := fs.String("prune-sql-file", "", "comma-separated files with the incidentPruneEventsSQL and incidentPrunePairsSQL texts (run, in that order, before the derivation on every steady-state pass)")
 	out := fs.String("out", "", "output directory")
 	seed := fs.Bool("seed", true, "seed 24 h of attempts before measuring")
 	runs := fs.Int("runs", 10, "warm passes")
@@ -63,7 +63,13 @@ func incidentBench(args []string) error {
 		}
 		return string(b)
 	}
-	fullStmt, rebuildStmt, pruneStmt := readOpt(*fullFile), readOpt(*rebuildFile), readOpt(*pruneFile)
+	fullStmt, rebuildStmt := readOpt(*fullFile), readOpt(*rebuildFile)
+	var pruneStmts []string
+	for _, f := range strings.Split(*pruneFile, ",") {
+		if f != "" {
+			pruneStmts = append(pruneStmts, readOpt(f))
+		}
+	}
 	var b strings.Builder
 	say := func(f string, a ...any) { fmt.Fprintf(&b, f+"\n", a...); fmt.Printf(f+"\n", a...) }
 
@@ -107,9 +113,11 @@ func incidentBench(args []string) error {
 		}
 		params := []any{now, now.Add(-24 * time.Hour), now.Add(-5 * time.Minute), now.Add(-5 * time.Minute), now.Add(-time.Hour)}
 		start := time.Now()
-		if pruneStmt != "" && stmt == incrStmt {
-			if _, err = tx.Exec(ctx, pruneStmt, now.Add(-25*time.Hour)); err != nil {
-				return 0, "", err
+		if stmt == incrStmt {
+			for _, ps := range pruneStmts {
+				if _, err = tx.Exec(ctx, ps, now.Add(-25*time.Hour)); err != nil {
+					return 0, "", err
+				}
 			}
 		}
 		var plan string

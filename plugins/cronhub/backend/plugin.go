@@ -29,6 +29,8 @@ type Plugin struct {
 	archive *logstore.Service
 	// gate bounds the transactions that call into the host while holding a pool connection (txgate.go).
 	gate gateState
+	// incidentRebuild makes a young process rebuild the incident state tables on every pass (incidents.go).
+	incidentRebuild incidentRebuildPolicy
 }
 
 // Init initializes the CronHub plugin with runtime dependencies.

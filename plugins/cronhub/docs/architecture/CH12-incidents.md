@@ -146,17 +146,30 @@ against (the job itself never runs it). Pass lock, HA single owner, notification
 are unchanged. `attempt_unknown` still reads the `unknown` attempts through `attempts_by_status` (tens of rows) and the state kinds
 are unchanged.
 
-**Reconciliation.** The first pass after the migration, and then every `incidentReconcileEvery` (1 h, or after the clock stepped
-back), first runs `incidentRebuildSQL` in the pass transaction: one statement that re-derives both tables from `execution_attempts`
-for the last 25 h and inserts what is missing, fixes what differs and removes what no attempt backs. It is safe next to the result path
-(one snapshot; an event commits with its attempt; a pair row is changed only if it still holds the value the snapshot saw). Rows it had
-to change inside the window are counted as drift: a Warn log (`reason=state_drift`, `count`) and `incidentStats.Repaired`; the first
-(building) reconciliation reports none. Drift is expected only from a replica of an older build running during a rolling upgrade or after
-a rollback, manual SQL on `execution_attempts`, or a restore; its extent is bounded by the reconciliation interval (at most one hour
-of stale state, then the pass that repairs it already derives the right incidents). The statement that moves a finished attempt to the
-state is also what the equivalence test uses to seed attempts, so the test fails if the result path and the rebuild ever disagree.
+**Reconciliation.** A pass first runs `incidentRebuildSQL` (in a savepoint, inside the pass transaction) when any of these holds: the state was never rebuilt;
+the last rebuild is `incidentReconcileEvery` (1 h) old or in the future (a clock step); or **this process is younger than an hour**
+(every pass of a process's first hour rebuilds, because a replica of an older build, still running during a rolling upgrade or
+started again after a rollback, finishes attempts without mirroring them, and a stored `reconciled_at` of a few minutes ago says nothing
+about that). The statement re-derives both tables from `execution_attempts` for the last 25 h and inserts what is missing, fixes what
+differs and removes what no attempt backs. It is safe next to the result path (one snapshot; an event commits with its attempt; a pair row
+is changed only if it still holds the value the snapshot saw). Rows it had to change inside the window are counted as drift: a Warn log
+(`reason=state_drift`, `count`) and `incidentStats.Repaired`; the first (building) reconciliation reports none.
 
-**Equivalence.** `TestIncidentIncrementalPassEqualsFullDerivation` runs randomized attempt streams (two scopes, jobs x runners; failed,
+A rebuild that fails (statement or lock timeout) is undone alone: the pass logs a Warn (`reason=reconcile_failed`, `err`), does not retry for
+five minutes (process and database), and derives from the state it has, so incidents never freeze behind a rebuild that cannot finish.
+
+**Guard against a vanished event.** The one thing the state tables must never do is end a live failure. A non-rebuilding pass therefore
+checks what it auto-resolved: an `attempt_failed` or `tick_missed` incident whose newest event is still inside the 24 h window and for
+which no success of the job is at or after that event cannot have ended legitimately (only a success or the window ends it). It means
+the state lacks an event the attempts have (an old replica finished it). The pass then undoes its derivation, rebuilds, and derives again, so
+the incident stays open exactly as an all-old fleet would keep it (`TestIncidentOldReplicaFailureIsNotResolvedByTheNewBuild`). The reverse
+error, an old replica finishing a *success* that the state lacks, keeps an incident open a little too long (never closes it wrongly); the young-process
+rebuild and the hourly rebuild bound it. Drift is expected only from such replicas, manual SQL on `execution_attempts`, or a restore; its extent is bounded
+by the first hour of a process and then by one reconciliation interval. Every state writer takes row locks in the order events, then pair rows (the result
+path deletes the events a success ends before it upserts the pair; the prune and the rebuild touch events first), so none deadlock with another.
+
+**Equivalence.** `TestIncidentIncrementalPassEqualsFullDerivation` runs randomized attempt streams (a fixed list of seeds by default, so a run is reproducible; `CRONHUB_EQUIV_SEED=<n>` replays one,
+`CRONHUB_EQUIV_RANDOM=1` draws a fresh seed, which is how `-count=N` explores more) (two scopes, jobs x runners; failed,
 timed_out, missed, succeeded, cancelled, skipped, unknown; `finished_at` anywhere in the last 26 h, i.e. late and out-of-order commits,
 ties at the same instant, unknown attempts that finish later; clock steps up to 30 h so windows expire and holds lapse; manual resolve
 and acknowledge between passes). At every step it runs the full derivation and the incremental pass from the same database state, one in
@@ -177,12 +190,16 @@ is the right answer a moment sooner.
 | reconciliation, first / hourly p50 / p95 | - | 1.7 s / 1.4 s / 2.0 s (n=30) |
 
 I3 (<= 1 s, no sequential scan of `execution_attempts`) holds for the pass; the hourly reconciliation does read the window once, so a
-reconciling pass costs about what the old pass did, once an hour. Cost of the result path: one extra statement of primary-key lookups per
-finished attempt.
+reconciling pass costs about what the old pass did, once an hour. Cost of the result path: two extra statements per finished attempt (an index range delete of the events a success
+ends, and primary-key lookups plus one upsert); they are skipped for statuses that feed no state (cancelled, skipped, policy denied).
 
 **Rolling upgrade and rollback.** A replica of the previous build keeps working on the new schema (it ignores the tables and scans the
-window as before). Mixed fleet or after a rollback and re-upgrade, results written by the old build are not mirrored; the next
-reconciliation (at most an hour away) repairs it, and `incident_pass_lock.reconciled_at` can be set to NULL to force it.
+window as before) but does not mirror what it finishes. The new build copes with it: every pass of its first hour rebuilds the state, the guard
+above never lets an unmirrored failure be resolved, and the hourly rebuild follows. After a rollback and a new upgrade the new process again rebuilds on
+each pass for its first hour, whatever `reconciled_at` says; setting it to NULL forces one rebuild on a running process.
+
+The bench numbers above were measured locally on a throwaway database seeded by `incident-bench` (the jobs and runners inserted by SQL, `-runs 30` after,
+the default 10 before); they are in `docs/load/results/2026-12-23-incidents-f7/`. They were not re-run in the full `scripts/load.sh incidents` stack.
 
 One replica runs a pass at a time (a row lock on `incident_pass_lock`; the plugin's database role cannot call advisory-lock functions, which
 the E2E run showed). Migration 00016 (`attempts_recent_finish`, built `CONCURRENTLY` in its own no-transaction file, with the Up dropping the index

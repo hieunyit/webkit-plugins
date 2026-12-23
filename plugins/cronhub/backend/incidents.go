@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -337,25 +338,105 @@ SELECT (SELECT count(*) FROM ev_up WHERE inserted), (SELECT count(*) FROM ev_up 
        (SELECT count(*) FROM ev_gone WHERE finished_at > $1), (SELECT count(*) FROM pr_new), (SELECT count(*) FROM pr_fix),
        (SELECT count(*) FROM pr_gone WHERE last_success_at > $1)`
 
-// incidentPruneSQL drops the state the derivation can no longer use (older than the horizon) on a pass that does not
-// reconcile. $1 is the horizon.
-const incidentPruneSQL = `WITH e AS (DELETE FROM cronhub.incident_events WHERE finished_at <= $1 RETURNING 1),
- p AS (DELETE FROM cronhub.incident_pair_state WHERE last_success_at <= $1 RETURNING 1) SELECT (SELECT count(*) FROM e) + (SELECT count(*) FROM p)`
+// incidentPruneEventsSQL and incidentPruneStateSQL drop the state the derivation can no longer use (older than the
+// horizon, $1) on a pass that does not reconcile. Two statements, events first: every writer of the state takes row locks
+// in the order events, then pair rows, so none of them can deadlock with another.
+const incidentPruneEventsSQL = `DELETE FROM cronhub.incident_events WHERE finished_at <= $1`
+const incidentPrunePairsSQL = `DELETE FROM cronhub.incident_pair_state WHERE last_success_at <= $1`
+
+// incidentVanishedSQL finds the event incidents that this pass ($1 is its instant, $2 the lookback start) auto-resolved
+// although nothing explains it: the newest event is still inside the window and no success of the job is at or after it.
+// A success or the passing of the window are the only ways an event condition clears, so this means the state tables
+// lack an event that the attempts have (a replica of an older build finished it, see reconcileIncidents).
+const incidentVanishedSQL = `SELECT count(*) FROM cronhub.incidents n
+WHERE n.status='resolved' AND n.resolution='auto' AND n.resolved_at=$1 AND n.kind IN ('attempt_failed','tick_missed')
+  AND n.last_event_at > $2
+  AND NOT EXISTS (SELECT FROM cronhub.incident_pair_state p WHERE p.job_id=n.job_id AND p.last_success_at >= n.last_event_at)`
+
+// incidentRebuildStmt is the statement the reconciliation runs; a variable only so a test can make it fail.
+var incidentRebuildStmt = incidentRebuildSQL
+
+// incidentRebuildBackoff is how long a failed reconciliation is not retried.
+const incidentRebuildBackoff = 5 * time.Minute
 
 // incidentStats counts what one pass changed. Reconciled is set on a pass that rebuilt the state tables from the
 // attempts; Repaired is the number of state rows that reconciliation had to insert, fix or remove inside the window
-// (0 when the result path kept the state exactly, which is the normal case).
+// (0 when the result path kept the state exactly, which is the normal case). RebuildErr is set when a reconciliation was
+// due or needed and failed: the pass then derived from the state it had.
 type incidentStats struct {
 	Opened, Refreshed, Resolved int64
 	Reconciled                  bool
 	Repaired                    int64
+	RebuildErr                  error
+}
+
+// incidentRebuildPolicy makes a process distrust the state tables for its first incidentReconcileEvery: a replica of an
+// older build may still be finishing attempts without mirroring them (rolling upgrade), and after a rollback and a new
+// upgrade the stored reconciled_at can be minutes old while the state lacks what the older build finished. So every pass
+// of the first hour of a process rebuilds first (a failed rebuild is not retried for incidentRebuildBackoff). The zero
+// value is ready; a nil policy never forces.
+type incidentRebuildPolicy struct {
+	mu      sync.Mutex
+	started time.Time
+	retryAt time.Time
+}
+
+func (r *incidentRebuildPolicy) force(now time.Time) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.started.IsZero() {
+		r.started = now
+	}
+	return now.Sub(r.started) < incidentReconcileEvery && !now.Before(r.retryAt)
+}
+
+func (r *incidentRebuildPolicy) failed(now time.Time) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.retryAt = now.Add(incidentRebuildBackoff)
+	r.mu.Unlock()
+}
+
+// rebuildState runs the reconciliation in a savepoint: a failure (a statement timeout, a lock timeout) undoes only the
+// rebuild, never the pass. It returns the number of rows repaired inside the window.
+func rebuildState(ctx context.Context, tx pgx.Tx, now time.Time) (int64, error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var c [6]int64
+	if err = sp.QueryRow(ctx, incidentRebuildStmt, now.Add(-incidentStateHorizon)).Scan(&c[0], &c[1], &c[2], &c[3], &c[4], &c[5]); err == nil {
+		_, err = sp.Exec(ctx, `UPDATE cronhub.incident_pass_lock SET reconciled_at=$1`, now)
+	}
+	if err != nil {
+		_ = sp.Rollback(ctx)
+		return 0, err
+	}
+	if err = sp.Commit(ctx); err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, v := range c {
+		n += v
+	}
+	return n, nil
 }
 
 // reconcileIncidents applies the current conditions to the incidents table. A second replica running the same pass at
 // the same time skips it (a row lock held to the end of the transaction; the plugin role cannot use advisory locks).
-// The same row records when the state tables were last reconciled against the attempts: never, or incidentReconcileEvery
-// ago (or in the future of this pass, after a clock step), the pass reconciles first and then derives.
-func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time) (incidentStats, error) {
+//
+// The derivation trusts the state tables, which only this build's result path writes, so the pass rebuilds them first
+// when (a) they were never rebuilt, or the last time was incidentReconcileEvery ago or in the future (a clock step), or
+// (b) the policy says this process is young (see incidentRebuildPolicy). And when a pass that did not rebuild resolves
+// an event incident for no visible reason (incidentVanishedSQL), it undoes its derivation, rebuilds, and derives again:
+// an event that vanished without a success means the state is missing it, never that the failure is over. A rebuild that
+// fails is logged by the caller, backed off, and the pass derives from the state it has.
+func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time, policy *incidentRebuildPolicy) (incidentStats, error) {
 	var locked int16
 	var last *time.Time
 	err := tx.QueryRow(ctx, `SELECT id, reconciled_at FROM cronhub.incident_pass_lock FOR UPDATE SKIP LOCKED`).Scan(&locked, &last)
@@ -367,26 +448,68 @@ func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time) (incident
 	}
 	var s incidentStats
 	horizon := now.Add(-incidentStateHorizon)
-	if last == nil || now.Sub(*last) >= incidentReconcileEvery || now.Before(*last) {
-		var c [6]int64
-		if err = tx.QueryRow(ctx, incidentRebuildSQL, horizon).Scan(&c[0], &c[1], &c[2], &c[3], &c[4], &c[5]); err != nil {
-			return s, err
-		}
-		if _, err = tx.Exec(ctx, `UPDATE cronhub.incident_pass_lock SET reconciled_at=$1`, now); err != nil {
-			return s, err
+	rebuild := func() error {
+		n, err := rebuildState(ctx, tx, now)
+		if err != nil {
+			s.RebuildErr = err
+			policy.failed(now)
+			// Back off in the database too, so a restart does not retry at once: due again in incidentRebuildBackoff.
+			_, uerr := tx.Exec(ctx, `UPDATE cronhub.incident_pass_lock SET reconciled_at=$1`, now.Add(incidentRebuildBackoff-incidentReconcileEvery))
+			return uerr
 		}
 		s.Reconciled = true
 		if last != nil { // the first reconciliation builds the state; only a later one finds drift
-			for _, n := range c {
-				s.Repaired += n
-			}
+			s.Repaired += n
 		}
-	} else if _, err = tx.Exec(ctx, incidentPruneSQL, horizon); err != nil {
+		return nil
+	}
+	due := last == nil || now.Sub(*last) >= incidentReconcileEvery || now.Before(*last)
+	forced := policy.force(now)
+	if due || forced {
+		if err = rebuild(); err != nil {
+			return s, err
+		}
+	}
+	if !s.Reconciled {
+		if _, err = tx.Exec(ctx, incidentPruneEventsSQL, horizon); err != nil {
+			return s, err
+		}
+		if _, err = tx.Exec(ctx, incidentPrunePairsSQL, horizon); err != nil {
+			return s, err
+		}
+	}
+	derive := func(q interface {
+		QueryRow(context.Context, string, ...any) pgx.Row
+	}) error {
+		return q.QueryRow(ctx, incidentReconcileSQL, now, now.Add(-incidentLookback), now.Add(-runnerOfflineAfter),
+			now.Add(-pauseAckGrace), now.Add(-manualResolveHold)).Scan(&s.Opened, &s.Refreshed, &s.Resolved)
+	}
+	if s.Reconciled || s.RebuildErr != nil {
+		return s, derive(tx)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
 		return s, err
 	}
-	err = tx.QueryRow(ctx, incidentReconcileSQL, now, now.Add(-incidentLookback), now.Add(-runnerOfflineAfter),
-		now.Add(-pauseAckGrace), now.Add(-manualResolveHold)).Scan(&s.Opened, &s.Refreshed, &s.Resolved)
-	return s, err
+	if err = derive(sp); err != nil {
+		_ = sp.Rollback(ctx)
+		return s, err
+	}
+	var vanished int64
+	if err = sp.QueryRow(ctx, incidentVanishedSQL, now, now.Add(-incidentLookback)).Scan(&vanished); err != nil {
+		_ = sp.Rollback(ctx)
+		return s, err
+	}
+	if vanished == 0 {
+		return s, sp.Commit(ctx)
+	}
+	if err = sp.Rollback(ctx); err != nil {
+		return s, err
+	}
+	if err = rebuild(); err != nil {
+		return s, err
+	}
+	return s, derive(tx)
 }
 
 // reconcileIncidentsFull is the derivation of CH12 over the whole attempt window, the oracle of the equivalence test.
@@ -429,11 +552,14 @@ func (p *Plugin) incidentJob(ctx context.Context, _ module.Job) error {
 		if now, err = p.passTime(ctx, tx); err != nil {
 			return err
 		}
-		s, err := reconcileIncidents(ctx, tx, now)
+		s, err := reconcileIncidents(ctx, tx, now, &p.incidentRebuild)
 		stats = s
 		return err
 	}); err != nil {
 		return err
+	}
+	if stats.RebuildErr != nil && p.deps.Log != nil {
+		p.deps.Log.Warn("cronhub: incident state reconciliation failed, deriving from the state it has", "reason", "reconcile_failed", "err", stats.RebuildErr.Error())
 	}
 	if stats.Repaired > 0 && p.deps.Log != nil {
 		p.deps.Log.Warn("cronhub: incident state was out of step with the attempts and has been repaired", "reason", "state_drift", "count", stats.Repaired)

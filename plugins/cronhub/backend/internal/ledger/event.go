@@ -120,7 +120,7 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
 	if err != nil {
 		return false, err
 	}
-	if !next.FinishedAt.IsZero() {
+	if !next.FinishedAt.IsZero() && Mirrored(next.Status) {
 		// The incident derivation reads a mirror of the finished attempts (CH14 F7), written with the attempt.
 		if err = MirrorFinished(ctx, tx, a.ID); err != nil {
 			return false, err

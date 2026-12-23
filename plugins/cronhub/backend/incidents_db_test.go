@@ -211,7 +211,7 @@ func (f *incidentFixture) tick(d time.Duration) incidentStats {
 	f.now = f.now.Add(d)
 	var stats incidentStats
 	err := f.p.deps.Tx.WithTx(f.t.Context(), func(tx pgx.Tx) (err error) {
-		stats, err = reconcileIncidents(f.t.Context(), tx, f.now)
+		stats, err = reconcileIncidents(f.t.Context(), tx, f.now, nil)
 		return err
 	})
 	if err != nil {
@@ -252,6 +252,12 @@ func (f *incidentFixture) job(scope uuid.UUID, slug string, r fxRunner) fxJob {
 // attempt records one execution of j on r that ended with status at the given time (unknown stays unfinished).
 func (f *incidentFixture) attempt(scope uuid.UUID, j fxJob, r fxRunner, status string, finished time.Time) uuid.UUID {
 	f.t.Helper()
+	return f.attemptMirrored(scope, j, r, status, finished, true)
+}
+
+// attemptMirrored is attempt, optionally without feeding the incident state: what a replica of the previous build does.
+func (f *incidentFixture) attemptMirrored(scope uuid.UUID, j fxJob, r fxRunner, status string, finished time.Time, mirror bool) uuid.UUID {
+	f.t.Helper()
 	execution, target, attempt := uuid.New(), uuid.New(), uuid.New()
 	f.exec(`INSERT INTO cronhub.job_executions(id,scope_id,env,job_id,revision_id,trigger_kind,actor_id,idempotency_key,created_at) VALUES($1,$2,'test',$3,$4,'manual',$5,$6,$7)`,
 		execution, scope, j.id, j.rev, uuid.New(), uuid.New(), finished.Add(-time.Minute))
@@ -260,7 +266,9 @@ func (f *incidentFixture) attempt(scope uuid.UUID, j fxJob, r fxRunner, status s
 		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status,lease_until) VALUES($1,$2,1,'unknown',$3)`, attempt, target, finished.Add(time.Hour))
 	} else {
 		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status,finished_at) VALUES($1,$2,1,$3,$4)`, attempt, target, status, finished)
-		f.mirror(attempt)
+		if mirror {
+			f.mirror(attempt)
+		}
 	}
 	return attempt
 }
@@ -1314,7 +1322,7 @@ func TestIncidentPassSkipsWhileAnotherPassHoldsTheLock(t *testing.T) {
 	}
 	var s incidentStats
 	err = f.p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) (err error) {
-		s, err = reconcileIncidents(ctx, tx, f.now)
+		s, err = reconcileIncidents(ctx, tx, f.now, nil)
 		return err
 	})
 	if err != nil || s != (incidentStats{}) {
