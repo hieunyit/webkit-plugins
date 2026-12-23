@@ -19,7 +19,7 @@ mkdir -p "$webkit_root/plugins/cronhub"
 tar -C "$plugin_root" \
 	--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \
 	--exclude=frontend/test-results --exclude=frontend/test-results.previous \
-	--exclude=frontend/playwright-report \
+	--exclude=frontend/playwright-report --exclude=e2e \
 	-cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
 rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum"
 
