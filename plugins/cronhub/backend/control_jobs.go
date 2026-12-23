@@ -325,7 +325,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			_, err = tx.Exec(ctx, `UPDATE cronhub.jobs SET active_revision_id=$2,pause_requested_by=NULL,pause_requested_at=NULL,pause_reason=NULL WHERE id=$1`, c.id, c.revision)
 		}
 		if err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_cursors(job_id,checked_at) VALUES($1,$2) ON CONFLICT(job_id) DO UPDATE SET checked_at=excluded.checked_at`, c.id, c.now)
+			_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_cursors(job_id,checked_at) VALUES($1,$2) ON CONFLICT(job_id) DO UPDATE SET checked_at=greatest(cronhub.schedule_cursors.checked_at,excluded.checked_at)`, c.id, c.now)
 		}
 	case "run":
 		id, _, e := ledger.Record(ctx, tx, ledger.Request{Revision: ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs}, c.now)
@@ -342,8 +342,8 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 // already locked by lockJob, so a concurrent pause, resume or publish serializes behind it and sees the new version.
 //
 // Decisions, all aimed at the single-owner rule (one owner per schedule, no duplicate runs; line 41):
-//   - Ticks that fell inside the pause are skipped, never replayed: the schedule cursor jumps to the resume instant, so
-//     the scheduler starts from the next minute. A pause is a deliberate stop, not a misfire (misfire defaults to skip,
+//   - Ticks that fell inside the pause are skipped, never replayed: the schedule cursor jumps to the resume instant (never
+//     backwards: a Local release may have set a future cursor), so the scheduler starts from the next minute. A pause is a deliberate stop, not a misfire (misfire defaults to skip,
 //     line 47), and no execution or "missed" record is created for it; the audit chain carries the pause and the resume.
 //   - Attempts are left exactly as they are. Queued attempts the pause cancelled stay cancelled, a running attempt (a
 //     pause never interrupts one) keeps its lease, and an unknown attempt stays unknown until an operator reconciles it
@@ -356,7 +356,7 @@ func resumeJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		err = governance.ErrConflict
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, c.id, c.now)
+		_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$2) WHERE job_id=$1`, c.id, c.now)
 	}
 	return changed{ID: c.id, Version: c.version + 1}, err
 }

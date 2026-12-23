@@ -748,3 +748,42 @@ func TestLocalFanOutSiblingResolvesByItsOwnLateReport(t *testing.T) {
 		t.Fatalf("missed after the horizon: %s", got)
 	}
 }
+
+// Review finding (cursor never moves backwards): a runner 59 s fast fired 12:01, the release at 12:00:35 set the cursor
+// to 12:01:35, and a publish or resume at 12:00:50 must not pull it back to 12:00:50 (the center would re-fire 12:01).
+func TestPublishAndResumeNeverMoveTheCursorBackwardsAfterRelease(t *testing.T) {
+	base := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+	future := base.Add(95 * time.Second) // 12:01:35, set by the release
+	now := base.Add(50 * time.Second)    // 12:00:50, the fake clock of the change
+	for _, op := range []string{"publish", "resume"} {
+		t.Run(op, func(t *testing.T) {
+			h := newLocalHarness(t)
+			h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, h.job, future)
+			ctx := context.Background()
+			c := change{scope: h.scope, actor: uuid.New(), key: uuid.New(), id: h.job, now: now, op: op}
+			if op == "publish" {
+				author := uuid.New()
+				c.revision = uuid.New()
+				h.exec(`INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason)
+ VALUES($1,$2,3,'demo','1','policy','1','* * * * *','UTC','central','pinned',$3,$4,$5,'t')`, c.revision, h.job, h.targets(), author, base)
+				h.exec(`INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,$4,'t')`, h.job, c.revision, author, base)
+				h.exec(`INSERT INTO cronhub.job_approvals VALUES($1,$2,$3,'approve',$4,$5,'t')`, h.job, c.revision, author, uuid.New(), base)
+			} else {
+				h.exec(`UPDATE cronhub.jobs SET pause_requested_at=$2,pause_requested_by=$3,pause_reason='t' WHERE id=$1`, h.job, base, uuid.New())
+			}
+			if err := h.db.QueryRow(ctx, `SELECT version FROM cronhub.jobs WHERE id=$1`, h.job).Scan(&c.version); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error { _, err := transitionJob(ctx, tx, c); return err }); err != nil {
+				t.Fatal(err)
+			}
+			var cursor time.Time
+			if err := h.db.QueryRow(ctx, `SELECT checked_at FROM cronhub.schedule_cursors WHERE job_id=$1`, h.job).Scan(&cursor); err != nil {
+				t.Fatal(err)
+			}
+			if !cursor.Equal(future) {
+				t.Fatalf("%s moved the cursor to %s, want it kept at %s", op, cursor, future)
+			}
+		})
+	}
+}

@@ -107,7 +107,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 			}
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=$1 WHERE job_id=$2`, now, ref.JobID)
+	_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$1) WHERE job_id=$2`, now, ref.JobID)
 	return err
 }
 func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
