@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,8 +16,13 @@ import (
 
 const (
 	credentialFile = "credentials.json"
-	attemptFile    = "attempt.json"
-	maxStateBytes  = 400 << 10
+	// attemptFile is the single-attempt record of releases before 0.6. A new runner moves it into attemptsDir at start.
+	attemptFile = "attempt.json"
+	// attemptsDir holds one record per attempt, attempts/<attempt_id>.json (docs/architecture/managed-scripts.md 2.2).
+	attemptsDir   = "attempts"
+	maxStateBytes = 400 << 10
+	// drainFile asks the runner to drain: create it (webkit-runner drain does) and the runner stops claiming work.
+	drainFile = "drain"
 
 	// Audit copies of results the server permanently refused are kept in a
 	// subdirectory, bounded by count and age.
@@ -73,11 +79,75 @@ func openStateStore(dir string) (*stateStore, error) {
 	return s, nil
 }
 
-func (s *stateStore) readAttempt(identity binding) (*attemptRecord, error) {
-	file, err := os.Open(filepath.Join(s.dir, attemptFile))
+// readAttempts returns the durable attempt records, oldest file name first. It first moves a legacy attempt.json
+// into attempts/ (idempotent, so a test or an operator that placed one is handled at any time, not only at start).
+func (s *stateStore) readAttempts(identity binding, active ...map[string]bool) ([]*attemptRecord, error) {
+	var busy map[string]bool
+	if len(active) > 0 {
+		busy = active[0]
+	}
+	if err := s.migrateLegacyAttempt(); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(filepath.Join(s.dir, attemptsDir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	var records []*attemptRecord
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".runner-write-") {
+			_ = os.Remove(filepath.Join(s.dir, attemptsDir, name))
+			continue
+		}
+		path := filepath.Join(s.dir, attemptsDir, name)
+		if id, ok := strings.CutSuffix(name, ".json"); ok && busy[id] {
+			// A worker of this process owns the attempt: its file is never set aside, whatever it looks like
+			// (the worker rewrites it, and a second worker for the same attempt would run the task twice).
+			if record, err := s.readAttemptFile(path, identity); err == nil {
+				records = append(records, record)
+			} else {
+				records = append(records, &attemptRecord{Offer: assignment{attemptRef: attemptRef{AttemptID: id}}})
+			}
+			continue
+		}
+		record, err := s.readAttemptFile(path, identity)
+		if err == nil && name != record.Offer.AttemptID+".json" {
+			err = errors.New("the file name does not match its attempt")
+		}
+		if err != nil {
+			// One bad record must not stop the runner (and every task in flight with it): it is set aside as an
+			// audit copy and the runner goes on. The server learns of the attempt when its lease runs out.
+			log.Printf("attempt record %s is unusable (%v); moving it to %s/", name, err, rejectedDir)
+			if qerr := s.quarantine(path, name); qerr != nil {
+				return nil, fmt.Errorf("set aside attempt record %s: %w", name, qerr)
+			}
+			continue
+		}
+		records = append(records, record)
+	}
+	return records, nil
+}
+
+// quarantine moves an unusable file into rejected/ under a name that cannot clash with the audit copies of results.
+func (s *stateStore) quarantine(path, name string) error {
+	dir := filepath.Join(s.dir, rejectedDir)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	target := filepath.Join(dir, time.Now().UTC().Format("20060102T150405.000000000Z")+"-corrupt-"+name)
+	if err := os.Rename(path, target); err != nil {
+		return err
+	}
+	s.pruneRejected(dir, time.Now())
+	return syncDir(filepath.Join(s.dir, attemptsDir))
+}
+
+func (s *stateStore) readAttemptFile(path string, identity binding) (*attemptRecord, error) {
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +165,66 @@ func (s *stateStore) readAttempt(identity binding) (*attemptRecord, error) {
 		return nil, errors.New("invalid durable attempt result")
 	}
 	return &record, nil
+}
+
+// migrateLegacyAttempt moves the attempt.json of an earlier release into attempts/<attempt_id>.json with the same
+// content, by an atomic rename. An older runner knows nothing of attempts/ and cannot refuse it, so a runner that
+// finds both a legacy record and a non-empty attempts/ refuses to start: the two states would disagree about which
+// attempt is in flight (downgrade is supported only from a drained state, see the README).
+func (s *stateStore) migrateLegacyAttempt() error {
+	legacy := filepath.Join(s.dir, attemptFile)
+	if _, err := os.Lstat(legacy); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if entries, err := os.ReadDir(filepath.Join(s.dir, attemptsDir)); err == nil && countRecords(entries) > 0 {
+		return fmt.Errorf("both %s and a non-empty %s/ exist in the state directory: a runner of an earlier release ran after this one; drain the runner, then keep only the records you want", attemptFile, attemptsDir)
+	}
+	file, err := os.Open(legacy)
+	if err != nil {
+		return err
+	}
+	var probe struct {
+		Offer struct {
+			AttemptID string `json:"attempt_id"`
+		} `json:"offer"`
+	}
+	data, err := readBounded(file, maxStateBytes)
+	file.Close()
+	if err != nil || json.Unmarshal(data, &probe) != nil || !validUUID(probe.Offer.AttemptID) {
+		return errors.New("cannot decode the legacy attempt record")
+	}
+	if err := os.MkdirAll(filepath.Join(s.dir, attemptsDir), 0700); err != nil {
+		return err
+	}
+	if err := os.Rename(legacy, filepath.Join(s.dir, attemptsDir, probe.Offer.AttemptID+".json")); err != nil {
+		return err
+	}
+	if err := syncDir(filepath.Join(s.dir, attemptsDir)); err != nil {
+		return err
+	}
+	return s.sync()
+}
+
+// countRecords counts attempt records, not the temporary files of an interrupted write.
+func countRecords(entries []os.DirEntry) int {
+	n := 0
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), ".runner-write-") {
+			n++
+		}
+	}
+	return n
+}
+
+// writeAttempt persists one attempt record durably.
+func (s *stateStore) writeAttempt(record *attemptRecord) error {
+	dir := filepath.Join(s.dir, attemptsDir)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return s.writeIn(dir, record.Offer.AttemptID+".json", record)
 }
 
 func (s *stateStore) write(name string, value any) error {
@@ -131,11 +261,25 @@ func (s *stateStore) writeIn(dir, name string, value any) error {
 	return syncDir(dir)
 }
 
-func (s *stateStore) clearAttempt() error {
-	if err := os.Remove(filepath.Join(s.dir, attemptFile)); err != nil {
+func (s *stateStore) clearAttempt(id string) error {
+	dir := filepath.Join(s.dir, attemptsDir)
+	if err := os.Remove(filepath.Join(dir, id+".json")); err != nil {
 		return err
 	}
-	return s.sync()
+	return syncDir(dir)
+}
+
+// removeEmptyAttemptsDir leaves no attempts/ behind after a clean drain, so the state looks like the one of an
+// earlier release and a downgrade is safe. It does nothing while any record is left.
+func (s *stateStore) removeEmptyAttemptsDir() error {
+	err := os.Remove(filepath.Join(s.dir, attemptsDir))
+	if err == nil {
+		return s.sync()
+	}
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTEMPTY) {
+		return nil
+	}
+	return err
 }
 
 func (s *stateStore) sync() error { return syncDir(s.dir) }
@@ -172,7 +316,7 @@ func (s *stateStore) reject(record attemptRecord, status int, now time.Time) err
 		return err
 	}
 	s.pruneRejected(dir, now)
-	return s.clearAttempt()
+	return s.clearAttempt(record.Offer.AttemptID)
 }
 
 // pruneRejected is best effort: a failed prune never blocks claiming work.

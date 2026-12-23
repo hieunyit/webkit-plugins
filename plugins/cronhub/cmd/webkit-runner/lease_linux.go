@@ -19,12 +19,11 @@ const (
 	renewRetryBase = time.Second
 	renewRetryMax  = 15 * time.Second
 
-	// maxTaskTimeout is the largest per-task timeout the catalog accepts.
-	// This runner does not advertise long_run/1, so the server gives it only
-	// revisions with max_run_seconds of exactly 3600, whose lease ceiling is
-	// the claim + 1 h + 120 s (backend ledger.Ceiling): a longer timeout could
-	// never be honoured. Raising it is R1 (long_run/1 and the ceiling).
-	maxTaskTimeout = time.Hour
+	// maxTaskTimeout is the largest per-task timeout the catalog accepts: the platform cap (backend
+	// ledger.MaxAttemptCeiling). The runner advertises long_run/1, so the server may give it revisions up to the
+	// machine cap (execution.max_run_seconds, at most this value). Against a server without the long-run protocol
+	// the effective cap stays one hour (see runLimit).
+	maxTaskTimeout = 6 * time.Hour
 )
 
 // codeNotFound is the stable code of a missing or out-of-scope record. A 404 carrying it is a verdict about the

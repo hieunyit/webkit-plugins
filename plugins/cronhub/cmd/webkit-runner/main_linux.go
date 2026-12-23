@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -20,13 +21,19 @@ func main() {
 		if errors.Is(err, errReenrollRequired) {
 			os.Exit(exitReenrollRequired)
 		}
+		if errors.Is(err, errDrainPending) {
+			os.Exit(exitDrainPending)
+		}
+		if errors.Is(err, errDrainUnsupported) {
+			os.Exit(exitDrainUnsupported)
+		}
 		os.Exit(1)
 	}
 }
 
 func runCLI(ctx context.Context, args []string, input io.Reader) error {
-	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll") {
-		return errors.New("usage: webkit-runner {run|enroll} --config PATH")
+	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain") {
+		return errors.New("usage: webkit-runner {run|enroll|drain} --config PATH (drain: [--wait] [--timeout D])")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	path := flags.String("config", "/etc/webkit-runner/runner.json", "absolute path to local runner configuration")
@@ -34,6 +41,12 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if args[0] == "enroll" {
 		token = flags.String("token", "", "one-time enrollment token, or - to read standard input")
 		tokenFile = flags.String("token-file", "", "protected file containing the one-time enrollment token")
+	}
+	var wait *bool
+	var timeout *time.Duration
+	if args[0] == "drain" {
+		wait = flags.Bool("wait", false, "wait until no attempt is in flight")
+		timeout = flags.Duration("timeout", -1, "with --wait: give up after this long; 0 only reports and asks for nothing; default no limit")
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -51,11 +64,25 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
+	if args[0] == "drain" {
+		if err := trustedDirectories(cfg.StateDir); err != nil {
+			return fmt.Errorf("check runner state directory: %w", err)
+		}
+		return runDrain(ctx, cfg.StateDir, *wait, *timeout, os.Stdout, realDrainDeps())
+	}
 	state, err := openStateStore(cfg.StateDir)
 	if err != nil {
 		return err
 	}
 	defer state.lock.Close()
+	if args[0] == "run" {
+		// Announced right after the lock is taken (so the startup window never looks like a runner before 0.6) and
+		// removed before the lock is released, after everything else has ended (deferred calls run in reverse).
+		if err := writeDrainMarker(cfg.StateDir); err != nil {
+			return err
+		}
+		defer removeDrainMarker(cfg.StateDir)
+	}
 
 	if args[0] == "enroll" {
 		value, err := readEnrollmentToken(*token, *tokenFile, input)
@@ -64,7 +91,23 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		}
 		return enroll(ctx, cfg, state, value)
 	}
+	// SIGUSR1 starts a drain; installed before anything slow so that an early signal never takes the default action
+	// (terminate). The goroutine that acts on it starts once the runner exists.
+	drainSignal := make(chan os.Signal, 1)
+	signal.Notify(drainSignal, syscall.SIGUSR1)
+	defer signal.Stop(drainSignal)
 	if err := requireNoNewPrivileges(); err != nil {
+		return err
+	}
+	if err := checkUnitLimits(cfg, os.ReadFile); err != nil {
+		return err
+	}
+	// Records of an earlier release move into attempts/ now, so a state that cannot be migrated stops the start.
+	if err := state.migrateLegacyAttempt(); err != nil {
+		return err
+	}
+	// A drain asked for before this start has done its job (the process that drained is gone).
+	if err := clearDrainFile(cfg.StateDir); err != nil {
 		return err
 	}
 	if err := becomeSubreaper(); err != nil {
@@ -85,6 +128,16 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	}
 	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser}
 	defer func() { service.client.http.CloseIdleConnections() }()
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-drainSignal:
+				service.beginDrain("SIGUSR1")
+			}
+		}
+	}()
 	return service.run(ctx, creds)
 }
 

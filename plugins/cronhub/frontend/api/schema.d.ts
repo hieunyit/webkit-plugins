@@ -655,6 +655,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/runners/{runner_id}/attempts/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runner batched check */
+        post: operations["runnerCheckAttempts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/runners/{runner_id}/attempts/{attempt_id}/renew": {
         parameters: {
             query?: never;
@@ -1400,6 +1417,53 @@ export interface components {
             tasks?: components["schemas"]["TaskRef"][];
             /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
+            /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. Omitting it clears the stored profile. */
+            profile?: {
+                slots?: number;
+                max_run_seconds?: number;
+            };
+        };
+        ClaimRequest: {
+            protocol_version: number;
+            /** Format: uuid */
+            runner_id: string;
+            /** Format: uuid */
+            scope_id: string;
+            environment: string;
+            /** @description The attempts the runner already holds (its attempt records). At most min(slots, 16) distinct UUIDs, otherwise 422 /held_attempt_ids. The replay of a lost claim skips a claimed attempt listed here. */
+            held_attempt_ids?: string[];
+        };
+        AttemptsCheck: {
+            protocol_version: number;
+            /** Format: uuid */
+            runner_id: string;
+            /** Format: uuid */
+            scope_id: string;
+            environment: string;
+            attempts: {
+                /** Format: uuid */
+                attempt_id: string;
+                /** Format: uuid */
+                execution_id: string;
+                /** Format: uuid */
+                target_id: string;
+                /** Format: uuid */
+                revision_id: string;
+            }[];
+        };
+        AttemptsCheckReply: {
+            protocol_version: number;
+            attempts: {
+                /** Format: uuid */
+                attempt_id: string;
+                canceled: boolean;
+                /** Format: date-time */
+                expires_at?: string;
+                /** @description As in Lease. Sent only to a runner that advertises long_run/1. */
+                ceiling_remaining_seconds?: number;
+                /** @description not_found when the attempt does not exist for this runner (canceled is then true and expires_at absent). */
+                code?: string;
+            }[];
         };
         AttemptBinding: {
             protocol_version: number;
@@ -6044,7 +6108,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MachineIdentity"];
+                "application/json": components["schemas"]["ClaimRequest"];
             };
         };
         responses: {
@@ -6296,6 +6360,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lease"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine credential required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine authorization denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Runner binding or attempt outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicting evidence */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runnerCheckAttempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttemptsCheck"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptsCheckReply"];
                 };
             };
             /** @description Invalid request */

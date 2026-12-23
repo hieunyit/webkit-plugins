@@ -423,6 +423,45 @@ export const HeartbeatSchema = /* @__PURE__ */ (() =>
     environment: z.string(),
     tasks: z.array(TaskRefSchema).optional(),
     capabilities: z.array(z.string().regex(new RegExp('^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$'))).max(16).optional(),
+    profile: z.strictObject({
+      slots: z.int().min(1).max(16).optional(),
+      max_run_seconds: z.int().min(60).max(21600).optional(),
+    }).optional(),
+  }))();
+
+export const ClaimRequestSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    held_attempt_ids: z.array(z.uuid()).max(16).optional(),
+  }))();
+
+export const AttemptsCheckSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    attempts: z.array(z.strictObject({
+      attempt_id: z.uuid(),
+      execution_id: z.uuid(),
+      target_id: z.uuid(),
+      revision_id: z.uuid(),
+    })).min(1).max(16),
+  }))();
+
+export const AttemptsCheckReplySchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    attempts: z.array(z.strictObject({
+      attempt_id: z.uuid(),
+      canceled: z.boolean(),
+      expires_at: z.iso.datetime({ offset: true }).optional(),
+      ceiling_remaining_seconds: z.int().optional(),
+      code: z.string().optional(),
+    })),
   }))();
 
 export const AttemptBindingSchema = /* @__PURE__ */ (() =>
