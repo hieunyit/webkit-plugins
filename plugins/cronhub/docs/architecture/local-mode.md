@@ -105,6 +105,11 @@ that was offline reports later, inside its own window, and resolves its attempt 
 becomes `missed` only when the revision's `offline_ttl_seconds` have passed since the tick, the horizon after which a
 runner can no longer hold valid unreported work for that tick.
 
+**Known limitation (follow-up).** The horizon above is also the acceptance limit of a real report: a fan-out sibling
+whose report arrives later than tick + `offline_ttl_seconds` (a very long run, or a network outage longer than the
+validity) is refused, and its attempt stays `missed`. So not every tick is eventually reported; such a tick keeps the
+`missed` record and is not repaired automatically. Allowing a late report to resolve a `missed` attempt is a follow-up.
+
 ### 2.6 Switching mode without a double run (lines 37, 40, 48)
 
 Central to Local, per runner:
