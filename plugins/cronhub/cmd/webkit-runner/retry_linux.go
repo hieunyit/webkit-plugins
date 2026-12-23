@@ -25,6 +25,9 @@ type statusError struct {
 	status int
 	// code is the stable problem code of the answer, empty when absent.
 	code string
+	// unknownField: the answer names a field the server does not know (errors[].code unknown_field), which is how a
+	// server that predates a request field refuses it.
+	unknownField bool
 }
 
 func (e *statusError) Error() string {

@@ -39,6 +39,81 @@ type config struct {
 	// LocalSchedule lets the center grant this machine the schedule of Local jobs (offline mode). Off by default:
 	// enable it only after the server runs a release that knows the local routes.
 	LocalSchedule bool `json:"local_schedule,omitempty"`
+	// Execution sizes the task pools and the run cap of this machine (docs/architecture/managed-scripts.md 3.4).
+	// Every field is optional; the defaults keep the behaviour of earlier releases (one Central attempt, eight Local
+	// runs) and give a run the platform cap of 6 hours.
+	Execution executionConfig `json:"execution,omitempty"`
+}
+
+const (
+	defaultCentralSlots = 1
+	defaultLocalSlots   = localMaxRun
+	maxCentralSlots     = 16 // the server's held_attempt_ids and batched check limit
+	maxLocalSlots       = 64
+	maxTasksLimit       = 128
+	// defaultMaxRunSeconds is the platform cap (ledger.MaxAttemptCeiling, 6 h); a machine may lower it.
+	defaultMaxRunSeconds = 6 * 60 * 60
+	minMaxRunSeconds     = 60
+	// legacyMaxRunSeconds is what a server without the long-run protocol allows: the lease ceiling of such a server is
+	// the claim plus one hour, and it tells the runner nothing about it.
+	legacyMaxRunSeconds = 60 * 60
+)
+
+type executionConfig struct {
+	// CentralSlots is how many Central and Manual attempts are held at once (default 1). It is advertised to the center.
+	CentralSlots int `json:"central_slots,omitempty"`
+	// LocalSlots is how many Local runs may run at once (default 8). Local runs hold no lease at the center.
+	LocalSlots int `json:"local_slots,omitempty"`
+	// MaxTasks is one machine-wide limit on running tasks, shared by both pools (default central + local slots).
+	MaxTasks int `json:"max_tasks,omitempty"`
+	// MaxRunSeconds is the longest a run may last on this machine (default 21600, at most 21600). It is advertised in
+	// the heartbeat profile, and the center refuses a revision above it.
+	MaxRunSeconds int `json:"max_run_seconds,omitempty"`
+}
+
+func (e executionConfig) central() int { return orDefault(e.CentralSlots, defaultCentralSlots) }
+func (e executionConfig) local() int   { return orDefault(e.LocalSlots, defaultLocalSlots) }
+func (e executionConfig) maxRun() int  { return orDefault(e.MaxRunSeconds, defaultMaxRunSeconds) }
+func (e executionConfig) maxTasks() int {
+	return orDefault(e.MaxTasks, e.central()+e.local())
+}
+
+func orDefault(value, fallback int) int {
+	if value == 0 {
+		return fallback
+	}
+	return value
+}
+
+func (e executionConfig) validate() error {
+	for _, f := range []struct {
+		name          string
+		value, lo, hi int
+	}{
+		{"central_slots", e.CentralSlots, 1, maxCentralSlots},
+		{"local_slots", e.LocalSlots, 1, maxLocalSlots},
+		{"max_tasks", e.MaxTasks, 1, maxTasksLimit},
+		{"max_run_seconds", e.MaxRunSeconds, minMaxRunSeconds, defaultMaxRunSeconds},
+	} {
+		if f.value != 0 && (f.value < f.lo || f.value > f.hi) {
+			return fmt.Errorf("execution.%s must be between %d and %d", f.name, f.lo, f.hi)
+		}
+	}
+	return nil
+}
+
+// needsUnitLimits reports whether this configuration runs catalog tasks in parallel or for long, which the
+// shipped unit limits (MemoryMax=256M, TasksMax=64) were not sized for (managed-scripts.md 3.4, Resources).
+func (c config) needsUnitLimits() bool {
+	if c.Execution.central() > 1 {
+		return true
+	}
+	for _, t := range c.Tasks {
+		if t.TimeoutSeconds > legacyMaxRunSeconds {
+			return true
+		}
+	}
+	return false
 }
 
 type task struct {
@@ -106,6 +181,9 @@ func (c *config) validate() error {
 	if c.LogLimitBytes < 1 || c.LogLimitBytes > maxLogBytes {
 		return errors.New("log_limit_bytes exceeds the supported range")
 	}
+	if err := c.Execution.validate(); err != nil {
+		return err
+	}
 	if len(c.Redact) > 32 {
 		return errors.New("at most 32 redaction patterns are allowed")
 	}
@@ -116,6 +194,9 @@ func (c *config) validate() error {
 	for _, task := range c.Tasks {
 		if err := task.validate(); err != nil {
 			return fmt.Errorf("invalid catalog entry %q: %w", task.ID, err)
+		}
+		if task.TimeoutSeconds > c.Execution.maxRun() {
+			return fmt.Errorf("invalid catalog entry %q: timeout_seconds exceeds execution.max_run_seconds (%d)", task.ID, c.Execution.maxRun())
 		}
 		if seen[task.key()] {
 			return fmt.Errorf("duplicate catalog entry %q", task.ID)
@@ -136,7 +217,7 @@ func (t task) validate() error {
 		return errors.New("UID and GID must identify a non-root task account")
 	}
 	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > int(maxTaskTimeout/time.Second) {
-		return errors.New("timeout_seconds must be between 1 and 3600")
+		return errors.New("timeout_seconds must be between 1 and 21600")
 	}
 	for _, arg := range t.Args {
 		if strings.ContainsRune(arg, 0) {
