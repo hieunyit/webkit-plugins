@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ConfirmDialog, FormDialog, FormErrorSummary, FormField, Input, useToast, useWebkitForm } from '@hieunyit/webkit-ui';
-import { isApiError } from '@hieunyit/webkit-core';
+import { Alert, Button, ConfirmDialog, FormDialog, FormErrorSummary, FormField, Input, useToast, useWebkitForm } from '@hieunyit/webkit-ui';
+import { isApiError, useAuth } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { reasonFormSchema, type ReasonValues } from '../lib/validation';
 import { useCronHubLabels } from '../lib/labels';
 import { useScopeId } from '../lib/scope';
+import { formatDuration } from '../lib/format';
+import { TAB_PATHS, useCronHubNavigate } from '../lib/nav';
 
 /** What the user is about to do, spelled out so the dialog can name its exact target. */
 export interface ActionSpec {
@@ -25,6 +27,10 @@ export interface ActionSpec {
   forbiddenMessage?: string;
   /** Revision shown in the dialog so approve/publish name the exact target revision. */
   revision?: { jobId: string; revisionId: string };
+  /** The action approves `revision`: the dialog tells its author when they are approving their own revision (ADR 5.3). */
+  approving?: boolean;
+  /** Publish: count the runs of this job that are still in flight (they keep running, ADR 2.4) and link to them. */
+  inFlightJobId?: string;
   build: (reason: string) => CronHubAction;
 }
 
@@ -90,7 +96,7 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
         onSubmit={submitReason}
       >
         <FormErrorSummary errors={[...errors, ...(failure && stage === 'reason' ? [failure] : [])]} />
-        <TargetSummary lines={spec.target} revision={spec.revision} />
+        <TargetSummary lines={spec.target} revision={spec.revision} approving={spec.approving} inFlightJobId={spec.inFlightJobId} />
         <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>
           <Input autoComplete="off" {...form.register('reason')} />
         </FormField>
@@ -110,22 +116,24 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   );
 }
 
-function TargetSummary({ lines, revision }: { lines: string[]; revision?: { jobId: string; revisionId: string } }) {
+function TargetSummary({ lines, revision, approving, inFlightJobId }: { lines: string[]; revision?: { jobId: string; revisionId: string }; approving?: boolean; inFlightJobId?: string }) {
   const { t } = useTranslation('cronhub');
   return (
     <section aria-label={t('common.target')} className="space-y-1 rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-3 text-sm">
       {lines.map((line) => <p key={line}>{line}</p>)}
-      {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} />}
+      {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} approving={approving} />}
+      {inFlightJobId && <InFlightRuns jobId={inFlightJobId} />}
     </section>
   );
 }
 
 /** Reads the exact revision an approve/publish will act on (it is immutable) and states what it contains. */
-function RevisionSummary({ jobId, revisionId }: { jobId: string; revisionId: string }) {
+function RevisionSummary({ jobId, revisionId, approving }: { jobId: string; revisionId: string; approving?: boolean }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
   const scopeId = useScopeId();
+  const userId = useAuth().user?.id;
   const q = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, jobId, revisionId],
     enabled: !!scopeId,
@@ -140,6 +148,31 @@ function RevisionSummary({ jobId, revisionId }: { jobId: string; revisionId: str
       <p>{t('job.catalogOption', { task: r.catalog_id, taskVersion: r.catalog_version, policy: r.policy_id, policyVersion: r.policy_version })}</p>
       <p>{L.mode(r.mode)}{r.schedule ? ` · ${r.schedule}${r.timezone ? ` (${r.timezone})` : ''}` : ''}</p>
       <p>{t('job.targetCount', { count: r.target_ids.length })}</p>
+      <p>{t('job.maxRunLine', { duration: formatDuration(r.max_run_seconds, t) })}</p>
+      {approving && userId && r.created_by === userId && (
+        <Alert variant="warning" data-testid="self-approval-notice">{t('job.selfApprovalNotice')}</Alert>
+      )}
     </>
+  );
+}
+
+/** Runs of the job that were already claimed or started: publishing does not stop them (drain, ADR 2.4). */
+function InFlightRuns({ jobId }: { jobId: string }) {
+  const { t } = useTranslation('cronhub');
+  const api = useCronHubApi();
+  const scopeId = useScopeId();
+  const go = useCronHubNavigate();
+  const q = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'in-flight', scopeId, jobId],
+    enabled: !!scopeId,
+    queryFn: () => api.GET('/cronhub/runs', { query: { scope_id: scopeId, job_id: jobId, status: 'claimed,running,cancel_requested' as 'running', page_size: 1, include_total: true } }),
+  });
+  const count = q.data?.total_size ?? 0;
+  if (!count) return null;
+  return (
+    <p>
+      {t('job.inFlight', { count })}{' '}
+      <Button type="button" size="sm" variant="outline" onClick={() => go(TAB_PATHS.executions, { search: { job_id: jobId } })}>{t('job.inFlightOpen')}</Button>
+    </p>
   );
 }

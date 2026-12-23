@@ -1,0 +1,56 @@
+/// <reference types="vitest/globals" />
+import { click, typeInto } from '../testing/harness';
+import { mountAt, settle } from '../testing/router';
+import SettingsTab from './SettingsTab';
+
+const requestRaw = vi.fn();
+const state = { granted: new Set<string>() };
+vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
+  usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
+}));
+
+const settings = { version: 7, offline_max_seconds: 3600, max_run_cap_seconds: 21600, catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1' };
+beforeEach(() => {
+  document.body.replaceChildren();
+  requestRaw.mockReset();
+  requestRaw.mockImplementation(async (path: string) => (path === '/cronhub/settings' ? { data: settings } : { data: { items: [] } }));
+});
+const select = () => document.body.querySelector<HTMLSelectElement>('select[aria-label="settings.runCapChoice"]');
+
+describe('SettingsTab run maximum limit', () => {
+  it('shows the limit to everyone and the control only to managers', async () => {
+    state.granted = new Set();
+    await mountAt(<SettingsTab />, '/cronhub/settings');
+    await settle();
+    expect(document.body.textContent).toContain('settings.runCapCurrent');
+    expect(select()).toBeNull();
+  });
+
+  it('a manager lowers it: the dialog warns that running attempts are not stopped, and the PATCH carries max_run_cap_seconds with the settings version', async () => {
+    state.granted = new Set(['cronhub:manage']);
+    await mountAt(<SettingsTab />, '/cronhub/settings');
+    await settle();
+    expect(select()!.value).toBe('21600');
+    await typeInto(select()!, '7200');
+    await click([...document.body.querySelectorAll('button')].find((b) => b.textContent === 'settings.applyRunCap')!);
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('settings.runCapLowered');
+    requestRaw.mockImplementation(async () => ({ data: { id: 's', version: 8 } }));
+    await typeInto(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!, 'tighten');
+    await click(document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!);
+    await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
+    const call = requestRaw.mock.calls.find((c) => c[1].method === 'PATCH')!;
+    expect(call[0]).toBe('/cronhub/settings');
+    expect(call[1]).toMatchObject({ ifMatch: '"v7"', body: { max_run_cap_seconds: 7200, reason: 'tighten', catalog_id: 'backup' } });
+    expect(call[1].body.offline_max_seconds).toBeUndefined();
+  });
+
+  it('applying is disabled until the value changes', async () => {
+    state.granted = new Set(['cronhub:manage']);
+    await mountAt(<SettingsTab />, '/cronhub/settings');
+    await settle();
+    const apply = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'settings.applyRunCap')!;
+    expect(apply.disabled).toBe(true);
+  });
+});

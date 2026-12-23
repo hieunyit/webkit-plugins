@@ -22,6 +22,16 @@ export function describeCronHubError(error: unknown, t: Translate): string {
       return t('cronhub:errors.idempotencyReused');
     case 'invalid_state_transition':
       return t('cronhub:errors.invalidTransition');
+    case 'script_version_unchanged':
+      return t('cronhub:errors.scriptUnchanged');
+    case 'script_archived':
+      return t('cronhub:errors.scriptArchived');
+    case 'script_revoked':
+      return t('cronhub:errors.scriptRevoked');
+    case 'script_quota_exceeded':
+      return t('cronhub:errors.scriptQuota');
+    case 'script_contains_secret':
+      return t('cronhub:errors.scriptSecret');
     default:
       break;
   }
@@ -40,6 +50,8 @@ export function describeCronHubError(error: unknown, t: Translate): string {
       return t('cronhub:errors.preconditionRequired');
     case 422:
       return t('cronhub:errors.validation');
+    case 429:
+      return t('cronhub:errors.rateLimited');
     default:
       // Other codes (rate limits, maintenance, ...) are translated by the shell from the problem code.
       return error.code ? describeError(error).message : t('cronhub:errors.generic');

@@ -25,9 +25,15 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       timezone: z.string().trim(),
       // Offline validity of a Local job, in minutes (the API stores seconds, 5 to 240 minutes).
       offline_minutes: z.string().trim(),
+      // Run maximum in minutes (the API stores seconds, 60 to 21600). Empty keeps the server default (or, for a new
+      // revision, the latest revision's value).
+      max_run_minutes: z.string().trim(),
       reason: reasonSchema(t),
     })
     .superRefine((v, ctx) => {
+      if (v.max_run_minutes !== '' && (!/^\d+$/.test(v.max_run_minutes) || Number(v.max_run_minutes) < 1 || Number(v.max_run_minutes) > 360)) {
+        ctx.addIssue({ code: 'custom', path: ['max_run_minutes'], message: t('cronhub:validation.maxRunInvalid') });
+      }
       if (mode === 'create' && !v.slug) ctx.addIssue({ code: 'custom', path: ['slug'], message: t('cronhub:validation.slugRequired') });
       if (v.mode === 'local') {
         const minutes = Number(v.offline_minutes);
@@ -61,3 +67,22 @@ export function reconcileFormSchema(t: Translate, allowed: readonly string[]) {
   });
 }
 export type ReconcileFormValues = z.infer<ReturnType<typeof reconcileFormSchema>>;
+
+/** Script editor. Name and slug only exist when creating; the source is also bounded here so the user learns before the round trip. */
+export function scriptFormSchema(t: Translate, mode: 'create' | 'version') {
+  return z
+    .object({
+      slug: z.string().trim(),
+      name: z.string().trim(),
+      description: z.string(),
+      interpreter: z.enum(['bash', 'sh', 'python3']),
+      content: z.string().min(1, t('cronhub:validation.contentRequired')).refine((v) => new TextEncoder().encode(v).length <= 262144, t('cronhub:validation.contentTooLarge')),
+      reason: reasonSchema(t),
+    })
+    .superRefine((v, ctx) => {
+      if (mode !== 'create') return;
+      if (!v.slug) ctx.addIssue({ code: 'custom', path: ['slug'], message: t('cronhub:validation.slugRequired') });
+      if (!v.name) ctx.addIssue({ code: 'custom', path: ['name'], message: t('cronhub:validation.nameRequired') });
+    });
+}
+export type ScriptFormValues = z.infer<ReturnType<typeof scriptFormSchema>>;
