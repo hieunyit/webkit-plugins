@@ -1039,7 +1039,7 @@ export interface components {
             policy_id: string;
             policy_version: string;
             offline_max_seconds?: number;
-            /** @description Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409). */
+            /** @description Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409) and its scheduled and queued work ends policy_denied. */
             max_run_cap_seconds?: number;
             reason: string;
         };
@@ -1056,7 +1056,7 @@ export interface components {
             timezone?: string;
             /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
             offline_ttl_seconds?: number;
-            /** @description Run maximum in seconds, immutable once written. Default: min(21600, workspace max_run_cap_seconds), lowered to what every target accepts (3600 for a runner without long_run/1). Above 3600 every target must advertise long_run/1 (422 /target_ids/<i>); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
+            /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
             reason: string;
         };
@@ -1071,7 +1071,7 @@ export interface components {
             timezone?: string;
             /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
             offline_ttl_seconds?: number;
-            /** @description Run maximum in seconds, immutable once written. Default: min(21600, workspace max_run_cap_seconds), lowered to what every target accepts (3600 for a runner without long_run/1). Above 3600 every target must advertise long_run/1 (422 /target_ids/<i>); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
+            /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
             reason: string;
         };
@@ -1210,7 +1210,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["TaskRef"][];
-            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds above 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
+            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
         };
         AttemptBinding: {

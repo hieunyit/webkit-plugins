@@ -31,9 +31,10 @@ const (
 	// the same bounds as the job_revisions CHECK and the workspace max_run_cap_seconds).
 	maxRunMinSeconds = 60
 	maxRunMaxSeconds = int(ledger.MaxAttemptCeiling / time.Second)
-	// longRunCapability is what a runner advertises when it has slots, the claim-time ceiling and drain. A revision
-	// whose max_run_seconds exceeds longRunThresholdSeconds (the old 1 h limit) may only target such runners, so an
-	// older runner, whose own timeout is 1 h and which blocks on one attempt, is never given a long run.
+	// longRunCapability is what a runner advertises when it has slots, the claim-time ceiling and drain. A runner
+	// without it accepts a revision only when max_run_seconds is exactly longRunThresholdSeconds (the old 1 h limit):
+	// its own catalog timeout runs up to 1 h from the start and it does not know the ceiling, so a longer value could
+	// outlive its timeout and a shorter one would end its lease (lease_limit_reached, SIGKILL, unknown) before it.
 	longRunCapability       = "long_run/1"
 	longRunThresholdSeconds = int(ledger.LongRunThreshold / time.Second)
 )
@@ -164,17 +165,23 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 		if !written {
 			return governance.ErrConflict // a stored revision always has its value; never invent one for it
 		}
-		// The default is min(21600, max_run_cap_seconds) (D9), lowered to what every target accepts: 3600 for a
-		// runner without long_run/1, its advertised cap otherwise. So a fleet of older runners, and a client that does
-		// not know the field yet, keep writing revisions exactly as before; an explicit value is checked strictly below.
+		// The default is min(21600, max_run_cap_seconds) (D9), lowered to what every target accepts: its advertised
+		// machine cap for a long_run/1 runner, and exactly 3600 as soon as one target lacks long_run/1 (even under a
+		// lower workspace cap, which is then refused below rather than given to a runner that cannot honour it). So a
+		// fleet of older runners, and a client that does not know the field yet, keep writing revisions as before; an
+		// explicit value is checked strictly below.
+		var older bool
 		var accepted int
-		if err := tx.QueryRow(ctx, `SELECT coalesce(min(CASE WHEN NOT b.capabilities @> ARRAY[$2::text] THEN $3::int
- WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),$4::int)::int
- ELSE $4::int END),$4::int) FROM cronhub.runner_bindings b WHERE b.runner_id=ANY($1::uuid[])`,
-			c.TargetIDs, longRunCapability, longRunThresholdSeconds, maxRunMaxSeconds).Scan(&accepted); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(NOT b.capabilities @> ARRAY[$4::text]),false),
+ coalesce(min(CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),$5::int)::int ELSE $5::int END),$5::int)
+ FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[])`,
+			c.scope, c.Env, c.TargetIDs, longRunCapability, maxRunMaxSeconds).Scan(&older, &accepted); err != nil {
 			return err
 		}
 		def := max(maxRunMinSeconds, min(maxRunCap, accepted))
+		if older {
+			def = longRunThresholdSeconds
+		}
 		c.MaxRunSeconds = &def
 	}
 	maxRun := *c.MaxRunSeconds
@@ -186,17 +193,17 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	}
 	// Claims and starts lock the binding and revalidate the catalog. Keep
 	// this lookup read-only to preserve the lock order with those requests.
-	// A target fails for the first reason that applies: not an eligible runner, no long_run/1 for a run above 1 h, or
-	// an advertised machine cap (heartbeat profile max_run_seconds, when present) below the revision's value.
+	// A target fails for the first reason that applies: not an eligible runner, no long_run/1 for a value other than
+	// exactly 3600, or an advertised machine cap (heartbeat profile max_run_seconds, when present) below the value.
 	rows, err := tx.Query(ctx, `SELECT t.i-1,CASE WHEN b.runner_id IS NULL THEN 'target'
- WHEN $10::int>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
+ WHEN $10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
  CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
  FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
  LEFT JOIN LATERAL (SELECT b.runner_id,b.capabilities,b.profile FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
  WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))
  AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
- WHERE b.runner_id IS NULL OR ($10::int>$11::int AND NOT b.capabilities @> ARRAY[$12::text])
+ WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text])
  OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
  ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
 		maxRun, longRunThresholdSeconds, longRunCapability)
@@ -241,13 +248,17 @@ func (e targetErrors) validation() error {
 		pointer := "/target_ids/" + strconv.Itoa(t.index)
 		switch t.reason {
 		case "long_run":
-			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1, which a maximum run time above 3600 seconds needs")
+			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1: its maximum run time must be exactly 3600 seconds")
 		case "machine_cap":
 			limit := int64(0)
 			if t.machineCap != nil {
 				limit = *t.machineCap
 			}
-			errs[n] = apierr.Field("/max_run_seconds", apierr.FieldOutOfRange, fmt.Sprintf("Target %d allows runs of at most %d seconds", t.index, limit))
+			msg := fmt.Sprintf("Target %d allows runs of at most %d seconds", t.index, limit)
+			if limit < maxRunMinSeconds {
+				msg = fmt.Sprintf("Target %d advertises a maximum run time of %d seconds, below the 60-second minimum: raise execution.max_run_seconds on that machine", t.index, limit)
+			}
+			errs[n] = apierr.Field("/max_run_seconds", apierr.FieldOutOfRange, msg)
 		default:
 			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "Not an enabled runner of this scope and environment that advertises the task and policy")
 		}
@@ -286,6 +297,15 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	} else {
 		if _, err := lockJob(ctx, tx, &c); err != nil {
 			return changed{}, err
+		}
+		// A revision that does not name max_run_seconds keeps the latest revision's value (a client that does not
+		// know the field must not reset it); it is then checked like an explicit value.
+		if c.MaxRunSeconds == nil {
+			var inherited int
+			if err := tx.QueryRow(ctx, `SELECT max_run_seconds FROM cronhub.job_revisions WHERE job_id=$1 ORDER BY revision_number DESC LIMIT 1`, c.id).Scan(&inherited); err != nil {
+				return changed{}, err
+			}
+			c.MaxRunSeconds = &inherited
 		}
 	}
 	if err := checkTargets(ctx, tx, &c); err != nil {

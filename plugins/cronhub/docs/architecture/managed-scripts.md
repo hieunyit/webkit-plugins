@@ -169,10 +169,20 @@ Migration **00020** adds the index for the sweep, built `CONCURRENTLY` in its ow
 
 ### 2.6 Implementation notes (PR B2)
 
-- **Default `max_run_seconds` and older runners.** The default is `min(21 600, max_run_cap_seconds)`, lowered to what
-  every target accepts: 3 600 for a target without `long_run/1`, its advertised machine cap otherwise. Without this, the
-  6 h default would make every revision for a 0.5 runner fail the `long_run/1` gate, and the 0.5 UI (which does not
-  send the field) could no longer write revisions. An explicit value is checked strictly (422 as in §2.1).
+- **Older runners take exactly 3 600 s.** A runner without `long_run/1` kills at its own catalog timeout (up to 1 h
+  from the start) and does not know the ceiling. Above 3 600 its timer could outlive the lease; below, the lease
+  ceiling (claim + value + 120 s) would end before its timer (`lease_limit_reached`, SIGKILL, `unknown`). So the gate is
+  `max_run_seconds = 3600 OR long_run/1`, at revision write, claim, start, Central dispatch, reconciliation and Local
+  sync. A workspace cap below 3 600 is therefore refused for such targets (422 on write, 409 on approve, publish, run).
+- **Default `max_run_seconds` (pending owner confirmation of this D9 deviation).** For a new job:
+  `min(21 600, max_run_cap_seconds)`, lowered to every target's advertised machine cap, and exactly 3 600 as soon as one
+  target lacks `long_run/1`. Without this, the 6 h default would make every revision for a 0.5 runner fail the gate,
+  and the 0.5 UI (which does not send the field) could no longer write revisions. A new revision of an existing job
+  that omits the field keeps the latest revision's value, so a client that does not know it never resets it. Any value
+  is then checked strictly (422 as in §2.1).
+- **Lowered workspace cap.** Like `offline_max_seconds`: a stored revision above the cap cannot be approved, published,
+  rolled back to or run (409), claims skip it, Central ticks and queued attempts end `policy_denied`, and Local sync
+  stops the schedule. A run in flight is never killed by it.
 - **Reply fields only for `long_run/1`.** The 0.5 runner decodes claim, start and check replies with
   `DisallowUnknownFields`. `max_run_seconds` (claim) and `ceiling_remaining_seconds` (claim, start, check) are therefore
   sent only to a runner whose binding advertises `long_run/1`; an older runner gets exactly the 0.5 fields.
@@ -182,7 +192,13 @@ Migration **00020** adds the index for the sweep, built `CONCURRENTLY` in its ow
   write the profile; the heartbeat `profile` arrives with R1.
 - **Sweep index.** 00020 indexes `attempt_lease_renewals (renewed_at)`. Every renewal precedes the finish of its
   attempt, so walking old renewals finds all rows of attempts finished before the cutoff without touching the rows of
-  runs in flight. Unknown attempts (no `finished_at`) keep their rows until resolved.
+  runs in flight. Unknown attempts (no `finished_at`) keep their rows until resolved, and each pass walks past those
+  older than the cutoff again: at most about 540 rows per unresolved unknown attempt, which is a critical incident an
+  operator reconciles. The CH14 long-run re-run (§11.3) measures the pass time with unknown attempts left unresolved;
+  a durable cursor is the fallback if it does not fit the 2 s budget.
+- **Local grants** do not carry `max_run_seconds` yet and the Local digest is unchanged: the runner keeps its catalog
+  timeout for Local runs until R1/R2 add the field (a Local long revision is only offered to `long_run/1` runners).
+- **Sweep and archive** run independently in `cronhub.archive_reconcile`; both errors are returned (`errors.Join`).
 
 ## 3. Overlap policy (D2)
 

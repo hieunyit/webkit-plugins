@@ -217,9 +217,10 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 	}
 	var caps []string
 	var catalogJSON []byte
-	var offlineMax int
-	if err := tx.QueryRow(ctx, `SELECT b.capabilities,b.catalog,coalesce((SELECT s.offline_max_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0)
- FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax); err != nil {
+	var offlineMax, maxRunCap int
+	if err := tx.QueryRow(ctx, `SELECT b.capabilities,b.catalog,coalesce((SELECT s.offline_max_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),
+ coalesce((SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0)
+ FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax, &maxRunCap); err != nil {
 		return nil, nil, err
 	}
 	var catalog []taskRef
@@ -269,8 +270,9 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax &&
 			(settings.TaskID == job.ref.TaskID && settings.TaskVersion == job.ref.TaskVersion && settings.PolicyID == job.ref.PolicyID && settings.PolicyVersion == job.ref.PolicyVersion) &&
 			containsRef(catalog, job.ref) &&
-			// A long revision (above 1 h) goes only to a runner that advertises long_run/1 (managed-scripts.md 2.1).
-			(job.maxRun <= longRunThresholdSeconds || contains(caps, longRunCapability))
+			// A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and a lowered workspace cap
+			// stops the schedule like offline_max_seconds does (the run in flight is never killed).
+			(job.maxRun == longRunThresholdSeconds || contains(caps, longRunCapability)) && job.maxRun <= maxRunCap
 		if in.Eligible {
 			in.Digest = localDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl)
 		}

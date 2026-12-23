@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/hieunyit/webkit/go/module"
@@ -62,17 +63,18 @@ func sweepRenewals(ctx context.Context, txs module.TxRunner, clock func() time.T
 // archiveReconcile is the cronhub.archive_reconcile obligation job: the renewal sweep (control plane, always) and the
 // log archive reconciliation (only with archive storage).
 func (p *Plugin) archiveReconcile(ctx context.Context, _ module.Job) error {
+	// The two halves are independent: a failure of one never skips the other, and both errors are returned.
+	var sweepErr, archiveErr error
 	if p.deps.Tx != nil {
-		deleted, more, err := sweepRenewals(ctx, p.deps.Tx, p.now, renewalSweepBatch, renewalSweepBudget)
-		if err != nil {
-			return err
-		}
-		if more && p.deps.Log != nil {
+		var deleted int64
+		var more bool
+		deleted, more, sweepErr = sweepRenewals(ctx, p.deps.Tx, p.now, renewalSweepBatch, renewalSweepBudget)
+		if sweepErr == nil && more && p.deps.Log != nil {
 			p.deps.Log.Info("cronhub: lease renewal sweep stopped at its time budget, it continues next pass", "count", deleted)
 		}
 	}
-	if p.archive == nil {
-		return nil
+	if p.archive != nil {
+		archiveErr = p.archive.Reconcile(ctx, 100)
 	}
-	return p.archive.Reconcile(ctx, 100)
+	return errors.Join(sweepErr, archiveErr)
 }

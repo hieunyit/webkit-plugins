@@ -568,6 +568,10 @@ func TestLocalEligibility(t *testing.T) {
 		"window":      `UPDATE cronhub.scope_settings SET offline_max_seconds=300`,
 		// managed-scripts.md 2.1: a revision above 1 h goes only to a runner that advertises long_run/1.
 		"long run": `UPDATE cronhub.job_revisions SET max_run_seconds=7200`,
+		// A runner without long_run/1 takes exactly 3600 s, not less either.
+		"short run": `UPDATE cronhub.job_revisions SET max_run_seconds=1800`,
+		// A lowered workspace cap stops the schedule like offline_max_seconds.
+		"run cap": `UPDATE cronhub.scope_settings SET max_run_cap_seconds=1800`,
 	} {
 		h.exec(breakIt)
 		if g, ok := h.sync()[jobKey]; ok {
@@ -576,6 +580,7 @@ func TestLocalEligibility(t *testing.T) {
 		h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1}',catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)
 		h.exec(`UPDATE cronhub.scope_settings SET offline_max_seconds=3600`)
 		h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=3600`)
+		h.exec(`UPDATE cronhub.scope_settings SET max_run_cap_seconds=21600`)
 	}
 	// The same long revision is offered once the runner advertises long_run/1.
 	h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=7200`)

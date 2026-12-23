@@ -375,6 +375,11 @@ func TestMaxRunSecondsRules(t *testing.T) {
 	if !slices.Equal(p, []string{"/target_ids/1"}) {
 		t.Fatalf("long run for an older runner: %v", p)
 	}
+	// Shorter is refused too: an older runner's own 1 h timeout would outlive the lease ceiling (claim + 300 s +
+	// grace), so the lease would end (lease_limit_reached, SIGKILL, unknown) before the runner's timer.
+	if _, p := create("old-short", ptr(300), 422, old.id); !slices.Equal(p, []string{"/target_ids/0"}) {
+		t.Fatalf("short run for an older runner: %v", p)
+	}
 	// Workspace cap: settings validate it, the default follows it, an explicit value above it is refused.
 	if p := h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(59) }, 422); !slices.Equal(p, []string{"/max_run_cap_seconds"}) {
 		t.Fatalf("cap pointers %v", p)
@@ -391,6 +396,15 @@ func TestMaxRunSecondsRules(t *testing.T) {
 	if _, p := create("above-cap", ptr(7201), 422, long.id); !slices.Equal(p, []string{"/max_run_seconds"}) {
 		t.Fatalf("above the cap: %v", p)
 	}
+	// A cap below 3600 is refused honestly for an older target (its default stays 3600), never lowered for it.
+	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(1800) }, 200)
+	if _, p := create("old-under-cap", nil, 422, old.id); !slices.Equal(p, []string{"/max_run_seconds"}) {
+		t.Fatalf("older target under a 1800 cap: %v", p)
+	}
+	if rev, _ := create("long-under-cap", nil, 200, long.id); h.revisionMaxRun(rev) != 1800 {
+		t.Fatalf("default for a long_run/1 target under a 1800 cap = %d", h.revisionMaxRun(rev))
+	}
+	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(7200) }, 200)
 	// A settings write that does not name the cap keeps it.
 	h.updateSettings(func(*changeRequest) {}, 200)
 	h.scalar(`SELECT max_run_cap_seconds FROM cronhub.scope_settings WHERE scope_id=$1`, &capSeconds, h.scope)
@@ -423,8 +437,15 @@ func TestMaxRunSecondsRules(t *testing.T) {
 	if _, p := create("machine-above", ptr(5401), 422, long.id); !slices.Equal(p, []string{"/max_run_seconds"}) {
 		t.Fatalf("above the machine cap: %v", p)
 	}
-	// A rollback keeps the source revision's value.
+	// A revise that does not name the field keeps the latest revision's value (an older client never resets it).
 	h.exec(`UPDATE cronhub.runner_bindings SET profile='{}' WHERE runner_id=$1`, long.id)
+	same := h.settings
+	same.Env, same.Mode, same.TargetIDs, same.Reason = "test", "manual", []uuid.UUID{long.id}, "keep"
+	kept, _ := h.call("revise", job, uuid.Nil, h.version("jobs", job), same, 200)
+	if h.revisionMaxRun(*kept.Revision) != 7200 {
+		t.Fatalf("revise without the field = %d, want the inherited 7200", h.revisionMaxRun(*kept.Revision))
+	}
+	// A rollback keeps the source revision's value.
 	second := h.settings
 	second.Env, second.Mode, second.TargetIDs, second.MaxRunSeconds, second.Reason = "test", "manual", []uuid.UUID{long.id}, ptr(600), "short"
 	res, _ := h.call("revise", job, uuid.Nil, h.version("jobs", job), second, 200)
@@ -833,4 +854,63 @@ func TestRenewalSweepTimeBudget(t *testing.T) {
 	if code, c := r.renew(m); code != 409 || c != "lease_lost" {
 		t.Fatalf("renewal of a swept attempt: %d %s", code, c)
 	}
+}
+
+// A lowered workspace cap stops new runs of a revision above it (claim, dispatch and the queued-attempt reconciliation
+// answer policy_denied, a manual run is 409), like offline_max_seconds; it never kills the run in flight.
+func TestLoweredCapStopsNewRunsOnly(t *testing.T) {
+	h := newLongRunHarness(t)
+	a1 := h.bind("runner-a", longRunCapability)
+	b1 := h.bind("runner-b", longRunCapability)
+	job, _ := h.job("capped", ptr(7200), a1.id, b1.id)
+	h.run(job)
+	a, _ := a1.claim()
+	a1.start(*a)
+	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(3600) }, 200)
+	if code, c := a1.renew(*a); code != 200 {
+		t.Fatalf("renewal after the cap was lowered: %d %s", code, c)
+	}
+	if canceled, _ := a1.check(*a); canceled {
+		t.Fatal("a lowered cap cancelled the run in flight")
+	}
+	if offered, _ := b1.claim(); offered != nil {
+		t.Fatal("an attempt above the lowered cap was claimed")
+	}
+	h.call("run", job, uuid.Nil, h.version("jobs", job), changeRequest{Reason: "run"}, 409)
+	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.scalarStatus(job, b1.id); s != "policy_denied" {
+		t.Fatalf("queued attempt above the cap ended %s", s)
+	}
+	// Central dispatch: a tick of a revision above the cap is policy_denied.
+	draft := h.settings
+	draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.MaxRunSeconds, draft.Schedule, draft.Timezone, draft.Reason =
+		"test", "scheduled", "central", []uuid.UUID{b1.id}, ptr(3600), "* * * * *", "UTC", "scheduled"
+	res, _ := h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 200)
+	h.approveAndPublish(res.ID, *res.Revision)
+	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(1800) }, 200)
+	var before, after time.Time
+	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &before)
+	h.exec(`UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, res.ID)
+	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, res.ID)
+	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &after)
+	var queued int
+	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='queued'`, &queued, res.ID)
+	if queued != 0 || (before.Equal(after) && h.scalarStatus(res.ID, b1.id) != "policy_denied") {
+		t.Fatalf("scheduled tick above the cap: queued=%d status=%s", queued, h.scalarStatus(res.ID, b1.id))
+	}
+	h.noDuplicates()
+}
+
+// scalarStatus is the status of the latest attempt of a job on a runner.
+func (h *longRunHarness) scalarStatus(job, runner uuid.UUID) string {
+	h.t.Helper()
+	var s string
+	h.scalar(`SELECT a.status FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ JOIN cronhub.job_executions e ON e.id=t.execution_id WHERE t.job_id=$1 AND t.runner_id=$2 ORDER BY e.created_at DESC LIMIT 1`, &s, job, runner)
+	return s
 }

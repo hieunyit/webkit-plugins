@@ -15,6 +15,9 @@ describe('diffRevisions', () => {
     expect(changes.map((c) => c.field)).toEqual(['catalog_version', 'mode', 'target_ids', 'schedule', 'timezone']);
     expect(changes.find((c) => c.field === 'target_ids')).toMatchObject({ from: 'a', to: 'a, b' });
   });
+  it('shows a changed maximum run time to the approver', () => {
+    expect(diffRevisions(rev({}), rev({ max_run_seconds: 10800 }))).toEqual([{ field: 'max_run_seconds', from: '3600', to: '10800' }]);
+  });
   it('is empty for identical revisions', () => {
     expect(diffRevisions(rev({}), rev({ id: 'other' }))).toEqual([]);
   });
