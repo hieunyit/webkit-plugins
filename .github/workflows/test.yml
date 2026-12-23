@@ -100,3 +100,35 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           WEBKIT_TEST_DB: postgres://webkit:webkit@localhost:5432/webkit?sslmode=disable
         run: ./scripts/test-webkit-host.sh
+
+  e2e:
+    # Real Webkit host (direct TLS 1.3 + machine CA with throwaway certificates), PostgreSQL, Redis and a webkit-runner
+    # container with a harmless local catalog, driven through the UI with Playwright. No real targets or credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium and its system libraries
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+        working-directory: plugins/cronhub/e2e
+      - name: Run CronHub E2E
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          E2E_SKIP_BROWSER_INSTALL: '1'
+          CI: 'true'
+        run: ./scripts/e2e.sh
+      - name: Upload Playwright report, traces and container logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cronhub-e2e-report
+          path: |
+            plugins/cronhub/e2e/playwright-report
+            plugins/cronhub/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7
