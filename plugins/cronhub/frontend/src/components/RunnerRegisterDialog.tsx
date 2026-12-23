@@ -7,6 +7,7 @@ import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { describeCronHubError } from '../lib/errors';
+import { useScopeId } from '../lib/scope';
 import { useCronHubLabels } from '../lib/labels';
 import { ownActiveServiceAccounts, type ServiceAccountLike } from '../lib/serviceAccounts';
 import { runnerFormSchema, type RunnerFormValues } from '../lib/validation';
@@ -16,7 +17,8 @@ const FIELDS = ['name', 'env', 'service_account_id', 'reason'];
 export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: boolean; onClose: () => void; onRegistered: (token: string) => void }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
-  const { api: coreApi, scope, user } = useAuth();
+  const { api: coreApi, user } = useAuth();
+  const scopeId = useScopeId();
   const { toast } = useToast();
   const [errors, setErrors] = useState<string[]>([]);
   const schema = useMemo(() => runnerFormSchema((k) => t(k)), [t]);
@@ -24,7 +26,7 @@ export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: bo
   const mutation = useCronHubMutation<CronHubAction, Mutation | null | undefined>({ mutationFn: (a, ctx, action) => performAction(a, ctx, action) });
   const accounts = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'service-accounts', 'own', user?.id ?? ''],
-    enabled: open && !!scope && !!user,
+    enabled: open && !!scopeId && !!user,
     // Core requires the service account's owner to be the acting user, so only offer those (server-side filter).
     queryFn: () => coreApi.GET('/service-accounts', { query: { page_size: 200, owner_user_id: user?.id, status: 'active' } }),
   });

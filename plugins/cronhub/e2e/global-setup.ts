@@ -43,18 +43,17 @@ export default async function globalSetup(): Promise<void> {
   const group = await api.ok('POST', '/groups', { name: `E2E CronHub group${SFX}` });
   const scope = { module: 'cronhub', type: SCOPE_KIND, id: group.id };
   const role = async (name: string, permissions: string[]) => (await api.ok('POST', '/roles', { name, permissions })).id as string;
-  const bind = (subject_type: string, subject_id: string, role_id: string, scoped = true) =>
-    api.ok('POST', '/role-bindings', { subject_type, subject_id, role_id, ...(scoped ? { scope } : {}) });
+  const bind = (subject_type: string, subject_id: string, role_id: string) =>
+    api.ok('POST', '/role-bindings', { subject_type, subject_id, role_id, scope });
 
-  // Super admin (the invited admin) can do everything; the other roles are deliberately narrow. The two humans hold
-  // their narrow roles system-wide, not on the group: the CronHub UI checks `/me/permissions?scope=<group uuid>`, which
-  // core rejects (422, it wants `<module>.<type>:<id>`), so a user whose only grant is scoped cannot open the UI. That
-  // product gap is covered by a test.fixme in tests/99-plan-gaps.spec.ts. The runner identity must be scoped.
+  // Super admin (the invited admin) can do everything; the other roles are deliberately narrow. Like real users of the
+  // plugin, the two humans hold their narrow roles on the workspace group only (nothing system-wide), so every UI and
+  // API case also proves that a workspace-bound role works. The runner identity must be scoped as well.
   const reviewerRole = await role(`E2E CronHub reviewer${SFX}`, ['cronhub:read', 'cronhub:approve', 'cronhub:publish']);
   const operatorRole = await role(`E2E CronHub operator${SFX}`, ['cronhub:read', 'cronhub:run']);
   const runnerRole = await role(`E2E CronHub runner identity${SFX}`, ['cronhub:runner']);
-  await bind('user', reviewer.person.userId, reviewerRole, false);
-  await bind('user', limited.person.userId, operatorRole, false);
+  await bind('user', reviewer.person.userId, reviewerRole);
+  await bind('user', limited.person.userId, operatorRole);
   // `create-admin` makes every invited user a global Super admin. Only the admin stays one; the other two must hold
   // exactly the narrow role above or the permission assertions would be vacuous.
   const superAdmin = '01900000-0000-7000-8000-000000000001';

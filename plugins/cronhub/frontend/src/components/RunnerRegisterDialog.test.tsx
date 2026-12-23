@@ -9,7 +9,7 @@ const api = { requestRaw, GET: async (path: string, init: object) => (await requ
 const me = { id: 'me' };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api, scope: 'scope-1', user: me }),
+  useAuth: () => ({ api, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: me }),
 }));
 
 const accounts = [

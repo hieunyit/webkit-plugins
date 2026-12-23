@@ -8,7 +8,7 @@ const requestRaw = vi.fn();
 const state = { granted: new Set<string>() };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1', user: { id: 'me' } }),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
   usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
 }));
 vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/nav')>()), useCronHubNavigate: () => vi.fn() }));

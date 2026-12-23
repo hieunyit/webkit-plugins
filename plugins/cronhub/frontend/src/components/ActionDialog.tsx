@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, FormDialog, FormErrorSummary, FormField, Input, useToast, useWebkitForm } from '@hieunyit/webkit-ui';
-import { isApiError, useAuth } from '@hieunyit/webkit-core';
+import { isApiError } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { reasonFormSchema, type ReasonValues } from '../lib/validation';
 import { useCronHubLabels } from '../lib/labels';
+import { useScopeId } from '../lib/scope';
 
 /** What the user is about to do, spelled out so the dialog can name its exact target. */
 export interface ActionSpec {
@@ -124,8 +125,7 @@ function RevisionSummary({ jobId, revisionId }: { jobId: string; revisionId: str
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const q = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, jobId, revisionId],
     enabled: !!scopeId,

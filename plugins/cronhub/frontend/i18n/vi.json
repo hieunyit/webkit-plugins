@@ -33,7 +33,10 @@
     "target": "Bản ghi bị ảnh hưởng",
     "loading": "Đang tải...",
     "create": "Tạo",
-    "close": "Đóng"
+    "close": "Đóng",
+    "noScopes": "Bạn chưa có quyền trên không gian làm việc nào. Hãy nhờ quản trị viên cấp vai trò CronHub trên một không gian làm việc.",
+    "scopesTruncated": "Chỉ hiển thị 100 không gian làm việc đầu tiên.",
+    "accessUnavailable": "Không kiểm tra được quyền của bạn trên không gian làm việc này."
   },
   "dashboard": {
     "jobs": "Công việc",

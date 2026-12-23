@@ -6,7 +6,7 @@ import { ReconcileDialog, type ReconcileTarget } from './ReconcileDialog';
 const requestRaw = vi.fn();
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1' }),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111' }),
 }));
 
 const started: ReconcileTarget = { executionId: 'exec-1', attemptId: 'att-1', version: 7, slug: 'nightly', runnerName: 'run-1', attemptNo: 2, status: 'unknown', startedAt: '2026-12-22T00:00:00Z' };
@@ -64,7 +64,7 @@ describe('ReconcileDialog write', () => {
     await click(confirm());
     const [path, init] = posts()[0]!;
     expect(path).toBe('/cronhub/attempts/att-1/reconcile');
-    expect(init).toMatchObject({ query: { scope_id: 'scope-1' }, ifMatch: '"v7"', body: { outcome: 'failed', reason: 'host log shows the process stopped' } });
+    expect(init).toMatchObject({ query: { scope_id: '11111111-1111-4111-8111-111111111111' }, ifMatch: '"v7"', body: { outcome: 'failed', reason: 'host log shows the process stopped' } });
     expect(init.idempotencyKey).toBeTruthy();
     expect(onClose).toHaveBeenCalled();
   });

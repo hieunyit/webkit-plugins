@@ -9,7 +9,7 @@ const requestRaw = vi.fn();
 const state = { granted: new Set<string>(), loading: false };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1', user: { id: 'me' } }),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
   usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: state.loading }),
 }));
 vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/nav')>()), useCronHubNavigate: () => vi.fn() }));
@@ -91,7 +91,7 @@ const lastQuery = () => requestRaw.mock.calls.at(-1)![1].query as Record<string,
 describe('JobsTab filters', () => {
   it('sends the URL filters and search to the server, with the page token', async () => {
     await render([], false, '/cronhub/jobs?latest_state=approved&mode=central&env=prod&q=nightly&page_token=tok1');
-    expect(lastQuery()).toMatchObject({ scope_id: 'scope-1', latest_state: 'approved', mode: 'central', env: 'prod', q: 'nightly', page_token: 'tok1' });
+    expect(lastQuery()).toMatchObject({ scope_id: '11111111-1111-4111-8111-111111111111', latest_state: 'approved', mode: 'central', env: 'prod', q: 'nightly', page_token: 'tok1' });
   });
 
   it('does not send a search shorter than the API minimum', async () => {

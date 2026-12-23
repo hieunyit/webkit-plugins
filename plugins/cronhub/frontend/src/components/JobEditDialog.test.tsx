@@ -7,7 +7,7 @@ import { JobEditDialog } from './JobEditDialog';
 const requestRaw = vi.fn();
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1' }),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111' }),
 }));
 
 const catalog = { items: [{ runner_id: 'r1', task_id: 'backup', task_version: '1', policy_id: 'std', policy_version: '1' }] };
@@ -103,7 +103,7 @@ describe('JobEditDialog', () => {
     expect(field('reason').value).toBe('my reason');
     // the latest copy is read with the single-record endpoint (no list scan) and the comparison dialog is up
     const reload = requestRaw.mock.calls.find((c) => c[0] === '/cronhub/jobs/j1' && c[1].method === 'GET');
-    expect(reload?.[1].query).toEqual({ scope_id: 'scope-1' });
+    expect(reload?.[1].query).toEqual({ scope_id: '11111111-1111-4111-8111-111111111111' });
     expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(false);
     expect(document.body.querySelectorAll('[role="dialog"]').length).toBeGreaterThan(1);
   });

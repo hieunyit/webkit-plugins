@@ -20,7 +20,7 @@ export async function ensureAdminApiElevated(api: ApiSession): Promise<void> {
 /** Opens a CronHub tab in the e2e workspace; the workspace travels in the URL (`?scope=`) as the shell does. */
 export async function openTab(page: Page, tab: keyof typeof TAB): Promise<void> {
   const { group } = readFixtures();
-  await page.goto(`/cronhub/${tab}?scope=${group.id}`);
+  await page.goto(`/cronhub/${tab}?scope=${encodeURIComponent(`cronhub.cronhub_group:${group.id}`)}`);
   await expect(page.getByRole('tab', { name: TAB[tab], selected: true })).toBeVisible();
   await expect(page.getByLabel('Workspace')).toHaveValue(group.id);
 }

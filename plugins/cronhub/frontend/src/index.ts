@@ -1,7 +1,11 @@
 import { defineModule } from '@hieunyit/webkit-core';
 
 // Routes use the shell router's `$param` syntax. Every page is lazy so the plugin adds nothing to the startup bundle.
-const read = { permission: 'cronhub:read' } as const;
+// Routes and the menu entry are `public` (every signed-in user): CronHub roles are bound to a workspace, and core can
+// only answer `cronhub:read` for a workspace once one is selected, so a route or menu check without a workspace would
+// hide CronHub from exactly the users the plugin is for. Access is decided per workspace by the page (CronHubShell) and
+// enforced by the API.
+const read = { public: true } as const;
 
 export default defineModule({
   id: 'cronhub',
@@ -23,7 +27,7 @@ export default defineModule({
       label: 'nav.cronhub',
       icon: 'server',
       to: '/cronhub',
-      permission: 'cronhub:read',
+      public: true,
       order: 80,
     },
   ],

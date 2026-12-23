@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ApiError, useAuth } from '@hieunyit/webkit-core';
+import { ApiError } from '@hieunyit/webkit-core';
 import { DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { RevisionHistory } from '../components/RevisionHistory';
@@ -8,6 +8,7 @@ import { RevisionStateBadge } from '../components/badges';
 import { isNotFound } from '../lib/errors';
 import { useCronHubLabels } from '../lib/labels';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
+import { useScopeId } from '../lib/scope';
 
 const outsideScope = () => new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } });
 
@@ -19,8 +20,7 @@ export default function JobDetailPage() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const jobId = useRouteParam('jobId');
   // Back returns to the list with its URL filters when the user came from it.
   const back = useBackToList(TAB_PATHS.jobs);

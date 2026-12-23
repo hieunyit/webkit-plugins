@@ -33,7 +33,10 @@
     "target": "Affected record",
     "loading": "Loading...",
     "create": "Create",
-    "close": "Close"
+    "close": "Close",
+    "noScopes": "You do not have access to any workspace. Ask an administrator for a CronHub role on a workspace.",
+    "scopesTruncated": "Only the first 100 workspaces are listed.",
+    "accessUnavailable": "Your access to this workspace could not be checked."
   },
   "dashboard": {
     "jobs": "Jobs",

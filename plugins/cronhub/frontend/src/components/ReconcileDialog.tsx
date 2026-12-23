@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import {
   ConfirmDialog, FormDialog, FormErrorSummary, FormField, Input, Select, applyProblemErrorsToForm, useConflict412, useToast, useWebkitForm, versionIfMatch,
 } from '@hieunyit/webkit-ui';
-import { isApiError, useAuth } from '@hieunyit/webkit-core';
+import { isApiError } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { useCronHubLabels } from '../lib/labels';
 import { RECONCILE_OUTCOMES, reconcileOutcomesFor, type ReconcileOutcome } from '../lib/rules';
 import { reconcileFormSchema, type ReconcileFormValues } from '../lib/validation';
+import { useScopeId } from '../lib/scope';
 
 /** The attempt to reconcile, as read from GET /cronhub/executions/{id} or GET /cronhub/runs. */
 export interface ReconcileTarget {
@@ -40,9 +41,8 @@ export function ReconcileDialog({ target, onClose }: { target: ReconcileTarget |
   const L = useCronHubLabels();
   const api = useCronHubApi();
   const qc = useQueryClient();
-  const { scope } = useAuth();
   const { toast } = useToast();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const allowed = useMemo(() => (target ? reconcileOutcomesFor({ started_at: target.startedAt }) : RECONCILE_OUTCOMES), [target]);
   const [stage, setStage] = useState<'form' | 'confirm'>('form');
   const [values, setValues] = useState<ReconcileFormValues>({ outcome: '', reason: '' });

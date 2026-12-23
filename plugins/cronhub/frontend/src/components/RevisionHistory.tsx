@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Badge, Card, CardContent, CardHeader, CardTitle, DataTable, Select } from '@hieunyit/webkit-ui';
 import { useLocalPagination } from '@hieunyit/webkit-app';
-import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job, type JobRevision } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from './ActionDialog';
@@ -13,14 +12,14 @@ import { RevisionStateBadge } from './badges';
 import { RevisionDiff } from './RevisionDiff';
 import { diffRevisions } from '../lib/diff';
 import { RowActions } from './RowActions';
+import { useScopeId } from '../lib/scope';
 
 /** Immutable revision history of a job: older revisions are read-only; rollback creates a new revision. */
 export function RevisionHistory({ job }: { job: Job }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const { can } = useCronHubPermissions(scopeId);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [compareId, setCompareId] = useState('');

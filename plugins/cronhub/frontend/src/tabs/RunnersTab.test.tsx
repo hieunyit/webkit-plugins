@@ -10,7 +10,7 @@ const state = { granted: new Set<string>() };
 const api = { requestRaw, GET: async (path: string, init: object) => (await requestRaw(path, { method: 'GET', ...init })).data };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api, scope: 'scope-1', user: { id: 'me' } }),
+  useAuth: () => ({ api, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
   usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
 }));
 

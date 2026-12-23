@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, DataRegion } from '@hieunyit/webkit-ui';
-import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubLabels } from '../lib/labels';
+import { useScopeId } from '../lib/scope';
 
 export default function DashboardTab() {
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const L = useCronHubLabels();
   const dashboard = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'dashboard', scopeId],

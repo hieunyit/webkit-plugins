@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
 import { Button, ListPage, type ListFilter } from '@hieunyit/webkit-ui';
-import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
@@ -16,6 +15,7 @@ import { ENVIRONMENTS, JOB_MODES, JOB_STATES, filterProblems, searchParam } from
 import { useCronHubLabels } from '../lib/labels';
 import { canRunJob } from '../lib/rules';
 import { jobPath, useCronHubNavigate } from '../lib/nav';
+import { useScopeId } from '../lib/scope';
 
 // Filters, search, page cursor and size live in the URL so a list position can be shared and survives back/forward.
 // The API filters server-side and binds the filters into page_token; useUrlState drops page_token whenever a filter
@@ -36,8 +36,7 @@ export default function JobsTab() {
   const L = useCronHubLabels();
   const api = useCronHubApi();
   const go = useCronHubNavigate();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const { can } = useCronHubPermissions(scopeId);
   const [url, setUrl] = useUrlState(URL_SPEC);
   const [editor, setEditor] = useState<{ job: Job | null } | null>(null);

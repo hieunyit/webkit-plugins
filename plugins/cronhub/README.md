@@ -126,7 +126,15 @@ The UI follows the Webkit frontend standard (`web/AGENTS.md`, `docs/ai/frontend/
 Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are generated from
 `api/cronhub.openapi.yaml` with Webkit's `gen-api` and must not be edited by hand.
 
-- Routes (all need `cronhub:read`, pages are lazy): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
+- Workspace scope: the shell's scope is the core scope reference `cronhub.cronhub_group:<id>` (what `/me/permissions?scope=`
+  and the permission cache use, as for any plugin scope type); the CronHub API takes the plain id as `scope_id`.
+  `frontend/src/lib/scope.ts` is the only place that converts. Roles bound only to a workspace therefore work: routes and
+  the menu entry are open to every signed-in user (no system-wide `cronhub:read` exists to test before a workspace is
+  chosen), the workspace list comes from `GET /cronhub/scopes` (the workspaces the caller can read; core's group
+  listing needs its own permission), and the page checks `cronhub:read` on the selected workspace: waiting state, a
+  403 state, or a retryable error if permissions could not be loaded. A link with a bare workspace uuid is rewritten to
+  the reference. The API enforces every permission regardless.
+- Routes (pages are lazy; per-workspace `cronhub:read` is checked by the page): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
   `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
   `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
 - Lists use `ListPage`/`DataTable` with filters, search, `page_size` and `page_token` in the URL (keyset pagination).
@@ -168,4 +176,3 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, not yet merged). `go.mod` pins that branch commit (`d643e97`); bump the pin to the merge commit once PR #89 lands. The harness checks out the same commit.
 - The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.
-- Users whose CronHub role is bound only to the workspace group cannot use the UI: it asks core for `/me/permissions?scope=<group uuid>` (core expects `cronhub.cronhub_group:<id>`) and checks `cronhub:read` globally. Grant narrow system-wide roles until this is fixed (`e2e/tests/99-plan-gaps.spec.ts`).

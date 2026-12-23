@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useUrlState } from '@hieunyit/webkit-app';
-import { ApiError, useAuth } from '@hieunyit/webkit-core';
+import { ApiError } from '@hieunyit/webkit-core';
 import { Alert, DataRegion, DataTable, DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
@@ -16,6 +16,7 @@ import { useCronHubLabels } from '../lib/labels';
 import { canCancelAttempt, canReconcileAttempt } from '../lib/rules';
 import { TAB_PATHS, jobPath, useBackToList, useCronHubNavigate, useRouteParam } from '../lib/nav';
 import { toAttemptRows, type AttemptRow } from '../lib/rows';
+import { useScopeId } from '../lib/scope';
 
 const outsideScope = () => new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } });
 // The attempt whose log is open is kept in the URL (an id, never log content).
@@ -30,8 +31,7 @@ export default function ExecutionDetailPage() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const executionId = useRouteParam('executionId');
   const { can } = useCronHubPermissions(scopeId);
   const back = useBackToList(TAB_PATHS.executions);

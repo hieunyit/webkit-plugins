@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   FormDialog, FormErrorSummary, FormField, Input, Select, applyProblemErrorsToForm, useConflict412, useToast, useWebkitForm, versionIfMatch,
 } from '@hieunyit/webkit-ui';
-import { isApiError, useAuth } from '@hieunyit/webkit-core';
+import { isApiError } from '@hieunyit/webkit-core';
 import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
@@ -15,6 +15,7 @@ import { useCronHubLabels } from '../lib/labels';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { jobFormSchema, type JobFormValues } from '../lib/validation';
 import { ChangePreview, type PreviewRow } from './ChangePreview';
+import { useScopeId } from '../lib/scope';
 
 const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'reason'];
 const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), reason: '' };
@@ -39,9 +40,8 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
   const { toast } = useToast();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const mode = job ? 'revise' : 'create';
   const [errors, setErrors] = useState<string[]>([]);
   const schema = useMemo(() => jobFormSchema((k) => t(k), mode), [t, mode]);

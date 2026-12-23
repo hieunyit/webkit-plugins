@@ -9,7 +9,7 @@ const requestRaw = vi.fn();
 const state = { granted: new Set<string>() };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1', user: { id: 'me' } }),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
   usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
 }));
 vi.mock('../lib/nav', async (importOriginal) => ({
@@ -46,7 +46,7 @@ describe('JobDetailPage', () => {
     await settle();
     const [path, init] = requestRaw.mock.calls[0]!;
     expect(path).toBe('/cronhub/jobs/job-1');
-    expect(init).toMatchObject({ method: 'GET', query: { scope_id: 'scope-1' } });
+    expect(init).toMatchObject({ method: 'GET', query: { scope_id: '11111111-1111-4111-8111-111111111111' } });
     expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(false);
     expect(document.body.textContent).toContain('maintenance window');
   });
@@ -73,7 +73,7 @@ describe('ExecutionDetailPage', () => {
     await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
     await settle();
     expect(requestRaw.mock.calls[0]![0]).toBe('/cronhub/executions/exec-1');
-    expect(requestRaw.mock.calls[0]![1]).toMatchObject({ query: { scope_id: 'scope-1' } });
+    expect(requestRaw.mock.calls[0]![1]).toMatchObject({ query: { scope_id: '11111111-1111-4111-8111-111111111111' } });
     expect(document.body.querySelectorAll('table tbody tr')).toHaveLength(2);
   });
 

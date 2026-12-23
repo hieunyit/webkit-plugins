@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PAGE_SIZE_FIELD, PAGE_TOKEN_FIELD, pageSizeProps, pagerProps, useUrlPagination, useUrlState } from '@hieunyit/webkit-app';
 import { Badge, Button, ListPage, type ListFilter } from '@hieunyit/webkit-ui';
-import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Runner } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
@@ -16,6 +15,7 @@ import { useCronHubLabels } from '../lib/labels';
 import { runnerActionsFor } from '../lib/rules';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
+import { useScopeId } from '../lib/scope';
 
 // Filters, search, page cursor and size live in the URL; the server filters and binds them into page_token, and
 // useUrlState drops page_token whenever a filter changes.
@@ -32,8 +32,7 @@ export default function RunnersTab() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const { can } = useCronHubPermissions(scopeId);
   const [url, setUrl] = useUrlState(URL_SPEC);
   const [registering, setRegistering] = useState(false);

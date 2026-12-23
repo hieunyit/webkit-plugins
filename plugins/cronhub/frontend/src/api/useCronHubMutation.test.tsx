@@ -7,7 +7,7 @@ import { performAction, type CronHubAction } from './actions';
 const requestRaw = vi.fn();
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'scope-1' }),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111' }),
 }));
 
 const problem = (status: number) => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code: 'x' } as never });
@@ -27,7 +27,7 @@ describe('useCronHubMutation', () => {
     await act(async () => { await current.mutateAsync(pause); });
     const [path, init] = requestRaw.mock.calls[0]!;
     expect(path).toBe('/cronhub/jobs/j1/pause');
-    expect(init).toMatchObject({ method: 'POST', ifMatch: '\"v3\"', query: { scope_id: 'scope-1' }, body: { reason: 'maintenance' } });
+    expect(init).toMatchObject({ method: 'POST', ifMatch: '\"v3\"', query: { scope_id: '11111111-1111-4111-8111-111111111111' }, body: { reason: 'maintenance' } });
     expect(init.idempotencyKey).toMatch(/\S+/);
   });
 

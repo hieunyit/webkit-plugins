@@ -2,20 +2,19 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, CardContent, CardHeader, CardTitle, DataRegion, Select } from '@hieunyit/webkit-ui';
-import { useAuth } from '@hieunyit/webkit-core';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { useCronHubLabels } from '../lib/labels';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
+import { useScopeId } from '../lib/scope';
 
 export default function SettingsTab() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
-  const { scope } = useAuth();
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
   const { can } = useCronHubPermissions(scopeId);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [choice, setChoice] = useState('');

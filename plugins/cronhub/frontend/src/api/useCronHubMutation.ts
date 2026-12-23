@@ -1,10 +1,11 @@
 import { useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { generateIdempotencyKey, useAuth } from '@hieunyit/webkit-core';
+import { generateIdempotencyKey } from '@hieunyit/webkit-core';
 import type { ActionContext } from './actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type CronHubApi } from './client';
 import { describeCronHubError, errorStatus } from '../lib/errors';
+import { useScopeId } from '../lib/scope';
 
 export interface CronHubMutationOptions<V, R> {
   mutationFn: (api: CronHubApi, ctx: ActionContext, vars: V) => Promise<R>;
@@ -23,10 +24,9 @@ export interface CronHubMutationOptions<V, R> {
 export function useCronHubMutation<V, R>(options: CronHubMutationOptions<V, R>) {
   const { t } = useTranslation('cronhub');
   const api = useCronHubApi();
-  const { scope } = useAuth();
   const qc = useQueryClient();
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
-  const scopeId = scope ?? '';
+  const scopeId = useScopeId();
 
   const mutation = useMutation<R, unknown, V>({
     gcTime: 0,
