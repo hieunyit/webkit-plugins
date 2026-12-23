@@ -1,6 +1,6 @@
 # ADR: Local (offline) mode
 
-**Status:** Proposed, 2026-12-23 · **Plan:** [plugin-cronhub.md](../plans/plugin-cronhub.md) (line numbers below refer to it),
+**Status:** Accepted (section 4 confirmed 2026-12-23) · **Plan:** [plugin-cronhub.md](../plans/plugin-cronhub.md) (line numbers below refer to it),
 [cronhub-acceptance.md](../plans/cronhub-acceptance.md), [CH00](CH00.md) §2 and §5 · **Scope:** semantics of `mode=local`
 for the pilot (Linux runner, local catalog). Decisions the plan leaves open are listed in the last section, each with the
 safest option chosen.
@@ -140,9 +140,10 @@ states dialect, rules version and tz data version; a runner that does not know t
 | Clock jump or skew over 60 s | Reports accepted only inside 2 minutes of skew | Suspends scheduling until a normal sync |
 | Spool full | Not involved | Stops starting runs (cannot keep the evidence) |
 
-## 4. Open questions
+## 4. Decisions confirmed by the product owner (2026-12-23)
 
-The plan does not fix these; the safe choice is implemented and each needs an owner's decision before the pilot.
+The plan does not fix these; the safe choice below was implemented, and the product owner confirmed each chosen option
+as written.
 
 - **Q1 Sensitive tasks.** The plan says offline is off for sensitive tasks but defines no classification. Chosen: a
   workspace-level opt-in (`offline_max_seconds`, default 0 = off). Needs the data owner to name which catalog tasks may be
