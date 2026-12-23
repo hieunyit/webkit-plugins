@@ -256,6 +256,9 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		}
 		return changed{ID: c.id, Version: c.version + 1}, err
 	}
+	if c.op == "resume" {
+		return resumeJob(ctx, tx, c)
+	}
 	if c.op == "run" {
 		if active == nil {
 			return changed{}, governance.ErrConflict
@@ -301,6 +304,29 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
 	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1}, err
+}
+
+// resumeJob lifts a pause (plugin-cronhub.md line 39: pause is a central request, confirmed per machine). The job row is
+// already locked by lockJob, so a concurrent pause, resume or publish serializes behind it and sees the new version.
+//
+// Decisions, all aimed at the single-owner rule (one owner per schedule, no duplicate runs; line 41):
+//   - Ticks that fell inside the pause are skipped, never replayed: the schedule cursor jumps to the resume instant, so
+//     the scheduler starts from the next minute. A pause is a deliberate stop, not a misfire (misfire defaults to skip,
+//     line 47), and no execution or "missed" record is created for it; the audit chain carries the pause and the resume.
+//   - Attempts are left exactly as they are. Queued attempts the pause cancelled stay cancelled, a running attempt (a
+//     pause never interrupts one) keeps its lease, and an unknown attempt stays unknown until an operator reconciles it
+//     (lines 48 and 62), so the runner it holds still blocks new ticks as skipped_overlap.
+//   - Ownership rows (schedule_assignments) and the active revision are not touched, and only a paused job can resume:
+//     any other state is 409.
+func resumeJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	tag, err := tx.Exec(ctx, `UPDATE cronhub.jobs SET version=version+1,pause_requested_by=NULL,pause_requested_at=NULL,pause_reason=NULL WHERE id=$1 AND pause_requested_at IS NOT NULL`, c.id)
+	if err == nil && tag.RowsAffected() != 1 {
+		err = governance.ErrConflict
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, c.id, c.now)
+	}
+	return changed{ID: c.id, Version: c.version + 1}, err
 }
 func cancelAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	var addr ledger.Address

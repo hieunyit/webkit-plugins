@@ -7,6 +7,7 @@ info:
     - version: 0.3.0
       date: '2026-12-23'
       changes:
+        - 'POST /cronhub/jobs/{id}/resume (new, cronhub:manage, elevated session, Idempotency-Key, If-Match "v<job version>", body {reason}; audit action cronhub.resume): lifts a pause. Only a paused job can resume (otherwise 409 invalid_state_transition; 412 for a stale version, 428 without If-Match). Ticks that fell inside the pause are skipped, not replayed: the schedule cursor moves to the resume instant, so no execution or missed record is created for the paused minutes. Attempts are not touched: cancelled ones stay cancelled, a running one keeps its lease, an unknown one stays unknown until reconciled and keeps blocking its runner.'
         - 'GET /cronhub/scopes (new, cronhub:read on any workspace): lists the workspaces (scope kind cronhub_group) the caller holds cronhub:read on, system-wide roles seeing all of them; page_size 1-100 (default 50), q narrows by name or id, has_more says the list was cut. A user whose role is bound only to a workspace can pick one without core group listing. GET /cronhub/status now also passes for a workspace-bound role. Fix (UI): the shell scope is the core scope reference cronhub.cronhub_group:<id>, which /me/permissions requires; the API still takes the plain scope_id.'
     - version: 0.2.0
       date: '2026-12-23'
@@ -1615,6 +1616,129 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '409':
           description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Stale version
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Missing precondition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/jobs/{id}/resume:
+    post:
+      operationId: postCronhubJobsIdResume
+      tags:
+      - cronhub
+      summary: POST /jobs/{id}/resume
+      x-summary-en: POST /jobs/{id}/resume
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 'Expected version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412.'
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a strong ETag, `"v<version>"` (for example `"v3"`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The job is not paused (invalid_state_transition)
           content:
             application/problem+json:
               schema:

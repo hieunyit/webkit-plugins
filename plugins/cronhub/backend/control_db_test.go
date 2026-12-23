@@ -512,6 +512,138 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if queued != 1 || missed != 2 {
 		t.Fatalf("scheduler queued=%d missed=%d", queued, missed)
 	}
+	// Pause and resume of the scheduled job (plugin-cronhub.md lines 39, 41, 47). The job is at version 3.
+	execCount := func() (n int) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1`, scheduled.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	attemptSnapshot := func() (out string) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `SELECT coalesce(string_agg(a.id||':'||a.status||':'||a.version,',' ORDER BY a.id),'')
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1`, scheduled.ID).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	pauseReason := changeRequest{Reason: "maintenance window"}
+	var firstTick time.Time
+	if err := db.QueryRow(ctx, `SELECT min(scheduled_for_utc) FROM cronhub.job_executions WHERE job_id=$1`, scheduled.ID).Scan(&firstTick); err != nil {
+		t.Fatal(err)
+	}
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v3"`, pauseReason, 409) // not paused yet
+	call("pause", scheduled.ID, uuid.Nil, uuid.New(), `"v3"`, pauseReason, 200)
+	// Pretend the schedule had been due for several minutes while it was paused: nothing may be created meanwhile.
+	if _, err := db.Exec(ctx, `UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '9 minutes' WHERE job_id=$1`, scheduled.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '9 minutes' WHERE job_id=$1`, scheduled.ID); err != nil {
+		t.Fatal(err)
+	}
+	beforeDispatch := execCount()
+	if err := p.dispatch(ctx, module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := execCount(); got != beforeDispatch {
+		t.Fatalf("a paused job created %d executions", got-beforeDispatch)
+	}
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v3"`, pauseReason, 412)     // stale version
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), ``, pauseReason, 428)         // If-Match required
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v4"`, changeRequest{}, 422) // reason required
+	deniedPermission = "cronhub:manage"
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v4"`, pauseReason, 403)
+	deniedPermission = "-"
+	requestScope = otherScope
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v4"`, pauseReason, 404) // another workspace never sees the job
+	requestScope = scope
+	// A machine (or any non-user actor) cannot resume: humanChange requires a user session.
+	machineActor := actor
+	actor = module.Actor{SubjectType: "service_account", ID: uuid.New()}
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v4"`, pauseReason, 403)
+	actor = machineActor
+	attemptsBefore, auditBefore := attemptSnapshot(), len(audit.entries)
+	var cursorBefore time.Time
+	if err := db.QueryRow(ctx, `SELECT checked_at FROM cronhub.schedule_cursors WHERE job_id=$1`, scheduled.ID).Scan(&cursorBefore); err != nil {
+		t.Fatal(err)
+	}
+	var resumeFloor time.Time
+	if err := db.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&resumeFloor); err != nil {
+		t.Fatal(err)
+	}
+	resumeKey := uuid.New()
+	resumed := call("resume", scheduled.ID, uuid.Nil, resumeKey, `"v4"`, pauseReason, 200)
+	if resumed.ID != scheduled.ID || resumed.Version != 5 {
+		t.Fatalf("resume = %+v, want job at version 5", resumed)
+	}
+	if replay := call("resume", scheduled.ID, uuid.Nil, resumeKey, `"v4"`, pauseReason, 200); replay.Version != 5 || len(audit.entries) != auditBefore+1 {
+		t.Fatal("resume replay repeated its audit entry or changed the response")
+	}
+	if e := audit.entries[auditBefore]; e.Action != "cronhub.resume" || e.TargetID != scheduled.ID || e.Reason != pauseReason.Reason {
+		t.Fatalf("unexpected resume audit %+v", e)
+	}
+	var pausedAt *time.Time
+	var cursorAfter time.Time
+	if err := db.QueryRow(ctx, `SELECT j.pause_requested_at,c.checked_at FROM cronhub.jobs j JOIN cronhub.schedule_cursors c ON c.job_id=j.id WHERE j.id=$1`, scheduled.ID).Scan(&pausedAt, &cursorAfter); err != nil {
+		t.Fatal(err)
+	}
+	if pausedAt != nil {
+		t.Fatal("resume left the pause in place")
+	}
+	// Missed ticks are skipped: the cursor moved from the paused-since mark to the resume instant, and no execution,
+	// missed or otherwise, exists for the minutes of the pause.
+	if !cursorBefore.Before(resumeFloor.Add(-5*time.Minute)) || cursorAfter.Before(resumeFloor) {
+		t.Fatalf("cursor %v -> %v, want it moved to the resume instant (>= %v)", cursorBefore, cursorAfter, resumeFloor)
+	}
+	if attemptSnapshot() != attemptsBefore {
+		t.Fatal("resume changed attempts: it must not touch queued, running or unknown ones")
+	}
+	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v5"`, pauseReason, 409) // no longer paused
+	if err := p.dispatch(ctx, module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	var olderThanFirstTick int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1 AND scheduled_for_utc<$2`, scheduled.ID, firstTick).Scan(&olderThanFirstTick); err != nil {
+		t.Fatal(err)
+	}
+	if olderThanFirstTick != 0 {
+		t.Fatalf("%d executions were created for the minutes of the pause: they must be skipped, not replayed", olderThanFirstTick)
+	}
+	// Concurrent resume and pause on the same version: the job row lock serializes them, exactly one resume wins and the
+	// job is never left half paused.
+	call("pause", scheduled.ID, uuid.Nil, uuid.New(), `"v5"`, pauseReason, 200)
+	statuses := make(chan int, 6)
+	race := func(op string) {
+		data, _ := json.Marshal(pauseReason)
+		r := httptest.NewRequest("POST", "/?scope_id="+scope.String(), bytes.NewReader(data)).WithContext(module.WithActor(ctx, actor))
+		r.Header.Set("If-Match", `"v6"`)
+		r.Header.Set("Idempotency-Key", uuid.NewString())
+		r.Header.Set("Content-Type", "application/json")
+		r.SetPathValue("id", scheduled.ID.String())
+		w := httptest.NewRecorder()
+		for _, o := range operations {
+			if o.op == op {
+				p.humanChange(o)(w, r)
+			}
+		}
+		statuses <- w.Code
+	}
+	for _, op := range []string{"resume", "resume", "resume", "pause", "pause", "resume"} {
+		go race(op)
+	}
+	wins := map[int]int{}
+	for range 6 {
+		wins[<-statuses]++
+	}
+	if wins[200] != 1 {
+		t.Fatalf("concurrent resume/pause at one version: statuses %v, want exactly one 200", wins)
+	}
+	var half int
+	if err := db.QueryRow(ctx, `SELECT num_nonnulls(pause_requested_by,pause_requested_at,pause_reason) FROM cronhub.jobs WHERE id=$1`, scheduled.ID).Scan(&half); err != nil || half%3 != 0 {
+		t.Fatalf("half-paused job: %d %v", half, err)
+	}
+	deniedPermission = "-"
 	p.deps.Authz = scopedTestAuthz{allowed: map[uuid.UUID]bool{scope: true, otherScope: true}}
 	p.deps.Pages = pagination.NewKeysetCodec([]byte("0123456789abcdef0123456789abcdef"))
 	history := func(readScope, jobID, revisionID uuid.UUID, query string, expected int, result any) {
