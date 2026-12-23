@@ -113,6 +113,7 @@
     "diffField": "Field",
     "diffSelected": "Revision {{number}}",
     "diffActive": "Active (revision {{number}})",
+    "selfApproved": "Self-approved",
     "revisionsImmutable": "Revisions are immutable. Any change, including a rollback, creates a new revision that must be approved and published again.",
     "noActiveRevision": "No revision is active yet, so there is nothing to compare with.",
     "paused": "Paused",

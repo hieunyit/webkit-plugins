@@ -66,6 +66,7 @@ var (
 	attemptStatuses    = []string{"queued", "claimed", "running", "cancel_requested", "unknown", "succeeded", "failed", "timed_out", "cancelled", "policy_denied", "missed", "skipped_overlap", "skipped_maintenance"}
 	jobStates          = []string{"submitted", "approved", "rejected", "published"}
 	jobModes           = []string{"local", "central", "manual"}
+	approvalKinds      = []string{approvalIndependent, approvalSelf}
 	triggerKinds       = []string{"schedule", "manual", "rerun"}
 	maxFilterValues    = 20
 	minSearchRunes     = 2
@@ -184,6 +185,12 @@ func (s listSpec) validateFilters(vals map[string][]string) error {
 	return apierr.Validation(errs...)
 }
 
+// approvalKindExpr is the approval label of an approved revision (alias is the job_approvals alias), NULL otherwise, so the
+// payload and the approval_kind filter agree.
+func approvalKindExpr(alias string) string {
+	return "(CASE WHEN " + alias + ".decision='approve' THEN " + alias + ".approval_kind END)"
+}
+
 // The latest-state expression is the one the jobs payload serves, so the filter and the item never disagree.
 const jobLatestState = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
  WHEN a.decision='reject' THEN 'rejected' ELSE 'submitted' END)`
@@ -192,6 +199,7 @@ var (
 	jobFilters = []listFilter{
 		{name: "latest_state", column: jobLatestState, kind: query.KindString, enum: jobStates},
 		{name: "mode", column: "r.mode", kind: query.KindString, enum: jobModes},
+		{name: "approval_kind", column: approvalKindExpr("a"), kind: query.KindString, enum: approvalKinds},
 		{name: "env", column: "j.env", kind: query.KindString, pattern: envFilterPattern},
 	}
 	runFilters = []listFilter{
@@ -227,7 +235,7 @@ var listSpecs = []listSpec{
  LEFT JOIN cronhub.job_publications pub ON pub.job_id=j.id AND pub.revision_id=r.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT j.id,j.scope_id,j.env,j.slug,j.version,j.active_revision_id,
  j.pause_requested_at AS paused_at,r.id AS latest_revision_id,` + jobLatestState + ` AS latest_state,
- r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds) x)`,
+ ` + approvalKindExpr("a") + ` AS latest_approval_kind,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds) x)`,
 		keys:    []string{"j.created_at", "j.id"},
 		filters: jobFilters,
 		schema: scopeSchema("j.scope_id",

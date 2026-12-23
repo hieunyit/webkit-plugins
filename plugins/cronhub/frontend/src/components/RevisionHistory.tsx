@@ -57,7 +57,12 @@ export function RevisionHistory({ job }: { job: Job }) {
   handlers.current = { rollback };
   const columns = useMemo<Columns<JobRevision>>(() => [
     { id: 'revision_number', accessorKey: 'revision_number', header: L.column('revision_number') },
-    { id: 'state', accessorKey: 'state', header: L.column('state'), cell: ({ getValue }: CellContext<JobRevision>) => <RevisionStateBadge state={String(getValue())} /> },
+    { id: 'state', accessorKey: 'state', header: L.column('state'), cell: ({ row, getValue }: CellContext<JobRevision>) => (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <RevisionStateBadge state={String(getValue())} />
+        {row.original.approval_kind === 'self' && <Badge variant="warning">{t('job.selfApproved')}</Badge>}
+      </span>
+    ) },
     { id: 'active', accessorKey: 'active', header: L.column('active'), cell: ({ getValue }: CellContext<JobRevision>) => (getValue() ? <Badge dot variant="success">{L.yesNo(true)}</Badge> : L.yesNo(false)) },
     { id: 'created_at', accessorKey: 'created_at', header: L.column('created_at'), cell: ({ getValue }: CellContext<JobRevision>) => L.dateTime(String(getValue())), meta: { hideOnMobile: true } },
     {
