@@ -72,7 +72,7 @@ func TestManifestAndMetadata(t *testing.T) {
 	if got := manifest.Capabilities.DatasetsRead; !slices.Equal(got, manifest.Capabilities.Datasets) {
 		t.Fatalf("expected read access to own datasets only, got %v", got)
 	}
-	if got := manifest.Capabilities.MCPTools; !slices.Equal(got, []string{"cronhub.list_failing_runs", "cronhub.list_offline_runners"}) {
+	if got := manifest.Capabilities.MCPTools; !slices.Equal(got, []string{"cronhub.list_failing_runs", "cronhub.list_offline_runners", "cronhub.list_incidents", "cronhub.get_incident"}) {
 		t.Fatalf("unexpected MCP capability: %v", got)
 	}
 

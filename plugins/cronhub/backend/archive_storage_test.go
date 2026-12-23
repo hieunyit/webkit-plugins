@@ -65,7 +65,7 @@ func TestStorageObjectsRequireDurableFence(t *testing.T) {
 
 func TestArchiveReconcileJobIsAnIdempotentObligation(t *testing.T) {
 	jobs := (&Plugin{}).Jobs()
-	if len(jobs) != 2 || jobs[0].Name != "cronhub.dispatch" || jobs[0].Obligation || jobs[1].Name != "cronhub.archive_reconcile" || !jobs[1].Obligation {
+	if len(jobs) != 3 || jobs[0].Name != "cronhub.dispatch" || jobs[0].Obligation || jobs[1].Name != "cronhub.archive_reconcile" || !jobs[1].Obligation {
 		t.Fatalf("archive jobs = %+v", jobs)
 	}
 	if err := jobs[1].Handle(context.Background(), module.Job{}); err != nil {

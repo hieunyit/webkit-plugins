@@ -78,7 +78,7 @@ func (p *Plugin) Jobs() []module.JobHandler {
 			}
 			return p.archive.Reconcile(ctx, 100)
 		},
-	}}
+	}, {Name: "cronhub.incidents", Schedule: "* * * * *", Handle: p.incidentJob}}
 }
 
 // New constructs the CronHub plugin.

@@ -44,6 +44,11 @@ func (p *Plugin) Extensions() module.Extensions {
 			summaryDataset{plugin: p, id: runnerHealth},
 		},
 		MCPTools: []module.MCPToolProvider{p},
+		Notifications: []module.NotificationType{{
+			Code:            incidentNotificationType,
+			Label:           module.I18n{"vi": "Sự cố CronHub mới", "en": "New CronHub incident"},
+			DefaultChannels: []string{"in_app"},
+		}},
 	}
 }
 
