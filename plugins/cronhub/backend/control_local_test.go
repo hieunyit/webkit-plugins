@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -188,6 +189,7 @@ type localHarness struct {
 	audit    *testControlAudit
 	scope    uuid.UUID
 	runner   uuid.UUID
+	runner2  uuid.UUID // a second target of the Local revision (fan-out), zero unless asked for
 	job      uuid.UUID
 	central  uuid.UUID // revision 1
 	local    uuid.UUID // revision 2
@@ -262,7 +264,16 @@ func (h *localHarness) code(out map[string]any) string {
 }
 
 // newLocalHarness publishes a Central revision, then a Local one on the same job, for one capable runner.
-func newLocalHarness(t *testing.T) *localHarness {
+func newLocalHarness(t *testing.T) *localHarness { return newLocalHarnessFor(t, false) }
+
+// as returns the harness speaking for another runner of the same job.
+func (h *localHarness) as(runner uuid.UUID) *localHarness {
+	c := *h
+	c.runner = runner
+	return &c
+}
+
+func newLocalHarnessFor(t *testing.T, fanOut bool) *localHarness {
 	t.Helper()
 	dsn := testdb.Reset(t)
 	db, err := pgxpool.New(context.Background(), dsn)
@@ -273,10 +284,18 @@ func newLocalHarness(t *testing.T) *localHarness {
 	audit := &testControlAudit{}
 	sa := uuid.New()
 	h := &localHarness{t: t, db: db, audit: audit, scope: uuid.New(), runner: uuid.New(), job: uuid.New(), central: uuid.New(), local: uuid.New()}
-	h.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: &testControlMachines{sa: sa, allow: true}}}
+	machines := &testControlMachines{sa: sa, allow: true}
+	var sa2 uuid.UUID
+	h.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines}}
 	past := time.Now().UTC().Add(-3 * time.Hour)
 	h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner','test')`, h.runner, h.scope)
 	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation,capabilities) VALUES($1,$2,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner, sa)
+	if fanOut {
+		h.runner2, sa2 = uuid.New(), uuid.New()
+		machines.accounts = map[uuid.UUID]uuid.UUID{h.runner2: sa2}
+		h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner-2','test')`, h.runner2, h.scope)
+		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation,capabilities) VALUES($1,$2,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner2, sa2)
+	}
 	h.exec(`INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds) VALUES($1,1,'demo','1','policy','1',3600)`, h.scope)
 	h.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test','local-job',$3,$4,'t')`, h.job, h.scope, uuid.New(), past)
 	h.publish(h.central, 1, "central", nil, past.Add(time.Minute))
@@ -286,12 +305,21 @@ func newLocalHarness(t *testing.T) *localHarness {
 	return h
 }
 
+func (h *localHarness) targets() []uuid.UUID {
+	if h.runner2 != uuid.Nil {
+		ids := []uuid.UUID{h.runner, h.runner2}
+		sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() }) // the revision keeps targets sorted
+		return ids
+	}
+	return []uuid.UUID{h.runner}
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func (h *localHarness) publish(rev uuid.UUID, number int, mode string, ttl *int, at time.Time) {
 	author, reviewer := uuid.New(), uuid.New()
 	h.exec(`INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,offline_ttl_seconds)
- VALUES($1,$2,$3,'demo','1','policy','1','* * * * *','UTC',$4,'pinned',$5,$6,$7,'t',$8)`, rev, h.job, number, mode, []uuid.UUID{h.runner}, author, at, ttl)
+ VALUES($1,$2,$3,'demo','1','policy','1','* * * * *','UTC',$4,CASE WHEN cardinality($5::uuid[])>1 THEN 'fan_out' ELSE 'pinned' END,$5,$6,$7,'t',$8)`, rev, h.job, number, mode, h.targets(), author, at, ttl)
 	h.exec(`INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,$4,'t')`, h.job, rev, author, at)
 	h.exec(`INSERT INTO cronhub.job_approvals VALUES($1,$2,$3,'approve',$4,$5,'t')`, h.job, rev, author, reviewer, at)
 	h.exec(`INSERT INTO cronhub.job_publications VALUES($1,$2,'approve',$3,$4,'t')`, h.job, rev, reviewer, at)
@@ -656,5 +684,67 @@ func TestLocalReleaseNeverLetsTheCenterTickALabelTheRunnerFired(t *testing.T) {
 				t.Fatal("the center does not tick inside the runner's reach")
 			}
 		})
+	}
+}
+
+// Review finding (fan-out ledger): runner A reports first and the execution holds a queued attempt for runner B. The
+// online one-minute rule must not mark it missed: B's own late report resolves it, and only the offline validity
+// ends the wait (ADR 2.5).
+func TestLocalFanOutSiblingResolvesByItsOwnLateReport(t *testing.T) {
+	h := newLocalHarnessFor(t, true)
+	b := h.as(h.runner2)
+	h.sync()
+	b.sync()
+	h.sync(h.holding(h.local, h.snapshot, "active"))
+	b.sync(b.holding(b.local, b.snapshot, "active"))
+	if h.count(`SELECT count(*) FROM cronhub.schedule_assignments WHERE stopped_at IS NULL`) != 2 {
+		t.Fatal("both machines own the schedule")
+	}
+	h.backdate(time.Hour, -10*time.Minute)
+	reconcile := func() {
+		t.Helper()
+		if err := h.p.deps.Tx.WithTx(context.Background(), func(tx pgx.Tx) error { return reconcileAttempts(context.Background(), tx) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statusOf := func(runner uuid.UUID, tick time.Time) string {
+		t.Helper()
+		var s string
+		if err := h.db.QueryRow(context.Background(), `SELECT a.status FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ JOIN cronhub.job_executions e ON e.id=t.execution_id WHERE e.job_id=$1 AND e.scheduled_for_utc=$2 AND t.runner_id=$3`, h.job, tick, runner).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	run := func(tick time.Time) map[string]any {
+		return map[string]any{"started_at": tick.Add(time.Second), "finished_at": tick.Add(2 * time.Second), "exit_code": 0}
+	}
+
+	tick := minuteAgo(3)
+	if code, out := h.report(uuid.New(), tick, "succeeded", run(tick)); code != 200 {
+		t.Fatalf("first report: %d %v", code, out)
+	}
+	if statusOf(h.runner2, tick) != "queued" {
+		t.Fatal("the sibling waits for its own report")
+	}
+	reconcile() // the minute has passed
+	if got := statusOf(h.runner2, tick); got != "queued" {
+		t.Fatalf("the online rule must not mark a Local sibling missed: %s", got)
+	}
+	if code, out := b.report(uuid.New(), tick, "succeeded", run(tick)); code != 200 || out["status"] != "recorded" {
+		t.Fatalf("the late report of the sibling: %d %v", code, out)
+	}
+	if statusOf(h.runner2, tick) != "succeeded" || statusOf(h.runner, tick) != "succeeded" {
+		t.Fatal("both machines ran the tick")
+	}
+
+	// Past the offline validity of the revision (600 s) the sibling never reported: now it is missed.
+	old := minuteAgo(20)
+	if code, out := h.report(uuid.New(), old, "succeeded", run(old)); code != 200 {
+		t.Fatalf("old report: %d %v", code, out)
+	}
+	reconcile()
+	if got := statusOf(h.runner2, old); got != "missed" {
+		t.Fatalf("missed after the horizon: %s", got)
 	}
 }

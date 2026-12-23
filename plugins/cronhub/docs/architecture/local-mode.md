@@ -93,6 +93,12 @@ its network"). Central and Manual are unchanged.
   The runner reports `missed` for ticks it could not start (line 47) and `skipped_overlap` when the previous run was still
   going (line 48); there is **no catch-up burst** (line 47: misfire defaults to `skip`; `run_latest` is not enabled).
 
+In a fan-out job the first runner to report a tick creates the execution with a `queued` attempt for every other owner of
+that minute. The online one-minute rule (`missed` once the minute passed) does **not** apply to those attempts: a sibling
+that was offline reports later, inside its own window, and resolves its attempt (dedupe by `event_id`). A sibling attempt
+becomes `missed` only when the revision's `offline_ttl_seconds` have passed since the tick, the horizon after which a
+runner can no longer hold valid unreported work for that tick.
+
 ### 2.6 Switching mode without a double run (lines 37, 40, 48)
 
 Central to Local, per runner:
@@ -148,6 +154,7 @@ report whose tick is not on its own calendar, so the worst case is a refused rep
 | Restart with a run in flight | Receives `unknown` | Reports `unknown`, never starts the task again |
 | Release while the runner clock is fast (up to 60 s) | Interval and cursor end after the runner's last fired tick and one minute past now | Stops at the stop grant, reports the last tick with `stopped` |
 | Clock jump or skew over 60 s | Reports accepted only inside 2 minutes of skew | Suspends scheduling until a normal sync |
+| Fan-out sibling reports late | Its queued attempt resolves with its report; `missed` only after `offline_ttl_seconds` | Reports from its spool as usual |
 | Spool full | Not involved | Stops starting runs (cannot keep the evidence) |
 
 ## 4. Decisions confirmed by the product owner (2026-12-23)

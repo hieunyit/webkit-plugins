@@ -44,13 +44,19 @@ func (a *testControlAudit) InTx(ctx context.Context, tx pgx.Tx, entry module.Aud
 type testControlMachines struct {
 	sa    uuid.UUID
 	allow bool
+	// accounts overrides the service account of a runner (a job with several machines has one account each).
+	accounts map[uuid.UUID]uuid.UUID
 }
 
 func (m *testControlMachines) RequireInTx(ctx context.Context, tx pgx.Tx, i module.MachineIntent) (module.MachineRef, error) {
 	if !m.allow {
 		return module.MachineRef{}, module.ErrPermissionDenied
 	}
-	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, ServiceAccountID: m.sa, Generation: 1}, nil
+	sa := m.sa
+	if other, ok := m.accounts[i.RunnerID]; ok {
+		sa = other
+	}
+	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, ServiceAccountID: sa, Generation: 1}, nil
 }
 
 // testReplayKey stands in for the host's private actorctx flag, set only by the test dispatcher

@@ -114,6 +114,7 @@ func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
 	rows, err := tx.Query(ctx, `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_id,t.id,a.id,t.env,clock_timestamp(),
  CASE WHEN a.status='claimed' THEN 'cancelled'
       WHEN a.status<>'queued' THEN 'unknown'
+      WHEN r.mode='local' THEN 'missed'
       WHEN disallowed THEN 'cancelled'
       WHEN unavailable THEN 'policy_denied'
       ELSE 'missed' END
@@ -127,7 +128,11 @@ func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
  OR NOT (b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version)))
  OR (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version) IS DISTINCT FROM (r.catalog_id,r.catalog_version,r.policy_id,r.policy_version) AS unavailable) policy
  WHERE (a.status IN ('claimed','running','cancel_requested') AND claim.attempt_id IS NOT NULL AND a.lease_until<=clock_timestamp())
- OR (a.status='queued' AND (disallowed OR unavailable OR e.scheduled_for_utc<date_trunc('minute',clock_timestamp())))
+ OR (a.status='queued' AND CASE WHEN r.mode='local'
+      -- A Local sibling is resolved by its own runner's late report (ADR 2.5); it is missed only once the offline
+      -- validity of the revision has passed since the tick, never by the online one-minute rule.
+      THEN e.scheduled_for_utc+make_interval(secs=>coalesce(r.offline_ttl_seconds,0))<clock_timestamp()
+      ELSE disallowed OR unavailable OR e.scheduled_for_utc<date_trunc('minute',clock_timestamp()) END)
  ORDER BY a.lease_until NULLS LAST,e.created_at,a.id LIMIT 500 FOR UPDATE OF a SKIP LOCKED`)
 	if err != nil {
 		return err
