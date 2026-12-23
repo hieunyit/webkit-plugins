@@ -49,6 +49,8 @@ func listSpecFor(path string) listSpec {
 func (p *Plugin) detailRoutes(r module.Router) {
 	r.GET("/cronhub/jobs/{id}", p.detailHandler("job", detailJobSQL()), module.Require(cronhubReadPermission),
 		module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub job"))
+	r.GET("/cronhub/incidents/{id}", p.detailHandler("incident", incidentDetailSQL), module.Require(cronhubReadPermission),
+		module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub incident"))
 	r.GET("/cronhub/executions/{id}", p.detailHandler("execution", detailExecutionSQL), module.Require(cronhubReadPermission),
 		module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub execution"))
 }

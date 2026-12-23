@@ -36,6 +36,65 @@ export const RunnerSchema = /* @__PURE__ */ (() =>
     enabled: z.boolean(),
   }))();
 
+export const IncidentSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    scope_id: z.uuid(),
+    env: z.string().nullable(),
+    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged']),
+    severity: z.enum(['critical', 'warning']),
+    status: z.enum(['open', 'acknowledged', 'resolved']),
+    subject_type: z.enum(['job', 'runner', 'assignment']),
+    job_id: z.uuid().nullable(),
+    runner_id: z.uuid().nullable(),
+    subject_label: z.string(),
+    first_seen_at: z.iso.datetime({ offset: true }),
+    last_seen_at: z.iso.datetime({ offset: true }),
+    occurrences: z.int().min(1),
+    version: z.int(),
+    acknowledged_at: z.iso.datetime({ offset: true }).nullable(),
+    resolved_at: z.iso.datetime({ offset: true }).nullable(),
+    resolution: z.enum(['auto', 'manual']).nullable(),
+    detail: z.strictObject({
+      execution_id: z.uuid().optional(),
+      attempt_id: z.uuid().optional(),
+      runner_name: z.string().optional(),
+    }),
+  }))();
+
+export const IncidentListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(IncidentSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const OverviewSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    generated_at: z.iso.datetime({ offset: true }),
+    incidents: z.strictObject({
+      open_critical: z.int().min(0),
+      open_warning: z.int().min(0),
+      acknowledged: z.int().min(0),
+    }),
+    latest_incidents: z.array(IncidentSchema),
+    runners: z.strictObject({
+      online: z.int().min(0),
+      offline: z.int().min(0),
+      unknown: z.int().min(0),
+      disabled: z.int().min(0),
+    }),
+    recent_failures: z.array(z.strictObject({
+      execution_id: z.uuid(),
+      attempt_id: z.uuid(),
+      job_id: z.uuid(),
+      slug: z.string(),
+      runner_name: z.string(),
+      status: z.enum(['failed', 'timed_out']),
+      finished_at: z.iso.datetime({ offset: true }),
+    })),
+  }))();
+
 export const JobSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     id: z.uuid(),

@@ -422,6 +422,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GET /incidents
+         * @description Incidents of the workspace derived from operational signals, newest activity first. A condition that holds is one incident whose last_seen_at and occurrences advance; a cleared condition resolves it automatically, and the next detection opens a new incident.
+         */
+        get: operations["getCronhubIncidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get incident */
+        get: operations["getCronhubIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/incidents/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * POST /incidents/{id}/acknowledge
+         * @description Marks an open incident as seen by a person. It keeps being updated while the condition holds and resolves itself when it clears. Only an open incident can be acknowledged (otherwise 409 invalid_state_transition).
+         */
+        post: operations["postCronhubIncidentsIdAcknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/incidents/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * POST /incidents/{id}/resolve
+         * @description Closes an open or acknowledged incident by hand. If the condition still holds it is not reopened for one hour unless a newer failing attempt arrives.
+         */
+        post: operations["postCronhubIncidentsIdResolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GET /overview
+         * @description Home overview of one workspace - open incidents by severity, enabled runners by connectivity (online within 90 seconds), the latest incidents and the latest failed attempts. Upcoming runs come from GET /cronhub/calendar.
+         */
+        get: operations["getCronhubOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/catalog": {
         parameters: {
             query?: never;
@@ -686,6 +783,82 @@ export interface components {
             revoked_at: string | null;
             disabled_at: string | null;
             enabled: boolean;
+        };
+        Incident: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            scope_id: string;
+            env: string | null;
+            /** @enum {string} */
+            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged";
+            /** @enum {string} */
+            severity: "critical" | "warning";
+            /** @enum {string} */
+            status: "open" | "acknowledged" | "resolved";
+            /** @enum {string} */
+            subject_type: "job" | "runner" | "assignment";
+            job_id: string | null;
+            runner_id: string | null;
+            /** @description Job slug, runner name, or "slug / runner" for an assignment. */
+            subject_label: string;
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            occurrences: number;
+            version: number;
+            acknowledged_at: string | null;
+            resolved_at: string | null;
+            resolution: ("auto" | "manual") | null;
+            /** @description Where to look - execution_id, attempt_id and runner_name of the newest event. No log, command or secret. */
+            detail: {
+                /** Format: uuid */
+                execution_id?: string;
+                /** Format: uuid */
+                attempt_id?: string;
+                runner_name?: string;
+            };
+        };
+        IncidentList: {
+            items: components["schemas"]["Incident"][];
+            /** @description Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id and the filters. */
+            next_page_token?: string;
+            /** @description Row count of the filtered list. Present only when include_total=true. */
+            total_size?: number;
+        };
+        Overview: {
+            /** Format: date-time */
+            generated_at: string;
+            incidents: {
+                open_critical: number;
+                open_warning: number;
+                acknowledged: number;
+            };
+            /** @description Up to five unresolved incidents, critical first, then newest activity. */
+            latest_incidents: components["schemas"]["Incident"][];
+            /** @description Enabled bound runners by connectivity (online = contact within 90 seconds, unknown = never seen or a future timestamp); disabled counts the other runners of the workspace. */
+            runners: {
+                online: number;
+                offline: number;
+                unknown: number;
+                disabled: number;
+            };
+            /** @description Up to five attempts that failed or timed out in the last 24 hours, newest first. */
+            recent_failures: {
+                /** Format: uuid */
+                execution_id: string;
+                /** Format: uuid */
+                attempt_id: string;
+                /** Format: uuid */
+                job_id: string;
+                slug: string;
+                runner_name: string;
+                /** @enum {string} */
+                status: "failed" | "timed_out";
+                /** Format: date-time */
+                finished_at: string;
+            }[];
         };
         Job: {
             /** Format: uuid */
@@ -4421,6 +4594,565 @@ export interface operations {
             };
             /** @description Missing precondition */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubIncidents: {
+        parameters: {
+            query: {
+                scope_id: string;
+                /** @description Items per page (default 50, maximum 200; larger values are clamped). */
+                page_size?: components["parameters"]["PageSize"];
+                /** @description Opaque signed cursor from next_page_token. A tampered token, or one replayed for another scope_id, is 400 invalid_request. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description Send true to compute total_size (an extra count query). */
+                include_total?: components["parameters"]["IncludeTotal"];
+                /** @description Lifecycle status; a comma list matches any */
+                status?: "open" | "acknowledged" | "resolved";
+                /** @description Severity; a comma list matches any */
+                severity?: "critical" | "warning";
+                /** @description Incident kind; a comma list matches any */
+                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged";
+                /** @description Environment, lowercase */
+                env?: string;
+                /** @description Job id (canonical UUIDs, comma list) */
+                job_id?: string;
+                /** @description Runner id (canonical UUIDs, comma list) */
+                runner_id?: string;
+                /** @description Last seen at or after this RFC 3339 instant */
+                last_seen_at_after?: string;
+                /** @description Last seen before this RFC 3339 instant */
+                last_seen_at_before?: string;
+                /** @description Case-insensitive substring of the subject name, 2 to 128 characters */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentList"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubIncident: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: {
+                /** @description ETag of a cached copy; an unchanged record answers 304 without a body */
+                "If-None-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The incident */
+            200: {
+                headers: {
+                    /** @description Incident version as a strong ETag, "v<version>"; send it as If-Match on acknowledge and resolve. It moves only with the lifecycle, not with last_seen_at or occurrences. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incident"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubIncidentsIdAcknowledge: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+                /** @description Expected incident version as a strong ETag, "v<version>" (the ETag of the last read of the incident). A bare number, weak, wildcard or list value is 412. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay */
+            200: {
+                headers: {
+                    /** @description Current version as a strong ETag, `"v<version>"` */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Stale version */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing precondition */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubIncidentsIdResolve: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+                /** @description Expected incident version as a strong ETag, "v<version>" (the ETag of the last read of the incident). A bare number, weak, wildcard or list value is 412. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay */
+            200: {
+                headers: {
+                    /** @description Current version as a strong ETag, `"v<version>"` */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Stale version */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing precondition */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubOverview: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

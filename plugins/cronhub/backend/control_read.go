@@ -85,6 +85,7 @@ func (p *Plugin) controlReads(r module.Router) {
 			writeJSON(w, 200, result)
 		}, module.Require("cronhub:read"), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub "+route.path))
 	}
+	p.overviewRoute(r)
 	p.listRoutes(r)
 	p.detailRoutes(r)
 }

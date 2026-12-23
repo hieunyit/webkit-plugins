@@ -75,6 +75,8 @@ var operations = []operation{
 	{"/runners/{id}/reenroll", "reenroll", "manage", changeRunner},
 	{"/runners", "bind", "manage", changeRunner}, {"/runners/{id}/revoke", "revoke", "manage", changeRunner}, {"/runners/{id}/disable", "disable", "manage", changeRunner},
 	{"/settings", "settings", "manage", changeSettings},
+	{"/incidents/{id}/acknowledge", "acknowledge_incident", "manage", transitionIncident},
+	{"/incidents/{id}/resolve", "resolve_incident", "manage", transitionIncident},
 }
 
 // auditLabels are the vi/en audit-log labels of the human operations and machine events.
@@ -102,6 +104,9 @@ var auditLabels = map[string][2]string{
 	"machine_local_release":   {"Runner trả quyền chạy lịch cục bộ", "Runner released a local schedule"},
 	"machine_local_pause_ack": {"Runner xác nhận tạm dừng lịch cục bộ", "Runner acknowledged the pause of a local schedule"},
 	"machine_local_report":    {"Runner báo kết quả lần chạy cục bộ", "Runner reported a local run"},
+
+	"acknowledge_incident": {"Xác nhận đã nhận sự cố", "Acknowledge incident"},
+	"resolve_incident":     {"Đóng sự cố", "Resolve incident"},
 }
 
 func (p *Plugin) AuditActions() []module.AuditAction {

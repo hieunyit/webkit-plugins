@@ -1,9 +1,15 @@
 openapi: 3.1.0
 info:
   title: CronHub Plugin API
-  version: 0.4.0
+  version: 0.5.0
   description: Scoped job governance, machine bindings and durable execution history.
   x-changelog:
+    - version: 0.5.0
+      date: '2026-12-23'
+      changes:
+        - 'Incidents (CH12). GET /cronhub/incidents (new, cronhub:read, scope_id; keyset-paginated like the other lists, newest activity first) lists the operational conditions the plugin derives each minute: attempt_failed, attempt_unknown, tick_missed (jobs), runner_offline, runner_reenroll_required (runners), local_offline_expired and pause_unacknowledged (job and runner). Filters: status, severity, kind (enum comma lists), env, job_id, runner_id, last_seen_at_after/last_seen_at_before, q (subject name substring); a bad value is 422 with errors[].parameter. GET /cronhub/incidents/{id} reads one (404 outside the scope, ETag "v<n>", 304 on If-None-Match). An incident is deduplicated by scope, kind and subject: while its condition holds it only advances last_seen_at and occurrences; when the condition clears it resolves itself (resolution auto) and a later detection opens a new incident. POST /cronhub/incidents/{id}/acknowledge and /resolve (new, cronhub:manage, elevated session, Idempotency-Key, If-Match "v<incident version>", body {reason}; audit actions cronhub.acknowledge_incident and cronhub.resolve_incident): only an open incident can be acknowledged and only an unresolved one resolved (409 invalid_state_transition otherwise; 412 stale, 428 without If-Match). The version moves only with the lifecycle, so an ETag stays valid while last_seen_at and occurrences advance. A manually resolved condition is not reopened for one hour unless a newer failing attempt arrives. Migration 00015 adds cronhub.incidents, cronhub.incident_notify_state and an index on finished attempts; 00001-00014 are unchanged.'
+        - 'GET /cronhub/overview (new, cronhub:read, scope_id): the Home overview of one workspace - open incidents by severity and acknowledged count, the five latest unresolved incidents, enabled runners online/offline/unknown (90 seconds) plus disabled, and the five latest failed attempts of the last 24 hours. Upcoming runs are read from GET /cronhub/calendar. No migration.'
+        - 'Notifications and MCP. Plugin capability notify and core_read group_members_public are now requested: when the host approves them the plugin sends one in-app notification per workspace member who holds cronhub:read at that moment, for each (scope, kind) at most once per 15 minutes, with the number of incidents opened since the last one (type cronhub.incident_opened, link to the incident list). Without the approvals incidents stay in-app only. Read-only MCP tools list_incidents (scope_id, optional status default open, limit 1-50) and get_incident (scope_id, incident_id) check cronhub:read on the exact scope_id and return the same fields as GET /cronhub/incidents without detail. New job cronhub.incidents. Plugin version 0.5.0.'
     - version: 0.4.0
       date: '2026-12-23'
       changes:
@@ -2694,6 +2700,487 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /cronhub/incidents:
+    get:
+      operationId: getCronhubIncidents
+      tags:
+      - cronhub
+      summary: GET /incidents
+      x-summary-en: GET /incidents
+      x-permission: cronhub:read
+      description: Incidents of the workspace derived from operational signals, newest activity first. A condition that holds is one incident whose last_seen_at and occurrences advance; a cleared condition resolves it automatically, and the next detection opens a new incident.
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
+      - name: status
+        in: query
+        required: false
+        description: 'Lifecycle status; a comma list matches any'
+        schema: {type: string, enum: [open, acknowledged, resolved]}
+      - name: severity
+        in: query
+        required: false
+        description: 'Severity; a comma list matches any'
+        schema: {type: string, enum: [critical, warning]}
+      - name: kind
+        in: query
+        required: false
+        description: 'Incident kind; a comma list matches any'
+        schema: {type: string, enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged]}
+      - name: env
+        in: query
+        required: false
+        description: 'Environment, lowercase'
+        schema: {type: string, pattern: '^[a-z0-9][a-z0-9_.-]{0,62}$'}
+      - name: job_id
+        in: query
+        required: false
+        description: 'Job id (canonical UUIDs, comma list)'
+        schema: {type: string}
+      - name: runner_id
+        in: query
+        required: false
+        description: 'Runner id (canonical UUIDs, comma list)'
+        schema: {type: string}
+      - name: last_seen_at_after
+        in: query
+        required: false
+        description: 'Last seen at or after this RFC 3339 instant'
+        schema: {type: string, format: date-time}
+      - name: last_seen_at_before
+        in: query
+        required: false
+        description: 'Last seen before this RFC 3339 instant'
+        schema: {type: string, format: date-time}
+      - name: q
+        in: query
+        required: false
+        description: 'Case-insensitive substring of the subject name, 2 to 128 characters'
+        schema: {type: string, minLength: 2, maxLength: 128}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentList'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/incidents/{id}:
+    get:
+      operationId: getCronhubIncident
+      tags: [cronhub]
+      summary: Get incident
+      x-summary-en: Get incident
+      x-permission: cronhub:read
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: If-None-Match, in: header, required: false, schema: {type: string}, description: 'ETag of a cached copy; an unchanged record answers 304 without a body'}
+      responses:
+        '200':
+          description: The incident
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 'Incident version as a strong ETag, "v<version>"; send it as If-Match on acknowledge and resolve. It moves only with the lifecycle, not with last_seen_at or occurrences.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '304':
+          description: Not modified
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/incidents/{id}/acknowledge:
+    post:
+      operationId: postCronhubIncidentsIdAcknowledge
+      tags:
+      - cronhub
+      summary: POST /incidents/{id}/acknowledge
+      x-summary-en: POST /incidents/{id}/acknowledge
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 'Expected incident version as a strong ETag, "v<version>" (the ETag of the last read of the incident). A bare number, weak, wildcard or list value is 412.'
+      description: Marks an open incident as seen by a person. It keeps being updated while the condition holds and resolves itself when it clears. Only an open incident can be acknowledged (otherwise 409 invalid_state_transition).
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a strong ETag, `"v<version>"`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Stale version
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Missing precondition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/incidents/{id}/resolve:
+    post:
+      operationId: postCronhubIncidentsIdResolve
+      tags:
+      - cronhub
+      summary: POST /incidents/{id}/resolve
+      x-summary-en: POST /incidents/{id}/resolve
+      x-permission: cronhub:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 'Expected incident version as a strong ETag, "v<version>" (the ETag of the last read of the incident). A bare number, weak, wildcard or list value is 412.'
+      description: Closes an open or acknowledged incident by hand. If the condition still holds it is not reopened for one hour unless a newer failing attempt arrives.
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current version as a strong ETag, `"v<version>"`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Stale version
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Missing precondition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), or idempotency_key_reused when the Idempotency-Key was replayed with a different body
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/overview:
+    get:
+      operationId: getCronhubOverview
+      tags:
+      - cronhub
+      summary: GET /overview
+      x-summary-en: GET /overview
+      x-permission: cronhub:read
+      description: Home overview of one workspace - open incidents by severity, enabled runners by connectivity (online within 90 seconds), the latest incidents and the latest failed attempts. Upcoming runs come from GET /cronhub/calendar.
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /cronhub/catalog:
     get:
       operationId: listCronhubCatalog
@@ -3977,6 +4464,192 @@ components:
       - revoked_at
       - disabled_at
       - enabled
+      additionalProperties: false
+    Incident:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        env:
+          anyOf:
+          - type: string
+          - type: 'null'
+        kind:
+          type: string
+          enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged]
+        severity:
+          type: string
+          enum: [critical, warning]
+        status:
+          type: string
+          enum: [open, acknowledged, resolved]
+        subject_type:
+          type: string
+          enum: [job, runner, assignment]
+        job_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        runner_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        subject_label:
+          description: Job slug, runner name, or "slug / runner" for an assignment.
+          type: string
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        occurrences:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+        acknowledged_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        resolution:
+          anyOf:
+          - type: string
+            enum: [auto, manual]
+          - type: 'null'
+        detail:
+          description: Where to look - execution_id, attempt_id and runner_name of the newest event. No log, command or secret.
+          type: object
+          properties:
+            execution_id:
+              type: string
+              format: uuid
+            attempt_id:
+              type: string
+              format: uuid
+            runner_name:
+              type: string
+          additionalProperties: false
+      required:
+      - id
+      - scope_id
+      - env
+      - kind
+      - severity
+      - status
+      - subject_type
+      - job_id
+      - runner_id
+      - subject_label
+      - first_seen_at
+      - last_seen_at
+      - occurrences
+      - version
+      - acknowledged_at
+      - resolved_at
+      - resolution
+      - detail
+      additionalProperties: false
+    IncidentList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+        next_page_token:
+          description: Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id and the filters.
+          type: string
+        total_size:
+          description: Row count of the filtered list. Present only when include_total=true.
+          type: integer
+          minimum: 0
+      required:
+      - items
+      additionalProperties: false
+    Overview:
+      type: object
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        incidents:
+          type: object
+          properties:
+            open_critical:
+              type: integer
+              minimum: 0
+            open_warning:
+              type: integer
+              minimum: 0
+            acknowledged:
+              type: integer
+              minimum: 0
+          required: [open_critical, open_warning, acknowledged]
+          additionalProperties: false
+        latest_incidents:
+          description: Up to five unresolved incidents, critical first, then newest activity.
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+        runners:
+          description: Enabled bound runners by connectivity (online = contact within 90 seconds, unknown = never seen or a future timestamp); disabled counts the other runners of the workspace.
+          type: object
+          properties:
+            online:
+              type: integer
+              minimum: 0
+            offline:
+              type: integer
+              minimum: 0
+            unknown:
+              type: integer
+              minimum: 0
+            disabled:
+              type: integer
+              minimum: 0
+          required: [online, offline, unknown, disabled]
+          additionalProperties: false
+        recent_failures:
+          description: Up to five attempts that failed or timed out in the last 24 hours, newest first.
+          type: array
+          items:
+            type: object
+            properties:
+              execution_id:
+                type: string
+                format: uuid
+              attempt_id:
+                type: string
+                format: uuid
+              job_id:
+                type: string
+                format: uuid
+              slug:
+                type: string
+              runner_name:
+                type: string
+              status:
+                type: string
+                enum: [failed, timed_out]
+              finished_at:
+                type: string
+                format: date-time
+            required: [execution_id, attempt_id, job_id, slug, runner_name, status, finished_at]
+            additionalProperties: false
+      required: [generated_at, incidents, latest_incidents, runners, recent_failures]
       additionalProperties: false
     Job:
       type: object

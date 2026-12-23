@@ -201,6 +201,15 @@ var (
 		{name: "job_id", column: "e.job_id", kind: query.KindUUID},
 		{name: "created_at", column: "e.created_at", kind: query.KindTime, timeRange: true},
 	}
+	incidentFilters = []listFilter{
+		{name: "status", column: "n.status", kind: query.KindString, enum: incidentStatuses},
+		{name: "severity", column: "n.severity", kind: query.KindString, enum: incidentSeverities},
+		{name: "kind", column: "n.kind", kind: query.KindString, enum: incidentKinds},
+		{name: "env", column: "n.env", kind: query.KindString, pattern: envFilterPattern},
+		{name: "job_id", column: "n.job_id", kind: query.KindUUID},
+		{name: "runner_id", column: "n.runner_id", kind: query.KindUUID},
+		{name: "last_seen_at", column: "n.last_seen_at", kind: query.KindTime, timeRange: true},
+	}
 	runnerFilters = []listFilter{
 		{name: "enabled", column: "(b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL)", kind: query.KindBool},
 		{name: "revoked", column: "(b.revoked_at IS NOT NULL)", kind: query.KindBool},
@@ -243,6 +252,16 @@ var listSpecs = []listSpec{
 		filters: runnerFilters,
 		schema: scopeSchema("r.scope_id",
 			[]query.SortTerm{{Field: "name", Column: "r.name"}}, "r.id", runnerFilters, "r.name"),
+	},
+	{
+		// Newest activity first; the default view of the UI asks for status=open,acknowledged.
+		path: "incidents", summary: "List CronHub incidents",
+		from:    `cronhub.incidents n`,
+		payload: incidentPayload,
+		keys:    []string{"n.last_seen_at", "n.id"},
+		filters: incidentFilters,
+		schema: scopeSchema("n.scope_id",
+			[]query.SortTerm{{Field: "last_seen_at", Column: "n.last_seen_at", Desc: true}}, "n.id", incidentFilters, "n.subject_label"),
 	},
 	{
 		// One row per advertised (runner, task, policy) reference. The five columns are NOT NULL (the heartbeat
