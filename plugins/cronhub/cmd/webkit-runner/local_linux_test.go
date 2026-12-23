@@ -101,12 +101,13 @@ type localFixture struct {
 	mu      sync.Mutex
 	ran     []time.Time
 	release chan struct{} // when set, runs block until it is closed
+	held    chan struct{} // receives once for every run that is blocked on release
 	result  outcome
 }
 
 func newLocalFixture(t *testing.T) *localFixture {
 	t.Helper()
-	f := &localFixture{t: t, now: time.Date(2026, 3, 2, 10, 0, 20, 0, time.UTC), result: outcome{status: "succeeded", exitCode: ptrInt(0), log: "ok\n"}}
+	f := &localFixture{t: t, held: make(chan struct{}, 64), now: time.Date(2026, 3, 2, 10, 0, 20, 0, time.UTC), result: outcome{status: "succeeded", exitCode: ptrInt(0), log: "ok\n"}}
 	f.center = &fakeCenter{now: f.nowT, seen: map[string]bool{}, validFor: 600}
 	f.dir = t.TempDir()
 	f.r = &runner{
@@ -120,6 +121,7 @@ func newLocalFixture(t *testing.T) *localFixture {
 		release := f.release
 		f.mu.Unlock()
 		if release != nil {
+			f.held <- struct{}{}
 			select {
 			case <-release:
 			case <-ctx.Done():
@@ -142,6 +144,28 @@ func (f *localFixture) restart() {
 	if f.s != nil {
 		f.s.wg.Wait()
 	}
+	f.s = newLocalScheduler(f.r)
+	if err := f.s.load(); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// crash replaces the scheduler with a fresh one over the same state directory while the old scheduler's run is still
+// blocked on f.release, as a process death does. The abandoned goroutine is released and awaited by a cleanup that is
+// registered after t.TempDir, so it runs first and nothing writes into the state directory once the test returns.
+func (f *localFixture) crash() {
+	f.t.Helper()
+	// tick only starts the run's goroutine: wait until it is really in flight (blocked on release), or with a single
+	// CPU it would only get going after the swap below and run unblocked.
+	<-f.held
+	old, release := f.s, f.release
+	f.mu.Lock()
+	f.release = nil // runs started by the new scheduler are not held back
+	f.mu.Unlock()
+	f.t.Cleanup(func() {
+		close(release)
+		old.wg.Wait()
+	})
 	f.s = newLocalScheduler(f.r)
 	if err := f.s.load(); err != nil {
 		f.t.Fatal(err)
@@ -329,11 +353,7 @@ func TestLocalRunInFlightAtRestartIsReportedUnknownOnce(t *testing.T) {
 	}
 	run := *job.Running
 	// Simulate the crash: the goroutine never gets to write a result, a new process loads the state.
-	f.s = newLocalScheduler(f.r)
-	if err := f.s.load(); err != nil {
-		t.Fatal(err)
-	}
-	close(f.release)
+	f.crash()
 	f.s.flush(t.Context())
 	f.center.mu.Lock()
 	defer f.center.mu.Unlock()
@@ -608,11 +628,7 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	f.release = make(chan struct{})
 	f.advance(2 * time.Minute)
 	f.tick() // run in flight at the crash
-	f.s = newLocalScheduler(f.r)
-	if err := f.s.load(); err != nil {
-		t.Fatal(err)
-	}
-	close(f.release)
+	f.crash()
 	if job := f.s.st.Jobs[testJob]; job == nil || job.Phase != phaseHold {
 		t.Fatalf("hold after a restart with a run in flight: %+v", job)
 	}
