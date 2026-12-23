@@ -101,8 +101,10 @@ type localFixture struct {
 	mu      sync.Mutex
 	ran     []time.Time
 	release chan struct{} // when set, runs block until it is closed
-	held    chan struct{} // receives once for every run that is blocked on release
-	result  outcome
+	// held receives once for every run blocked on release. Only crash() reads it: it is buffered and leftover tokens
+	// are never drained (unbuffered, a run nobody waits for would block forever).
+	held   chan struct{}
+	result outcome
 }
 
 func newLocalFixture(t *testing.T) *localFixture {
@@ -157,6 +159,9 @@ func (f *localFixture) crash() {
 	f.t.Helper()
 	// tick only starts the run's goroutine: wait until it is really in flight (blocked on release), or with a single
 	// CPU it would only get going after the swap below and run unblocked.
+	if f.release == nil {
+		f.t.Fatal("crash needs a run held on f.release")
+	}
 	<-f.held
 	old, release := f.s, f.release
 	f.mu.Lock()
@@ -628,6 +633,9 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	f.release = make(chan struct{})
 	f.advance(2 * time.Minute)
 	f.tick() // run in flight at the crash
+	if job := f.s.st.Jobs[testJob]; job == nil || job.Running == nil {
+		t.Fatal("the run is durable before it starts")
+	}
 	f.crash()
 	if job := f.s.st.Jobs[testJob]; job == nil || job.Phase != phaseHold {
 		t.Fatalf("hold after a restart with a run in flight: %+v", job)
