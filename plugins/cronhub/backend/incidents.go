@@ -345,13 +345,18 @@ const incidentPruneEventsSQL = `DELETE FROM cronhub.incident_events WHERE finish
 const incidentPrunePairsSQL = `DELETE FROM cronhub.incident_pair_state WHERE last_success_at <= $1`
 
 // incidentVanishedSQL finds the event incidents that this pass ($1 is its instant, $2 the lookback start) auto-resolved
-// although nothing explains it: the newest event is still inside the window and no success of the job is at or after it.
-// A success or the passing of the window are the only ways an event condition clears, so this means the state tables
-// lack an event that the attempts have (a replica of an older build finished it, see reconcileIncidents).
+// although nothing explains it: the newest event is still inside the window and the success that would end it is missing.
+// The newest event is the attempt in the incident's detail; it is ended only by a success of its own (job, runner) at or
+// after it (a success of another runner of the job does not end it), or by the window passing. If the state has no such
+// success the state is missing something the attempts have (a replica of an older build finished it, see
+// reconcileIncidents). An attempt that cannot be found counts as unexplained, which only costs a rebuild.
 const incidentVanishedSQL = `SELECT count(*) FROM cronhub.incidents n
 WHERE n.status='resolved' AND n.resolution='auto' AND n.resolved_at=$1 AND n.kind IN ('attempt_failed','tick_missed')
   AND n.last_event_at > $2
-  AND NOT EXISTS (SELECT FROM cronhub.incident_pair_state p WHERE p.job_id=n.job_id AND p.last_success_at >= n.last_event_at)`
+  AND NOT EXISTS (
+    SELECT FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+    JOIN cronhub.incident_pair_state p ON p.job_id=t.job_id AND p.runner_id=t.runner_id
+    WHERE a.id=(n.detail->>'attempt_id')::uuid AND p.last_success_at >= n.last_event_at)`
 
 // incidentRebuildStmt is the statement the reconciliation runs; a variable only so a test can make it fail.
 var incidentRebuildStmt = incidentRebuildSQL
@@ -370,15 +375,30 @@ type incidentStats struct {
 	RebuildErr                  error
 }
 
-// incidentRebuildPolicy makes a process distrust the state tables for its first incidentReconcileEvery: a replica of an
+// incidentYoungWindow is how long after its start a process rebuilds the state on every pass. It covers the overlap of a
+// rolling upgrade or a restart next to a replica of an older build (minutes); what a longer window would add is already
+// bounded by the guard against vanished events and by the hourly reconciliation. Each rebuilding pass costs about
+// 1.4-2.0 s at 500 000 attempts per day, above the I3 limit of 1 s, so the window is kept short.
+const incidentYoungWindow = 15 * time.Minute
+
+// incidentRebuildPolicy makes a process distrust the state tables for its first incidentYoungWindow: a replica of an
 // older build may still be finishing attempts without mirroring them (rolling upgrade), and after a rollback and a new
 // upgrade the stored reconciled_at can be minutes old while the state lacks what the older build finished. So every pass
-// of the first hour of a process rebuilds first (a failed rebuild is not retried for incidentRebuildBackoff). The zero
+// of the first minutes of a process rebuilds first (a failed rebuild is not retried for incidentRebuildBackoff). The zero
 // value is ready; a nil policy never forces.
 type incidentRebuildPolicy struct {
 	mu      sync.Mutex
 	started time.Time
 	retryAt time.Time
+}
+
+// start records the start of the process (Plugin.Init); force starts the window itself if nobody did.
+func (r *incidentRebuildPolicy) start(now time.Time) {
+	r.mu.Lock()
+	if r.started.IsZero() {
+		r.started = now
+	}
+	r.mu.Unlock()
 }
 
 func (r *incidentRebuildPolicy) force(now time.Time) bool {
@@ -390,7 +410,7 @@ func (r *incidentRebuildPolicy) force(now time.Time) bool {
 	if r.started.IsZero() {
 		r.started = now
 	}
-	return now.Sub(r.started) < incidentReconcileEvery && !now.Before(r.retryAt)
+	return now.Sub(r.started) < incidentYoungWindow && !now.Before(r.retryAt)
 }
 
 func (r *incidentRebuildPolicy) failed(now time.Time) {

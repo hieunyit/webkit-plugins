@@ -147,8 +147,8 @@ are unchanged. `attempt_unknown` still reads the `unknown` attempts through `att
 are unchanged.
 
 **Reconciliation.** A pass first runs `incidentRebuildSQL` (in a savepoint, inside the pass transaction) when any of these holds: the state was never rebuilt;
-the last rebuild is `incidentReconcileEvery` (1 h) old or in the future (a clock step); or **this process is younger than an hour**
-(every pass of a process's first hour rebuilds, because a replica of an older build, still running during a rolling upgrade or
+the last rebuild is `incidentReconcileEvery` (1 h) old or in the future (a clock step); or **this process is younger than 15 minutes**
+(every pass of a process's first 15 minutes, counted from `Init`, i.e. after a deploy or pod restart, rebuilds, because a replica of an older build, still running during a rolling upgrade or
 started again after a rollback, finishes attempts without mirroring them, and a stored `reconciled_at` of a few minutes ago says nothing
 about that). The statement re-derives both tables from `execution_attempts` for the last 25 h and inserts what is missing, fixes what
 differs and removes what no attempt backs. It is safe next to the result path (one snapshot; an event commits with its attempt; a pair row
@@ -158,14 +158,21 @@ is changed only if it still holds the value the snapshot saw). Rows it had to ch
 A rebuild that fails (statement or lock timeout) is undone alone: the pass logs a Warn (`reason=reconcile_failed`, `err`), does not retry for
 five minutes (process and database), and derives from the state it has, so incidents never freeze behind a rebuild that cannot finish.
 
-**Guard against a vanished event.** The one thing the state tables must never do is end a live failure. A non-rebuilding pass therefore
-checks what it auto-resolved: an `attempt_failed` or `tick_missed` incident whose newest event is still inside the 24 h window and for
-which no success of the job is at or after that event cannot have ended legitimately (only a success or the window ends it). It means
-the state lacks an event the attempts have (an old replica finished it). The pass then undoes its derivation, rebuilds, and derives again, so
-the incident stays open exactly as an all-old fleet would keep it (`TestIncidentOldReplicaFailureIsNotResolvedByTheNewBuild`). The reverse
-error, an old replica finishing a *success* that the state lacks, keeps an incident open a little too long (never closes it wrongly); the young-process
-rebuild and the hourly rebuild bound it. Drift is expected only from such replicas, manual SQL on `execution_attempts`, or a restore; its extent is bounded
-by the first hour of a process and then by one reconciliation interval. Every state writer takes row locks in the order events, then pair rows (the result
+**Choice of the 15-minute window.** The window only has to cover the overlap of a rolling upgrade or restart with a replica of an older build (minutes).
+Everything beyond it is bounded by the guard below and by the hourly reconciliation, so a longer window would only cost: a rebuilding pass reads the window once
+(about 1.4-2.0 s at 500 000 attempts per day), which is above the I3 limit of 1 s, so for the first 15 minutes after each deploy or restart the pass is slower than I3.
+Steady state is unaffected.
+
+**Guard against a vanished event.** The one thing the state tables must not do is end a live failure for no reason. A non-rebuilding pass therefore
+checks what it auto-resolved: an `attempt_failed` or `tick_missed` incident whose newest event (the attempt in its detail) is still inside the 24 h window and
+for which the state has no success of that event's own (job, runner) at or after it. A success of another runner of the job does not end it. Only a success
+of that pair or the window ends such an event, so this means the state lacks something the attempts have (an old replica finished it). The pass then undoes
+its derivation, rebuilds, and derives again, so the incident stays open as an all-old fleet would keep it
+(`TestIncidentOldReplicaFailureIsNotResolvedByTheNewBuild`, `...NotEndedByAnotherRunnersSuccess`). The guarantee is limited to that: it looks at the newest event of the
+incident, and an incident that has several pairs resolves only when all its events are gone, so the newest event's pair is the one that has to have a success. The reverse
+error, an old replica finishing a *success* that the state lacks, keeps an incident open a little too long (it never closes one wrongly); the young-process rebuild and
+the hourly reconciliation bound it. Drift is expected only from such replicas, manual SQL on `execution_attempts`, or a restore; its extent is bounded by the first minutes
+of a process and then by one reconciliation interval. Every state writer takes row locks in the order events, then pair rows (the result
 path deletes the events a success ends before it upserts the pair; the prune and the rebuild touch events first), so none deadlock with another.
 
 **Equivalence.** `TestIncidentIncrementalPassEqualsFullDerivation` runs randomized attempt streams (a fixed list of seeds by default, so a run is reproducible; `CRONHUB_EQUIV_SEED=<n>` replays one,
@@ -194,9 +201,9 @@ reconciling pass costs about what the old pass did, once an hour. Cost of the re
 ends, and primary-key lookups plus one upsert); they are skipped for statuses that feed no state (cancelled, skipped, policy denied).
 
 **Rolling upgrade and rollback.** A replica of the previous build keeps working on the new schema (it ignores the tables and scans the
-window as before) but does not mirror what it finishes. The new build copes with it: every pass of its first hour rebuilds the state, the guard
+window as before) but does not mirror what it finishes. The new build copes with it: every pass of its first 15 minutes rebuilds the state, the guard
 above never lets an unmirrored failure be resolved, and the hourly rebuild follows. After a rollback and a new upgrade the new process again rebuilds on
-each pass for its first hour, whatever `reconciled_at` says; setting it to NULL forces one rebuild on a running process.
+each pass for its first 15 minutes, whatever `reconciled_at` says; setting it to NULL forces one rebuild on a running process.
 
 The bench numbers above were measured locally on a throwaway database seeded by `incident-bench` (the jobs and runners inserted by SQL, `-runs 30` after,
 the default 10 before); they are in `docs/load/results/2026-12-23-incidents-f7/`. They were not re-run in the full `scripts/load.sh incidents` stack.

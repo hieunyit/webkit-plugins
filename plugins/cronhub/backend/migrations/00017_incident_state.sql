@@ -35,7 +35,11 @@ CREATE TABLE cronhub.incident_pair_state (
 -- build them.
 ALTER TABLE cronhub.incident_pass_lock ADD COLUMN reconciled_at TIMESTAMPTZ;
 
+-- The pass looks up what it resolved itself (resolved_at = the pass instant) to check that nothing vanished unexplained.
+CREATE INDEX incidents_resolved_at ON cronhub.incidents (resolved_at) WHERE status = 'resolved';
+
 -- +goose Down
+DROP INDEX cronhub.incidents_resolved_at;
 ALTER TABLE cronhub.incident_pass_lock DROP COLUMN reconciled_at;
 DROP TABLE cronhub.incident_pair_state;
 DROP TABLE cronhub.incident_events;

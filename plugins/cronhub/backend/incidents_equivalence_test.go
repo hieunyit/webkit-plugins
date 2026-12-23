@@ -342,11 +342,12 @@ func TestIncidentOldReplicaFailureIsNotResolvedByTheNewBuild(t *testing.T) {
 	}
 }
 
-// A process distrusts the state for its first hour (an older replica may still be writing without mirroring), and a pass
-// that was told to rebuild does so on every pass of that hour, then no more.
+// A process distrusts the state for its first minutes (an older replica may still be writing without mirroring), and a
+// pass in that window rebuilds every time, then no more until the hourly reconciliation is due.
 func TestIncidentYoungProcessRebuildsOnEveryPass(t *testing.T) {
 	f := newIncidentFixture(t)
 	policy := &incidentRebuildPolicy{}
+	policy.start(f.now)
 	pass := func() incidentStats {
 		var s incidentStats
 		if err := f.p.deps.Tx.WithTx(t.Context(), func(tx pgx.Tx) (err error) {
@@ -361,14 +362,41 @@ func TestIncidentYoungProcessRebuildsOnEveryPass(t *testing.T) {
 		if s := pass(); !s.Reconciled {
 			t.Fatalf("pass %d of a young process did not rebuild", i)
 		}
-		f.now = f.now.Add(10 * time.Minute)
+		f.now = f.now.Add(5 * time.Minute)
+	}
+	f.now = f.now.Add(incidentYoungWindow)
+	if s := pass(); s.Reconciled {
+		t.Fatalf("a process past its young window rebuilt again before the hourly reconciliation: %+v", s)
 	}
 	f.now = f.now.Add(time.Hour)
-	pass() // due by the stored time anyway
-	f.now = f.now.Add(time.Minute)
-	if s := pass(); s.Reconciled {
-		t.Fatalf("an old process rebuilt again right after a rebuild: %+v", s)
+	if s := pass(); !s.Reconciled {
+		t.Fatal("the hourly reconciliation did not run")
 	}
+}
+
+// The success that ends a failure is the success of the same job and runner. A success of another runner of the job does
+// not, so the guard must not be satisfied by it.
+func TestIncidentOldReplicaFailureNotEndedByAnotherRunnersSuccess(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 9))
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	r1 := f.runner(scope, "r1", ptr(f.at(1000*time.Hour)))
+	r2 := f.runner(scope, "r2", ptr(f.at(1000*time.Hour)))
+	j := f.job(scope, "nightly", r1)
+	f.run(false, true)
+	f.now = f.now.Add(time.Minute)
+	f.attemptMirrored(scope, j, r1, "failed", f.at(-30*time.Second), false) // old replica, no state
+	f.attempt(scope, j, r2, "succeeded", f.at(-10*time.Second))             // another runner of the job, mirrored
+	f.now = f.now.Add(time.Minute)
+	if s := f.run(true, true).stats; s.Opened != 1 {
+		t.Fatalf("old replica pass %+v, want the failure opened", s)
+	}
+	f.now = f.now.Add(time.Minute)
+	got := f.both(rng, "other runner succeeded")
+	if !got.stats.Reconciled || got.stats.Resolved != 0 {
+		t.Fatalf("new pass %+v: want a rebuild instead of a resolution", got.stats)
+	}
+	f.only(scope, "attempt_failed", "open")
 }
 
 // A reconciliation that fails (a statement timeout, a lock timeout) must not stop the pass: the pass derives from the
