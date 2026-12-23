@@ -151,6 +151,8 @@ type apiClient struct {
 	runner binding
 	http   *http.Client
 	token  string
+	// capabilities are advertised in every heartbeat (only when configured; an old server rejects the field).
+	capabilities []string
 }
 
 func (c config) binding() binding {
@@ -197,7 +199,11 @@ func newAPIClient(c config, creds credentials) (*apiClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &apiClient{strings.TrimSuffix(c.Server, "/"), c.binding(), newHTTPClient(roots, []tls.Certificate{cert}), creds.Token}, nil
+	client := &apiClient{origin: strings.TrimSuffix(c.Server, "/"), runner: c.binding(), http: newHTTPClient(roots, []tls.Certificate{cert}), token: creds.Token}
+	if c.LocalSchedule {
+		client.capabilities = []string{localCapability}
+	}
+	return client, nil
 }
 
 func (a *apiClient) claim(ctx context.Context) (*assignment, error) {
@@ -215,8 +221,9 @@ func (a *apiClient) claim(ctx context.Context) (*assignment, error) {
 func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
 	body := struct {
 		binding
-		Tasks []taskKey `json:"tasks"`
-	}{a.runner, tasks}
+		Tasks        []taskKey `json:"tasks"`
+		Capabilities []string  `json:"capabilities,omitempty"`
+	}{a.runner, tasks, a.capabilities}
 	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
 	return err
 }
@@ -249,6 +256,28 @@ func (a *apiClient) readLease(ctx context.Context, ref attemptRef, operation str
 
 func (a *apiClient) report(ctx context.Context, report resultReport) error {
 	_, err := a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
+	return err
+}
+
+// localSync reports what the runner holds and receives its grants (docs/architecture/local-mode.md).
+func (a *apiClient) localSync(ctx context.Context, holdings []localHolding) (localSyncReply, error) {
+	body := struct {
+		binding
+		Holdings []localHolding `json:"holdings"`
+	}{a.runner, holdings}
+	var reply localSyncReply
+	if _, err := a.post(ctx, a.runnerPath()+"/local/sync", body, &reply, http.StatusOK); err != nil {
+		return reply, err
+	}
+	if reply.ProtocolVersion != protocolVersion || reply.ServerTime.IsZero() {
+		return reply, errors.New("invalid local sync response")
+	}
+	return reply, nil
+}
+
+func (a *apiClient) localReport(ctx context.Context, report localReport) error {
+	var reply localReportReply
+	_, err := a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
 	return err
 }
 

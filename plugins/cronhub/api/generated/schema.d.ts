@@ -195,6 +195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/jobs/{id}/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local schedule owners of a job */
+        get: operations["getJobOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/executions/{id}": {
         parameters: {
             query?: never;
@@ -558,6 +575,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/runners/{runner_id}/local/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runner local sync */
+        post: operations["runnerLocalSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/runners/{runner_id}/local/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runner local report */
+        post: operations["runnerLocalReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/runners/{runner_id}/attempts/{attempt_id}/result": {
         parameters: {
             query?: never;
@@ -657,6 +708,7 @@ export interface components {
             target_ids: string[];
             schedule: string | null;
             timezone: string | null;
+            offline_ttl_seconds: number | null;
         };
         JobDetail: components["schemas"]["Job"] & {
             /** Format: date-time */
@@ -743,6 +795,8 @@ export interface components {
             target_ids: string[];
             schedule: string | null;
             timezone: string | null;
+            /** @description Offline validity window of a local revision, in seconds past the last confirmation; null for other modes. */
+            offline_ttl_seconds: number | null;
             /** Format: uuid */
             created_by: string;
             /** Format: date-time */
@@ -793,6 +847,8 @@ export interface components {
         };
         Settings: {
             version: number;
+            /** @description Longest offline validity a Local revision may carry in this workspace; 0 switches Local mode off. */
+            offline_max_seconds: number;
             catalog_id: string | null;
             catalog_version: string | null;
             policy_id: string | null;
@@ -803,6 +859,7 @@ export interface components {
             catalog_version: string;
             policy_id: string;
             policy_version: string;
+            offline_max_seconds?: number;
             reason: string;
         };
         CreateJob: {
@@ -816,6 +873,8 @@ export interface components {
             target_ids: string[];
             schedule?: string;
             timezone?: string;
+            /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
+            offline_ttl_seconds?: number;
             reason: string;
         };
         CreateRevision: {
@@ -827,6 +886,8 @@ export interface components {
             target_ids: string[];
             schedule?: string;
             timezone?: string;
+            /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
+            offline_ttl_seconds?: number;
             reason: string;
         };
         CreateRunner: {
@@ -964,6 +1025,8 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["TaskRef"][];
+            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules. */
+            capabilities?: string[];
         };
         AttemptBinding: {
             protocol_version: number;
@@ -1089,6 +1152,121 @@ export interface components {
             /** @description The lease left on the server clock when it answered; the runner measures it from before it sent the request. */
             remaining_seconds: number;
             renewal_no: number;
+        };
+        LocalHolding: {
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            revision_id: string;
+            digest: string;
+            /**
+             * @description active and paused confirm that the runner is alive and holds the exact snapshot; the others never extend a window.
+             * @enum {string}
+             */
+            status: "active" | "paused" | "stopped" | "expired" | "suspended";
+        };
+        LocalSync: {
+            protocol_version: number;
+            /** Format: uuid */
+            runner_id: string;
+            /** Format: uuid */
+            scope_id: string;
+            environment: string;
+            holdings: components["schemas"]["LocalHolding"][];
+        };
+        LocalGrant: {
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            revision_id?: string;
+            /**
+             * @description offer: persist and hold the snapshot, do not run. run: own the schedule in the window. pause and hold: keep the snapshot, fire nothing. stop: stop, finish the run in flight, drop the snapshot.
+             * @enum {string}
+             */
+            state: "offer" | "run" | "pause" | "hold" | "stop";
+            digest?: string;
+            schedule?: string;
+            timezone?: string;
+            dialect?: string;
+            rules_version?: number;
+            tz_data_version?: string;
+            task_id?: string;
+            task_version?: string;
+            policy_id?: string;
+            policy_version?: string;
+            offline_ttl_seconds?: number;
+            /** Format: date-time */
+            effective_from?: string;
+            /** @description The window left on the server clock when it answered; the runner measures it from before it sent the request. */
+            valid_for_seconds?: number;
+        };
+        LocalSyncReply: {
+            protocol_version: number;
+            /** Format: date-time */
+            server_time: string;
+            grants: components["schemas"]["LocalGrant"][];
+        };
+        LocalReport: {
+            protocol_version: number;
+            /** Format: uuid */
+            runner_id: string;
+            /** Format: uuid */
+            scope_id: string;
+            environment: string;
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            revision_id: string;
+            /** Format: uuid */
+            event_id: string;
+            /**
+             * Format: date-time
+             * @description The tick, a whole UTC minute.
+             */
+            scheduled_for: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** @enum {string} */
+            status: "succeeded" | "failed" | "timed_out" | "unknown" | "missed" | "skipped_overlap" | "policy_denied";
+            exit_code?: number;
+            log?: string;
+            log_truncated?: boolean;
+        };
+        LocalReportReply: {
+            /** @enum {string} */
+            status: "recorded" | "duplicate";
+            /** Format: uuid */
+            execution_id?: string;
+            /** Format: uuid */
+            attempt_id?: string;
+        };
+        LocalOwner: {
+            /** Format: uuid */
+            runner_id: string;
+            runner_name: string;
+            /** Format: uuid */
+            revision_id: string | null;
+            /** @enum {string} */
+            state: "pending_handover" | "active" | "paused_pending" | "paused" | "expired" | "releasing";
+            /** Format: date-time */
+            effective_from: string | null;
+            /** Format: date-time */
+            valid_until: string | null;
+            /** Format: date-time */
+            confirmed_at: string | null;
+            /** Format: date-time */
+            pause_acked_at: string | null;
+        };
+        LocalOwners: {
+            /** Format: uuid */
+            job_id: string;
+            mode: string | null;
+            offline_ttl_seconds: number | null;
+            /** Format: date-time */
+            now: string;
+            items: components["schemas"]["LocalOwner"][];
         };
         Lease: {
             canceled: boolean;
@@ -2500,6 +2678,95 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getJobOwners: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The machines that own or are about to own the job's Local schedule, read live */
+            200: {
+                headers: {
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalOwners"];
+                };
             };
             /** @description Invalid request */
             400: {
@@ -5122,6 +5389,238 @@ export interface operations {
                 };
             };
             /** @description The lease cannot be renewed (stable code: lease_lost, lease_expired, lease_limit_reached, lease_revoked or renewal_out_of_order) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runnerLocalSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalSync"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalSyncReply"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine credential required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine authorization denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Runner binding outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicting state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runnerLocalReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalReport"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalReportReply"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine credential required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine authorization denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Runner binding outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The report is not accepted (stable code: local_report_refused, or local_report_not_due when the tick is ahead of the server clock and the report should be retried) */
             409: {
                 headers: {
                     [name: string]: unknown;

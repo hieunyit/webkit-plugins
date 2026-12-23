@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,9 @@ import (
 	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
+
+// capabilityName is "name/version", what a runner advertises in its heartbeat.
+var capabilityName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$`)
 
 type taskRef struct {
 	TaskID        string `json:"task_id"`
@@ -42,6 +46,14 @@ type machineMessage struct {
 	ExitCode  *int          `json:"exit_code,omitempty"`
 	Log       string        `json:"log,omitempty"`
 	Truncated bool          `json:"log_truncated,omitempty"`
+	// Local mode (docs/architecture/local-mode.md): sync carries holdings, report carries the tick and its instants,
+	// heartbeat carries capabilities.
+	Capabilities []string       `json:"capabilities,omitempty"`
+	Holdings     []localHolding `json:"holdings,omitempty"`
+	Job          uuid.UUID      `json:"job_id,omitempty"`
+	ScheduledFor *time.Time     `json:"scheduled_for,omitempty"`
+	StartedAt    *time.Time     `json:"started_at,omitempty"`
+	FinishedAt   *time.Time     `json:"finished_at,omitempty"`
 }
 
 func (m machineMessage) address() ledger.Address {
@@ -54,6 +66,9 @@ func (p *Plugin) machineRoutes(router module.Router) {
 			path += "attempts/{attempt_id}/"
 		}
 		router.POST(path+op, p.machine(op), module.MachineOnly("cronhub:runner"), module.Summary("Runner "+op))
+	}
+	for _, op := range []string{"sync", "report"} {
+		router.POST("/cronhub/runners/{runner_id}/local/"+op, p.machine("local_"+op), module.MachineOnly("cronhub:runner"), module.Summary("Runner local "+op))
 	}
 }
 
@@ -72,7 +87,7 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 	if m.Env == "" {
 		errs = append(errs, apierr.Field("/environment", apierr.FieldRequired, "environment is required"))
 	}
-	if op == "heartbeat" || op == "claim" {
+	if op == "heartbeat" || op == "claim" || op == "local_sync" || op == "local_report" {
 		return errs
 	}
 	if m.Attempt == uuid.Nil || m.Attempt.String() != r.PathValue("attempt_id") {
@@ -137,6 +152,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				generation = verified
 			}
 			var evidence bool
+			var notes []auditNote
 			switch op {
 			case "heartbeat":
 				if len(m.Tasks) > 128 {
@@ -162,7 +178,35 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1 AND catalog IS DISTINCT FROM $2`, m.Runner, catalog); e != nil {
 					return e
 				}
+				if len(m.Capabilities) > 16 {
+					return invalidField("/capabilities", apierr.FieldTooLong, "At most 16 capabilities")
+				}
+				for i, c := range m.Capabilities {
+					if !capabilityName.MatchString(c) {
+						return invalidField("/capabilities/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid capability")
+					}
+				}
+				caps := m.Capabilities
+				if caps == nil {
+					caps = []string{}
+				}
+				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET capabilities=$2 WHERE runner_id=$1 AND capabilities IS DISTINCT FROM $2`, m.Runner, caps); e != nil {
+					return e
+				}
 				_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
+			case "local_sync", "local_report":
+				var now time.Time
+				if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+					return err
+				}
+				if op == "local_sync" {
+					reply, notes, err = localSync(ctx, tx, m, scope, env, generation, now)
+				} else {
+					reply, notes, err = localReport(ctx, tx, m, scope, env, now)
+				}
+				if err == nil && op == "local_sync" {
+					_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
+				}
 			case "claim":
 				reply, evidence, err = claimAttempt(ctx, tx, &m, generation)
 			default:
@@ -174,6 +218,11 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			if evidence {
 				err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub.machine_" + op, TargetType: "attempt", TargetID: m.Attempt, Scope: &intent.Scope, Changes: map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}})
 				if err != nil {
+					return err
+				}
+			}
+			for _, n := range notes {
+				if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: n.action, TargetType: "job", TargetID: n.job, Scope: &intent.Scope, Changes: map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String(), "attempt_id": n.target.String()}}); err != nil {
 					return err
 				}
 			}
@@ -209,7 +258,7 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
  WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3
  AND ((a.status='queued' AND (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())))
       OR (a.status='claimed' AND c.generation=$4 AND a.lease_until>clock_timestamp()))
- AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL
+ AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
  AND NOT EXISTS(SELECT FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)

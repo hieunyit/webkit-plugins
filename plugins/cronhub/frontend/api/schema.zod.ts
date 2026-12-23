@@ -55,6 +55,7 @@ export const JobSchema = /* @__PURE__ */ (() =>
     target_ids: z.array(z.uuid()),
     schedule: z.string().nullable(),
     timezone: z.string().nullable(),
+    offline_ttl_seconds: z.int().nullable(),
   }))();
 
 export const JobDetailSchema = /* @__PURE__ */ (() =>
@@ -125,6 +126,7 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     target_ids: z.array(z.uuid()),
     schedule: z.string().nullable(),
     timezone: z.string().nullable(),
+    offline_ttl_seconds: z.int().nullable(),
     created_by: z.uuid(),
     created_at: z.iso.datetime({ offset: true }),
     submitted_at: z.iso.datetime({ offset: true }).nullable(),
@@ -174,6 +176,7 @@ export const DashboardSchema = /* @__PURE__ */ (() =>
 export const SettingsSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     version: z.int(),
+    offline_max_seconds: z.int(),
     catalog_id: z.string().nullable(),
     catalog_version: z.string().nullable(),
     policy_id: z.string().nullable(),
@@ -186,6 +189,7 @@ export const UpdateSettingsSchema = /* @__PURE__ */ (() =>
     catalog_version: z.string(),
     policy_id: z.string(),
     policy_version: z.string(),
+    offline_max_seconds: z.int().min(0).max(14400).optional(),
     reason: z.string(),
   }))();
 
@@ -201,6 +205,7 @@ export const CreateJobSchema = /* @__PURE__ */ (() =>
     target_ids: z.array(z.uuid()),
     schedule: z.string().optional(),
     timezone: z.string().optional(),
+    offline_ttl_seconds: z.int().min(300).max(14400).optional(),
     reason: z.string(),
   }))();
 
@@ -214,6 +219,7 @@ export const CreateRevisionSchema = /* @__PURE__ */ (() =>
     target_ids: z.array(z.uuid()),
     schedule: z.string().optional(),
     timezone: z.string().optional(),
+    offline_ttl_seconds: z.int().min(300).max(14400).optional(),
     reason: z.string(),
   }))();
 
@@ -338,6 +344,7 @@ export const HeartbeatSchema = /* @__PURE__ */ (() =>
     scope_id: z.uuid(),
     environment: z.string(),
     tasks: z.array(TaskRefSchema).optional(),
+    capabilities: z.array(z.string().regex(new RegExp('^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$'))).max(16).optional(),
   }))();
 
 export const AttemptBindingSchema = /* @__PURE__ */ (() =>
@@ -433,6 +440,96 @@ export const LeaseRenewalSchema = /* @__PURE__ */ (() =>
     expires_at: z.iso.datetime({ offset: true }),
     remaining_seconds: z.int(),
     renewal_no: z.int(),
+  }))();
+
+export const LocalHoldingSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    job_id: z.uuid(),
+    revision_id: z.uuid(),
+    digest: z.string().min(64).max(64),
+    status: z.enum(['active', 'paused', 'stopped', 'expired', 'suspended']),
+  }))();
+
+export const LocalSyncSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    holdings: z.array(LocalHoldingSchema).max(256),
+  }))();
+
+export const LocalGrantSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    job_id: z.uuid(),
+    revision_id: z.uuid().optional(),
+    state: z.enum(['offer', 'run', 'pause', 'hold', 'stop']),
+    digest: z.string().optional(),
+    schedule: z.string().optional(),
+    timezone: z.string().optional(),
+    dialect: z.string().optional(),
+    rules_version: z.int().optional(),
+    tz_data_version: z.string().optional(),
+    task_id: z.string().optional(),
+    task_version: z.string().optional(),
+    policy_id: z.string().optional(),
+    policy_version: z.string().optional(),
+    offline_ttl_seconds: z.int().optional(),
+    effective_from: z.iso.datetime({ offset: true }).optional(),
+    valid_for_seconds: z.int().optional(),
+  }))();
+
+export const LocalSyncReplySchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    server_time: z.iso.datetime({ offset: true }),
+    grants: z.array(LocalGrantSchema),
+  }))();
+
+export const LocalReportSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    job_id: z.uuid(),
+    revision_id: z.uuid(),
+    event_id: z.uuid(),
+    scheduled_for: z.iso.datetime({ offset: true }),
+    started_at: z.iso.datetime({ offset: true }).optional(),
+    finished_at: z.iso.datetime({ offset: true }).optional(),
+    status: z.enum(['succeeded', 'failed', 'timed_out', 'unknown', 'missed', 'skipped_overlap', 'policy_denied']),
+    exit_code: z.int().optional(),
+    log: z.string().max(65536).optional(),
+    log_truncated: z.boolean().optional(),
+  }))();
+
+export const LocalReportReplySchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    status: z.enum(['recorded', 'duplicate']),
+    execution_id: z.uuid().optional(),
+    attempt_id: z.uuid().optional(),
+  }))();
+
+export const LocalOwnerSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    runner_id: z.uuid(),
+    runner_name: z.string(),
+    revision_id: z.uuid().nullable(),
+    state: z.enum(['pending_handover', 'active', 'paused_pending', 'paused', 'expired', 'releasing']),
+    effective_from: z.iso.datetime({ offset: true }).nullable(),
+    valid_until: z.iso.datetime({ offset: true }).nullable(),
+    confirmed_at: z.iso.datetime({ offset: true }).nullable(),
+    pause_acked_at: z.iso.datetime({ offset: true }).nullable(),
+  }))();
+
+export const LocalOwnersSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    job_id: z.uuid(),
+    mode: z.string().nullable(),
+    offline_ttl_seconds: z.int().nullable(),
+    now: z.iso.datetime({ offset: true }),
+    items: z.array(LocalOwnerSchema),
   }))();
 
 export const LeaseSchema = /* @__PURE__ */ (() =>

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -63,6 +64,8 @@ var (
 )
 
 type runner struct {
+	// clientMu guards client: credential renewal swaps it while the local scheduler goroutine reads it.
+	clientMu      sync.RWMutex
 	client        *apiClient
 	state         *stateStore
 	config        config
@@ -89,7 +92,24 @@ type runner struct {
 	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
 }
 
+// api is the current client; use it from any goroutine other than the main loop.
+func (r *runner) api() *apiClient {
+	r.clientMu.RLock()
+	defer r.clientMu.RUnlock()
+	return r.client
+}
+
 func (r *runner) run(ctx context.Context, creds credentials) error {
+	if r.config.LocalSchedule {
+		local := newLocalScheduler(r)
+		if err := local.load(); err != nil {
+			return fmt.Errorf("load local schedule state: %w", err)
+		}
+		localCtx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); local.run(localCtx) }()
+		defer func() { stop(); <-done }()
+	}
 	for ctx.Err() == nil {
 		var err error
 		if creds, err = r.maybeRenew(ctx, creds); err != nil {
@@ -147,8 +167,10 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			if err != nil {
 				return credentials{}, err
 			}
-			r.client.http.CloseIdleConnections()
+			r.api().http.CloseIdleConnections()
+			r.clientMu.Lock()
 			r.client = client
+			r.clientMu.Unlock()
 			r.lostSuspect = false
 			return creds, nil
 		}

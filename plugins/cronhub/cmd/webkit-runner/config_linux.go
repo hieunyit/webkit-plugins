@@ -36,6 +36,9 @@ type config struct {
 	LogLimitBytes int      `json:"log_limit_bytes"`
 	Redact        []string `json:"redact,omitempty"`
 	Tasks         []task   `json:"tasks"`
+	// LocalSchedule lets the center grant this machine the schedule of Local jobs (offline mode). Off by default:
+	// enable it only after the server runs a release that knows the local routes.
+	LocalSchedule bool `json:"local_schedule,omitempty"`
 }
 
 type task struct {

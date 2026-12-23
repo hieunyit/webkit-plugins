@@ -125,7 +125,11 @@ day-of-week when both are restricted, nonexistent local times skipped, the first
 runner cannot import the plugin's `backend/calendar` (it builds on its own, without modules), so it carries a port of the
 parser and the preview, with the embedded tz data of the same version, and both implementations are checked against one
 shared fixture file (line 23: "otherwise use a shared fixture set and compare the two implementations"). The grant
-states dialect, rules version and tz data version; a runner that does not know them refuses the grant.
+states dialect, rules version and tz data version; a runner that does not know the dialect or rules version refuses the
+grant. Implementation note: the runner evaluates zones with the tz database embedded in its own Go toolchain, not the
+center's archive, so the tz data version is informational; the cross-check test compares both over the DST changes of
+several zones, and a rule change between the two databases is the only way they can disagree (the server also refuses a
+report whose tick is not on its own calendar, so the worst case is a refused report, never a wrong authorization).
 
 ## 3. Failure matrix
 

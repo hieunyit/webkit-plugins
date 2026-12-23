@@ -16,6 +16,16 @@ import (
 )
 
 // refErrors reports each malformed catalog/policy reference as its own field error.
+// Offline validity bounds in seconds: the plan's 4 hours for a low-risk task (line 38) and a floor that leaves room
+// for the runner's sync interval and its safety margin.
+const (
+	offlineMinSeconds = 300
+	offlineMaxSeconds = 14400
+
+	// localCapability is what a runner advertises in its heartbeat when it can own a schedule offline.
+	localCapability = "local_schedule/1"
+)
+
 func refErrors(c changeRequest) []apierr.FieldError {
 	var errs []apierr.FieldError
 	for _, f := range []struct{ pointer, value string }{
@@ -59,12 +69,20 @@ func requestErrors(c change) []apierr.FieldError {
 		if c.Timezone != "" {
 			errs = append(errs, apierr.Field("/timezone", apierr.FieldInvalidFormat, "Manual jobs have no timezone"))
 		}
-	case governance.Central:
+	case governance.Central, governance.Local:
 		if _, err := calendar.Parse(c.Schedule, c.Timezone); err != nil {
 			errs = append(errs, apierr.Field("/schedule", apierr.FieldInvalidFormat, "Invalid schedule or timezone"))
 		}
 	default:
-		errs = append(errs, apierr.Field("/mode", apierr.FieldNotInEnum, "Mode must be manual or central"))
+		errs = append(errs, apierr.Field("/mode", apierr.FieldNotInEnum, "Mode must be manual, central or local"))
+	}
+	switch ttl := c.OfflineTTLSeconds; {
+	case c.Mode == governance.Local && ttl == nil:
+		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldRequired, "A local job needs its offline validity in seconds"))
+	case c.Mode == governance.Local && (*ttl < offlineMinSeconds || *ttl > offlineMaxSeconds):
+		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldOutOfRange, "Offline validity must be between 300 and 14400 seconds"))
+	case c.Mode != governance.Local && ttl != nil:
+		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldInvalidFormat, "Only a local job has an offline validity"))
 	}
 	if c.op == "create_job" {
 		if !ident.MatchString(c.Slug) {
@@ -80,14 +98,18 @@ func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if errs := refErrors(c.changeRequest); len(errs) > 0 {
 		return changed{}, apierr.Validation(errs...)
 	}
+	if m := c.OfflineMaxSeconds; m != nil && (*m < 0 || *m > offlineMaxSeconds) {
+		return changed{}, invalidField("/offline_max_seconds", apierr.FieldOutOfRange, "Offline maximum must be between 0 (off) and 14400 seconds")
+	}
 	var version governance.Version
 	var err error
 	if c.version == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings VALUES($1,1,$2,$3,$4,$5)
- ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&version)
+		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds)
+ VALUES($1,1,$2,$3,$4,$5,coalesce($6,0)) ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.OfflineMaxSeconds).Scan(&version)
 	} else {
-		err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5
- WHERE scope_id=$1 AND version=$6 RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version).Scan(&version)
+		err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5,
+ offline_max_seconds=coalesce($7,offline_max_seconds) WHERE scope_id=$1 AND version=$6 RETURNING version`,
+			c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version, c.OfflineMaxSeconds).Scan(&version)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = governance.ErrStaleVersion
@@ -96,21 +118,31 @@ func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 }
 func checkTargets(ctx context.Context, tx pgx.Tx, c change) error {
 	var matching bool
-	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5
- FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching)
+	var offlineMax int
+	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5,offline_max_seconds
+ FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching, &offlineMax)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !matching) {
 		return governance.ErrConflict
 	}
 	if err != nil {
 		return err
 	}
+	// Offline is off by default (plan line 38): a Local revision needs the workspace opt-in to cover its window.
+	// The stored revision keeps its window, so a later opt-out makes publishing it a state conflict.
+	if c.Mode == governance.Local && (c.OfflineTTLSeconds == nil || *c.OfflineTTLSeconds > offlineMax) {
+		if c.op == "create_job" || c.op == "revise" {
+			return invalidField("/offline_ttl_seconds", apierr.FieldOutOfRange, "The workspace settings do not allow this offline validity (offline_max_seconds)")
+		}
+		return governance.ErrConflict
+	}
 	// Claims and starts lock the binding and revalidate the catalog. Keep
 	// this lookup read-only to preserve the lock order with those requests.
 	rows, err := tx.Query(ctx, `SELECT t.i-1 FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
  WHERE NOT EXISTS(SELECT FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
  WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
- AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
- ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion)
+ AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))
+ AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text]))
+ ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability)
 	if err != nil {
 		return err
 	}
@@ -201,10 +233,10 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	var published bool
 	var targetMode governance.TargetMode
 	err := tx.QueryRow(ctx, `SELECT r.catalog_id,r.catalog_version,r.mode,r.target_mode,r.target_ids,
- coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL
+ coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds
  FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
  WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
-		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published)
+		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds)
 	if err != nil {
 		return changed{}, err
 	}
@@ -227,9 +259,9 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 
 func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID) (changed, error) {
 	rid := uuid.New()
-	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id)
- VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15)`,
-		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source)
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds)
+ VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16)`,
+		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds)
 	if err != nil {
 		return changed{}, err
 	}
@@ -266,7 +298,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		c.revision = *active
 	}
 	var author uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT created_by,catalog_id,catalog_version,policy_id,policy_version,target_ids,mode FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode)
+	err = tx.QueryRow(ctx, `SELECT created_by,catalog_id,catalog_version,policy_id,policy_version,target_ids,mode,offline_ttl_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds)
 	if err != nil {
 		return changed{}, err
 	}

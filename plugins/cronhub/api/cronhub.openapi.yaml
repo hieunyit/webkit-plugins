@@ -9,6 +9,7 @@ info:
       changes:
         - 'POST /cronhub/runners/{runner_id}/attempts/{attempt_id}/renew (new, cronhub:runner, machine credentials only): the runner extends the lease of its running attempt. Body: the attempt addressing plus event_id (UUID) and renewal_no, the fence (one more than the last accepted number, starting at 1). The answer is {expires_at, remaining_seconds, renewal_no}: the lease is restored to 2 minutes from the server clock, never shortened, and never beyond 1 hour after the claim (the maximum attempt duration). A repeat of an accepted (event_id, renewal_no) returns the original answer without a new write. Only a running attempt that the platform still authorizes (job not paused or archived, same published revision, same catalog and credential generation) can be renewed; every refusal is 409 with a stable code: lease_lost (the attempt is not running under this lease: unknown, finished, cancel requested or not started), lease_expired (the lease ended before the request, so the next reconciliation records unknown; renewal never revives it), lease_limit_reached (the maximum duration is used up), lease_revoked (no longer authorized to run) and renewal_out_of_order (a stale or duplicated renewer). A renewal is not an execution event and is not audited. The runner treats any refusal as the loss of the attempt: it kills the process group and reports unknown, and a late result can still resolve it. Older runners are unaffected; a runner that meets a server without this route keeps the original 2-minute lease. Migration 00013 adds execution_attempts.lease_renewals and attempt_lease_renewals; 00001-00012 are unchanged. Plugin version 0.4.0.'
         - 'GET /cronhub/calendar: next_from is now omitted (has_more stays true) when the instant that would continue the page lies beyond the 366-day limit on from, because that request would be refused with 422; the client stops paging and keeps the same until. GET /cronhub/attempts/{id}/logs/download: without a final result, the download is marked truncated (X-Log-Truncated, audit truncated) once the chunk quota of 64 KiB is used up. No migration.'
+        - 'Local (offline) mode, ADR docs/architecture/local-mode.md. Jobs: mode local is accepted (it was rejected before) with schedule, timezone and a required offline_ttl_seconds (300-14400, only for local); a revision is refused with 422 /offline_ttl_seconds unless the workspace allows it. PATCH /cronhub/settings takes optional offline_max_seconds (0-14400, default 0 = Local mode off for the workspace); GET /cronhub/settings returns it. Revisions and jobs return offline_ttl_seconds (null unless local). POST /cronhub/runners/{runner_id}/local/sync (new, cronhub:runner, machine credentials): the runner sends what it holds (holdings: job_id, revision_id, digest, status active|paused|stopped|expired|suspended) and receives one grant per job (state offer|run|pause|hold|stop, with the snapshot, valid_for_seconds and effective_from) and server_time. Handover is two-phase: offer, then the runner persists and holds the exact snapshot, and only then the center records the ownership; a pause is a request that the machine confirms by status paused; ownership ends only after the runner stopped and nothing is unresolved; an expired window is never extended backwards. POST /cronhub/runners/{runner_id}/local/report (new, machine): one tick, idempotent per event_id (a different body under the same id is 409 local_report_refused), outcomes succeeded|failed|timed_out|unknown|missed|skipped_overlap|policy_denied; a late result resolves an unknown tick; a tick outside every ownership window of that runner is 409 local_report_refused and a tick ahead of the server clock is 409 local_report_not_due (retry). GET /cronhub/jobs/{id}/owners (new, cronhub:read) lists per machine where the handover stands (pending_handover, active, paused_pending, paused, expired, releasing). Heartbeat takes optional capabilities (a Local target must advertise local_schedule/1; an older runner is refused as target with 422 /target_ids). The audit log gains machine_local_assign, machine_local_release, machine_local_pause_ack and machine_local_report. Migration 00014 adds scope_settings.offline_max_seconds, job_revisions.offline_ttl_seconds, runner_bindings.capabilities and the assignment confirmation columns; 00001-00013 are unchanged. Fix: a Local job is never offered through POST /claim. Plugin version 0.4.0.'
     - version: 0.3.0
       date: '2026-12-23'
       changes:
@@ -1236,6 +1237,70 @@ paths:
                 $ref: '#/components/schemas/JobDetail'
         '304':
           description: Not modified
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/jobs/{id}/owners:
+    get:
+      operationId: getJobOwners
+      tags: [cronhub]
+      summary: List Local schedule owners of a job
+      x-summary-en: List Local schedule owners of a job
+      x-permission: cronhub:read
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The machines that own or are about to own the job's Local schedule, read live
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalOwners'
         '400':
           description: Invalid request
           content:
@@ -3434,6 +3499,184 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /cronhub/runners/{runner_id}/local/sync:
+    post:
+      operationId: runnerLocalSync
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner local sync
+      summary: Runner local sync
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalSync'
+      responses:
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Machine credential required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Machine authorization denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Runner binding outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Conflicting state
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalSyncReply'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/runners/{runner_id}/local/report:
+    post:
+      operationId: runnerLocalReport
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner local report
+      summary: Runner local report
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalReport'
+      responses:
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Machine credential required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Machine authorization denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Runner binding outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: 'The report is not accepted (stable code: local_report_refused, or local_report_not_due when the tick is ahead of the server clock and the report should be retried)'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalReportReply'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /cronhub/runners/{runner_id}/attempts/{attempt_id}/result:
     post:
       operationId: runnerResult
@@ -3788,6 +4031,10 @@ components:
           anyOf:
           - type: string
           - type: 'null'
+        offline_ttl_seconds:
+          anyOf:
+          - type: integer
+          - type: 'null'
       required:
       - id
       - scope_id
@@ -3806,6 +4053,7 @@ components:
       - target_ids
       - schedule
       - timezone
+      - offline_ttl_seconds
       additionalProperties: false
     JobDetail:
       allOf:
@@ -3958,6 +4206,9 @@ components:
           type: [string, 'null']
         timezone:
           type: [string, 'null']
+        offline_ttl_seconds:
+          description: Offline validity window of a local revision, in seconds past the last confirmation; null for other modes.
+          type: [integer, 'null']
         created_by: {type: string, format: uuid}
         created_at: {type: string, format: date-time}
         submitted_at:
@@ -3969,7 +4220,7 @@ components:
         published_at:
           type: [string, 'null']
           format: date-time
-      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, created_by, created_at, submitted_at, decided_at, published_at]
+      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, created_by, created_at, submitted_at, decided_at, published_at]
       additionalProperties: false
     JobRevisionList:
       type: object
@@ -4072,6 +4323,9 @@ components:
       properties:
         version:
           type: integer
+        offline_max_seconds:
+          description: Longest offline validity a Local revision may carry in this workspace; 0 switches Local mode off.
+          type: integer
         catalog_id:
           anyOf:
           - type: string
@@ -4090,6 +4344,7 @@ components:
           - type: 'null'
       required:
       - version
+      - offline_max_seconds
       - catalog_id
       - catalog_version
       - policy_id
@@ -4106,6 +4361,10 @@ components:
           type: string
         policy_version:
           type: string
+        offline_max_seconds:
+          type: integer
+          minimum: 0
+          maximum: 14400
         reason:
           type: string
       required:
@@ -4141,6 +4400,11 @@ components:
           type: string
         timezone:
           type: string
+        offline_ttl_seconds:
+          description: Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise.
+          type: integer
+          minimum: 300
+          maximum: 14400
         reason:
           type: string
       required:
@@ -4176,6 +4440,11 @@ components:
           type: string
         timezone:
           type: string
+        offline_ttl_seconds:
+          description: Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise.
+          type: integer
+          minimum: 300
+          maximum: 14400
         reason:
           type: string
       required:
@@ -4489,6 +4758,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TaskRef'
+        capabilities:
+          description: What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules.
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            pattern: '^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$'
       required:
       - protocol_version
       - runner_id
@@ -4772,6 +5048,160 @@ components:
       - expires_at
       - remaining_seconds
       - renewal_no
+      additionalProperties: false
+    LocalHolding:
+      type: object
+      properties:
+        job_id: {type: string, format: uuid}
+        revision_id: {type: string, format: uuid}
+        digest:
+          type: string
+          minLength: 64
+          maxLength: 64
+        status:
+          description: active and paused confirm that the runner is alive and holds the exact snapshot; the others never extend a window.
+          type: string
+          enum: [active, paused, stopped, expired, suspended]
+      required: [job_id, revision_id, digest, status]
+      additionalProperties: false
+    LocalSync:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        holdings:
+          type: array
+          maxItems: 256
+          items:
+            $ref: '#/components/schemas/LocalHolding'
+      required: [protocol_version, runner_id, scope_id, environment, holdings]
+      additionalProperties: false
+    LocalGrant:
+      type: object
+      properties:
+        job_id: {type: string, format: uuid}
+        revision_id: {type: string, format: uuid}
+        state:
+          description: 'offer: persist and hold the snapshot, do not run. run: own the schedule in the window. pause and hold: keep the snapshot, fire nothing. stop: stop, finish the run in flight, drop the snapshot.'
+          type: string
+          enum: [offer, run, pause, hold, stop]
+        digest: {type: string}
+        schedule: {type: string}
+        timezone: {type: string}
+        dialect: {type: string}
+        rules_version: {type: integer}
+        tz_data_version: {type: string}
+        task_id: {type: string}
+        task_version: {type: string}
+        policy_id: {type: string}
+        policy_version: {type: string}
+        offline_ttl_seconds: {type: integer}
+        effective_from:
+          type: string
+          format: date-time
+        valid_for_seconds:
+          description: The window left on the server clock when it answered; the runner measures it from before it sent the request.
+          type: integer
+      required: [job_id, state]
+      additionalProperties: false
+    LocalSyncReply:
+      type: object
+      properties:
+        protocol_version: {type: integer}
+        server_time: {type: string, format: date-time}
+        grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocalGrant'
+      required: [protocol_version, server_time, grants]
+      additionalProperties: false
+    LocalReport:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        job_id: {type: string, format: uuid}
+        revision_id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        scheduled_for:
+          description: The tick, a whole UTC minute.
+          type: string
+          format: date-time
+        started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        status:
+          type: string
+          enum: [succeeded, failed, timed_out, unknown, missed, skipped_overlap, policy_denied]
+        exit_code: {type: integer}
+        log: {type: string, maxLength: 65536}
+        log_truncated: {type: boolean}
+      required: [protocol_version, runner_id, scope_id, environment, job_id, revision_id, event_id, scheduled_for, status]
+      additionalProperties: false
+    LocalReportReply:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [recorded, duplicate]
+        execution_id: {type: string, format: uuid}
+        attempt_id: {type: string, format: uuid}
+      required: [status]
+      additionalProperties: false
+    LocalOwner:
+      type: object
+      properties:
+        runner_id: {type: string, format: uuid}
+        runner_name: {type: string}
+        revision_id:
+          type: [string, 'null']
+          format: uuid
+        state:
+          type: string
+          enum: [pending_handover, active, paused_pending, paused, expired, releasing]
+        effective_from:
+          type: [string, 'null']
+          format: date-time
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+        pause_acked_at:
+          type: [string, 'null']
+          format: date-time
+      required: [runner_id, runner_name, revision_id, state, effective_from, valid_until, confirmed_at, pause_acked_at]
+      additionalProperties: false
+    LocalOwners:
+      type: object
+      properties:
+        job_id: {type: string, format: uuid}
+        mode:
+          type: [string, 'null']
+        offline_ttl_seconds:
+          type: [integer, 'null']
+        now: {type: string, format: date-time}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocalOwner'
+      required: [job_id, mode, offline_ttl_seconds, now, items]
       additionalProperties: false
     Lease:
       type: object

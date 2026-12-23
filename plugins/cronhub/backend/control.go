@@ -37,7 +37,11 @@ type changeRequest struct {
 	Schedule         string          `json:"schedule,omitempty"`
 	Timezone         string          `json:"timezone,omitempty"`
 	Outcome          string          `json:"outcome,omitempty"`
-	Reason           string          `json:"reason" validate:"trim,required,runes=..512"`
+	// OfflineTTLSeconds is the offline validity window of a Local revision (seconds past the last confirmation);
+	// OfflineMaxSeconds is the workspace opt-in, 0 switching Local mode off (settings only).
+	OfflineTTLSeconds *int   `json:"offline_ttl_seconds,omitempty"`
+	OfflineMaxSeconds *int   `json:"offline_max_seconds,omitempty"`
+	Reason            string `json:"reason" validate:"trim,required,runes=..512"`
 }
 type change struct {
 	changeRequest
@@ -93,6 +97,11 @@ var auditLabels = map[string][2]string{
 	"machine_claim":  {"Runner nhận lần chạy", "Runner claimed attempt"},
 	"machine_start":  {"Runner bắt đầu lần chạy", "Runner started attempt"},
 	"machine_result": {"Runner báo kết quả lần chạy", "Runner reported attempt result"},
+
+	"machine_local_assign":    {"Runner nhận quyền chạy lịch cục bộ", "Runner took ownership of a local schedule"},
+	"machine_local_release":   {"Runner trả quyền chạy lịch cục bộ", "Runner released a local schedule"},
+	"machine_local_pause_ack": {"Runner xác nhận tạm dừng lịch cục bộ", "Runner acknowledged the pause of a local schedule"},
+	"machine_local_report":    {"Runner báo kết quả lần chạy cục bộ", "Runner reported a local run"},
 }
 
 func (p *Plugin) AuditActions() []module.AuditAction {
@@ -110,6 +119,9 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id"))
+	}
+	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report"} {
+		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id", "job_id", "attempt_id"))
 	}
 	return out
 }
