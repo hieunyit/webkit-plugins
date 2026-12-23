@@ -234,8 +234,8 @@ SELECT 'audit events (cronhub.*)', count(*) FROM core.audit_events WHERE action 
 SELECT 'incident tables', count(*) FROM information_schema.tables WHERE table_schema='cronhub' AND table_name LIKE 'incident%';
 SELECT 'index attempts_recent_finish', count(*) FROM pg_indexes WHERE schemaname='cronhub' AND indexname='attempts_recent_finish';
 SELECT 'invalid indexes', count(*) FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='cronhub' AND NOT i.indisvalid;
-SELECT 'core jobs by name/status', name, status, count(*) FROM core.jobs WHERE name LIKE 'cronhub.%' GROUP BY 2,3,4 ORDER BY 2,3;
-" 2>&1
+SELECT 'core jobs', name, status, count(*) FROM core.jobs WHERE name LIKE 'cronhub.%' GROUP BY name, status ORDER BY name, status;
+" 2>&1 || true
 			} >> "$results/snapshots/$1.txt"
 		}
 		scripts_dir="$tmp_root/steps"; mkdir -p "$scripts_dir"
