@@ -170,6 +170,10 @@ type apiClient struct {
 	capabilities []string
 	profile      *heartbeatProfile
 	proto        atomic.Int32
+	// reprobeAt (unix nanoseconds) is when a runner that stepped down tries the full heartbeat again; clock replaces
+	// time.Now in tests.
+	reprobeAt atomic.Int64
+	clock     func() time.Time
 	// noBatchCheck: the server has no batched check route; checks go one attempt at a time.
 	noBatchCheck atomic.Bool
 }
@@ -266,12 +270,28 @@ func (a *apiClient) claim(ctx context.Context, held []string) (*assignment, erro
 	return &offer, nil
 }
 
-// heartbeat reports the catalog references, capabilities and profile. A server that predates a field answers 422
-// (unknown_field): the heartbeat then repeats without it, one level at a time, and remembers the level that was
-// accepted. A level is only remembered after a success, so a heartbeat refused for another reason never demotes the
-// runner for good.
+// heartbeatReprobe is how long a runner that stepped down keeps to the lower level before it tries the full
+// heartbeat again, so a server upgraded in place is noticed without a runner restart.
+const heartbeatReprobe = 10 * time.Minute
+
+func (a *apiClient) now() time.Time {
+	if a.clock != nil {
+		return a.clock()
+	}
+	return time.Now()
+}
+
+// heartbeat reports the catalog references, capabilities and profile. A server that predates a field refuses it with
+// 422 and an unknown_field error: the heartbeat then repeats without it, one level at a time, and remembers the level
+// that was accepted. Only that refusal steps down (any other 422 or error is the caller's to see), and a level is only
+// remembered after a success. A runner below the full level tries the full one again every heartbeatReprobe.
 func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
-	for level := a.proto.Load(); ; level++ {
+	start := a.proto.Load()
+	probing := false
+	if start > protoFull && a.now().UnixNano() >= a.reprobeAt.Load() {
+		start, probing = protoFull, true
+	}
+	for level := start; ; level++ {
 		body := struct {
 			binding
 			Tasks        []taskKey         `json:"tasks"`
@@ -286,16 +306,47 @@ func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
 		}
 		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
 		if err == nil {
-			if previous := a.proto.Swap(level); previous != level {
-				log.Printf("the server does not know every heartbeat field; the runner keeps to protocol level %d (see the README, upgrade notes)", level)
+			previous := a.proto.Swap(level)
+			if previous != level {
+				log.Printf("heartbeat protocol level is now %d (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)", level)
+			}
+			if level > protoFull && (probing || previous != level) {
+				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
+			} else if previous > protoFull {
+				a.noBatchCheck.Store(false) // the server was upgraded: the batched route may exist now
 			}
 			return nil
 		}
 		var refused *statusError
-		if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity || level >= protoBare {
+		if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity || !refused.unknownField || level >= protoBare {
+			if probing {
+				// The probe failed for another reason: keep the level that worked and probe again later.
+				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
+				return a.heartbeatAt(ctx, tasks)
+			}
 			return err
 		}
 	}
+}
+
+// heartbeatAt repeats the heartbeat at the remembered level, after a probe of the full level failed for a reason
+// that says nothing about the server's protocol.
+func (a *apiClient) heartbeatAt(ctx context.Context, tasks []taskKey) error {
+	level := a.proto.Load()
+	body := struct {
+		binding
+		Tasks        []taskKey         `json:"tasks"`
+		Capabilities []string          `json:"capabilities,omitempty"`
+		Profile      *heartbeatProfile `json:"profile,omitempty"`
+	}{binding: a.runner, Tasks: tasks}
+	if level <= protoCapabilities {
+		body.Capabilities = a.capabilities
+	}
+	if level == protoFull {
+		body.Profile = a.profile
+	}
+	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
+	return err
 }
 
 // batchAttempt addresses one attempt in a batched check.
@@ -448,13 +499,20 @@ func (a *apiClient) post(ctx context.Context, path string, payload, response any
 	// The problem body carries the stable error code; keep it for the log, never trust it for a decision.
 	head, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	var problem struct {
-		Code string `json:"code"`
+		Code   string `json:"code"`
+		Errors []struct {
+			Code string `json:"code"`
+		} `json:"errors"`
 	}
 	_ = json.Unmarshal(head, &problem)
 	if !namePattern.MatchString(problem.Code) {
 		problem.Code = ""
 	}
-	return 0, &statusError{status: resp.StatusCode, code: problem.Code}
+	unknown := false
+	for _, e := range problem.Errors {
+		unknown = unknown || e.Code == "unknown_field"
+	}
+	return 0, &statusError{status: resp.StatusCode, code: problem.Code, unknownField: unknown}
 }
 
 func newEventID() (string, error) {

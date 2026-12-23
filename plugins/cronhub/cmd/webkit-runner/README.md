@@ -261,7 +261,16 @@ sudo systemctl start webkit-runner
 | `webkit-runner drain` | Creates the drain file and returns (exit 0). |
 | `webkit-runner drain --wait` | Creates it and waits, without limit, until the attempt records and Local runs are gone. |
 | `webkit-runner drain --wait --timeout 5m` | The same, for at most 5 minutes; exit status 4 if attempts remain. |
-| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight) or 4. |
+| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight), 4 (attempts in flight, the runner can drain) or 5 (attempts in flight in a runner before 0.6, which cannot drain). |
+
+`drain --wait` returns when the records are gone **and** the runner process has exited (it reads the state directory
+lock), so an install that follows never replaces the binary under a runner that is still shutting down.
+
+**First upgrade from 0.5.** A 0.5 runner does not know the drain file, and `SIGUSR1` kills it (its runs become
+`unknown`): never send that signal to a runner older than 0.6. `drain` refuses to ask such a runner (exit 5, nothing
+written). Wait instead until `webkit-runner drain --wait --timeout 0` exits 0 and then `systemctl restart
+webkit-runner`. A 0.5 runner has gaps between attempts (a probe can exit 0 just before it claims the next one), so
+pause the machine's jobs first, or accept that one attempt can become `unknown`. From 0.6 on, the drain above applies.
 
 If the runner is not running and records remain, `drain --wait` says so and exits
 4 instead of waiting: start the runner so it can report them. A starting runner
@@ -272,7 +281,9 @@ the restart (there is no catch-up).
 The package post-install script ([packaging/postinst](packaging/postinst)) runs
 `systemctl try-restart` only when `drain --wait --timeout 0` reports nothing in
 flight; otherwise it leaves the old binary running and prints the drain
-commands above. There is no blocking `ExecReload`.
+commands above (for a runner before 0.6 it prints the wait-then-restart command instead). There is no blocking
+`ExecReload`. The probe and the restart are two commands: a runner that claims work between them leaves that attempt
+`unknown`. A 0.6 runner can close the window (drain it first, as above); an older one cannot.
 
 ### Upgrade notes
 
@@ -280,9 +291,16 @@ commands above. There is no blocking `ExecReload`.
   `held_attempt_ids` in the claim, and uses the batched check. A server that
   predates them rejects an unknown field with 422: the runner then repeats the
   heartbeat without the profile, and without capabilities if the server rejects
-  those too, logs the level it settled on and keeps one Central slot, one check
-  per attempt and a one-hour run cap. Nothing breaks; the new features simply
-  wait for the server. Every level is remembered only after a success.
+  those too, and logs the level it settled on. Only a 422 that names an unknown
+  field steps down, and a runner below the full level tries the full one again
+  every 10 minutes and after each credential renewal, so a server upgraded in
+  place is noticed without a restart. Without the profile (a server that has
+  `long_run/1` but not the slots protocol) the runner still advertises `long_run/1`,
+  so that server sends `max_run_seconds` and the ceiling and runs may last up to 6 h;
+  the runner keeps one Central slot and checks attempt by attempt. Without
+  capabilities (a server before Local mode) it advertises nothing, never gets a
+  long revision and caps itself at one hour. Nothing breaks; the new features
+  wait for the server.
 * **State format.** `attempt.json` of earlier releases becomes
   `attempts/<attempt_id>.json`: a new runner moves an existing file there at
   start (same content, atomic rename). A runner that finds both an `attempt.json`
@@ -293,8 +311,8 @@ commands above. There is no blocking `ExecReload`.
   `drain --wait --timeout 0` exits 0 and that `<state_dir>/attempts/` is gone,
   then install the older binary. If records remain, start the new runner and let
   it report them first.
-* An older server never gives this runner a run longer than one hour (it never
-  offers a revision it does not know the runner can carry).
+* A server that does not know `long_run/1` never gives this runner a run longer
+  than one hour (it never offers a revision it does not know the runner can carry).
 
 Reporting retries only failures that can succeed later: network errors,
 401 (a credential problem, not a verdict on the attempt), 408, 429 and 5xx,

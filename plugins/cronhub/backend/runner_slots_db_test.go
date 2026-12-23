@@ -398,3 +398,50 @@ func TestConcurrentClaimsNeverExceedTheSlots(t *testing.T) {
 	}
 	h.noDuplicates()
 }
+
+// A Local attempt that is unknown keeps a lease, but it is not a Central run: it holds no slot (3.4).
+func TestLocalAttemptsHoldNoCentralSlot(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("local-unknown", 1, slotsCapability, longRunCapability)
+	for i := range 2 {
+		job, _ := h.job("local-slot-"+strconv.Itoa(i), ptr(3600), r.id)
+		h.run(job)
+	}
+	a1, _ := r.claim()
+	if second, _ := r.claim(); second == nil || second.Attempt != a1.Attempt {
+		t.Fatal("setup: expected the replay of a1")
+	}
+	// While a1 is a Central attempt it holds the only slot.
+	r.start(*a1)
+	if next, _ := r.claim(); next != nil {
+		t.Fatal("a Central attempt did not hold the slot")
+	}
+	// Make a1 what the Local report path leaves behind: an unresolved attempt of a Local revision.
+	h.exec(`UPDATE cronhub.job_revisions SET mode='local',schedule='* * * * *',timezone='UTC',offline_ttl_seconds=300 WHERE id=$1`, a1.Revision)
+	if next, _ := r.claim(); next == nil || next.Attempt == a1.Attempt {
+		t.Fatalf("a Local attempt kept a Central slot: %v", next)
+	}
+}
+
+func TestBatchedCheckRefusesTopLevelAttemptAddressing(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("strict", 1, slotsCapability, longRunCapability)
+	job, _ := h.job("strict-job", ptr(3600), r.id)
+	h.run(job)
+	a, _ := r.claim()
+	m := r.base()
+	m.Attempts = []attemptTarget{{Attempt: a.Attempt, Execution: a.Execution, Target: a.Target, Revision: a.Revision}}
+	m.Target = a.Target
+	if code, _ := r.send("attempts_check", m); code != 422 {
+		t.Fatalf("top-level target_id: %d", code)
+	}
+	// Answers keep the request order whatever the lock order is.
+	b := *a
+	b.Attempt = uuid.New()
+	code, items, _ := r.checkBatch(b, *a)
+	var first uuid.UUID
+	_ = json.Unmarshal(items[0]["attempt_id"], &first)
+	if code != 200 || first != b.Attempt {
+		t.Fatalf("answers out of request order: %d", code)
+	}
+}

@@ -214,9 +214,21 @@ claim replay, the batched check), so a 0.6 runner and a 0.6 server meet on the f
 - **Old server, new runner.** The runner always sends `capabilities` (`slots/1`, `long_run/1`, `local_schedule/1` when
   configured) and the profile. A server that does not know a field answers 422 (`unknown_field`), and the heartbeat
   repeats one level down: without the profile (a B2 server), then without capabilities (a server before Local mode).
-  The level is remembered after a success, survives a credential renewal, and decides the rest: below the full level the
-  runner keeps one Central slot, sends no `held_attempt_ids`, checks attempt by attempt, and (no `max_run_seconds` in the
-  claim) caps a run at 3 600 s. A missing batched route (404/405) falls back to single checks.
+  Only a 422 that names an unknown field steps down. The level is remembered after a success, the full level is tried
+  again every 10 minutes and after each credential renewal (a server upgraded in place is noticed), and the level decides
+  the rest. At the capabilities level (a B2 server) the runner still advertises `long_run/1`, so that server sends
+  `max_run_seconds` and the ceiling and runs may last up to 6 h; the runner keeps one Central slot, sends no
+  `held_attempt_ids` and checks attempt by attempt. Only at the bare level (no capabilities, a server before Local mode)
+  the claim has no `max_run_seconds` and the runner caps a run at 3 600 s. A missing batched route (404/405) falls back to
+  single checks.
+- **Local attempts and slots.** A Local attempt that is unknown keeps a lease at the center but holds no Central slot (the
+  slot count joins the revision and skips `mode = 'local'`).
+- **First upgrade from 0.5.** A 0.5 runner knows neither the drain file nor `SIGUSR1` (which kills it). `drain` writes
+  nothing for a runner that did not announce itself in `<state_dir>/drain-capable` (its PID, removed at exit) and exits 5;
+  the post-install script then tells the operator to wait for `drain --wait --timeout 0` to exit 0 and restart. The probe
+  and the restart are two commands, so a claim between them leaves one attempt `unknown` (documented race).
+- **Machine cap lowered after publish.** The runner uses the lower value: the run is killed at the cap and reported
+  `timed_out`.
 - **Old runner, new server.** Unchanged by construction: no `slots/1` means one slot, no `profile` clears the stored one,
   an absent `held_attempt_ids` is an empty list, and replies to a runner without `long_run/1` carry exactly the 0.5
   fields (also in the batched route).

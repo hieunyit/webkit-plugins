@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -369,7 +371,8 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	// Replay a lost claim response for the same credential generation until start is accepted, but only for a claimed
 	// attempt the runner does not list in held_attempt_ids (the ones it holds are not lost), and claim at most one
 	// attempt per request. The runner holds at most `slots` attempts with a lease (an unknown attempt keeps its
-	// slot until it is reconciled): more are refused here, whatever the runner thinks it may take.
+	// slot until it is reconciled): more are refused here, whatever the runner thinks it may take. Local attempts
+	// hold no slot (managed-scripts.md 3.4): a Local report that is unknown keeps a lease but is not a Central run.
 	err = tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
  JOIN cronhub.job_executions e ON e.id=t.execution_id JOIN cronhub.job_revisions r ON r.id=t.revision_id
@@ -385,7 +388,8 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
  AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
  AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
  AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
-                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)<$8::int
+                JOIN cronhub.job_revisions orev ON orev.id=ot.revision_id
+                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int
  ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots).
 		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -440,6 +444,9 @@ func addCeiling(ctx context.Context, tx pgx.Tx, reply map[string]any, attempt uu
 // same answer a single check would give, in one transaction. An attempt that does not exist for this runner
 // answers canceled with code not_found, like the 404 of a single check (the runner then treats the lease as lost).
 func checkAttempts(ctx context.Context, tx pgx.Tx, m machineMessage, generation int64) (any, error) {
+	if m.Attempt != uuid.Nil || m.Target != uuid.Nil || m.Execution != uuid.Nil || m.Revision != uuid.Nil {
+		return nil, invalidField("/attempts", apierr.FieldInvalidFormat, "Address attempts only inside attempts[]")
+	}
 	if len(m.Attempts) < 1 || len(m.Attempts) > maxRunnerSlots {
 		return nil, invalidField("/attempts", apierr.FieldOutOfRange, "Between 1 and "+strconv.Itoa(maxRunnerSlots)+" attempts")
 	}
@@ -450,13 +457,17 @@ func checkAttempts(ctx context.Context, tx pgx.Tx, m machineMessage, generation 
 		}
 		seen[a.Attempt] = true
 	}
-	replies := make([]map[string]any, 0, len(m.Attempts))
-	for _, a := range m.Attempts {
+	// Attempts are locked in id order, whatever the request order, so two batches that overlap (a retry, a second
+	// request) never wait for each other in opposite orders. The answers keep the request order.
+	order := slices.Clone(m.Attempts)
+	slices.SortFunc(order, func(a, b attemptTarget) int { return bytes.Compare(a.Attempt[:], b.Attempt[:]) })
+	byID := make(map[uuid.UUID]map[string]any, len(order))
+	for _, a := range order {
 		one := m
 		one.Attempt, one.Execution, one.Target, one.Revision = a.Attempt, a.Execution, a.Target, a.Revision
 		reply, _, err := machineAttempt(ctx, tx, one, "check", generation)
 		if errors.Is(err, pgx.ErrNoRows) {
-			replies = append(replies, map[string]any{"attempt_id": a.Attempt, "canceled": true, "code": "not_found"})
+			byID[a.Attempt] = map[string]any{"attempt_id": a.Attempt, "canceled": true, "code": "not_found"}
 			continue
 		}
 		if err != nil {
@@ -464,7 +475,11 @@ func checkAttempts(ctx context.Context, tx pgx.Tx, m machineMessage, generation 
 		}
 		item := reply.(map[string]any)
 		item["attempt_id"] = a.Attempt
-		replies = append(replies, item)
+		byID[a.Attempt] = item
+	}
+	replies := make([]map[string]any, 0, len(m.Attempts))
+	for _, a := range m.Attempts {
+		replies = append(replies, byID[a.Attempt])
 	}
 	return map[string]any{"protocol_version": 1, "attempts": replies}, nil
 }

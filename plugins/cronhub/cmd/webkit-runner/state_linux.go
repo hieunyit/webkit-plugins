@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -98,16 +99,37 @@ func (s *stateStore) readAttempts(identity binding) ([]*attemptRecord, error) {
 			_ = os.Remove(filepath.Join(s.dir, attemptsDir, name))
 			continue
 		}
-		record, err := s.readAttemptFile(filepath.Join(s.dir, attemptsDir, name), identity)
-		if err != nil {
-			return nil, fmt.Errorf("attempt record %s: %w", name, err)
+		path := filepath.Join(s.dir, attemptsDir, name)
+		record, err := s.readAttemptFile(path, identity)
+		if err == nil && name != record.Offer.AttemptID+".json" {
+			err = errors.New("the file name does not match its attempt")
 		}
-		if name != record.Offer.AttemptID+".json" {
-			return nil, fmt.Errorf("attempt record %s: the file name does not match its attempt", name)
+		if err != nil {
+			// One bad record must not stop the runner (and every task in flight with it): it is set aside as an
+			// audit copy and the runner goes on. The server learns of the attempt when its lease runs out.
+			log.Printf("attempt record %s is unusable (%v); moving it to %s/", name, err, rejectedDir)
+			if qerr := s.quarantine(path, name); qerr != nil {
+				return nil, fmt.Errorf("set aside attempt record %s: %w", name, qerr)
+			}
+			continue
 		}
 		records = append(records, record)
 	}
 	return records, nil
+}
+
+// quarantine moves an unusable file into rejected/ under a name that cannot clash with the audit copies of results.
+func (s *stateStore) quarantine(path, name string) error {
+	dir := filepath.Join(s.dir, rejectedDir)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	target := filepath.Join(dir, time.Now().UTC().Format("20060102T150405.000000000Z")+"-corrupt-"+name)
+	if err := os.Rename(path, target); err != nil {
+		return err
+	}
+	s.pruneRejected(dir, time.Now())
+	return syncDir(filepath.Join(s.dir, attemptsDir))
 }
 
 func (s *stateStore) readAttemptFile(path string, identity binding) (*attemptRecord, error) {
@@ -142,7 +164,7 @@ func (s *stateStore) migrateLegacyAttempt() error {
 	} else if err != nil {
 		return err
 	}
-	if entries, err := os.ReadDir(filepath.Join(s.dir, attemptsDir)); err == nil && len(entries) > 0 {
+	if entries, err := os.ReadDir(filepath.Join(s.dir, attemptsDir)); err == nil && countRecords(entries) > 0 {
 		return fmt.Errorf("both %s and a non-empty %s/ exist in the state directory: a runner of an earlier release ran after this one; drain the runner, then keep only the records you want", attemptFile, attemptsDir)
 	}
 	file, err := os.Open(legacy)
@@ -169,6 +191,17 @@ func (s *stateStore) migrateLegacyAttempt() error {
 		return err
 	}
 	return s.sync()
+}
+
+// countRecords counts attempt records, not the temporary files of an interrupted write.
+func countRecords(entries []os.DirEntry) int {
+	n := 0
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), ".runner-write-") {
+			n++
+		}
+	}
+	return n
 }
 
 // writeAttempt persists one attempt record durably.

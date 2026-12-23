@@ -163,17 +163,21 @@ func (r *runner) saveOutcome(record *attemptRecord, result outcome) error {
 
 // cycle is one pass of the main loop: heartbeat, report what finished, claim more work when a slot is free. It
 // returns quickly, whatever the workers are doing.
+//
+// Nothing here ends the runner for a problem with one record or one write: a fatal result would cancel every task in
+// flight, so such failures are returned as a retry and the record concerned is set aside (see readAttempts).
 func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
+	// A drain asked for must be seen even while the server cannot be reached.
+	r.checkDrainFile()
 	if err := r.heartbeat(ctx); err != nil {
 		return fmt.Errorf("heartbeat: %w", err), nil
 	}
-	r.checkDrainFile()
 	// The workers are listed before the records are read. A worker that finished before the listing has written its
 	// result, so the read sees it; a worker listed here is left alone this pass even if it finishes meanwhile.
 	busy := r.activeIDs()
 	records, err := r.state.readAttempts(r.api().runner)
 	if err != nil {
-		return nil, fmt.Errorf("read attempt spool: %w", err)
+		return fmt.Errorf("read attempt spool: %w", err), nil
 	}
 	held := make([]string, 0, len(records))
 	reported := false
@@ -187,7 +191,11 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 			// An interruption between claim and durable completion leaves execution uncertain. Reconcile the attempt
 			// from disk without invoking the task.
 			if err := r.saveOutcome(record, outcome{status: "unknown"}); err != nil {
-				return nil, err
+				if retry == nil {
+					retry = err
+				}
+				held = append(held, id)
+				continue
 			}
 		}
 		if ctx.Err() != nil {
@@ -195,7 +203,7 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 		}
 		done, rerr, ferr := r.reportRecord(ctx, record)
 		if ferr != nil {
-			return nil, ferr
+			rerr = ferr
 		}
 		if rerr != nil && retry == nil {
 			retry = rerr
@@ -210,9 +218,11 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 	if reported || ctx.Err() != nil || r.draining.Load() || len(held) >= r.centralSlots() {
 		return retry, nil
 	}
-	if cerr, ferr := r.claimNew(ctx, held); ferr != nil {
-		return nil, ferr
-	} else if cerr != nil && retry == nil {
+	cerr, ferr := r.claimNew(ctx, held)
+	if ferr != nil {
+		cerr = ferr
+	}
+	if cerr != nil && retry == nil {
 		retry = cerr
 	}
 	return retry, nil
@@ -274,11 +284,12 @@ func (r *runner) claimNew(ctx context.Context, held []string) (retry, fatal erro
 	}
 	startEvent, err := newEventID()
 	if err != nil {
-		return nil, err
+		return err, nil
 	}
 	record := &attemptRecord{Offer: *offer, StartEventID: startEvent}
 	if err := r.state.writeAttempt(record); err != nil {
-		return nil, fmt.Errorf("persist claimed attempt: %w", err)
+		// Not started, so nothing ran: the claim stays with the server, which replays it (the lease ends otherwise).
+		return fmt.Errorf("persist claimed attempt: %w", err), nil
 	}
 	w := newAttemptWorker(record.Offer.attemptRef)
 	r.register(w)

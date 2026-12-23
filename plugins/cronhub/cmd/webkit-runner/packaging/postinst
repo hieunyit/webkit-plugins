@@ -2,8 +2,16 @@
 # Package post-install rule for webkit-runner (docs/architecture/managed-scripts.md 2.2, "Runner upgrade").
 #
 # The new binary is already in place when this runs; the old process keeps running from the old file. Restart it
-# only when no attempt is in flight, because a restart turns every run in flight into `unknown`. `drain --wait
-# --timeout 0` only reports (it asks for nothing) and exits 0 when nothing is in flight, 4 when something is.
+# only when no attempt is in flight, because a restart turns every run in flight into `unknown`.
+#
+# `drain --wait --timeout 0` only reports (it asks for nothing): exit 0 nothing in flight, 4 attempts in flight in a
+# runner that can drain (0.6 or later), 5 attempts in flight in a runner that cannot (before 0.6, the first upgrade).
+# A runner before 0.6 must never be sent SIGUSR1 (that kills it and turns its runs into `unknown`) and does not read the
+# drain file, so it is not asked to drain.
+#
+# Known race: a runner claims work between the probe and the restart, and that attempt becomes `unknown`. The window
+# is the time between two commands; a runner that cannot drain cannot close it. Pause the jobs of the machine first
+# when even that is not acceptable.
 set -eu
 
 unit=webkit-runner.service
@@ -14,9 +22,22 @@ systemctl daemon-reload || true
 if ! systemctl is-active --quiet "$unit"; then
 	exit 0
 fi
-if "$binary" drain --wait --timeout 0 --config "$config"; then
+rc=0
+"$binary" drain --wait --timeout 0 --config "$config" || rc=$?
+case "$rc" in
+0)
 	systemctl try-restart "$unit"
-else
+	;;
+5)
+	cat >&2 <<MSG
+The running webkit-runner is older than 0.6 and has attempts in flight. It cannot be drained (it ignores the drain
+file, and SIGUSR1 would kill it), so it keeps running and is not restarted. Repeat until it reports nothing in flight,
+then restart it:
+
+    $binary drain --wait --timeout 0 --config $config && systemctl restart $unit
+MSG
+	;;
+*)
 	cat >&2 <<MSG
 webkit-runner has attempts in flight, so the old binary keeps running and is not restarted.
 When you are ready to switch, drain it (it stops claiming work and exits when its runs are reported):
@@ -26,4 +47,5 @@ When you are ready to switch, drain it (it stops claiming work and exits when it
 
 After a clean drain the runner exits 0 and stays stopped; start it again as shown above.
 MSG
-fi
+	;;
+esac

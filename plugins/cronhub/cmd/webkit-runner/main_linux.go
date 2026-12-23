@@ -24,6 +24,9 @@ func main() {
 		if errors.Is(err, errDrainPending) {
 			os.Exit(exitDrainPending)
 		}
+		if errors.Is(err, errDrainUnsupported) {
+			os.Exit(exitDrainUnsupported)
+		}
 		os.Exit(1)
 	}
 }
@@ -80,6 +83,11 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		}
 		return enroll(ctx, cfg, state, value)
 	}
+	// SIGUSR1 starts a drain; installed before anything slow so that an early signal never takes the default action
+	// (terminate). The goroutine that acts on it starts once the runner exists.
+	drainSignal := make(chan os.Signal, 1)
+	signal.Notify(drainSignal, syscall.SIGUSR1)
+	defer signal.Stop(drainSignal)
 	if err := requireNoNewPrivileges(); err != nil {
 		return err
 	}
@@ -112,9 +120,10 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	}
 	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser}
 	defer func() { service.client.http.CloseIdleConnections() }()
-	drainSignal := make(chan os.Signal, 1)
-	signal.Notify(drainSignal, syscall.SIGUSR1)
-	defer signal.Stop(drainSignal)
+	if err := writeDrainMarker(cfg.StateDir); err != nil {
+		return err
+	}
+	defer removeDrainMarker(cfg.StateDir)
 	go func() {
 		for {
 			select {

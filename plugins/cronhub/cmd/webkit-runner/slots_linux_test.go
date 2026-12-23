@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -76,7 +77,8 @@ func (f *fakeCentral) handler() http.HandlerFunc {
 		reject := func() {
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "status": 422})
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "status": 422,
+				"errors": []map[string]any{{"pointer": "/profile", "code": "unknown_field"}}})
 		}
 		lease := func() map[string]any {
 			reply := map[string]any{"canceled": false, "expires_at": time.Now().Add(maxLease)}
@@ -774,20 +776,195 @@ func TestCredentialRenewalMidRunKeepsTheRunAlive(t *testing.T) {
 	}
 }
 
-func TestRenewKeepsWhatWasLearnedAboutTheServer(t *testing.T) {
+func TestRenewStartsTheNewClientAtTheFullLevel(t *testing.T) {
 	f := newRenewalFixture(t)
 	f.r.client.proto.Store(protoCapabilities)
 	f.r.client.noBatchCheck.Store(true)
 	f.r.config.Execution = executionConfig{CentralSlots: 2}
+	f.r.nextHeartbeat = time.Now().Add(time.Hour)
 	if _, err := f.r.renew(t.Context(), f.first); err != nil {
 		t.Fatal(err)
 	}
-	if f.r.api().proto.Load() != protoCapabilities || !f.r.api().noBatchCheck.Load() {
-		t.Fatal("a renewal forgot the server's protocol level")
+	// A renewal is a moment to notice an upgraded server: the new client starts at the top and heartbeats at once.
+	if f.r.api().proto.Load() != protoFull || f.r.api().noBatchCheck.Load() || !f.r.nextHeartbeat.IsZero() {
+		t.Fatal("the renewed client did not start over")
 	}
 	if f.r.api().profile == nil || f.r.api().profile.Slots != 2 {
 		t.Fatal("the renewed client lost the profile")
 	}
+}
+
+func TestSteppedDownRunnerProbesTheFullLevelAgain(t *testing.T) {
+	f := &fakeCentral{t: t, oldServer: true}
+	r, _, _ := slotRunner(t, f, executionConfig{CentralSlots: 2})
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	c := r.api()
+	c.clock = func() time.Time { return now }
+	if err := c.heartbeat(t.Context(), nil); err != nil || c.proto.Load() != protoCapabilities {
+		t.Fatalf("step down: %v level %d", err, c.proto.Load())
+	}
+	f.mu.Lock()
+	n := len(f.heartbeats)
+	f.mu.Unlock()
+	// Before the probe is due the heartbeat goes straight to the remembered level.
+	now = now.Add(heartbeatReprobe - time.Second)
+	_ = c.heartbeat(t.Context(), nil)
+	f.mu.Lock()
+	same := len(f.heartbeats) == n+1
+	f.mu.Unlock()
+	if !same {
+		t.Fatal("a heartbeat before the probe was due tried the full level")
+	}
+	// The server is upgraded in place: the next due probe succeeds and the runner is back at the top.
+	f.mu.Lock()
+	f.oldServer = false
+	f.mu.Unlock()
+	now = now.Add(2 * time.Second)
+	if err := c.heartbeat(t.Context(), nil); err != nil || c.proto.Load() != protoFull {
+		t.Fatalf("probe: %v level %d", err, c.proto.Load())
+	}
+	f.mu.Lock()
+	_, withProfile := f.heartbeats[len(f.heartbeats)-1]["profile"]
+	f.mu.Unlock()
+	if !withProfile {
+		t.Fatal("the probe did not carry the profile")
+	}
+}
+
+func TestOnlyAnUnknownFieldRefusalStepsDown(t *testing.T) {
+	var levels []string
+	var mu sync.Mutex
+	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		var body map[string]any
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		_, hasProfile := body["profile"]
+		levels = append(levels, fmt.Sprint(hasProfile))
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		// A validation error that is not about an unknown field (for example a bad task reference).
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "errors": []map[string]any{{"pointer": "/tasks/0", "code": "invalid_format"}}})
+	})
+	client.capabilities = []string{slotsCapability}
+	client.profile = &heartbeatProfile{Slots: 1, MaxRunSeconds: 60}
+	if err := client.heartbeat(t.Context(), nil); err == nil || client.proto.Load() != protoFull {
+		t.Fatalf("a 422 that names no unknown field changed the level: %v %d", err, client.proto.Load())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(levels) != 1 {
+		t.Fatalf("the heartbeat was repeated %d times", len(levels))
+	}
+}
+
+func TestDrainFileIsSeenWhileHeartbeatsFail(t *testing.T) {
+	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
+	state := &stateStore{dir: t.TempDir()}
+	r := &runner{client: client, state: state, jitter: func() float64 { return 0 }}
+	if err := os.WriteFile(filepath.Join(state.dir, drainFile), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if retry, _ := r.cycle(t.Context()); retry == nil {
+		t.Fatal("the failing heartbeat was not reported")
+	}
+	if !r.draining.Load() {
+		t.Fatal("the drain file was not noticed while the server was unreachable")
+	}
+}
+
+// One unusable record, or a failing write, must not end the runner: that would cancel every task in flight.
+func TestACorruptRecordIsSetAsideAndRunsContinue(t *testing.T) {
+	f := &fakeCentral{t: t, offers: []assignment{offerN(1)}}
+	r, state, gate := slotRunner(t, f, executionConfig{CentralSlots: 2})
+	r.mustCycle(t, t.Context())
+	gate.waitStarted(t)
+	dir := filepath.Join(state.dir, attemptsDir)
+	if err := os.WriteFile(filepath.Join(dir, attemptN(7).AttemptID+".json"), []byte("{not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stray.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	retry, fatal := r.cycle(t.Context())
+	if retry != nil || fatal != nil {
+		t.Fatalf("a corrupt record stopped the cycle: %v %v", retry, fatal)
+	}
+	if len(gate.started) != 0 || len(r.activeIDs()) != 1 {
+		t.Fatal("the running attempt was disturbed")
+	}
+	entries, _ := os.ReadDir(filepath.Join(state.dir, rejectedDir))
+	if len(entries) != 2 {
+		t.Fatalf("%d records set aside, want 2", len(entries))
+	}
+	if n := spooled(t, state); n != 1 {
+		t.Fatalf("%d records left, want the running one", n)
+	}
+	gate.finish(1, outcome{status: "succeeded"})
+	r.wait()
+}
+
+func TestLeftoverTempFilesDoNotBlockTheMigration(t *testing.T) {
+	state := &stateStore{dir: t.TempDir()}
+	legacy := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
+	if err := state.write(attemptFile, &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(state.dir, attemptsDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state.dir, attemptsDir, ".runner-write-123"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.migrateLegacyAttempt(); err != nil {
+		t.Fatalf("an interrupted write blocked the migration: %v", err)
+	}
+}
+
+func TestRunnerHoldsStateReadsTheLockTable(t *testing.T) {
+	dir := t.TempDir()
+	if runnerHoldsState(dir) {
+		t.Fatal("no lock file, no runner")
+	}
+	file, err := os.OpenFile(filepath.Join(dir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if runnerHoldsState(dir) {
+		t.Fatal("an unlocked file counts as a runner")
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	if !runnerHoldsState(dir) {
+		t.Fatal("a held lock was not seen")
+	}
+	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	if runnerHoldsState(dir) {
+		t.Fatal("a released lock was still seen")
+	}
+}
+
+func TestDrainMarkerNamesALiveRunner(t *testing.T) {
+	dir := t.TempDir()
+	if drainCapable(dir) {
+		t.Fatal("no marker")
+	}
+	if err := writeDrainMarker(dir); err != nil {
+		t.Fatal(err)
+	}
+	if !drainCapable(dir) {
+		t.Fatal("the marker of this process was not accepted")
+	}
+	// A marker left by a process that is gone (a crash, then a downgrade) means nothing.
+	if err := os.WriteFile(filepath.Join(dir, drainMarker), []byte("2147483646\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if drainCapable(dir) {
+		t.Fatal("a stale marker was accepted")
+	}
+	removeDrainMarker(dir)
 }
 
 func TestDrainStopsClaimingWaitsForTheRunAndExitsClean(t *testing.T) {
@@ -893,13 +1070,18 @@ func TestDrainCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	var polls int
+	alive := true
 	deps := drainDeps{
 		now:     time.Now,
-		running: func(string) bool { return true },
+		running: func(string) bool { return alive },
+		capable: func(string) bool { return true },
 		sleep: func(context.Context, time.Duration) error {
 			polls++
 			if polls == 3 {
 				_ = os.Remove(record) // the runner reported the attempt
+			}
+			if polls == 4 {
+				alive = false // and exited
 			}
 			return nil
 		},
@@ -914,7 +1096,7 @@ func TestDrainCommand(t *testing.T) {
 	}
 	// --wait asks, then waits until the record is gone.
 	out.Reset()
-	if err := runDrain(t.Context(), dir, true, -1, &out, deps); err != nil || polls != 3 {
+	if err := runDrain(t.Context(), dir, true, -1, &out, deps); err != nil || polls != 4 {
 		t.Fatalf("wait: %v after %d polls\n%s", err, polls, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, drainFile)); err != nil {
@@ -924,6 +1106,7 @@ func TestDrainCommand(t *testing.T) {
 		t.Fatalf("probe with nothing in flight: %v", err)
 	}
 	// A timeout with the attempt still there.
+	alive = true
 	if err := os.WriteFile(record, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -932,6 +1115,24 @@ func TestDrainCommand(t *testing.T) {
 	deps.sleep = func(context.Context, time.Duration) error { return nil }
 	if err := runDrain(t.Context(), dir, true, 5*time.Minute, &out, deps); !errors.Is(err, errDrainPending) || !strings.Contains(out.String(), "timed out") {
 		t.Fatalf("timeout: %v\n%s", err, out.String())
+	}
+	// An older runner (no drain) in flight: nothing is asked of it, the answer is exit status 5.
+	if err := os.WriteFile(record, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(dir, drainFile))
+	old := deps
+	old.capable = func(string) bool { return false }
+	out.Reset()
+	if err := runDrain(t.Context(), dir, true, -1, &out, old); !errors.Is(err, errDrainUnsupported) || !strings.Contains(out.String(), "predates drain") {
+		t.Fatalf("older runner: %v\n%s", err, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, drainFile)); err == nil {
+		t.Fatal("a drain file was created for a runner that cannot drain")
+	}
+	// The probe is allowed against it, and exits 5 (not 4) while attempts are in flight.
+	if err := runDrain(t.Context(), dir, true, 0, &out, old); !errors.Is(err, errDrainUnsupported) {
+		t.Fatalf("probe of an older runner: %v", err)
 	}
 	// A runner that is not running cannot report: waiting would never end.
 	deps.running = func(string) bool { return false }
@@ -953,6 +1154,34 @@ func TestDrainCommand(t *testing.T) {
 	}
 	if err := runDrain(t.Context(), dir, true, 0, &out, deps); !errors.Is(err, errDrainPending) {
 		t.Fatalf("a Local run in flight: %v", err)
+	}
+}
+
+// With the records gone but the process still running, --wait keeps waiting until it has exited.
+func TestDrainWaitsForTheProcessToExit(t *testing.T) {
+	dir := t.TempDir()
+	polls := 0
+	deps := drainDeps{
+		now:     time.Now,
+		capable: func(string) bool { return true },
+		running: func(string) bool { return polls < 3 },
+		sleep:   func(context.Context, time.Duration) error { polls++; return nil },
+	}
+	var out bytes.Buffer
+	if err := runDrain(t.Context(), dir, true, -1, &out, deps); err != nil || polls != 3 {
+		t.Fatalf("%v after %d polls", err, polls)
+	}
+	// A probe does not wait for anything.
+	polls = 0
+	deps.running = func(string) bool { return true }
+	if err := runDrain(t.Context(), dir, true, 0, &out, deps); err != nil || polls != 0 {
+		t.Fatalf("probe: %v %d", err, polls)
+	}
+	// And the wait is bounded.
+	clock := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	deps.now = func() time.Time { clock = clock.Add(time.Minute); return clock }
+	if err := runDrain(t.Context(), dir, true, 5*time.Minute, &out, deps); !errors.Is(err, errDrainPending) {
+		t.Fatalf("a process that never exits: %v", err)
 	}
 }
 

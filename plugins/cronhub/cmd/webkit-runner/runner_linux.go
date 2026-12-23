@@ -208,9 +208,10 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			}
 			previous := r.api()
 			previous.http.CloseIdleConnections()
-			// What was learned about the server (heartbeat level, batched check) is about the server, not the credential.
-			client.proto.Store(previous.proto.Load())
-			client.noBatchCheck.Store(previous.noBatchCheck.Load())
+			// A new client starts at the full protocol level and learns the server again with the next heartbeat, which
+			// is sent at once: a renewal is also a moment to notice a server that was upgraded meanwhile.
+			client.clock = previous.clock
+			r.nextHeartbeat = time.Time{}
 			r.clientMu.Lock()
 			r.client = client
 			r.clientMu.Unlock()
