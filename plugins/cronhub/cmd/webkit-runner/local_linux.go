@@ -31,7 +31,7 @@ const (
 	// ticks are reported missed, never run).
 	localCatchUp   = 10 * time.Minute
 	localMaxJobs   = 64
-	localMaxRun    = 8
+	localMaxRun    = 8 // the default of execution.local_slots
 	localMaxSpool  = 100
 	localDir       = "local"
 	localStateFile = "state.json"
@@ -351,8 +351,14 @@ func (s *localScheduler) handleTick(ctx context.Context, job *localJobState, tic
 	case !current:
 		record("missed") // no catch-up burst (plan line 47)
 		return
-	case job.Running != nil || s.running[job.JobID] || len(s.running) >= localMaxRun:
+	case job.Running != nil || s.running[job.JobID]:
 		record("skipped_overlap") // forbid is the only concurrency policy (plan line 48)
+		return
+	case s.r.draining.Load():
+		// Draining for an upgrade: nothing new starts (managed-scripts.md 2.2). The wire has no reason field before
+		// R3 adds it, so the tick is reported skipped_overlap and the reason is in the log.
+		log.Printf("local job %s: tick %s is skipped_overlap because the runner is draining", job.JobID, tick.Format(time.RFC3339))
+		record("skipped_overlap")
 		return
 	case s.spoolCount() >= localMaxSpool:
 		log.Printf("local report spool is full; job %s is not started", job.JobID)
@@ -363,9 +369,15 @@ func (s *localScheduler) handleTick(ctx context.Context, job *localJobState, tic
 		record("policy_denied")
 		return
 	}
+	// The Local pool (default 8 runs, today's localMaxRun) and the machine-wide max_tasks limit.
+	if !s.r.pools().tryAcquire(poolLocal) {
+		record("skipped_overlap")
+		return
+	}
 	job.Running = &localRun{Tick: tick, EventID: event, StartedAt: now}
 	if err := s.saveLocked(); err != nil {
 		job.Running = nil
+		s.r.pools().release(poolLocal)
 		log.Printf("unable to persist the start of a local run: %v", err)
 		return
 	}
@@ -377,6 +389,7 @@ func (s *localScheduler) handleTick(ctx context.Context, job *localJobState, tic
 
 func (s *localScheduler) execute(ctx context.Context, job *localJobState, t task, run localRun) {
 	defer s.wg.Done()
+	defer s.r.pools().release(poolLocal)
 	runCtx, cancel := context.WithCancelCause(ctx)
 	timer := time.AfterFunc(time.Duration(t.TimeoutSeconds)*time.Second, func() { cancel(errTimedOut) })
 	result := s.r.runTask(runCtx, t, s.r.config.LogLimitBytes, s.r.patterns)

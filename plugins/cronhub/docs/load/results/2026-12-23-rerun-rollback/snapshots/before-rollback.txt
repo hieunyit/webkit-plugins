@@ -1,0 +1,19 @@
+# before-rollback at 18:26:10 UTC
+plugin migrations applied 14 16
+executions 17
+targets 58
+attempts 58
+events 172
+results 57
+log chunks 0
+non-final attempts 0
+audit events (cronhub.*) 208
+incident tables 3
+index attempts_recent_finish 1
+invalid indexes 0
+schedule cronhub.incidents 2026-12-23 18:26:03.499148+00 2026-12-23 18:27:00+00
+schedule cronhub.dispatch 2026-12-23 18:26:03.499148+00 2026-12-23 18:27:00+00
+schedule cronhub.archive_reconcile 2026-12-23 18:25:03.497945+00 2026-12-23 18:30:00+00
+core jobs cronhub.archive_reconcile succeeded 2
+core jobs cronhub.dispatch succeeded 7
+core jobs cronhub.incidents succeeded 2

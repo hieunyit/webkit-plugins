@@ -23,7 +23,7 @@ func TestAssignmentCannotIntroduceCommandsOrChangeCatalogVersion(t *testing.T) {
 	offer := assignment{attemptRef: testAttempt(b), TaskID: "report.health", TaskVersion: "2.0.0",
 		PolicyID: "report-readonly", PolicyVersion: "1.0.0", ExpiresAt: time.Now().Add(time.Minute)}
 	r := runner{config: config{Tasks: []task{{ID: "report.health", Version: "1.0.0", PolicyID: "report-readonly", PolicyVersion: "1.0.0"}}}}
-	if got := r.runAssignment(t.Context(), attemptRecord{Offer: offer}); got.status != "policy_denied" {
+	if got := r.runAssignment(t.Context(), &attemptRecord{Offer: offer}, newAttemptWorker(offer.attemptRef)); got.status != "policy_denied" {
 		t.Fatalf("uninstalled version status=%s", got.status)
 	}
 	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
@@ -33,7 +33,7 @@ func TestAssignmentCannotIntroduceCommandsOrChangeCatalogVersion(t *testing.T) {
 		response["command"] = "/usr/bin/id"
 		_ = json.NewEncoder(w).Encode(response)
 	})
-	if _, err := client.claim(t.Context()); err == nil {
+	if _, err := client.claim(t.Context(), nil); err == nil {
 		t.Fatal("assignment accepted a remote command field")
 	}
 }
@@ -50,7 +50,7 @@ func TestRedactionPrecedesDurableSpooling(t *testing.T) {
 	if err := r.saveOutcome(record, outcome{status: "succeeded", log: capture.output.String()}); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(state.dir, attemptFile))
+	data, err := os.ReadFile(filepath.Join(state.dir, attemptsDir, record.Offer.AttemptID+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,10 +195,15 @@ func TestMonitorStopsTaskOnControllerCancellationAndLostLease(t *testing.T) {
 				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"canceled": true, "expires_at": time.Now().Add(time.Minute)})
 			})
+			client.proto.Store(protoCapabilities) // an older server: one check per attempt
 			r := runner{client: client, config: config{LogLimitBytes: 128}, runTask: func(ctx context.Context, task task, limit int, patterns []*regexp.Regexp) outcome {
 				return execute(ctx, task, nil, limit, patterns)
 			}}
-			result := r.monitor(t.Context(), task{Executable: "/usr/bin/sleep", Args: []string{"30"}, WorkingDir: "/", TimeoutSeconds: 10}, testAttempt(testBinding()), time.Now().Add(time.Minute))
+			w := newAttemptWorker(testAttempt(testBinding()))
+			r.register(w)
+			w.setStarted(time.Now())
+			r.checkRound(t.Context()) // the verdict waits in the worker until the monitor looks
+			result := r.monitor(t.Context(), task{Executable: "/usr/bin/sleep", Args: []string{"30"}, WorkingDir: "/", TimeoutSeconds: 10}, w, monitorPlan{leaseExpires: time.Now().Add(time.Minute)})
 			if result.status != tc.status {
 				t.Fatalf("status=%s, want %s", result.status, tc.status)
 			}

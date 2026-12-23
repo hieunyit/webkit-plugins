@@ -8,11 +8,23 @@ import (
 	"net/http"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 const (
+	slotsCapability   = "slots/1"
+	longRunCapability = "long_run/1"
+
+	// A run younger than youngRunAge is checked every checkInterval, an older one every longRunCheckInterval
+	// (docs/architecture/managed-scripts.md 3.4), so a day of long runs does not cost a request every two seconds each.
+	youngRunAge          = 10 * time.Minute
+	longRunCheckInterval = 10 * time.Second
+	// ceilingMargin: the task is killed this long before the server's lease ceiling (claim + max_run_seconds + 120 s),
+	// so the timed_out result still fits the 120 s grace.
+	ceilingMargin = time.Minute
+
 	checkInterval     = 2 * time.Second
 	heartbeatInterval = 15 * time.Second
 	// maxLease is the lease term of a claim and of each renewal (backend ledger.LeaseTerm).
@@ -85,11 +97,23 @@ type runner struct {
 	// sleep and jitter are replaced in tests; nil selects real time.
 	sleep  func(context.Context, time.Duration) error
 	jitter func() float64
-	// onFirstRenewal persists that the lease of the running attempt was renewed, so a restart knows the
-	// server's lease can outlive the offer it holds (see unknownRetryDeadline). Nil in tests.
+	// onFirstRenewal is called, when set, after the lease of an attempt was renewed for the first time. The runner
+	// itself persists that fact in the attempt record (see unknownRetryDeadline); this is only a test hook.
 	onFirstRenewal func()
 	// Integration tests can use their own UID to exercise the protocol without root.
 	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
+
+	// Concurrent attempts (worker_linux.go). Every claimed attempt runs in a worker goroutine of its own; the main
+	// loop never waits for a run, so heartbeats, credential renewal, reports and claims continue.
+	mu       sync.Mutex
+	active   map[string]*attemptWorker
+	slots    *slotPools
+	woken    chan struct{}
+	workers  sync.WaitGroup
+	local    *localScheduler
+	draining atomic.Bool
+	// monitorTick replaces checkInterval as the renewal cadence of a worker in tests; zero selects checkInterval.
+	monitorTick time.Duration
 }
 
 // api is the current client; use it from any goroutine other than the main loop.
@@ -99,17 +123,28 @@ func (r *runner) api() *apiClient {
 	return r.client
 }
 
-func (r *runner) run(ctx context.Context, creds credentials) error {
+func (r *runner) run(parent context.Context, creds credentials) error {
+	// Every return, including a fatal one, ends the tasks still running and waits for their outcomes to be recorded.
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	r.checkDrainFile()
 	if r.config.LocalSchedule {
 		local := newLocalScheduler(r)
 		if err := local.load(); err != nil {
 			return fmt.Errorf("load local schedule state: %w", err)
 		}
-		localCtx, stop := context.WithCancel(ctx)
+		r.mu.Lock()
+		r.local = local
+		r.mu.Unlock()
 		done := make(chan struct{})
-		go func() { defer close(done); local.run(localCtx) }()
-		defer func() { stop(); <-done }()
+		go func() { defer close(done); local.run(ctx) }()
+		defer func() { cancel(); <-done }()
 	}
+	// Workers end with the context (a task is killed and its attempt recorded as unknown), and they are waited for
+	// before the runner returns, so no outcome is lost to an exit.
+	checking := make(chan struct{})
+	go func() { defer close(checking); r.checkLoop(ctx) }()
+	defer func() { cancel(); <-checking; r.workers.Wait() }()
 	for ctx.Err() == nil {
 		var err error
 		if creds, err = r.maybeRenew(ctx, creds); err != nil {
@@ -122,10 +157,14 @@ func (r *runner) run(ctx context.Context, creds credentials) error {
 		if retry != nil && ctx.Err() == nil {
 			log.Printf("runner will retry: %v", retry)
 		}
+		if r.drained() {
+			return r.finishDrain()
+		}
 		timer := time.NewTimer(r.nextDelay(retry))
 		select {
 		case <-ctx.Done():
 		case <-timer.C:
+		case <-r.wakeChannel():
 		}
 		timer.Stop()
 	}
@@ -167,7 +206,12 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			if err != nil {
 				return credentials{}, err
 			}
-			r.api().http.CloseIdleConnections()
+			previous := r.api()
+			previous.http.CloseIdleConnections()
+			// A new client starts at the full protocol level and learns the server again with the next heartbeat, which
+			// is sent at once: a renewal is also a moment to notice a server that was upgraded meanwhile.
+			client.clock = previous.clock
+			r.nextHeartbeat = time.Time{}
 			r.clientMu.Lock()
 			r.client = client
 			r.clientMu.Unlock()
@@ -304,71 +348,6 @@ func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials
 	return creds, err
 }
 
-func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
-	if err := r.heartbeat(ctx); err != nil {
-		return fmt.Errorf("heartbeat: %w", err), nil
-	}
-	record, err := r.state.readAttempt(r.client.runner)
-	if err != nil {
-		return nil, fmt.Errorf("read attempt spool: %w", err)
-	}
-	if record == nil {
-		offer, err := r.client.claim(ctx)
-		if err != nil {
-			return fmt.Errorf("claim: %w", err), nil
-		}
-		if offer == nil {
-			return nil, nil
-		}
-		startEvent, err := newEventID()
-		if err != nil {
-			return nil, err
-		}
-		record = &attemptRecord{Offer: *offer, StartEventID: startEvent}
-		if err := r.state.write(attemptFile, record); err != nil {
-			return nil, fmt.Errorf("persist claimed attempt: %w", err)
-		}
-		r.onFirstRenewal = func() {
-			record.Renewed = true
-			if err := r.state.write(attemptFile, record); err != nil {
-				log.Printf("unable to persist the lease renewal marker: %v", err)
-			}
-		}
-		if err := r.saveOutcome(record, r.runAssignment(ctx, *record)); err != nil {
-			return nil, err
-		}
-	}
-	if record.Result == nil {
-		// An interruption between claim and durable completion leaves execution
-		// uncertain. Reconcile the attempt from disk without invoking the task.
-		if err := r.saveOutcome(record, outcome{status: "unknown"}); err != nil {
-			return nil, err
-		}
-	}
-	if ctx.Err() != nil {
-		return nil, nil
-	}
-	if err := r.client.report(ctx, *record.Result); err != nil {
-		if status, ok := rejected(err); ok && r.unknownMayStillBeAccepted(*record, status) {
-			return fmt.Errorf("report unknown attempt %s before its lease expired (status %d); keeping the spool entry until the lease has expired", record.Offer.AttemptID, status), nil
-		} else if ok {
-			// The server will never accept this result (for example 409 after a
-			// cancel or reconcile, 404, 412). Retrying would block all new claims.
-			log.Printf("server permanently rejected the result for attempt %s with status %d; dropping it (audit copy kept in %s/)",
-				record.Offer.AttemptID, status, rejectedDir)
-			if err := r.state.reject(*record, status, time.Now()); err != nil {
-				return nil, fmt.Errorf("retire rejected attempt: %w", err)
-			}
-			return nil, nil
-		}
-		return fmt.Errorf("report durable attempt: %w", err), nil
-	}
-	if err := r.state.clearAttempt(); err != nil {
-		return nil, fmt.Errorf("clear acknowledged attempt: %w", err)
-	}
-	return nil, nil
-}
-
 // catalogKeys lists the catalog tasks whose executables are currently trusted.
 func (r *runner) catalogKeys() []taskKey {
 	tasks := make([]taskKey, 0, len(r.config.Tasks))
@@ -414,48 +393,6 @@ func (r *runner) heartbeat(ctx context.Context) error {
 	return nil
 }
 
-func (r *runner) saveOutcome(record *attemptRecord, result outcome) error {
-	id, err := newEventID()
-	if err != nil {
-		return err
-	}
-	record.Result = &resultReport{
-		attemptRef: record.Offer.attemptRef, EventID: id, Status: result.status,
-		ExitCode: result.exitCode, Log: result.log, LogTruncated: result.logTruncated,
-	}
-	if err := r.state.write(attemptFile, record); err != nil {
-		return fmt.Errorf("persist attempt result: %w", err)
-	}
-	return nil
-}
-
-func (r *runner) runAssignment(ctx context.Context, record attemptRecord) outcome {
-	offer := record.Offer
-	catalogTask, err := r.catalogTask(offer)
-	if err != nil {
-		return outcome{status: "policy_denied"}
-	}
-	if ctx.Err() != nil || !time.Now().Before(offer.ExpiresAt) {
-		return outcome{status: "unknown"}
-	}
-	active, err := r.client.start(ctx, offer.attemptRef, record.StartEventID)
-	if err != nil {
-		log.Printf("unable to confirm attempt start: %v", err)
-		return outcome{status: "unknown"}
-	}
-	if *active.Canceled {
-		return outcome{status: "cancelled"}
-	}
-	// The start and check answers carry only the server's absolute lease end (older servers answer nothing else),
-	// so the first deadline is bounded by one lease term on the runner clock; renewals then use durations.
-	now := r.nowFunc()()
-	leaseExpires := earliest(offer.ExpiresAt, active.ExpiresAt, now.Add(maxLease))
-	if !now.Before(leaseExpires) {
-		return outcome{status: "unknown"}
-	}
-	return r.monitor(ctx, catalogTask, offer.attemptRef, leaseExpires)
-}
-
 func (r *runner) catalogTask(a assignment) (task, error) {
 	wanted := taskKey{a.TaskID, a.TaskVersion, a.PolicyID, a.PolicyVersion}
 	for _, t := range r.config.Tasks {
@@ -466,59 +403,6 @@ func (r *runner) catalogTask(a assignment) (task, error) {
 		}
 	}
 	return task{}, errors.New("task and policy versions are absent from the local catalog")
-}
-
-func (r *runner) monitor(ctx context.Context, t task, ref attemptRef, leaseExpires time.Time) outcome {
-	processCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	localTimer := time.AfterFunc(time.Duration(t.TimeoutSeconds)*time.Second, func() { cancel(errTimedOut) })
-	defer localTimer.Stop()
-	renewer := newLeaseRenewer(r, ref, leaseExpires)
-	leaseTimer := time.AfterFunc(renewer.deadline.Sub(r.nowFunc()()), func() { cancel(errLease) })
-	defer leaseTimer.Stop()
-
-	results := make(chan outcome, 1)
-	go func() { results <- r.runTask(processCtx, t, r.config.LogLimitBytes, r.patterns) }()
-	poll := time.NewTicker(checkInterval)
-	defer poll.Stop()
-	renewed := false
-	for {
-		select {
-		case result := <-results:
-			return result
-		case <-processCtx.Done():
-			return <-results
-		case <-poll.C:
-			active, err := r.client.check(processCtx, ref)
-			if err != nil {
-				cancel(errLease)
-				return <-results
-			}
-			if *active.Canceled {
-				cancel(errCancelled)
-				return <-results
-			}
-			changed, err := renewer.step(processCtx, func(event string, number int) (lease, error) {
-				return r.client.renew(processCtx, ref, event, number)
-			})
-			if err != nil {
-				log.Printf("stopping the task of attempt %s: %v", ref.AttemptID, err)
-				cancel(errLease)
-				return <-results
-			}
-			if changed && !renewed {
-				renewed = true
-				if r.onFirstRenewal != nil {
-					r.onFirstRenewal()
-				}
-			}
-			leaseTimer.Reset(renewer.deadline.Sub(r.nowFunc()()))
-			if err := r.heartbeat(processCtx); err != nil {
-				cancel(errLease)
-				return <-results
-			}
-		}
-	}
 }
 
 func earliest(times ...time.Time) time.Time {

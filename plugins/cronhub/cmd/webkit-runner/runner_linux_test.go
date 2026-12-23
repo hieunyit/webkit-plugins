@@ -79,8 +79,8 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 			if !validUUID(body["event_id"].(string)) || body["attempt_id"] != offer.AttemptID {
 				t.Error("missing durable start identity")
 			}
-			record, err := state.readAttempt(b)
-			if err != nil || record == nil || record.StartEventID != body["event_id"] {
+			records, err := state.readAttempts(b)
+			if err != nil || len(records) != 1 || records[0].StartEventID != body["event_id"] {
 				t.Error("start was requested before spooling the attempt")
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"canceled": false, "expires_at": offer.ExpiresAt})
@@ -121,6 +121,11 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 		},
 	}
 	ctx := t.Context()
+	// The first pass claims and starts a worker; the main loop does not wait for the run.
+	if retry, fatal := service.cycle(ctx); retry != nil || fatal != nil {
+		t.Fatalf("claim pass: retry=%v fatal=%v", retry, fatal)
+	}
+	service.wait()
 	retry, fatal := service.cycle(ctx)
 	if retry == nil || fatal != nil {
 		t.Fatalf("first result was not retained after a failed acknowledgment")
@@ -144,9 +149,19 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 		reported.ExitCode == nil || *reported.ExitCode != 0 {
 		t.Fatalf("completed result was not replayed with its original identity")
 	}
-	if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("acknowledged spool was not removed: %v", err)
+	if n := spooled(t, state); n != 0 {
+		t.Fatalf("acknowledged spool was not removed: %d records", n)
 	}
+}
+
+// spooled counts the durable attempt records of a state directory.
+func spooled(t *testing.T, state *stateStore) int {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(state.dir, attemptsDir))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return len(entries)
 }
 
 func TestRecoveryReportsUnknownWithoutStartingTask(t *testing.T) {
@@ -200,7 +215,7 @@ func TestRunnerRejectsCrossScopeAndRedirect(t *testing.T) {
 		offer.ScopeID = "10000000-0000-4000-8000-000000000009"
 		_ = json.NewEncoder(w).Encode(offer)
 	})
-	if _, err := client.claim(t.Context()); err == nil {
+	if _, err := client.claim(t.Context(), nil); err == nil {
 		t.Fatal("claim accepted a different scope")
 	}
 	if err := client.heartbeat(t.Context(), []taskKey{}); err == nil || intercepted.Load() {
@@ -463,7 +478,7 @@ func TestPermanentlyRejectedResultIsRetiredAndClaimingContinues(t *testing.T) {
 		if retry, fatal := service.cycle(t.Context()); retry != nil || fatal != nil {
 			t.Fatalf("status %d: rejected result must not be retried: retry=%v fatal=%v", status, retry, fatal)
 		}
-		if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); !errors.Is(err, os.ErrNotExist) {
+		if n := spooled(t, state); n != 0 {
 			t.Fatalf("status %d: rejected attempt still blocks the spool", status)
 		}
 		entries, err := os.ReadDir(filepath.Join(state.dir, rejectedDir))
@@ -505,8 +520,8 @@ func TestRetryableReportFailuresKeepTheSpool(t *testing.T) {
 		if retry, fatal := service.cycle(t.Context()); retry == nil || fatal != nil {
 			t.Fatalf("status %d: result must be retried", status)
 		}
-		if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); err != nil {
-			t.Fatalf("status %d: spool entry lost: %v", status, err)
+		if n := spooled(t, state); n != 1 {
+			t.Fatalf("status %d: spool entry lost", status)
 		}
 	}
 }
@@ -517,7 +532,7 @@ func TestRejectedAuditCopiesAreBounded(t *testing.T) {
 	record := attemptRecord{Offer: assignment{attemptRef: ref}}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := range maxRejectedCopies + 10 {
-		if err := state.write(attemptFile, record); err != nil {
+		if err := state.writeAttempt(&record); err != nil {
 			t.Fatal(err)
 		}
 		if err := state.reject(record, http.StatusConflict, start.Add(time.Duration(i)*time.Minute)); err != nil {
@@ -529,7 +544,7 @@ func TestRejectedAuditCopiesAreBounded(t *testing.T) {
 		t.Fatalf("retention by count not enforced: %d", len(entries))
 	}
 	// An entry older than the retention window is dropped on the next rejection.
-	if err := state.write(attemptFile, record); err != nil {
+	if err := state.writeAttempt(&record); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.reject(record, http.StatusConflict, start.Add(maxRejectedAge+24*time.Hour)); err != nil {
@@ -585,7 +600,7 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 	})
 	clock := expires.Add(-30 * time.Second)
 	service := runner{client: client, state: state, config: config{}, now: func() time.Time { return clock }}
-	spool := filepath.Join(state.dir, attemptFile)
+	spool := filepath.Join(state.dir, attemptsDir, ref.AttemptID+".json")
 	retired := func() int { e, _ := os.ReadDir(filepath.Join(state.dir, rejectedDir)); return len(e) }
 
 	// Lease still live: the evidence is kept and the cycle asks for a retry.

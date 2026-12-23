@@ -66,9 +66,21 @@ commit only a replay is offered; eight parallel transactions for one attempt mak
 lock is released, and B must be offered nothing. It fails on a mutant without the outer status/lease test (B is re-offered
 the attempt); the test waits for B to queue on the lock by reading `pg_locks`, no sleep. The existing claim, lease, long-run and local tests pass unchanged.
 
-## Rebase note for R1 (feat/cronhub-scripts-r1, 36d5363)
+## After R1 (merged, PR #13)
 
-R1 changes two predicates of the same statement: `AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))` (held attempts) and the busy
-check `(SELECT count(*) FROM ... other.id<>a.id)<$8::int` instead of `NOT EXISTS`. Both belong in the outer query of the
-split statement, next to the busy check (neither needs `cand`); `runnerSlots` and `heldAttemptIDs` stay as they are. Measured with
-both conditions in place on the same seed: planning 3.0-5.1 ms, execution 1.6-1.9 ms, so the gain holds.
+R1 added two predicates to the same statement; both now sit in the outer query of the split statement, next to the busy check
+(neither needs `cand`): `AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))` (held attempts) and the slot-count busy
+check `(SELECT count(*) ... other.id<>a.id AND orev.mode<>'local')<$8::int` (Local attempts hold no slot). `runnerSlots` and
+`heldAttemptIDs` are unchanged and run before the statement. `claimQuery` stays a package variable so the snapshot test can add
+its hook to `cand`.
+
+Re-measured on the same seed with R1's conditions (EXPLAIN ANALYZE, warm, median of 10, a busier machine than the first
+measurement, so absolute planning figures are higher):
+
+| | planning | execution |
+|---|---|---|
+| R1 monolithic statement | 11.0-13.7 ms | 265-370 ms |
+| R1 conditions in the split statement | 5.7-7.3 ms | 2.6-3.4 ms |
+
+The planning gain is about 2x on this run (3-4x on the quiet first run); the execution gain is the larger effect on this seed.
+The snapshot test and its mutant (outer status/lease test removed: B is re-offered the attempt) were re-run after the merge.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +31,12 @@ func execute(ctx context.Context, t task, credential *syscall.Credential, logLim
 	if ctx.Err() != nil {
 		return canceledOutcome(ctx)
 	}
+	// Pdeathsig is tied to the OS thread that forked the child, not to the goroutine: if the Go runtime retired that
+	// thread while the task runs, the kernel would send SIGKILL to a healthy task. The goroutine stays on its thread
+	// from the fork until the task has ended (this function waits for it), so the thread cannot go away earlier. Runs
+	// last for hours now, so a thread being parked and retired in that time is no longer a corner case.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	cmd := exec.Command(t.Executable, t.Args...)
 	cmd.Dir = t.WorkingDir
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}

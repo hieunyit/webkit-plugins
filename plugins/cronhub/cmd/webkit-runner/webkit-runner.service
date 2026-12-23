@@ -27,10 +27,14 @@ RestrictSUIDSGID=yes
 RestrictRealtime=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=yes
+# These limits are shared by the catalog tasks. Parallel Central slots or a task longer than an hour need the drop-in
+# packaging/catalog-concurrency.conf (the runner refuses to start without it).
 TasksMax=64
 MemoryMax=256M
 KillMode=control-group
 TimeoutStopSec=15s
+# There is no ExecReload: to upgrade, drain (`webkit-runner drain --wait`), install, then start. A clean drain exits 0
+# and, with Restart=on-failure, the runner stays stopped until it is started again.
 Restart=on-failure
 RestartSec=10s
 # Exit status 3: the server refused the credential; only a new enrollment helps.
