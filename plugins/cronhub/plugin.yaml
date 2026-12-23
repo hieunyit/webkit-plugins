@@ -57,6 +57,8 @@ capabilities:
     - cronhub.list_offline_runners
     - cronhub.list_incidents
     - cronhub.get_incident
+    - cronhub.list_scripts
+    - cronhub.get_revision_summary
   jobs:
     - cronhub.archive_reconcile
     - cronhub.dispatch

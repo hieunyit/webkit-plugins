@@ -23,6 +23,8 @@ type incidentToolArgs struct {
 	Status     string `json:"status"`
 	Limit      int    `json:"limit"`
 	IncidentID string `json:"incident_id"`
+	After      string `json:"after"`
+	RevisionID string `json:"revision_id"`
 }
 
 // decodeToolArgs reads one object with only the allowed keys: no repeated key, no unknown key, no trailing value.
@@ -52,6 +54,10 @@ func decodeToolArgs(raw json.RawMessage, allowed ...string) (incidentToolArgs, e
 			err = dec.Decode(&args.Limit)
 		case "incident_id":
 			err = dec.Decode(&args.IncidentID)
+		case "after":
+			err = dec.Decode(&args.After)
+		case "revision_id":
+			err = dec.Decode(&args.RevisionID)
 		}
 		if err != nil {
 			return args, errInvalidToolArgs

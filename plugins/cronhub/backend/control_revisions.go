@@ -16,8 +16,10 @@ var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog
  r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.created_at,r.created_by,r.rollback_of_id,
  sub.submitted_at,a.decided_at,pub.published_at,
  ` + approvalKindExpr("a") + ` AS approval_kind,(CASE WHEN a.decision='approve' THEN a.script_author_approved END) AS script_author_approved,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,
- CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
-      WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END AS state`
+ ` + revisionStateExpr + ` AS state`
+
+const revisionStateExpr = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
+      WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END)`
 
 const jobRevisionJoins = `cronhub.job_revisions r
  LEFT JOIN cronhub.job_submissions sub ON sub.job_id=r.job_id AND sub.revision_id=r.id
