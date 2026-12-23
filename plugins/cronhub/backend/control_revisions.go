@@ -13,7 +13,7 @@ import (
 )
 
 const jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
- r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.created_at,r.created_by,r.rollback_of_id,
+ r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.created_at,r.created_by,r.rollback_of_id,
  sub.submitted_at,a.decided_at,pub.published_at,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,
  CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
       WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END AS state`

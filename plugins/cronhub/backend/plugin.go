@@ -71,16 +71,10 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	return nil
 }
 
-// Jobs reconciles online schedules and archived log objects.
+// Jobs reconciles online schedules, archived log objects and the lease renewal ledger, and derives incidents.
 func (p *Plugin) Jobs() []module.JobHandler {
 	return []module.JobHandler{{Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch}, {
-		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true,
-		Handle: func(ctx context.Context, _ module.Job) error {
-			if p.archive == nil {
-				return nil
-			}
-			return p.archive.Reconcile(ctx, 100)
-		},
+		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true, Handle: p.archiveReconcile,
 	}, {Name: "cronhub.incidents", Schedule: "* * * * *", Handle: p.incidentJob}}
 }
 

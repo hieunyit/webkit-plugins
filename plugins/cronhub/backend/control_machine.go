@@ -146,6 +146,17 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				return err
 			}
 			if verified != generation {
+				// Credential renewal (verify refuses an older generation, so verified > generation here). The authority of
+				// an attempt follows the lineage of the credential (managed-scripts.md 2.3): the runner's attempts in flight
+				// under the generation the binding knew move to the renewed one in the same transaction, so a renewal in
+				// the middle of a long run keeps the run. Re-enroll, revoke and disable go through changeRunner instead,
+				// which never takes this path, so their stale attempts stay stale and are revoked.
+				if _, err = tx.Exec(ctx, `UPDATE cronhub.online_claims c SET generation=$3
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE c.attempt_id=a.id AND t.runner_id=$1 AND c.generation=$2 AND a.lease_until IS NOT NULL
+ AND a.status IN ('claimed','running','cancel_requested')`, m.Runner, generation, verified); err != nil {
+					return err
+				}
 				if _, err = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET generation=$2 WHERE runner_id=$1`, m.Runner, verified); err != nil {
 					return err
 				}
@@ -245,10 +256,12 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 }
 func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
 	var task, taskVersion, policy, pv string
+	var maxRun int
+	var longRun bool
 	var previousLease *time.Time
 	// Replay a lost claim response for the same credential generation until
 	// start is accepted. Unresolved running attempts bar any new claim.
-	err := tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,a.lease_until
+	err := tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
  JOIN cronhub.job_executions e ON e.id=t.execution_id JOIN cronhub.job_revisions r ON r.id=t.revision_id
  JOIN cronhub.jobs j ON j.id=e.job_id
@@ -260,10 +273,11 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
       OR (a.status='claimed' AND c.generation=$4 AND a.lease_until>clock_timestamp()))
  AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
+ AND (r.max_run_seconds<=$5 OR b.capabilities @> ARRAY[$6::text])
  AND NOT EXISTS(SELECT FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)
- ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation).
-		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &previousLease)
+ ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability).
+		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -288,25 +302,59 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 			return nil, false, err
 		}
 	}
-	return map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}, previousLease == nil, nil
+	reply := map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}
+	if longRun {
+		if err = addCeiling(ctx, tx, reply, m.Attempt, now); err != nil {
+			return nil, false, err
+		}
+		reply["max_run_seconds"] = maxRun
+	}
+	return reply, previousLease == nil, nil
+}
+
+// addCeiling adds ceiling_remaining_seconds to a claim, start or check reply (managed-scripts.md 2.1): the server
+// ceiling counts from the claim and the runner's timer from the start, so the runner kills the task at the earlier of
+// its own maximum and the ceiling minus 60 s on its own clock. Only a runner that advertises long_run/1 gets the
+// field (and max_run_seconds in the claim): an older runner decodes these replies strictly and would refuse an
+// unknown field, and it is never given a run longer than its own 1 h timeout anyway.
+func addCeiling(ctx context.Context, tx pgx.Tx, reply map[string]any, attempt uuid.UUID, now time.Time) error {
+	ceiling, err := ledger.Ceiling(ctx, tx, attempt)
+	if err == nil {
+		reply["ceiling_remaining_seconds"] = remainingSeconds(ceiling, now)
+	}
+	return err
+}
+
+// remainingSeconds is the whole number of seconds from now to an instant on the server clock, never negative. The
+// runner adds it to its own clock, so the two clocks need not agree (like remaining_seconds of a renewal).
+func remainingSeconds(at, now time.Time) int {
+	return max(0, int(at.Sub(now)/time.Second))
 }
 func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string, generation int64) (any, bool, error) {
 	var st ledger.Status
 	var until time.Time
-	var started bool
-	var allowed bool
+	var started, allowed, longRun bool
 	// The current lease is the attempt's own; the claim event keeps only the original grant (renewals move it).
-	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,
- j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL
+	//
+	// Drain, not kill (managed-scripts.md 2.4): once an attempt has started, a pause, the publication of another
+	// revision (which also clears a pause), a change of the runner's advertised catalog or capabilities no longer
+	// revoke it; it runs to its own max_run_seconds. What still revokes a started attempt: archiving the job, a change
+	// of the workspace catalog or policy reference (deliberate: what a workspace trusts is a security decision), and a
+	// stale credential generation (re-enroll, revoke, disable; a renewal moves the attempt along, see machine). An
+	// explicit cancel is a status change and is refused below whatever this says. Before the start the rule stays
+	// strict, like claimAttempt: a claimed attempt of a paused or superseded job is never started.
+	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,b.capabilities @> ARRAY[$10::text],
+ j.archived_at IS NULL AND c.generation=$8
  AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
- AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
- AND c.generation=$8
+ AND (a.started_at IS NOT NULL OR (j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL
+  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
+  AND (r.max_run_seconds<=$9 OR b.capabilities @> ARRAY[$10::text])))
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
  JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id JOIN cronhub.online_claims c ON c.attempt_id=a.id
  JOIN cronhub.execution_events lease ON lease.attempt_id=a.id AND lease.status='claimed'
  WHERE (a.id,t.id,t.runner_id,t.execution_id,t.revision_id,t.scope_id,t.env)=($1,$2,$3,$4,$5,$6,$7)
- FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation).Scan(&st, &until, &started, &allowed)
+ FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability).Scan(&st, &until, &started, &longRun, &allowed)
 	if err != nil {
 		return nil, false, err
 	}
@@ -348,7 +396,7 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 			return nil, false, errInput
 		}
 		// The authorization gate comes before the ledger replay on purpose: a replay of an accepted renewal that arrives
-		// after the job was paused answers lease_revoked instead of the stored reply. The runner treats every refusal as
+		// after the job was archived answers lease_revoked instead of the stored reply. The runner treats every refusal as
 		// the loss of the attempt (it kills the process and reports unknown), so the stored reply would not help it either.
 		if !allowed {
 			return nil, false, ledger.ErrLeaseRevoked
@@ -365,6 +413,11 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 		}
 		canceled := !allowed || !now.Before(until) || (st != ledger.Claimed && st != ledger.Running)
 		reply := map[string]any{"canceled": canceled, "expires_at": until}
+		if longRun {
+			if err = addCeiling(ctx, tx, reply, m.Attempt, now); err != nil {
+				return nil, false, err
+			}
+		}
 		if op == "check" || canceled {
 			return reply, false, nil
 		}

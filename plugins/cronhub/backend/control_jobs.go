@@ -3,9 +3,11 @@ package backend
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/calendar"
@@ -24,6 +26,16 @@ const (
 
 	// localCapability is what a runner advertises in its heartbeat when it can own a schedule offline.
 	localCapability = "local_schedule/1"
+
+	// Run maximum of a revision (managed-scripts.md 2.1): 60 s to the platform cap of 6 h (ledger.MaxAttemptCeiling,
+	// the same bounds as the job_revisions CHECK and the workspace max_run_cap_seconds).
+	maxRunMinSeconds = 60
+	maxRunMaxSeconds = int(ledger.MaxAttemptCeiling / time.Second)
+	// longRunCapability is what a runner advertises when it has slots, the claim-time ceiling and drain. A revision
+	// whose max_run_seconds exceeds longRunThresholdSeconds (the old 1 h limit) may only target such runners, so an
+	// older runner, whose own timeout is 1 h and which blocks on one attempt, is never given a long run.
+	longRunCapability       = "long_run/1"
+	longRunThresholdSeconds = int(ledger.LongRunThreshold / time.Second)
 )
 
 func refErrors(c changeRequest) []apierr.FieldError {
@@ -84,6 +96,9 @@ func requestErrors(c change) []apierr.FieldError {
 	case c.Mode != governance.Local && ttl != nil:
 		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldInvalidFormat, "Only a local job has an offline validity"))
 	}
+	if m := c.MaxRunSeconds; m != nil && (*m < maxRunMinSeconds || *m > maxRunMaxSeconds) {
+		errs = append(errs, apierr.Field("/max_run_seconds", apierr.FieldOutOfRange, "Maximum run time must be between 60 and 21600 seconds"))
+	}
 	if c.op == "create_job" {
 		if !ident.MatchString(c.Slug) {
 			errs = append(errs, apierr.Field("/slug", apierr.FieldInvalidFormat, "Invalid slug"))
@@ -101,59 +116,101 @@ func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if m := c.OfflineMaxSeconds; m != nil && (*m < 0 || *m > offlineMaxSeconds) {
 		return changed{}, invalidField("/offline_max_seconds", apierr.FieldOutOfRange, "Offline maximum must be between 0 (off) and 14400 seconds")
 	}
+	// The workspace cap on max_run_seconds (D6, default 21600). Lowering it never touches a running attempt or a
+	// stored revision: a stored revision above the new cap can no longer be approved, published, rolled back to or run
+	// (409), the same rule as offline_max_seconds.
+	if m := c.MaxRunCapSeconds; m != nil && (*m < maxRunMinSeconds || *m > maxRunMaxSeconds) {
+		return changed{}, invalidField("/max_run_cap_seconds", apierr.FieldOutOfRange, "Maximum run time cap must be between 60 and 21600 seconds")
+	}
 	var version governance.Version
 	var err error
 	if c.version == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds)
- VALUES($1,1,$2,$3,$4,$5,coalesce($6,0)) ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.OfflineMaxSeconds).Scan(&version)
+		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds,max_run_cap_seconds)
+ VALUES($1,1,$2,$3,$4,$5,coalesce($6,0),coalesce($7::int,$8::int)) ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.OfflineMaxSeconds, c.MaxRunCapSeconds, maxRunMaxSeconds).Scan(&version)
 	} else {
 		err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5,
- offline_max_seconds=coalesce($7,offline_max_seconds) WHERE scope_id=$1 AND version=$6 RETURNING version`,
-			c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version, c.OfflineMaxSeconds).Scan(&version)
+ offline_max_seconds=coalesce($7,offline_max_seconds),max_run_cap_seconds=coalesce($8,max_run_cap_seconds) WHERE scope_id=$1 AND version=$6 RETURNING version`,
+			c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version, c.OfflineMaxSeconds, c.MaxRunCapSeconds).Scan(&version)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = governance.ErrStaleVersion
 	}
 	return changed{ID: c.scope, Version: version}, err
 }
-func checkTargets(ctx context.Context, tx pgx.Tx, c change) error {
+
+// checkTargets validates a revision against the workspace settings and its targets. For a new revision (create_job,
+// revise) it also fills in the default max_run_seconds, min(21600, workspace max_run_cap_seconds) (D9).
+func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	var matching bool
-	var offlineMax int
-	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5,offline_max_seconds
- FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching, &offlineMax)
+	var offlineMax, maxRunCap int
+	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5,offline_max_seconds,max_run_cap_seconds
+ FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching, &offlineMax, &maxRunCap)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !matching) {
 		return governance.ErrConflict
 	}
 	if err != nil {
 		return err
 	}
+	written := c.op == "create_job" || c.op == "revise"
 	// Offline is off by default (plan line 38): a Local revision needs the workspace opt-in to cover its window.
 	// The stored revision keeps its window, so a later opt-out makes publishing it a state conflict.
 	if c.Mode == governance.Local && (c.OfflineTTLSeconds == nil || *c.OfflineTTLSeconds > offlineMax) {
-		if c.op == "create_job" || c.op == "revise" {
+		if written {
 			return invalidField("/offline_ttl_seconds", apierr.FieldOutOfRange, "The workspace settings do not allow this offline validity (offline_max_seconds)")
+		}
+		return governance.ErrConflict
+	}
+	if c.MaxRunSeconds == nil {
+		if !written {
+			return governance.ErrConflict // a stored revision always has its value; never invent one for it
+		}
+		// The default is min(21600, max_run_cap_seconds) (D9), lowered to what every target accepts: 3600 for a
+		// runner without long_run/1, its advertised cap otherwise. So a fleet of older runners, and a client that does
+		// not know the field yet, keep writing revisions exactly as before; an explicit value is checked strictly below.
+		var accepted int
+		if err := tx.QueryRow(ctx, `SELECT coalesce(min(CASE WHEN NOT b.capabilities @> ARRAY[$2::text] THEN $3::int
+ WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),$4::int)::int
+ ELSE $4::int END),$4::int) FROM cronhub.runner_bindings b WHERE b.runner_id=ANY($1::uuid[])`,
+			c.TargetIDs, longRunCapability, longRunThresholdSeconds, maxRunMaxSeconds).Scan(&accepted); err != nil {
+			return err
+		}
+		def := max(maxRunMinSeconds, min(maxRunCap, accepted))
+		c.MaxRunSeconds = &def
+	}
+	maxRun := *c.MaxRunSeconds
+	if maxRun > maxRunCap {
+		if written {
+			return invalidField("/max_run_seconds", apierr.FieldOutOfRange, fmt.Sprintf("The workspace settings allow at most %d seconds (max_run_cap_seconds)", maxRunCap))
 		}
 		return governance.ErrConflict
 	}
 	// Claims and starts lock the binding and revalidate the catalog. Keep
 	// this lookup read-only to preserve the lock order with those requests.
-	rows, err := tx.Query(ctx, `SELECT t.i-1 FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
- WHERE NOT EXISTS(SELECT FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+	// A target fails for the first reason that applies: not an eligible runner, no long_run/1 for a run above 1 h, or
+	// an advertised machine cap (heartbeat profile max_run_seconds, when present) below the revision's value.
+	rows, err := tx.Query(ctx, `SELECT t.i-1,CASE WHEN b.runner_id IS NULL THEN 'target'
+ WHEN $10::int>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
+ CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
+ FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
+ LEFT JOIN LATERAL (SELECT b.runner_id,b.capabilities,b.profile FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
  WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))
- AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text]))
- ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability)
+ AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
+ WHERE b.runner_id IS NULL OR ($10::int>$11::int AND NOT b.capabilities @> ARRAY[$12::text])
+ OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
+ ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
+		maxRun, longRunThresholdSeconds, longRunCapability)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	var invalid targetErrors
 	for rows.Next() {
-		var i int
-		if err = rows.Scan(&i); err != nil {
+		var e targetError
+		if err = rows.Scan(&e.index, &e.reason, &e.machineCap); err != nil {
 			return err
 		}
-		invalid = append(invalid, i)
+		invalid = append(invalid, e)
 	}
 	if err = rows.Err(); err != nil {
 		return err
@@ -164,17 +221,36 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c change) error {
 	return nil
 }
 
-// targetErrors lists the indexes of target_ids that are not an enabled runner of this scope and
-// environment advertising the task and policy. The request that submitted them answers 422 with
-// /target_ids/<i>; a stored revision whose runners changed since is a state conflict (409).
-type targetErrors []int
+// targetErrors lists the target_ids that cannot take the revision: not an enabled runner of this scope and environment
+// advertising the task and policy (reason target), no long_run/1 for a run above 1 h (long_run), or a machine cap
+// below max_run_seconds (machine_cap). The request that submitted them answers 422 with /target_ids/<i> or
+// /max_run_seconds; a stored revision whose runners changed since is a state conflict (409).
+type targetErrors []targetError
+
+type targetError struct {
+	index      int
+	reason     string
+	machineCap *int64
+}
 
 func (e targetErrors) Error() string { return "invalid revision targets" }
 
 func (e targetErrors) validation() error {
 	errs := make([]apierr.FieldError, len(e))
-	for n, i := range e {
-		errs[n] = apierr.Field("/target_ids/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Not an enabled runner of this scope and environment that advertises the task and policy")
+	for n, t := range e {
+		pointer := "/target_ids/" + strconv.Itoa(t.index)
+		switch t.reason {
+		case "long_run":
+			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1, which a maximum run time above 3600 seconds needs")
+		case "machine_cap":
+			limit := int64(0)
+			if t.machineCap != nil {
+				limit = *t.machineCap
+			}
+			errs[n] = apierr.Field("/max_run_seconds", apierr.FieldOutOfRange, fmt.Sprintf("Target %d allows runs of at most %d seconds", t.index, limit))
+		default:
+			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "Not an enabled runner of this scope and environment that advertises the task and policy")
+		}
 	}
 	return apierr.Validation(errs...)
 }
@@ -212,7 +288,7 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			return changed{}, err
 		}
 	}
-	if err := checkTargets(ctx, tx, c); err != nil {
+	if err := checkTargets(ctx, tx, &c); err != nil {
 		var te targetErrors
 		if errors.As(err, &te) {
 			err = te.validation()
@@ -233,10 +309,10 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	var published bool
 	var targetMode governance.TargetMode
 	err := tx.QueryRow(ctx, `SELECT coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.mode,r.target_mode,r.target_ids,
- coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds
+ coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds,r.max_run_seconds
  FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
  WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
-		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds)
+		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds, &c.MaxRunSeconds)
 	if err != nil {
 		return changed{}, err
 	}
@@ -251,7 +327,7 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	if err != nil {
 		return changed{}, err
 	}
-	if err = checkTargets(ctx, tx, c); err != nil {
+	if err = checkTargets(ctx, tx, &c); err != nil {
 		return changed{}, stored(err)
 	}
 	return insertSubmittedRevision(ctx, tx, c, targetMode, &c.revision)
@@ -259,9 +335,12 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 
 func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID) (changed, error) {
 	rid := uuid.New()
-	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds)
- VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16)`,
-		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds)
+	if c.MaxRunSeconds == nil {
+		return changed{}, errInput // checkTargets fills it in; never fall back to the column default silently
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds,max_run_seconds)
+ VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds, *c.MaxRunSeconds)
 	if err != nil {
 		return changed{}, err
 	}
@@ -298,11 +377,11 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		c.revision = *active
 	}
 	var author uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds)
+	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds,max_run_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds, &c.MaxRunSeconds)
 	if err != nil {
 		return changed{}, err
 	}
-	if err = checkTargets(ctx, tx, c); err != nil {
+	if err = checkTargets(ctx, tx, &c); err != nil {
 		return changed{}, stored(err)
 	}
 	switch c.op {

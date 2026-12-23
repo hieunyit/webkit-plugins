@@ -186,6 +186,7 @@ type localJob struct {
 	schedule, timezone        string
 	ref                       taskRef
 	ttl                       *int
+	maxRun                    int
 	targets                   []uuid.UUID
 	publishedAt               time.Time
 	found, hasRevision, exact bool
@@ -267,7 +268,9 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 		in.Eligible = job.found && !job.archived && job.hasRevision && job.mode == governance.Local && capable &&
 			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax &&
 			(settings.TaskID == job.ref.TaskID && settings.TaskVersion == job.ref.TaskVersion && settings.PolicyID == job.ref.PolicyID && settings.PolicyVersion == job.ref.PolicyVersion) &&
-			containsRef(catalog, job.ref)
+			containsRef(catalog, job.ref) &&
+			// A long revision (above 1 h) goes only to a runner that advertises long_run/1 (managed-scripts.md 2.1).
+			(job.maxRun <= longRunThresholdSeconds || contains(caps, longRunCapability))
 		if in.Eligible {
 			in.Digest = localDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl)
 		}
@@ -434,9 +437,9 @@ func loadLocalJob(ctx context.Context, tx pgx.Tx, scope, id uuid.UUID) (localJob
 	}
 	j.active = *active
 	var schedule, timezone *string
-	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at
+	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at,r.max_run_seconds
  FROM cronhub.job_revisions r JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id WHERE r.id=$1`, *active).
-		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt)
+		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt, &j.maxRun)
 	if err != nil {
 		return j, err
 	}

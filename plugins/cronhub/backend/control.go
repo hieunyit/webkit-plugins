@@ -39,9 +39,13 @@ type changeRequest struct {
 	Outcome          string          `json:"outcome,omitempty"`
 	// OfflineTTLSeconds is the offline validity window of a Local revision (seconds past the last confirmation);
 	// OfflineMaxSeconds is the workspace opt-in, 0 switching Local mode off (settings only).
-	OfflineTTLSeconds *int   `json:"offline_ttl_seconds,omitempty"`
-	OfflineMaxSeconds *int   `json:"offline_max_seconds,omitempty"`
-	Reason            string `json:"reason" validate:"trim,required,runes=..512"`
+	OfflineTTLSeconds *int `json:"offline_ttl_seconds,omitempty"`
+	OfflineMaxSeconds *int `json:"offline_max_seconds,omitempty"`
+	// MaxRunSeconds is the run maximum of a revision (60-21600, default min(21600, max_run_cap_seconds)); immutable once
+	// written. MaxRunCapSeconds is the workspace cap on it (settings only, 60-21600, default 21600).
+	MaxRunSeconds    *int   `json:"max_run_seconds,omitempty"`
+	MaxRunCapSeconds *int   `json:"max_run_cap_seconds,omitempty"`
+	Reason           string `json:"reason" validate:"trim,required,runes=..512"`
 }
 type change struct {
 	changeRequest

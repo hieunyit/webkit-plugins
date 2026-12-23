@@ -43,44 +43,73 @@ func leaseOf(t *testing.T, tx pgx.Tx, key Address) time.Time {
 	return until.UTC()
 }
 
-// A long task survives many renewals on a fake clock, the lease never passes the maximum duration and
-// the next renewal is then refused with a stable error.
-func TestRenewalKeepsALongTaskAliveUntilTheMaximum(t *testing.T) {
+// renewUntilTheCeiling renews every LeaseTerm/3 from just after the start until the refusal and checks that no
+// grant passes ceiling, the last grant is exactly the ceiling and the refusal is ErrLeaseLimit. It returns the count.
+func renewUntilTheCeiling(t *testing.T, tx pgx.Tx, key Address, ceiling time.Time) int {
+	t.Helper()
 	ctx := t.Context()
-	tx := transaction(t, connect(t))
-	key, _, _ := runningAttempt(t, tx)
 	now := tick.Add(time.Second)
 	number := 0
-	for now.Before(tick.Add(MaxAttemptDuration - 2*LeaseTerm)) {
+	for {
 		now = now.Add(LeaseTerm / 3)
 		number++
 		until, err := Renew(ctx, tx, key, uuid.New(), number, now)
 		if err != nil {
-			t.Fatalf("renewal %d at %s: %v", number, now.Sub(tick), err)
-		}
-		if want := now.Add(LeaseTerm); until.After(tick.Add(MaxAttemptDuration)) || (want.Before(tick.Add(MaxAttemptDuration)) && !until.Equal(want)) {
-			t.Fatalf("renewal %d lease %s, want %s capped at %s", number, until, want, tick.Add(MaxAttemptDuration))
-		}
-	}
-	if number < 80 {
-		t.Fatalf("only %d renewals; the task did not outlive many base leases", number)
-	}
-	// The last grant is capped at claim + MaxAttemptDuration; renewing again is refused, never extended.
-	for {
-		now = now.Add(LeaseTerm / 3)
-		number++
-		if _, err := Renew(ctx, tx, key, uuid.New(), number, now); err != nil {
-			if !errors.Is(err, ErrLeaseLimit) {
-				t.Fatalf("beyond the maximum: %v", err)
+			if !errors.Is(err, ErrLeaseLimit) || now.Before(ceiling.Add(-LeaseTerm)) {
+				t.Fatalf("renewal %d at %s: %v", number, now.Sub(tick), err)
 			}
 			break
 		}
-		if now.After(tick.Add(MaxAttemptDuration)) {
-			t.Fatal("renewal accepted after the maximum duration")
+		if want := now.Add(LeaseTerm); until.After(ceiling) || (want.Before(ceiling) && !until.Equal(want)) {
+			t.Fatalf("renewal %d lease %s, want %s capped at %s", number, until, want, ceiling)
+		}
+		if now.After(ceiling) {
+			t.Fatal("renewal accepted after the ceiling")
 		}
 	}
-	if got := leaseOf(t, tx, key); !got.Equal(tick.Add(MaxAttemptDuration)) {
-		t.Fatalf("lease %s, want exactly the ceiling", got)
+	if got := leaseOf(t, tx, key); !got.Equal(ceiling) {
+		t.Fatalf("lease %s, want exactly the ceiling %s", got, ceiling)
+	}
+	return number
+}
+
+// A task survives many renewals on a fake clock, the lease never passes the ceiling (claim + the revision's
+// max_run_seconds + CeilingGrace; 3600 s for a revision that predates 00019) and the next renewal is refused.
+func TestRenewalKeepsALongTaskAliveUntilTheMaximum(t *testing.T) {
+	tx := transaction(t, connect(t))
+	key, _, _ := runningAttempt(t, tx)
+	if n := renewUntilTheCeiling(t, tx, key, tick.Add(time.Hour+CeilingGrace)); n < 80 {
+		t.Fatalf("only %d renewals; the task did not outlive many base leases", n)
+	}
+}
+
+// managed-scripts.md 2.1: the ceiling follows the revision. A 3 h revision renews through hour 2 and ends at
+// claim + 3 h + grace; a value above the platform cap is clamped to MaxAttemptCeiling (defence in depth, the schema
+// CHECK already refuses it). The ceiling counts from the claim, not from the start.
+func TestRenewalCeilingFollowsTheRevision(t *testing.T) {
+	ctx := t.Context()
+	for name, c := range map[string]struct {
+		seconds int
+		ceiling time.Duration
+	}{
+		"3h":       {10800, 3*time.Hour + CeilingGrace},
+		"1 minute": {60, time.Minute + CeilingGrace},
+		"6h":       {21600, MaxAttemptCeiling + CeilingGrace},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx := transaction(t, connect(t))
+			key, _, _ := runningAttempt(t, tx)
+			execSQL(t, tx, `UPDATE cronhub.job_revisions SET max_run_seconds=$2 WHERE id=$1`, key.RevisionID, c.seconds)
+			ceiling, err := Ceiling(ctx, tx, key.AttemptID)
+			if err != nil || !ceiling.Equal(tick.Add(c.ceiling)) {
+				t.Fatalf("ceiling %s %v, want claim + %s", ceiling, err, c.ceiling)
+			}
+			renewUntilTheCeiling(t, tx, key, tick.Add(c.ceiling))
+		})
+	}
+	tx := transaction(t, connect(t))
+	if _, err := Ceiling(ctx, tx, uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unclaimed attempt: %v", err)
 	}
 }
 
