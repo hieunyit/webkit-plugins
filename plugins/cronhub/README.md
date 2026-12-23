@@ -167,4 +167,5 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, not yet merged). `go.mod` pins that branch commit (`d643e97`); bump the pin to the merge commit once PR #89 lands. The harness checks out the same commit.
-- No end-to-end UI-to-runner test yet; the Compose stack has no runner service.
+- The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.
+- Users whose CronHub role is bound only to the workspace group cannot use the UI: it asks core for `/me/permissions?scope=<group uuid>` (core expects `cronhub.cronhub_group:<id>`) and checks `cronhub:read` globally. Grant narrow system-wide roles until this is fixed (`e2e/tests/99-plan-gaps.spec.ts`).

@@ -41,6 +41,40 @@ the cleanup command printed by `compose-test.sh`.
 The stack uses development-only keys, local PostgreSQL settings, and dev plugin
 auto-approval. It is for local integration testing only.
 
+## End-to-end tests
+
+```sh
+./scripts/e2e.sh            # build, run the suite, remove what the script started
+./scripts/e2e.sh --keep     # leave the stack running afterwards
+./scripts/e2e.sh -- --grep reconcile   # extra arguments go to `playwright test`
+```
+
+`scripts/e2e.sh` stages the plugin into Webkit at the ref pinned by `go.mod`, then starts its own Compose project
+(`cronhub-e2e`, overridable with `CRONHUB_E2E_PROJECT`; it only ever tears down that project) from
+`docker-compose.test.yml` plus `docker-compose.e2e.yml`: Webkit served over direct TLS 1.3 with a machine CA (throwaway
+CAs and certificates are generated into a temporary directory at test time through `tls.cert_file`, `tls.key_file`,
+`machine_ca.file` and `machine_ca.key_file`), PostgreSQL, Redis and a real `webkit-runner` container whose local
+catalog holds harmless `/usr/bin/dash -c ...` tasks. It then runs the Playwright suite in
+`plugins/cronhub/e2e` against the UI. Nothing real is involved: no pilot targets, no credentials.
+
+The suite is one serial scenario (workers: 1, files run in order): admin sign-in with MFA and elevation; a user sees
+only their own service accounts; runner registration through the UI, one-time enrollment token, mTLS enrollment and
+heartbeat with the advertised catalog; job creation, refused self-approval (`409 self_action_forbidden`), approval and
+publishing by a second user, manual vs central mode; a run executed by the runner with its redacted output and the log
+permission check; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
+an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
+(`tests/99-plan-gaps.spec.ts` and the Local mode and log download cases). Users, roles, the workspace group and service
+accounts are seeded through Webkit's own API (invitations, MFA enrollment, roles, role bindings); the only direct SQL
+is a fast-forward of the fixed 120 s lease for the `unknown` case. Tests wait on UI/API conditions, never on fixed delays.
+
+Requirements: Docker with Compose, Git, curl, OpenSSL, Node.js 22 or newer (the first run downloads the images and
+the pinned Webkit sources, so it needs network access). The browser is Playwright's Chromium (`npx playwright install
+--with-deps chromium`, which CI does). If the host lacks its system libraries, run `E2E_BROWSER=docker
+./scripts/e2e.sh` to run only the browser from the official Playwright image. Ports can be changed with
+`WEBKIT_E2E_HTTPS_PORT`, `WEBKIT_E2E_DB_PORT` and `CRONHUB_E2E_MAILPIT_PORT`. A failed run leaves the Playwright
+traces in `plugins/cronhub/e2e/test-results` together with `compose.log` and `runner.log`; the `e2e` CI job uploads
+them with the HTML report. The suite takes about 6 minutes after the images are built.
+
 ## CronHub API and runner
 
 The dashboard reads scoped dashboard, runner, job, revision, catalog, settings,
@@ -93,4 +127,4 @@ go test -race -p 1 ./backend/...
 - Lists are capped at 500 rows without pagination.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, not yet merged). `go.mod` pins that branch commit (`d643e97`); bump the pin to the merge commit once PR #89 lands. The harness checks out the same commit.
-- No end-to-end UI-to-runner test yet; the Compose stack has no runner service.
+- End-to-end coverage (UI to runner) is in `scripts/e2e.sh`; see "End-to-end tests" above for what it covers and the plan items still open.
