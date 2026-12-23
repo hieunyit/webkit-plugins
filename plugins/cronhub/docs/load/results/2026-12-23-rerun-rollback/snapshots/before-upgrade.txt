@@ -1,0 +1,17 @@
+# before-upgrade at 18:22:00 UTC
+plugin migrations applied 12 14
+executions 6
+targets 26
+attempts 26
+events 76
+results 25
+log chunks 0
+non-final attempts 0
+audit events (cronhub.*) 108
+incident tables 0
+index attempts_recent_finish 0
+invalid indexes 0
+schedule cronhub.archive_reconcile 2026-12-23 18:20:07.938061+00 2026-12-23 18:25:00+00
+schedule cronhub.dispatch 2026-12-23 18:21:07.93884+00 2026-12-23 18:22:00+00
+core jobs cronhub.archive_reconcile succeeded 1
+core jobs cronhub.dispatch succeeded 2

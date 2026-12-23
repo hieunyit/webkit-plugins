@@ -1,0 +1,22 @@
+migrate with the new image while the old build is serving (rolling upgrade, schema first)
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-migrate-run-98e00a8176d0 Creating 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-migrate-run-98e00a8176d0 Created 
+migrations applied
+migrate finished in 2 s
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Recreate 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Recreated 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Starting 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Started 
+new build serving
+in-flight attempts when the build was swapped back: 0
+schedule cleanup skipped (CRONHUB_LOAD_ROLLBACK_SCHEDULE_CLEANUP=0)
+old build runs migrate against a database that is ahead of it:
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-migrate-run-1e3014b20ff2 Creating 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-migrate-run-1e3014b20ff2 Created 
+migrations applied
+old-build migrate exit status: 0
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Recreate 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Recreated 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Starting 
+ Container cronhub-ch14r-rerun-rollback-without-schedule-cleanup-webkit-1 Started 
+old build serving again
