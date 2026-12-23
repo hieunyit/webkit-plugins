@@ -24,9 +24,11 @@ targets joined to their `queued`/`claimed` attempts and to the execution), the o
 scope settings, online claim and the attempt itself by primary key. Semantics are unchanged: same predicates, same
 `ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, same busy check, long_run/1 =
 3600 rule, cap rule, Local exclusion, generation test. The outer query repeats the status/lease/schedule predicate on
-purpose: `cand` is read from the statement snapshot, and FOR UPDATE rechecks only the quals of the locked relation, so
-without the repeat a claim committed by a concurrent transaction after the snapshot would not drop the row (duplicate
-claim). No migration (the existing `targets_by_runner` and `execution_attempts_target_id_attempt_no_key` indexes serve the
+purpose: `cand` is read from the statement snapshot, and when FOR UPDATE finds the row changed by a transaction that
+committed after that snapshot, PostgreSQL re-evaluates the outer plan with the locked tables at their latest version and the
+other tables as already read. Without the repeat the stale candidate passes and the runner is offered (or replayed) an
+attempt that is no longer queued or claimed for it. `clock_timestamp()` is evaluated in `cand` and again in the outer query;
+the outer one is never earlier, so it is the stricter. No migration (the existing `targets_by_runner` and `execution_attempts_target_id_attempt_no_key` indexes serve the
 keyed part), so ADR section 12 numbering is unchanged (B3 keeps 00022-00023).
 
 ## Measurement
@@ -59,7 +61,10 @@ claim call plus the execution risk above. Re-run `pg_stat_statements` with `trac
 
 `backend/claim_race_db_test.go`: an uncommitted claim makes a second transaction of the same runner skip the row, and after the
 commit only a replay is offered; eight parallel transactions for one attempt make exactly one claim, none fails, one
-`online_claims` row. The existing claim, lease, long-run and local tests pass unchanged.
+`online_claims` row. `TestClaimRechecksAttemptAfterSnapshot` is the deterministic test of the repeat: a test-only variant of
+`claimQuery` pauses transaction B inside `cand` (after its snapshot) on an advisory lock the test holds, A's claim commits, the
+lock is released, and B must be offered nothing. It fails on a mutant without the outer status/lease test (B is re-offered
+the attempt); the test waits for B to queue on the lock by reading `pg_locks`, no sleep. The existing claim, lease, long-run and local tests pass unchanged.
 
 ## Rebase note for R1 (feat/cronhub-scripts-r1, 36d5363)
 

@@ -254,22 +254,19 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 		writeJSON(w, 200, reply)
 	}
 }
-func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
-	var task, taskVersion, policy, pv string
-	var maxRun int
-	var longRun bool
-	var previousLease *time.Time
-	// Replay a lost claim response for the same credential generation until
-	// start is accepted. Unresolved running attempts bar any new claim.
-	//
-	// Planning cost: the statement is planned on every call (the runner id makes the generic plan lose against a custom
-	// one), so it is split by a materialized candidate list. The fence keeps the planner from joining all nine tables in
-	// one search: cand is the keyed part (this runner's targets, only their queued/claimed attempts), the outer query
-	// reaches every other table by primary key. The outer query repeats the status and lease predicate on purpose: FOR
-	// UPDATE re-checks the quals of the locked table against the latest committed row version, and cand was read from the
-	// statement snapshot, so a concurrent claim that committed after it must still make this row drop out
-	// (docs/load/claim-plan-2026-12-24.md).
-	err := tx.QueryRow(ctx, `WITH cand AS MATERIALIZED (
+
+// claimQuery is the claim statement. Planning cost: it is planned on every call (the runner id makes the generic plan
+// lose against a custom one), so it is split by a materialized candidate list. The fence keeps the planner from joining
+// all nine tables in one search: cand is the keyed part (this runner's targets, only their queued/claimed attempts), the
+// outer query reaches every other table by primary key (docs/load/claim-plan-2026-12-24.md).
+//
+// The outer query repeats the status and lease predicate on purpose. cand is read from the statement snapshot; when
+// FOR UPDATE finds the row changed by a transaction that committed after that snapshot, PostgreSQL re-evaluates the
+// outer plan with the locked tables at their latest version and the other tables as already read. Without the repeat
+// the stale candidate would pass and the runner could be offered (or replayed) an attempt that is no longer
+// queued or claimed for it. clock_timestamp() is evaluated in cand and again in the outer query; the outer one is
+// never earlier, so it is the stricter of the two. A variable so a test can add a synchronization hook to cand.
+var claimQuery = `WITH cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
  JOIN cronhub.job_executions e ON e.id=t.execution_id
@@ -290,7 +287,18 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
  AND NOT EXISTS(SELECT FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)
- ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability).
+ ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`
+
+func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
+	var task, taskVersion, policy, pv string
+	var maxRun int
+	var longRun bool
+	var previousLease *time.Time
+	// Replay a lost claim response for the same credential generation until
+	// start is accepted. Unresolved running attempts bar any new claim.
+	//
+	// The statement is claimQuery (planning cost and the outer re-check are explained there).
+	err := tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability).
 		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
