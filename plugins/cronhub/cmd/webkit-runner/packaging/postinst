@@ -1,0 +1,29 @@
+#!/bin/sh
+# Package post-install rule for webkit-runner (docs/architecture/managed-scripts.md 2.2, "Runner upgrade").
+#
+# The new binary is already in place when this runs; the old process keeps running from the old file. Restart it
+# only when no attempt is in flight, because a restart turns every run in flight into `unknown`. `drain --wait
+# --timeout 0` only reports (it asks for nothing) and exits 0 when nothing is in flight, 4 when something is.
+set -eu
+
+unit=webkit-runner.service
+binary=/usr/local/bin/webkit-runner
+config=/etc/webkit-runner/runner.json
+
+systemctl daemon-reload || true
+if ! systemctl is-active --quiet "$unit"; then
+	exit 0
+fi
+if "$binary" drain --wait --timeout 0 --config "$config"; then
+	systemctl try-restart "$unit"
+else
+	cat >&2 <<MSG
+webkit-runner has attempts in flight, so the old binary keeps running and is not restarted.
+When you are ready to switch, drain it (it stops claiming work and exits when its runs are reported):
+
+    $binary drain --wait --config $config
+    systemctl start $unit
+
+After a clean drain the runner exits 0 and stays stopped; start it again as shown above.
+MSG
+fi

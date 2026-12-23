@@ -141,12 +141,16 @@ children that it did not start itself, so task exit statuses are unaffected.
 
 ## Execution and recovery
 
-The runner polls for one versioned assignment at a time, persists an
-attempt marker and receives explicit start authorization before launching
-the local executable. The assignment includes no command, arguments, or
+The runner polls for versioned assignments, persists an attempt record
+(`<state_dir>/attempts/<attempt_id>.json`) and receives explicit start
+authorization before launching the local executable. Every claimed attempt
+runs in a worker of its own, so the main loop keeps sending heartbeats,
+renewing the credential, reporting finished attempts and claiming more work
+while a task runs for hours. The assignment includes no command, arguments, or
 environment. The runner checks authorization while the process is active
 and terminates its process group on cancellation, timeout, or loss of the
-lease (see Lease renewal). Run the supervisor in its systemd control group so service shutdown
+lease (see Lease renewal), or when it has run for its own maximum or reached the
+server's lease ceiling (see Run limits). Run the supervisor in its systemd control group so service shutdown
 also terminates its children. The runner uses no local cron scheduler unless Local mode is enabled (next section).
 
 Output capture is disabled by default. An opted-in task's stdout and
@@ -162,7 +166,7 @@ it. Keep secret-bearing output disabled.
 A claim grants a 2-minute lease. While the task runs the runner renews it
 (`POST .../attempts/{id}/renew`) once a third of the lease has passed, that is
 about every 40 s, so a task can run for as long as its `timeout_seconds` (at
-most 3600, the server's maximum attempt duration of one hour from the claim).
+most 21600, see Run limits).
 Each request carries the next renewal number (the fence) and an event ID that
 stays the same while that number is retried; a repeated request is answered
 identically, a stale or duplicated runner is refused. The runner measures the
@@ -179,9 +183,118 @@ the request, so the runner and server clocks do not need to agree.
 Upgrade the server first: a runner configured with tasks longer than 120 s
 needs a server that offers renewal. Older runners are unaffected by it.
 
+A credential renewal in the middle of a run does not touch the run: the
+server moves the attempts in flight to the new credential generation, and every
+worker reads the current client for each request. A re-enrollment still ends
+them (`unknown`).
+
 An interrupted attempt without a durable result is reported as `unknown`.
-An unacknowledged result is replayed with the same event ID. The runner
-waits for acknowledgment before claiming more work.
+An unacknowledged result is replayed with the same event ID. A record that is
+still waiting for its report holds its slot, so a runner with one Central slot
+waits for the acknowledgment before claiming more work.
+
+### Slots and pools
+
+| `runner.json` | Meaning | Default |
+| --- | --- | --- |
+| `execution.central_slots` | Central and Manual attempts held at once (1 to 16). Advertised to the center in the heartbeat profile (`slots`) with the capability `slots/1`. | 1 |
+| `execution.local_slots` | Local runs at once (1 to 64). Local runs hold no lease at the center and are not advertised. | 8 |
+| `execution.max_tasks` | One machine-wide limit on running tasks, shared by both pools (1 to 128). | `central_slots + local_slots` |
+| `execution.max_run_seconds` | The longest a run may last here (60 to 21600). Advertised in the heartbeat profile; the center refuses a revision above it. | 21600 |
+
+A task takes a token from its pool and from `max_tasks`; a Local tick that
+finds none is `skipped_overlap`, as before. With the defaults nothing changes
+from earlier releases. The claim carries `held_attempt_ids` (the runner's
+attempt records, at most one per slot) so the server never replays an attempt
+the runner already holds, and one request claims at most one attempt.
+
+More than one Central slot, or a catalog task with `timeout_seconds` above
+3600, means catalog tasks share the runner's cgroup (`MemoryMax=256M`,
+`TasksMax=64` in the shipped unit, and `OOMPolicy=stop` by default, under which
+one task hitting the OOM killer stops the whole runner). Install the drop-in
+[packaging/catalog-concurrency.conf](packaging/catalog-concurrency.conf) as
+`/etc/systemd/system/webkit-runner.service.d/catalog-concurrency.conf`, size it
+for the tasks that can run at once, `systemctl daemon-reload` and restart. The
+runner reads its own cgroup limits at start and refuses these settings while
+the shipped limits are still in place. (`OOMPolicy=continue` exists from systemd
+243; on an older systemd one OOM kill still stops the runner.) A container or a
+host where the limits cannot be read is not checked.
+
+### Run limits
+
+A catalog entry's `timeout_seconds` is at most `execution.max_run_seconds`
+(default and maximum 21600, 6 hours). The runner stops a task at the earliest
+of: its catalog timeout, the revision's `max_run_seconds` (sent in the claim),
+the machine cap, and the server's lease ceiling minus one minute. The server
+tells the runner how much of the ceiling is left (`ceiling_remaining_seconds`
+in the claim, start and check answers, measured like the lease so the clocks
+need not agree). The ceiling counts from the claim and the timer from the
+start, so a slow start shortens the run instead of turning a timeout into
+`unknown`: the result is `timed_out`, delivered inside the 120 s grace. A
+server that sends no maximum (a release before 0.6) has a one-hour ceiling, so
+the runner caps itself at one hour there.
+
+Running attempts are checked by one request for all of them (`POST
+.../attempts/check`): every 2 s while a run is younger than 10 minutes, every
+10 s after. A failed check (network, 5xx, 429, a credential problem) does not
+stop a task; the lease renewal is the authority, and it stops a run whose lease
+is gone. An older server without the route gets one check per attempt, every
+2 s.
+
+## Drain and upgrade runbook
+
+A restart turns every run in flight into `unknown`, so upgrade through a drain.
+`SIGUSR1`, or the file `<state_dir>/drain`, puts the runner in drain: it stops
+claiming Central work and starting Local ticks (they are reported
+`skipped_overlap`; the log says why), keeps renewing and reporting what is in
+flight, and **exits 0 when nothing is left**. With `Restart=on-failure` the unit
+then stays stopped.
+
+```sh
+sudo webkit-runner drain --wait --config /etc/webkit-runner/runner.json   # asks, waits until nothing is in flight
+# install the new package or binary
+sudo systemctl start webkit-runner
+```
+
+| Command | Effect |
+| --- | --- |
+| `webkit-runner drain` | Creates the drain file and returns (exit 0). |
+| `webkit-runner drain --wait` | Creates it and waits, without limit, until the attempt records and Local runs are gone. |
+| `webkit-runner drain --wait --timeout 5m` | The same, for at most 5 minutes; exit status 4 if attempts remain. |
+| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight) or 4. |
+
+If the runner is not running and records remain, `drain --wait` says so and exits
+4 instead of waiting: start the runner so it can report them. A starting runner
+removes a leftover drain file. While the runner is stopped, Central attempts for
+it become `missed` at their deadlines and Local ticks are reported `missed` after
+the restart (there is no catch-up).
+
+The package post-install script ([packaging/postinst](packaging/postinst)) runs
+`systemctl try-restart` only when `drain --wait --timeout 0` reports nothing in
+flight; otherwise it leaves the old binary running and prints the drain
+commands above. There is no blocking `ExecReload`.
+
+### Upgrade notes
+
+* **Server first.** The 0.6 runner sends `profile` in the heartbeat and
+  `held_attempt_ids` in the claim, and uses the batched check. A server that
+  predates them rejects an unknown field with 422: the runner then repeats the
+  heartbeat without the profile, and without capabilities if the server rejects
+  those too, logs the level it settled on and keeps one Central slot, one check
+  per attempt and a one-hour run cap. Nothing breaks; the new features simply
+  wait for the server. Every level is remembered only after a success.
+* **State format.** `attempt.json` of earlier releases becomes
+  `attempts/<attempt_id>.json`: a new runner moves an existing file there at
+  start (same content, atomic rename). A runner that finds both an `attempt.json`
+  and a non-empty `attempts/` refuses to start. After a clean drain `attempts/`
+  is removed, so the state looks like the old one.
+* **Downgrade only from a drained state.** An older runner does not know
+  `attempts/` and would silently ignore the attempts in it. Drain, confirm
+  `drain --wait --timeout 0` exits 0 and that `<state_dir>/attempts/` is gone,
+  then install the older binary. If records remain, start the new runner and let
+  it report them first.
+* An older server never gives this runner a run longer than one hour (it never
+  offers a revision it does not know the runner can carry).
 
 Reporting retries only failures that can succeed later: network errors,
 401 (a credential problem, not a verdict on the attempt), 408, 429 and 5xx,
@@ -199,7 +312,7 @@ finished. Use persistent storage for the private state directory.
 ## Local (offline) schedules
 
 Set `"local_schedule": true` in the runner configuration to let the center grant this machine the schedule of Local jobs
-(default off). Upgrade the server first: the heartbeat then carries `capabilities`, which an older server rejects.
+(default off). Upgrade the server first: a server without Local mode rejects the `capabilities` the heartbeat carries (the runner steps down and Local mode then stays off).
 
 - The center sends a snapshot (schedule, time zone, a catalog task and policy reference, the offline validity, a digest).
   The runner checks the digest, the dialect and that the task and policy exist in its own catalog, persists the snapshot
@@ -214,4 +327,5 @@ Set `"local_schedule": true` in the runner configuration to let the center grant
   run later; a tick that finds the job still running is `skipped_overlap`; a run in flight at a restart is reported
   `unknown` once.
 - If the clock differs from the server by more than one minute, or moves backwards, scheduling is suspended until a
-  sync shows a normal clock. A paused job fires nothing and is not made up on resume. At most 8 Local runs at once.
+  sync shows a normal clock. A paused job fires nothing and is not made up on resume. At most `execution.local_slots`
+  (default 8) Local runs at once, and none starts while the runner drains.

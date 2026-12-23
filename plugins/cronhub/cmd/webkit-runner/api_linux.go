@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,6 +49,11 @@ type assignment struct {
 	PolicyID      string    `json:"policy_id"`
 	PolicyVersion string    `json:"policy_version"`
 	ExpiresAt     time.Time `json:"expires_at"`
+	// MaxRunSeconds is the revision's run maximum and CeilingRemainingSeconds the seconds left to the server's lease
+	// ceiling when it answered. A server that knows long_run/1 sends both to a runner that advertises it; an older
+	// one sends neither (docs/architecture/managed-scripts.md 2.1, 2.6).
+	MaxRunSeconds           int  `json:"max_run_seconds,omitempty"`
+	CeilingRemainingSeconds *int `json:"ceiling_remaining_seconds,omitempty"`
 }
 
 func (a assignment) validate(expected binding) error {
@@ -57,6 +64,10 @@ func (a assignment) validate(expected binding) error {
 	if !namePattern.MatchString(a.TaskID) || !namePattern.MatchString(a.PolicyID) ||
 		!namePattern.MatchString(a.TaskVersion) || !namePattern.MatchString(a.PolicyVersion) {
 		return errors.New("assignment does not identify a versioned task and policy")
+	}
+	if a.MaxRunSeconds != 0 && (a.MaxRunSeconds < minMaxRunSeconds || a.MaxRunSeconds > defaultMaxRunSeconds) ||
+		a.CeilingRemainingSeconds != nil && *a.CeilingRemainingSeconds < 0 {
+		return errors.New("assignment carries an invalid run maximum or ceiling")
 	}
 	return nil
 }
@@ -73,6 +84,9 @@ type lease struct {
 	RemainingSeconds *int `json:"remaining_seconds,omitempty"`
 	// RenewalNo echoes the accepted renewal number (renewal answers only).
 	RenewalNo int `json:"renewal_no,omitempty"`
+	// CeilingRemainingSeconds is the time left to the server's lease ceiling on its clock (start and check answers of a
+	// server that knows long_run/1). The runner kills the task a minute before it, on its own clock.
+	CeilingRemainingSeconds *int `json:"ceiling_remaining_seconds,omitempty"`
 }
 
 // deadline is the runner-clock end of a renewed lease: sent plus the server's remaining time, which is conservative
@@ -151,9 +165,32 @@ type apiClient struct {
 	runner binding
 	http   *http.Client
 	token  string
-	// capabilities are advertised in every heartbeat (only when configured; an old server rejects the field).
+	// capabilities and profile are advertised in the heartbeat. A server that does not know them rejects the field
+	// with 422, so the heartbeat steps down (see heartbeat) and proto remembers the level that worked.
 	capabilities []string
+	profile      *heartbeatProfile
+	proto        atomic.Int32
+	// noBatchCheck: the server has no batched check route; checks go one attempt at a time.
+	noBatchCheck atomic.Bool
 }
+
+// Heartbeat protocol levels, from the newest to the oldest server this runner still talks to.
+const (
+	protoFull         = iota // capabilities and profile (a server with the 0.6 slots protocol)
+	protoCapabilities        // capabilities only (a 0.6 server before the slots protocol, or 0.4/0.5 with local mode)
+	protoBare                // neither (a server older than local mode)
+)
+
+// heartbeatProfile is the profile of a heartbeat: slots is the Central attempts this runner may hold, max_run_seconds
+// its machine cap.
+type heartbeatProfile struct {
+	Slots         int `json:"slots"`
+	MaxRunSeconds int `json:"max_run_seconds"`
+}
+
+// slotsAccepted: the server takes the slots protocol (held_attempt_ids, batched check, several Central attempts).
+// Anything else holds one attempt at a time, exactly like an earlier release.
+func (a *apiClient) slotsAccepted() bool { return a.proto.Load() == protoFull }
 
 func (c config) binding() binding {
 	return binding{protocolVersion, c.RunnerID, c.ScopeID, c.Environment}
@@ -200,15 +237,26 @@ func newAPIClient(c config, creds credentials) (*apiClient, error) {
 		return nil, err
 	}
 	client := &apiClient{origin: strings.TrimSuffix(c.Server, "/"), runner: c.binding(), http: newHTTPClient(roots, []tls.Certificate{cert}), token: creds.Token}
+	client.capabilities = []string{slotsCapability, longRunCapability}
 	if c.LocalSchedule {
-		client.capabilities = []string{localCapability}
+		client.capabilities = append(client.capabilities, localCapability)
 	}
+	client.profile = &heartbeatProfile{Slots: c.Execution.central(), MaxRunSeconds: c.Execution.maxRun()}
 	return client, nil
 }
 
-func (a *apiClient) claim(ctx context.Context) (*assignment, error) {
+// claim asks for one attempt. held lists the attempts this runner already holds; it is sent only to a server that
+// takes the slots protocol and only when there is one (an idle runner sends exactly the body of earlier releases).
+func (a *apiClient) claim(ctx context.Context, held []string) (*assignment, error) {
 	var offer assignment
-	status, err := a.post(ctx, a.runnerPath()+"/claim", a.runner, &offer, http.StatusOK, http.StatusNoContent)
+	body := struct {
+		binding
+		Held []string `json:"held_attempt_ids,omitempty"`
+	}{binding: a.runner}
+	if a.slotsAccepted() {
+		body.Held = held
+	}
+	status, err := a.post(ctx, a.runnerPath()+"/claim", body, &offer, http.StatusOK, http.StatusNoContent)
 	if err != nil || status == http.StatusNoContent {
 		return nil, err
 	}
@@ -218,14 +266,86 @@ func (a *apiClient) claim(ctx context.Context) (*assignment, error) {
 	return &offer, nil
 }
 
+// heartbeat reports the catalog references, capabilities and profile. A server that predates a field answers 422
+// (unknown_field): the heartbeat then repeats without it, one level at a time, and remembers the level that was
+// accepted. A level is only remembered after a success, so a heartbeat refused for another reason never demotes the
+// runner for good.
 func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
+	for level := a.proto.Load(); ; level++ {
+		body := struct {
+			binding
+			Tasks        []taskKey         `json:"tasks"`
+			Capabilities []string          `json:"capabilities,omitempty"`
+			Profile      *heartbeatProfile `json:"profile,omitempty"`
+		}{binding: a.runner, Tasks: tasks}
+		if level <= protoCapabilities {
+			body.Capabilities = a.capabilities
+		}
+		if level == protoFull {
+			body.Profile = a.profile
+		}
+		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
+		if err == nil {
+			if previous := a.proto.Swap(level); previous != level {
+				log.Printf("the server does not know every heartbeat field; the runner keeps to protocol level %d (see the README, upgrade notes)", level)
+			}
+			return nil
+		}
+		var refused *statusError
+		if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity || level >= protoBare {
+			return err
+		}
+	}
+}
+
+// batchAttempt addresses one attempt in a batched check.
+type batchAttempt struct {
+	AttemptID   string `json:"attempt_id"`
+	ExecutionID string `json:"execution_id"`
+	TargetID    string `json:"target_id"`
+	RevisionID  string `json:"revision_id"`
+}
+
+// attemptCheck is one answer of a batched check. Code is set (not_found) when the attempt does not exist for this
+// runner, with canceled true and no expiry.
+type attemptCheck struct {
+	AttemptID               string    `json:"attempt_id"`
+	Canceled                *bool     `json:"canceled"`
+	ExpiresAt               time.Time `json:"expires_at"`
+	CeilingRemainingSeconds *int      `json:"ceiling_remaining_seconds,omitempty"`
+	Code                    string    `json:"code,omitempty"`
+}
+
+// checkBatch asks for the state of every held attempt in one request (POST .../attempts/check). The answers are
+// returned by attempt id; an attempt the server did not answer is simply absent.
+func (a *apiClient) checkBatch(ctx context.Context, refs []attemptRef) (map[string]attemptCheck, error) {
 	body := struct {
 		binding
-		Tasks        []taskKey `json:"tasks"`
-		Capabilities []string  `json:"capabilities,omitempty"`
-	}{a.runner, tasks, a.capabilities}
-	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
-	return err
+		Attempts []batchAttempt `json:"attempts"`
+	}{binding: a.runner}
+	wanted := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		body.Attempts = append(body.Attempts, batchAttempt{ref.AttemptID, ref.ExecutionID, ref.TargetID, ref.RevisionID})
+		wanted[ref.AttemptID] = true
+	}
+	var reply struct {
+		ProtocolVersion int            `json:"protocol_version"`
+		Attempts        []attemptCheck `json:"attempts"`
+	}
+	if _, err := a.post(ctx, a.runnerPath()+"/attempts/check", body, &reply, http.StatusOK); err != nil {
+		return nil, err
+	}
+	if reply.ProtocolVersion != protocolVersion {
+		return nil, errors.New("invalid batched check response")
+	}
+	out := make(map[string]attemptCheck, len(reply.Attempts))
+	for _, item := range reply.Attempts {
+		if !wanted[item.AttemptID] || item.Canceled == nil || (item.Code == "" && item.ExpiresAt.IsZero()) {
+			return nil, errors.New("invalid batched check response")
+		}
+		out[item.AttemptID] = item
+	}
+	return out, nil
 }
 
 func (a *apiClient) start(ctx context.Context, ref attemptRef, eventID string) (lease, error) {
