@@ -200,6 +200,49 @@ Migration **00020** adds the index for the sweep, built `CONCURRENTLY` in its ow
   timeout for Local runs until R1/R2 add the field (a Local long revision is only offered to `long_run/1` runners).
 - **Sweep and archive** run independently in `cronhub.archive_reconcile`; both errors are returned (`errors.Join`).
 
+### 2.7 Implementation notes (PR R1)
+
+R1 carries both sides of §3.4: the runner and the server routes B2 left open (the profile write, the slot predicate,
+claim replay, the batched check), so a 0.6 runner and a 0.6 server meet on the final wire.
+
+- **Wire.** Heartbeat takes `profile {slots 1-16, max_run_seconds 60-21 600}` (stored in `runner_bindings.profile`; a
+  heartbeat without one clears it, so a downgrade leaves no stale count). The claim takes `held_attempt_ids` (at most
+  `min(slots, 16)` distinct UUIDs, 422 `/held_attempt_ids`). `POST .../attempts/check` answers 1-16 attempts, each as a
+  single check plus `attempt_id`, and `code: not_found` (with `canceled: true`) for an attempt that does not exist for
+  the runner. The slot count is the profile's `slots` only together with the capability `slots/1`; any other runner has
+  exactly one. All server request bodies stay strict.
+- **Old server, new runner.** The runner always sends `capabilities` (`slots/1`, `long_run/1`, `local_schedule/1` when
+  configured) and the profile. A server that does not know a field answers 422 (`unknown_field`), and the heartbeat
+  repeats one level down: without the profile (a B2 server), then without capabilities (a server before Local mode).
+  The level is remembered after a success, survives a credential renewal, and decides the rest: below the full level the
+  runner keeps one Central slot, sends no `held_attempt_ids`, checks attempt by attempt, and (no `max_run_seconds` in the
+  claim) caps a run at 3 600 s. A missing batched route (404/405) falls back to single checks.
+- **Old runner, new server.** Unchanged by construction: no `slots/1` means one slot, no `profile` clears the stored one,
+  an absent `held_attempt_ids` is an empty list, and replies to a runner without `long_run/1` carry exactly the 0.5
+  fields (also in the batched route).
+- **Claim.** The replay of a lost claim skips a claimed attempt listed in `held_attempt_ids`; a claim of a free slot takes
+  the next queued attempt. The lease count excludes the attempt itself, so a replay never counts against its own slot.
+  Concurrent claims of one runner are serialized by the lock on its binding (tested with eight racing claimers).
+- **Runner structure.** One worker goroutine per attempt (start, task, renewals, outcome), a main loop that never waits for
+  a run, and one checker goroutine for all running attempts. A cycle that acknowledged results claims on the next pass.
+  An attempt record without a result and without a worker in this process (restart) is reported `unknown`, as before.
+- **Behaviour changes inside a run.** A failed check no longer kills the task: the lease renewal is the authority (a
+  transient failure of a 6 h run must not end it). The heartbeat is no longer sent from inside the monitor loop, and a
+  failed heartbeat no longer stops a task; the main loop sends it.
+- **Deadlines.** Kill at `min(start + min(catalog, revision, machine cap), ceiling - 60 s)`, reported `timed_out`. A start
+  already inside the 60 s margin does not launch the task and reports `timed_out`.
+- **Drain.** As §2.2. `drain --wait --timeout 0` is a read-only probe (it asks for nothing), which is what the post-install
+  script needs; `--wait` without `--timeout` waits without limit; exit status 4 means attempts remain (also when the
+  runner is not running and cannot report them). The runner removes a stale drain file at start.
+- **Unit limits.** The drop-in check reads the runner's own cgroup limits (`memory.max`, `pids.max`) instead of the unit
+  properties over the bus, which keeps the runner free of a D-Bus dependency and works under its own hardening. A limit
+  that cannot be read (container, cgroup v1) is not checked. `OOMPolicy` cannot be read from the cgroup, so it is
+  documented, not enforced.
+- **Deferred.** The Local `reason` field (`draining`, §2.2) needs the R3 wire field: until then the tick is reported
+  `skipped_overlap` and the reason is in the runner log. Local runs still use the catalog timeout (R2 adds the field to
+  Local grants). The `LockOSThread` fix has no deterministic test (the Go runtime offers no way to observe thread
+  retirement); it is documented in the code and covered only by the existing process tests.
+
 ## 3. Overlap policy (D2)
 
 ### 3.1 Revision fields
@@ -1066,7 +1109,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 |---|---|---|---|
 | B1 | S, A review | CH14 | Migrations **00018** (scripts, versions, revocations) and **00019** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_check` (the auto-name of the 00006 column CHECK), execution argument digests, `root_first_starts`, runner profile, settings `max_run_cap_seconds` default 21 600). Rollback runbook query. No Go types for the new fields: governance types come with B4/B5 and ledger types with B2/B6, where behaviour uses them. |
 | B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00020** index. Long revisions accepted only for `long_run/1` targets. |
-| R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. |
+| R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. **Status: implemented on `feat/cronhub-scripts-r1` (2026-12-24), awaiting review and merge; notes and deferred items in §2.7.** |
 | B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00022**), indexes (**00023**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile |
 | R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
 | B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
