@@ -298,6 +298,8 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		c.revision = *active
 	}
 	var author uuid.UUID
+	var kind string
+	var authored *bool
 	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds)
 	if err != nil {
 		return changed{}, err
@@ -307,11 +309,25 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	switch c.op {
 	case "approve":
+		// D4 (revised): anyone holding cronhub:approve may approve their own revision. The permission was checked inside
+		// this transaction by humanChange, so a grant revoked mid-flow is 403 before anything is written. The label is
+		// computed here, after the revision row was read, and the database CHECK keeps it true.
+		kind = approvalIndependent
 		if author == c.actor {
-			return changed{}, governance.ErrSelfApproval
+			kind = approvalSelf
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals(job_id,revision_id,revision_author,decision,decided_by,decided_at,reason) VALUES($1,$2,$3,'approve',$4,$5,$6)`, c.id, c.revision, author, c.actor, c.now, c.Reason)
+		var own bool
+		if own, err = introducesOwnScript(ctx, tx, c.id, c.revision, c.actor); err != nil {
+			return changed{}, err
+		}
+		authored = &own
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals(job_id,revision_id,revision_author,decision,decided_by,decided_at,reason,approval_kind,script_author_approved) VALUES($1,$2,$3,'approve',$4,$5,$6,$7,$8)`, c.id, c.revision, author, c.actor, c.now, c.Reason, kind, own)
 	case "publish":
+		// The approval label rides on the publish audit entry, so the publish record alone shows when one person did everything.
+		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT approval_kind FROM cronhub.job_approvals WHERE job_id=$1 AND revision_id=$2 AND decision='approve'),'')`, c.id, c.revision).Scan(&kind)
+		if err != nil {
+			return changed{}, err
+		}
 		var newer bool
 		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision_number FROM cronhub.job_revisions WHERE id=$1),0)<(SELECT revision_number FROM cronhub.job_revisions WHERE id=$2)`, active, c.revision).Scan(&newer)
 		if err != nil {
@@ -335,7 +351,24 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		return changed{}, err
 	}
 	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
-	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1}, err
+	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1, ApprovalKind: kind, ScriptAuthorApproved: authored}, err
+}
+
+const (
+	approvalIndependent = "independent"
+	approvalSelf        = "self"
+)
+
+// introducesOwnScript reports whether the approver authored a script version that the revision introduces, meaning a
+// version different from the one in the job's active revision (docs/architecture/managed-scripts.md section 6.4). It is
+// a label only. A catalog revision introduces no script.
+func introducesOwnScript(ctx context.Context, tx pgx.Tx, jobID, revision, approver uuid.UUID) (bool, error) {
+	var authored bool
+	err := tx.QueryRow(ctx, `SELECT coalesce((SELECT v.created_by=$3 AND v.id IS DISTINCT FROM act.script_version_id
+ FROM cronhub.job_revisions r JOIN cronhub.script_versions v ON v.id=r.script_version_id
+ LEFT JOIN cronhub.jobs j ON j.id=r.job_id LEFT JOIN cronhub.job_revisions act ON act.id=j.active_revision_id
+ WHERE r.job_id=$1 AND r.id=$2),false)`, jobID, revision, approver).Scan(&authored)
+	return authored, err
 }
 
 // resumeJob lifts a pause (plugin-cronhub.md line 39: pause is a central request, confirmed per machine). The job row is

@@ -205,8 +205,6 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 			code := wantProblemCode(expect)
 			if strings.Contains(w.Body.String(), "idempotency_key_reused") {
 				code = "idempotency_key_reused"
-			} else if strings.Contains(w.Body.String(), "self_action_forbidden") {
-				code = "self_action_forbidden"
 			}
 			lastProblem = decodeProblem(t, w, expect, code)
 		}
@@ -294,7 +292,6 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	job := call("create_job", uuid.Nil, uuid.Nil, uuid.New(), "", draft, 200)
 	reason := changeRequest{Reason: "test"}
-	call("approve", job.ID, *job.Revision, uuid.New(), `"v1"`, reason, 409)
 	actor.ID = uuid.New()
 	call("approve", job.ID, *job.Revision, uuid.New(), `"v1"`, reason, 200)
 	call("publish", job.ID, *job.Revision, uuid.New(), `"v2"`, reason, 200)
@@ -827,7 +824,6 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		t.Fatalf("unexpected rollback revision %+v", detail)
 	}
 	call("publish", job.ID, *restored.Revision, uuid.New(), `"v7"`, reason, 409)
-	call("approve", job.ID, *restored.Revision, uuid.New(), `"v7"`, reason, 409)
 	actor.ID = uuid.New()
 	call("approve", job.ID, *restored.Revision, uuid.New(), `"v7"`, reason, 200)
 	call("publish", job.ID, *restored.Revision, uuid.New(), `"v8"`, reason, 200)

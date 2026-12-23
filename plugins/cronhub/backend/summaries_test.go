@@ -67,8 +67,8 @@ func TestCronHubMCPToolsValidateAndEnforceOneScope(t *testing.T) {
 	groupA, groupB := uuid.New(), uuid.New()
 	plugin := &Plugin{}
 	tools := plugin.MCPTools()
-	if len(tools) != 4 {
-		t.Fatalf("got %d MCP tools, want 4 (two dataset summaries, two incident reads)", len(tools))
+	if len(tools) != 5 {
+		t.Fatalf("got %d MCP tools, want 5 (two dataset summaries, two incident reads, the revision summary)", len(tools))
 	}
 	tools = tools[:2] // the incident tools have their own tests (mcp_incidents_test.go)
 	wantNames := map[string]string{"list_failing_runs": executionDaily, "list_offline_runners": runnerHealth}

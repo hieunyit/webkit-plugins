@@ -106,6 +106,7 @@ export const JobSchema = /* @__PURE__ */ (() =>
     paused_at: z.iso.datetime({ offset: true }).nullable(),
     latest_revision_id: z.uuid(),
     latest_state: z.string(),
+    latest_approval_kind: z.enum(['independent', 'self']).nullable().optional(),
     catalog_id: z.string(),
     catalog_version: z.string(),
     policy_id: z.string(),
@@ -191,6 +192,8 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     submitted_at: z.iso.datetime({ offset: true }).nullable(),
     decided_at: z.iso.datetime({ offset: true }).nullable(),
     published_at: z.iso.datetime({ offset: true }).nullable(),
+    approval_kind: z.enum(['independent', 'self']).nullable().optional(),
+    script_author_approved: z.boolean().nullable().optional(),
   }))();
 
 export const JobRevisionListSchema = /* @__PURE__ */ (() =>
@@ -307,6 +310,8 @@ export const MutationSchema = /* @__PURE__ */ (() =>
     version: z.int(),
     outcome: z.enum(['succeeded', 'failed', 'timed_out', 'cancelled']).optional(),
     revision_id: z.uuid().optional(),
+    approval_kind: z.enum(['independent', 'self']).optional(),
+    script_author_approved: z.boolean().optional(),
     enrollment_token: z.string().optional(),
     expires_at: z.iso.datetime({ offset: true }).optional(),
   }))();
