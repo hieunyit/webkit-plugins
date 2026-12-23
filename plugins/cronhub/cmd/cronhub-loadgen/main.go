@@ -253,7 +253,7 @@ func run(ctx context.Context, c *cfg) error {
 		}
 		paused = append(paused, window{ev.At.Add(-time.Minute), to})
 	}
-	rep, err := reconcile(context.Background(), db, fx, w, start, dropped, profiles, paused)
+	rep, err := reconcile(context.Background(), db, fx, w, start, dropped, profiles, paused, measureTo)
 	if err != nil {
 		return fmt.Errorf("reconcile: %w", err)
 	}

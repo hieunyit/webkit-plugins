@@ -93,7 +93,7 @@ const qStats = `count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY v), percen
 
 // reconcile checks the ledger of the whole run against the plan's rules: processed == requested, no duplicate
 // execution, no double owner, no lost tick, plus the latency of the server side steps.
-func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, since time.Time, drops map[string]bool, profiles map[string]profile, paused []window) (*ledgerReport, error) {
+func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, since time.Time, drops map[string]bool, profiles map[string]profile, paused []window, windowEnd time.Time) (*ledgerReport, error) {
 	r := &ledgerReport{ByStatus: map[string]int64{}, ClaimDelay: map[string]quant{}, QueueDrain: map[string]quant{}, Incidents: map[string]int64{}, ClaimedInMinute: map[string]any{}}
 	scope := f.scopeID
 	var err error
@@ -184,7 +184,12 @@ func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, sinc
 		}
 		trs.Close()
 		missing, firstMissing := 0, ""
-		for t := first.UTC(); !t.After(last.UTC()); t = t.Add(time.Minute) {
+		// A scheduler that stopped for good leaves no later tick to compare against: coverage runs to the end of the window.
+		upTo := last.UTC()
+		if e := windowEnd.UTC().Add(-time.Minute).Truncate(time.Minute); e.After(upTo) {
+			upTo = e
+		}
+		for t := first.UTC(); !t.After(upTo); t = t.Add(time.Minute) {
 			if t.Minute()%step != 0 || inWindows(paused, t) {
 				continue
 			}
