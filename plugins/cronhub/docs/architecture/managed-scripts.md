@@ -6,7 +6,8 @@ CronHub `e4513b6` (plugin 0.5.0, migrations 00001–00016), Webkit pin `725e3a87
 [cronhub-acceptance.md](../plans/cronhub-acceptance.md) · **Extends or supersedes:** [CH00](CH00.md) §2 (catalog only, no
 remote script, concurrency `forbid` only, "no self-approval even for super admin"), [CH05](CH05.md) §4 (no self-approval),
 [CH13](CH13.md), [local-mode.md](local-mode.md) §2.2, §2.5, §4 Q5 and Q7, [CH12-incidents.md](CH12-incidents.md) §1.
-**Scope:** documentation only. No code, migration or OpenAPI change lands with this ADR; §12 splits the work into PRs,
+**Revision 3 (2026-12-23):** independent review (CHANGES REQUIRED) addressed and further owner decisions applied (§0
+D4–D8); see the resolution list in §14. **Scope:** documentation only. No code, migration or OpenAPI change lands with this ADR; §12 splits the work into PRs,
 to start after CH14.
 
 The CH14 load work runs in parallel on `feat/cronhub-ch14-load`. Nothing here changes what that branch measures.
@@ -20,12 +21,17 @@ The CH14 load work runs in parallel on `feat/cronhub-ch14-load`. Nothing here ch
 | D2 | Overlap policy per job: **skip** (default, today's behaviour), **queue** (at most 1 pending run, started when the previous one finishes), **parallel** (at most N). | CH00 §2 and plan line 48 ("`allow` not enabled for the pilot"); local-mode Q7 |
 | D3 | Root execution is allowed **only when the machine opts in beforehand** in its local `runner.json`. There is no extra approval step for root: the normal revision flow applies. | runner `task.validate`: "UID and GID must identify a non-root task account" |
 | D4 (revised the same day) | A user who holds `cronhub:approve` on the scope (default role `owner`) may approve **their own** revision. Publishing still needs `cronhub:publish`. Users without approve (`editor` and others) still need someone with approve. **No new permission.** This covers every revision, including managed scripts and root jobs. | CH05 §4 and CH00 §2 ("no self-approval, even for a super admin"); `job_approvals.decided_by <> revision_author` |
-| D5 | Scripts are stored, versioned, diffed and approved **in CronHub** and delivered to runners. Operators no longer place them on machines by hand. | CH00 §2 and plan line 11 ("only a versioned local catalog, no free remote script"); local-mode §2.2 ("never receives a script") |
+| D5 | Scripts are stored, versioned, diffed and approved **in CronHub** and delivered to runners. Operators no longer place them on machines by hand. Authoring is part of `cronhub:write` (**no new permission**). Script source is visible to holders of `cronhub:write` or `cronhub:approve`; read-only users see metadata and digests only. | CH00 §2 and plan line 11 ("only a versioned local catalog, no free remote script"); local-mode §2.2 ("never receives a script") |
+| D6 | **Default run cap 6 h** everywhere: the workspace `max_run_cap_seconds` and the machine `execution.max_run_seconds` both default to 21 600. A workspace or a machine may lower it. | — |
+| D7 | **No self-approval incident or notification.** Self-approval is visible through the `approval_kind` label, badge, filter, MCP field and the audit action `cronhub.self_approve` only. `root_new_digest` stays and is **critical with a grouped notification**. | — |
+| D8 | **No external signing key for the pilot.** The database and the TLS terminator are trusted; this is a documented residual risk (§10 T3, T4). | local-mode Q6 stays open for after the pilot |
 
 D3 and D4 together bring back the risk that CH00 and CH05 were written to close. The threat model (§10) states this
 plainly: **one owner (any holder of `cronhub:approve` and `cronhub:publish`) with an elevated session can publish a root script, alone, to every machine that opted
 in to root in that scope.** The mitigations in this ADR keep the owner's decisions. They make that action visible and
-limited to opted-in machines, and the machine owner can switch it off. They do not prevent it.
+limited to opted-in machines, and the machine owner can switch it off. They do not prevent it, and per D7 **nothing alerts in
+real time on the self-approval itself**: detection is the audit trail and labels, plus the critical `root_new_digest`
+incident when the new code first runs as root on a machine.
 
 ## 1. Findings in the current code that shape the design
 
@@ -72,10 +78,17 @@ decisions here and not follow-ups.
 |---|---|---|
 | Lease term (claim, each renewal) | 2 min | **Unchanged.** Short leases keep crash detection at about 2 minutes, whatever the run length. |
 | Renewal cadence | lease/3 ≈ 40 s | Unchanged |
-| Per-run maximum | 1 h constant | New revision field `max_run_seconds`, 60–21 600. Default 3 600, so existing revisions keep the 1 h behaviour. |
-| Platform cap | 1 h | `ledger.MaxAttemptCeiling = 6h` (constant). The workspace setting `max_run_cap_seconds` (default 3 600, at most 21 600, `cronhub:manage`) limits what a revision may ask for, the same pattern as `offline_max_seconds`. |
-| Lease lifetime ceiling | claim + 1 h | claim + `max_run_seconds` + 120 s. The 120 s grace covers the runner's own timeout kill (SIGKILL to the group plus `WaitDelay`) and its result report. Without it the lease would end on the very second the local timer fires, and the result would arrive as `unknown`. |
-| Machine cap | catalog `timeout_seconds` ≤ 3 600 | New `runner.json` field `execution.max_run_seconds` (default 3 600, at most 21 600). Catalog `timeout_seconds` ≤ 21 600. The runner enforces `min(revision, catalog or script, machine cap)` and advertises its cap in the heartbeat profile (§4.2). A revision whose `max_run_seconds` exceeds a target's advertised cap is refused with `422 /max_run_seconds`, the same mechanism as `local_schedule/1`. |
+| Per-run maximum | 1 h constant | New revision field `max_run_seconds`, 60–21 600. Existing revisions are migrated with 3 600, so they keep the 1 h behaviour; a new revision defaults to the workspace cap. |
+| Platform cap | 1 h | `ledger.MaxAttemptCeiling = 6h` (constant). The workspace setting `max_run_cap_seconds` (**default 21 600** per D6, at most 21 600, may be lowered with `cronhub:manage`) limits what a revision may ask for, the same pattern as `offline_max_seconds`. |
+| Lease lifetime ceiling | claim + 1 h | claim + `max_run_seconds` + 120 s. The 120 s grace covers the runner's own timeout kill (SIGKILL to the group plus `WaitDelay`) and its result report. |
+| Machine cap | catalog `timeout_seconds` ≤ 3 600 | New `runner.json` field `execution.max_run_seconds` (**default 21 600** per D6; a machine may lower it). Catalog `timeout_seconds` ≤ 21 600. The runner advertises its cap in the heartbeat profile (§4.2). A revision whose `max_run_seconds` exceeds a target's advertised cap is refused with `422 /max_run_seconds`, the same mechanism as `local_schedule/1`. |
+| Capability gate | — | A revision with `max_run_seconds` > 3 600 may target only runners that advertise **`long_run/1`**. A runner advertises it only when it has slots (§3.4), the claim-time ceiling (below) and drain (§2.2). An older runner, whose catalog cap is 1 h and which blocks on one attempt, can therefore never be given a long run. |
+
+**Two deadlines, one rule.** The server ceiling counts from the **claim**; the runner's timer counts from the **start**.
+The claim and start replies therefore carry `ceiling_remaining_seconds` (the server's ceiling minus its own clock,
+measured like `remaining_seconds` so the clocks need not agree). The runner kills the task at the earlier of
+`start + min(revision, catalog or script, machine cap)` and `ceiling − 60 s` on its own clock, reports `timed_out`, and
+still has the rest of the 120 s grace to deliver the result. A slow start never turns a timeout into `unknown`.
 
 The approver sees `max_run_seconds`, and it is immutable in the revision. `lease_limit_reached` keeps its meaning: the
 run used up its own maximum.
@@ -89,12 +102,13 @@ ceiling. A dead runner loses its lease within 2 minutes, and the next `reconcile
 | Situation | Behaviour (new) | Why it stays safe |
 |---|---|---|
 | Runner process crash or restart mid-run (Central) | `KillMode=control-group` kills the task (§4.4 keeps root tasks bound to the runner). The lease runs out within ≤ 2 min and the attempt becomes `unknown`. On restart the runner reports `unknown` from its attempt record. | No resurrection; same as today. A 3 h run lost at 2 h 50 min is `unknown`, not `failed`. The operator reconciles (CH12 `attempt_unknown`, critical). |
-| Runner upgrade | New `webkit-runner drain` (§12, PR R3). It stops claiming and starting work, waits for in-flight runs up to their deadlines, then exits 0. The unit gets `ExecReload` for it. | Without drain, every upgrade turns in-flight long runs into `unknown`. The runbook requires a drain before an upgrade. |
+| Runner upgrade | **Asynchronous drain** (PR R1). `SIGUSR1`, or the file `<state_dir>/drain`, puts the runner in drain: it stops claiming Central work and starting Local ticks (those are reported `skipped_overlap` with reason `draining`), keeps renewing and reporting in-flight runs, and exits 0 when none is left. `webkit-runner drain --wait [--timeout D]` creates the file and waits, reading the state directory, until the attempt records are gone. There is no blocking `ExecReload`. The package post-install script runs `systemctl try-restart` only when `drain --wait --timeout 0` reports no attempt in flight; otherwise it leaves the old binary running and prints the command to drain first. | Without drain, every upgrade turns in-flight long runs into `unknown`. |
+| Runner state format | `attempt.json` becomes `attempts/<attempt_id>.json`. A new runner moves an existing `attempt.json` into `attempts/` at start (same content, atomic rename), and on a clean drain exit leaves `attempts/` empty and removed. | An older runner does not know `attempts/` and cannot refuse it, so **downgrade is supported only from a drained state** (README and runbook). A new runner refuses to start if both `attempt.json` and a non-empty `attempts/` exist. |
 | Network loss mid-run (Central) | Renewals fail. The runner retries inside the lease and kills the task when the lease runs out (existing rule). | The center never thinks a run holds a lease it cannot renew. Long Central jobs on flaky links should be Local (§2.2 last row). |
 | Local run longer than `offline_ttl_seconds` | Expiry stops new starts and never kills a running process (local-mode §2.3). The run finishes and its report is spooled. | Unchanged rule. Offline TTL (5 min–4 h) limits when a run may **start**, never how long it may last. |
 | Local report of a long run arriving late | Accepted when its tick lies in an assignment interval of that runner, whatever the arrival time (unchanged). | — |
 | Local fan-out sibling horizon | `tick + offline_ttl_seconds + queue_wait + max_run_seconds + 300 s`, where `queue_wait = max_run_seconds` under `queue` and 0 otherwise (§3.3). Replaces `tick + offline_ttl_seconds` in `reconcileAttempts`. | A sibling can still hold valid unreported work until then. Before that horizon it cannot be declared missed. |
-| Handover (Local→Central/new revision) during a long run | Unchanged two-phase rule. The runner stops starting ticks at once, waits for the in-flight run, then acknowledges `stopped`. **A handover can now take up to 6 h**, plus up to 6 h for a run started from the queue before the stop arrived. Under `queue`, the pending tick is reported `missed` at stop and never started (§3.3). | The single-owner rule holds. The cost is a longer release, and the owners view (`GET /jobs/{id}/owners`, state `releasing`) gains `running_until` (start + `max_run_seconds`) so operators see the worst case. |
+| Handover (Local→Central/new revision) during a long run | Unchanged two-phase rule. The runner stops starting ticks at once, waits for the in-flight run, then acknowledges `stopped`. **A handover can now take up to about 12 h**: up to 6 h for the run in flight plus up to 6 h for a run started from the queue before the stop arrived. Under `queue`, the pending tick is reported `missed` at stop and never started (§3.3). | The single-owner rule holds. The cost is a longer release, and the owners view (`GET /jobs/{id}/owners`, state `releasing`) gains `running_until` (start + `max_run_seconds`) so operators see the worst case. The publish dialog of a Local job states it in plain words: "the machine may keep running the previous version for up to N hours before the change takes effect". |
 | Release cursor rule | Unchanged. `stopped_at` = max(acknowledgement, `last_fired_tick`). The cursor = max(own cursor, `last_fired_tick`, now + 1 min). A queued tick dropped at stop counts as handled in `last_fired_tick`. | The center never ticks a label that the runner handled. |
 | Central job published as Local while a Central run is in flight | Unchanged. The snapshot is offered only when no attempt of the job on that runner is unfinished or `unknown`, so the handover waits for the run (≤ 6 h). | — |
 | Incidents | `runner_offline` (5 min) is unaffected: heartbeats continue during runs. `attempt_unknown` and `attempt_failed` are unchanged. New `attempt_overrunning` is **not** added: the lease ceiling makes an overrun impossible, it becomes `timed_out` or `unknown`. | — |
@@ -125,8 +139,16 @@ The things that revoke a running attempt (`lease_revoked`, then SIGKILL, then `u
 - an explicit `cancel`
 - archiving the job
 - revoking or disabling the runner, or re-enrolling it
+- **changing the workspace catalog or policy reference** (`scope_settings`): deliberate, because changing what a
+  workspace trusts is a security act, not a routine edit
 - **revoking the script version** (§6.7)
 - the machine's own kill switch (§4.5)
+
+Drain applies to attempts that have **started**. A queued attempt that has not been claimed follows the new state:
+`claimAttempt` stays strict (active revision, job not paused), so a queued attempt of a superseded revision or a paused
+job is never claimed and becomes `missed` at its claim deadline (`not_after` or the tick's minute). Note the existing
+rule that **publishing clears a pause** (`control_jobs.go`: publish sets `pause_requested_at = NULL`). The publish
+dialog of a paused job says so.
 
 | Option | For | Against |
 |---|---|---|
@@ -136,18 +158,20 @@ The things that revoke a running attempt (`lease_revoked`, then SIGKILL, then `u
 ### 2.5 Renewal ledger retention (finding 5)
 
 The `cronhub.archive_reconcile` obligation job gets a bounded sweep. It deletes `attempt_lease_renewals` rows of
-attempts finished more than 24 h ago, at most 5 000 rows a pass, and uses `SKIP LOCKED`. The replay of a renewal only
+attempts finished more than 24 h ago, in batches of 1 000 with `SKIP LOCKED`, looping until a **2-second time
+budget** per pass is used up (not a fixed row count, which could fall behind under the long-run load of §11.3). The replay of a renewal only
 matters while the attempt runs. After it finishes, a stale renewer gets `lease_lost` whatever the ledger holds, so the
 rows have no further use.
 
-Migration 00020 adds a partial index for the sweep, built `CONCURRENTLY` in its own no-transaction file, as 00016 does.
+Migration **00019** adds the index for the sweep, built `CONCURRENTLY` in its own no-transaction file, as 00016 does.
 
 ## 3. Overlap policy (D2)
 
 ### 3.1 Revision fields
 
-`concurrency_policy` ∈ `skip | queue | parallel` (default `skip`). `max_parallel` is 2–8 and is used only by
-`parallel`, checked with `CHECK ((concurrency_policy='parallel') = (max_parallel >= 2))`. Both fields are part of the
+`concurrency_policy` ∈ `skip | queue | parallel` (default `skip`). `max_parallel smallint NOT NULL DEFAULT 1 CHECK
+(max_parallel BETWEEN 1 AND 8)`, with `CHECK ((concurrency_policy='parallel') = (max_parallel >= 2))`. The column is
+NOT NULL, so the equality never meets a NULL and needs no `coalesce`. Both fields are part of the
 revision, so they are approved, immutable, and included in the Local snapshot digest.
 
 The policy is evaluated **per (job, runner)**, as CH00 §2 already states. In a fan-out job each target is independent.
@@ -189,8 +213,10 @@ stays at 0.
   - `claimAttempt` accepts a queued attempt when `coalesce(not_after, minute end) > now`, its (job, runner) has no
     earlier unfinished attempt (queue) or fewer than `max_parallel` (parallel), and the runner has a free slot.
   - `reconcileAttempts` marks a queued attempt `missed` when `not_after` passes instead of applying the one-minute rule.
-  - A partial index on `(job_id, runner_id) WHERE finished_at IS NULL` on the target/attempt pair keeps these checks
-    cheap. It is built `CONCURRENTLY` in its own file.
+  - A partial index cannot span two tables. Migration **00020** adds `not_after`; migration **00021** (no-transaction)
+    builds `execution_attempts (target_id) WHERE finished_at IS NULL` and `execution_targets (job_id, runner_id)`
+    `CONCURRENTLY`. The predicate joins the small set of unfinished attempts to their targets. Denormalizing `job_id`
+    and `runner_id` onto attempts was rejected: it needs a backfill of the largest table inside a migration.
 - **Local.** The runner state changes:
   - `localJobState.Running *localRun` becomes `Runs []localRun` (≤ `max_parallel`), plus `Pending *localPending {tick,
     event_id, not_after}` for `queue`.
@@ -201,24 +227,45 @@ stays at 0.
     reported `missed`.
   - The report keeps `scheduled_for` = the tick and `started_at` = the real start. The server already accepts a start
     later than the tick inside the interval.
-  - `localMaxRun` (8) becomes the machine slot count (§3.4).
+  - `localMaxRun` (8) becomes the configurable Local pool of §3.4, default 8.
 - **Fan-out.** Each runner applies the policy to its own target. The center's sibling horizon is the formula in §2.2.
 
 ### 3.4 Runner slots (finding 1)
 
-`runner.json` gets `execution.slots`, 1–16, default 1. The runner advertises it in the heartbeat profile, stored in
-`runner_bindings.profile`.
+Today the runner already runs up to 8 Local runs at once (`localMaxRun`) and 1 Central run. The new model keeps exactly
+those defaults:
+
+| `runner.json` | Meaning | Default |
+|---|---|---|
+| `execution.central_slots` | Central and Manual attempts held at once | 1 (today) |
+| `execution.local_slots` | Local runs at once | 8 (today's `localMaxRun`) |
+| `execution.max_tasks` | One machine-wide semaphore shared by both pools | `central_slots + local_slots` |
+
+A task start takes a token from its pool **and** from `max_tasks`. With the defaults nothing changes. An operator who
+wants Central jobs to keep running beside a 3 h job raises `central_slots`. Only `central_slots` is advertised to the
+center (profile `slots`, capability `slots/1`): Local runs hold no lease at the center and are not counted there.
 
 - **Server side.** `claimAttempt` allows up to `slots` attempts with a lease per runner, replacing `NOT EXISTS other`.
-  The slot count is machine-asserted, so it is a scheduling hint at the center. The runner never runs more than its own
-  configured slots.
-- **Runner side.** `attempt.json` becomes `attempts/<attempt_id>.json`, one record per slot, each with its own lease
-  renewer, check poll and spool entry. The main loop never blocks on a run, so credential renewal and heartbeats
-  continue.
+  The count is serialized by the `FOR UPDATE` on the runner's `runner_bindings` row that the machine handler already
+  takes. Note that this lock also serializes all of one runner's machine requests (heartbeat, claim, check, renew); with
+  the batched check below this is one short transaction per poll.
+- **Claim replay.** The claim request carries `held_attempt_ids` (the runner's attempt records). The server replays a
+  lost claim only for a `claimed`, not yet started attempt of the same generation that is **not** in that list, and
+  claims at most one attempt per request.
+- **Batched check.** New `POST /cronhub/runners/{runner_id}/attempts/check` with all held attempt ids answers each
+  `{canceled, expires_at, ceiling_remaining_seconds}` in one transaction. Runs older than 10 minutes are polled every
+  10 s instead of 2 s. Renewals stay per attempt (the fence is per attempt).
+- **Runner side.** One record per attempt in `attempts/`, each with its own lease renewer and spool entry. The main loop
+  never blocks on a run, so credential renewal and heartbeats continue.
 - **Slot accounting.** An `unknown` attempt occupies a slot on both sides until it is reconciled. This is today's "an
   unknown attempt keeps blocking its runner", narrowed to one slot.
-- **Capability.** The runner advertises `slots/1` in its capabilities. A server that sees no `slots/1` capability
-  assumes 1 and keeps today's claim rule, so old runners are unaffected.
+- **Capability.** A server that sees no `slots/1` assumes 1 and keeps today's claim rule, so old runners are unaffected.
+- **Resources.** More than one Central slot, or a long run, under the current unit means tasks share the runner's
+  cgroup (`MemoryMax=256M`, `TasksMax=64`, and the service default `OOMPolicy=stop`, under which one task hitting the
+  OOM killer stops the whole runner). See §4.4: managed scripts always run in their own transient unit; catalog tasks
+  with `central_slots > 1` or `long_run/1` require the shipped drop-in `catalog-concurrency.conf` (`MemoryMax=`,
+  `TasksMax=` raised by the operator, `OOMPolicy=continue`). The runner refuses to advertise `long_run/1` without it
+  (it reads its own unit properties over the bus at start).
 
 ## 4. Root execution (D3)
 
@@ -228,8 +275,9 @@ New block in `runner.json`, root-owned like the rest of the file (`readTrustedFi
 
 ```json
 "execution": {
-  "slots": 2,
-  "max_run_seconds": 10800,
+  "central_slots": 2,
+  "local_slots": 8,
+  "max_run_seconds": 21600,
   "managed_scripts": true,
   "interpreters": { "bash": "/usr/bin/bash", "python3": "/usr/bin/python3" },
   "accounts": [
@@ -269,7 +317,7 @@ What **Webkit cannot change**:
 - whether root is allowed, and for which scope, environment or jobs
 - the UID/GID mapping, working directories and home directories
 - interpreter paths and the interpreter allowlist
-- the slot count and the machine run cap
+- the slot counts and the machine run cap
 - the kill switch
 - the environment variables beyond the fixed set in §6.6
 
@@ -278,7 +326,7 @@ No server message can modify these. The heartbeat only **reports** them (§4.2).
 ### 4.2 Advertisement and server-side checks
 
 The heartbeat gains `profile: {accounts: ["backup", "root"?], root: bool, interpreters: [...], slots, max_run_seconds,
-managed_scripts: bool}` and the capabilities `run_as/1`, `managed_script/1` and `slots/1`. It is stored in
+managed_scripts: bool}` and the capabilities `run_as/1`, `managed_script/1`, `slots/1` and `long_run/1`. It is stored in
 `runner_bindings.profile jsonb`.
 
 Writing a revision whose `run_as` or interpreter a target does not advertise is `422 /run_as` or `422 /script`,
@@ -293,37 +341,90 @@ changed after approval and a forged or stale advertisement.
   shown with a red badge in the diff, and listed under a filter `run_as=root` on `GET /cronhub/jobs`.
 - **Machine audit.** `machine_start` and `machine_local_report` gain `run_as` and `script_digest`. The audit allowlist
   in `AuditActions()` adds these field names.
-- **Incident** `root_new_digest` (warning; subject: job and runner). It holds for 24 h after a script digest or catalog
-  entry runs as root **for the first time on that runner**. It is derived from the ledger like the other kinds, so it is
-  grouped and notified by the CH12 path with no new delivery code.
+- **Incident** `root_new_digest` (**critical**, grouped notification per D7; subject: job and runner). It holds for 24 h
+  after a root start whose key **(code digest, `run_as`, `arguments_digest`)** has never started on that runner before.
+  The code digest is the script digest, or `task_id@version` for a catalog entry; `arguments_digest` is the SHA-256 of
+  the canonical effective arguments (revision values merged with Manual values). New code, new arguments to known code,
+  or known code switched to root all open it. It is derived from the ledger like the other kinds, so it is grouped and
+  notified by the CH12 path with no new delivery code. This is the only real-time signal for T1.
 
-### 4.4 How root tasks are launched (finding 4)
+### 4.4 How managed scripts and root tasks are launched (finding 4)
 
 | Option | For | Against |
 |---|---|---|
-| A. Widen the runner unit with a drop-in (`CapabilityBoundingSet=` full, `ProtectSystem=` off) when root is used | Simple. Same process tree as today. | The network-facing runner process holds full root all the time. Every task shares the runner's 256 MiB and 64 tasks. |
-| **B. Transient unit per task through systemd** (`StartTransientUnit` on the system bus: `cronhub-<attempt_id>.service`, `BindsTo=`/`PartOf=webkit-runner.service`, per-task `MemoryMax`, `TasksMax`, `User=`/`Group=`, and a sandbox profile chosen by the machine for root versus non-root) | Each task gets its own cgroup and limits. The runner unit stays narrow for non-root tasks. `BindsTo` keeps "runner stops, task dies", so the unknown semantics hold. Kill is `StopUnit`/`KillUnit`. | Needs the D-Bus socket and lab proof under `ProtectSystem=strict`. More code. A runner compromise can still ask systemd for a root unit, as it can under A. |
+| A. Widen the runner unit with a drop-in (full `CapabilityBoundingSet=`, `ProtectSystem=` off) | Simple. Same process tree as today. | The network-facing runner holds full root all the time. Every task shares the runner's 256 MiB and 64 tasks, and `OOMPolicy=stop` lets one task stop the runner. |
+| **B. Transient unit per task + `webkit-runner task-exec` helper** | Each task gets its own cgroup, limits and kill. The runner unit stays narrow. Output and exit status come back over a channel the runner controls. | Needs systemd ≥ 239 and a bus permission (below). More code. A runner compromise can still ask systemd for a root unit, as under A. |
 
-**Decision: B for root tasks; non-root tasks keep `exec` under the unit, B is optional for them later.**
+**Decision: B for every managed script and every root task.** Catalog non-root tasks keep today's `exec` inside the
+unit (unchanged behaviour), subject to the drop-in rule of §3.4. B gives no security gain against a compromised runner,
+which is root-equivalent once root or scripts are enabled. It is chosen for the per-task resource, OOM and kill
+semantics. If the bus or the permission is unavailable, the attempt is `policy_denied`; the runner never falls back to A.
 
-B gives no security gain against a compromised runner: with root enabled, the runner is root-equivalent either way. It
-is chosen because of the per-task resource and kill semantics that 3 h root runs need. The runner falls back to
-refusing root, with `policy_denied`, when the bus is unavailable. It never falls back to option A.
+**How it works.** Transient units do not inherit file descriptors, and passing descriptors through `StartTransientUnit`
+is limited to standard streams on older systemd, so no descriptor is handed to systemd at all:
 
-The container deployment supports root tasks only with a documented host-side profile and is out of scope for the
+1. The runner listens on `/run/webkit-runner/exec.sock` (`RuntimeDirectory=webkit-runner`, mode 0700, root).
+2. It starts `cronhub-task-<attempt_uuid>.service` with `ExecStart=/usr/local/bin/webkit-runner task-exec
+   --attempt <attempt_uuid>`, `User=root`, `BindsTo=` and `After=webkit-runner.service`, `CollectMode=inactive-or-failed`,
+   `RuntimeMaxSec=<deadline + 60 s>` (a second deadline enforced by systemd if the runner dies), `KillMode=control-group`,
+   `MemoryMax=`/`TasksMax=` from the machine's `execution.limits` (per account kind), `NoNewPrivileges=yes` and a
+   sandbox profile chosen **by the machine** for root versus non-root (root: full capabilities, writable file system;
+   non-root: the current runner restrictions plus `CAP_SETUID CAP_SETGID` for the helper's own drop). The unit name and
+   every property are built only from the validated attempt UUID and machine-side configuration, never from server text.
+3. The helper connects to the socket. The runner accepts only a peer with `SO_PEERCRED` uid 0 whose cgroup (read from
+   `/proc/<pid>/cgroup`) is exactly that unit, and only once per attempt.
+4. Over the socket (`SCM_RIGHTS`) the runner sends the sealed memfd of the verified script, the write end of an output
+   pipe, and the exec spec (interpreter path, fixed flags, UID/GID, working directory, environment).
+5. The helper places the memfd at fd 3 and the pipe at fd 1 and 2, opens `/dev/null` as stdin, drops to the account
+   (`setgroups([])`, `setgid`, `setuid`; nothing for root), sets umask 077, then **forks** the interpreter
+   `<path> <flags> /dev/fd/3` and waits for it. After `execve` of a non-setuid binary the kernel resets the dumpable flag,
+   so the unprivileged interpreter may open `/proc/self/fd/3`.
+6. The helper sends `{exit_code | signal}` back over the socket and exits. The runner reads the output from the pipe
+   into the existing `logCapture` (unchanged limits and redaction).
+7. Kill (cancel, timeout, lease loss, kill switch) is `StopUnit` on the bus; `KillMode=control-group` ends every process
+   of the task. If the helper vanishes without a report, the runner reads `ExecMainStatus` before the unit is collected;
+   if that is unavailable, the attempt is `unknown`.
+
+**Bus permission (shipped only with `managed_scripts` or `allow_root`).** The runner unit has no `CAP_SYS_ADMIN`, so
+systemd sends `StartTransientUnit` to polkit, which refuses it by default. The package ships, **only when the operator
+enables scripts or root**, a polkit rule `/etc/polkit-1/rules.d/60-webkit-runner.rules` that allows
+`org.freedesktop.systemd1.manage-units` for `subject.user == "root"` and a unit name starting with `cronhub-task-`
+(where polkit passes the unit name; otherwise for the start/stop verbs only, documented). Adding `CAP_SYS_ADMIN` to the
+runner unit is the documented alternative only for hosts without polkit, with explicit risk acceptance. A test runs the
+default unit with no rule and asserts that `StartTransientUnit` fails with `AccessDenied`.
+
+**Remaining in-unit `exec` path (catalog tasks).** `Pdeathsig` fires when the *thread* that started the child exits, not
+the process; Go may retire that thread. The start goroutine therefore uses `runtime.LockOSThread` until `Wait` returns;
+`KillMode=control-group` stays the real guarantee.
+
+**Lab-only proofs** (cannot run in CI; each PR report lists them as unverified until done on Ubuntu 20.04/22.04,
+Debian 11/12 and RHEL 8/9): systemd version and properties accepted for transient units; the polkit rule and the
+`AccessDenied` default; D-Bus access under `ProtectSystem=strict`; the peer-cgroup check; bash, sh and python3 reading
+`/dev/fd/3` after the UID drop; `RuntimeMaxSec` and `BindsTo` killing the task when the runner stops; output and exit
+status for exit, signal, OOM and timeout.
+
+The container deployment supports scripts and root only with a documented host-side profile and is out of scope for the
 pilot.
 
 ### 4.5 Kill switch on the machine
 
-The runner checks `/etc/webkit-runner/deny-root` (root-owned, any content) before every root start and on every
-`check` poll of a running root task. When the file exists:
+`/etc/webkit-runner/deny-root` and `/etc/webkit-runner/deny-scripts` (any content). The runner checks them:
 
-- no root task starts: the attempt gets `policy_denied`, and Local reports `policy_denied`
-- running root tasks are stopped and reported `cancelled`
-- the heartbeat advertises `root: false`
+- before every start, Central or Local;
+- on a **local 2-second ticker of its own**, independent of the Central check poll and of the network, so it also
+  covers Local runs and an offline machine;
+- **fail closed**: the switch is on whenever the file exists, whatever its owner or mode, and also when `stat` fails with
+  anything other than "not found".
 
-The same applies to `/etc/webkit-runner/deny-scripts` for managed scripts. Removing `allow_root` from `runner.json`
-needs a restart. The file is the immediate switch, and it works offline.
+When a switch is on:
+
+- no matching task starts: Central `policy_denied`, Local `policy_denied`;
+- matching running tasks are stopped (`StopUnit`) and reported **`failed` with `reason: kill_switch`** on both paths.
+  `cancelled` is not used: it means a controller cancel and is not a Local outcome. The result and Local report bodies
+  gain an optional `reason` (enum: `kill_switch`, `draining`);
+- the heartbeat advertises `root: false` / `managed_scripts: false`.
+
+Removing `allow_root` from `runner.json` needs a restart. The files are the immediate switch, and they work offline.
 
 ## 5. Self-approval by approvers (D4, revised 2026-12-23)
 
@@ -363,7 +464,10 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
   self` when `decided_by` equals the revision author, inside the transaction, after locking the revision.
 - **Step-up.** Every human write already requires an elevated session. This is unchanged and not relaxed.
 - **Schema** (migration 00018):
-  - drop the `decided_by <> revision_author` check on `job_approvals`
+  - drop the column check created by 00006 line 74. PostgreSQL names a column-level CHECK `<table>_<column>_check`, so
+    the statement is `ALTER TABLE cronhub.job_approvals DROP CONSTRAINT job_approvals_decided_by_check` (no `IF
+    EXISTS`, no dynamic SQL, which the plugin SQL rules forbid). A migration test asserts the name in `pg_constraint`
+    before and its absence after.
   - add `approval_kind text NOT NULL DEFAULT 'independent' CHECK (approval_kind IN ('independent','self'))`
   - add `CHECK ((approval_kind = 'self') = (decided_by = revision_author))`
   - add `script_author_approved boolean NOT NULL DEFAULT false` (§6.4)
@@ -381,12 +485,9 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
   `approval_kind=self`.
 - **UI.** The revision history shows a "tự duyệt" / "self-approved" badge. The approve dialog tells the author that they
   are approving their own revision, and whether it runs as root.
-- **MCP.** `list_incidents` and `get_incident` show the incident below. The new read-only revision summary (§8) returns
-  `approval_kind`.
-- **Incident** `root_self_approved` (critical; subject: job). It holds for 24 h after the publication of a self-approved
-  revision with `run_as = root`, or of a revision whose approver also authored a script version it introduces (§6.4).
-  It is grouped and notified by the CH12 path. A self-approved non-root revision is audited and badged but raises no
-  incident, so the signal is not diluted.
+- **MCP.** The new read-only revision summary (§8) returns `approval_kind` and `script_author_approved`.
+- **No incident and no notification** for any self-approval (D7). The first root start of the new code still opens
+  `root_new_digest` (§4.3).
 
 ## 6. Managed scripts (D5)
 
@@ -401,7 +502,12 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
 
 Scripts belong to a scope, not to an environment. The digest that ran in staging is the digest approved for production.
 
-`cronhub.script_versions` is insert-only. The plugin role gets no UPDATE or DELETE grant on it. Columns:
+`cronhub.script_versions` is insert-only **by convention, not by privilege**: an isolated plugin may not issue `GRANT`
+or `REVOKE` (Webkit `docs/guides/plugin-security-rules.md`, rule `sql/forbidden`), and its role owns its tables. What
+protects a version is: (1) `CHECK (sha256 = sha256(content))`, so content and digest cannot diverge; (2) the composite
+foreign key from `job_revisions` with `ON UPDATE NO ACTION ON DELETE NO ACTION`, so a **referenced** version can be
+neither deleted nor have its id or digest changed; (3) for unreferenced versions, only the Go code (no update or delete
+statement exists) and the audit chain. A database-level attacker is out of scope per D8. Columns:
 
 | Column | Constraint |
 |---|---|
@@ -420,13 +526,15 @@ write transaction under a row lock on `scope_settings` (`script_bytes`).
 
 - `task_kind text NOT NULL DEFAULT 'catalog' CHECK (task_kind IN ('catalog','script'))`
 - `script_version_id uuid` and `script_digest bytea`, with `FOREIGN KEY (script_version_id, script_digest) REFERENCES
-  cronhub.script_versions (id, sha256)`. The digest pinned in the revision is therefore provably the one stored.
+  cronhub.script_versions (id, sha256) MATCH FULL`. With the default `MATCH SIMPLE`, a row with one of the two columns
+  NULL would skip the check; `MATCH FULL` refuses a half-NULL pair, and the CHECKs below require both for scripts.
 - `run_as text NOT NULL DEFAULT 'catalog'`, where `catalog` means "the account of the catalog entry", today's behaviour
 - `arguments jsonb NOT NULL DEFAULT '{}'`
 - `max_run_seconds integer NOT NULL DEFAULT 3600`
 - `concurrency_policy`, `max_parallel`
 - `catalog_id` and `catalog_version` become nullable, with `CHECK ((task_kind='catalog') = (catalog_id IS NOT NULL AND
-  catalog_version IS NOT NULL))` and `CHECK ((task_kind='script') = (script_version_id IS NOT NULL))`. The policy
+  catalog_version IS NOT NULL))` and `CHECK ((task_kind='script') = (script_version_id IS NOT NULL AND script_digest IS
+  NOT NULL))`. The policy
   reference stays required for both kinds.
 
 `cronhub.job_executions` gets `arguments jsonb` (Manual overrides, §6.3) and `arguments_digest`, which becomes part of
@@ -439,25 +547,26 @@ problem+json:
 
 | Route | Permission | Notes |
 |---|---|---|
-| `POST /cronhub/scripts` | `cronhub:scripts` (new) | Creates the script and version 1. Body: slug, name, description, interpreter, `content` (string), parameters, reason. Answers `Mutation` + ETag. |
-| `POST /cronhub/scripts/{id}/versions` | `cronhub:scripts` | If-Match `"v<script version>"`. Creates the next version with `parent_version_id`. An identical digest to the latest version is `409 script_version_unchanged`. |
-| `POST /cronhub/scripts/{id}/archive` | `cronhub:scripts` | No new revision may reference the script. Published revisions keep running. |
+| `POST /cronhub/scripts` | `cronhub:write` | Creates the script and version 1. Body: slug, name, description, interpreter, `content` (string), parameters, reason. Answers `Mutation` + ETag. |
+| `POST /cronhub/scripts/{id}/versions` | `cronhub:write` | If-Match `"v<script version>"`. Creates the next version with `parent_version_id`. An identical digest to the latest version is `409 script_version_unchanged`. |
+| `POST /cronhub/scripts/{id}/archive` | `cronhub:write` | No new revision may reference the script. Published revisions keep running. |
 | `POST /cronhub/scripts/{id}/versions/{version}/revoke` | `cronhub:manage` | §6.7 |
 | `GET /cronhub/scripts`, `GET /cronhub/scripts/{id}` | `cronhub:read` | Keyset list (`page_size`, `page_token`, `include_total`, filters `q`, `interpreter`, `archived`), ETag and 304 on detail. Metadata only. |
-| `GET /cronhub/scripts/{id}/versions`, `.../versions/{version}` | `cronhub:read` | Detail includes `content` and `sha256`. Immutable: `Cache-Control: private, max-age=0` with a strong ETag of the digest. |
-| `GET /cronhub/scripts/{id}/versions/{version}/diff?against=` | `cronhub:read` | Unified diff computed server-side, bounded to 256 KiB input. The UI also diffs locally. |
+| `GET /cronhub/scripts/{id}/versions` | `cronhub:read` | Metadata (number, digest, size, interpreter, author, parameters contract) |
+| `GET /cronhub/scripts/{id}/versions/{version}` | `cronhub:read`; `content` only with `cronhub:write` **or** `cronhub:approve` on the exact scope | Without either, the same body without `content`. Immutable: `Cache-Control: private, max-age=0`, strong ETag of the digest, with a distinct ETag for the view without `content`. |
+| `GET /cronhub/scripts/{id}/versions/{version}/diff?against=` | `cronhub:write` or `cronhub:approve` | Unified diff computed server-side, bounded to 256 KiB input. 403 otherwise. |
 
-`cronhub:scripts` defaults to `owner` and `editor`, like `cronhub:write`. Authoring code is a capability that an
-organization may want to give separately from editing schedules. That is why it is a new permission, unlike the CH12
-choice for incidents: a new permission changes the manifest's approved set once, and the gain here is real.
+**No new permission (D5).** Authoring is part of `cronhub:write` (default `owner`, `editor`), so the manifest's
+permission set does not change. Source is visible to `cronhub:write` and `cronhub:approve` holders, who author and
+review it. Read-only users (`viewer`) see names, versions, digests and the parameter contract, never the code. The
+permission check for `content` and `diff` is the exact-scope `Authz.Check` used elsewhere, done before the row is read.
+Plan line 11 ("no command on the UI") is overridden by D5 for these users only; catalog tasks still show no command.
 
-**Content is readable with `cronhub:read`.** Approvers and operators must be able to see what runs. The trade-off: plan
-line 11 said commands are never shown in the UI. D5 overrides it for managed scripts, and catalog tasks still show no
-command.
-
-**Secret guard.** On write, content is checked against the runner's default redaction patterns (`password=`, `Bearer
-…`, `wkmt_`/`wken_` tokens). A match is `422 script_contains_secret` with the line number and no value. This is a guard,
-not a scanner. Scripts read secrets from machine-local files only.
+**Secret guard.** On write, content is checked in two tiers. **Blocking** (`422 script_contains_secret`, line number,
+no value): literal credentials with a recognizable shape: `Bearer`/`Basic` followed by a token, `wkmt_`/`wken_` tokens,
+PEM `PRIVATE KEY` blocks, AWS-style access keys. **Warning**: `password=`-like assignments, which in scripts are mostly
+legitimate (`PASSWORD=$(cat /etc/…)`); the write succeeds only with `acknowledge_secret_warning: true`, which is
+recorded in the audit entry. This is a guard, not a scanner. Scripts read secrets from machine-local files only.
 
 ### 6.3 Parameters contract
 
@@ -477,8 +586,10 @@ Value sources:
   `arguments`. They are validated against the contract of the **published** script version. An invalid value is `422
   /arguments/<name>`. The values are stored on the execution, included in the idempotency fingerprint (same key, other
   values gives `422 idempotency_key_reused`), and audited.
-- **Root restriction.** When the revision runs as root, a `manual: true` parameter must be `enum`, `integer`, `boolean`
-  or a `string` with a `pattern`. A free string into a root shell is refused at revision write with `422
+- **Root restriction.** When the revision runs as root, a `manual: true` parameter must be `enum`, `integer` or
+  `boolean`, or a `string` whose values must match **both** its own `pattern` and the fixed safe set
+  `^[A-Za-z0-9._:/@+-]{1,256}$` (no whitespace, quotes, `$`, backtick, `;`, `|`, `&`, `<`, `>`, `*`, `?`). A pattern
+  alone is not enough because an author can write a permissive one. Otherwise the revision is refused with `422
   /parameters/<i>`. The UI explains why.
 
 **Delivery.** Values reach the script as environment variables `CRONHUB_PARAM_<NAME>`, never as argv, which other users
@@ -502,7 +613,7 @@ a new script version and then a new revision for each job that should use it. Ea
 includes a script version one wrote that another person's revision introduces, meaning a version different from the
 one in the job's active revision. It is not refused. It is labelled: `approval_kind = self` covers only the revision
 author, so this case is recorded separately as `script_author_approved = true` on the approval row (computed in the
-transaction) and raises `root_self_approved` when the revision runs as root.
+transaction). It is a label and an audit field only; per D7 it raises no incident or notification.
 
 Rollback re-pins the old version and digest and goes through approval again, as today.
 
@@ -523,9 +634,9 @@ Rollback re-pins the old version and digest and goes through approval again, as 
   mismatch is discarded and answered with `policy_denied` for that attempt. The digest arrives over mTLS from the same
   authenticated server. That protects against corruption, a bad cache or a race. It does not protect against a server
   that is itself compromised, see §10.
-- **Signatures** (optional, not in the first PRs). An approver-independent signature by a plugin key held outside the
-  database would protect against a database-only attacker. It needs the key-custody decision CH05 left open
-  (local-mode Q6). The data model leaves room for a `signatures` table keyed by `(script_version_id, key_id)`.
+- **Signatures: not built (D8).** The database and the TLS terminator are trusted for the pilot. A signature by a key
+  held outside the database would protect against a database-only attacker and a terminator that can forge both sides;
+  it stays a documented residual risk (§10 T3, T4) and local-mode Q6 stays open for after the pilot.
 
 ### 6.6 Runner cache and execution
 
@@ -535,11 +646,12 @@ Rollback re-pins the old version and digest and goes through approval again, as 
   run.
 - **Execution.**
   - The runner reads the verified bytes into a `memfd_create` file and applies `F_SEAL_WRITE|F_SEAL_GROW|F_SEAL_SHRINK|
-    F_SEAL_SEAL`. It passes the file as fd 3 and runs `<interpreter path> <fixed flags> /dev/fd/3`.
+    F_SEAL_SEAL`. It hands the memfd to the `task-exec` helper inside the task's transient unit (§4.4), which runs
+    `<interpreter path> <fixed flags> /dev/fd/3`.
   - Fixed flags: bash `--noprofile --norc`, sh none, python3 `-I -B`.
   - Nothing is written to disk and the content cannot change between verification and execution. There is no temp-file
-    fallback: if memfd or sealing is unavailable the attempt is `policy_denied`.
-  - Lab proof is required that each interpreter reads `/dev/fd/3` correctly after the UID switch.
+    fallback: if memfd, sealing or the helper path is unavailable the attempt is `policy_denied`.
+  - Lab proofs are listed in §4.4.
 - **Shebang.** The shebang line is ignored. The interpreter comes from the approved version, and the UI warns when the
   two differ.
 - **Interpreter path.** It must be in the machine's `interpreters` map and pass `trustedExecutable` (root-owned,
@@ -562,7 +674,10 @@ Rollback re-pins the old version and digest and goes through approval again, as 
 
   Nothing is inherited from the runner.
 - **Input and limits.** stdin is `/dev/null` and umask is 077. Output capture, the 16–64 KiB limit and redaction are
-  **unchanged**, opt-in per revision through the new field `capture_output` (default false, as for catalog tasks).
+  **unchanged**, opt-in per revision through the new field `capture_output` (default false, as for catalog tasks). One
+  change in what is kept when the limit is hit: for runs that may last more than an hour, the capture keeps the **first
+  and the last half** of the limit with a `[… truncated …]` marker, because the end of a long run is where a failure is
+  explained. Size, redaction and the truncated flag are unchanged.
 - **Local.** The runner fetches and caches the script **before** it persists and acknowledges the snapshot. A runner
   that cannot fetch does not hold the grant, so ownership never starts without the code on disk. That is the
   "cached before the offline window" requirement. If the cache entry is lost later, the run reports `policy_denied`
@@ -598,6 +713,12 @@ revocation does not take effect at once while a machine is offline (local-mode �
   and `localSync` gain `OR r.task_kind = 'script'` for the catalog half. The policy half stays.
 - `b.catalog @>` checks become "catalog entry trusted" for catalog revisions, or "`managed_script/1` advertised and the
   interpreter advertised" for script revisions.
+- **App rollback.** 0.5.0 code reads `catalog_id` as a non-null string and does not know `approval_kind`. It works on
+  the 00017–00021 schema **as long as no script revision exists** (all new columns have defaults, and a self-approved
+  row breaks no 0.5 query). Once the first script revision is written, rollback to 0.5 is not supported; the procedure
+  is roll forward. B1 ships a runbook query (`SELECT count(*) FROM cronhub.job_revisions WHERE task_kind='script'`)
+  and the upgrade notes state the rule. Making 0.5.x tolerant was rejected: it would be a release of old code just to
+  support a downgrade window.
 
 ## 7. API and OpenAPI
 
@@ -611,8 +732,9 @@ Plugin 0.6.0. A single `x-changelog` entry lists:
 - the heartbeat `profile`
 - `not_after` and `queue_position` on attempts
 - the new codes
-- migrations 00017–00020, with "00001–00016 are unchanged"
-- the new permission `cronhub:scripts`; `self_action_forbidden` marked deprecated (no longer returned, §5.1)
+- migrations 00017–00021, with "00001–00016 are unchanged"
+- no new permission; `self_action_forbidden` marked deprecated (no longer returned, §5.1)
+- the batched check route and the result/report `reason` field
 
 New stable codes, registered with `apierr.Register` and returned as problem+json with English messages:
 
@@ -626,7 +748,7 @@ New stable codes, registered with `apierr.Register` and returned as problem+json
 
 `lease_limit_reached` and the other existing codes keep their meanings. `self_action_forbidden` stays registered but is no longer returned.
 
-The OpenAPI also declares `x-permissions` for the two new permissions. The usual sync steps follow: `make plugin-sync`,
+`x-permissions` and the manifest permission list do not change. The usual sync steps follow: `make plugin-sync`,
 generated clients and a diff review.
 
 ## 8. UI and MCP
@@ -634,12 +756,14 @@ generated clients and a diff review.
 - **Scripts tab.** A list with keyset pagination, an editor and a viewer.
   - The editor is a code editor loaded lazily, so it does not count against the 152 KB start budget. It has a
     parameters form and an interpreter select, and a save opens a reason dialog.
-  - The viewer shows a version with its digest and a side-by-side diff between any two versions.
+  - The viewer shows a version with its digest and a side-by-side diff between any two versions, for `write`/`approve`
+    holders; read-only users see the metadata page only.
 - **Job revision editor.** Choose "catalog task" or "script", then the version, `run_as` (only accounts that every
   target advertises), arguments, max run time and overlap policy.
 - **Approve dialog.** Shows the script diff against the active revision, the root badge and the self-approval notice
   (§5.3).
-- **Execution detail.** Shows the script version, digest, `run_as` and Manual arguments.
+- **Execution detail.** Shows the script version, digest, `run_as` and Manual arguments (metadata only; the code is
+  reached through the script page with its own permission).
 - **Manual run dialog.** Renders typed inputs from the contract, with enums as selects.
 - All of the above in vi/en, keyboard-tested, following the existing `ActionDialog`/`ChangePreview` components.
 - **MCP.** Read-only additions: `cronhub.list_scripts` (metadata: name, latest version, digest, interpreter, archived)
@@ -661,20 +785,22 @@ generated clients and a diff review.
 
 | # | STRIDE | Threat | Mitigation in this design | Residual |
 |---|---|---|---|---|
-| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. The `root_self_approved` critical incident and notification follow, plus `root_new_digest` per runner. The audit action is the distinct `cronhub.self_approve`. Each step needs an elevated session. There are the machine kill switch and version revoke. | **Accepted by D3 and revised D4: root on every opted-in machine until someone reacts.** Detection, not prevention. Every owner is now a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, and the incident routed to an external on-call (plan §3.3 "monitoring outside Webkit"). |
-| T2 | E | An editor (write, no approve) and an owner collude, or an owner approves a script version they wrote inside an editor's revision. | Same as T1. The script-author case is labelled `script_author_approved` and raises `root_self_approved` for root. | Inherent |
-| T3 | T | A database-write attacker or rogue DBA changes a script or revision. | `CHECK (sha256 = sha256(content))`, insert-only grants, and the digest pinned in the revision by composite FK. The audit chain is in core. | An attacker with arbitrary SQL can insert a consistent row. Optional signatures (§6.5) are the fix, deferred. |
-| T4 | T | Bastion, TLS terminator or man in the middle swaps the script in transit. | mTLS end to end (CH05). Digest from the claim or grant, verified on the runner. | Same as today for grants: a terminator that is trusted for both sides can forge both. Signatures fix it. |
+| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. Each step needs an elevated session. The audit action is the distinct `cronhub.self_approve`, with `approval_kind` labels, badge and filter. When the code first starts as root on a machine, the critical `root_new_digest` incident and notification fire. There are the machine kill switch and version revoke. | **Accepted by D3, D4 and D7: root on every opted-in machine until someone reacts.** There is **no real-time alert on the self-approval or the publish itself**; the first signal is `root_new_digest` at the first root start, which may already be the harmful run. Detection otherwise is audit review. Every owner is a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, audit forwarding to a SIEM rule on `cronhub.self_approve`, and `root_new_digest` routed to an external on-call (plan §3.3). |
+| T2 | E | An editor (write, no approve) and an owner collude, or an owner approves a script version they wrote inside an editor's revision. | Same as T1. The script-author case is labelled `script_author_approved` (label and audit only, D7). | Inherent |
+| T3 | T | A database-write attacker or rogue DBA changes a script or revision. | `CHECK (sha256 = sha256(content))` and the `MATCH FULL` composite FK (referenced versions cannot change). No GRANT-based immutability is possible in an isolated plugin (§6.1). The audit chain is in core. | **Accepted for the pilot (D8):** an attacker with arbitrary SQL can insert a consistent row. Signatures by an external key would fix it. |
+| T4 | T | Bastion, TLS terminator or man in the middle swaps the script in transit. | mTLS end to end (CH05). Digest from the claim or grant, verified on the runner. | **Accepted for the pilot (D8)**, same as today for grants: a terminator trusted for both sides can forge both. |
 | T5 | T | A local non-root user tampers with the cached script. | The cache is root 0600 in the 0700 state directory, re-hashed at every execution, and run from a sealed memfd (no TOCTOU). | Local root is out of scope. |
 | T6 | E | Parameter injection through Manual run into a root shell. | Typed contract, `manual` opt-in per parameter, no free string for root, env delivery (no argv, no interpolation), audit of values. | A script that `eval`s its parameters. The review UI flags `eval` and unquoted `$CRONHUB_PARAM_` (lint warning, not a block). |
-| T7 | I | Script content discloses infrastructure details or secrets. | Secret guard on write. Content is not available through MCP and not in logs. Read needs `cronhub:read` on the exact scope. | Reviewers can read code; that is D5. Owner may restrict (Q2). |
+| T7 | I | Script content discloses infrastructure details or secrets. | Secret guard on write. Content is not available through MCP, not in logs, and not to read-only users: it needs `cronhub:write` or `cronhub:approve` on the exact scope (D5). | Authors and approvers can read code; that is D5. |
 | T8 | S | A runner fetches another job's script. | Fetch is authorized by a referencing claimed or targeted revision of that runner and scope, otherwise 404. | — |
 | T9 | E | A forged heartbeat profile makes the center believe root is allowed. | The profile is advisory. The runner re-checks its local opt-in at each start (`policy_denied`). | — |
 | T10 | E | A runner process compromise. | Unchanged boundary: the runner already supervises tasks as root. With root enabled it is root-equivalent (§4.4). Hardening: no inbound ports, egress only to Webkit. | Unchanged |
-| T11 | D | Long or parallel runs exhaust machine resources. | Per-task transient units with `MemoryMax`/`TasksMax` (root), machine slots, run cap. | Non-root tasks share the unit limits until B covers them too. |
-| T12 | D | Renewal load: 1 000 runners × slots, about 1.5 renewals per minute each, each running `Machines.RequireInTx`. | CH14 re-run (§11.3), retention sweep. | To be measured |
-| T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` on the approval and publish rows. Audit fields `run_as`, `script_digest` and `approval_kind`. Execution → revision → digest. | — |
-| T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch. | Documented, as for every offline revocation |
+| T11 | D | Long or parallel runs exhaust machine resources. | Transient units with `MemoryMax`/`TasksMax` and their own OOM scope for every script and root task; pools and the shared `max_tasks` semaphore; run cap; the catalog drop-in with `OOMPolicy=continue` required for catalog concurrency. | Catalog tasks without the drop-in keep today's single-slot behaviour. |
+| T12 | D | Renewal and check load: 1 000 runners × slots, about 1.5 renewals per minute per run, each running `Machines.RequireInTx` under the binding row lock. | Batched check (one per runner, 10 s after the first 10 min), time-budgeted sweep, CH14 re-run (§11.3). | To be measured |
+| T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `arguments_digest`. Execution → revision → digest. | — |
+| T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |
+| T17 | E | A local non-root process connects to the exec socket and asks for a script, or impersonates the helper. | Socket in a root-only 0700 directory; peer must be uid 0 **and** in the exact `cronhub-task-<uuid>.service` cgroup; one connection per attempt. | Local root is out of scope. |
+| T18 | E | The bus permission lets the runner start arbitrary units. | The polkit rule is shipped only with scripts or root enabled and limited to `cronhub-task-*` where polkit passes the unit; the default unit is tested to get `AccessDenied`. | With scripts or root enabled the runner is root-equivalent anyway (T10). |
 | T15 | E | `owner` (or a custom role with approve + publish) granted broadly, so many people can publish alone. | IAM binding changes are audited by core. The CronHub settings page shows "N people can approve and publish alone here". | Organizational |
 | T16 | D | A queued or parallel policy amplifies a misbehaving job. | Pending ≤ 1, parallel ≤ 8, an unknown run blocks everything, retry is 0. | — |
 
@@ -687,17 +813,17 @@ generated clients and a diff review.
 | Long runs | A 3 h fake task (fake clock), Central and Local. The credential renews at hour 2. A runner restart at hour 1. Publish and pause during the run. | It finishes `succeeded` when undisturbed. The renewal keeps it alive. A re-enrollment kills it (`unknown`). A restart gives `unknown` within 2 min with no second start. Publish and pause drain. Cancel and archive kill. The lease never goes beyond claim + `max_run_seconds` + 120 s. |
 | Overlap | The same fixture under skip, queue and parallel(3), with ticks every minute and 5-minute runs, plus Manual requests and a fan-out of 3 with one slow machine. | Ledger counts match the table in §3.2 exactly. 0 duplicates per `(job, scheduled_for_utc)` and per idempotency key. At most 1 pending. Never more than N running. Nothing starts after an unknown run. Siblings are independent. Local pending is dropped at stop and expiry and reported `missed`. |
 | Slots | A runner with 2 slots and a 3 h job plus a 1-minute job. | The short job keeps its schedule while the long one runs. An unknown run holds exactly one slot. |
-| Root | A machine without `allow_root`, with it for another scope, with it and `job_ids`, and with `deny-root` present. A forged profile. | Only the allowed combination starts, as UID 0 in a transient unit. Every other combination gets `policy_denied`, with a start counter of 0. The kill switch stops a running root task (`cancelled`). `root_new_digest` opens. |
-| Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. `root_self_approved` opens for a root revision. The DB CHECK refuses a wrong label. |
-| Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content. A Manual parameter out of contract. An old runner as target. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. Nothing is written to disk outside the cache. |
-| Rolling upgrade | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00017–00020 schema. | Catalog jobs are unaffected in every combination. Script and root revisions target only capable runners. A rollback of the app keeps the ledger. Rollback is blocked if script revisions are active (§12, PR B1 adds a guard). |
+| Root | A machine without `allow_root`, with it for another scope, with it and `job_ids`, and with `deny-root` present. A forged profile. | Only the allowed combination starts, as UID 0 in a transient unit. Every other combination gets `policy_denied`, with a start counter of 0. The kill switch stops a running root task (`failed`, `reason: kill_switch`) on Central and Local, offline too, and a `deny-root` with odd owner or mode still counts. `root_new_digest` (critical, notified) opens for new code, new arguments and for known code switched to root, and not for a repeat. The default unit gets `AccessDenied` from `StartTransientUnit`. |
+| Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. **No incident and no notification** is produced by any self-approval. The DB CHECK refuses a wrong label. |
+| Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content (blocking and warning tiers). A Manual parameter out of contract, and a root string parameter outside the safe set. An old runner as target. A viewer opening a version. A revision with a half-NULL script reference. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. The viewer gets metadata without `content`, and 403 on diff. The half-NULL row is refused by the DB. Nothing is written to disk outside the cache. |
+| Drain and upgrade | `drain --wait` with a 3 h run in flight; package upgrade during a run; restart with `attempt.json` from 0.5; downgrade attempt with a non-empty `attempts/`. | No new start during drain (`skipped_overlap`, `reason: draining`). The run finishes and reports. Post-install does not restart while runs are in flight. The old `attempt.json` is moved into `attempts/` and resolved. The runbook blocks the downgrade. |
+| Rolling upgrade | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00017–00021 schema with and without a script revision. | Catalog jobs are unaffected in every combination. Long, script and root revisions target only capable runners (`long_run/1`, `managed_script/1`, `run_as/1`). App rollback works with no script revision; with one, the runbook query blocks it and the procedure is roll forward (§6.8). |
 
 ### 11.2 Unit and DB tests per PR
 
 PostgreSQL tests use the existing `testdb` harness with two connection pools: concurrent claims for slots, the queue
 predecessor race, concurrent self-approval and revocation, and the digest CHECK. Runner tests use the fake clock and the
-fake systemd bus. Lab-only items are memfd under the UID switch per interpreter, transient units under
-`ProtectSystem=strict`, and D-Bus access from the unit. They are listed as **unverified in CI** in every PR report.
+fake systemd bus. Lab-only items are the list at the end of §4.4. They are listed as **unverified in CI** in every PR report.
 
 ### 11.3 CH14 re-run implications
 
@@ -707,15 +833,16 @@ a **long-run profile**:
 - 1 000 fake runners, 2 slots each
 - 30 % of slots busy with 3 h runs
 - 1.5 renewals per minute per busy slot, about 900 renewals/min
-- check polls every 2 s per busy slot (this is the larger load: about 30 000/min; consider raising `checkInterval` to
-  10 s for runs longer than 10 min, which is a runner-only change)
+- one batched check per runner every 10 s once its runs are older than 10 min (about 6 000/min instead of about
+  30 000/min with per-attempt 2 s polls)
 - queue and parallel jobs mixed in
 
 Measure:
 
 - admin UI p95 with this background (same thresholds as plan §5)
 - DB growth of `attempt_lease_renewals` with and without the sweep
-- the time of the incident pass with the new kinds
+- the time of the incident pass with `root_new_digest`
+- the time per pass of the renewal sweep against its 2 s budget, and contention on the `runner_bindings` row lock
 - claim latency with the slot predicate
 
 Pass criteria are unchanged: 0 duplicates, 0 wrong targets, 0 out-of-scope operations.
@@ -727,30 +854,50 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 
 | PR | Model | After | Scope |
 |---|---|---|---|
-| B1 | S, A review | CH14 | Migration 00017 (scripts, versions, revocations) + 00018 (revision columns, `approval_kind`, runner profile, settings `max_run_cap_seconds`). Governance and ledger types, no behaviour change. Rollback guard. |
-| B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, generation lineage (§2.3), drain semantics (§2.4), renewal sweep + 00020 index, runner caps to 21 600 s |
-| R1 | S, A review | B2 | Runner slots: `attempts/` directory, non-blocking loop, `slots/1` capability. Server claim predicate (§3.4). |
-| B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (00019, index file CONCURRENTLY), `dispatchOne`, claim, reconcile |
+| B1 | S, A review | CH14 | Migrations **00017** (scripts, versions, revocations) and **00018** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_decided_by_check`, runner profile, settings `max_run_cap_seconds` default 21 600). Governance and ledger types, no behaviour change. Rollback runbook query. |
+| B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00019** index. Long revisions accepted only for `long_run/1` targets. |
+| R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. |
+| B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00020**), indexes (**00021**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile |
 | R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
-| B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action, incident `root_self_approved`. No manifest permission change. |
-| B5 | S, A review | B1 | Scripts authoring API + secret guard + diff + keyset lists + OpenAPI |
-| B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke |
-| R3 | **A writes, S tests** | B6 | Runner: `execution` config, accounts/run_as, interpreter allowlist, cache, memfd execution, env sanitising, kill-switch files, `drain` command |
-| R4 | **A writes, S tests** | R3 | Root launch through a transient systemd unit, lab proof script, README and unit drop-in docs |
-| F1 | S, A review | B5, B4 | UI: scripts tab, editor/diff, revision editor fields, approve dialog notices, Manual typed inputs, badges |
+| B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
+| B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
+| B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke, `root_new_digest` (critical, keyed on digest, `run_as`, `arguments_digest`) |
+| R3 | **A writes, S tests** | B6 | Runner: `execution` config, accounts/run_as, interpreter allowlist, cache, memfd, env sanitising, kill-switch files on the local ticker, `reason` field, head+tail capture |
+| R4 | **A writes, S tests** | R3 | Transient unit + `task-exec` helper + exec socket (§4.4), polkit rule package, `AccessDenied` test, lab proof script and report, README |
+| F1 | S, A review | B5, B4 | UI: scripts tab, editor/diff (write/approve only), revision editor fields, approve dialog notices, Manual typed inputs, badges, publish-dialog copy (drain, Local ~12 h, publish clears pause) |
 | M1 | S | B5 | MCP `list_scripts`, `get_revision_summary` |
-| L1 | S + A review | all | CH14 long-run profile re-run, acceptance rows of §11.1, independent security review of B4/B6/R3/R4 (a reviewer who is not the author, plan §4) |
+| L1 | S + A review | all | CH14 long-run profile re-run, acceptance rows of §11.1, lab proofs of §4.4, independent security review of B4/B6/R1/R3/R4 (a reviewer who is not the author, plan §4) |
 
-The critical path is B1 → B2 → R1 → B6 → R3 → R4. B4 and B5 can run in parallel with B2 and R1. At most three agents
+Migration numbers follow merge order: B1 00017–00018, B2 00019, B3 00020–00021. The critical path is B1 → B2 → R1 → B6 → R3 → R4. B4 and B5 can run in parallel with B2 and R1. At most three agents
 work at once (plan §4).
 
-## 13. Open questions for the owner (only what this ADR cannot decide)
+## 13. Open questions for the owner
 
-1. **Notification on every self-approval?** Today only root ones raise an incident. Should a self-approved non-root
-   revision in `prod` also notify?
-2. **Script content visibility.** Should viewers (`cronhub:read` only) see script source, or only those with
-   `write`/`approve`/`scripts`?
-3. **Default `max_run_cap_seconds`.** It is 3 600 (opt in per workspace up to 6 h). Should it be 21 600 everywhere at
-   once?
-4. **Signatures (T3/T4).** Fund a plugin signing key outside the database now, or accept the database and TLS
-   terminator as trusted for the pilot?
+1. **Hosts without polkit.** On a machine with no polkit, scripts and root need `CAP_SYS_ADMIN` in the runner unit
+   (§4.4). Allow that per machine with written risk acceptance, or support scripts and root only where polkit exists?
+
+## 14. Review resolution (independent review of 9211110..18ae26f)
+
+| Finding | Resolution |
+|---|---|
+| P0-1 root launch | §4.4: transient unit + `task-exec` helper; memfd and output pipe over a root-only socket with peer-cgroup check; exit status over the socket, `ExecMainStatus` fallback, `CollectMode`; `RuntimeMaxSec`; systemd ≥ 239; polkit rule shipped only with scripts/root; `AccessDenied` test; lab-only list |
+| P1-1 FK bypass | `MATCH FULL` plus both-non-null CHECK (§6.1) |
+| P1-2 GRANT forbidden | Immutability rewritten: CHECK + NO ACTION FK for referenced versions, Go + audit otherwise (§6.1) |
+| P1-3 Local regression | Pools `central_slots` 1 / `local_slots` 8 + shared `max_tasks`; only Central counted at the center (§3.4) |
+| P1-4 numbering | B1 00017–00018, B2 00019, B3 00020–00021 (§12) |
+| P1-5 two-table index | `attempts(target_id) WHERE finished_at IS NULL` + `targets(job_id, runner_id)`; denormalization rejected (§3.3) |
+| P1-6 drain | Asynchronous drain, `drain --wait`, post-install rule, state migration, downgrade only when drained (§2.2) |
+| P1-7 shared cgroup | Transient units for every script and root task; catalog concurrency needs the drop-in with `OOMPolicy=continue` (§3.4, §4.4) |
+| P1-8 owner decisions | D5–D8 in §0 and applied throughout |
+| P2-1 digest keying | `(digest, run_as, arguments_digest)`, critical + notification (§4.3) |
+| P2-2 two deadlines | `ceiling_remaining_seconds`; kill at the earlier deadline (§2.1) |
+| P2-3 claim replay | `held_attempt_ids`, one claim per request, binding row lock (§3.4) |
+| P2-4 drain completeness | Queued attempts stay strict; catalog/policy change listed as revoke; publish clears pause (§2.4) |
+| P2-5 kill switch | `failed` + `reason: kill_switch`, local ticker, fail closed (§4.5) |
+| P2-6 load | Batched check, 10 s after 10 min, time-budgeted sweep, row-lock note (§3.4, §2.5, §11.3) |
+| P2-7 root strings | Pattern ∩ fixed safe charset (§6.3) |
+| P2-8 rollback | No app rollback after the first script revision; roll forward; runbook query (§6.8) |
+| P2-9 PR ordering | `long_run/1` gate; drain moved into R1 (§2.1, §12) |
+| P2-10 machine cap | 21 600 default (D6) |
+| P2-11 Pdeathsig | `LockOSThread` for the in-unit path; units for the rest (§4.4) |
+| Nits | NOT NULL `max_parallel` (no `coalesce`); exact constraint name + test; no `x-permissions` change; unit name/properties from UUID and machine config only; head+tail capture; two-tier secret guard; Local ~12 h UI copy |
