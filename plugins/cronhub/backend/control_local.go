@@ -434,7 +434,7 @@ func loadLocalJob(ctx context.Context, tx pgx.Tx, scope, id uuid.UUID) (localJob
 	}
 	j.active = *active
 	var schedule, timezone *string
-	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at
+	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at
  FROM cronhub.job_revisions r JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id WHERE r.id=$1`, *active).
 		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt)
 	if err != nil {
