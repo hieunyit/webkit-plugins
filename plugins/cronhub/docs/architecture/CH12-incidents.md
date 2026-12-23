@@ -112,14 +112,80 @@ the incident code never looks a service up. A test asserts the manifest and runs
 services and with a services registry that must not be queried. If a link to an Inventory resource is added later it must be an
 optional stored reference rendered only after a permission check, and the same test is the guard.
 
-## 7. Limits
+## 7. Limits and the incremental pass (CH14 F7)
 
-Each pass reads attempts finished in the last 24 h once (partial index `attempts_recent_finish`, built `CONCURRENTLY` by migration
-00016, a no-transaction file of its own, so an upgrade does not lock `execution_attempts`; the Up drops the index `CONCURRENTLY IF EXISTS` before creating it, because a failed concurrent build leaves an INVALID index that `IF NOT EXISTS` would skip forever) plus every `unknown` attempt, bound
-runners and Local assignments. One replica runs a pass at a time (a row lock on `incident_pass_lock`; the plugin's database role cannot call advisory-lock functions, which the E2E run showed). At the scale of the plan's pilot this
-is one statement per minute; if the 24 h window grows beyond a few hundred thousand attempts the derivation should move to an
-incremental cursor.
+The first version read every attempt finished in the last 24 h on each pass (CTE `fin`). At 1 000 runners and 502 800 attempts per
+day that was a sequential scan of `execution_attempts` and a hash join to `execution_targets`: 2.1-3.5 s per pass (threshold I3 is
+1 s). The pass is now **incremental**, with exactly the same result.
 
-**CH14 load-test item.** The 24 h scan is bounded but not incremental: the episode rule (a failure counts until the next success of
-the same job and runner) needs the last success in the window, so a plain `finished_at` watermark is not equivalent. Measure the
-pass at the pilot size and, if it is slow, add a per-pair summary table updated by the result path instead of widening the scan.
+**Why not a `finished_at` watermark.** The rule is "a failure counts until the next success of the same job and runner", and
+`finished_at` is not commit order: a Local runner that was offline reports a result hours or days later with the time the work ended
+(only clamped to be after its tick and not in the future), and results of different attempts commit in any order. A scan "from the
+last watermark minus a lookback" can therefore miss an attempt for any lookback we could choose, and a missed success keeps an
+incident open, a missed failure opens none. The incremental state is written **by the result path, in the transaction that
+finishes the attempt**, so it is commit-consistent by construction and needs no overlap bound.
+
+**State** (migration 00017, derived data only; dropping the tables loses nothing):
+
+| Table | Holds | Written by |
+|---|---|---|
+| `incident_events` | one row per failing attempt (`failed`, `timed_out`, `missed`) finished in the last 25 h that no later success of its (job, runner) has ended: attempt, scope, env, job, runner, kind, execution, runner name, `finished_at` | `ledger.Ingest` via `MirrorFinished`, same transaction as the attempt update |
+| `incident_pair_state` | the newest success of each (job, runner) finished in the last 25 h | the same statement; it only moves forward (`greatest`) |
+| `incident_pass_lock.reconciled_at` | when the pass last rebuilt both tables from the attempts | the pass |
+
+A success deletes the events it ends (everything of that pair with `finished_at <=` the success: the last success only moves forward,
+so those failures can never count again) and a failure older than the last success is not recorded. So the event table holds only
+failures that can still matter, which is a handful of rows at 500 000 attempts, not 7 % of the attempts. Every pass prunes rows older
+than 25 h (the 24 h lookback plus an hour, so a slightly lagging pass clock never meets pruned state).
+
+**Derivation.** `incidentReconcileSQL` is the old statement with `fin`/`ok`/`ev` replaced by one `ev` CTE over the two tables: the
+events finished in (now - 24 h, now] and newer than the pair's last success. Everything after `ev` (floors, raw, grouped, conds, the
+resolve/refresh/open CTEs) is textually identical to the full derivation, and a unit test compares the two texts. The full
+derivation is kept as `incidentFullReconcileSQL`: the oracle of the equivalence test and the reference the reconciliation repairs
+against (the job itself never runs it). Pass lock, HA single owner, notification rounds, manual-resolve hold, floors and keyset paging
+are unchanged. `attempt_unknown` still reads the `unknown` attempts through `attempts_by_status` (tens of rows) and the state kinds
+are unchanged.
+
+**Reconciliation.** The first pass after the migration, and then every `incidentReconcileEvery` (1 h, or after the clock stepped
+back), first runs `incidentRebuildSQL` in the pass transaction: one statement that re-derives both tables from `execution_attempts`
+for the last 25 h and inserts what is missing, fixes what differs and removes what no attempt backs. It is safe next to the result path
+(one snapshot; an event commits with its attempt; a pair row is changed only if it still holds the value the snapshot saw). Rows it had
+to change inside the window are counted as drift: a Warn log (`reason=state_drift`, `count`) and `incidentStats.Repaired`; the first
+(building) reconciliation reports none. Drift is expected only from a replica of an older build running during a rolling upgrade or after
+a rollback, manual SQL on `execution_attempts`, or a restore; its extent is bounded by the reconciliation interval (at most one hour
+of stale state, then the pass that repairs it already derives the right incidents). The statement that moves a finished attempt to the
+state is also what the equivalence test uses to seed attempts, so the test fails if the result path and the rebuild ever disagree.
+
+**Equivalence.** `TestIncidentIncrementalPassEqualsFullDerivation` runs randomized attempt streams (two scopes, jobs x runners; failed,
+timed_out, missed, succeeded, cancelled, skipped, unknown; `finished_at` anywhere in the last 26 h, i.e. late and out-of-order commits,
+ties at the same instant, unknown attempts that finish later; clock steps up to 30 h so windows expire and holds lapse; manual resolve
+and acknowledge between passes). At every step it runs the full derivation and the incremental pass from the same database state, one in
+a rolled-back transaction and the other committed (chosen at random, so the history continues from either), and asserts equal pass
+counters and an identical incidents table (every column except the random id and `notified_at`). It also asserts that a rebuild
+changes nothing (the result path kept the state exact) and that a repeated pass changes nothing. `TestIncidentReconciliationRepairsDrift`
+deletes, invents and moves state rows and checks that the reconciling pass equals the oracle. Domain of the equivalence: a `finished_at` is
+not later than the instant of the pass that reads it (ingest clamps to the clock, and the pass uses the database clock); a success a
+few milliseconds ahead of the pass clock (replica clock skew) ends its pair's failures one pass earlier than the oracle would, which
+is the right answer a moment sooner.
+
+**Measured** (1 000 runners, 100 jobs, 497 683 attempts finished in 24 h, PostgreSQL 16, one throwaway database; `incident-bench`):
+
+| | before (full) | after (incremental) |
+|---|---|---|
+| steady-state pass p50 / p95 / max | 2.57 s / 3.52 s / 3.52 s (n=10) | 0.01 s / 0.02 s / 0.02 s (n=30) |
+| EXPLAIN ANALYZE execution | 2 131 ms, seq scan of `execution_attempts` | 3.6 ms, no scan of `execution_attempts` |
+| reconciliation, first / hourly p50 / p95 | - | 1.7 s / 1.4 s / 2.0 s (n=30) |
+
+I3 (<= 1 s, no sequential scan of `execution_attempts`) holds for the pass; the hourly reconciliation does read the window once, so a
+reconciling pass costs about what the old pass did, once an hour. Cost of the result path: one extra statement of primary-key lookups per
+finished attempt.
+
+**Rolling upgrade and rollback.** A replica of the previous build keeps working on the new schema (it ignores the tables and scans the
+window as before). Mixed fleet or after a rollback and re-upgrade, results written by the old build are not mirrored; the next
+reconciliation (at most an hour away) repairs it, and `incident_pass_lock.reconciled_at` can be set to NULL to force it.
+
+One replica runs a pass at a time (a row lock on `incident_pass_lock`; the plugin's database role cannot call advisory-lock functions, which
+the E2E run showed). Migration 00016 (`attempts_recent_finish`, built `CONCURRENTLY` in its own no-transaction file, with the Up dropping the index
+`CONCURRENTLY IF EXISTS` first because a failed concurrent build leaves an INVALID index that `IF NOT EXISTS` would skip forever) is no longer
+used by the pass; the reconciliation's scan prefers a sequential scan at this volume, and the index still serves the Home overview. It is kept (an
+index drop is not part of this change).
