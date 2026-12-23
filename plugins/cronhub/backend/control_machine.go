@@ -318,7 +318,8 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 // is claimed only when fewer than max_parallel other unfinished attempts of that (job, runner) are leased or older
 // than it, which is "no earlier unfinished attempt" under skip and queue (max_parallel is 1). These read other rows,
 // serialized with every other claim of the runner by the binding row lock, so they sit in the outer query with the
-// recheck of the locked row. A variable so a test can add a synchronization hook to cand.
+// recheck of the locked row. They read unf, the runner's unfinished attempts, computed once: asking per candidate for the
+// (job, runner) pair walks the pair's whole history (docs/load/claim-plan-2026-12-24.md, B3 section). A variable so a test can add a synchronization hook to cand.
 var claimQuery = `WITH cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
@@ -326,7 +327,13 @@ var claimQuery = `WITH cand AS MATERIALIZED (
  WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
  AND ((a.status='queued' AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
                                   ELSE (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
-      OR (a.status='claimed' AND a.lease_until>clock_timestamp())))
+      OR (a.status='claimed' AND a.lease_until>clock_timestamp()))),
+ua AS MATERIALIZED (SELECT id,target_id,status,lease_until FROM cronhub.execution_attempts WHERE finished_at IS NULL),
+unf AS MATERIALIZED (
+ SELECT oa.id,oa.status,oa.lease_until,ot.job_id,oe.created_at
+ FROM ua oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
+ JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
+ WHERE ot.runner_id=$1)
 SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until
  FROM cand c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id
  JOIN cronhub.job_revisions r ON r.id=c.revision_id
@@ -342,12 +349,10 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
  AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
  AND (a.status<>'queued' OR (
-      NOT EXISTS (SELECT FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
-                  WHERE ot.job_id=c.job_id AND ot.runner_id=$1 AND oa.status='unknown' AND oa.finished_at IS NULL AND oa.id<>a.id)
-      AND (SELECT count(*) FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
-                  JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
-                  WHERE ot.job_id=c.job_id AND ot.runner_id=$1 AND oa.finished_at IS NULL AND oa.id<>a.id
-                  AND (oa.lease_until IS NOT NULL OR (oe.created_at,oa.id)<(c.created_at,a.id)))<r.max_parallel))
+      NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
+                  AND (unf.status='unknown' OR (unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))
+      AND (SELECT count(*) FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
+                  AND (unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel))
  AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 JOIN cronhub.job_revisions orev ON orev.id=ot.revision_id
                 WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int

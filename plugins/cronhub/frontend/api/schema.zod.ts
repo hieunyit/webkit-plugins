@@ -122,6 +122,8 @@ export const JobSchema = /* @__PURE__ */ (() =>
     timezone: z.string().nullable(),
     offline_ttl_seconds: z.int().nullable(),
     max_run_seconds: z.int(),
+    concurrency_policy: z.enum(['skip', 'queue', 'parallel']),
+    max_parallel: z.int().min(1).max(8),
   }))();
 
 export const JobDetailSchema = /* @__PURE__ */ (() =>
@@ -194,6 +196,8 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     timezone: z.string().nullable(),
     offline_ttl_seconds: z.int().nullable(),
     max_run_seconds: z.int(),
+    concurrency_policy: z.enum(['skip', 'queue', 'parallel']),
+    max_parallel: z.int().min(1).max(8),
     created_by: z.uuid(),
     created_at: z.iso.datetime({ offset: true }),
     submitted_at: z.iso.datetime({ offset: true }).nullable(),
@@ -278,6 +282,8 @@ export const CreateJobSchema = /* @__PURE__ */ (() =>
     timezone: z.string().optional(),
     offline_ttl_seconds: z.int().min(300).max(14400).optional(),
     max_run_seconds: z.int().min(60).max(21600).optional(),
+    concurrency_policy: z.enum(['skip', 'queue', 'parallel']).optional(),
+    max_parallel: z.int().min(1).max(8).optional(),
     reason: z.string(),
   }))();
 

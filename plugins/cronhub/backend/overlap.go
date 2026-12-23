@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
 	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,18 @@ const (
 // inherited policy. The database CHECK keeps the pair consistent as well; this gives the 422 pointers.
 func resolvePolicy(c *change, inheritedPolicy string, inheritedParallel int) []apierr.FieldError {
 	var errs []apierr.FieldError
+	// Local jobs are not subject to the policy until R2: an inherited pair is reset to skip, an explicit other value is refused.
+	if c.Mode == governance.Local {
+		if c.ConcurrencyPolicy != "" && c.ConcurrencyPolicy != policySkip {
+			return []apierr.FieldError{apierr.Field("/concurrency_policy", apierr.FieldNotInEnum, "A local job supports only the skip policy for now")}
+		}
+		if c.MaxParallel != nil && *c.MaxParallel != 1 {
+			return []apierr.FieldError{apierr.Field("/max_parallel", apierr.FieldInvalidFormat, "Only the parallel policy has a max_parallel above 1")}
+		}
+		one := 1
+		c.ConcurrencyPolicy, c.MaxParallel = policySkip, &one
+		return nil
+	}
 	policy := inheritedPolicy
 	if c.ConcurrencyPolicy != "" {
 		policy = c.ConcurrencyPolicy
@@ -87,19 +100,28 @@ func overlapSkips(policy string, maxParallel, unfinished int, unknown, pending b
 	}
 }
 
-// overlapLateral is the per-target view of the (job, runner) the overlap decision needs. It is read under the job row
-// lock the caller holds, from the other targets of the same job and runner, through targets_by_job_runner and
-// attempts_unfinished_by_target (migration 00023).
-const overlapLateral = ` CROSS JOIN LATERAL (SELECT count(*) AS unfinished,coalesce(bool_or(oa.status='unknown'),false) AS unknown,
-        coalesce(bool_or(oa.status='queued'),false) AS pending
-   FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
-   WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND ot.id<>t.id AND oa.finished_at IS NULL) ov`
+// overlapWith and overlapLateral give the per-target view of the (job, runner) the overlap decision needs, for the
+// execution $1. unf is every unfinished attempt of the execution's job, read once from the small set of unfinished
+// attempts (attempts_unfinished_by_target, migration 00023) and their targets by primary key, so the cost follows the
+// work in flight and not the history of the (job, runner): asking per target through targets_by_job_runner walks every
+// past target of the pair (about 33 000 per pair at 300 000 targets and 9 pairs, docs/load/claim-plan-2026-12-24.md). The
+// caller holds the job row lock. A lease that has expired but is not yet reconciled to unknown already counts as unknown.
+const overlapWith = `WITH unf AS MATERIALIZED (
+ SELECT ot.id AS target_id,ot.runner_id,oa.status,oa.lease_until
+ FROM cronhub.execution_attempts oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
+ WHERE oa.finished_at IS NULL AND ot.job_id=(SELECT x.job_id FROM cronhub.execution_targets x WHERE x.execution_id=$1 LIMIT 1))
+ `
+
+const overlapLateral = ` CROSS JOIN LATERAL (SELECT count(*) AS unfinished,
+        coalesce(bool_or(unf.status='unknown' OR (unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())),false) AS unknown,
+        coalesce(bool_or(unf.status='queued'),false) AS pending
+   FROM unf WHERE unf.runner_id=t.runner_id AND unf.target_id<>t.id) ov`
 
 // ingestOverlap records skipped_overlap for every target of the execution that the policy refuses, and returns how many
 // it ended. Manual runs use it right after ledger.Record created them; the scheduler has its own loop because it also
 // handles missed ticks and policy_denied.
 func ingestOverlap(ctx context.Context, tx pgx.Tx, ref ledger.Revision, execution uuid.UUID, now time.Time) (int, error) {
-	rows, err := tx.Query(ctx, `SELECT t.id,t.runner_id,t.env,a.id,r.concurrency_policy,r.max_parallel,ov.unfinished,ov.unknown,ov.pending
+	rows, err := tx.Query(ctx, overlapWith+`SELECT t.id,t.runner_id,t.env,a.id,r.concurrency_policy,r.max_parallel,ov.unfinished,ov.unknown,ov.pending
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id`+overlapLateral+`
  WHERE t.execution_id=$1 ORDER BY t.runner_id`, execution)

@@ -32,12 +32,17 @@ func (p *Plugin) dispatch(ctx context.Context, _ module.Job) error {
 	}
 	return nil
 }
+
+// schedulerNow is the SQL expression dispatchOne reads the current instant from. A variable so a test can pin it and make
+// tick setup independent of the wall-clock minute; production never changes it.
+var schedulerNow = "clock_timestamp()"
+
 func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 	var ref ledger.Revision
 	var since, now time.Time
 	var maxRun int
 	var policy string
-	err := tx.QueryRow(ctx, `SELECT j.scope_id,j.id,r.id,r.mode,greatest(c.checked_at,p.published_at),clock_timestamp(),r.max_run_seconds,r.concurrency_policy
+	err := tx.QueryRow(ctx, `SELECT j.scope_id,j.id,r.id,r.mode,greatest(c.checked_at,p.published_at),`+schedulerNow+`,r.max_run_seconds,r.concurrency_policy
  FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.id=j.active_revision_id JOIN cronhub.schedule_cursors c ON c.job_id=j.id
  JOIN cronhub.job_publications p ON p.job_id=j.id AND p.revision_id=r.id
  JOIN cronhub.scope_settings s ON s.scope_id=j.scope_id AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
@@ -64,7 +69,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		if !created {
 			continue
 		}
-		rows, err := tx.Query(ctx, `SELECT t.id,t.runner_id,t.env,a.id,
+		rows, err := tx.Query(ctx, overlapWith+`SELECT t.id,t.runner_id,t.env,a.id,
  r.concurrency_policy,r.max_parallel,ov.unfinished,ov.unknown,ov.pending,
  (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL AND
   b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
@@ -117,8 +122,10 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 	_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$1) WHERE job_id=$2`, now, ref.JobID)
 	return err
 }
-func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_id,t.id,a.id,t.env,clock_timestamp(),
+
+// reconcileQuery selects the attempts to resolve: expired leases, and queued attempts past their deadline. A constant so
+// a load test can EXPLAIN it.
+const reconcileQuery = `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_id,t.id,a.id,t.env,clock_timestamp(),
  CASE WHEN a.status='claimed' THEN 'cancelled'
       WHEN a.status<>'queued' THEN 'unknown'
       WHEN r.mode='local' THEN 'missed'
@@ -147,8 +154,11 @@ func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
       ELSE disallowed OR unavailable
         OR coalesce(CASE WHEN a.not_after IS NOT NULL THEN a.not_after<clock_timestamp() ELSE e.scheduled_for_utc<date_trunc('minute',clock_timestamp()) END,false)
         OR EXISTS(SELECT FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
-                  WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND oa.status='unknown' AND oa.finished_at IS NULL AND oa.id<>a.id) END)
- ORDER BY a.lease_until NULLS LAST,e.created_at,a.id LIMIT 500 FOR UPDATE OF a SKIP LOCKED`, longRunThresholdSeconds, longRunCapability)
+                  WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND oa.finished_at IS NULL AND (oa.status='unknown' OR (oa.lease_until IS NOT NULL AND oa.lease_until<=clock_timestamp())) AND oa.id<>a.id) END)
+ ORDER BY a.lease_until NULLS LAST,e.created_at,a.id LIMIT 500 FOR UPDATE OF a SKIP LOCKED`
+
+func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, reconcileQuery, longRunThresholdSeconds, longRunCapability)
 	if err != nil {
 		return err
 	}

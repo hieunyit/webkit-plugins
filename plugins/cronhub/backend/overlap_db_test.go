@@ -27,6 +27,9 @@ func (h *longRunHarness) overlapJob(slug, mode, policy string, maxParallel *int,
 	draft.ConcurrencyPolicy, draft.MaxParallel = policy, maxParallel
 	if mode == "central" {
 		draft.Schedule, draft.Timezone = "* * * * *", "UTC"
+		if schedulerNow == "clock_timestamp()" {
+			h.pinClock()
+		}
 	}
 	res, _ := h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 200)
 	h.approveAndPublish(res.ID, *res.Revision)
@@ -36,20 +39,27 @@ func (h *longRunHarness) overlapJob(slug, mode, policy string, maxParallel *int,
 	return res.ID
 }
 
-// tick makes the current minute's tick of a Central job due and runs the scheduler once. If the wall-clock minute
-// changed while it ran, the tick would be recorded as missed, so the test is skipped as unreliable rather than failing.
+// pinClock fixes the instant the scheduler reads to the database minute at the time of the call, once for the test. The
+// tick is then always that minute whatever the wall clock does later, so no test depends on a minute rollover.
+func (h *longRunHarness) pinClock() {
+	h.t.Helper()
+	var minute string
+	h.scalar(`SELECT to_char(date_trunc('minute',clock_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')`, &minute)
+	schedulerNow = "timestamptz '" + minute + "'"
+	h.t.Cleanup(func() { schedulerNow = "clock_timestamp()" })
+}
+
+// tick makes the pinned minute's tick of a Central job due and runs the scheduler once. A queued attempt without a
+// not_after (skip, parallel) would expire by the one-minute rule if the wall clock moved on before the test claims it,
+// so it gets an explicit deadline; the minute rule itself is covered by the long-run tests.
 func (h *longRunHarness) tick(job uuid.UUID) {
 	h.t.Helper()
-	var before, after time.Time
-	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &before)
-	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, job)
+	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2::timestamptz-interval '1 minute' WHERE job_id=$1`, job, strings.TrimSuffix(strings.TrimPrefix(schedulerNow, "timestamptz '"), "'"))
 	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
 		h.t.Fatal(err)
 	}
-	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &after)
-	if !before.Equal(after) {
-		h.t.Skip("the database minute changed during a scheduler pass; the tick is recorded as missed")
-	}
+	h.exec(`UPDATE cronhub.execution_attempts a SET not_after=clock_timestamp()+interval '1 hour' FROM cronhub.execution_targets t
+ WHERE t.id=a.target_id AND t.job_id=$1 AND a.status='queued' AND a.not_after IS NULL`, job)
 }
 
 // older shifts every recorded schedule execution of the job one minute into the past, so the next tick is a new minute.
@@ -442,9 +452,7 @@ func TestOverlapConcurrentDispatchNoDuplicates(t *testing.T) {
 	h.tick(job)
 	r.startNext()
 	h.older(job)
-	var before, after time.Time
-	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &before)
-	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, job)
+	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2::timestamptz-interval '1 minute' WHERE job_id=$1`, job, strings.TrimSuffix(strings.TrimPrefix(schedulerNow, "timestamptz '"), "'"))
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
 	for i := range errs {
@@ -459,10 +467,6 @@ func TestOverlapConcurrentDispatchNoDuplicates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &after)
-	if !before.Equal(after) {
-		t.Skip("the database minute changed during the dispatch")
 	}
 	var executions int
 	h.scalar(`SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1`, &executions, job)
@@ -513,7 +517,7 @@ func TestOverlapClaimPredicatesAreLoadBearing(t *testing.T) {
 	}
 	scenarios := []scenario{
 		{"queue: no earlier unfinished attempt", func(q string) string {
-			return strings.Replace(q, "(oa.lease_until IS NOT NULL OR (oe.created_at,oa.id)<(c.created_at,a.id)))<r.max_parallel", "false)<r.max_parallel", 1)
+			return strings.Replace(q, "(unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel", "false)<r.max_parallel", 1)
 		}, pendingBehindRunning},
 		{"parallel: fewer than max_parallel", func(q string) string {
 			return strings.Replace(q, ")<r.max_parallel))", ")<r.max_parallel+100))", 1)
@@ -528,7 +532,7 @@ func TestOverlapClaimPredicatesAreLoadBearing(t *testing.T) {
 			return []*machineMessage{a, b}
 		}},
 		{"unknown blocks the claim", func(q string) string {
-			return strings.Replace(q, "oa.status='unknown' AND oa.finished_at IS NULL AND oa.id<>a.id)\n      AND (SELECT", "false)\n      AND (SELECT", 1)
+			return strings.Replace(q, "NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id\n                  AND (unf.status='unknown' OR (unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))", "true", 1)
 		}, func(h *longRunHarness, r *longRunner) []*machineMessage {
 			job := h.overlapJob("u", "manual", "parallel", ptr(4), r.id)
 			h.run(job)
@@ -675,5 +679,58 @@ func TestPolicyRevisionWrite(t *testing.T) {
 	back, _ := h.call("rollback", res.ID, *res.Revision, h.version("jobs", res.ID), changeRequest{Reason: "back"}, 200)
 	if got := pair(*back.Revision); got != "parallel/3" {
 		t.Fatalf("rollback %s", got)
+	}
+}
+
+// A lease that has expired but is not yet reconciled to unknown (the lease observer runs once a minute) already blocks:
+// parallel must not start beside it, in the dispatch and in the claim.
+func TestOverlapExpiredLeaseBlocksBeforeReconcile(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	job := h.overlapJob("lease", "manual", "parallel", ptr(4), r.id)
+	h.run(job)
+	a := r.startNext()
+	h.run(job)
+	h.wantStatuses(job, r.id, "running", "queued")
+	h.exec(`UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1`, a.Attempt)
+	if h.status(a.Attempt) != "running" {
+		t.Fatal("the lease observer must not have run")
+	}
+	if r.offered(a) != nil {
+		t.Fatal("the claim offered work beside an attempt whose lease expired")
+	}
+	h.run(job)
+	h.wantStatuses(job, r.id, "running", "queued", "skipped_overlap")
+}
+
+// Local jobs are not subject to the policy until R2: an explicit queue or parallel is refused, an inherited pair is reset.
+func TestResolvePolicyLocal(t *testing.T) {
+	c := change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "queue"}}
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/concurrency_policy" {
+		t.Fatalf("explicit queue for local: %v", errs)
+	}
+	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "parallel", MaxParallel: ptr(3)}}
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/concurrency_policy" {
+		t.Fatalf("explicit parallel for local: %v", errs)
+	}
+	c = change{changeRequest: changeRequest{Mode: governance.Local}}
+	if errs := resolvePolicy(&c, "parallel", 4); len(errs) != 0 || c.ConcurrencyPolicy != "skip" || *c.MaxParallel != 1 {
+		t.Fatalf("inherited pair for local: %v %s %v", errs, c.ConcurrencyPolicy, c.MaxParallel)
+	}
+	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "skip"}}
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 0 {
+		t.Fatalf("explicit skip for local: %v", errs)
+	}
+}
+
+// The API refuses queue and parallel on a local revision (422, nothing written).
+func TestLocalRevisionRefusesPolicy(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("r", longRunCapability)
+	draft := h.settings
+	draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.Reason = "test", "loc", "local", []uuid.UUID{r.id}, "local"
+	draft.Schedule, draft.Timezone, draft.OfflineTTLSeconds, draft.ConcurrencyPolicy = "* * * * *", "UTC", ptr(600), "queue"
+	if _, p := h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 422); !slices.Equal(p, []string{"/concurrency_policy"}) {
+		t.Fatalf("pointers %v", p)
 	}
 }

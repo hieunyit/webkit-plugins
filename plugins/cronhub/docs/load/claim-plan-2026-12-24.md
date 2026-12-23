@@ -84,3 +84,51 @@ measurement, so absolute planning figures are higher):
 
 The planning gain is about 2x on this run (3-4x on the quiet first run); the execution gain is the larger effect on this seed.
 The snapshot test and its mutant (outer status/lease test removed: B is re-offered the attempt) were re-run after the merge.
+
+## After B3 (overlap policy for Central and Manual)
+
+B3 adds to the claim, the scheduler and the reconcile pass a read of the *other* unfinished attempts of the same (job, runner):
+none unknown (or with an expired lease), and fewer than `max_parallel` ahead. That is the one place where a per-row
+subquery can walk history, so it was measured at a realistic retention before merging.
+
+**Seed** (throwaway PostgreSQL 16, `ANALYZE`d, EXPLAIN (ANALYZE, BUFFERS), warm): 300 000 historical targets (one succeeded
+attempt each) and 1 500 unfinished (`queued`, spread over the newest executions of every job and runner), in two shapes:
+A = 20 jobs x 10 runners (1 500 past targets per pair, 150 queued attempts for the measured runner), B = 3 jobs x 3 runners
+(33 400 past targets per pair, 500 queued for the measured runner). This is far worse than production: a runner normally has
+a handful of queued attempts.
+
+**First form (rejected).** The predicate as a correlated subquery per candidate, through `targets_by_job_runner`:
+
+| | A | B |
+|---|---|---|
+| claim | 875 ms, 328 000 buffers | 331 ms |
+| dispatch / Manual, one 10-target execution | 62 ms, 21 000 buffers | 102 ms (3 targets), 15 400 buffers |
+
+The plan bitmap-scanned every past target of the pair (1 500 / 33 400 rows) once per candidate or per target. That cost grows
+with retention, which is the opposite of what the indexes are for.
+
+**Final form.** The counts are read from the unfinished attempts only, once per statement:
+
+- claim: two materialized CTEs next to `cand`: `ua` (the unfinished attempts, `attempts_unfinished_by_target`) and `unf`
+  (`ua` joined to targets by primary key, filtered to the runner, plus the execution's `created_at`). The predicates in the
+  outer query read `unf`. A materialized CTE is only evaluated when first read, so a claim with no queued candidate does not
+  run it.
+- dispatch and Manual: `overlapWith`, the same idea for the execution's job (`unf` = unfinished attempts of that job), read
+  by a lateral aggregate per target.
+
+| | A | B |
+|---|---|---|
+| claim (150 / 500 queued candidates) | 65 ms, 14 000 buffers | 88 ms, 20 000 buffers |
+| dispatch / Manual overlap query | 9 ms, 2 400 buffers | 93 ms (cold) / 6 600 buffers |
+| reconcile pass (1 500 queued) | 153 ms | 228 ms |
+| reconcile without the new unknown-predecessor term | 112 ms | 203 ms |
+
+Cost now follows the in-flight work (1 500 primary-key lookups), not the history of the pair. The claim figure includes
+evaluating the predicate for up to 500 candidates; the plan reads `unf` once (`CTE Scan on unf`). The reconcile pass is
+dominated by the existing join of 1 500 unfinished attempts to their targets (a sequential scan of the targets in this seed);
+the new term adds about 40 ms at 1 500 queued attempts, evaluated only for queued attempts of non-Local revisions. Absolute
+times are from a busy shared machine and vary by +-30 % between runs; the buffer counts are stable.
+
+`targets_by_job_runner` (00023) is not chosen by any of the final plans. It is kept because the ADR asks for it and because
+the planner may still prefer it on a deployment with few unfinished attempts and many targets per pair; if production plans
+confirm it is unused, dropping it saves one index on `execution_targets`. Not measured here: a full `scripts/load.sh` run.
