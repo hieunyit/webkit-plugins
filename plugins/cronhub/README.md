@@ -1,0 +1,213 @@
+# CronHub
+
+CronHub is a Webkit plugin for governed scheduled and manual jobs executed by
+Linux runners. Its API-backed dashboard shows scoped runner, job, revision,
+settings, execution, and log state. The backend also retains the observations
+and status endpoints.
+
+## Control plane
+
+Users with the relevant Webkit permissions can manage runner bindings, scope
+catalog/policy settings, and job revisions. A job is created or revised against
+an advertised task and policy version, submitted for review, approved by a
+separate reviewer, then published. Published jobs may be paused and resumed, manually run,
+or rolled back to a prior published revision (rollback creates a new revision
+that follows approval and publication). Operators can inspect execution
+attempts and logs, or cancel attempts. Changes require reasons, elevated
+authorization, audit records, idempotency keys, and version preconditions.
+
+Useful API resources are `/api/v1/cronhub/dashboard`, `runners`, `catalog`,
+`settings`, `jobs`, and `runs`, each scoped with `scope_id`. Revision history is
+under `/api/v1/cronhub/jobs/{id}/revisions`; attempt output is under
+`/api/v1/cronhub/attempts/{id}/logs`. Write routes cover runner binding,
+re-enrollment, disable/revoke, settings, job creation/revision, approval,
+publish, rollback, pause, resume, run, and attempt cancellation. See
+[the OpenAPI contract](api/cronhub.openapi.yaml) for request shapes and
+permissions.
+
+Incidents (CH12, [ADR](docs/architecture/CH12-incidents.md)): the `cronhub.incidents` job derives, every minute, `attempt_failed`,
+`attempt_unknown`, `tick_missed`, `runner_offline`, `runner_reenroll_required`, `local_offline_expired` and
+`pause_unacknowledged` incidents from the ledger and the machine state. `GET /cronhub/incidents` (keyset-paginated, filters
+`status`, `severity`, `kind`, `env`, `job_id`, `runner_id`, `last_seen_at_after/before`, `q`) and `GET /cronhub/incidents/{id}` (ETag
+`"v<n>"`, no-store, never 304) need `cronhub:read` on the exact `scope_id`; an incident of another workspace is `404`. An incident is deduplicated by
+workspace, kind and subject, resolves itself when its condition clears (a later detection opens a new one), and a person can
+`POST /incidents/{id}/acknowledge` or `/resolve` (`cronhub:manage`, elevated session, `Idempotency-Key`, `If-Match`, audited).
+`GET /cronhub/overview` feeds the Home tab. With the `notify` and `group_members_public` approvals the plugin sends one in-app
+notification per workspace member who holds `cronhub:read` at that moment, per (workspace, kind), at most every 15 minutes, with a
+count; without them incidents stay in the app. Read-only MCP tools `list_incidents` and `get_incident` check `cronhub:read` on the
+exact `scope_id`. CronHub does not depend on Inventory (no `requires`, no `plugin_read`), so it works with Inventory on or off.
+
+Every error is `application/problem+json` with a stable `code`
+(`validation_failed`, `permission_denied`, `not_found`, `etag_mismatch`,
+`if_match_required`, `invalid_state_transition`, `unavailable`, ...). A `422
+validation_failed` lists `errors[]` entries with a JSON `pointer` for a body
+field (for example `/schedule`) or a `parameter` for a query parameter (for
+example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
+is `503`. An approver who authored the revision gets `409 self_action_forbidden`
+(the database CHECK stays as defense in depth). The runner protocol reads only the status code of an error.
+
+`jobs`, `runs`, `runners` and `catalog` are keyset-paginated: `page_size`
+(default 50, maximum 200), `page_token` and optional `include_total=true`; the
+response is `{items, next_page_token, total_size?}` and `next_page_token` is
+absent on the last page. Each list has one stable order (jobs and runs newest
+first, runners by name, catalog by runner and task) and the token is bound to
+`scope_id`, so a tampered token or one replayed for another scope is `400
+invalid_request`. A request without paging parameters returns the first page,
+so callers that need every row must follow `next_page_token`. The dashboard
+counters are still computed per request over the scope's attempts.
+
+List filters (all optional, all inside the caller's `scope_id`, and bound into
+the page token, so a token replayed with other filters is `400`):
+`jobs` takes `latest_state`, `mode`, `env` and `q` (slug substring); `runs`
+takes `status`, `trigger_kind`, `runner_id`, `job_id`, `created_at_after`
+(inclusive) and `created_at_before` (exclusive); `runners` takes `enabled`,
+`revoked`, `env` and `q` (name substring). Enum and UUID filters accept a comma
+list. A bad value is `422 validation_failed` with `errors[].parameter`; an
+unsupported parameter is `400`.
+
+`GET /jobs/{id}` and `GET /executions/{id}` read one record (`scope_id`
+required, `404` outside the scope). `ETag` is the standard strong `"v<n>"`;
+send it back as `If-Match` (`"v3"`) on job writes and answer `If-None-Match`
+with `304`. The job version is the job's `version`; the execution ETag is only
+a change token, cancel uses the attempt `version` from `attempts[]`. The job
+detail has no count of machines still to acknowledge a pause: the schema does
+not record per-machine acknowledgements.
+
+Log download: `GET /attempts/{id}/logs/download` streams the stored (already redacted) output as a `text/plain`
+attachment (`attempt-<id>.log`, `no-store`). It needs `cronhub:download` and `cronhub:logs` on the exact workspace,
+checked on every request (no long-lived URL survives a revoked permission), and each download is audited as
+`cronhub.download_log` in the same transaction as the read: if the audit fails nothing is sent. `cronhub:download`
+is granted to the owner and editor default roles and not to viewer (`plugin-cronhub.md` line 98, `cronhub-ui.md` line 37).
+The UI shows the button only with both permissions and fetches it through the shell client's `downloadBlob`.
+
+Pause and resume (`POST /jobs/{id}/pause` and `/resume`, `cronhub:manage`, elevated session, `If-Match`, audited as
+`cronhub.pause` and `cronhub.resume`) are a central request: scheduling and machine claims stop while paused, and
+publishing a new revision also clears a pause. Resume keeps the single-owner guarantees
+([plugin-cronhub.md](docs/plans/plugin-cronhub.md) lines 39-48 and 62):
+
+- Ticks that fell inside the pause are skipped, never replayed: the schedule cursor moves to the resume instant and the
+  scheduler starts at the next minute. A pause is a deliberate stop, not a misfire, so no execution or `missed` record
+  is created for it; the audit chain records who paused and resumed and why.
+- Attempts are not touched. Queued attempts that the pause cancelled stay cancelled, a running attempt keeps its lease,
+  and an unknown attempt stays unknown until an operator reconciles it, so the runner it holds still blocks new ticks
+  (`skipped_overlap`). Ownership rows and the active revision are not changed.
+- Only a paused job resumes (409 `invalid_state_transition` otherwise); a stale version is 412, a missing `If-Match`
+  428. Whoever holds `cronhub:manage` may resume, including the person who paused (there is no second-person rule in
+  the plan for operational controls); machine identities cannot.
+
+The revision history `GET /jobs/{id}/revisions` uses the same `page_size`, `page_token`
+and `include_total` (newest revision first); its token is bound to the scope and
+the job. The old `limit`, `before` and `next_before` are gone.
+
+## Runner enrollment and task catalog
+
+An administrator first binds a runner name and environment to a Webkit service
+account. The response contains a short-lived, one-time enrollment token. Use it
+on the runner host with the enrollment command in the [Linux runner guide](cmd/webkit-runner/README.md).
+The runner generates its private key locally and stores credentials in its
+protected persistent state directory. Delete the enrollment token after use.
+To recover from a lost enrollment/renewal response or revoked credentials, an
+administrator re-enrolls the binding and issues a fresh token; stop the runner
+before enrolling again.
+
+Task execution is constrained by a local runner catalog. Each configured entry
+pins a task ID/version and policy ID/version to a locally installed executable,
+arguments, working directory, uid/gid, timeout, and output-capture choice. The
+server dispatches only catalog references; it does not provide commands or
+install executables. Heartbeats advertise catalog IDs and versions, and scope
+settings and published revisions must be compatible with an enabled runner.
+The bundled `report-v1` program is a harmless fixed-output lifecycle smoke
+example. It does not represent a production task catalog. Captured output is
+disabled by default and should be enabled only for output safe for authorized
+log readers.
+
+## Local Compose check
+
+From the repository root, start the isolated Webkit integration stack:
+
+```sh
+./scripts/compose-test.sh --keep
+```
+
+It clones the selected Webkit branch to a temporary directory, stages the
+CronHub plugin there, builds Webkit, and starts Webkit, PostgreSQL, Redis, and
+Mailpit with an empty database. It checks host health, anonymous API rejection,
+and SPA routing; it does not enroll a runner or run a job. Open
+`http://localhost:28080/cronhub/jobs`. Create a local test administrator and
+receive the invite in Mailpit with:
+
+```sh
+./scripts/create-test-admin.sh admin@example.test "CronHub Test Admin"
+```
+
+Open `http://localhost:28025` to follow the invite. The helper obtains the
+retained temporary Webkit path from the compose script. The script prints the
+exact cleanup command; it removes the test database volume. The stack uses
+development-only keys and settings and is not a production deployment recipe.
+
+Build and run backend tests from this directory with:
+
+```sh
+go test -race -p 1 ./backend/...
+```
+
+For runner build, install, enrollment, hardening, and recovery instructions,
+see [cmd/webkit-runner/README.md](cmd/webkit-runner/README.md).
+
+## Frontend
+
+The UI follows the Webkit frontend standard (`web/AGENTS.md`, `docs/ai/frontend/*`) and the CronHub UI plan.
+Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are generated from
+`api/cronhub.openapi.yaml` with Webkit's `gen-api` and must not be edited by hand.
+
+- Workspace scope: the shell's scope is the core scope reference `cronhub.cronhub_group:<id>` (what `/me/permissions?scope=`
+  and the permission cache use, as for any plugin scope type); the CronHub API takes the plain id as `scope_id`.
+  `frontend/src/lib/scope.ts` is the only place that converts. Roles bound only to a workspace therefore work: routes and
+  the menu entry are open to every signed-in user (no system-wide `cronhub:read` exists to test before a workspace is
+  chosen), the workspace list comes from `GET /cronhub/scopes` (the workspaces the caller can read; core's group
+  listing needs its own permission), and the page checks `cronhub:read` on the selected workspace: waiting state, a
+  403 state, or a retryable error if permissions could not be loaded. A link with a bare workspace uuid is rewritten to
+  the reference. The API enforces every permission regardless.
+- Routes (pages are lazy; per-workspace `cronhub:read` is checked by the page): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
+  `/cronhub/incidents`, `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
+  `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
+- Lists use `ListPage`/`DataTable` with filters, search, `page_size` and `page_token` in the URL (keyset pagination).
+  Jobs filter by revision state, distribution, environment and name; executions by status, trigger, runner, job and
+  created-at window; runners by enabled, revoked, environment and name. Changing a filter drops `page_token`, and a
+  `422` with `errors[].parameter` is shown against the matching filter.
+- Detail pages read one record: `GET /jobs/{id}` (created time, pause reason) and `GET /executions/{id}` (targets and
+  attempts; cancel sends the attempt's own `version` as `If-Match`). A `404` shows "not found" without a retry. The
+  number of machines still to acknowledge a pause is not shown: the API has no such data.
+- Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"` through `versionIfMatch`),
+  an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
+  403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
+  (`useConflict412`); state-changing actions ask for a per-dialog reason and a `ConfirmDialog`.
+- Permissions: approve `cronhub:approve`, cancel `cronhub:cancel`, publish/rollback `cronhub:publish`, run
+  `cronhub:run`, write `cronhub:write`, logs `cronhub:logs`, log download `cronhub:download` (needs `logs` too), runner admin/pause/resume/settings/reconcile
+  `cronhub:manage`. While
+  permissions load, actions stay hidden and no "denied" state is shown. The API remains the authority.
+- A central job's time zone is sent only for central jobs. Timestamps use the active locale and name their zone.
+- Enrollment tokens are shown once in a dialog, kept in component state only, and cleared on close, scope change
+  and unmount. Runner registration lists only the caller's own active service accounts.
+- Tests run inside a Webkit checkout, not standalone: `scripts/test-webkit-host.sh` syncs the
+  plugin into Webkit and runs `npm test --prefix web -- cronhub` (vitest) next to lint, typecheck, build,
+  `check:i18n` and `check:budget`.
+
+## Current limitations
+
+- Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
+- Job modes: Manual, Central and Local (offline, see [the ADR](docs/architecture/local-mode.md)). Local is off per workspace until an operator sets `offline_max_seconds` in the settings.
+- Upgrade notes (Local mode): roll out in this order. Migration 00014 is additive. Upgrade **every replica** of the server first, and only then set `offline_max_seconds` > 0 on a workspace. A replica running the previous release does not know that a Local attempt must not be claimed centrally, so it could hand a queued Local attempt to a runner through `POST /claim` while the others already accept Local revisions. Runners are upgraded last: a runner without the `local_schedule/1` capability is refused as a Local target.
+- A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`. An `unknown` attempt blocks its runner (nothing new is claimed and nothing is retried) until an authorized user reconciles it: `POST /cronhub/attempts/{id}/reconcile` (`cronhub:manage`, recently elevated session) records the evidence and the decision (`succeeded`, `failed`, `timed_out` or `cancelled`; only `cancelled` for an attempt that never started), keeps the history and releases the runner. The Executions list and the execution detail page offer it.
+- One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
+- Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
+- Lists are paginated (page_size up to 200) but an execution detail returns all its targets in one response, and pause acknowledgement per machine is not recorded, so the UI cannot show pending acknowledgements yet.
+- Free-text search (`q`) is a substring match without a trigram index, fine for the pilot's per-scope sizes.
+- The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
+- Incidents (CH12): drift is not derived (no drift result is stored yet); a user holding a role on a workspace without being a member of its group sees incidents but is not notified, because plugins cannot list role holders; acknowledge and resolve need `cronhub:manage` (no separate permission); the derivation reads the last 24 hours of finished attempts (see the ADR for the scale limit). The Home tab is a CronHub tab, not a Webkit home widget: the pinned SDK has no dashboard-widget extension.
+- Deviations from the plan that are not built yet:
+  - The Calendar tab is a read-only agenda of the upcoming runs of published central and local jobs (`GET /cronhub/calendar`, window of at most 31 days, computed in each job's own time zone); it is a preview, not a record of what ran. Maintenance windows do not exist in the product yet, so nothing is overlaid. The execution timeline on the detail page is built from the fields the API already returns (planned instant, creation, attempt start and finish), not from a state-transition log.
+  - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
+  - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, merged as `725e3a8`). `go.mod` pins that merge commit; the harness checks out the same commit.
+- The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.

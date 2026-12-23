@@ -1,0 +1,618 @@
+package backend
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
+	"github.com/hieunyit/webkit/go/module"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Incidents (plan lines 82 and 97, CH12): operational conditions derived from the ledger and the machine state by a
+// minutely job. The design is in docs/architecture/CH12-incidents.md. Everything here is a function of the database and
+// of one injected instant, so tests run it with a fake clock.
+
+const (
+	incidentNotificationType = "cronhub.incident_opened"
+
+	// incidentLookback bounds how far back finished attempts are inspected: a failure with no later success clears
+	// itself after a day without a new event.
+	incidentLookback = 24 * time.Hour
+	// runnerOfflineAfter is how long a bound runner stays silent before it is an incident. The dataset counts a runner
+	// offline after 90 seconds; an incident needs a calmer threshold so one missed heartbeat opens nothing.
+	runnerOfflineAfter = 5 * time.Minute
+	// pauseAckGrace is how long a Local runner may take to confirm a pause before it is an incident.
+	pauseAckGrace = 5 * time.Minute
+	// manualResolveHold keeps a manually resolved condition from reopening on the very next pass; it reopens at once
+	// when a newer failing attempt arrives.
+	manualResolveHold = time.Hour
+	// incidentNotifyInterval rate-limits notifications per (scope, kind): a storm is one coalesced message.
+	incidentNotifyInterval = 15 * time.Minute
+	// maxIncidentRecipients bounds one notification round (members of the workspace group read for it).
+	maxIncidentRecipients = 500
+	// incidentSendsPerPass caps the notifications one pass sends, across all groups. The core refuses a plugin more than
+	// notify_per_minute (default 120) sends in a minute with 54000; the pass stays well below it and continues the round
+	// on the next pass. If the host's limit is lower anyway, the 54000 stops the pass cleanly (see deliverBatch).
+	incidentSendsPerPass = 60
+)
+
+const (
+	incidentOpen         = "open"
+	incidentAcknowledged = "acknowledged"
+	incidentResolved     = "resolved"
+)
+
+var (
+	incidentKinds = []string{"attempt_failed", "attempt_unknown", "tick_missed", "runner_offline",
+		"runner_reenroll_required", "local_offline_expired", "pause_unacknowledged"}
+	incidentSeverities = []string{"critical", "warning"}
+	incidentStatuses   = []string{incidentOpen, incidentAcknowledged, incidentResolved}
+)
+
+// incidentKindLabels are the vi/en names used in notifications.
+var incidentKindLabels = map[string][2]string{
+	"attempt_failed":           {"Lần chạy lỗi", "Failed runs"},
+	"attempt_unknown":          {"Lần chạy chưa xác định", "Runs with unknown outcome"},
+	"tick_missed":              {"Lỡ lịch", "Missed schedule ticks"},
+	"runner_offline":           {"Runner mất kết nối", "Runners offline"},
+	"runner_reenroll_required": {"Runner cần đăng ký lại", "Runners needing re-enrollment"},
+	"local_offline_expired":    {"Lịch cục bộ hết hạn offline", "Local schedules past the offline limit"},
+	"pause_unacknowledged":     {"Tạm dừng chưa được runner xác nhận", "Pauses not acknowledged by the runner"},
+}
+
+// incidentConditions turns the current database state into one row per (scope, kind, subject) and applies it to the
+// incidents table in one statement: refresh what changed, open what is new, resolve what no longer holds.
+//
+//	$1 now, $2 lookback start, $3 offline cutoff, $4 pause-ack cutoff, $5 manual-resolve hold start
+//
+// Event kinds read the finished attempts of the last day once (fin). attempt_failed and tick_missed are derived
+// independently of each other: each holds while that class of attempt exists after the last success of the same
+// (job, runner), so a failed -> missed -> failed sequence never flaps one record into the other. Every failing attempt
+// is counted once through last_event_at, and an episode never re-counts what an earlier resolved incident of the same
+// subject already covered (floors). State kinds have no events: they keep the count of the first detection, except
+// attempt_unknown, which counts the unknown attempts. A manually resolved state condition does not reopen for
+// manualResolveHold; an event kind reopens at once, and only for an event newer than the resolution.
+//
+// last_seen_at moves only when something changed (a new event, a new label or detail, more unknown attempts): a pass
+// over an unchanged condition rewrites nothing.
+const incidentReconcileSQL = `
+WITH fin AS MATERIALIZED (
+  SELECT t.job_id, t.runner_id, t.scope_id, t.env, t.execution_id, t.runner_name, a.id AS attempt_id, a.status, a.finished_at
+  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+  WHERE a.finished_at > $2 AND a.finished_at <= $1 AND a.status IN ('failed','timed_out','missed','succeeded')
+), ok AS (
+  SELECT job_id, runner_id, max(finished_at) AS at FROM fin WHERE status='succeeded' GROUP BY job_id, runner_id
+), ev AS (
+  SELECT f.*, CASE WHEN f.status='missed' THEN 'tick_missed' ELSE 'attempt_failed' END AS kind
+  FROM fin f LEFT JOIN ok ON ok.job_id=f.job_id AND ok.runner_id=f.runner_id
+  WHERE f.status <> 'succeeded' AND (ok.at IS NULL OR f.finished_at > ok.at)
+), floors AS (
+  SELECT DISTINCT ON (h.scope_id, h.kind, h.subject_key) h.scope_id, h.kind, h.subject_key,
+         CASE WHEN h.resolution='manual' THEN greatest(h.last_event_at, h.resolved_at) ELSE h.last_event_at END AS at
+  FROM cronhub.incidents h
+  WHERE h.status='resolved' AND h.kind IN ('attempt_failed','tick_missed') AND h.resolved_at > $2
+  ORDER BY h.scope_id, h.kind, h.subject_key, h.resolved_at DESC
+), raw AS (
+  SELECT e.scope_id, e.env, e.kind, 'job' AS subject_type, e.job_id::text AS subject_key, e.job_id, NULL::uuid AS runner_id,
+         j.slug AS label, e.finished_at AS event_at, e.execution_id, e.attempt_id, e.runner_name
+  FROM ev e JOIN cronhub.jobs j ON j.id=e.job_id
+  LEFT JOIN floors fl ON fl.scope_id=e.scope_id AND fl.kind=e.kind AND fl.subject_key=e.job_id::text
+  WHERE fl.at IS NULL OR e.finished_at > fl.at
+  UNION ALL
+  SELECT t.scope_id, t.env, 'attempt_unknown', 'job', t.job_id::text, t.job_id, NULL, j.slug,
+         NULL, t.execution_id, a.id, t.runner_name
+  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+  JOIN cronhub.jobs j ON j.id=t.job_id WHERE a.status='unknown'
+  UNION ALL
+  SELECT r.scope_id, r.env, 'runner_offline', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND r.last_seen_at IS NOT NULL AND r.last_seen_at <= $3
+  UNION ALL
+  SELECT r.scope_id, r.env, 'runner_reenroll_required', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+  WHERE b.revoked_at IS NOT NULL AND EXISTS (
+    SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+    WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND r.id = ANY(v.target_ids))
+  UNION ALL
+  SELECT j.scope_id, j.env, 'local_offline_expired', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
+         j.slug||' / '||r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.schedule_assignments sa JOIN cronhub.jobs j ON j.id=sa.job_id JOIN cronhub.runners r ON r.id=sa.runner_id
+  WHERE sa.stopped_at IS NULL AND sa.valid_until <= $1 AND j.archived_at IS NULL
+  UNION ALL
+  SELECT j.scope_id, j.env, 'pause_unacknowledged', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
+         j.slug||' / '||r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.schedule_assignments sa JOIN cronhub.jobs j ON j.id=sa.job_id JOIN cronhub.runners r ON r.id=sa.runner_id
+  WHERE sa.stopped_at IS NULL AND sa.valid_until > $1 AND sa.pause_acked_at IS NULL AND j.archived_at IS NULL
+    AND j.pause_requested_at IS NOT NULL AND j.pause_requested_at <= $4
+), grouped AS (
+  SELECT r.scope_id, r.kind, r.subject_key, i.id AS existing_id,
+         (array_agg(r.subject_type))[1] AS subject_type, (array_agg(r.env))[1] AS env,
+         (array_agg(r.job_id))[1] AS job_id, (array_agg(r.runner_id))[1] AS runner_id,
+         (array_agg(r.label))[1] AS label, count(*) AS rows_n,
+         count(*) FILTER (WHERE r.event_at IS NOT NULL AND (i.last_event_at IS NULL OR r.event_at > i.last_event_at)) AS new_events,
+         min(r.event_at) AS first_event_at, max(r.event_at) AS last_event_at,
+         jsonb_strip_nulls(jsonb_build_object(
+           'execution_id', (array_agg(r.execution_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
+           'attempt_id', (array_agg(r.attempt_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
+           'runner_name', (array_agg(r.runner_name ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1])) AS detail
+  FROM raw r LEFT JOIN cronhub.incidents i ON i.scope_id=r.scope_id AND i.kind=r.kind AND i.subject_key=r.subject_key AND i.status <> 'resolved'
+  GROUP BY r.scope_id, r.kind, r.subject_key, i.id, i.last_event_at
+), conds AS (
+  SELECT g.* FROM grouped g
+  WHERE g.existing_id IS NOT NULL OR g.last_event_at IS NOT NULL OR NOT EXISTS (
+    SELECT FROM cronhub.incidents h WHERE h.scope_id=g.scope_id AND h.kind=g.kind AND h.subject_key=g.subject_key
+      AND h.status='resolved' AND h.resolution='manual' AND h.resolved_at > $5)
+), resolved AS (
+  UPDATE cronhub.incidents n SET status='resolved', resolved_at=$1, resolution='auto', version=version+1
+  WHERE n.status <> 'resolved' AND NOT EXISTS (SELECT FROM conds c WHERE c.existing_id=n.id)
+  RETURNING n.id
+), refreshed AS (
+  UPDATE cronhub.incidents n SET last_seen_at=$1,
+         occurrences=CASE WHEN c.kind='attempt_unknown' THEN greatest(n.occurrences, c.rows_n) ELSE n.occurrences+c.new_events END,
+         last_event_at=coalesce(c.last_event_at, n.last_event_at), subject_label=c.label, detail=c.detail
+  FROM conds c WHERE n.id=c.existing_id AND n.status <> 'resolved'
+    AND (c.new_events > 0 OR (c.kind='attempt_unknown' AND c.rows_n > n.occurrences)
+         OR n.subject_label IS DISTINCT FROM c.label OR n.detail IS DISTINCT FROM c.detail)
+  RETURNING n.id
+), opened AS (
+  INSERT INTO cronhub.incidents (id, scope_id, env, kind, severity, subject_type, subject_key, job_id, runner_id, subject_label,
+                                 status, first_seen_at, last_seen_at, last_event_at, occurrences, detail)
+  SELECT gen_random_uuid(), c.scope_id, c.env, c.kind,
+         CASE WHEN c.kind IN ('attempt_failed','attempt_unknown','local_offline_expired') THEN 'critical' ELSE 'warning' END,
+         c.subject_type, c.subject_key, c.job_id, c.runner_id, c.label, 'open',
+         least($1::timestamptz, coalesce(c.first_event_at, $1::timestamptz)), $1, c.last_event_at,
+         CASE WHEN c.kind='attempt_unknown' THEN greatest(c.rows_n, 1) ELSE greatest(c.new_events, 1) END, c.detail
+  FROM conds c WHERE c.existing_id IS NULL
+  ON CONFLICT (scope_id, kind, subject_key) WHERE status <> 'resolved' DO NOTHING
+  RETURNING id
+)
+SELECT (SELECT count(*) FROM opened), (SELECT count(*) FROM refreshed), (SELECT count(*) FROM resolved)`
+
+// incidentStats counts what one pass changed.
+type incidentStats struct{ Opened, Refreshed, Resolved int64 }
+
+// reconcileIncidents applies the current conditions to the incidents table. A second replica running the same pass at
+// the same time skips it (a row lock held to the end of the transaction; the plugin role cannot use advisory locks).
+func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time) (incidentStats, error) {
+	var locked int16
+	err := tx.QueryRow(ctx, `SELECT id FROM cronhub.incident_pass_lock FOR UPDATE SKIP LOCKED`).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return incidentStats{}, nil
+	}
+	if err != nil {
+		return incidentStats{}, err
+	}
+	var s incidentStats
+	err = tx.QueryRow(ctx, incidentReconcileSQL, now, now.Add(-incidentLookback), now.Add(-runnerOfflineAfter),
+		now.Add(-pauseAckGrace), now.Add(-manualResolveHold)).Scan(&s.Opened, &s.Refreshed, &s.Resolved)
+	return s, err
+}
+
+func (p *Plugin) now() time.Time {
+	if p.deps.Clock != nil {
+		return p.deps.Clock.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// passTime is the instant of one pass: the injected clock in tests, the database clock otherwise, so the hold cutoff of
+// the derivation and the resolved_at of a human resolution (clock_timestamp() in humanChange) share one source.
+func (p *Plugin) passTime(ctx context.Context, tx pgx.Tx) (time.Time, error) {
+	if p.deps.Clock != nil {
+		return p.deps.Clock.Now().UTC(), nil
+	}
+	var now time.Time
+	err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now)
+	return now.UTC(), err
+}
+
+// incidentJob is the "cronhub.incidents" handler: derive, then announce. A failed announcement is retried on the next
+// pass and never rolls back the derived state.
+func (p *Plugin) incidentJob(ctx context.Context, _ module.Job) error {
+	if p.deps.Tx == nil {
+		return errUnavailable
+	}
+	var now time.Time
+	if err := p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		if now, err = p.passTime(ctx, tx); err != nil {
+			return err
+		}
+		_, err = reconcileIncidents(ctx, tx, now)
+		return err
+	}); err != nil {
+		return err
+	}
+	return p.announceIncidents(ctx, now)
+}
+
+// --- notifications ---
+
+var errNotifyUnavailable = errors.New("cronhub: notifications are not available")
+
+func (p *Plugin) canNotify() bool {
+	return p.deps.Notify != nil && p.deps.Authz != nil && p.deps.Capabilities.Has("notify") &&
+		p.deps.Directory.Available() && p.deps.Capabilities.Has(module.CapGroupMembers)
+}
+
+// sendBudget is what one pass may still send. stopped is set when the core refused a send for the rate limit: nothing
+// more is attempted in this pass.
+type sendBudget struct {
+	left    int
+	stopped bool
+}
+
+// announceIncidents sends one notification per (scope, kind) for the incidents opened since the last one, at most one
+// round per incidentNotifyInterval: 1 000 runners going offline are one message with a count, not 1 000. Incidents that
+// were acknowledged or resolved before their turn are not announced. Without the notify capability, the directory or
+// the group-member read the incidents stay in-app only (list, Home) and nothing is sent.
+//
+// A round (the frozen count and labels, delivered to each eligible recipient once) may take several passes when there
+// are more recipients than incidentSendsPerPass: the state table remembers the last recipient handled, so a split
+// round never sends twice to the same person. Groups still cooling down are not selected, so they cannot starve the
+// groups behind them.
+func (p *Plugin) announceIncidents(ctx context.Context, now time.Time) error {
+	if !p.canNotify() {
+		return nil
+	}
+	rows, err := p.deps.DB.Query(ctx, `SELECT scope_id, kind FROM (
+  SELECT s.scope_id, s.kind, 0 AS pri, s.last_sent_at AS ord FROM cronhub.incident_notify_state s WHERE s.pending_count > 0
+  UNION ALL
+  SELECT n.scope_id, n.kind, 1, min(n.first_seen_at) FROM cronhub.incidents n
+  LEFT JOIN cronhub.incident_notify_state s ON s.scope_id=n.scope_id AND s.kind=n.kind
+  WHERE n.notified_at IS NULL AND n.status='open' AND (s.scope_id IS NULL OR (s.pending_count=0 AND s.last_sent_at <= $1))
+  GROUP BY n.scope_id, n.kind) q ORDER BY pri, ord, scope_id, kind LIMIT 200`, now.Add(-incidentNotifyInterval))
+	if err != nil {
+		return err
+	}
+	type group struct {
+		scope uuid.UUID
+		kind  string
+	}
+	var groups []group
+	for rows.Next() {
+		var g group
+		if err := rows.Scan(&g.scope, &g.kind); err != nil {
+			rows.Close()
+			return err
+		}
+		groups = append(groups, g)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	budget := &sendBudget{left: incidentSendsPerPass}
+	var first error
+	for _, g := range groups {
+		if budget.left <= 0 || budget.stopped {
+			break
+		}
+		if err := p.announceGroup(ctx, g.scope, g.kind, now, budget); err != nil && first == nil {
+			first = fmt.Errorf("announce %s: %w", g.kind, err)
+			if p.deps.Log != nil {
+				p.deps.Log.Warn("cronhub: incident notification failed", "scope", g.scope.String(), "kind", g.kind, "err", err.Error())
+			}
+		}
+	}
+	return first
+}
+
+// notifyRound is the state row of one (scope, kind).
+type notifyRound struct {
+	lastSent    time.Time
+	count       int
+	severity    string
+	labels      []string
+	deliveredTo *uuid.UUID
+	progress    int64
+}
+
+func readNotifyRound(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, scope uuid.UUID, kind string, lock bool) (notifyRound, error) {
+	r := notifyRound{lastSent: time.Unix(0, 0).UTC()}
+	sql := `SELECT last_sent_at, pending_count, coalesce(pending_severity,''), pending_labels, delivered_through, progress
+ FROM cronhub.incident_notify_state WHERE scope_id=$1 AND kind=$2`
+	if lock {
+		sql += ` FOR UPDATE SKIP LOCKED`
+	}
+	err := q.QueryRow(ctx, sql, scope, kind).Scan(&r.lastSent, &r.count, &r.severity, &r.labels, &r.deliveredTo, &r.progress)
+	if errors.Is(err, pgx.ErrNoRows) && !lock {
+		return r, nil
+	}
+	return r, err
+}
+
+// announceGroup advances the round of one (scope, kind): claim the unannounced incidents if no round is running and the
+// interval allows, then deliver to the next recipients. The two database steps are short; the permission checks of the
+// recipients run between them, holding no lock. Locks are taken in one fixed order (the state row, then incidents by id
+// with SKIP LOCKED), and nothing waits on a row the derivation pass holds, so the two jobs cannot deadlock.
+func (p *Plugin) announceGroup(ctx context.Context, scope uuid.UUID, kind string, now time.Time, budget *sendBudget) error {
+	round, err := readNotifyRound(ctx, p.deps.DB, scope, kind, false)
+	if err != nil {
+		return err
+	}
+	if round.count == 0 {
+		if now.Sub(round.lastSent) < incidentNotifyInterval {
+			return nil // coalesced into the next message
+		}
+		if err := p.claimIncidents(ctx, scope, kind, now); err != nil {
+			return err
+		}
+		if round, err = readNotifyRound(ctx, p.deps.DB, scope, kind, false); err != nil {
+			return err
+		}
+		if round.count == 0 {
+			return nil
+		}
+	}
+	batch, err := p.nextRecipients(ctx, scope, round.deliveredTo, budget.left)
+	if err != nil {
+		return err
+	}
+	return p.deliverBatch(ctx, scope, kind, now, round, batch, budget)
+}
+
+// claimIncidents freezes the incidents opened and not yet announced into a round and marks them announced. The state row
+// is locked first (SKIP LOCKED: another replica doing the same wins and this one skips); incidents are locked by id with
+// SKIP LOCKED, so a row the derivation is writing is announced in the next round.
+func (p *Plugin) claimIncidents(ctx context.Context, scope uuid.UUID, kind string, now time.Time) error {
+	return p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO cronhub.incident_notify_state(scope_id,kind,last_sent_at) VALUES($1,$2,'epoch') ON CONFLICT DO NOTHING`, scope, kind); err != nil {
+			return err
+		}
+		r, err := readNotifyRound(ctx, tx, scope, kind, true)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if r.count > 0 || now.Sub(r.lastSent) < incidentNotifyInterval {
+			return nil
+		}
+		var count int
+		var critical bool
+		var labels []string
+		if err := tx.QueryRow(ctx, `WITH c AS (
+  SELECT id, subject_label, severity, first_seen_at FROM cronhub.incidents
+  WHERE scope_id=$1 AND kind=$2 AND status='open' AND notified_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED
+), u AS (UPDATE cronhub.incidents n SET notified_at=$3 FROM c WHERE n.id=c.id RETURNING n.id)
+SELECT count(*), coalesce(bool_or(c.severity='critical'), false),
+       coalesce((array_agg(c.subject_label ORDER BY c.first_seen_at, c.id))[1:3], '{}')
+FROM c JOIN u ON u.id=c.id`, scope, kind, now).Scan(&count, &critical, &labels); err != nil {
+			return err
+		}
+		if count == 0 {
+			return nil
+		}
+		severity := "warning"
+		if critical {
+			severity = "critical"
+		}
+		_, err = tx.Exec(ctx, `UPDATE cronhub.incident_notify_state SET pending_count=$3, pending_severity=$4, pending_labels=$5,
+ delivered_through=NULL, progress=progress+1 WHERE scope_id=$1 AND kind=$2`, scope, kind, count, severity, labels)
+		return err
+	})
+}
+
+// recipientBatch is the next recipients of a round: eligible users in id order, the last user examined (eligible or
+// not) and whether the member list ends there.
+type recipientBatch struct {
+	users []uuid.UUID
+	last  *uuid.UUID
+	done  bool
+}
+
+// nextRecipients lists the members of the workspace group after the last one handled, in id order, and keeps (at most
+// limit of) those who hold cronhub:read on that workspace right now. The permission is asked for each recipient at send
+// time, so a member whose role was revoked gets nothing. No transaction is open here.
+func (p *Plugin) nextRecipients(ctx context.Context, scope uuid.UUID, after *uuid.UUID, limit int) (recipientBatch, error) {
+	ref := module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: scope}
+	var members []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	var cursor module.Cursor
+	for len(members) < maxIncidentRecipients {
+		page, err := p.deps.Directory.Memberships.MembersPage(ctx, scope, module.PageRequest{After: cursor, Limit: module.DirectoryMaxMembershipLimit})
+		if err != nil {
+			return recipientBatch{}, err
+		}
+		for _, m := range page.Items {
+			if !seen[m.UserID] && len(members) < maxIncidentRecipients {
+				seen[m.UserID] = true
+				members = append(members, m.UserID)
+			}
+		}
+		if !page.HasMore() {
+			break
+		}
+		cursor = page.Next
+	}
+	sort.Slice(members, func(i, j int) bool { return bytes.Compare(members[i][:], members[j][:]) < 0 })
+	var b recipientBatch
+	i := 0
+	for ; i < len(members) && len(b.users) < limit; i++ {
+		u := members[i]
+		if after != nil && bytes.Compare(u[:], after[:]) <= 0 {
+			continue
+		}
+		as := module.WithActor(ctx, module.Actor{SubjectType: "user", ID: u})
+		err := p.deps.Authz.Check(as, cronhubReadPermission, &ref)
+		last := u
+		b.last = &last
+		if errors.Is(err, module.ErrPermissionDenied) {
+			continue
+		}
+		if err != nil {
+			return recipientBatch{}, err
+		}
+		b.users = append(b.users, u)
+	}
+	b.done = true
+	for ; i < len(members); i++ {
+		if after == nil || bytes.Compare(members[i][:], after[:]) > 0 {
+			b.done = false
+			break
+		}
+	}
+	return b, nil
+}
+
+func pgErrCode(err error) string {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return pe.Code
+	}
+	return ""
+}
+
+// deliverBatch sends the round's message to the batch in one transaction and records the progress in it. Each Send runs
+// in a savepoint: the core refuses an inactive or deleted recipient with 22023 (that recipient is skipped for good) and
+// the plugin's per-minute limit with 54000 (the round stops here, what was sent is committed, the next pass continues
+// after the last recipient handled). Any other error rolls the transaction back and the next pass retries it.
+func (p *Plugin) deliverBatch(ctx context.Context, scope uuid.UUID, kind string, now time.Time, round notifyRound, batch recipientBatch, budget *sendBudget) error {
+	title, body, link := incidentMessage(scope, kind, round.count, round.labels)
+	data := map[string]any{"scope_id": scope.String(), "kind": kind, "severity": round.severity, "count": round.count}
+	rateLimited := false
+	skipped := 0
+	err := p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
+		rateLimited, skipped = false, 0
+		cur, err := readNotifyRound(ctx, tx, scope, kind, true)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && cur.progress != round.progress) {
+			return nil // another replica is delivering this round
+		}
+		if err != nil {
+			return err
+		}
+		through, sent := round.deliveredTo, 0
+		for _, u := range batch.users {
+			sp, err := tx.Begin(ctx)
+			if err != nil {
+				return err
+			}
+			err = p.deps.Notify.Send(ctx, sp, module.Notification{
+				UserID: u, Type: incidentNotificationType, Title: title, Body: body, Link: link, Data: data,
+			})
+			if err != nil {
+				_ = sp.Rollback(ctx)
+				switch pgErrCode(err) {
+				case "22023": // not an active user any more: nothing to send, never retried
+					through = &u
+					skipped++
+					continue
+				case "54000": // plugin notification rate limit
+					rateLimited = true
+				default:
+					return err
+				}
+				break
+			}
+			if err := sp.Commit(ctx); err != nil {
+				return err
+			}
+			uu := u
+			through = &uu
+			sent++
+		}
+		if !rateLimited {
+			through = batch.last
+			if through == nil {
+				through = round.deliveredTo
+			}
+		}
+		budget.left -= sent
+		if !rateLimited && batch.done {
+			_, err = tx.Exec(ctx, `UPDATE cronhub.incident_notify_state SET pending_count=0, pending_severity=NULL, pending_labels='{}',
+ delivered_through=NULL, progress=progress+1, last_sent_at=CASE WHEN $3 THEN $4 ELSE last_sent_at END WHERE scope_id=$1 AND kind=$2`,
+				scope, kind, sent > 0, now)
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE cronhub.incident_notify_state SET delivered_through=$3, progress=progress+1,
+ last_sent_at=CASE WHEN $4 THEN $5 ELSE last_sent_at END WHERE scope_id=$1 AND kind=$2`, scope, kind, through, sent > 0, now)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if skipped > 0 && p.deps.Log != nil {
+		p.deps.Log.Info("cronhub: incident recipients skipped (not active users)", "scope", scope.String(), "kind", kind, "count", skipped)
+	}
+	if rateLimited {
+		budget.stopped = true
+		if p.deps.Log != nil {
+			p.deps.Log.Info("cronhub: incident notifications continue next pass (plugin notification rate limit)", "scope", scope.String(), "kind", kind)
+		}
+	}
+	return nil
+}
+
+// incidentMessage is the notification of a round: the kind, a count and up to three subject names.
+func incidentMessage(scope uuid.UUID, kind string, count int, labels []string) (module.I18n, module.I18n, string) {
+	names := incidentKindLabels[kind]
+	title := module.I18n{
+		"vi": fmt.Sprintf("CronHub: %d sự cố mới - %s", count, names[0]),
+		"en": fmt.Sprintf("CronHub: %d new incidents - %s", count, names[1]),
+	}
+	list := strings.Join(labels, ", ")
+	more := ""
+	if count > len(labels) {
+		more = fmt.Sprintf(" +%d", count-len(labels))
+	}
+	body := module.I18n{"vi": "Gồm: " + list + more, "en": "Including: " + list + more}
+	return title, body, "/cronhub/incidents?scope=" + scopeQueryValue(scope) + "&status=open&kind=" + kind
+}
+
+// scopeQueryValue is the shell's scope reference for a workspace, percent-encoded for a link.
+func scopeQueryValue(id uuid.UUID) string {
+	return "cronhub.cronhub_group%3A" + id.String()
+}
+
+// --- human lifecycle ---
+
+// transitionIncident acknowledges or resolves one incident under If-Match. The incident row is locked, so the version
+// check and the update are one step; a stale version is 412, another state 409, a record of another scope 404.
+func transitionIncident(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	var status string
+	var version governance.Version
+	if err := tx.QueryRow(ctx, `SELECT status, version FROM cronhub.incidents WHERE scope_id=$1 AND id=$2 FOR UPDATE`, c.scope, c.id).Scan(&status, &version); err != nil {
+		return changed{}, err
+	}
+	if version != c.version {
+		return changed{}, governance.ErrStaleVersion
+	}
+	switch c.op {
+	case "acknowledge_incident":
+		if status != incidentOpen {
+			return changed{}, governance.ErrConflict
+		}
+		if _, err := tx.Exec(ctx, `UPDATE cronhub.incidents SET status='acknowledged', acknowledged_at=$2, acknowledged_by=$3, version=version+1 WHERE id=$1`, c.id, c.now, c.actor); err != nil {
+			return changed{}, err
+		}
+	case "resolve_incident":
+		if status == incidentResolved {
+			return changed{}, governance.ErrConflict
+		}
+		if _, err := tx.Exec(ctx, `UPDATE cronhub.incidents SET status='resolved', resolved_at=$2, resolved_by=$3, resolution='manual', version=version+1 WHERE id=$1`, c.id, c.now, c.actor); err != nil {
+			return changed{}, err
+		}
+	default:
+		return changed{}, errInput
+	}
+	return changed{ID: c.id, Version: c.version + 1}, nil
+}
+
+// incidentPayload is the incident as every read serves it (list, detail, overview). It carries no log, command or
+// secret: only what the operator needs to find the subject and see the lifecycle.
+const incidentPayload = `(SELECT to_jsonb(x) FROM (SELECT n.id,n.scope_id,n.env,n.kind,n.severity,n.status,n.subject_type,n.job_id,n.runner_id,
+ n.subject_label,n.first_seen_at,n.last_seen_at,n.occurrences,n.version,n.acknowledged_at,n.resolved_at,n.resolution,n.detail) x)`
+
+const incidentDetailSQL = `SELECT ` + incidentPayload + ` AS payload, n.version FROM cronhub.incidents n WHERE n.scope_id=$1 AND n.id=$2`

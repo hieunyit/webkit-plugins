@@ -1,0 +1,67 @@
+id: cronhub
+name:
+  vi: CronHub
+  en: CronHub
+description:
+  vi: Điều phối công việc định kỳ theo phạm vi khách hàng - soạn, duyệt, phát hành, chạy qua runner và lưu nhật ký thực thi
+  en: Scoped scheduled-job control plane - draft, approve, publish and run jobs through runners with archived execution logs
+version: "0.5.0"
+webkit_compat: ">=1.0.0 <2.0.0"
+# Third-party Go modules the backend imports (P7): anything else is refused by the analyzer.
+dependencies:
+  - github.com/google/uuid
+  - github.com/jackc/pgx/v5
+isolation: isolated
+tier: standard
+limits:
+  timeout: 30s
+default_enabled: false
+can_disable: true
+requires: []
+backend:
+  package: github.com/hieunyit/plugins/cronhub/backend
+  constructor: New
+frontend:
+  entry: frontend/src/index.ts
+openapi: api/cronhub.openapi.yaml
+capabilities:
+  routes:
+    - /cronhub
+  notify: true
+  human_tx: true
+  machine_tx: true
+  core_read:
+    - groups_public
+    - group_members_public
+  audit_actions:
+    - "cronhub.*"
+  permissions:
+    - "cronhub:read"
+    - "cronhub:write"
+    - "cronhub:approve"
+    - "cronhub:publish"
+    - "cronhub:run"
+    - "cronhub:cancel"
+    - "cronhub:manage"
+    - "cronhub:runner"
+    - "cronhub:logs"
+    - "cronhub:download"
+  datasets:
+    - cronhub.execution_daily
+    - cronhub.runner_health
+  datasets_read:
+    - cronhub.execution_daily
+    - cronhub.runner_health
+  mcp_tools:
+    - cronhub.list_failing_runs
+    - cronhub.list_offline_runners
+    - cronhub.list_incidents
+    - cronhub.get_incident
+  jobs:
+    - cronhub.archive_reconcile
+    - cronhub.dispatch
+    - cronhub.incidents
+  storage:
+    quota_mb: 1024
+    max_object_mb: 16
+    max_objects: 100000

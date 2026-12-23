@@ -1,0 +1,16 @@
+{
+  "name": "@webkit-plugin/cronhub-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Playwright end-to-end suite for CronHub; run it with scripts/e2e.sh from the repository root.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3"
+  }
+}

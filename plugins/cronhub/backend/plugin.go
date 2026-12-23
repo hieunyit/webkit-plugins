@@ -1,0 +1,163 @@
+package backend
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"time"
+
+	"github.com/hieunyit/plugins/cronhub"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/logstore"
+	"github.com/hieunyit/webkit/go/module"
+)
+
+//go:embed migrations/*.sql
+var migrationsFS embed.FS
+
+type statusResponse struct {
+	Plugin   string `json:"plugin"`
+	Status   string `json:"status"`
+	ReadOnly bool   `json:"read_only"`
+}
+
+// Plugin implements module.Plugin for CronHub.
+type Plugin struct {
+	module.Base
+	deps    module.Deps
+	archive *logstore.Service
+}
+
+// Init initializes the CronHub plugin with runtime dependencies.
+func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
+	p.deps = d
+	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
+		return nil // Control-plane operations use PostgreSQL independently of archive storage.
+	}
+	objects, err := newStorageObjects(d.Storage)
+	if err != nil {
+		return err // fail closed: never accept archive writes without the durable deletion fence.
+	}
+	usage, err := d.Storage.Usage(ctx)
+	if err != nil {
+		return err
+	}
+	maxObjectBytes := min(int64(16<<20), usage.MaxObjectBytes)
+	quotaBytes := min(int64(1024<<20), usage.QuotaBytes)
+	quotaObjects := min(int64(100_000), usage.MaxCount)
+	if maxObjectBytes < 1 || quotaBytes < maxObjectBytes || quotaObjects < 1 {
+		return module.ErrStorageNotDeclared
+	}
+	repo, err := logstore.NewPostgresRepository(d.DB)
+	if err != nil {
+		return err
+	}
+	p.archive, err = logstore.New(repo, objects, logstore.Limits{
+		MaxRawBytes: 64 << 20, MaxObjectBytes: maxObjectBytes, QuotaBytes: quotaBytes,
+		QuotaObjects: quotaObjects, PendingTTL: 15 * time.Minute, Retention: 30 * 24 * time.Hour,
+	}, func() time.Time {
+		if d.Clock != nil {
+			return d.Clock.Now().UTC()
+		}
+		return time.Now().UTC()
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+// Jobs reconciles online schedules and archived log objects.
+func (p *Plugin) Jobs() []module.JobHandler {
+	return []module.JobHandler{{Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch}, {
+		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true,
+		Handle: func(ctx context.Context, _ module.Job) error {
+			if p.archive == nil {
+				return nil
+			}
+			return p.archive.Reconcile(ctx, 100)
+		},
+	}, {Name: "cronhub.incidents", Schedule: "* * * * *", Handle: p.incidentJob}}
+}
+
+// New constructs the CronHub plugin.
+func New() module.Plugin {
+	return &Plugin{}
+}
+
+// Name returns the plugin identifier.
+func (p *Plugin) Name() string {
+	return "cronhub"
+}
+
+// Manifest returns the embedded plugin.yaml bytes.
+func (p *Plugin) Manifest() []byte {
+	return cronhub.Manifest
+}
+
+// Migrations returns the embedded SQL migrations filesystem.
+func (p *Plugin) Migrations() fs.FS {
+	sub, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// Permissions declares the permissions required by CronHub.
+func (p *Plugin) Permissions() []module.Permission {
+	// Default role grants (least privilege): viewer reads status and logs only; editor drafts and runs; owner also
+	// approves, publishes, cancels and manages. cronhub:runner is the machine protocol and goes to no human role.
+	return []module.Permission{
+		module.Perm("cronhub:read", "Xem trạng thái CronHub", "Read CronHub status", module.RoleOwner, module.RoleEditor, module.RoleViewer),
+		module.Perm("cronhub:write", "Soạn công việc", "Draft jobs", module.RoleOwner, module.RoleEditor),
+		module.Perm("cronhub:approve", "Duyệt công việc", "Approve revisions", module.RoleOwner),
+		module.Perm("cronhub:publish", "Phát hành công việc", "Publish revisions", module.RoleOwner),
+		module.Perm("cronhub:run", "Chạy công việc", "Run jobs", module.RoleOwner, module.RoleEditor),
+		module.Perm("cronhub:cancel", "Hủy lần chạy", "Cancel attempts", module.RoleOwner),
+		module.Perm("cronhub:manage", "Quản trị CronHub", "Manage scope settings and runners", module.RoleOwner),
+		module.Perm("cronhub:runner", "Chạy tác vụ", "Machine protocol"),
+		module.Perm("cronhub:logs", "Xem nhật ký", "Read attempt output", module.RoleOwner, module.RoleEditor, module.RoleViewer),
+		// Download exports the stored output as a file, so it is not part of the viewer role (plugin-cronhub.md line 98).
+		module.Perm("cronhub:download", "Tải nhật ký", "Download attempt output", module.RoleOwner, module.RoleEditor),
+	}
+}
+
+// Routes registers the CronHub HTTP endpoints.
+func (p *Plugin) Routes(r module.Router) {
+	r.GET(
+		"/cronhub/status",
+		p.handleStatus,
+		module.Require("cronhub:read"),
+		module.AnyScope("cronhub."+cronhubScopeKind),
+		module.Summary("Get CronHub plugin status"),
+	)
+	r.GET(
+		"/cronhub/observations",
+		p.handleGetObservations,
+		module.Require("cronhub:read"),
+		module.AnyScope("cronhub."+cronhubScopeKind),
+		module.Summary("Get CronHub observations"),
+	)
+	r.GET(
+		"/cronhub/scopes",
+		p.listScopes,
+		module.Require("cronhub:read"),
+		module.AnyScope("cronhub."+cronhubScopeKind),
+		module.Summary("List workspaces the caller can read"),
+	)
+	p.controlReads(r)
+	p.controlWrites(r)
+	p.machineRoutes(r)
+}
+
+func (p *Plugin) handleStatus(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(statusResponse{
+		Plugin:   "cronhub",
+		Status:   "ok",
+		ReadOnly: p.deps.Human == nil || p.deps.Machines == nil || p.deps.Tx == nil || p.deps.Audit == nil,
+	})
+}

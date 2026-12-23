@@ -1,0 +1,134 @@
+name: CronHub tests
+
+on:
+  push:
+    branches: [master, 'test/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+        env:
+          POSTGRES_USER: webkit
+          POSTGRES_PASSWORD: webkit
+          POSTGRES_DB: webkit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: plugins/cronhub/go.sum
+      - name: Run go test
+        env:
+          WEBKIT_TEST_DB: postgres://webkit:webkit@localhost:5432/webkit?sslmode=disable
+        run: go test -race -p 1 -count=1 ./backend/... ./cmd/...
+        working-directory: plugins/cronhub
+      - name: Run root-only runner tests as root
+        # These tests call t.Skip unless euid == 0. Run them under sudo and fail
+        # if either one is skipped, so CI cannot silently pass without them.
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/root-runner-tests.log"
+          sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
+            go test -race -count=1 -v \
+            -run '^(TestRealEnrollmentRotatesMTLSAndBearerTogether|TestTaskUserDropsSupervisorCredentials)$' \
+            ./cmd/webkit-runner/ 2>&1 | tee "$log"
+          for t in TestRealEnrollmentRotatesMTLSAndBearerTogether TestTaskUserDropsSupervisorCredentials; do
+            if grep -Eq -- "--- SKIP: $t( |$)" "$log"; then
+              echo "::error::$t was skipped; root-only test must run"
+              exit 1
+            fi
+            if ! grep -Eq -- "--- PASS: $t( |$)" "$log"; then
+              echo "::error::$t did not report PASS"
+              exit 1
+            fi
+          done
+        working-directory: plugins/cronhub
+
+  webkit-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./scripts/compose-test.sh
+
+  webkit-host-frontend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+        env:
+          POSTGRES_USER: webkit
+          POSTGRES_PASSWORD: webkit
+          POSTGRES_DB: webkit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: plugins/cronhub/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run host frontend gates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WEBKIT_TEST_DB: postgres://webkit:webkit@localhost:5432/webkit?sslmode=disable
+        run: ./scripts/test-webkit-host.sh
+
+  e2e:
+    # Real Webkit host (direct TLS 1.3 + machine CA with throwaway certificates), PostgreSQL, Redis and a webkit-runner
+    # container with a harmless local catalog, driven through the UI with Playwright. No real targets or credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium and its system libraries
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+        working-directory: plugins/cronhub/e2e
+      - name: Run CronHub E2E
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          E2E_SKIP_BROWSER_INSTALL: '1'
+          CI: 'true'
+        run: ./scripts/e2e.sh
+      - name: Upload Playwright report, traces and container logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cronhub-e2e-report
+          path: |
+            plugins/cronhub/e2e/playwright-report
+            plugins/cronhub/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7

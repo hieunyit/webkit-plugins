@@ -1,0 +1,40 @@
+[Unit]
+Description=Webkit CronHub runner
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/webkit-runner run --config /etc/webkit-runner/runner.json
+User=root
+Group=root
+StateDirectory=webkit-runner
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL
+AmbientCapabilities=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+TasksMax=64
+MemoryMax=256M
+KillMode=control-group
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=10s
+# Exit status 3: the server refused the credential; only a new enrollment helps.
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=multi-user.target

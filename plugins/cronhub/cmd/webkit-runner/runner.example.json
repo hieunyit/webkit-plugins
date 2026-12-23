@@ -1,0 +1,23 @@
+{
+  "server": "https://webkit.example.invalid",
+  "runner_id": "<runner-uuid>",
+  "scope_id": "<cronhub-group-uuid>",
+  "environment": "<runner-environment>",
+  "state_dir": "/var/lib/webkit-runner",
+  "poll_seconds": 2,
+  "log_limit_bytes": 16384,
+  "tasks": [
+    {
+      "id": "report.health",
+      "version": "1.0.0",
+      "policy_id": "report-readonly",
+      "policy_version": "1.0.0",
+      "executable": "/usr/local/libexec/cronhub/report-v1",
+      "working_directory": "/",
+      "uid": 65534,
+      "gid": 65534,
+      "timeout_seconds": 5,
+      "capture_output": true
+    }
+  ]
+}

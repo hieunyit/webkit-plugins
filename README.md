@@ -1,0 +1,133 @@
+# Webkit Plugins
+
+This repository hosts first-party Webkit plugins. Each plugin has an isolated
+directory under `plugins/`; shared CI and integration tooling stays at the
+repository root.
+
+## Plugins
+
+| Plugin | Path | Status |
+| --- | --- | --- |
+| CronHub | [`plugins/cronhub`](plugins/cronhub) | API-backed job and runner control plane with revision governance and execution tracking |
+
+## Run CronHub in the real Webkit integration stack
+
+```sh
+./scripts/compose-test.sh --keep
+```
+
+The script clones the selected Webkit branch into a temporary checkout, stages
+only `plugins/cronhub` there, runs plugin synchronization and builds the actual
+Webkit image. Compose starts Webkit, PostgreSQL, Redis, and Mailpit with an
+empty database; it does not insert demo rows. It checks Webkit health, verifies
+that CronHub's status endpoint rejects anonymous requests, and checks the SPA
+route. The host needs Docker, Docker Compose, Git, and curl. If Node.js/npm are
+not installed, the script uses the Node Docker image for plugin synchronization.
+
+Open `http://localhost:28080/cronhub/jobs`. To create a real local admin and
+receive its invite in Mailpit, run:
+
+```sh
+./scripts/create-test-admin.sh admin@example.test "CronHub Test Admin"
+```
+
+Open `http://localhost:28025` and follow the invite. The helper reads the
+temporary build path saved by `compose-test.sh --keep`, so Compose receives the
+required `WEBKIT_TEST_ROOT` automatically. Ports can be changed with
+`WEBKIT_TEST_HTTP_PORT`, `WEBKIT_TEST_DB_PORT`, and
+`CRONHUB_TEST_MAILPIT_PORT`. Stop the stack and remove its database volume with
+the cleanup command printed by `compose-test.sh`.
+
+The stack uses development-only keys, local PostgreSQL settings, and dev plugin
+auto-approval. It is for local integration testing only.
+
+## End-to-end tests
+
+```sh
+./scripts/e2e.sh            # build, run the suite, remove what the script started
+./scripts/e2e.sh --keep     # leave the stack running afterwards
+./scripts/e2e.sh -- --grep reconcile   # extra arguments go to `playwright test`
+```
+
+`scripts/e2e.sh` stages the plugin into Webkit at the ref pinned by `go.mod`, then starts its own Compose project
+(`cronhub-e2e`, overridable with `CRONHUB_E2E_PROJECT`; it only ever tears down that project) from
+`docker-compose.test.yml` plus `docker-compose.e2e.yml`: Webkit served over direct TLS 1.3 with a machine CA (throwaway
+CAs and certificates are generated into a temporary directory at test time through `tls.cert_file`, `tls.key_file`,
+`machine_ca.file` and `machine_ca.key_file`), PostgreSQL, Redis and a real `webkit-runner` container whose local
+catalog holds harmless `/usr/bin/dash -c ...` tasks. It then runs the Playwright suite in
+`plugins/cronhub/e2e` against the UI. Nothing real is involved: no pilot targets, no credentials.
+
+The suite is one serial scenario (workers: 1, files run in order): admin sign-in with MFA and elevation; a user sees
+only their own service accounts; runner registration through the UI, one-time enrollment token, mTLS enrollment and
+heartbeat with the advertised catalog; job creation, refused self-approval (`409 self_action_forbidden`), approval and
+publishing by a second user, manual vs central mode; a run executed by the runner with its redacted output, the log
+permission check and the separate download permission; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
+an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
+(`tests/99-plan-gaps.spec.ts`). The Local mode case enables the workspace opt-in, creates and publishes a Local job, and waits for the runner to take the schedule and to confirm a pause. Users, roles, the workspace group and service
+accounts are seeded through Webkit's own API (invitations, MFA enrollment, roles, role bindings); the only direct SQL
+is a fast-forward of the 2-minute lease for the `unknown` case. Tests wait on UI/API conditions, never on fixed delays.
+
+Requirements: Docker with Compose, Git, curl, OpenSSL, Node.js 22 or newer (the first run downloads the images and
+the pinned Webkit sources, so it needs network access). The browser is Playwright's Chromium (`npx playwright install
+--with-deps chromium`, which CI does). If the host lacks its system libraries, run `E2E_BROWSER=docker
+./scripts/e2e.sh` to run only the browser from the official Playwright image. Ports can be changed with
+`WEBKIT_E2E_HTTPS_PORT`, `WEBKIT_E2E_DB_PORT` and `CRONHUB_E2E_MAILPIT_PORT`. A failed run leaves the Playwright
+traces in `plugins/cronhub/e2e/test-results` together with `compose.log` and `runner.log`; the `e2e` CI job uploads
+them with the HTML report. These artifacts (traces, `compose.log`, `runner.log`) contain the suite's throwaway
+credentials (seeded passwords, TOTP secrets, enrollment tokens, session cookies for a stack that is destroyed after
+the run); they are retained for 7 days, so keep the repository's artifact access limited to people who can read CI.
+The suite takes about 6 minutes after the images are built.
+
+## CronHub API and runner
+
+The dashboard reads scoped dashboard, runner, job, revision, catalog, settings,
+run, and log data from the API. Mutations can bind, disable, revoke, or re-enroll
+runners; change scope settings; create and revise jobs; submit revisions for
+approval; approve and publish revisions; request runs, pause jobs, cancel
+attempts, inspect logs, and roll back a published revision. These routes use
+Webkit permissions, elevated human authorization, audit records, idempotency
+keys, and version preconditions. The API and interface do not create local
+operating-system accounts, deploy runner machines, or install task binaries.
+
+Runner enrollment starts with a privileged user binding a runner to a Webkit
+service account. CronHub returns a short-lived, one-time enrollment token. On
+the runner host, the Linux runner creates its key and exchanges the token for
+machine credentials; remove the token after use and protect its persistent
+state directory. A lost enrollment/renewal response or revoked credentials
+requires an administrator to re-enroll the binding and a fresh token. See the
+[runner guide](plugins/cronhub/cmd/webkit-runner/README.md).
+
+Tasks and policies are a local, versioned allowlist configured on each runner;
+the server only dispatches catalog references and never sends shell commands.
+Runner heartbeats advertise task/policy IDs and versions. Scope settings and
+each job revision must match an advertised catalog entry. The included
+`report.health` task is a harmless smoke task, not a general-purpose job
+catalog. The runner executes approved local binaries under configured user,
+group, timeout, filesystem, and output-capture limits.
+
+The Compose stack above is a local integration check using development-only
+keys and an empty database. It verifies Webkit startup, protected API routing,
+and SPA delivery; it does not configure a production runner or establish
+production readiness. For interactive local use, follow the admin invite
+instructions above, then configure a scope, service account, runner binding,
+runner catalog, and job through the UI/API. Do not use its development keys or
+credentials outside this isolated test stack.
+
+Run CronHub backend tests from its plugin directory:
+
+```sh
+cd plugins/cronhub
+go test -race -p 1 ./backend/...
+```
+
+## Current limitations
+
+- Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
+- Job modes: Manual, Central and Local (runner schedule). Local is off by default: a workspace allows it with `offline_max_seconds` in Settings (at most 4 hours), each Local revision carries its own offline validity, and the runner must enable `local_schedule`. Decisions and open items: `plugins/cronhub/docs/architecture/local-mode.md`. Not built: an operator route to confirm the stop of an unreachable runner (its schedule stays unreleased, so the center never takes the job back), a reported-versus-expected comparison for Local runs, and cancelling a Local run in flight.
+- An attempt holds a 2-minute lease that the runner renews every 40 s while the task runs, up to one hour after the claim (`ledger.MaxAttemptDuration`); a task that needs longer ends as `unknown`. A per-job maximum duration is not configurable yet.
+- One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
+- Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
+- Lists are capped at 500 rows without pagination.
+- The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, merged as `725e3a8`). `go.mod` pins that merge commit; the harness checks out the same commit.
+- End-to-end coverage (UI to runner) is in `scripts/e2e.sh`; see "End-to-end tests" above for what it covers and the plan items still open.

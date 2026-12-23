@@ -1,0 +1,424 @@
+package backend
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/hieunyit/plugins/cronhub/backend/calendar"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
+	"github.com/jackc/pgx/v5"
+)
+
+// refErrors reports each malformed catalog/policy reference as its own field error.
+// Offline validity bounds in seconds: the plan's 4 hours for a low-risk task (line 38) and a floor that leaves room
+// for the runner's sync interval and its safety margin.
+const (
+	offlineMinSeconds = 300
+	offlineMaxSeconds = 14400
+
+	// localCapability is what a runner advertises in its heartbeat when it can own a schedule offline.
+	localCapability = "local_schedule/1"
+)
+
+func refErrors(c changeRequest) []apierr.FieldError {
+	var errs []apierr.FieldError
+	for _, f := range []struct{ pointer, value string }{
+		{"/catalog_id", c.CatalogID}, {"/catalog_version", c.CatalogVersion}, {"/policy_id", c.PolicyID}, {"/policy_version", c.PolicyVersion},
+	} {
+		switch {
+		case f.value == "":
+			errs = append(errs, apierr.Field(f.pointer, apierr.FieldRequired, "This field is required"))
+		case !ident.MatchString(f.value):
+			errs = append(errs, apierr.Field(f.pointer, apierr.FieldInvalidFormat, "Must start with a letter or digit and contain only letters, digits, '.', '_' or '-' (max 128)"))
+		}
+	}
+	return errs
+}
+
+// requestErrors validates the request fields of a job revision.
+func requestErrors(c change) []apierr.FieldError {
+	errs := refErrors(c.changeRequest)
+	switch {
+	case len(c.TargetIDs) == 0:
+		errs = append(errs, apierr.Field("/target_ids", apierr.FieldRequired, "At least one target is required"))
+	case len(c.TargetIDs) > 128:
+		errs = append(errs, apierr.Field("/target_ids", apierr.FieldTooLong, "At most 128 targets"))
+	default:
+		seen := make(map[uuid.UUID]bool, len(c.TargetIDs))
+		for i, id := range c.TargetIDs {
+			pointer := "/target_ids/" + strconv.Itoa(i)
+			if id == uuid.Nil {
+				errs = append(errs, apierr.Field(pointer, apierr.FieldInvalidFormat, "Target ID must not be the nil UUID"))
+			} else if seen[id] {
+				errs = append(errs, apierr.Field(pointer, apierr.FieldDuplicate, "Duplicate target"))
+			}
+			seen[id] = true
+		}
+	}
+	switch c.Mode {
+	case governance.Manual:
+		if c.Schedule != "" {
+			errs = append(errs, apierr.Field("/schedule", apierr.FieldInvalidFormat, "Manual jobs have no schedule"))
+		}
+		if c.Timezone != "" {
+			errs = append(errs, apierr.Field("/timezone", apierr.FieldInvalidFormat, "Manual jobs have no timezone"))
+		}
+	case governance.Central, governance.Local:
+		if _, err := calendar.Parse(c.Schedule, c.Timezone); err != nil {
+			errs = append(errs, apierr.Field("/schedule", apierr.FieldInvalidFormat, "Invalid schedule or timezone"))
+		}
+	default:
+		errs = append(errs, apierr.Field("/mode", apierr.FieldNotInEnum, "Mode must be manual, central or local"))
+	}
+	switch ttl := c.OfflineTTLSeconds; {
+	case c.Mode == governance.Local && ttl == nil:
+		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldRequired, "A local job needs its offline validity in seconds"))
+	case c.Mode == governance.Local && (*ttl < offlineMinSeconds || *ttl > offlineMaxSeconds):
+		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldOutOfRange, "Offline validity must be between 300 and 14400 seconds"))
+	case c.Mode != governance.Local && ttl != nil:
+		errs = append(errs, apierr.Field("/offline_ttl_seconds", apierr.FieldInvalidFormat, "Only a local job has an offline validity"))
+	}
+	if c.op == "create_job" {
+		if !ident.MatchString(c.Slug) {
+			errs = append(errs, apierr.Field("/slug", apierr.FieldInvalidFormat, "Invalid slug"))
+		}
+		if !ident.MatchString(c.Env) || c.Env != strings.ToLower(c.Env) {
+			errs = append(errs, apierr.Field("/env", apierr.FieldInvalidFormat, "Environment must be lowercase letters, digits, '.', '_' or '-'"))
+		}
+	}
+	return errs
+}
+func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if errs := refErrors(c.changeRequest); len(errs) > 0 {
+		return changed{}, apierr.Validation(errs...)
+	}
+	if m := c.OfflineMaxSeconds; m != nil && (*m < 0 || *m > offlineMaxSeconds) {
+		return changed{}, invalidField("/offline_max_seconds", apierr.FieldOutOfRange, "Offline maximum must be between 0 (off) and 14400 seconds")
+	}
+	var version governance.Version
+	var err error
+	if c.version == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds)
+ VALUES($1,1,$2,$3,$4,$5,coalesce($6,0)) ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.OfflineMaxSeconds).Scan(&version)
+	} else {
+		err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5,
+ offline_max_seconds=coalesce($7,offline_max_seconds) WHERE scope_id=$1 AND version=$6 RETURNING version`,
+			c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version, c.OfflineMaxSeconds).Scan(&version)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = governance.ErrStaleVersion
+	}
+	return changed{ID: c.scope, Version: version}, err
+}
+func checkTargets(ctx context.Context, tx pgx.Tx, c change) error {
+	var matching bool
+	var offlineMax int
+	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5,offline_max_seconds
+ FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching, &offlineMax)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !matching) {
+		return governance.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	// Offline is off by default (plan line 38): a Local revision needs the workspace opt-in to cover its window.
+	// The stored revision keeps its window, so a later opt-out makes publishing it a state conflict.
+	if c.Mode == governance.Local && (c.OfflineTTLSeconds == nil || *c.OfflineTTLSeconds > offlineMax) {
+		if c.op == "create_job" || c.op == "revise" {
+			return invalidField("/offline_ttl_seconds", apierr.FieldOutOfRange, "The workspace settings do not allow this offline validity (offline_max_seconds)")
+		}
+		return governance.ErrConflict
+	}
+	// Claims and starts lock the binding and revalidate the catalog. Keep
+	// this lookup read-only to preserve the lock order with those requests.
+	rows, err := tx.Query(ctx, `SELECT t.i-1 FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
+ WHERE NOT EXISTS(SELECT FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
+ AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))
+ AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text]))
+ ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var invalid targetErrors
+	for rows.Next() {
+		var i int
+		if err = rows.Scan(&i); err != nil {
+			return err
+		}
+		invalid = append(invalid, i)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if len(invalid) > 0 {
+		return invalid
+	}
+	return nil
+}
+
+// targetErrors lists the indexes of target_ids that are not an enabled runner of this scope and
+// environment advertising the task and policy. The request that submitted them answers 422 with
+// /target_ids/<i>; a stored revision whose runners changed since is a state conflict (409).
+type targetErrors []int
+
+func (e targetErrors) Error() string { return "invalid revision targets" }
+
+func (e targetErrors) validation() error {
+	errs := make([]apierr.FieldError, len(e))
+	for n, i := range e {
+		errs[n] = apierr.Field("/target_ids/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Not an enabled runner of this scope and environment that advertises the task and policy")
+	}
+	return apierr.Validation(errs...)
+}
+
+// stored converts a target failure of an already stored revision into a state conflict.
+func stored(err error) error {
+	var te targetErrors
+	if errors.As(err, &te) {
+		return governance.ErrConflict
+	}
+	return err
+}
+
+func lockJob(ctx context.Context, tx pgx.Tx, c *change) (*uuid.UUID, error) {
+	var ver governance.Version
+	var active *uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT version,env,active_revision_id FROM cronhub.jobs WHERE scope_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE`, c.scope, c.id).Scan(&ver, &c.Env, &active)
+	if err == nil && ver != c.version {
+		return nil, governance.ErrStaleVersion
+	}
+	return active, err
+}
+func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if errs := requestErrors(c); len(errs) > 0 {
+		return changed{}, apierr.Validation(errs...)
+	}
+	if c.op == "create_job" {
+		c.id = uuid.New()
+		_, err := tx.Exec(ctx, `INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,$3,$4,$5,$6,$7)`, c.id, c.scope, c.Env, c.Slug, c.actor, c.now, c.Reason)
+		if err != nil {
+			return changed{}, err
+		}
+	} else {
+		if _, err := lockJob(ctx, tx, &c); err != nil {
+			return changed{}, err
+		}
+	}
+	if err := checkTargets(ctx, tx, c); err != nil {
+		var te targetErrors
+		if errors.As(err, &te) {
+			err = te.validation()
+		}
+		return changed{}, err
+	}
+	targetMode := governance.Pinned
+	if len(c.TargetIDs) > 1 {
+		targetMode = governance.FanOut
+	}
+	return insertSubmittedRevision(ctx, tx, c, targetMode, nil)
+}
+
+func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if _, err := lockJob(ctx, tx, &c); err != nil {
+		return changed{}, err
+	}
+	var published bool
+	var targetMode governance.TargetMode
+	err := tx.QueryRow(ctx, `SELECT r.catalog_id,r.catalog_version,r.mode,r.target_mode,r.target_ids,
+ coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds
+ FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
+ WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
+		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds)
+	if err != nil {
+		return changed{}, err
+	}
+	if !published {
+		return changed{}, governance.ErrConflict
+	}
+	err = tx.QueryRow(ctx, `SELECT policy_id,policy_version FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope).
+		Scan(&c.PolicyID, &c.PolicyVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return changed{}, governance.ErrConflict
+	}
+	if err != nil {
+		return changed{}, err
+	}
+	if err = checkTargets(ctx, tx, c); err != nil {
+		return changed{}, stored(err)
+	}
+	return insertSubmittedRevision(ctx, tx, c, targetMode, &c.revision)
+}
+
+func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID) (changed, error) {
+	rid := uuid.New()
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds)
+ VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16)`,
+		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds)
+	if err != nil {
+		return changed{}, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,$4,$5)`, c.id, rid, c.actor, c.now, c.Reason)
+	if err != nil {
+		return changed{}, err
+	}
+	if c.op != "create_job" {
+		if _, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id); err != nil {
+			return changed{}, err
+		}
+	}
+	return changed{ID: c.id, Revision: &rid, Version: c.version + 1}, nil
+}
+func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	active, err := lockJob(ctx, tx, &c)
+	if err != nil {
+		return changed{}, err
+	}
+	if c.op == "pause" {
+		tag, err := tx.Exec(ctx, `UPDATE cronhub.jobs SET version=version+1,pause_requested_by=$2,pause_requested_at=$3,pause_reason=$4 WHERE id=$1 AND pause_requested_at IS NULL`, c.id, c.actor, c.now, c.Reason)
+		if err == nil && tag.RowsAffected() != 1 {
+			err = governance.ErrConflict
+		}
+		return changed{ID: c.id, Version: c.version + 1}, err
+	}
+	if c.op == "resume" {
+		return resumeJob(ctx, tx, c)
+	}
+	if c.op == "run" {
+		if active == nil {
+			return changed{}, governance.ErrConflict
+		}
+		c.revision = *active
+	}
+	var author uuid.UUID
+	err = tx.QueryRow(ctx, `SELECT created_by,catalog_id,catalog_version,policy_id,policy_version,target_ids,mode,offline_ttl_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds)
+	if err != nil {
+		return changed{}, err
+	}
+	if err = checkTargets(ctx, tx, c); err != nil {
+		return changed{}, stored(err)
+	}
+	switch c.op {
+	case "approve":
+		if author == c.actor {
+			return changed{}, governance.ErrSelfApproval
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals VALUES($1,$2,$3,'approve',$4,$5,$6)`, c.id, c.revision, author, c.actor, c.now, c.Reason)
+	case "publish":
+		var newer bool
+		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision_number FROM cronhub.job_revisions WHERE id=$1),0)<(SELECT revision_number FROM cronhub.job_revisions WHERE id=$2)`, active, c.revision).Scan(&newer)
+		if err != nil {
+			return changed{}, err
+		}
+		if !newer {
+			return changed{}, governance.ErrConflict
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_publications(job_id,revision_id,published_by,published_at,reason) VALUES($1,$2,$3,$4,$5)`, c.id, c.revision, c.actor, c.now, c.Reason)
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE cronhub.jobs SET active_revision_id=$2,pause_requested_by=NULL,pause_requested_at=NULL,pause_reason=NULL WHERE id=$1`, c.id, c.revision)
+		}
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_cursors(job_id,checked_at) VALUES($1,$2) ON CONFLICT(job_id) DO UPDATE SET checked_at=greatest(cronhub.schedule_cursors.checked_at,excluded.checked_at)`, c.id, c.now)
+		}
+	case "run":
+		id, _, e := ledger.Record(ctx, tx, ledger.Request{Revision: ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs}, c.now)
+		return changed{ID: id, Revision: &c.revision, Version: c.version}, e
+	}
+	if err != nil {
+		return changed{}, err
+	}
+	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
+	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1}, err
+}
+
+// resumeJob lifts a pause (plugin-cronhub.md line 39: pause is a central request, confirmed per machine). The job row is
+// already locked by lockJob, so a concurrent pause, resume or publish serializes behind it and sees the new version.
+//
+// Decisions, all aimed at the single-owner rule (one owner per schedule, no duplicate runs; line 41):
+//   - Ticks that fell inside the pause are skipped, never replayed: the schedule cursor jumps to the resume instant (never
+//     backwards: a Local release may have set a future cursor), so the scheduler starts from the next minute. A pause is a deliberate stop, not a misfire (misfire defaults to skip,
+//     line 47), and no execution or "missed" record is created for it; the audit chain carries the pause and the resume.
+//   - Attempts are left exactly as they are. Queued attempts the pause cancelled stay cancelled, a running attempt (a
+//     pause never interrupts one) keeps its lease, and an unknown attempt stays unknown until an operator reconciles it
+//     (lines 48 and 62), so the runner it holds still blocks new ticks as skipped_overlap.
+//   - Ownership rows (schedule_assignments) and the active revision are not touched, and only a paused job can resume:
+//     any other state is 409.
+func resumeJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	tag, err := tx.Exec(ctx, `UPDATE cronhub.jobs SET version=version+1,pause_requested_by=NULL,pause_requested_at=NULL,pause_reason=NULL WHERE id=$1 AND pause_requested_at IS NOT NULL`, c.id)
+	if err == nil && tag.RowsAffected() != 1 {
+		err = governance.ErrConflict
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$2) WHERE job_id=$1`, c.id, c.now)
+	}
+	return changed{ID: c.id, Version: c.version + 1}, err
+}
+func cancelAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	var addr ledger.Address
+	var ver governance.Version
+	var status ledger.Status
+	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status)
+	if err != nil {
+		return changed{}, err
+	}
+	if ver != c.version {
+		return changed{}, governance.ErrStaleVersion
+	}
+	addr.AttemptID = c.id
+	addr.ScopeID = c.scope
+	next := ledger.CancelRequested
+	if status == ledger.Queued || status == ledger.Claimed {
+		next = ledger.Cancelled
+	}
+	_, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: next, At: c.now, SourceID: c.key}, c.now)
+	return changed{ID: c.id, Version: ver + 1}, err
+}
+
+// reconcileOutcomes are the outcomes an operator may record for an attempt left unknown. Unknown is
+// only an observation of missing evidence (docs/plans/plugin-cronhub.md §2.3, line 62), so the
+// operator's decision is the evidence that makes the attempt terminal and frees the runner.
+var reconcileOutcomes = []string{string(ledger.Succeeded), string(ledger.Failed), string(ledger.TimedOut), string(ledger.Cancelled)}
+
+// reconcileAttempt records the authorized decision for an unknown attempt (docs/plans/cronhub-acceptance.md
+// line 13: "ghi bằng chứng đối soát và quyết định của người có quyền trước khi cho phép thao tác mới").
+// It runs through the same ledger transition as every other event, so history is kept, a never-started
+// attempt can only be cancelled, and a later runner result is rejected by the terminal state (409).
+func reconcileAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
+	if !slices.Contains(reconcileOutcomes, c.Outcome) {
+		code := apierr.FieldNotInEnum
+		if c.Outcome == "" {
+			code = apierr.FieldRequired
+		}
+		return changed{}, invalidField("/outcome", code, "Outcome must be one of "+strings.Join(reconcileOutcomes, ", "))
+	}
+	var addr ledger.Address
+	var ver governance.Version
+	var status ledger.Status
+	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status)
+	if err != nil {
+		return changed{}, err
+	}
+	if ver != c.version {
+		return changed{}, governance.ErrStaleVersion
+	}
+	if status != ledger.Unknown {
+		return changed{}, governance.ErrConflict
+	}
+	addr.AttemptID = c.id
+	addr.ScopeID = c.scope
+	if _, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: ledger.Status(c.Outcome), At: c.now, SourceID: c.key}, c.now); err != nil {
+		return changed{}, err
+	}
+	return changed{ID: c.id, Version: ver + 1, Outcome: c.Outcome}, nil
+}
