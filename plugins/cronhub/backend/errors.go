@@ -21,6 +21,13 @@ const (
 	codeLeaseLimit   = "lease_limit_reached"
 	codeLeaseRevoked = "lease_revoked"
 	codeRenewalOrder = "renewal_out_of_order"
+
+	// Managed scripts (docs/architecture/managed-scripts.md section 7).
+	codeScriptSecret    = "script_contains_secret"
+	codeScriptUnchanged = "script_version_unchanged"
+	codeScriptRevoked   = "script_revoked"
+	codeScriptArchived  = "script_archived"
+	codeScriptQuota     = "script_quota_exceeded"
 )
 
 func init() {
@@ -29,6 +36,11 @@ func init() {
 	apierr.Register(codeLeaseLimit, http.StatusConflict, "Attempt reached its maximum duration")
 	apierr.Register(codeLeaseRevoked, http.StatusConflict, "Attempt is no longer authorized to run")
 	apierr.Register(codeRenewalOrder, http.StatusConflict, "Lease renewal is out of order")
+	apierr.Register(codeScriptSecret, http.StatusUnprocessableEntity, "Script content or a parameter looks like a secret")
+	apierr.Register(codeScriptUnchanged, http.StatusConflict, "The script version is identical to the latest version")
+	apierr.Register(codeScriptRevoked, http.StatusConflict, "The script version is revoked")
+	apierr.Register(codeScriptArchived, http.StatusConflict, "The script is archived")
+	apierr.Register(codeScriptQuota, http.StatusConflict, "The workspace script quota is exhausted")
 }
 
 // errIdempotencyReused marks an Idempotency-Key replayed with a different request fingerprint.

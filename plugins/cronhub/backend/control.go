@@ -5,13 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/scripts"
 	"github.com/hieunyit/webkit/go/module"
 	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -39,14 +42,21 @@ type changeRequest struct {
 	Outcome          string          `json:"outcome,omitempty"`
 	// OfflineTTLSeconds is the offline validity window of a Local revision (seconds past the last confirmation);
 	// OfflineMaxSeconds is the workspace opt-in, 0 switching Local mode off (settings only).
-	OfflineTTLSeconds *int   `json:"offline_ttl_seconds,omitempty"`
-	OfflineMaxSeconds *int   `json:"offline_max_seconds,omitempty"`
-	Reason            string `json:"reason" validate:"trim,required,runes=..512"`
+	OfflineTTLSeconds *int `json:"offline_ttl_seconds,omitempty"`
+	OfflineMaxSeconds *int `json:"offline_max_seconds,omitempty"`
+	// Managed scripts (create_script and add_script_version only; every other operation refuses them).
+	Description              string          `json:"description,omitempty"`
+	Interpreter              string          `json:"interpreter,omitempty"`
+	Content                  string          `json:"content,omitempty"`
+	Parameters               []scripts.Param `json:"parameters,omitempty"`
+	AcknowledgeSecretWarning bool            `json:"acknowledge_secret_warning,omitempty"`
+	Reason                   string          `json:"reason" validate:"trim,required,runes=..512"`
 }
 type change struct {
 	changeRequest
 	scope, actor, key, id, revision uuid.UUID
 	version                         governance.Version
+	number                          int // script version number of the path ({version})
 	now                             time.Time
 	op                              string
 	machines                        module.Machines
@@ -58,6 +68,13 @@ type changed struct {
 	Expires  *time.Time         `json:"expires_at,omitempty"`
 	Revision *uuid.UUID         `json:"revision_id,omitempty"`
 	Outcome  string             `json:"outcome,omitempty"`
+	// Script writes: the version the call created or revoked. The digest is the one the server computed.
+	ScriptVersionID *uuid.UUID `json:"script_version_id,omitempty"`
+	VersionNumber   int        `json:"version_number,omitempty"`
+	SHA256          string     `json:"sha256,omitempty"`
+	// audit holds the extra allowlisted audit fields of the operation. It is not part of the stored receipt: a
+	// replay writes no second audit entry.
+	audit map[string]any
 }
 type operation struct {
 	path, op, perm string
@@ -77,6 +94,10 @@ var operations = []operation{
 	{"/settings", "settings", "manage", changeSettings},
 	{"/incidents/{id}/acknowledge", "acknowledge_incident", "manage", transitionIncident},
 	{"/incidents/{id}/resolve", "resolve_incident", "manage", transitionIncident},
+	// Managed scripts (docs/architecture/managed-scripts.md section 6.2): authoring is part of cronhub:write.
+	{"/scripts", "create_script", "write", writeScript}, {"/scripts/{id}/versions", "add_script_version", "write", writeScript},
+	{"/scripts/{id}/archive", "archive_script", "write", archiveScript},
+	{"/scripts/{id}/versions/{version}/revoke", "revoke_script_version", "manage", revokeScriptVersion},
 }
 
 // auditLabels are the vi/en audit-log labels of the human operations and machine events.
@@ -107,6 +128,18 @@ var auditLabels = map[string][2]string{
 
 	"acknowledge_incident": {"Xác nhận đã nhận sự cố", "Acknowledge incident"},
 	"resolve_incident":     {"Đóng sự cố", "Resolve incident"},
+
+	"create_script":         {"Tạo script", "Create script"},
+	"add_script_version":    {"Thêm phiên bản script", "Add script version"},
+	"archive_script":        {"Lưu trữ script", "Archive script"},
+	"revoke_script_version": {"Thu hồi phiên bản script", "Revoke script version"},
+}
+
+// scriptAuditFields are the allowlisted audit fields of the script writes. Content is never one of them.
+var scriptAuditFields = map[string][]string{
+	"create_script":         {"script_version_id", "version_number", "sha256", "interpreter", "size_bytes", "secret_warning_acknowledged", "secret_warning_lines"},
+	"add_script_version":    {"script_version_id", "version_number", "sha256", "interpreter", "size_bytes", "secret_warning_acknowledged", "secret_warning_lines"},
+	"revoke_script_version": {"script_version_id", "version_number", "sha256"},
 }
 
 func (p *Plugin) AuditActions() []module.AuditAction {
@@ -118,6 +151,9 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		}
 		if o.op == "reconcile" {
 			fields = append(fields, "outcome")
+		}
+		if o.op == "create_script" || o.op == "add_script_version" || o.op == "archive_script" || o.op == "revoke_script_version" {
+			fields = append([]string{"version"}, scriptAuditFields[o.op]...)
 		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
@@ -173,7 +209,15 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			err = decodeBody(w, r, &body, 32768)
 			c.Reason = body.Reason
 		} else {
-			err = decodeBody(w, r, &c.changeRequest, 32768)
+			limit := int64(32768)
+			if o.op == "create_script" || o.op == "add_script_version" {
+				// 256 KiB of content can grow sixfold as JSON escapes.
+				limit = 2 << 20
+			}
+			err = decodeBody(w, r, &c.changeRequest, limit)
+		}
+		if err == nil {
+			err = refuseForeignScriptFields(o.op, c.changeRequest)
 		}
 		if err == nil && strings.ContainsRune(c.Reason, 0) {
 			err = invalidField("/reason", apierr.FieldInvalidFormat, "Reason must not contain NUL characters")
@@ -201,7 +245,15 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 				return
 			}
 		}
-		if c.id != uuid.Nil || o.op == "settings" {
+		if strings.Contains(o.path, "{version}") {
+			c.number, err = strconv.Atoi(r.PathValue("version"))
+			if err != nil || c.number < 1 {
+				controlError(w, r, apierr.InvalidRequest("Invalid version number in the path"))
+				return
+			}
+		}
+		// Revoking a script version is the emergency brake of section 6.7: it needs no version of the script row.
+		if (c.id != uuid.Nil && o.op != "revoke_script_version") || o.op == "settings" {
 			c.version, err = governance.ParseIfMatch(r.Header.Get("If-Match"))
 			if err == nil && c.version == 0 && o.op != "settings" {
 				err = governance.ErrStaleVersion
@@ -211,7 +263,11 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 				return
 			}
 		}
-		raw, _ := json.Marshal([]any{c.id, c.revision, c.version, c.changeRequest})
+		fingerprint := []any{c.id, c.revision, c.version, c.changeRequest}
+		if c.number != 0 {
+			fingerprint = append(fingerprint, c.number)
+		}
+		raw, _ := json.Marshal(fingerprint)
 		fp := sha256.Sum256(raw)
 		var result changed
 		err = p.hostTx(ctx, func(tx pgx.Tx) error {
@@ -276,6 +332,7 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			if c.op == "rollback" {
 				fields["rollback_of_id"] = c.revision.String()
 			}
+			maps.Copy(fields, result.audit)
 			if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub." + c.op, TargetType: "cronhub", TargetID: result.ID, Changes: fields, Reason: c.Reason, Scope: scope}); err != nil {
 				return err
 			}

@@ -218,6 +218,7 @@ var (
 )
 
 var listSpecs = []listSpec{
+	scriptListSpec,
 	{
 		path: "jobs", summary: "List CronHub jobs",
 		from: `cronhub.jobs j
