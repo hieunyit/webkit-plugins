@@ -1,4 +1,4 @@
-# ADR: Long runs, overlap policy, root execution, admin self-approval and managed scripts
+# ADR: Long runs, overlap policy, root execution, self-approval and managed scripts
 
 **Status:** Proposed (2026-12-23), design and security review; owner decisions D1–D5 below are binding · **Base:**
 CronHub `e4513b6` (plugin 0.5.0, migrations 00001–00016), Webkit pin `725e3a87eda6` in `go.mod`, Webkit standard
@@ -19,11 +19,11 @@ The CH14 load work runs in parallel on `feat/cronhub-ch14-load`. Nothing here ch
 | D1 | Tasks may run 2–3 h. Raise the per-run maximum to a **6 h cap**, with a per-job value inside the cap. | `ledger.MaxAttemptDuration = 1h`, runner `maxTaskTimeout = 1h`, local-mode Q5 |
 | D2 | Overlap policy per job: **skip** (default, today's behaviour), **queue** (at most 1 pending run, started when the previous one finishes), **parallel** (at most N). | CH00 §2 and plan line 48 ("`allow` not enabled for the pilot"); local-mode Q7 |
 | D3 | Root execution is allowed **only when the machine opts in beforehand** in its local `runner.json`. There is no extra approval step for root: the normal revision flow applies. | runner `task.validate`: "UID and GID must identify a non-root task account" |
-| D4 | Every revision needs an approver who is **not its author, except an admin**. An admin may approve and then publish their own revision without a second person. This covers every revision, including managed scripts and root jobs. | CH05 §4 and CH00 §2 ("no self-approval, even for a super admin"); `job_approvals.decided_by <> revision_author` |
+| D4 (revised the same day) | A user who holds `cronhub:approve` on the scope (default role `owner`) may approve **their own** revision. Publishing still needs `cronhub:publish`. Users without approve (`editor` and others) still need someone with approve. **No new permission.** This covers every revision, including managed scripts and root jobs. | CH05 §4 and CH00 §2 ("no self-approval, even for a super admin"); `job_approvals.decided_by <> revision_author` |
 | D5 | Scripts are stored, versioned, diffed and approved **in CronHub** and delivered to runners. Operators no longer place them on machines by hand. | CH00 §2 and plan line 11 ("only a versioned local catalog, no free remote script"); local-mode §2.2 ("never receives a script") |
 
 D3 and D4 together bring back the risk that CH00 and CH05 were written to close. The threat model (§10) states this
-plainly: **one admin account with an elevated session can publish a root script, alone, to every machine that opted
+plainly: **one owner (any holder of `cronhub:approve` and `cronhub:publish`) with an elevated session can publish a root script, alone, to every machine that opted
 in to root in that scope.** The mitigations in this ADR keep the owner's decisions. They make that action visible and
 limited to opted-in machines, and the machine owner can switch it off. They do not prevent it.
 
@@ -55,10 +55,10 @@ decisions here and not follow-ups.
    3 h runs and a 1 h TTL, a healthy sibling would be refused routinely (§3.3).
 7. **The approval table forbids self-approval at the schema level.** `job_approvals.decided_by` has
    `CHECK (decided_by <> revision_author)`. The Go transition also refuses with `ErrSelfApproval`, answered as `409
-   self_action_forbidden`. D4 needs a new migration and a new permission (§5).
-8. **The Webkit permission model has no scope "admin" role.** The default roles are `super_admin`, `owner`, `auditor`,
-   `editor` and `viewer` (`go/module/module.go`). `Permission.DefaultRoles` may name a module-defined role, and **"super
-   admin always has all" permissions**. §5.1 uses both facts.
+   self_action_forbidden`. D4 needs a new migration (§5) and makes that code unreachable.
+8. **Default roles.** The default roles are `super_admin`, `owner`, `auditor`, `editor` and `viewer`
+   (`go/module/module.go`), and **"super admin always has all" permissions**. CronHub gives `cronhub:approve` and
+   `cronhub:publish` to `owner` only, and a workspace often has one owner. That is the reason for revised D4.
 9. **Approval is already two steps.** The author creates the revision and it is submitted at once. Someone else with
    `cronhub:approve` approves it. Anyone with `cronhub:publish`, including the author, publishes it after approval.
    Every human write runs `Human.RequireInTx` with `RequireElevated: true` (`humanChange`), so step-up applies to every
@@ -325,74 +325,68 @@ The runner checks `/etc/webkit-runner/deny-root` (root-owned, any content) befor
 The same applies to `/etc/webkit-runner/deny-scripts` for managed scripts. Removing `allow_root` from `runner.json`
 needs a restart. The file is the immediate switch, and it works offline.
 
-## 5. Admin self-approval (D4)
+## 5. Self-approval by approvers (D4, revised 2026-12-23)
 
-### 5.1 Who is an "admin"
+### 5.1 The rule
 
-The new permission `cronhub:self_approve` has description vi "Tự duyệt phiên bản của mình", en "Approve own
-revisions". It is scope-assignable, so it is not `GlobalOnly`.
+**No new permission.** The existing `cronhub:approve` decides who may approve any revision, including one's own. Its
+default role is `owner`, and super admin has it because Webkit gives super admins every permission.
 
-**DefaultRoles: `cronhub_admin`.** This is a module-defined role that `Permission.DefaultRoles` may name (finding 8),
-and **no one is bound to it by default**. It is deliberately not given to `owner`. That role already holds approve and
-publish in every workspace, so adding self-approval there would turn every workspace owner into a one-person publisher
-on the day of the upgrade.
-
-The platform admin, `super_admin`, has the permission implicitly because Webkit gives super admins every permission.
-CronHub does **not** add an `actor.Super` special case on top of that. The rule is one permission check, so the audit
-trail explains every self-approval by the same grant.
-
-An organization makes a person an admin by binding `cronhub_admin` (or a custom role containing the permission) on a
-workspace or system-wide, through the normal Webkit IAM flow. That flow has its own audit and step-up.
-
-| Actor | Approve own revision |
+| Actor (the author of the revision) | Approve own revision |
 |---|---|
-| Author with `cronhub:approve` only | Refused, **`409 self_action_forbidden`** (unchanged code) |
-| Author with `cronhub:approve` + `cronhub:self_approve` on that scope | Allowed, recorded as `approval_kind = self_admin` |
-| Super admin | Allowed (implicit permission), same record |
+| Holds `cronhub:approve` on the job's scope (default: `owner`; super admin) | Allowed. Recorded as `approval_kind = self`. |
+| Lacks `cronhub:approve` (default: `editor`, `viewer`) | Cannot approve anything, so **`403`** from the existing permission check at the route and again in the transaction. Another user with `cronhub:approve` must approve. |
 | Any token, machine or MCP actor | Refused. `humanChange` already requires a user session. |
 
-### 5.2 Rules
+Why: a workspace often has a single owner. Under the old rule, a revision written by that owner could never be
+approved, because nobody else held `cronhub:approve`.
 
-- **Same transaction.** In `transitionJob` for `approve`, when the actor is the revision author or the author of a
-  script version that the revision introduces (§6.4), the handler calls `Human.RequireInTx` a second time with
-  `HumanIntent{Permission: "cronhub:self_approve", Scope, RequireElevated: true}`. This runs after the regular
-  `cronhub:approve` check and inside the same transaction as the insert and the audit.
-- **Revocation mid-flow.** If the grant was revoked between drafting and approving, the second check fails, and the
-  answer is the existing `409 self_action_forbidden`, not `403`. The client therefore sees one stable code for "you
-  cannot approve your own revision". The revision stays submitted, and another approver can still approve it.
-- **Step-up.** Every human write already requires an elevated session (finding 9). Self-approval needs no extra
-  ceremony beyond D4 and is not given less.
-- **Publish.** The rules are unchanged: anyone with `cronhub:publish` may publish an approved revision, the author
-  included. A self-approved revision is published like any other. The publish audit copies `approval_kind`, so the
-  publish record alone shows that one person did both.
-- **Rejection** of one's own revision stays refused for everyone. Withdrawing a draft needs no second person, so there
-  is nothing to self-reject.
+Publishing is unchanged. It needs `cronhub:publish` (default `owner`), and the author may publish once the revision is
+approved. A single owner can therefore draft, approve and publish alone. That is the owner's decision, and §10 T1 states
+its consequence.
+
+**The stable code `self_action_forbidden` (409) becomes unreachable.** Every caller of `approve` or `reject` already
+holds `cronhub:approve`, so nobody can be refused for being the author. The code is not deleted:
+
+- `apierr.Register` keeps it and the OpenAPI keeps it, marked *deprecated, no longer returned since 0.6.0*, so older
+  clients that switch on it still compile.
+- `governance.ErrSelfApproval` and the author comparison in `transition` are removed.
+- A test asserts that the code is never produced.
+
+Rejecting one's own revision is also allowed under the same permission. It is harmless.
+
+### 5.2 Checks and schema
+
+- **Same transaction.** The `cronhub:approve` check already runs as `Human.RequireInTx` inside the approve transaction,
+  with an elevated session (`humanChange`, finding 9). A grant revoked between drafting and approving therefore fails
+  there with `403`, and nothing is written. No second check is needed. The approve handler computes `approval_kind =
+  self` when `decided_by` equals the revision author, inside the transaction, after locking the revision.
+- **Step-up.** Every human write already requires an elevated session. This is unchanged and not relaxed.
 - **Schema** (migration 00018):
   - drop the `decided_by <> revision_author` check on `job_approvals`
-  - add `approval_kind text NOT NULL DEFAULT 'independent' CHECK (approval_kind IN ('independent','self_admin'))`
-  - add `CHECK (approval_kind = 'self_admin' OR decided_by <> revision_author)`
+  - add `approval_kind text NOT NULL DEFAULT 'independent' CHECK (approval_kind IN ('independent','self'))`
+  - add `CHECK ((approval_kind = 'self') = (decided_by = revision_author))`
+  - add `script_author_approved boolean NOT NULL DEFAULT false` (§6.4)
 
-  The introduced-script-author half (§6.4) is enforced in Go. A CHECK cannot see other rows, so the column records the
-  decision, and a test asserts it.
-- **Governance domain.** `transition` takes `SelfApproval bool`, set by the handler only after the permission check.
-  `ErrSelfApproval` stays the refusal when it is false.
+  The database therefore guarantees that the label is true.
+- **Publish** copies `approval_kind` into its audit entry, so the publish record alone shows when one person did
+  everything.
 
 ### 5.3 Visibility
 
-- **Audit.** The `approve` and `publish` audit fields gain `approval_kind`. The audit label stays "Duyệt phiên bản công
-  việc" / "Approve job revision". A separate action, `cronhub.self_approve` ("Tự duyệt phiên bản công việc" /
-  "Self-approve job revision"), is written instead of `cronhub.approve` when the kind is `self_admin`, so SIEM rules can
-  match on the action name.
+- **Audit.** The `approve` and `publish` audit fields gain `approval_kind`. When the kind is `self`, a separate action,
+  `cronhub.self_approve` ("Tự duyệt phiên bản công việc" / "Self-approve job revision"), is written instead of
+  `cronhub.approve`, so SIEM rules can match on the action name.
 - **API.** Revisions, history and the job detail return `approval_kind`. `GET /cronhub/jobs` gets the filter
-  `approval_kind=self_admin`.
-- **UI.** The revision history shows a "tự duyệt (admin)" / "self-approved (admin)" badge. The approve dialog tells an
-  admin author that they are approving their own revision, and whether it runs as root.
+  `approval_kind=self`.
+- **UI.** The revision history shows a "tự duyệt" / "self-approved" badge. The approve dialog tells the author that they
+  are approving their own revision, and whether it runs as root.
 - **MCP.** `list_incidents` and `get_incident` show the incident below. The new read-only revision summary (§8) returns
   `approval_kind`.
 - **Incident** `root_self_approved` (critical; subject: job). It holds for 24 h after the publication of a self-approved
-  revision with `run_as = root`, or with a script version introduced by that revision. It is grouped and notified by the
-  CH12 path. A self-approved non-root revision is audited and badged but raises no incident, so the signal is not
-  diluted.
+  revision with `run_as = root`, or of a revision whose approver also authored a script version it introduces (§6.4).
+  It is grouped and notified by the CH12 path. A self-approved non-root revision is audited and badged but raises no
+  incident, so the signal is not diluted.
 
 ## 6. Managed scripts (D5)
 
@@ -504,11 +498,11 @@ a new script version and then a new revision for each job that should use it. Ea
 - the interpreter
 - the parameter contract diff
 
-**Introduced-author rule.** The approver must not be the revision author, and also not the author of any script version
-that the revision introduces, meaning a version different from the one in the job's active revision. The admin
-exception of §5 applies to both. Without this rule, person A writes a malicious version, person B bumps the revision in
-good faith, and A approves it: A would have approved their own code. A non-admin in A's position gets `409
-self_action_forbidden` (the existing code); the detail text names the reason.
+**Introduced-author case.** Under revised D4, approving one's own work is allowed to anyone with `cronhub:approve`. That
+includes a script version one wrote that another person's revision introduces, meaning a version different from the
+one in the job's active revision. It is not refused. It is labelled: `approval_kind = self` covers only the revision
+author, so this case is recorded separately as `script_author_approved = true` on the approval row (computed in the
+transaction) and raises `root_self_approved` when the revision runs as root.
 
 Rollback re-pins the old version and digest and goes through approval again, as today.
 
@@ -618,7 +612,7 @@ Plugin 0.6.0. A single `x-changelog` entry lists:
 - `not_after` and `queue_position` on attempts
 - the new codes
 - migrations 00017–00020, with "00001–00016 are unchanged"
-- the new permissions `cronhub:scripts` and `cronhub:self_approve` and the role `cronhub_admin`
+- the new permission `cronhub:scripts`; `self_action_forbidden` marked deprecated (no longer returned, §5.1)
 
 New stable codes, registered with `apierr.Register` and returned as problem+json with English messages:
 
@@ -630,7 +624,7 @@ New stable codes, registered with `apierr.Register` and returned as problem+json
 | `script_archived` | 409 | New revision references an archived script |
 | `run_as_not_offered` | 422 (pointer `/run_as`) | A target does not advertise the account |
 
-`self_action_forbidden` (409), `lease_limit_reached` and the rest keep their meanings.
+`lease_limit_reached` and the other existing codes keep their meanings. `self_action_forbidden` stays registered but is no longer returned.
 
 The OpenAPI also declares `x-permissions` for the two new permissions. The usual sync steps follow: `make plugin-sync`,
 generated clients and a diff review.
@@ -667,8 +661,8 @@ generated clients and a diff review.
 
 | # | STRIDE | Threat | Mitigation in this design | Residual |
 |---|---|---|---|---|
-| T1 | E | **Compromised admin, or an admin acting alone, with `self_approve` and `publish`** writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. The `root_self_approved` critical incident and notification follow, plus `root_new_digest` per runner. The audit action is the distinct `cronhub.self_approve`. Each step needs an elevated session. `cronhub_admin` is unbound by default. There are the machine kill switch and version revoke. | **Accepted by D3 and D4: root on every opted-in machine until someone reacts.** Detection, not prevention. Recommend: bind `cronhub_admin` to few people, set `job_ids` on production machines, and route the incident to an external on-call (plan §3.3 "monitoring outside Webkit"). |
-| T2 | E | Two colluding non-admin users (author + approver) publish a root script. | Same as T1, minus the self-approval incident. The introduced-author rule stops one person from using an innocent co-author. | Inherent to any two-person rule |
+| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. The `root_self_approved` critical incident and notification follow, plus `root_new_digest` per runner. The audit action is the distinct `cronhub.self_approve`. Each step needs an elevated session. There are the machine kill switch and version revoke. | **Accepted by D3 and revised D4: root on every opted-in machine until someone reacts.** Detection, not prevention. Every owner is now a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, and the incident routed to an external on-call (plan §3.3 "monitoring outside Webkit"). |
+| T2 | E | An editor (write, no approve) and an owner collude, or an owner approves a script version they wrote inside an editor's revision. | Same as T1. The script-author case is labelled `script_author_approved` and raises `root_self_approved` for root. | Inherent |
 | T3 | T | A database-write attacker or rogue DBA changes a script or revision. | `CHECK (sha256 = sha256(content))`, insert-only grants, and the digest pinned in the revision by composite FK. The audit chain is in core. | An attacker with arbitrary SQL can insert a consistent row. Optional signatures (§6.5) are the fix, deferred. |
 | T4 | T | Bastion, TLS terminator or man in the middle swaps the script in transit. | mTLS end to end (CH05). Digest from the claim or grant, verified on the runner. | Same as today for grants: a terminator that is trusted for both sides can forge both. Signatures fix it. |
 | T5 | T | A local non-root user tampers with the cached script. | The cache is root 0600 in the 0700 state directory, re-hashed at every execution, and run from a sealed memfd (no TOCTOU). | Local root is out of scope. |
@@ -681,7 +675,7 @@ generated clients and a diff review.
 | T12 | D | Renewal load: 1 000 runners × slots, about 1.5 renewals per minute each, each running `Machines.RequireInTx`. | CH14 re-run (§11.3), retention sweep. | To be measured |
 | T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` on the approval and publish rows. Audit fields `run_as`, `script_digest` and `approval_kind`. Execution → revision → digest. | — |
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch. | Documented, as for every offline revocation |
-| T15 | E | `cronhub_admin` granted broadly by accident. | It is not in any default role. IAM binding changes are audited by core. The admin role shows in the CronHub settings page as "N people can self-approve here". | Organizational |
+| T15 | E | `owner` (or a custom role with approve + publish) granted broadly, so many people can publish alone. | IAM binding changes are audited by core. The CronHub settings page shows "N people can approve and publish alone here". | Organizational |
 | T16 | D | A queued or parallel policy amplifies a misbehaving job. | Pending ≤ 1, parallel ≤ 8, an unknown run blocks everything, retry is 0. | — |
 
 ## 11. Tests and acceptance
@@ -694,7 +688,7 @@ generated clients and a diff review.
 | Overlap | The same fixture under skip, queue and parallel(3), with ticks every minute and 5-minute runs, plus Manual requests and a fan-out of 3 with one slow machine. | Ledger counts match the table in §3.2 exactly. 0 duplicates per `(job, scheduled_for_utc)` and per idempotency key. At most 1 pending. Never more than N running. Nothing starts after an unknown run. Siblings are independent. Local pending is dropped at stop and expiry and reported `missed`. |
 | Slots | A runner with 2 slots and a 3 h job plus a 1-minute job. | The short job keeps its schedule while the long one runs. An unknown run holds exactly one slot. |
 | Root | A machine without `allow_root`, with it for another scope, with it and `job_ids`, and with `deny-root` present. A forged profile. | Only the allowed combination starts, as UID 0 in a transient unit. Every other combination gets `policy_denied`, with a start counter of 0. The kill switch stops a running root task (`cancelled`). `root_new_digest` opens. |
-| Self-approval | A non-admin author approves their own revision. An admin does. The admin grant is revoked between draft and approve. A super admin. A token. The introduced-author case. | `409 self_action_forbidden` / allowed with `self_admin` / 409 / allowed / 403 / 409 respectively. The audit action is `cronhub.self_approve`. The `root_self_approved` incident opens for a root revision. |
+| Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. `root_self_approved` opens for a root revision. The DB CHECK refuses a wrong label. |
 | Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content. A Manual parameter out of contract. An old runner as target. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. Nothing is written to disk outside the cache. |
 | Rolling upgrade | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00017–00020 schema. | Catalog jobs are unaffected in every combination. Script and root revisions target only capable runners. A rollback of the app keeps the ledger. Rollback is blocked if script revisions are active (§12, PR B1 adds a guard). |
 
@@ -738,7 +732,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | R1 | S, A review | B2 | Runner slots: `attempts/` directory, non-blocking loop, `slots/1` capability. Server claim predicate (§3.4). |
 | B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (00019, index file CONCURRENTLY), `dispatchOne`, claim, reconcile |
 | R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
-| B4 | S, A review | B1 | Admin self-approval: permission + `cronhub_admin` role, second `RequireInTx`, introduced-author rule, audit action, incident `root_self_approved` |
+| B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action, incident `root_self_approved`. No manifest permission change. |
 | B5 | S, A review | B1 | Scripts authoring API + secret guard + diff + keyset lists + OpenAPI |
 | B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke |
 | R3 | **A writes, S tests** | B6 | Runner: `execution` config, accounts/run_as, interpreter allowlist, cache, memfd execution, env sanitising, kill-switch files, `drain` command |
@@ -752,8 +746,8 @@ work at once (plan §4).
 
 ## 13. Open questions for the owner (only what this ADR cannot decide)
 
-1. **Who gets `cronhub_admin`?** This ADR binds it to nobody by default (super admin has it implicitly). Should
-   workspace `owner` receive it by default instead? That makes every owner a one-person publisher.
+1. **Notification on every self-approval?** Today only root ones raise an incident. Should a self-approved non-root
+   revision in `prod` also notify?
 2. **Script content visibility.** Should viewers (`cronhub:read` only) see script source, or only those with
    `write`/`approve`/`scripts`?
 3. **Default `max_run_cap_seconds`.** It is 3 600 (opt in per workspace up to 6 h). Should it be 21 600 everywhere at
