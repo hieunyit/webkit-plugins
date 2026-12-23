@@ -184,7 +184,8 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 ## Current limitations
 
 - Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
-- Job modes: Manual and Central only. Local (offline) mode is not implemented.
+- Job modes: Manual, Central and Local (offline, see [the ADR](docs/architecture/local-mode.md)). Local is off per workspace until an operator sets `offline_max_seconds` in the settings.
+- Upgrade notes (Local mode): roll out in this order. Migration 00014 is additive. Upgrade **every replica** of the server first, and only then set `offline_max_seconds` > 0 on a workspace. A replica running the previous release does not know that a Local attempt must not be claimed centrally, so it could hand a queued Local attempt to a runner through `POST /claim` while the others already accept Local revisions. Runners are upgraded last: a runner without the `local_schedule/1` capability is refused as a Local target.
 - A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`. An `unknown` attempt blocks its runner (nothing new is claimed and nothing is retried) until an authorized user reconciles it: `POST /cronhub/attempts/{id}/reconcile` (`cronhub:manage`, recently elevated session) records the evidence and the decision (`succeeded`, `failed`, `timed_out` or `cancelled`; only `cancelled` for an attempt that never started), keeps the history and releases the runner. The Executions list and the execution detail page offer it.
 - One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.

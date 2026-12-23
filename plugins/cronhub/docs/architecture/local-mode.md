@@ -56,7 +56,10 @@ its network"). Central and Manual are unchanged.
   job and runner is unfinished or `unknown` (line 40 and line 48: no overlap while the previous run is unresolved).
 - Clock safety (line 38: abnormal clock or lost durable state means reconciliation): the sync answer carries the server
   time. If the runner's clock differs from it by more than 60 s, or has moved backwards since the last evaluation, the
-  runner suspends Local scheduling and reports the reason; it resumes only after a sync with a normal clock. The runner
+  runner suspends Local scheduling and reports the reason; it resumes only after a sync with a normal clock. The runner's
+  last evaluated instant is persisted with every fired tick, every sync and at least once a minute, so a backward jump
+  of more than a minute (the persistence granularity, plus 2 s of tolerance) is detected after a restart; a smaller one
+  cannot re-fire a tick anyway, because the last handled tick is persisted and only later ticks are considered. The runner
   also stops a minute before its own computed expiry (safety margin), and the server accepts reports for ticks up to 2
   minutes ahead of its own clock (skew tolerance), clamping the event time.
 - A restart with a run in flight turns it into an `unknown` report and puts the job in **hold**: nothing fires until the

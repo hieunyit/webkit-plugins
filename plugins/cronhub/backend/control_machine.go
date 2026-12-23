@@ -347,6 +347,9 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 		if m.Event == uuid.Nil || m.RenewalNo == nil || *m.RenewalNo < 1 {
 			return nil, false, errInput
 		}
+		// The authorization gate comes before the ledger replay on purpose: a replay of an accepted renewal that arrives
+		// after the job was paused answers lease_revoked instead of the stored reply. The runner treats every refusal as
+		// the loss of the attempt (it kills the process and reports unknown), so the stored reply would not help it either.
 		if !allowed {
 			return nil, false, ledger.ErrLeaseRevoked
 		}

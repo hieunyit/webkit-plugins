@@ -228,8 +228,11 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 	capable := contains(caps, localCapability)
 	// Settings must still name the revision's catalog and policy (the same rule as publishing and claiming).
 	var settings taskRef
-	_ = tx.QueryRow(ctx, `SELECT catalog_id,catalog_version,policy_id,policy_version FROM cronhub.scope_settings WHERE scope_id=$1`, scope).
-		Scan(&settings.TaskID, &settings.TaskVersion, &settings.PolicyID, &settings.PolicyVersion)
+	// A workspace without settings simply has nothing eligible; any other failure must not look like "nothing to do".
+	if err := tx.QueryRow(ctx, `SELECT catalog_id,catalog_version,policy_id,policy_version FROM cronhub.scope_settings WHERE scope_id=$1`, scope).
+		Scan(&settings.TaskID, &settings.TaskVersion, &settings.PolicyID, &settings.PolicyVersion); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, err
+	}
 
 	rows, err := tx.Query(ctx, `SELECT j.id FROM cronhub.jobs j WHERE j.scope_id=$1 AND j.env=$2 AND (
    EXISTS(SELECT FROM cronhub.schedule_assignments a WHERE a.job_id=j.id AND a.runner_id=$3 AND a.stopped_at IS NULL)
