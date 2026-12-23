@@ -179,3 +179,6 @@ func (s Schedule) matchesDay(day time.Time) bool {
 	}
 	return dom || dow
 }
+
+// Location is the schedule's IANA time zone, for rendering a UTC occurrence in the zone it was planned in.
+func (s Schedule) Location() *time.Location { return s.location }

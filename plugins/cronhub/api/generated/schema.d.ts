@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List upcoming scheduled runs */
+        get: operations["listCronhubCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/jobs": {
         parameters: {
             query?: never;
@@ -844,6 +861,48 @@ export interface components {
             policy_id: string;
             policy_version: string;
         };
+        Calendar: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            until: string;
+            /** @description The scheduled jobs considered (at most 100, ordered by slug). */
+            jobs: components["schemas"]["CalendarJob"][];
+            /** @description More than 100 scheduled jobs exist; narrow with job_id. */
+            jobs_truncated: boolean;
+            items: components["schemas"]["CalendarItem"][];
+            has_more: boolean;
+            /**
+             * Format: date-time
+             * @description The from value that continues after this page. A page ends on an instant boundary, so no job is split from its instant.
+             */
+            next_from?: string;
+        };
+        CalendarJob: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            /** @enum {string} */
+            mode: "central" | "local";
+            schedule: string;
+            /** @description IANA time zone the schedule is evaluated in (UTC when none is set). */
+            timezone: string;
+            /** @description A paused job has no occurrences. */
+            paused: boolean;
+            /** @description The stored schedule cannot be read by the calendar; it has no occurrences. */
+            invalid: boolean;
+        };
+        CalendarItem: {
+            /** Format: uuid */
+            job_id: string;
+            /**
+             * Format: date-time
+             * @description Planned instant in UTC.
+             */
+            scheduled_for: string;
+            /** @description The same instant in the job's time zone, RFC 3339 with its offset (shows DST changes). */
+            local_time: string;
+        };
         ScopeList: {
             items: {
                 /** Format: uuid */
@@ -1184,6 +1243,90 @@ export interface operations {
                 };
             };
             /** @description Authorization unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCronhubCalendar: {
+        parameters: {
+            query: {
+                scope_id: string;
+                /** @description Start of the window (RFC 3339, inclusive, truncated to the minute). Default now. At most one day in the past and 366 days ahead. */
+                from?: string;
+                /** @description End of the window (exclusive). Default from + 7 days. The window must not exceed 31 days. */
+                until?: string;
+                /** @description Only this job. */
+                job_id?: string;
+                /** @description Maximum occurrences per page (default 200, 100-500). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Occurrences of the scope's published scheduled jobs in the window, ordered by instant then job id */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid from, until, limit or job_id, or a window over 31 days (errors[].parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

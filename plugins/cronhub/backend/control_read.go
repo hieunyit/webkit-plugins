@@ -56,6 +56,7 @@ func (p *Plugin) authorize(ctx context.Context, perm string, scope *module.Scope
 
 func (p *Plugin) controlReads(r module.Router) {
 	r.GET("/cronhub/attempts/{id}/logs", p.readLogs, module.Require("cronhub:logs"), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Read attempt logs"))
+	r.GET("/cronhub/calendar", p.listCalendar, module.Require(cronhubReadPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("List upcoming scheduled runs"))
 	r.GET("/cronhub/attempts/{id}/logs/download", p.downloadLog, module.Require(downloadLogPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Download attempt logs"))
 	r.GET("/cronhub/jobs/{id}/revisions", p.readJobRevisions(false), module.Require(cronhubReadPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("List job revisions"))
 	r.GET("/cronhub/jobs/{id}/revisions/{revision}", p.readJobRevisions(true), module.Require(cronhubReadPermission), module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get job revision"))

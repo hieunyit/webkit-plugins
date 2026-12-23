@@ -263,6 +263,35 @@ export const CatalogItemSchema = /* @__PURE__ */ (() =>
     policy_version: z.string(),
   }))();
 
+export const CalendarJobSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    id: z.uuid(),
+    slug: z.string(),
+    mode: z.enum(['central', 'local']),
+    schedule: z.string(),
+    timezone: z.string(),
+    paused: z.boolean(),
+    invalid: z.boolean(),
+  }))();
+
+export const CalendarItemSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    job_id: z.uuid(),
+    scheduled_for: z.iso.datetime({ offset: true }),
+    local_time: z.string(),
+  }))();
+
+export const CalendarSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    from: z.iso.datetime({ offset: true }),
+    until: z.iso.datetime({ offset: true }),
+    jobs: z.array(CalendarJobSchema),
+    jobs_truncated: z.boolean(),
+    items: z.array(CalendarItemSchema),
+    has_more: z.boolean(),
+    next_from: z.iso.datetime({ offset: true }).optional(),
+  }))();
+
 export const ScopeListSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     items: z.array(z.strictObject({
