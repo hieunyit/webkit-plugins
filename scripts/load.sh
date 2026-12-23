@@ -234,6 +234,7 @@ SELECT 'audit events (cronhub.*)', count(*) FROM core.audit_events WHERE action 
 SELECT 'incident tables', count(*) FROM information_schema.tables WHERE table_schema='cronhub' AND table_name LIKE 'incident%';
 SELECT 'index attempts_recent_finish', count(*) FROM pg_indexes WHERE schemaname='cronhub' AND indexname='attempts_recent_finish';
 SELECT 'invalid indexes', count(*) FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='cronhub' AND NOT i.indisvalid;
+SELECT 'schedule', name, last_run_at, next_run_at FROM core.job_schedules WHERE name LIKE 'cronhub.%';
 SELECT 'core jobs', name, status, count(*) FROM core.jobs WHERE name LIKE 'cronhub.%' GROUP BY name, status ORDER BY name, status;
 " 2>&1 || true
 			} >> "$results/snapshots/$1.txt"
@@ -278,6 +279,15 @@ for _ in \$(seq 1 60); do
 done
 echo "in-flight attempts when the build was swapped back: \$n" >> "\$results/snapshots/steps.log"
 snap before-rollback
+# Webkit TickSchedules stops at the first due schedule row whose job the running build does not register, so a row left by
+# the newer build (cronhub.incidents exists since 0.5.0) freezes every cron job of the platform after the swap back. The
+# runbook step: delete the rows of jobs the compatible build does not know (the new build registers them again).
+if [ '${CRONHUB_LOAD_ROLLBACK_SCHEDULE_CLEANUP:-1}' = 1 ]; then
+  "\${compose[@]}" exec -T db psql -U webkit -d webkit -At -c "DELETE FROM core.job_schedules WHERE name = 'cronhub.incidents'" >> "\$results/snapshots/steps.log" 2>&1
+  echo "deleted the core.job_schedules row of cronhub.incidents (not registered by the old build)" >> "\$results/snapshots/steps.log"
+else
+  echo "schedule cleanup skipped (CRONHUB_LOAD_ROLLBACK_SCHEDULE_CLEANUP=0)" >> "\$results/snapshots/steps.log"
+fi
 export CRONHUB_LOAD_IMAGE='$old_image'
 echo "old build runs migrate against a database that is ahead of it:" >> "\$results/snapshots/steps.log"
 set +e

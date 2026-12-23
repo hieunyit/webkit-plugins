@@ -216,7 +216,11 @@ func evaluate(s *summary, c *cfg, steps []chaosStep) {
 	}
 	limit := "0 absent minutes"
 	ok := missing == 0
-	if chaos {
+	stops := false
+	for _, st := range steps {
+		stops = stops || st.Action == "kill" || st.Action == "stop" || st.Action == "restart"
+	}
+	if stops {
 		limit, ok = "<= 1 absent minute per job (replica stop)", worst <= 1
 	}
 	add(s, "C5", "tick coverage: every scheduled (job, minute) has an execution", limit, fmt.Sprintf("jobs-with-gaps=%d total-missing=%d worst-per-job=%d gaps=%v", len(rep.TickGaps), missing, worst, firstGaps(rep.TickGaps)), yes(ok))

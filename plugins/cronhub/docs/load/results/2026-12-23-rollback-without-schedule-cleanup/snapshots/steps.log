@@ -1,0 +1,21 @@
+migrate with the new image while the old build is serving (rolling upgrade, schema first)
+ Container cronhub-ch14-rollback-migrate-run-e7a05aaa15a0 Creating 
+ Container cronhub-ch14-rollback-migrate-run-e7a05aaa15a0 Created 
+migrations applied
+migrate finished in 3 s
+ Container cronhub-ch14-rollback-webkit-1 Recreate 
+ Container cronhub-ch14-rollback-webkit-1 Recreated 
+ Container cronhub-ch14-rollback-webkit-1 Starting 
+ Container cronhub-ch14-rollback-webkit-1 Started 
+new build serving
+in-flight attempts when the build was swapped back: 0
+old build runs migrate against a database that is ahead of it:
+ Container cronhub-ch14-rollback-migrate-run-9d5c79bc66b5 Creating 
+ Container cronhub-ch14-rollback-migrate-run-9d5c79bc66b5 Created 
+migrations applied
+old-build migrate exit status: 0
+ Container cronhub-ch14-rollback-webkit-1 Recreate 
+ Container cronhub-ch14-rollback-webkit-1 Recreated 
+ Container cronhub-ch14-rollback-webkit-1 Starting 
+ Container cronhub-ch14-rollback-webkit-1 Started 
+old build serving again
