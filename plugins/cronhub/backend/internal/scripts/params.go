@@ -1,6 +1,7 @@
 package scripts
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -257,8 +258,24 @@ func integerOf(v any) (int64, bool) {
 		if n == math.Trunc(n) && math.Abs(n) <= 1<<53 {
 			return int64(n), true
 		}
+	case json.Number:
+		// A value decoded with UseNumber keeps all 64 bits; "1.0" or "1e3" is not an integer here.
+		if i, err := strconv.ParseInt(n.String(), 10, 64); err == nil {
+			return i, true
+		}
 	}
 	return 0, false
+}
+
+// Canonical returns a valid value in the one form the server stores, digests and delivers: a string, an int64 or a
+// bool. It is applied after ValidateValue, so an integer is whole whatever JSON form it arrived in.
+func Canonical(p Param, v any) any {
+	if p.Type == TypeInteger {
+		if n, ok := integerOf(v); ok {
+			return n
+		}
+	}
+	return v
 }
 
 // RootErrors applies the static part of the root restriction of section 6.3 to a stored contract: a Manual string

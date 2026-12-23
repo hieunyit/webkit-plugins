@@ -76,6 +76,20 @@ func localDigest(job, revision uuid.UUID, schedule, timezone string, ref taskRef
 	return hex.EncodeToString(sum[:])
 }
 
+// localScriptSnapshotVersion is the snapshot format of a script revision (B6). A catalog revision keeps
+// localSnapshotVersion and its digest, so the grants of runners that hold one do not change on upgrade.
+const localScriptSnapshotVersion = "cronhub-local-snapshot/2"
+
+// localScriptDigest is the integrity token of a script snapshot: it covers the script digest, the interpreter, the
+// account, the effective arguments (canonical JSON, the same bytes as effective_args_digest hashes) and the run
+// maximum, so one byte changed in the script changes the grant (section 6.5). The runner recomputes it from the grant.
+func localScriptDigest(job, revision uuid.UUID, schedule, timezone string, d scriptDelivery, policyID, policyVersion string, ttl, maxRun int) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\nscript=%s@sha256:%s\ninterpreter=%s\nrun_as=%s\narguments=%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\n",
+		localScriptSnapshotVersion, job, revision, calendar.Dialect, calendar.RulesVersion, schedule, timezone, d.VersionID, d.SHA256, d.Interpreter, d.RunAs,
+		canonicalJSON(d.Arguments), policyID, policyVersion, ttl, maxRun)))
+	return hex.EncodeToString(sum[:])
+}
+
 // localOwnership is the unreleased assignment of one (job, runner).
 type localOwnership struct {
 	Revision       uuid.UUID
@@ -190,6 +204,9 @@ type localJob struct {
 	targets                   []uuid.UUID
 	publishedAt               time.Time
 	found, hasRevision, exact bool
+	// script is the delivery of a script revision (nil for a catalog revision); revoked says its version is revoked.
+	script  *scriptDelivery
+	revoked bool
 }
 
 type auditNote struct {
@@ -197,6 +214,8 @@ type auditNote struct {
 	target uuid.UUID
 	job    uuid.UUID
 	rev    uuid.UUID
+	// extra holds allowlisted fields of the action (run_as and script_digest of a Local report of a script).
+	extra map[string]any
 }
 
 // localSync answers one sync. The caller holds the runner binding lock and has verified the machine identity.
@@ -218,9 +237,10 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 	var caps []string
 	var catalogJSON []byte
 	var offlineMax, maxRunCap int
+	var rootOffered bool
 	if err := tx.QueryRow(ctx, `SELECT b.capabilities,b.catalog,coalesce((SELECT s.offline_max_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),
- coalesce((SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0)
- FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax, &maxRunCap); err != nil {
+ coalesce((SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),coalesce(b.profile->'root'='true'::jsonb,false)
+ FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax, &maxRunCap, &rootOffered); err != nil {
 		return nil, nil, err
 	}
 	var catalog []taskRef
@@ -266,15 +286,26 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 			ttl = *job.ttl
 		}
 		in.TTL = time.Duration(ttl) * time.Second
+		// The task half: a catalog revision needs the workspace and the runner to name its entry; a script revision
+		// needs the policy in the settings, managed_script/1, root only with profile.root, and a version that is not
+		// revoked (a revoke stops a held grant at the next sync, section 6.7). An older runner never gets a script grant.
+		taskOK := settings.PolicyID == job.ref.PolicyID && settings.PolicyVersion == job.ref.PolicyVersion
+		if job.script == nil {
+			taskOK = taskOK && settings.TaskID == job.ref.TaskID && settings.TaskVersion == job.ref.TaskVersion && containsRef(catalog, job.ref)
+		} else {
+			taskOK = taskOK && contains(caps, managedScriptCapability) && !job.revoked && (job.script.RunAs != runAsRoot || rootOffered)
+		}
 		in.Eligible = job.found && !job.archived && job.hasRevision && job.mode == governance.Local && capable &&
-			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax &&
-			(settings.TaskID == job.ref.TaskID && settings.TaskVersion == job.ref.TaskVersion && settings.PolicyID == job.ref.PolicyID && settings.PolicyVersion == job.ref.PolicyVersion) &&
-			containsRef(catalog, job.ref) &&
+			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax && taskOK &&
 			// A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and a lowered workspace cap
 			// stops the schedule like offline_max_seconds does (the run in flight is never killed).
 			(job.maxRun == longRunThresholdSeconds || contains(caps, longRunCapability)) && job.maxRun <= maxRunCap
 		if in.Eligible {
-			in.Digest = localDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl)
+			if job.script != nil {
+				in.Digest = localScriptDigest(id, job.active, job.schedule, job.timezone, *job.script, job.ref.PolicyID, job.ref.PolicyVersion, ttl, job.maxRun)
+			} else {
+				in.Digest = localDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl)
+			}
 		}
 		var o localOwnership
 		var digest []byte
@@ -307,7 +338,7 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 				id, m.Runner, in.Digest, now); err != nil {
 				return nil, nil, err
 			}
-			notes = append(notes, auditNote{"cronhub.machine_local_assign", id, id, job.active})
+			notes = append(notes, auditNote{"cronhub.machine_local_assign", id, id, job.active, nil})
 			o = localOwnership{Revision: job.active, From: now, Until: now.Add(in.TTL), Digest: in.Digest}
 			in.Owned = &o
 		}
@@ -327,7 +358,7 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 				return nil, nil, err
 			}
 			if d.AckPause {
-				notes = append(notes, auditNote{"cronhub.machine_local_pause_ack", id, id, job.active})
+				notes = append(notes, auditNote{"cronhub.machine_local_pause_ack", id, id, job.active, nil})
 			}
 		}
 		if d.Release {
@@ -345,7 +376,7 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 				if _, e = tx.Exec(ctx, `UPDATE cronhub.schedule_cursors SET checked_at=greatest(checked_at,$2) WHERE job_id=$1`, id, resumeAfter); e != nil {
 					return nil, nil, e
 				}
-				notes = append(notes, auditNote{"cronhub.machine_local_release", id, id, in.heldRevision()})
+				notes = append(notes, auditNote{"cronhub.machine_local_release", id, id, in.heldRevision(), nil})
 			}
 		}
 		if g := localGrant(id, d.State, job, in, o, now); g != nil {
@@ -414,6 +445,16 @@ func localGrant(id uuid.UUID, state string, job localJob, in localInput, o local
 		g["dialect"], g["rules_version"], g["tz_data_version"] = calendar.Dialect, calendar.RulesVersion, calendar.TZDataVersion
 		g["task_id"], g["task_version"], g["policy_id"], g["policy_version"] = job.ref.TaskID, job.ref.TaskVersion, job.ref.PolicyID, job.ref.PolicyVersion
 		g["offline_ttl_seconds"] = int(in.TTL / time.Second)
+		if job.script != nil {
+			// A script snapshot (only ever sent to a managed_script/1 runner): no catalog entry, the script, the account,
+			// the arguments and the run maximum, all covered by the digest (localScriptDigest).
+			delete(g, "task_id")
+			delete(g, "task_version")
+			for k, v := range job.script.fields() {
+				g[k] = v
+			}
+			g["max_run_seconds"] = job.maxRun
+		}
 	}
 	if state != "offer" && in.Owned != nil {
 		g["effective_from"] = o.From
@@ -439,11 +480,20 @@ func loadLocalJob(ctx context.Context, tx pgx.Tx, scope, id uuid.UUID) (localJob
 	}
 	j.active = *active
 	var schedule, timezone *string
-	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at,r.max_run_seconds
+	var kind string
+	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at,r.max_run_seconds,
+ r.task_kind,NOT `+notRevokedSQL+`
  FROM cronhub.job_revisions r JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id WHERE r.id=$1`, *active).
-		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt, &j.maxRun)
+		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt, &j.maxRun, &kind, &j.revoked)
 	if err != nil {
 		return j, err
+	}
+	if kind == taskKindScript {
+		d, err := loadScriptDelivery(ctx, tx, *active, uuid.Nil)
+		if err != nil {
+			return j, err
+		}
+		j.script = &d
 	}
 	j.hasRevision = true
 	if schedule != nil && timezone != nil {
@@ -566,9 +616,15 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	}
 
 	ref := ledger.Revision{ScopeID: scope, JobID: m.Job, RevisionID: m.Revision, Mode: governance.Local}
-	execution, _, err := ledger.Record(ctx, tx, ledger.Request{Revision: ref, ScheduledFor: tick, ReportingRunnerID: m.Runner}, now)
+	execution, created, err := ledger.Record(ctx, tx, ledger.Request{Revision: ref, ScheduledFor: tick, ReportingRunnerID: m.Runner}, now)
 	if err != nil {
 		return nil, nil, refuse(err)
+	}
+	if created {
+		// The first report of the tick creates the execution: a script execution gets its effective arguments digest.
+		if err = stampExecution(ctx, tx, execution, nil, false); err != nil {
+			return nil, nil, err
+		}
 	}
 	addr := ledger.Address{ScopeID: scope, ExecutionID: execution, RevisionID: m.Revision, RunnerID: m.Runner, Environment: env}
 	var status ledger.Status
@@ -617,8 +673,18 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		addr.AttemptID, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated); err != nil {
 		return nil, nil, err
 	}
+	extra, err := machineScriptAudit(ctx, tx, m.Revision)
+	if err != nil {
+		return nil, nil, err
+	}
+	if started && extra != nil && extra["run_as"] == runAsRoot {
+		// A Local root run is only known at its report, which can be hours after the start (section 4.3, T1).
+		if err = recordRootStart(ctx, tx, m.Runner, addr.AttemptID, execution, now); err != nil {
+			return nil, nil, err
+		}
+	}
 	return map[string]any{"status": "recorded", "execution_id": execution, "attempt_id": addr.AttemptID},
-		[]auditNote{{"cronhub.machine_local_report", addr.AttemptID, m.Job, m.Revision}}, nil
+		[]auditNote{{"cronhub.machine_local_report", addr.AttemptID, m.Job, m.Revision, extra}}, nil
 }
 
 // refuse maps a ledger refusal of a runner report (not owner of the tick, stale revision, wrong state) to the stable

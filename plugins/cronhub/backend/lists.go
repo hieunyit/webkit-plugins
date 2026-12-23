@@ -201,6 +201,9 @@ var (
 		{name: "mode", column: "r.mode", kind: query.KindString, enum: jobModes},
 		{name: "approval_kind", column: approvalKindExpr("a"), kind: query.KindString, enum: approvalKinds},
 		{name: "env", column: "j.env", kind: query.KindString, pattern: envFilterPattern},
+		// Script jobs (B6): the latest revision's task kind and account, so run_as=root lists every root job (4.3).
+		{name: "task_kind", column: "r.task_kind", kind: query.KindString, enum: []string{taskKindCatalog, taskKindScript}},
+		{name: "run_as", column: "r.run_as", kind: query.KindString, pattern: runAsName},
 	}
 	runFilters = []listFilter{
 		{name: "status", column: "a.status", kind: query.KindString, enum: attemptStatuses},
@@ -235,7 +238,8 @@ var listSpecs = []listSpec{
  LEFT JOIN cronhub.job_publications pub ON pub.job_id=j.id AND pub.revision_id=r.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT j.id,j.scope_id,j.env,j.slug,j.version,j.active_revision_id,
  j.pause_requested_at AS paused_at,r.id AS latest_revision_id,` + jobLatestState + ` AS latest_state,
- ` + approvalKindExpr("a") + ` AS latest_approval_kind,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds) x)`,
+ ` + approvalKindExpr("a") + ` AS latest_approval_kind,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,
+ r.task_kind,r.script_version_id,encode(r.script_digest,'hex') AS script_digest,r.run_as,r.arguments) x)`,
 		keys:    []string{"j.created_at", "j.id"},
 		filters: jobFilters,
 		schema: scopeSchema("j.scope_id",
@@ -256,7 +260,8 @@ var listSpecs = []listSpec{
 		path: "runners", summary: "List CronHub runners",
 		from: `cronhub.runners r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=r.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id,r.scope_id,r.name,r.env,r.last_seen_at,b.version,b.revoked_at,b.disabled_at,
- (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL) AS enabled) x)`,
+ (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL) AS enabled,
+ coalesce(b.capabilities,'{}') AS capabilities,coalesce(b.profile,'{}'::jsonb) AS profile) x)`,
 		keys:    []string{"r.name", "r.id"},
 		filters: runnerFilters,
 		schema: scopeSchema("r.scope_id",

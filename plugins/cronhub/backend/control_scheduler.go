@@ -35,13 +35,14 @@ func (p *Plugin) dispatch(ctx context.Context, _ module.Job) error {
 func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 	var ref ledger.Revision
 	var since, now time.Time
-	err := tx.QueryRow(ctx, `SELECT j.scope_id,j.id,r.id,r.mode,greatest(c.checked_at,p.published_at),clock_timestamp()
+	var kind string
+	err := tx.QueryRow(ctx, `SELECT j.scope_id,j.id,r.id,r.mode,greatest(c.checked_at,p.published_at),clock_timestamp(),r.task_kind
  FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.id=j.active_revision_id JOIN cronhub.schedule_cursors c ON c.job_id=j.id
  JOIN cronhub.job_publications p ON p.job_id=j.id AND p.revision_id=r.id
- JOIN cronhub.scope_settings s ON s.scope_id=j.scope_id AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
+ JOIN cronhub.scope_settings s ON s.scope_id=j.scope_id AND `+settingsMatchSQL+`
  WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',now())
  AND NOT EXISTS(SELECT FROM cronhub.schedule_assignments owner WHERE owner.job_id=j.id AND owner.stopped_at IS NULL)
- ORDER BY c.checked_at,j.id LIMIT 1 FOR UPDATE OF j,c SKIP LOCKED FOR SHARE OF s SKIP LOCKED`).Scan(&ref.ScopeID, &ref.JobID, &ref.RevisionID, &ref.Mode, &since, &now)
+ ORDER BY c.checked_at,j.id LIMIT 1 FOR UPDATE OF j,c SKIP LOCKED FOR SHARE OF s SKIP LOCKED`).Scan(&ref.ScopeID, &ref.JobID, &ref.RevisionID, &ref.Mode, &since, &now, &kind)
 	if err != nil {
 		return err
 	}
@@ -62,11 +63,16 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		if !created {
 			continue
 		}
+		if kind == taskKindScript {
+			if err = stampExecution(ctx, tx, id, nil, false); err != nil {
+				return err
+			}
+		}
 		rows, err := tx.Query(ctx, `SELECT t.id,t.runner_id,t.env,a.id,
  EXISTS(SELECT FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
         WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND ot.id<>t.id AND oa.finished_at IS NULL),
  (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL AND
-  b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
+  `+taskOfferedSQL+`
   AND (r.max_run_seconds=$2 OR b.capabilities @> ARRAY[$3::text])
   AND r.max_run_seconds<=(SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=t.scope_id))
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
@@ -127,11 +133,11 @@ func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
  LEFT JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id LEFT JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
  CROSS JOIN LATERAL (SELECT j.active_revision_id IS DISTINCT FROM t.revision_id OR j.pause_requested_at IS NOT NULL OR j.archived_at IS NOT NULL AS disallowed,
  b.runner_id IS NULL OR b.revoked_at IS NOT NULL OR b.disabled_at IS NOT NULL
- OR NOT (b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version)))
+ OR NOT `+taskOfferedSQL+`
  -- A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and nothing above the workspace cap
  -- is started (a lowered cap stops new runs, it never kills a running one).
  OR (r.max_run_seconds<>$1 AND NOT b.capabilities @> ARRAY[$2::text]) OR r.max_run_seconds>s.max_run_cap_seconds
- OR (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version) IS DISTINCT FROM (r.catalog_id,r.catalog_version,r.policy_id,r.policy_version) AS unavailable) policy
+ OR NOT coalesce(`+settingsMatchSQL+`,false) AS unavailable) policy
  WHERE (a.status IN ('claimed','running','cancel_requested') AND claim.attempt_id IS NOT NULL AND a.lease_until<=clock_timestamp())
  OR (a.status='queued' AND CASE WHEN r.mode='local'
       -- A Local sibling is resolved by its own runner's late report (ADR 2.5); it is missed only once the offline

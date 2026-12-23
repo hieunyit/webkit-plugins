@@ -13,6 +13,7 @@ import (
 	"github.com/hieunyit/plugins/cronhub/backend/calendar"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
+	"github.com/hieunyit/plugins/cronhub/backend/internal/scripts"
 	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
@@ -56,7 +57,46 @@ func refErrors(c changeRequest) []apierr.FieldError {
 
 // requestErrors validates the request fields of a job revision.
 func requestErrors(c change) []apierr.FieldError {
-	errs := refErrors(c.changeRequest)
+	var errs []apierr.FieldError
+	switch c.TaskKind {
+	case "", taskKindCatalog:
+		errs = refErrors(c.changeRequest)
+		// run_as for a catalog entry (its account comes from the machine catalog) is not offered yet.
+		for _, f := range []struct {
+			pointer string
+			set     bool
+		}{{"/script_version_id", c.ScriptVersionID != nil}, {"/run_as", c.RunAs != ""}, {"/arguments", c.Arguments != nil}} {
+			if f.set {
+				errs = append(errs, apierr.Field(f.pointer, apierr.FieldInvalidFormat, "Only a script revision (task_kind script) takes this field"))
+			}
+		}
+	case taskKindScript:
+		ref := c.changeRequest
+		ref.CatalogID, ref.CatalogVersion = "x", "x" // a script revision has no catalog entry; the policy stays required
+		errs = refErrors(ref)
+		for _, f := range []struct {
+			pointer string
+			set     bool
+		}{{"/catalog_id", c.CatalogID != ""}, {"/catalog_version", c.CatalogVersion != ""}} {
+			if f.set {
+				errs = append(errs, apierr.Field(f.pointer, apierr.FieldInvalidFormat, "A script revision has no catalog entry"))
+			}
+		}
+		if c.ScriptVersionID == nil || *c.ScriptVersionID == uuid.Nil {
+			errs = append(errs, apierr.Field("/script_version_id", apierr.FieldRequired, "A script revision names the script version it runs"))
+		}
+		switch {
+		case c.RunAs == "":
+			errs = append(errs, apierr.Field("/run_as", apierr.FieldRequired, "A script revision names the account it runs as"))
+		case c.RunAs == runAsCatalog || !runAsName.MatchString(c.RunAs):
+			errs = append(errs, apierr.Field("/run_as", apierr.FieldInvalidFormat, "run_as is an account name: lowercase letters, digits, '_' or '-', at most 32, starting with a letter or '_'"))
+		}
+		if len(c.Arguments) > scripts.MaxParameters {
+			errs = append(errs, apierr.Field("/arguments", apierr.FieldTooLong, "At most 32 arguments"))
+		}
+	default:
+		errs = append(errs, apierr.Field("/task_kind", apierr.FieldNotInEnum, "task_kind must be catalog or script"))
+	}
 	switch {
 	case len(c.TargetIDs) == 0:
 		errs = append(errs, apierr.Field("/target_ids", apierr.FieldRequired, "At least one target is required"))
@@ -144,8 +184,12 @@ func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	var matching bool
 	var offlineMax, maxRunCap int
-	err := tx.QueryRow(ctx, `SELECT catalog_id=$2 AND catalog_version=$3 AND policy_id=$4 AND policy_version=$5,offline_max_seconds,max_run_cap_seconds
- FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion).Scan(&matching, &offlineMax, &maxRunCap)
+	kind := c.taskKind()
+	if kind == taskKindScript && c.pin == nil {
+		return errInput // the caller reads the pinned version first
+	}
+	err := tx.QueryRow(ctx, `SELECT policy_id=$4 AND policy_version=$5 AND ($6='`+taskKindScript+`' OR (catalog_id=$2 AND catalog_version=$3)),offline_max_seconds,max_run_cap_seconds
+ FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, kind).Scan(&matching, &offlineMax, &maxRunCap)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !matching) {
 		return governance.ErrConflict
 	}
@@ -193,20 +237,31 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	}
 	// Claims and starts lock the binding and revalidate the catalog. Keep
 	// this lookup read-only to preserve the lock order with those requests.
-	// A target fails for the first reason that applies: not an eligible runner, no long_run/1 for a value other than
-	// exactly 3600, or an advertised machine cap (heartbeat profile max_run_seconds, when present) below the value.
+	// A target fails for the first reason that applies: not an eligible runner, (script revisions) no managed_script/1,
+	// the interpreter or the account not advertised in its heartbeat profile (root: profile.root true), no long_run/1
+	// for a value other than exactly 3600, or an advertised machine cap (heartbeat profile max_run_seconds, when
+	// present) below the value. The profile is advisory: the runner re-checks its own opt-in at every start (4.2).
+	var interpreter string
+	if c.pin != nil {
+		interpreter = c.pin.interpreter
+	}
 	rows, err := tx.Query(ctx, `SELECT t.i-1,CASE WHEN b.runner_id IS NULL THEN 'target'
+ WHEN $13='`+taskKindScript+`' AND NOT b.capabilities @> ARRAY[$16::text] THEN 'script'
+ WHEN $13='`+taskKindScript+`' AND NOT coalesce(b.profile->'interpreters' ? $14,false) THEN 'interpreter'
+ WHEN $13='`+taskKindScript+`' AND NOT (CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile->'root'='true'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END) THEN 'run_as'
  WHEN $10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
  CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
  FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
  LEFT JOIN LATERAL (SELECT b.runner_id,b.capabilities,b.profile FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
  WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
- AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text))
+ AND ($13='`+taskKindScript+`' OR b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
  AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
  WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text])
+ OR ($13='`+taskKindScript+`' AND NOT (b.capabilities @> ARRAY[$16::text] AND coalesce(b.profile->'interpreters' ? $14,false)
+     AND CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile->'root'='true'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END))
  OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
  ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
-		maxRun, longRunThresholdSeconds, longRunCapability)
+		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability)
 	if err != nil {
 		return err
 	}
@@ -242,6 +297,14 @@ type targetError struct {
 
 func (e targetErrors) Error() string { return "invalid revision targets" }
 
+// taskKind is the revision's task kind, catalog when the request leaves it out (older clients).
+func (c change) taskKind() string {
+	if c.TaskKind == "" {
+		return taskKindCatalog
+	}
+	return c.TaskKind
+}
+
 func (e targetErrors) validation() error {
 	errs := make([]apierr.FieldError, len(e))
 	for n, t := range e {
@@ -249,6 +312,12 @@ func (e targetErrors) validation() error {
 		switch t.reason {
 		case "long_run":
 			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1: its maximum run time must be exactly 3600 seconds")
+		case "script":
+			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise managed_script/1: it cannot run managed scripts")
+		case "interpreter":
+			errs[n] = apierr.Field("/script_version_id", apierr.FieldInvalidFormat, fmt.Sprintf("Target %d does not offer the interpreter of this script version", t.index))
+		case "run_as":
+			errs[n] = apierr.Field("/run_as", codeRunAsNotOffered, fmt.Sprintf("Target %d does not offer this account", t.index))
 		case "machine_cap":
 			limit := int64(0)
 			if t.machineCap != nil {
@@ -308,6 +377,13 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			c.MaxRunSeconds = &inherited
 		}
 	}
+	var arguments map[string]any
+	if c.taskKind() == taskKindScript {
+		var err error
+		if arguments, err = pinScript(ctx, tx, &c); err != nil {
+			return changed{}, err
+		}
+	}
 	if err := checkTargets(ctx, tx, &c); err != nil {
 		var te targetErrors
 		if errors.As(err, &te) {
@@ -319,7 +395,62 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if len(c.TargetIDs) > 1 {
 		targetMode = governance.FanOut
 	}
-	return insertSubmittedRevision(ctx, tx, c, targetMode, nil)
+	return insertSubmittedRevision(ctx, tx, c, targetMode, nil, arguments)
+}
+
+// pinScript reads the script version a new revision names (in the caller's scope, script row share-locked against a
+// concurrent archive) and validates the arguments against its contract. The digest is the server's: the revision
+// pins (script_version_id, script_digest), and the composite foreign key keeps the pair true.
+func pinScript(ctx context.Context, tx pgx.Tx, c *change) (map[string]any, error) {
+	pin, err := loadScriptPin(ctx, tx, c.scope, *c.ScriptVersionID, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, invalidField("/script_version_id", apierr.FieldInvalidFormat, "Not a script version of this workspace")
+	}
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case pin.revoked:
+		return nil, errScriptRevoked()
+	case pin.archived:
+		return nil, apierr.New(codeScriptArchived).WithDetail("An archived script cannot be used by a new revision")
+	}
+	arguments, errs := revisionArgumentErrors(pin, c.Arguments, c.RunAs, c.Mode)
+	if len(errs) > 0 {
+		return nil, apierr.Validation(errs...)
+	}
+	c.pin = &pin
+	return arguments, nil
+}
+
+// loadStoredScript reads the script part of a stored revision into c (approve, publish, run, rollback). A revoked
+// version stops every one of them (section 6.7); an archived script does not, since archiving only stops new revisions.
+func loadStoredScript(ctx context.Context, tx pgx.Tx, c *change, revision uuid.UUID) (revisionScript, error) {
+	rs, err := loadRevisionScript(ctx, tx, revision)
+	if err != nil || rs.kind != taskKindScript {
+		return rs, err
+	}
+	pin, err := loadScriptPin(ctx, tx, c.scope, *rs.version, false)
+	if err != nil {
+		return rs, err
+	}
+	if pin.revoked {
+		return rs, errScriptRevoked()
+	}
+	c.TaskKind, c.RunAs, c.ScriptVersionID, c.pin = rs.kind, rs.runAs, rs.version, &pin
+	return rs, nil
+}
+
+// scriptAudit is the run_as and script_version_id of a revision write or transition (section 4.3).
+func scriptAudit(c change) map[string]any {
+	if c.taskKind() != taskKindScript || c.ScriptVersionID == nil {
+		return nil
+	}
+	out := map[string]any{"run_as": c.RunAs, "script_version_id": c.ScriptVersionID.String()}
+	if c.pin != nil {
+		out["script_digest"] = hexDigest(c.pin.digest)
+	}
+	return out
 }
 
 func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
@@ -347,20 +478,42 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	if err != nil {
 		return changed{}, err
 	}
+	// A rollback re-pins the source revision's script version, digest, account and arguments (section 6.4) and goes
+	// through approval again. A revoked version or an archived script cannot come back.
+	rs, err := loadStoredScript(ctx, tx, &c, c.revision)
+	if err != nil {
+		return changed{}, err
+	}
+	if c.pin != nil && c.pin.archived {
+		return changed{}, apierr.New(codeScriptArchived).WithDetail("An archived script cannot be used by a new revision")
+	}
 	if err = checkTargets(ctx, tx, &c); err != nil {
 		return changed{}, stored(err)
 	}
-	return insertSubmittedRevision(ctx, tx, c, targetMode, &c.revision)
+	return insertSubmittedRevision(ctx, tx, c, targetMode, &c.revision, rs.arguments)
 }
 
-func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID) (changed, error) {
+func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID, arguments map[string]any) (changed, error) {
 	rid := uuid.New()
 	if c.MaxRunSeconds == nil {
 		return changed{}, errInput // checkTargets fills it in; never fall back to the column default silently
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds,max_run_seconds)
- VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),$3,$4,$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds, *c.MaxRunSeconds)
+	// A catalog revision keeps the column defaults (task_kind catalog, run_as catalog, arguments {}).
+	kind, runAs, args := taskKindCatalog, runAsCatalog, "{}"
+	var version *uuid.UUID
+	var digest []byte
+	if c.taskKind() == taskKindScript {
+		if c.pin == nil {
+			return changed{}, errInput
+		}
+		kind, runAs, args, version, digest = taskKindScript, c.RunAs, canonicalJSON(arguments), &c.pin.versionID, c.pin.digest
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds,max_run_seconds,
+ task_kind,script_version_id,script_digest,run_as,arguments)
+ VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),nullif($3,''),nullif($4,''),$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,
+ $18,$19,$20,$21,$22::jsonb)`,
+		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds, *c.MaxRunSeconds,
+		kind, version, digest, runAs, args)
 	if err != nil {
 		return changed{}, err
 	}
@@ -373,7 +526,7 @@ func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMod
 			return changed{}, err
 		}
 	}
-	return changed{ID: c.id, Revision: &rid, Version: c.version + 1}, nil
+	return changed{ID: c.id, Revision: &rid, Version: c.version + 1, audit: scriptAudit(c)}, nil
 }
 func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	active, err := lockJob(ctx, tx, &c)
@@ -402,6 +555,13 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds,max_run_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds, &c.MaxRunSeconds)
 	if err != nil {
 		return changed{}, err
+	}
+	rs, err := loadStoredScript(ctx, tx, &c, c.revision)
+	if err != nil {
+		return changed{}, err
+	}
+	if c.op == "run" && rs.kind != taskKindScript && c.Arguments != nil {
+		return changed{}, invalidField("/arguments", apierr.FieldInvalidFormat, "Only a script job takes arguments")
 	}
 	if err = checkTargets(ctx, tx, &c); err != nil {
 		return changed{}, stored(err)
@@ -444,14 +604,53 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_cursors(job_id,checked_at) VALUES($1,$2) ON CONFLICT(job_id) DO UPDATE SET checked_at=greatest(cronhub.schedule_cursors.checked_at,excluded.checked_at)`, c.id, c.now)
 		}
 	case "run":
-		id, _, e := ledger.Record(ctx, tx, ledger.Request{Revision: ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs}, c.now)
-		return changed{ID: id, Revision: &c.revision, Version: c.version}, e
+		return manualRun(ctx, tx, c, rs)
 	}
 	if err != nil {
 		return changed{}, err
 	}
 	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
-	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1, ApprovalKind: kind, ScriptAuthorApproved: authored}, err
+	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1, ApprovalKind: kind, ScriptAuthorApproved: authored, audit: scriptAudit(c)}, err
+}
+
+// manualRun records a Manual run of the published revision. For a script job the Manual values are validated against
+// the published version's contract (section 6.3), stored on the execution with their digest and the effective
+// arguments digest, and audited. The values are part of the request fingerprint (humanChange), so the same
+// Idempotency-Key with other values is 422 idempotency_key_reused; a replay that reaches the ledger is compared too.
+func manualRun(ctx context.Context, tx pgx.Tx, c change, rs revisionScript) (changed, error) {
+	var manual map[string]any
+	if rs.kind == taskKindScript {
+		var errs []apierr.FieldError
+		if manual, _, errs = manualArgumentErrors(*c.pin, rs.arguments, c.Arguments, rs.runAs); len(errs) > 0 {
+			return changed{}, apierr.Validation(errs...)
+		}
+	}
+	id, created, err := ledger.Record(ctx, tx, ledger.Request{Revision: ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs}, c.now)
+	if err != nil || rs.kind != taskKindScript {
+		return changed{ID: id, Revision: &c.revision, Version: c.version}, err
+	}
+	digest, err := argumentsDigest(manual)
+	if err != nil {
+		return changed{}, err
+	}
+	if created {
+		err = stampExecution(ctx, tx, id, manual, true)
+	} else {
+		var same bool
+		if err = tx.QueryRow(ctx, `SELECT arguments_digest IS NOT DISTINCT FROM $2 FROM cronhub.job_executions WHERE id=$1`, id, digest).Scan(&same); err == nil && !same {
+			err = errIdempotencyReused
+		}
+	}
+	if err != nil {
+		return changed{}, err
+	}
+	audit := scriptAudit(c)
+	if manual == nil {
+		manual = map[string]any{}
+	}
+	audit["arguments"] = manual
+	audit["arguments_digest"] = hexDigest(digest)
+	return changed{ID: id, Revision: &c.revision, Version: c.version, audit: audit}, nil
 }
 
 // publishLabels returns the stored approval_kind of a revision and script_author_approved recomputed for the approver

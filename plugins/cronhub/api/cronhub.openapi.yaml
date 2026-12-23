@@ -18,6 +18,11 @@ info:
         - 'Migration 00021 adds cronhub.script_quota (per-scope counters). 00001-00019 are unchanged. The revision write, the machine fetch route, runner delivery and revoke effects on claims are not part of this change.'
         - 'Self-approval (D4, revised). Anyone who holds cronhub:approve on the workspace (default role owner, and super admin) may now approve their own revision; no new permission exists. A user without cronhub:approve (editor, viewer) still gets 403 from the permission check, which also runs again inside the approve transaction, so a grant revoked between drafting and approving is 403 and nothing is written. Tokens, machines and MCP actors are still refused. The approval is labelled: approval_kind is "self" when the approver authored the revision and "independent" otherwise (the database CHECK keeps the label true), and script_author_approved is true when the approver authored a script version that the revision introduces (always false until script revisions exist). POST .../approve and .../publish answer approval_kind in Mutation (script_author_approved on approve). JobRevision gains approval_kind and script_author_approved (null until the revision is approved); Job and JobDetail gain latest_approval_kind. GET /cronhub/jobs takes the filter approval_kind (independent, self; latest revision) and GET /cronhub/jobs/{id}/revisions takes approval_kind too; keyset pagination is unchanged. Audit: a self-approval is recorded as the separate action cronhub.self_approve instead of cronhub.approve; the approve and publish audit fields gain approval_kind (approve also script_author_approved; publish also script_author_approved, recomputed against the then-active revision). No incident and no notification is raised for any self-approval. Deprecated: the stable code self_action_forbidden is deprecated and no longer returned since 0.6.0; it stays registered so older clients that switch on it still compile. No migration (00019 already carries the columns). Plugin version 0.6.0.'
         - 'MCP, read-only (M1, docs/architecture/managed-scripts.md section 8). Two new tools, both cronhub:read on the exact scope_id of the call, strict arguments, never script content or arguments: cronhub.list_scripts (scope_id; optional limit 1-50, default 20; optional after, the next_cursor of the previous page; scripts by slug, returning id, slug, name, interpreter, latest_version_number, latest_sha256, archived and revoked_versions) and cronhub.get_revision_summary (scope_id, revision_id; returns revision_id, job_id, revision_number, state, task_kind, script_digest, run_as, approval_kind and script_author_approved (null until approved), concurrency_policy, max_parallel, max_run_seconds; a revision of another group is answered as not found). UPGRADE: plugin.yaml capabilities.mcp_tools gains these two names, which changes the capability approval hash, so CronHub goes to pending_approval after the upgrade until a super admin re-approves its capabilities in Admin > Plugins; plan that approval together with the deploy. No route, permission, schema or migration changes. Plugin version 0.6.0.'
+        - 'Managed scripts at run time (B6, docs/architecture/managed-scripts.md sections 4.3, 6.3-6.7 and 6.9). Revisions: POST /cronhub/jobs and POST /cronhub/jobs/{id}/revisions take task_kind (catalog default, script), script_version_id, run_as and arguments. A script revision omits catalog_id and catalog_version (422 when given; the policy stays required), pins a version of the caller''s scope (422 /script_version_id otherwise) and the server''s digest; a revoked version is 409 script_revoked and an archived script 409 script_archived. run_as matches ^[a-z_][a-z0-9_-]{0,31}$; a catalog revision refuses run_as and arguments. Every target must advertise the capability managed_script/1 (422 /target_ids/<i>), the version''s interpreter in its heartbeat profile (422 /script_version_id) and the account (profile.accounts, or profile.root true for root; 422 /run_as with field code run_as_not_offered). arguments are validated against the version''s parameters contract (422 /arguments/<name>; 64-bit integers; secret-shaped values refused); every required parameter needs a value or a default, except a manual parameter of a manual job; for run_as root every string the script can receive (values, defaults, Manual values) must also match ^[A-Za-z0-9._:/@+-]{1,256}$ (422 /arguments/<name>, /parameters/<i>). Approve, publish, run and rollback of a revision pinning a revoked version are 409 script_revoked; rollback re-pins the source revision''s version, digest, account and arguments.'
+        - 'Manual run: POST /cronhub/jobs/{id}/runs takes the body RunRequest {reason, arguments}: Manual values of a script job (manual parameters only, validated against the published version, 422 /arguments/<name>; a catalog job refuses arguments). They are stored on the execution with arguments_digest (SHA-256 of their canonical JSON), included in the Idempotency-Key fingerprint (the same key with other values is 422 idempotency_key_reused) and audited. Every script execution gets effective_args_digest, the SHA-256 of the canonical JSON (sorted keys, no whitespace, base-10 integers) of defaults, then revision values, then Manual values, set when the execution is created (Central tick, Manual run, first Local report).'
+        - 'Reads: JobRevision gains task_kind, script_version_id, script_digest, run_as, arguments and script (script id, slug, name, version number, interpreter, parameters, archived, revoked; never the source). Job gains task_kind, script_version_id, script_digest, run_as and arguments, and its catalog_id and catalog_version are nullable; GET /cronhub/jobs takes the filters task_kind and run_as (run_as=root lists the jobs that run as root). Runner gains capabilities and profile. ExecutionDetail gains task_kind, script (metadata), arguments (Manual values) and effective_args_digest. Arguments are readable with cronhub:read; MCP still never returns them.'
+        - 'Machine protocol: the heartbeat profile takes accounts (at most 32 distinct names, never root or catalog), root, interpreters (bash, sh, python3), managed_scripts and launcher. Only a runner that advertises managed_script/1 is ever offered a script revision (claim, start, Central dispatch, Local sync; an older runner''s queued attempt ends policy_denied) and only it receives the new fields: the claim reply of a script revision has no task_id or task_version and carries task_kind script, script {version_id, sha256, interpreter, size}, run_as and arguments (the effective values); a Local grant of a script revision carries the same plus max_run_seconds, and its digest is the snapshot format cronhub-local-snapshot/2, which covers the script digest, interpreter, account, arguments and run maximum (catalog grants keep format 1 and their digest). POST /cronhub/runners/{runner_id}/scripts/{script_version_id} (new, cronhub:runner, machine credentials, bare machine envelope) answers {script_version_id, sha256, interpreter, size, parameters, content} only for a version pinned by the active revision of a live job of the runner''s scope and environment that targets it, by an unfinished attempt of the runner, or by a Local schedule it still owns; anything else is 404 not_found with the same body, a revoked version is 409 script_revoked; not audited, a refused fetch is logged. Revoking a version now stops new claims, dispatch, Local grants (stop at the next sync) and fetches, and revokes running Central attempts (check canceled, renew lease_revoked). Audit: create_job, revise, rollback, approve, self_approve, publish and run gain run_as, script_version_id and script_digest (run also arguments and arguments_digest); machine_start and machine_local_report gain run_as and script_digest.'
+        - 'Incidents: new kind root_new_digest (critical): one incident per first start as root of a (runner, script digest, run_as, effective_args_digest) key, recorded in cronhub.root_first_starts in the transaction of the Central start or the Local report (at the report, so a Local root run is only seen when it reports), notified through the grouped per-(scope, kind) rounds, resolved automatically 24 hours after that start; a repeat of a known key opens nothing. GET /cronhub/incidents accepts kind=root_new_digest. Migration 00024 widens the incident kind CHECKs; 00025 builds the partial index job_revisions (script_version_id) CONCURRENTLY; 00001-00023 are unchanged. No new permission and no manifest change: plugin.yaml is untouched, so the capability approval hash does not change (the new machine route is under the existing /cronhub route prefix). Plugin version 0.6.0.'
     - version: 0.5.0
       date: '2026-12-23'
       changes:
@@ -375,6 +380,16 @@ paths:
         required: false
         description: 'Environment, lowercase'
         schema: {type: string, pattern: '^[a-z0-9][a-z0-9_.-]{0,62}$'}
+      - name: task_kind
+        in: query
+        required: false
+        description: 'Task kind of the latest revision; a comma list matches any'
+        schema: {type: string, enum: [catalog, script]}
+      - name: run_as
+        in: query
+        required: false
+        description: 'Account of the latest revision (root lists the jobs that run as root); a comma list matches any'
+        schema: {type: string, pattern: '^[a-z_][a-z0-9_-]{0,31}$'}
       - name: q
         in: query
         required: false
@@ -1616,7 +1631,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Reason'
+              $ref: '#/components/schemas/RunRequest'
       parameters:
       - name: scope_id
         in: query
@@ -2757,7 +2772,7 @@ paths:
         in: query
         required: false
         description: 'Incident kind; a comma list matches any'
-        schema: {type: string, enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged]}
+        schema: {type: string, enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged, root_new_digest]}
       - name: env
         in: query
         required: false
@@ -4185,6 +4200,102 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /cronhub/runners/{runner_id}/scripts/{script_version_id}:
+    post:
+      operationId: runnerScriptFetch
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner script fetch
+      summary: Runner script fetch
+      description: 'The code of a script version the runner is meant to run: one pinned by the active revision of a live job of its scope and environment that targets it, by the revision of one of its unfinished attempts, or by the revision of a Local schedule it still owns. Anything else (another runner or scope, a version nothing it runs pins, a version that does not exist) is 404 not_found with the same body. A revoked version is 409 script_revoked, answered only to a runner that may read it. Not audited (heartbeat class); a refused fetch is logged. The runner checks the SHA-256 of content against the digest of its claim or grant before it runs anything.'
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: script_version_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineIdentity'
+      responses:
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Machine credential required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Machine authorization denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Runner binding outside scope or missing, or a script version the runner may not read
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: script_revoked
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptFetch'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /cronhub/runners/{runner_id}/local/report:
     post:
       operationId: runnerLocalReport
@@ -5307,6 +5418,13 @@ components:
           - type: 'null'
         enabled:
           type: boolean
+        capabilities:
+          description: Capabilities the runner advertised in its last heartbeat (name/version).
+          type: array
+          items:
+            type: string
+        profile:
+          $ref: '#/components/schemas/RunnerProfile'
       required:
       - id
       - scope_id
@@ -5317,6 +5435,8 @@ components:
       - revoked_at
       - disabled_at
       - enabled
+      - capabilities
+      - profile
       additionalProperties: false
     Incident:
       type: object
@@ -5333,7 +5453,7 @@ components:
           - type: 'null'
         kind:
           type: string
-          enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged]
+          enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged, root_new_digest]
         severity:
           type: string
           enum: [critical, warning]
@@ -5541,9 +5661,15 @@ components:
             enum: [independent, self]
           - type: 'null'
         catalog_id:
-          type: string
+          description: null for a script job (task_kind script)
+          anyOf:
+          - type: string
+          - type: 'null'
         catalog_version:
-          type: string
+          description: null for a script job (task_kind script)
+          anyOf:
+          - type: string
+          - type: 'null'
         policy_id:
           type: string
         policy_version:
@@ -5570,6 +5696,23 @@ components:
         max_run_seconds:
           description: Run maximum of the latest revision, in seconds (60-21600).
           type: integer
+        task_kind:
+          description: Task kind of the latest revision.
+          type: string
+          enum: [catalog, script]
+        script_version_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        script_digest:
+          anyOf:
+          - type: string
+          - type: 'null'
+        run_as:
+          type: string
+        arguments:
+          $ref: '#/components/schemas/ArgumentValues'
       required:
       - id
       - scope_id
@@ -5590,6 +5733,11 @@ components:
       - timezone
       - offline_ttl_seconds
       - max_run_seconds
+      - task_kind
+      - script_version_id
+      - script_digest
+      - run_as
+      - arguments
       additionalProperties: false
     JobDetail:
       allOf:
@@ -5624,6 +5772,33 @@ components:
           - {type: string, format: uuid}
           - {type: 'null'}
         created_at: {type: string, format: date-time}
+        task_kind: {type: string, enum: [catalog, script]}
+        script:
+          description: 'The script a script execution ran (metadata; the source is on the script version route with its own permission); null for a catalog execution.'
+          anyOf:
+          - type: object
+            properties:
+              script_id: {type: string, format: uuid}
+              slug: {type: string}
+              name: {type: string}
+              script_version_id: {type: string, format: uuid}
+              version_number: {type: integer}
+              sha256: {type: string}
+              interpreter: {type: string, enum: [bash, sh, python3]}
+              run_as: {type: string}
+            required: [script_id, slug, name, script_version_id, version_number, sha256, interpreter, run_as]
+            additionalProperties: false
+          - type: 'null'
+        arguments:
+          description: The Manual values of a Manual run of a script job; null otherwise.
+          anyOf:
+          - $ref: '#/components/schemas/ArgumentValues'
+          - type: 'null'
+        effective_args_digest:
+          description: SHA-256 (hex) of the canonical JSON of the effective arguments (defaults, revision values, Manual values); null for a catalog execution.
+          anyOf:
+          - type: string
+          - type: 'null'
         targets:
           type: array
           items:
@@ -5654,7 +5829,7 @@ components:
                   additionalProperties: false
             required: [id, runner_id, runner_name, revision_id, attempts]
             additionalProperties: false
-      required: [id, scope_id, env, job_id, slug, revision_id, trigger_kind, scheduled_for_utc, parent_id, created_at, targets]
+      required: [id, scope_id, env, job_id, slug, revision_id, trigger_kind, scheduled_for_utc, parent_id, created_at, task_kind, script, arguments, effective_args_digest, targets]
       additionalProperties: false
     Run:
       type: object
@@ -5766,8 +5941,50 @@ components:
         script_author_approved:
           description: True when the approver authored a script version this revision introduces; null until approved.
           type: [boolean, 'null']
-      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, max_run_seconds, created_by, created_at, submitted_at, decided_at, published_at]
+        task_kind: {type: string, enum: [catalog, script]}
+        script_version_id:
+          description: The pinned script version; null for a catalog revision.
+          type: [string, 'null']
+          format: uuid
+        script_digest:
+          description: SHA-256 (hex) of the pinned version, fixed when the revision was written; null for a catalog revision.
+          type: [string, 'null']
+        run_as:
+          description: 'The account of a script revision (root is labelled in the UI); catalog for a catalog revision.'
+          type: string
+        arguments:
+          $ref: '#/components/schemas/ArgumentValues'
+        script:
+          anyOf:
+          - $ref: '#/components/schemas/RevisionScript'
+          - type: 'null'
+      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, max_run_seconds, created_by, created_at, submitted_at, decided_at, published_at, task_kind, script_version_id, script_digest, run_as, arguments, script]
       additionalProperties: false
+    RevisionScript:
+      description: 'The script version a script revision pins (metadata only; the source is on the script version route with its own permission).'
+      type: object
+      properties:
+        script_id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        version_number: {type: integer, minimum: 1}
+        interpreter: {type: string, enum: [bash, sh, python3]}
+        parameters:
+          type: array
+          items: {$ref: '#/components/schemas/ScriptParameter'}
+        archived: {type: boolean}
+        revoked: {type: boolean}
+      required: [script_id, slug, name, version_number, interpreter, parameters, archived, revoked]
+      additionalProperties: false
+    ArgumentValues:
+      description: 'Parameter values by name: string, integer or boolean.'
+      type: object
+      maxProperties: 32
+      additionalProperties:
+        anyOf:
+        - type: string
+        - type: integer
+        - type: boolean
     JobRevisionList:
       type: object
       properties:
@@ -5965,13 +6182,32 @@ components:
           type: integer
           minimum: 60
           maximum: 21600
+        task_kind:
+          description: 'catalog (default) runs a catalog entry of the runner; script runs a managed script version (B6). A script revision has no catalog_id or catalog_version (422 when given); policy_id and policy_version stay required.'
+          type: string
+          enum: [catalog, script]
+        script_version_id:
+          description: 'Script revisions only: the version to pin, of a script of this workspace (422 /script_version_id otherwise). The server pins its digest; a revoked version is 409 script_revoked, an archived script 409 script_archived. Every target must advertise managed_script/1 (422 /target_ids/<i>) and the interpreter (422 /script_version_id).'
+          type: string
+          format: uuid
+        run_as:
+          description: 'Script revisions only: the account the script runs as. Every target must advertise it in its heartbeat profile (accounts, or root true for root), otherwise 422 /run_as with field code run_as_not_offered.'
+          type: string
+          pattern: '^[a-z_][a-z0-9_-]{0,31}$'
+        arguments:
+          description: 'Script revisions only: parameter values fixed for every run, validated against the version''s parameters contract (422 /arguments/<name>). Every required parameter needs a value or a default, except a manual parameter of a manual job. When run_as is root every string a script receives (values and defaults) must also match ^[A-Za-z0-9._:/@+-]{1,256}$ (422 /arguments/<name> or /parameters/<i>). Values matching the secret guard are refused.'
+          type: object
+          maxProperties: 32
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - type: boolean
         reason:
           type: string
       required:
       - env
       - slug
-      - catalog_id
-      - catalog_version
       - policy_id
       - policy_version
       - mode
@@ -6010,11 +6246,30 @@ components:
           type: integer
           minimum: 60
           maximum: 21600
+        task_kind:
+          description: 'catalog (default) runs a catalog entry of the runner; script runs a managed script version (B6). A script revision has no catalog_id or catalog_version (422 when given); policy_id and policy_version stay required.'
+          type: string
+          enum: [catalog, script]
+        script_version_id:
+          description: 'Script revisions only: the version to pin, of a script of this workspace (422 /script_version_id otherwise). The server pins its digest; a revoked version is 409 script_revoked, an archived script 409 script_archived. Every target must advertise managed_script/1 (422 /target_ids/<i>) and the interpreter (422 /script_version_id).'
+          type: string
+          format: uuid
+        run_as:
+          description: 'Script revisions only: the account the script runs as. Every target must advertise it in its heartbeat profile (accounts, or root true for root), otherwise 422 /run_as with field code run_as_not_offered.'
+          type: string
+          pattern: '^[a-z_][a-z0-9_-]{0,31}$'
+        arguments:
+          description: 'Script revisions only: parameter values fixed for every run, validated against the version''s parameters contract (422 /arguments/<name>). Every required parameter needs a value or a default, except a manual parameter of a manual job. When run_as is root every string a script receives (values and defaults) must also match ^[A-Za-z0-9._:/@+-]{1,256}$ (422 /arguments/<name> or /parameters/<i>). Values matching the secret guard are refused.'
+          type: object
+          maxProperties: 32
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - type: boolean
         reason:
           type: string
       required:
-      - catalog_id
-      - catalog_version
       - policy_id
       - policy_version
       - mode
@@ -6046,6 +6301,22 @@ components:
           type: string
       required:
       - reason
+      additionalProperties: false
+    RunRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+        arguments:
+          description: 'Manual values of a script job (B6): only parameters marked manual, validated against the published script version (422 /arguments/<name>; a string of a root revision must also match ^[A-Za-z0-9._:/@+-]{1,256}$). After merging defaults, revision values and these, every required parameter needs a value. Stored on the execution with their digest (arguments_digest) and audited; part of the Idempotency-Key fingerprint, so the same key with other values is 422 idempotency_key_reused. A catalog job refuses arguments (422 /arguments).'
+          type: object
+          maxProperties: 32
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - type: boolean
+      required: [reason]
       additionalProperties: false
     ReconcileRequest:
       type: object
@@ -6305,6 +6576,41 @@ components:
       - exit_code
       - chunks
       additionalProperties: false
+    RunnerProfile:
+      description: 'The heartbeat profile as stored ({} when the runner sent none).'
+      type: object
+      properties:
+        slots:
+          type: integer
+          minimum: 1
+          maximum: 16
+        max_run_seconds:
+          type: integer
+          minimum: 60
+          maximum: 21600
+        accounts:
+          description: 'Account names a script revision may run_as on this machine (distinct, never root or catalog, at most 32).'
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            pattern: '^[a-z_][a-z0-9_-]{0,31}$'
+        root:
+          description: 'true when the machine opted in to root for this scope and environment (allow_root) and the launcher is available.'
+          type: boolean
+        interpreters:
+          description: 'Interpreters the machine has (bash, sh, python3), distinct.'
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            enum: [bash, sh, python3]
+        managed_scripts:
+          type: boolean
+        launcher:
+          description: 'false when the task launcher is unavailable (the runner then advertises neither managed_script/1 nor root).'
+          type: boolean
+      additionalProperties: false
     MachineIdentity:
       type: object
       properties:
@@ -6349,7 +6655,7 @@ components:
             type: string
             pattern: '^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$'
         profile:
-          description: What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. Omitting it clears the stored profile.
+          description: 'What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile.'
           type: object
           properties:
             slots:
@@ -6360,6 +6666,28 @@ components:
               type: integer
               minimum: 60
               maximum: 21600
+            accounts:
+              description: 'Account names a script revision may run_as on this machine (distinct, never root or catalog, at most 32).'
+              type: array
+              maxItems: 32
+              items:
+                type: string
+                pattern: '^[a-z_][a-z0-9_-]{0,31}$'
+            root:
+              description: 'true when the machine opted in to root for this scope and environment (allow_root) and the launcher is available.'
+              type: boolean
+            interpreters:
+              description: 'Interpreters the machine has (bash, sh, python3), distinct.'
+              type: array
+              maxItems: 3
+              items:
+                type: string
+                enum: [bash, sh, python3]
+            managed_scripts:
+              type: boolean
+            launcher:
+              description: 'false when the task launcher is unavailable (the runner then advertises neither managed_script/1 nor root).'
+              type: boolean
           additionalProperties: false
       required:
       - protocol_version
@@ -6644,8 +6972,10 @@ components:
           type: string
           format: uuid
         task_id:
+          description: Catalog entry; absent for a script revision.
           type: string
         task_version:
+          description: Catalog entry; absent for a script revision.
           type: string
         policy_id:
           type: string
@@ -6660,6 +6990,18 @@ components:
         ceiling_remaining_seconds:
           description: Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1.
           type: integer
+        task_kind:
+          description: 'script for a script revision (only ever sent to a runner that advertises managed_script/1); absent for a catalog revision.'
+          type: string
+          enum: [script]
+        script:
+          $ref: '#/components/schemas/ScriptRef'
+        run_as:
+          description: 'Account to run as (root only through the machine opt-in; the runner re-checks and answers policy_denied otherwise).'
+          type: string
+        arguments:
+          description: 'Effective parameter values (defaults, then revision values, then Manual values). Delivered to the script as environment variables CRONHUB_PARAM_<NAME upper-cased>; a string as is, an integer in base 10, a boolean as true or false; never as argv.'
+          $ref: '#/components/schemas/ArgumentValues'
       required:
       - protocol_version
       - runner_id
@@ -6669,8 +7011,6 @@ components:
       - target_id
       - attempt_id
       - revision_id
-      - task_id
-      - task_version
       - policy_id
       - policy_version
       - expires_at
@@ -6794,6 +7134,21 @@ components:
         policy_id: {type: string}
         policy_version: {type: string}
         offline_ttl_seconds: {type: integer}
+        task_kind:
+          description: 'script for a script revision (only ever sent to a runner that advertises managed_script/1); absent for a catalog revision.'
+          type: string
+          enum: [script]
+        script:
+          $ref: '#/components/schemas/ScriptRef'
+        run_as:
+          description: 'Account to run as (root only through the machine opt-in; the runner re-checks and answers policy_denied otherwise).'
+          type: string
+        arguments:
+          description: 'Effective parameter values (defaults, then revision values, then Manual values). Delivered to the script as environment variables CRONHUB_PARAM_<NAME upper-cased>; a string as is, an integer in base 10, a boolean as true or false; never as argv.'
+          $ref: '#/components/schemas/ArgumentValues'
+        max_run_seconds:
+          description: 'Script snapshots only: the run maximum, covered by the digest.'
+          type: integer
         effective_from:
           type: string
           format: date-time
@@ -6907,6 +7262,32 @@ components:
       required:
       - canceled
       - expires_at
+      additionalProperties: false
+    ScriptRef:
+      description: 'The pinned script version of a claim or grant. The runner fetches the content (POST /cronhub/runners/{runner_id}/scripts/{version_id}) when its cache has no entry for sha256, and runs it only when the SHA-256 of the bytes equals sha256.'
+      type: object
+      properties:
+        version_id: {type: string, format: uuid}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        interpreter: {type: string, enum: [bash, sh, python3]}
+        size: {type: integer, minimum: 1, maximum: 262144}
+      required: [version_id, sha256, interpreter, size]
+      additionalProperties: false
+    ScriptFetch:
+      type: object
+      properties:
+        protocol_version: {type: integer}
+        script_version_id: {type: string, format: uuid}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        interpreter: {type: string, enum: [bash, sh, python3]}
+        size: {type: integer, minimum: 1, maximum: 262144}
+        parameters:
+          type: array
+          items: {$ref: '#/components/schemas/ScriptParameter'}
+        content:
+          description: The script, valid UTF-8 with LF line ends (exactly the bytes the digest covers).
+          type: string
+      required: [protocol_version, script_version_id, sha256, interpreter, size, parameters, content]
       additionalProperties: false
     ScriptParameter:
       description: One entry of the parameters contract of a script version. Values reach the script as CRONHUB_PARAM_<NAME> environment variables.
