@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: CronHub Plugin API
-  version: 0.5.0
+  version: 0.6.0
   description: Scoped job governance, machine bindings and durable execution history.
   x-changelog:
+    - version: 0.6.0
+      date: '2026-12-23'
+      changes:
+        - 'Self-approval (D4, revised). Anyone who holds cronhub:approve on the workspace (default role owner, and super admin) may now approve their own revision; no new permission exists. A user without cronhub:approve (editor, viewer) still gets 403 from the permission check, which also runs again inside the approve transaction, so a grant revoked between drafting and approving is 403 and nothing is written. Tokens, machines and MCP actors are still refused. The approval is labelled: approval_kind is "self" when the approver authored the revision and "independent" otherwise (the database CHECK keeps the label true), and script_author_approved is true when the approver authored a script version that the revision introduces (always false until script revisions exist). POST .../approve and .../publish answer approval_kind in Mutation (script_author_approved on approve). JobRevision gains approval_kind and script_author_approved (null until the revision is approved); Job and JobDetail gain latest_approval_kind. GET /cronhub/jobs takes the filter approval_kind (independent, self; latest revision) and GET /cronhub/jobs/{id}/revisions takes approval_kind too; keyset pagination is unchanged. Audit: a self-approval is recorded as the separate action cronhub.self_approve instead of cronhub.approve; the approve and publish audit fields gain approval_kind (approve also script_author_approved; publish also script_author_approved, recomputed against the then-active revision). No incident and no notification is raised for any self-approval. Deprecated: the stable code self_action_forbidden is deprecated and no longer returned since 0.6.0; it stays registered so older clients that switch on it still compile. No migration (00019 already carries the columns). Plugin version 0.6.0.'
     - version: 0.5.0
       date: '2026-12-23'
       changes:
@@ -351,6 +355,11 @@ paths:
         required: false
         description: 'Latest revision mode; a comma list matches any'
         schema: {type: string, enum: [local, central, manual]}
+      - name: approval_kind
+        in: query
+        required: false
+        description: 'Approval label of the latest revision (self = approved by its own author); a comma list matches any'
+        schema: {type: string, enum: [independent, self]}
       - name: env
         in: query
         required: false
@@ -1047,6 +1056,11 @@ paths:
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/IncludeTotal'
+      - name: approval_kind
+        in: query
+        required: false
+        description: 'Approval label of the revision (self = approved by its own author); a comma list matches any'
+        schema: {type: string, enum: [independent, self]}
       responses:
         '200':
           description: Revisions ordered newest first
@@ -2030,7 +2044,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: Conflict, or self_action_forbidden when the caller authored the revision
+          description: Conflict (the revision is not submitted, or already decided). self_action_forbidden is deprecated and no longer returned since 0.6.0
           content:
             application/problem+json:
               schema:
@@ -4389,7 +4403,7 @@ components:
           type: string
         code:
           description: Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition,
-            etag_mismatch, if_match_required, validation_failed, self_action_forbidden, idempotency_key_reused, unavailable, internal, ...).
+            etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, unavailable, internal, ...). self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered.
           type: string
         request_id:
           type: string
@@ -4678,6 +4692,12 @@ components:
           format: uuid
         latest_state:
           type: string
+        latest_approval_kind:
+          description: Approval label of the latest revision once approved (self = approved by its own author); null before.
+          anyOf:
+          - type: string
+            enum: [independent, self]
+          - type: 'null'
         catalog_id:
           type: string
         catalog_version:
@@ -4890,6 +4910,13 @@ components:
         published_at:
           type: [string, 'null']
           format: date-time
+        approval_kind:
+          description: self when the approver authored the revision, independent otherwise; null until approved.
+          type: [string, 'null']
+          enum: [independent, self, null]
+        script_author_approved:
+          description: True when the approver authored a script version this revision introduces; null until approved.
+          type: [boolean, 'null']
       required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, created_by, created_at, submitted_at, decided_at, published_at]
       additionalProperties: false
     JobRevisionList:
@@ -5181,6 +5208,13 @@ components:
         revision_id:
           type: string
           format: uuid
+        approval_kind:
+          description: Set on approve and publish. self when the approver authored the revision.
+          type: string
+          enum: [independent, self]
+        script_author_approved:
+          description: Set on approve. True when the approver authored a script version the revision introduces.
+          type: boolean
         enrollment_token:
           description: One-time enrollment token returned only on a new binding or reenrollment
           type: string

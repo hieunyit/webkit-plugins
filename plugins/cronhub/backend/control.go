@@ -58,6 +58,9 @@ type changed struct {
 	Expires  *time.Time         `json:"expires_at,omitempty"`
 	Revision *uuid.UUID         `json:"revision_id,omitempty"`
 	Outcome  string             `json:"outcome,omitempty"`
+	// ApprovalKind is independent or self on approve and publish; ScriptAuthorApproved only on approve.
+	ApprovalKind         string `json:"approval_kind,omitempty"`
+	ScriptAuthorApproved *bool  `json:"script_author_approved,omitempty"`
 }
 type operation struct {
 	path, op, perm string
@@ -78,6 +81,9 @@ var operations = []operation{
 	{"/incidents/{id}/acknowledge", "acknowledge_incident", "manage", transitionIncident},
 	{"/incidents/{id}/resolve", "resolve_incident", "manage", transitionIncident},
 }
+
+// auditSelfApprove is written instead of cronhub.approve when the approver authored the revision (D4, section 5.3).
+const auditSelfApprove = "cronhub.self_approve"
 
 // auditLabels are the vi/en audit-log labels of the human operations and machine events.
 var auditLabels = map[string][2]string{
@@ -119,8 +125,15 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		if o.op == "reconcile" {
 			fields = append(fields, "outcome")
 		}
+		if o.op == "approve" {
+			fields = append(fields, "approval_kind", "script_author_approved")
+		}
+		if o.op == "publish" {
+			fields = append(fields, "approval_kind", "script_author_approved")
+		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
+	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields("version", "revision_id", "approval_kind", "script_author_approved"))
 	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id"))
@@ -276,7 +289,18 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			if c.op == "rollback" {
 				fields["rollback_of_id"] = c.revision.String()
 			}
-			if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub." + c.op, TargetType: "cronhub", TargetID: result.ID, Changes: fields, Reason: c.Reason, Scope: scope}); err != nil {
+			action := "cronhub." + c.op
+			if result.ApprovalKind != "" {
+				fields["approval_kind"] = result.ApprovalKind
+			}
+			if result.ScriptAuthorApproved != nil {
+				fields["script_author_approved"] = *result.ScriptAuthorApproved
+			}
+			if c.op == "approve" && result.ApprovalKind == approvalSelf {
+				// A separate action so a SIEM rule can match on the name (no incident, no notification: D7).
+				action = auditSelfApprove
+			}
+			if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: action, TargetType: "cronhub", TargetID: result.ID, Changes: fields, Reason: c.Reason, Scope: scope}); err != nil {
 				return err
 			}
 			return verify()

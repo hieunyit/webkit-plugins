@@ -752,7 +752,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
-            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, self_action_forbidden, idempotency_key_reused, unavailable, internal, ...). */
+            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, unavailable, internal, ...). self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered. */
             code: string;
             request_id: string;
             /** @description Present on 422 validation_failed. Each entry has a JSON pointer (body field) or a parameter (query). */
@@ -873,6 +873,8 @@ export interface components {
             /** Format: uuid */
             latest_revision_id: string;
             latest_state: string;
+            /** @description Approval label of the latest revision once approved (self = approved by its own author); null before. */
+            latest_approval_kind?: ("independent" | "self") | null;
             catalog_id: string;
             catalog_version: string;
             policy_id: string;
@@ -980,6 +982,13 @@ export interface components {
             decided_at: string | null;
             /** Format: date-time */
             published_at: string | null;
+            /**
+             * @description self when the approver authored the revision, independent otherwise; null until approved.
+             * @enum {string|null}
+             */
+            approval_kind?: "independent" | "self" | null;
+            /** @description True when the approver authored a script version this revision introduces; null until approved. */
+            script_author_approved?: boolean | null;
         };
         JobRevisionList: {
             items: components["schemas"]["JobRevision"][];
@@ -1093,6 +1102,13 @@ export interface components {
             outcome?: "succeeded" | "failed" | "timed_out" | "cancelled";
             /** Format: uuid */
             revision_id?: string;
+            /**
+             * @description Set on approve and publish. self when the approver authored the revision.
+             * @enum {string}
+             */
+            approval_kind?: "independent" | "self";
+            /** @description Set on approve. True when the approver authored a script version the revision introduces. */
+            script_author_approved?: boolean;
             /** @description One-time enrollment token returned only on a new binding or reenrollment */
             enrollment_token?: string;
             /** Format: date-time */
@@ -1751,6 +1767,8 @@ export interface operations {
                 latest_state?: "submitted" | "approved" | "rejected" | "published";
                 /** @description Latest revision mode; a comma list matches any */
                 mode?: "local" | "central" | "manual";
+                /** @description Approval label of the latest revision (self = approved by its own author); a comma list matches any */
+                approval_kind?: "independent" | "self";
                 /** @description Environment, lowercase */
                 env?: string;
                 /** @description Case-insensitive substring of the job slug, 2 to 128 characters */
@@ -2598,6 +2616,8 @@ export interface operations {
                 page_token?: components["parameters"]["PageToken"];
                 /** @description Send true to compute total_size (an extra count query). */
                 include_total?: components["parameters"]["IncludeTotal"];
+                /** @description Approval label of the revision (self = approved by its own author); a comma list matches any */
+                approval_kind?: "independent" | "self";
             };
             header?: never;
             path: {
@@ -3836,7 +3856,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Conflict, or self_action_forbidden when the caller authored the revision */
+            /** @description Conflict (the revision is not submitted, or already decided). self_action_forbidden is deprecated and no longer returned since 0.6.0 */
             409: {
                 headers: {
                     [name: string]: unknown;
