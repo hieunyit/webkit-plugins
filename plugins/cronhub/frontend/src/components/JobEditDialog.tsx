@@ -10,15 +10,15 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
 import { describeCronHubError } from '../lib/errors';
-import { defaultTimeZone } from '../lib/format';
+import { defaultTimeZone, formatDuration } from '../lib/format';
 import { useCronHubLabels } from '../lib/labels';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { jobFormSchema, type JobFormValues } from '../lib/validation';
 import { ChangePreview, type PreviewRow } from './ChangePreview';
 import { useScopeId } from '../lib/scope';
 
-const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'reason'];
-const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', reason: '' };
+const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'max_run_minutes', 'reason'];
+const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', max_run_minutes: '', reason: '' };
 
 const toValues = (job: Job): JobFormValues => ({
   slug: job.slug,
@@ -29,6 +29,7 @@ const toValues = (job: Job): JobFormValues => ({
   schedule: job.schedule ?? '',
   timezone: job.timezone || defaultTimeZone(),
   offline_minutes: job.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : '60',
+  max_run_minutes: String(Math.round(job.max_run_seconds / 60)),
   reason: '',
 });
 
@@ -59,12 +60,17 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     enabled: !!scopeId && open,
     queryFn: () => collectAll((page_token) => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } })),
   });
+  const settings = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
+    enabled: !!scopeId && open,
+    queryFn: () => api.GET('/cronhub/settings', { query: { scope_id: scopeId } }),
+  });
   const choices = uniqueTaskPolicies(catalog.data ?? []);
   const targets = (runners.data ?? []).filter((r) => r.enabled && !r.revoked_at);
 
   const conflict = useConflict412<JobFormValues>({
     form,
-    fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes') },
+    fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes'), max_run_minutes: t('job.maxRunMinutes') },
     loadLatest: async () => {
       if (!job) throw new Error('no job to reload');
       const latest = await api.GET('/cronhub/jobs/{id}', { path: { id: job.id }, query: { scope_id: scopeId } });
@@ -109,6 +115,9 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       schedule: isScheduled ? v.schedule : undefined,
       timezone: isScheduled ? v.timezone : undefined,
       offline_ttl_seconds: v.mode === 'local' ? Number(v.offline_minutes) * 60 : undefined,
+      // Revising: an empty or untouched field sends nothing, so the server keeps the latest value to the second (a
+      // value that is not a whole number of minutes would otherwise be rounded here).
+      max_run_seconds: v.max_run_minutes && !(job && v.max_run_minutes === toValues(job).max_run_minutes) ? Number(v.max_run_minutes) * 60 : undefined,
       reason: v.reason,
     };
     try {
@@ -123,6 +132,10 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
         // The server names the API field (seconds); the form edits minutes, and the usual cause is the workspace limit.
         form.setError('offline_minutes', { message: t('job.offlineRefused') });
         setErrors([t('job.offlineRefused')]);
+      } else if (isApiError(err) && err.problem.errors?.some((e) => e.pointer === '/max_run_seconds')) {
+        // The form edits minutes; the server's reason is the workspace cap or a target runner's machine cap.
+        form.setError('max_run_minutes', { message: t('job.maxRunRefused') });
+        setErrors([t('job.maxRunRefused')]);
       } else if (isApiError(err) && err.problem.errors?.length) setErrors(applyProblemErrorsToForm(err, form.setError, FIELDS));
       else setErrors([describeCronHubError(err, t)]);
     }
@@ -133,6 +146,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     { label: L.column('mode'), before: job ? L.mode(job.mode) : undefined, after: L.mode(values.mode) },
     { label: t('job.targets'), before: job ? String(job.target_ids.length) : undefined, after: String(values.target_ids.length) },
     ...(scheduled ? [{ label: t('job.schedule'), before: job?.schedule ?? undefined, after: `${values.schedule} (${values.timezone})` }] : []),
+    { label: t('job.maxRunMinutes'), before: job ? formatDuration(job.max_run_seconds, t) : undefined, after: job && (!values.max_run_minutes || values.max_run_minutes === toValues(job).max_run_minutes) ? formatDuration(job.max_run_seconds, t) : values.max_run_minutes ? formatDuration(Number(values.max_run_minutes) * 60, t) : t('job.maxRunDefault') },
     ...(local ? [{ label: t('job.offlineMinutes'), before: job?.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : undefined, after: values.offline_minutes }] : []),
   ];
   function taskLabel(x: { task_id: string; task_version: string; policy_id: string; policy_version: string }) {
@@ -206,6 +220,15 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
           )}
         </>
       )}
+      <FormField
+        label={t('job.maxRunMinutes')}
+        description={t(job ? 'job.maxRunHintRevise' : 'job.maxRunHint', { cap: formatDuration(settings.data?.max_run_cap_seconds ?? 21600, t) })}
+        error={form.formState.errors.max_run_minutes?.message}
+      >
+        <Input inputMode="numeric" autoComplete="off" placeholder={job ? t('job.maxRunKeep') : t('job.maxRunDefault')} {...form.register('max_run_minutes')} />
+      </FormField>
+      <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHung')}</p>
+      {local && <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHandover')}</p>}
       <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>
         <Input autoComplete="off" {...form.register('reason')} />
       </FormField>

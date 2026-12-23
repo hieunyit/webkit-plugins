@@ -65,6 +65,16 @@ describe('JobDetailPage', () => {
     expect(rows[1]!.textContent).not.toContain('job.selfApproved');
   });
 
+  it('badges a revision that introduced a script version its approver wrote', async () => {
+    const rev = (id: string, n: number, script_author_approved: boolean) => ({ id, job_id: 'job-1', revision_number: n, state: 'approved', active: false, approval_kind: 'self', script_author_approved, created_at: '2026-12-01T00:00:00Z' });
+    requestRaw.mockImplementation(async (path: string) => (path.endsWith('/revisions') ? { data: { items: [rev('r2', 2, true), rev('r1', 1, false)], total_size: 2 } } : { data: job }));
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    expect(rows[0]!.textContent).toContain('job.scriptAuthorApproved');
+    expect(rows[1]!.textContent).not.toContain('job.scriptAuthorApproved');
+  });
+
   it('shows not-found without a retry on 404', async () => {
     requestRaw.mockRejectedValue(problem(404, 'not_found'));
     await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');

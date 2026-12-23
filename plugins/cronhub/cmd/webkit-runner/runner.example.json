@@ -6,6 +6,11 @@
   "state_dir": "/var/lib/webkit-runner",
   "poll_seconds": 2,
   "log_limit_bytes": 16384,
+  "execution": {
+    "central_slots": 1,
+    "local_slots": 8,
+    "max_run_seconds": 21600
+  },
   "tasks": [
     {
       "id": "report.health",

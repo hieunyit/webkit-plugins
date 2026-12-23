@@ -6,12 +6,15 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { taskPolicyKey, uniqueTaskPolicies } from '../lib/catalog';
+import { formatDuration } from '../lib/format';
 import { useCronHubLabels } from '../lib/labels';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { useScopeId } from '../lib/scope';
 
 // Longest offline validity a workspace can allow, in seconds: off, then 1, 2 and 4 hours (plan line 38 caps it at 4 h).
 const OFFLINE_CHOICES = [0, 3600, 7200, 14400];
+// Largest run maximum a revision may ask for, in seconds: 1 h up to the platform limit of 6 h (the default).
+const RUN_CAP_CHOICES = [3600, 7200, 10800, 14400, 21600];
 
 export default function SettingsTab() {
   const { t } = useTranslation('cronhub');
@@ -22,6 +25,7 @@ export default function SettingsTab() {
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [choice, setChoice] = useState('');
   const [offline, setOffline] = useState('');
+  const [runCap, setRunCap] = useState('');
   const settings = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
     enabled: !!scopeId,
@@ -121,6 +125,43 @@ export default function SettingsTab() {
                 {!data.catalog_id && <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.needCatalog')}</p>}
               </>
             )}
+            <h3 className="pt-2 font-medium">{t('settings.runCapTitle')}</h3>
+            <p>{t('settings.runCapCurrent', { duration: formatDuration(data.max_run_cap_seconds, t) })}</p>
+            {can.manage && (
+              <>
+                <Select aria-label={t('settings.runCapChoice')} value={runCap || String(data.max_run_cap_seconds)} onChange={(e) => setRunCap(e.target.value)}>
+                  {[...new Set([...RUN_CAP_CHOICES, data.max_run_cap_seconds])].sort((a, b) => a - b).map((seconds) => (
+                    <option key={seconds} value={String(seconds)}>{formatDuration(seconds, t)}</option>
+                  ))}
+                </Select>
+                <Button
+                  disabledReason={!data.catalog_id ? t('settings.needCatalog') : Number(runCap || data.max_run_cap_seconds) === data.max_run_cap_seconds ? t('settings.runCapUnchanged') : undefined}
+                  onClick={() => data.catalog_id && data.catalog_version && data.policy_id && data.policy_version && setSpec({
+                    title: t('settings.runCapApplyTitle'),
+                    target: [
+                      t('settings.currentLine', { value: formatDuration(data.max_run_cap_seconds, t) }),
+                      t('settings.newLine', { value: formatDuration(Number(runCap), t) }),
+                      t('settings.runCapHint'),
+                      ...(Number(runCap) < data.max_run_cap_seconds ? [t('settings.runCapLowered')] : []),
+                    ],
+                    confirmLabel: t('settings.applyRunCap'),
+                    danger: Number(runCap) < data.max_run_cap_seconds,
+                    confirm: true,
+                    build: (reason) => ({
+                      kind: 'updateSettings',
+                      version: data.version,
+                      body: {
+                        catalog_id: data.catalog_id ?? '', catalog_version: data.catalog_version ?? '', policy_id: data.policy_id ?? '', policy_version: data.policy_version ?? '',
+                        max_run_cap_seconds: Number(runCap), reason,
+                      },
+                    }),
+                  })}
+                >
+                  {t('settings.applyRunCap')}
+                </Button>
+              </>
+            )}
+            <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.runCapHint')}</p>
             <ActionDialog spec={spec} onClose={() => setSpec(null)} />
           </CardContent>
         </Card>

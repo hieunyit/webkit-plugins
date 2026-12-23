@@ -284,40 +284,35 @@ func TestMonitorRenewsTheLeaseAndStopsOnRefusal(t *testing.T) {
 		renewed bool
 	}{{"refused", true, "unknown", false}, {"renewed then cancelled", false, "cancelled", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			var mu sync.Mutex
-			renewals := 0
-			// Every check (one per poll) moves the fake clock one renewal interval ahead of real time, so each poll
-			// finds a renewal due and no real waiting is needed; the lease timer derives from the same clock.
-			var offset atomic.Int64
-			client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
-				switch {
-				case strings.HasSuffix(req.URL.Path, "/check"):
-					offset.Add(int64(maxLease / renewDivisor))
-					mu.Lock()
-					cancelNow := renewals >= 2
-					mu.Unlock()
-					_ = json.NewEncoder(w).Encode(map[string]any{"canceled": cancelNow, "expires_at": time.Now().Add(maxLease)})
-				case strings.HasSuffix(req.URL.Path, "/renew"):
-					if tc.refuse {
-						w.WriteHeader(http.StatusConflict)
-						return
-					}
-					mu.Lock()
-					renewals++
-					mu.Unlock()
-					_ = json.NewEncoder(w).Encode(map[string]any{"expires_at": time.Now().Add(maxLease), "remaining_seconds": int(maxLease / time.Second)})
-				default:
-					w.WriteHeader(http.StatusNoContent) // heartbeat
+			ref := testAttempt(testBinding())
+			w := newAttemptWorker(ref)
+			var renewals atomic.Int32
+			client := testHTTPS(t, func(w2 http.ResponseWriter, req *http.Request) {
+				if !strings.HasSuffix(req.URL.Path, "/renew") {
+					t.Errorf("unexpected operation %s", req.URL.Path)
 				}
+				if tc.refuse {
+					w2.WriteHeader(http.StatusConflict)
+					return
+				}
+				if renewals.Add(1) >= 2 {
+					w.post(checkVerdict{canceled: true}) // what the checker delivers once the center cancels
+				}
+				_ = json.NewEncoder(w2).Encode(map[string]any{"expires_at": time.Now().Add(maxLease), "remaining_seconds": int(maxLease / time.Second)})
 			})
+			// The fake clock moves two seconds with every reading, so renewals fall due without any real waiting; the
+			// poll ticker only paces the loop.
+			var reads atomic.Int64
+			base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 			firstRenewals := 0
-			r := runner{client: client, config: config{LogLimitBytes: 128},
-				now:            func() time.Time { return time.Now().Add(time.Duration(offset.Load())) },
+			r := runner{client: client, config: config{LogLimitBytes: 128}, monitorTick: time.Millisecond,
+				now:            func() time.Time { return base.Add(time.Duration(reads.Add(1)) * 2 * time.Second) },
 				onFirstRenewal: func() { firstRenewals++ },
 				runTask: func(ctx context.Context, task task, limit int, patterns []*regexp.Regexp) outcome {
 					return execute(ctx, task, nil, limit, patterns)
 				}}
-			result := r.monitor(t.Context(), task{Executable: "/usr/bin/sleep", Args: []string{"30"}, WorkingDir: "/", TimeoutSeconds: 120}, testAttempt(testBinding()), r.now().Add(maxLease))
+			plan := monitorPlan{leaseExpires: r.now().Add(maxLease), onRenewed: func() { r.onFirstRenewal() }}
+			result := r.monitor(t.Context(), task{Executable: "/usr/bin/sleep", Args: []string{"30"}, WorkingDir: "/", TimeoutSeconds: 120}, w, plan)
 			if result.status != tc.status {
 				t.Fatalf("status=%s, want %s", result.status, tc.status)
 			}
@@ -333,9 +328,9 @@ func TestConfigAcceptsTimeoutsUpToTheServerCeiling(t *testing.T) {
 	if err := entry.validate(); err != nil {
 		t.Fatalf("one hour: %v", err)
 	}
-	entry.TimeoutSeconds = 3601
+	entry.TimeoutSeconds = int(maxTaskTimeout/time.Second) + 1
 	if err := entry.validate(); err == nil {
-		t.Fatal("a timeout beyond the server's maximum attempt duration was accepted")
+		t.Fatal("a timeout beyond the platform cap was accepted")
 	}
 }
 

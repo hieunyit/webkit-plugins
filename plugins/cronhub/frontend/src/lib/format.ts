@@ -44,3 +44,14 @@ export function isValidTimeZone(zone: string): boolean {
     return false;
   }
 }
+
+/** "6 h", "90 min" or "1 h 30 min" for a number of seconds (run maxima are whole minutes). */
+export function formatDuration(seconds: number | null | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+  if (typeof seconds !== 'number') return EMPTY_VALUE;
+  const minutes = Math.round(seconds / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h > 0 && m > 0) return t('common.durationHoursMinutes', { hours: h, minutes: m });
+  if (h > 0) return t('common.durationHours', { count: h });
+  return t('common.durationMinutes', { count: m });
+}

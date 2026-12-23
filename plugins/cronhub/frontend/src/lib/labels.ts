@@ -67,6 +67,7 @@ export function useCronHubLabels() {
         case 'dashboard': return t('tabs.dashboard');
         case 'runners': return t('tabs.runners');
         case 'jobs': return t('tabs.jobs');
+        case 'scripts': return t('tabs.scripts');
         case 'executions': return t('tabs.executions');
         case 'calendar': return t('tabs.calendar');
         case 'incidents': return t('tabs.incidents');
@@ -117,6 +118,13 @@ export function useCronHubLabels() {
         case 'occurrences': return t('columns.occurrences');
         case 'first_seen_at': return t('columns.first_seen_at');
         case 'last_seen': return t('columns.last_seen');
+        case 'interpreter': return t('columns.interpreter');
+        case 'latest_version': return t('columns.latest_version');
+        case 'digest': return t('columns.digest');
+        case 'size': return t('columns.size');
+        case 'version_number': return t('columns.version_number');
+        case 'author': return t('columns.author');
+        case 'archived': return t('columns.archived');
         default: return v;
       }
     };
@@ -125,6 +133,9 @@ export function useCronHubLabels() {
         case 'latest_state': return t('filters.latest_state');
         case 'mode': return t('filters.mode');
         case 'env': return t('filters.env');
+        case 'approval_kind': return t('filters.approval_kind');
+        case 'interpreter': return t('filters.interpreter');
+        case 'archived': return t('filters.archived');
         case 'q': return t('filters.q');
         case 'status': return t('filters.status');
         case 'trigger_kind': return t('filters.trigger_kind');
@@ -160,6 +171,11 @@ export function useCronHubLabels() {
         case 'revise': return t('actions.revise');
         case 'acknowledge': return t('actions.acknowledge');
         case 'resolve': return t('actions.resolve');
+        case 'addVersion': return t('actions.addVersion');
+        case 'archive': return t('actions.archive');
+        case 'revokeVersion': return t('actions.revokeVersion');
+        case 'view': return t('actions.view');
+        case 'diff': return t('actions.diff');
         default: return v;
       }
     };

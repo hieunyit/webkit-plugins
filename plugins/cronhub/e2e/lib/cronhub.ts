@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { ApiSession } from './api';
 import { readFixtures, takeRecoveryCode } from './state';
 
-export const TAB = { dashboard: 'Home', incidents: 'Incidents', jobs: 'Jobs', executions: 'Executions', calendar: 'Calendar', runners: 'Runners', settings: 'Settings' } as const;
+export const TAB = { dashboard: 'Home', incidents: 'Incidents', jobs: 'Jobs', scripts: 'Scripts', executions: 'Executions', calendar: 'Calendar', runners: 'Runners', settings: 'Settings' } as const;
 
 /** The admin's fixture API session (elevated during setup), for reads that are not the subject of a test. */
 export function adminApi(): ApiSession {

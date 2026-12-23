@@ -4,6 +4,7 @@ import { isApiError, describeFieldError } from '@hieunyit/webkit-core';
 export const MIN_SEARCH_LENGTH = 2;
 
 export const JOB_STATES = ['submitted', 'approved', 'rejected', 'published'] as const;
+export const APPROVAL_KINDS = ['independent', 'self'] as const;
 export const JOB_MODES = ['local', 'central', 'manual'] as const;
 export const ENVIRONMENTS = ['dev', 'staging', 'prod'] as const;
 export const RUN_STATUSES = [
@@ -17,6 +18,7 @@ export const INCIDENT_KINDS = [
   'pause_unacknowledged',
 ] as const;
 export const TRIGGER_KINDS = ['schedule', 'manual', 'rerun'] as const;
+export const SCRIPT_INTERPRETERS = ['bash', 'sh', 'python3'] as const;
 export const BOOLEANS = ['true', 'false'] as const;
 
 /** URL value of a text filter that is long enough to send, otherwise undefined (the query then has no `q`). */

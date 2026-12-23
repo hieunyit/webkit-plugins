@@ -1,0 +1,130 @@
+/// <reference types="vitest/globals" />
+// Governance UI of 0.6.0: the approval_kind filter and badge, the self-approval notice of the approve dialog, the
+// publish dialog copy (drain, pause cleared, Local handover) and the run maximum shown to the approver.
+import type { Job } from '../api/client';
+import { click } from '../testing/harness';
+import { mountAt, settle } from '../testing/router';
+import JobsTab from './JobsTab';
+
+const requestRaw = vi.fn();
+const state = { granted: new Set<string>() };
+vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
+  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
+  usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
+}));
+vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/nav')>()), useCronHubNavigate: () => vi.fn() }));
+
+const base: Job = {
+  id: 'j', scope_id: 's', env: 'dev', slug: 'job-a', version: 1, active_revision_id: null, paused_at: null, latest_revision_id: 'rev-1', latest_state: 'approved',
+  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null, max_run_seconds: 21600,
+};
+let jobs: Job[];
+let revisionAuthor: string;
+let inFlight: number;
+let activeMaxRun: number;
+beforeEach(() => {
+  document.body.replaceChildren();
+  requestRaw.mockReset();
+  state.granted = new Set();
+  jobs = [base];
+  revisionAuthor = 'me';
+  inFlight = 0;
+  activeMaxRun = 7200;
+  requestRaw.mockImplementation(async (path: string) => {
+    if (path === '/cronhub/jobs') return { data: { items: jobs } };
+    if (path === '/cronhub/runs') return { data: { items: [], total_size: inFlight } };
+    if (path.includes('/revisions/')) return { data: { id: path.split('/').pop(), max_run_seconds: path.endsWith('active-rev') ? activeMaxRun : 21600, job_id: 'j', revision_number: 2, state: 'submitted', active: false, catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_mode: 'pinned', target_ids: ['x'], schedule: null, timezone: null, offline_ttl_seconds: null, created_by: revisionAuthor, created_at: '2026-12-01T00:00:00Z' } };
+    return { data: {} };
+  });
+});
+
+const dialogText = () => document.body.querySelector('[role="dialog"]')?.textContent ?? '';
+const rowButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].find((b) => b.textContent === label)!;
+async function render(granted: string[], url = '/cronhub/jobs') {
+  state.granted = new Set(granted);
+  await mountAt(<JobsTab />, url);
+  await settle();
+}
+
+describe('approval kind', () => {
+  it('sends the approval_kind filter and keeps it in the URL', async () => {
+    await render([], '/cronhub/jobs?approval_kind=self');
+    expect(requestRaw.mock.calls.find((c) => c[0] === '/cronhub/jobs')![1].query.approval_kind).toBe('self');
+  });
+
+  it('badges a job whose latest revision was self-approved, and only that one', async () => {
+    jobs = [{ ...base, id: 'a', slug: 'self-job', latest_approval_kind: 'self' }, { ...base, id: 'b', slug: 'other-job', latest_approval_kind: 'independent' }];
+    await render([]);
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    expect(rows.find((r) => r.textContent?.includes('self-job'))!.textContent).toContain('job.selfApproved');
+    expect(rows.find((r) => r.textContent?.includes('other-job'))!.textContent).not.toContain('job.selfApproved');
+  });
+});
+
+describe('approve dialog', () => {
+  it('tells the author they are approving their own revision, and shows the run maximum', async () => {
+    jobs = [{ ...base, latest_state: 'submitted' }];
+    await render(['cronhub:approve']);
+    await click(rowButton('actions.approve'));
+    await settle();
+    expect(document.body.querySelector('[data-testid="self-approval-notice"]')?.textContent).toContain('job.selfApprovalNotice');
+    expect(dialogText()).toContain('job.maxRunLine');
+  });
+
+  it('does not show the notice when someone else wrote the revision', async () => {
+    revisionAuthor = 'someone-else';
+    jobs = [{ ...base, latest_state: 'submitted' }];
+    await render(['cronhub:approve']);
+    await click(rowButton('actions.approve'));
+    await settle();
+    expect(document.body.querySelector('[data-testid="self-approval-notice"]')).toBeNull();
+    expect(dialogText()).toContain('job.maxRunLine');
+  });
+});
+
+describe('publish dialog copy', () => {
+  it('explains drain; a Local job adds the handover time (twice the run maximum), a paused job says publishing clears the pause', async () => {
+    jobs = [{ ...base, mode: 'local', paused_at: '2026-12-01T00:00:00Z', active_revision_id: 'active-rev', max_run_seconds: 21600 }];
+    await render(['cronhub:publish']);
+    await click(rowButton('actions.publish'));
+    await settle();
+    expect(dialogText()).toContain('job.consequence.publishDrain');
+    expect(dialogText()).toContain('job.consequence.publishClearsPause');
+    expect(dialogText()).toContain('job.consequence.publishLocal');
+    // The numbers come from the ACTIVE revision (2 h), not from the revision being published (6 h).
+    expect(requestRaw.mock.calls.some((c) => String(c[0]).endsWith('/revisions/active-rev'))).toBe(true);
+  });
+
+  it('a job never published has no previous runs, so no drain sentence', async () => {
+    await render(['cronhub:publish']);
+    await click(rowButton('actions.publish'));
+    await settle();
+    expect(dialogText()).not.toContain('job.consequence.publishDrain');
+  });
+
+  it('a running Central job that is not paused gets neither the pause nor the Local sentence', async () => {
+    jobs = [{ ...base, active_revision_id: 'active-rev' }];
+    await render(['cronhub:publish']);
+    await click(rowButton('actions.publish'));
+    await settle();
+    expect(dialogText()).toContain('job.consequence.publishDrain');
+    expect(dialogText()).not.toContain('job.consequence.publishClearsPause');
+    expect(dialogText()).not.toContain('job.consequence.publishLocal');
+    expect(dialogText()).not.toContain('job.inFlight');
+  });
+
+  it('counts runs still in flight and links to them', async () => {
+    inFlight = 2;
+    await render(['cronhub:publish']);
+    await click(rowButton('actions.publish'));
+    await settle();
+    expect(dialogText()).toContain('job.inFlight');
+    expect(dialogText()).toContain('job.inFlightOpen');
+    const run = requestRaw.mock.calls.find((c) => c[0] === '/cronhub/runs')![1].query;
+    // claimed attempts have not started and follow the new revision, so only running and cancelling ones count
+    const statuses = requestRaw.mock.calls.filter((c) => c[0] === '/cronhub/runs').map((c) => c[1].query.status).sort();
+    expect(statuses).toEqual(['cancel_requested', 'running']);
+    expect(run.job_id).toBe('j');
+  });
+});

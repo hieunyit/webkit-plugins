@@ -13,7 +13,8 @@
     "settings": "Settings",
     "executions": "Executions",
     "calendar": "Calendar",
-    "incidents": "Incidents"
+    "incidents": "Incidents",
+    "scripts": "Scripts"
   },
   "common": {
     "scope": "Workspace",
@@ -38,7 +39,10 @@
     "close": "Close",
     "noScopes": "You do not have access to any workspace. Ask an administrator for a CronHub role on a workspace.",
     "scopesTruncated": "Only the first 100 workspaces are listed.",
-    "accessUnavailable": "Your access to this workspace could not be checked."
+    "accessUnavailable": "Your access to this workspace could not be checked.",
+    "durationHours": "{{count}} h",
+    "durationMinutes": "{{count}} min",
+    "durationHoursMinutes": "{{hours}} h {{minutes}} min"
   },
   "dashboard": {
     "jobs": "Jobs",
@@ -97,7 +101,7 @@
     "timezone": "Time zone (IANA, required for central mode)",
     "createDraft": "Create draft",
     "createRevision": "Submit new revision",
-    "approvalHint": "A separate authorized approver must approve and publish the revision before it can run.",
+    "approvalHint": "An authorized approver must approve and publish the revision before it can run. An approver may approve their own revision; it is then labelled self-approved.",
     "revisionHistory": "Revision history · {{slug}}",
     "noRevisions": "No revisions are available.",
     "compareRevision": "Compare revision with active",
@@ -145,13 +149,34 @@
       "run": "Creates one execution of the published revision on its target runners.",
       "pause": "Scheduled runs stop until the job is resumed or published again. Executions already claimed by runners are not interrupted.",
       "rollback": "Creates a new revision copying revision {{number}}. It must be approved and published again before it takes effect. Changes it would apply are listed below.",
-      "resume": "Scheduled runs start again from the next minute. Runs that were due while the job was paused are skipped, not made up. Executions already running or still unknown are not changed."
+      "resume": "Scheduled runs start again from the next minute. Runs that were due while the job was paused are skipped, not made up. Executions already running or still unknown are not changed.",
+      "publishDrain": "Runs that already started keep running with the previous revision until they finish or reach their run maximum ({{duration}}). Publishing never stops them; cancel an execution if you must.",
+      "publishClearsPause": "This job is paused. Publishing clears the pause: scheduled runs start again.",
+      "publishLocal": "Local job: the machine may keep running the previous version for up to {{hours}} hours before the change takes effect."
     },
     "pauseReason": "Pause reason",
     "offlineMinutes": "Offline validity (minutes)",
     "offlineHint": "How long the runner may keep running this schedule without hearing from the center, 5 to 240 minutes. It must not exceed the workspace limit in Settings.",
     "localExplanation": "The runner owns this schedule and fires it itself, even when it cannot reach the center, but only for the offline validity below and only while it holds the approved revision. It reports each run afterwards. Pausing is a request each machine must confirm. Local mode must be allowed for the workspace in Settings and the runner must have it enabled.",
-    "offlineRefused": "The workspace does not allow this offline validity. Choose a shorter time, or raise the limit in Settings."
+    "offlineRefused": "The workspace does not allow this offline validity. Choose a shorter time, or raise the limit in Settings.",
+    "scriptAuthorApproved": "Script author approved",
+    "approvalKind": {
+      "self": "Self-approved",
+      "independent": "Approved by someone else"
+    },
+    "selfApprovalNotice": "You wrote this revision. Approving it is recorded as a self-approval, visible in the history, the audit log and the job list.",
+    "maxRunLine": "Run maximum: {{duration}}",
+    "maxRunMinutes": "Run maximum (minutes)",
+    "maxRunDefault": "Default",
+    "maxRunHint": "1 to 360 minutes. Leave it empty for the default: 6 h, or the workspace limit if that is lower (now {{cap}}), and 1 h when a target runner does not support long runs. A runner may also lower it to its own limit.",
+    "maxRunHung": "A run that hangs keeps its runner slot until this time is up, so with the skip overlap policy every run due in that time is skipped. Set a lower value if the job is short. The value cannot be changed afterwards; a new revision can.",
+    "maxRunHandover": "For a Local job, handing over to a new revision can take up to twice this time (the run in flight plus a run started from the queue before the stop).",
+    "maxRunRefused": "The run maximum is above the workspace limit or the limit of a target runner. Lower it, or change the limit in Settings.",
+    "inFlight_one": "{{count}} run of the previous revision is still in flight. Publishing does not stop it.",
+    "inFlight_other": "{{count}} runs of the previous revision are still in flight. Publishing does not stop them.",
+    "inFlightOpen": "Open executions",
+    "maxRunKeep": "Keep current",
+    "maxRunHintRevise": "1 to 360 minutes. Leave it unchanged (or empty) to keep the current value of this job exactly. The workspace limit is {{cap}}, and a target runner may have a lower limit of its own. A runner without long-run support only accepts 1 h."
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -171,7 +196,15 @@
     "applyOffline": "Save Local mode limit",
     "offlineApplyTitle": "Change the Local mode limit",
     "offlineHint": "Lowering it or switching it off stops every Local runner at its next contact. Runners also need local_schedule enabled in their own configuration.",
-    "needCatalog": "Choose and save the active catalog and policy first."
+    "needCatalog": "Choose and save the active catalog and policy first.",
+    "runCapTitle": "Run maximum limit",
+    "runCapCurrent": "A revision may ask for a run maximum of up to {{duration}}.",
+    "runCapChoice": "Longest run maximum",
+    "applyRunCap": "Save run maximum limit",
+    "runCapApplyTitle": "Change the run maximum limit",
+    "runCapHint": "The default for a new revision is 6 h or this limit, whichever is lower. A hung run keeps its runner busy for up to the run maximum.",
+    "runCapLowered": "Lowering it never stops a running attempt. Revisions above the new limit can no longer be approved, published or run, and their scheduled work is denied.",
+    "runCapUnchanged": "Choose a different value first."
   },
   "run": {
     "logs": "Execution log",
@@ -242,7 +275,14 @@
     "subject": "Subject",
     "occurrences": "Occurrences",
     "first_seen_at": "First seen",
-    "last_seen": "Last seen"
+    "last_seen": "Last seen",
+    "interpreter": "Interpreter",
+    "latest_version": "Latest version",
+    "digest": "SHA-256",
+    "size": "Size",
+    "version_number": "Version",
+    "author": "Author",
+    "archived": "Archived"
   },
   "actions": {
     "history": "History",
@@ -261,7 +301,12 @@
     "reconcile": "Reconcile",
     "resume": "Resume",
     "acknowledge": "Acknowledge",
-    "resolve": "Resolve"
+    "resolve": "Resolve",
+    "addVersion": "Add version",
+    "archive": "Archive",
+    "revokeVersion": "Revoke version",
+    "view": "View",
+    "diff": "Compare"
   },
   "errors": {
     "generic": "The request failed. Try again.",
@@ -276,7 +321,13 @@
     "selfAction": "You cannot approve or publish your own change. Ask another authorized person.",
     "idempotencyReused": "This request was already sent with different content. Reload the page and submit again.",
     "validation": "Some fields are invalid. Check the highlighted fields and try again.",
-    "invalidTransition": "The attempt is no longer in a state that allows this action, or it cannot take the chosen outcome. Reload the page and review it."
+    "invalidTransition": "The attempt is no longer in a state that allows this action, or it cannot take the chosen outcome. Reload the page and review it.",
+    "scriptUnchanged": "Nothing changed: the content, interpreter and parameters are identical to the latest version. Change something to add a version.",
+    "scriptArchived": "This script is archived and takes no new version.",
+    "scriptRevoked": "This script version was revoked and can no longer be used.",
+    "scriptQuota": "This workspace reached its script limit (scripts, versions or total size). Archive or reduce scripts first.",
+    "scriptSecret": "The script looks like it contains a secret. Remove it and keep secrets in machine-local files.",
+    "rateLimited": "Too many requests at once. Wait a moment and try again."
   },
   "status": {
     "queued": "Queued",
@@ -339,7 +390,10 @@
     "nameRequired": "Enter a runner name.",
     "serviceAccountRequired": "Choose a service account.",
     "outcomeRequired": "Choose an outcome.",
-    "offlineInvalid": "Enter whole minutes between 5 and 240."
+    "offlineInvalid": "Enter whole minutes between 5 and 240.",
+    "contentRequired": "Enter the script source.",
+    "contentTooLarge": "The source is larger than 256 KiB.",
+    "maxRunInvalid": "Enter whole minutes between 1 and 360, or leave it empty for the default."
   },
   "filters": {
     "latest_state": "Revision state",
@@ -364,7 +418,11 @@
     "kind": "Kind",
     "last_seen_at_after": "Last seen from",
     "last_seen_at_before": "Last seen before",
-    "searchIncidents": "Search by job or runner name (2+ characters)"
+    "searchIncidents": "Search by job or runner name (2+ characters)",
+    "approval_kind": "Approval",
+    "interpreter": "Interpreter",
+    "archived": "Archived",
+    "searchScripts": "Search by script name or slug (2+ characters)"
   },
   "calendar": {
     "start": "From",
@@ -468,5 +526,148 @@
       "acknowledged_at": "Acknowledged",
       "resolved_at": "Resolved"
     }
+  },
+  "script": {
+    "listHint": "Managed scripts and their versions. Every reader sees names, digests and parameter contracts; the source is shown only to people who can write or approve.",
+    "createAction": "Create script",
+    "emptyTitle": "No scripts yet",
+    "emptyHint": "Create a script, then reference its versions from a job revision.",
+    "activeOnly": "Active only",
+    "archivedOnly": "Archived only",
+    "archivedBadge": "Archived",
+    "revokedBadge": "Revoked",
+    "bytes_one": "{{count}} byte",
+    "bytes_other": "{{count}} bytes",
+    "backToList": "Back to scripts",
+    "metadataOnly": "You can see script names, versions, digests and parameters. The source and the diff need the write or approve permission.",
+    "noSourceForYou": "The source is shown only to people with the write or approve permission.",
+    "name": "Name",
+    "slug": "Slug",
+    "slugHint": "Unique in the workspace. Cannot be changed.",
+    "description": "Description",
+    "sha256": "SHA-256 of the content",
+    "archiveReason": "Archive reason",
+    "reasonLabel": "Reason of this version",
+    "createTitle": "Create script",
+    "createHint": "Creates the script and its version 1. Versions are immutable.",
+    "versionTitle": "New version of {{slug}}",
+    "versionHint": "Creates version {{number}}. It starts from the latest version; nothing changes for existing revisions.",
+    "createSubmit": "Create script",
+    "versionSubmit": "Add version",
+    "interpreter": "Interpreter",
+    "interpreterHint": "Fixed list. Changing the interpreter alone makes a new version.",
+    "interpreters": {
+      "bash": "bash",
+      "sh": "sh",
+      "python3": "python3"
+    },
+    "content": "Source",
+    "contentHint": "UTF-8 with LF line endings, at most 256 KiB. Never put secrets in a script; read them from machine-local files.",
+    "size": "{{size}} of {{max}} bytes",
+    "lineNumber": "Line {{line}}",
+    "lineExcerpt": "Line {{line}}:",
+    "spaceMarker": "Space-like character {{code}}",
+    "spaceLikeNotice_one": "{{count}} line contains a space-like character that is not a normal space (for example a no-break space). The viewer and the diff show it as a marker:",
+    "spaceLikeNotice_other": "{{count}} lines contain a space-like character that is not a normal space (for example a no-break space). The viewer and the diff show it as a marker:",
+    "hiddenCharacter": "Line {{line}} contains an invisible or control character that can hide code from a reviewer.",
+    "hiddenCharacterAction": "Remove the invisible character from these lines (retype the line if you cannot see it):",
+    "secretWarning": "Lines {{lines}} look like password-style assignments. That is often fine (for example reading a password from a file), but check that no secret value is written in the script.",
+    "secretAcknowledge": "I checked these lines: none of them contains a secret value. This confirmation is recorded in the audit log.",
+    "secretBlockedLine": "Line {{line}} looks like a {{kind}} and cannot be saved.",
+    "secretBlockedPointer": "The field {{pointer}} looks like a {{kind}} and cannot be saved.",
+    "secretBlockedHint": "Remove the value. Scripts read secrets from machine-local files, never from their source.",
+    "secretKind": {
+      "authorization_token": "credential token",
+      "webkit_token": "Webkit token",
+      "private_key": "private key",
+      "aws_access_key": "cloud access key",
+      "other": "secret"
+    },
+    "versions": "Versions of {{slug}}",
+    "versionsImmutable": "Versions are immutable. A change is a new version; revoking a version is irreversible and stops runs that use it.",
+    "noVersions": "This script has no versions.",
+    "versionName": "{{slug}} version {{number}}",
+    "versionOption": "Version {{number}}",
+    "versionView": "{{slug}} · version {{number}}",
+    "sourceOf": "Source of {{name}}",
+    "revokedNotice": "Revoked ({{at}}): {{reason}}",
+    "diffTitle": "Compare versions",
+    "diffAgainst": "Compare version {{number}} with",
+    "diffPick": "Choose a version",
+    "diffSummary": "Version {{from}} to {{to}}: {{additions}} added, {{deletions}} removed.",
+    "diffIdentical": "Versions {{from}} and {{to}} have identical content.",
+    "diffRegion": "Differences between version {{from}} and version {{to}}",
+    "diffVersion": "Version {{number}}",
+    "diffOldLine": "Old",
+    "diffNewLine": "New",
+    "diffAdded": "Added line",
+    "diffRemoved": "Removed line",
+    "diffBusy": "The server is busy with other comparisons. Try again in a moment.",
+    "diffBusyAfter": "The server is busy with other comparisons. Try again in {{seconds}} seconds.",
+    "diffRetry": "Try again",
+    "targetLine": "Script {{slug}}",
+    "targetVersionLine": "Script {{slug}}, version {{number}}",
+    "dialog": {
+      "archive": "Archive {{slug}}",
+      "revoke": "Revoke version {{number}} of {{slug}}"
+    },
+    "consequence": {
+      "archive": "No new version and no new revision can use this script. Published revisions keep running.",
+      "revoke": "Irreversible emergency brake: runs that use this version are stopped and no revision can run it. This is not an approval and cannot be undone. A Local runner that is offline keeps running a revoked version until its offline window expires; it learns of the revocation only when it reaches the center."
+    },
+    "param": {
+      "title": "Parameters",
+      "hint": "Values reach the script as CRONHUB_PARAM_<NAME> environment variables. Never use a parameter for a secret.",
+      "none": "No parameters.",
+      "entry": "Parameter {{name}}",
+      "name": "Name",
+      "nameOf": "Name of parameter {{index}}",
+      "type": "Type",
+      "typeOf": "Type of {{name}}",
+      "types": {
+        "string": "Text",
+        "integer": "Integer",
+        "boolean": "Yes/No",
+        "enum": "One of a list"
+      },
+      "maxLength": "Longest value",
+      "maxLengthOf": "Longest value of {{name}}",
+      "pattern": "Pattern (RE2)",
+      "patternHint": "Anchored by the server: the whole value must match.",
+      "patternOf": "Pattern of {{name}}",
+      "min": "Smallest value",
+      "minOf": "Smallest value of {{name}}",
+      "max": "Largest value",
+      "maxOf": "Largest value of {{name}}",
+      "values": "Allowed values",
+      "valuesHint": "One per line, 1 to 64 values.",
+      "valuesOf": "Allowed values of {{name}}",
+      "default": "Default",
+      "defaultHint": "Optional. Never a secret.",
+      "defaultOf": "Default of {{name}}",
+      "description": "Description",
+      "descriptionOf": "Description of {{name}}",
+      "required": "Required",
+      "requiredOf": "{{name}} is required",
+      "manual": "Operator can set it on a Manual run",
+      "manualOf": "{{name}} can be set on a Manual run",
+      "add": "Add parameter",
+      "remove": "Remove",
+      "removeOf": "Remove parameter {{name}}",
+      "fixFirst": "Fix the highlighted parameters first.",
+      "problem": {
+        "name": "Use a lowercase name of up to 32 characters: letters, digits and underscores, starting with a letter.",
+        "duplicate": "Parameter names must be unique.",
+        "range": "An integer needs a smallest and a largest whole value, smallest first.",
+        "enumValues": "Give between 1 and 64 allowed values.",
+        "enumDefault": "The default must be one of the allowed values.",
+        "integerDefault": "The default must be a whole number within the range.",
+        "maxLength": "The longest value must be a whole number between 1 and 1024."
+      }
+    },
+    "hiddenMarker": "Hidden character {{code}}",
+    "conflictLatest": "Latest version",
+    "loadFailed": "The current version of this script could not be loaded, so nothing can be saved. Close the dialog and try again.",
+    "paramPointer": "parameter {{name}} ({{field}})"
   }
 }
