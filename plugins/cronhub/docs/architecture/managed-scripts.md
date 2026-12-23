@@ -167,6 +167,23 @@ rows have no further use.
 
 Migration **00020** adds the index for the sweep, built `CONCURRENTLY` in its own no-transaction file, as 00016 does.
 
+### 2.6 Implementation notes (PR B2)
+
+- **Default `max_run_seconds` and older runners.** The default is `min(21 600, max_run_cap_seconds)`, lowered to what
+  every target accepts: 3 600 for a target without `long_run/1`, its advertised machine cap otherwise. Without this, the
+  6 h default would make every revision for a 0.5 runner fail the `long_run/1` gate, and the 0.5 UI (which does not
+  send the field) could no longer write revisions. An explicit value is checked strictly (422 as in §2.1).
+- **Reply fields only for `long_run/1`.** The 0.5 runner decodes claim, start and check replies with
+  `DisallowUnknownFields`. `max_run_seconds` (claim) and `ceiling_remaining_seconds` (claim, start, check) are therefore
+  sent only to a runner whose binding advertises `long_run/1`; an older runner gets exactly the 0.5 fields.
+- **Drain scope.** The relaxed rule applies once `started_at` is set. A claimed attempt that has not started is still
+  checked strictly at `start` (active revision, no pause, binding catalog, `long_run/1`), like `claimAttempt`.
+- **Machine cap.** `checkTargets` reads `runner_bindings.profile -> max_run_seconds` when it is a number. B2 does not
+  write the profile; the heartbeat `profile` arrives with R1.
+- **Sweep index.** 00020 indexes `attempt_lease_renewals (renewed_at)`. Every renewal precedes the finish of its
+  attempt, so walking old renewals finds all rows of attempts finished before the cutoff without touching the rows of
+  runs in flight. Unknown attempts (no `finished_at`) keep their rows until resolved.
+
 ## 3. Overlap policy (D2)
 
 ### 3.1 Revision fields

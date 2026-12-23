@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: CronHub Plugin API
-  version: 0.5.0
+  version: 0.6.0
   description: Scoped job governance, machine bindings and durable execution history.
   x-changelog:
+    - version: 0.6.0
+      date: '2026-12-23'
+      changes:
+        - 'Long runs (ADR docs/architecture/managed-scripts.md section 2). Revisions: max_run_seconds (new, 60-21600, immutable once written) on POST /cronhub/jobs and POST /cronhub/jobs/{id}/revisions, returned by jobs and revisions. When it is omitted the revision gets min(21600, workspace max_run_cap_seconds), lowered to what every target accepts (3600 for a runner without long_run/1, its advertised machine cap otherwise), so older runners and clients that do not send the field keep working. A value out of range or above the workspace cap is 422 /max_run_seconds; a target without long_run/1 for a value above 3600 is 422 /target_ids/<i>; a value above a target''s advertised machine cap is 422 /max_run_seconds. A stored revision above a cap lowered later cannot be approved, published, rolled back to or run (409 invalid_state_transition); a rollback keeps the source revision''s value. PATCH /cronhub/settings takes optional max_run_cap_seconds (60-21600, default 21600) and GET /cronhub/settings returns it. Machine protocol: the lease ceiling is now the claim + max_run_seconds + 120 s grace (it was the claim + 1 h; existing revisions carry 3600), so lease_limit_reached means the run used up its own maximum. A runner that advertises the heartbeat capability long_run/1 receives max_run_seconds in the claim reply and ceiling_remaining_seconds (seconds left to the ceiling on the server clock, counted from the claim) in the claim, start and check replies; an older runner gets exactly the previous fields and is never offered a revision above 3600 s (claim, Central dispatch and Local sync skip it; its queued attempts end policy_denied). Credential renewal no longer revokes attempts in flight: the runner''s claimed, running and cancel-requested attempts move to the renewed generation in the same transaction; re-enroll, revoke and disable still revoke them. Drain: once an attempt has started, pausing the job, publishing another revision (which also clears a pause) or a change of the runner''s advertised catalog no longer cancels it (check stays canceled false, renew keeps working) and it runs to its own maximum; cancel, archive, a change of the workspace catalog or policy reference and a stale credential still revoke it. Queued attempts and claims stay strict: a paused or superseded job is never claimed or started. The cronhub.archive_reconcile job now also deletes the lease renewal rows of attempts finished more than 24 hours ago, in batches of 1000, within a 2-second budget per pass. Migration 00020 builds the index attempt_lease_renewals (renewed_at) CONCURRENTLY; 00001-00019 are unchanged. Plugin version 0.6.0.'
     - version: 0.5.0
       date: '2026-12-23'
       changes:
@@ -4705,6 +4709,9 @@ components:
           anyOf:
           - type: integer
           - type: 'null'
+        max_run_seconds:
+          description: Run maximum of the latest revision, in seconds (60-21600).
+          type: integer
       required:
       - id
       - scope_id
@@ -4724,6 +4731,7 @@ components:
       - schedule
       - timezone
       - offline_ttl_seconds
+      - max_run_seconds
       additionalProperties: false
     JobDetail:
       allOf:
@@ -4879,6 +4887,9 @@ components:
         offline_ttl_seconds:
           description: Offline validity window of a local revision, in seconds past the last confirmation; null for other modes.
           type: [integer, 'null']
+        max_run_seconds:
+          description: Run maximum in seconds (60-21600). The lease of an attempt ends at the latest at its claim plus this value plus 120 s. Revisions written before 0.6.0 carry 3600.
+          type: integer
         created_by: {type: string, format: uuid}
         created_at: {type: string, format: date-time}
         submitted_at:
@@ -4890,7 +4901,7 @@ components:
         published_at:
           type: [string, 'null']
           format: date-time
-      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, created_by, created_at, submitted_at, decided_at, published_at]
+      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, max_run_seconds, created_by, created_at, submitted_at, decided_at, published_at]
       additionalProperties: false
     JobRevisionList:
       type: object
@@ -4996,6 +5007,9 @@ components:
         offline_max_seconds:
           description: Longest offline validity a Local revision may carry in this workspace; 0 switches Local mode off.
           type: integer
+        max_run_cap_seconds:
+          description: Largest max_run_seconds a revision may carry in this workspace (60-21600, default 21600).
+          type: integer
         catalog_id:
           anyOf:
           - type: string
@@ -5015,6 +5029,7 @@ components:
       required:
       - version
       - offline_max_seconds
+      - max_run_cap_seconds
       - catalog_id
       - catalog_version
       - policy_id
@@ -5035,6 +5050,11 @@ components:
           type: integer
           minimum: 0
           maximum: 14400
+        max_run_cap_seconds:
+          description: Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409).
+          type: integer
+          minimum: 60
+          maximum: 21600
         reason:
           type: string
       required:
@@ -5075,6 +5095,11 @@ components:
           type: integer
           minimum: 300
           maximum: 14400
+        max_run_seconds:
+          description: 'Run maximum in seconds, immutable once written. Default: min(21600, workspace max_run_cap_seconds), lowered to what every target accepts (3600 for a runner without long_run/1). Above 3600 every target must advertise long_run/1 (422 /target_ids/<i>); above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
+          type: integer
+          minimum: 60
+          maximum: 21600
         reason:
           type: string
       required:
@@ -5115,6 +5140,11 @@ components:
           type: integer
           minimum: 300
           maximum: 14400
+        max_run_seconds:
+          description: 'Run maximum in seconds, immutable once written. Default: min(21600, workspace max_run_cap_seconds), lowered to what every target accepts (3600 for a runner without long_run/1). Above 3600 every target must advertise long_run/1 (422 /target_ids/<i>); above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
+          type: integer
+          minimum: 60
+          maximum: 21600
         reason:
           type: string
       required:
@@ -5429,7 +5459,7 @@ components:
           items:
             $ref: '#/components/schemas/TaskRef'
         capabilities:
-          description: What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules.
+          description: What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds above 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies.
           type: array
           maxItems: 16
           items:
@@ -5644,6 +5674,12 @@ components:
         expires_at:
           type: string
           format: date-time
+        max_run_seconds:
+          description: The revision's run maximum. Sent only to a runner that advertises long_run/1.
+          type: integer
+        ceiling_remaining_seconds:
+          description: Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1.
+          type: integer
       required:
       - protocol_version
       - runner_id
@@ -5885,6 +5921,9 @@ components:
         expires_at:
           type: string
           format: date-time
+        ceiling_remaining_seconds:
+          description: Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock. Sent only to a runner that advertises long_run/1.
+          type: integer
       required:
       - canceled
       - expires_at

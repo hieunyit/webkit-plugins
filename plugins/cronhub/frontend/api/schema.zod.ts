@@ -115,6 +115,7 @@ export const JobSchema = /* @__PURE__ */ (() =>
     schedule: z.string().nullable(),
     timezone: z.string().nullable(),
     offline_ttl_seconds: z.int().nullable(),
+    max_run_seconds: z.int(),
   }))();
 
 export const JobDetailSchema = /* @__PURE__ */ (() =>
@@ -186,6 +187,7 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     schedule: z.string().nullable(),
     timezone: z.string().nullable(),
     offline_ttl_seconds: z.int().nullable(),
+    max_run_seconds: z.int(),
     created_by: z.uuid(),
     created_at: z.iso.datetime({ offset: true }),
     submitted_at: z.iso.datetime({ offset: true }).nullable(),
@@ -236,6 +238,7 @@ export const SettingsSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     version: z.int(),
     offline_max_seconds: z.int(),
+    max_run_cap_seconds: z.int(),
     catalog_id: z.string().nullable(),
     catalog_version: z.string().nullable(),
     policy_id: z.string().nullable(),
@@ -249,6 +252,7 @@ export const UpdateSettingsSchema = /* @__PURE__ */ (() =>
     policy_id: z.string(),
     policy_version: z.string(),
     offline_max_seconds: z.int().min(0).max(14400).optional(),
+    max_run_cap_seconds: z.int().min(60).max(21600).optional(),
     reason: z.string(),
   }))();
 
@@ -265,6 +269,7 @@ export const CreateJobSchema = /* @__PURE__ */ (() =>
     schedule: z.string().optional(),
     timezone: z.string().optional(),
     offline_ttl_seconds: z.int().min(300).max(14400).optional(),
+    max_run_seconds: z.int().min(60).max(21600).optional(),
     reason: z.string(),
   }))();
 
@@ -279,6 +284,7 @@ export const CreateRevisionSchema = /* @__PURE__ */ (() =>
     schedule: z.string().optional(),
     timezone: z.string().optional(),
     offline_ttl_seconds: z.int().min(300).max(14400).optional(),
+    max_run_seconds: z.int().min(60).max(21600).optional(),
     reason: z.string(),
   }))();
 
@@ -478,6 +484,8 @@ export const ClaimSchema = /* @__PURE__ */ (() =>
     policy_id: z.string(),
     policy_version: z.string(),
     expires_at: z.iso.datetime({ offset: true }),
+    max_run_seconds: z.int().optional(),
+    ceiling_remaining_seconds: z.int().optional(),
   }))();
 
 export const RenewLeaseSchema = /* @__PURE__ */ (() =>
@@ -596,4 +604,5 @@ export const LeaseSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     canceled: z.boolean(),
     expires_at: z.iso.datetime({ offset: true }),
+    ceiling_remaining_seconds: z.int().optional(),
   }))();
