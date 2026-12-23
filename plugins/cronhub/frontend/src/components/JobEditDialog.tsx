@@ -119,7 +119,11 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       onClose();
     } catch (err) {
       if (await conflict.handle(err, v)) return;
-      if (isApiError(err) && err.problem.errors?.length) setErrors(applyProblemErrorsToForm(err, form.setError, FIELDS));
+      if (isApiError(err) && err.problem.errors?.some((e) => e.pointer === '/offline_ttl_seconds')) {
+        // The server names the API field (seconds); the form edits minutes, and the usual cause is the workspace limit.
+        form.setError('offline_minutes', { message: t('job.offlineRefused') });
+        setErrors([t('job.offlineRefused')]);
+      } else if (isApiError(err) && err.problem.errors?.length) setErrors(applyProblemErrorsToForm(err, form.setError, FIELDS));
       else setErrors([describeCronHubError(err, t)]);
     }
   });

@@ -97,6 +97,21 @@ describe('JobEditDialog', () => {
     expect(writes[0]!.init.body).toMatchObject({ mode: 'local', schedule: '*/5 * * * *', timezone: 'Asia/Ho_Chi_Minh', offline_ttl_seconds: 5400 });
   });
 
+  it('explains a refused offline validity instead of a generic range error', async () => {
+    writeImpl = () => { throw problem(422, [{ pointer: '/offline_ttl_seconds', code: 'out_of_range', message: 'English text' }], 'validation_failed'); };
+    await open(null);
+    await typeInto(field('mode'), 'local');
+    await typeInto(field('slug'), 'edge');
+    await typeInto(field('task_policy'), 'backup@1|std@1');
+    await typeInto(field('target_ids'), 'r1');
+    await typeInto(field('schedule'), '* * * * *');
+    await typeInto(field('timezone'), 'UTC');
+    await typeInto(field('reason'), 'edge');
+    await click(submit());
+    await flush();
+    expect(document.body.textContent).toContain('job.offlineRefused');
+  });
+
   it('sends no offline validity for a central job', async () => {
     await open(job);
     await typeInto(field('mode'), 'central');

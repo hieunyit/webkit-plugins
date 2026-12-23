@@ -141,7 +141,8 @@
     "pauseReason": "Lý do tạm dừng",
     "offlineMinutes": "Thời hạn chạy ngoại tuyến (phút)",
     "offlineHint": "Thời gian tối đa runner được tự chạy lịch này khi không liên lạc được với máy chủ, từ 5 đến 240 phút. Không được vượt giới hạn của workspace trong Cài đặt.",
-    "localExplanation": "Runner tự giữ và tự kích hoạt lịch này, kể cả khi mất kết nối tới máy chủ, nhưng chỉ trong thời hạn ngoại tuyến bên dưới và chỉ khi đang giữ đúng phiên bản đã duyệt. Mỗi lần chạy được báo lại sau đó. Tạm dừng là một yêu cầu mà từng máy phải xác nhận. Cần bật chế độ Local cho workspace trong Cài đặt và bật trên runner."
+    "localExplanation": "Runner tự giữ và tự kích hoạt lịch này, kể cả khi mất kết nối tới máy chủ, nhưng chỉ trong thời hạn ngoại tuyến bên dưới và chỉ khi đang giữ đúng phiên bản đã duyệt. Mỗi lần chạy được báo lại sau đó. Tạm dừng là một yêu cầu mà từng máy phải xác nhận. Cần bật chế độ Local cho workspace trong Cài đặt và bật trên runner.",
+    "offlineRefused": "Workspace không cho phép thời hạn ngoại tuyến này. Hãy chọn thời gian ngắn hơn hoặc nâng giới hạn trong Cài đặt."
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",

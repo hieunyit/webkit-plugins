@@ -141,7 +141,8 @@
     "pauseReason": "Pause reason",
     "offlineMinutes": "Offline validity (minutes)",
     "offlineHint": "How long the runner may keep running this schedule without hearing from the center, 5 to 240 minutes. It must not exceed the workspace limit in Settings.",
-    "localExplanation": "The runner owns this schedule and fires it itself, even when it cannot reach the center, but only for the offline validity below and only while it holds the approved revision. It reports each run afterwards. Pausing is a request each machine must confirm. Local mode must be allowed for the workspace in Settings and the runner must have it enabled."
+    "localExplanation": "The runner owns this schedule and fires it itself, even when it cannot reach the center, but only for the offline validity below and only while it holds the approved revision. It reports each run afterwards. Pausing is a request each machine must confirm. Local mode must be allowed for the workspace in Settings and the runner must have it enabled.",
+    "offlineRefused": "The workspace does not allow this offline validity. Choose a shorter time, or raise the limit in Settings."
   },
   "settings": {
     "current": "Active catalog and policy",
