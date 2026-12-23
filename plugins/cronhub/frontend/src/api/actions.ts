@@ -48,8 +48,9 @@ export const cronhubActions = {
       path: { id: a.id, revision: a.revisionId },
       body: { reason: a.reason },
     }),
-  runJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
-    api.POST('/cronhub/jobs/{id}/runs', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
+  // `arguments` are the Manual values of a script job (only parameters marked manual); a catalog job refuses them.
+  runJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string; arguments?: Schemas['RunRequest']['arguments'] }) =>
+    api.POST('/cronhub/jobs/{id}/runs', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason, arguments: a.arguments } }),
   pauseJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
     api.POST('/cronhub/jobs/{id}/pause', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   resumeJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>

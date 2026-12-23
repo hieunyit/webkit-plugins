@@ -5,12 +5,14 @@ import { DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { LocalOwnersPanel } from '../components/LocalOwnersPanel';
 import { RevisionHistory } from '../components/RevisionHistory';
-import { RevisionStateBadge } from '../components/badges';
+import { RevisionStateBadge, RootBadge } from '../components/badges';
+import { Digest } from '../components/Digest';
 import { isNotFound } from '../lib/errors';
 import { formatDuration } from '../lib/format';
 import { useCronHubLabels } from '../lib/labels';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 import { useScopeId } from '../lib/scope';
+import { isRoot } from '../lib/scriptJobs';
 
 const outsideScope = () => new ApiError({ status: 404, problem: { type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' } });
 
@@ -52,6 +54,13 @@ export default function JobDetailPage() {
             <dt className="font-medium">{L.column('schedule')}</dt>
             <dd>{job.schedule ? (job.timezone ? `${job.schedule} (${job.timezone})` : job.schedule) : t('common.notSet')}</dd>
           </div>
+          <div><dt className="font-medium">{t('job.taskKind')}</dt><dd>{L.taskKind(job.task_kind ?? 'catalog')}</dd></div>
+          {job.task_kind === 'script' && (
+            <>
+              <div><dt className="font-medium">{t('job.script.runAs')}</dt><dd>{isRoot(job.run_as) ? <RootBadge /> : job.run_as}</dd></div>
+              {job.script_digest && <div className="sm:col-span-2"><dt className="font-medium">{t('job.script.digest')}</dt><dd><Digest value={job.script_digest} full /></dd></div>}
+            </>
+          )}
           <div><dt className="font-medium">{t('job.maxRunMinutes')}</dt><dd>{formatDuration(job.max_run_seconds, t)}</dd></div>
           <div><dt className="font-medium">{t('job.targets')}</dt><dd>{job.target_ids.length}</dd></div>
           <div><dt className="font-medium">{L.column('created_at')}</dt><dd>{L.dateTime(job.created_at)}</dd></div>

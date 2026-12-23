@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isValidTimeZone } from './format';
 import type { Translate } from './errors';
+import { RUN_AS_PATTERN } from './scriptJobs';
 
 /** Audit reason: required, trimmed, one per dialog. */
 export function reasonSchema(t: Translate) {
@@ -18,7 +19,14 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
     .object({
       slug: z.string().trim(),
       env: z.enum(['dev', 'staging', 'prod']),
-      task_policy: z.string().min(1, t('cronhub:validation.taskRequired')),
+      // catalog (the default) needs task_policy; script needs script_version_id and run_as (checked below).
+      task_kind: z.enum(['catalog', 'script']),
+      task_policy: z.string(),
+      script_id: z.string(),
+      script_version_id: z.string(),
+      run_as: z.string(),
+      // Typed text by parameter name; converted to typed values on submit.
+      arguments: z.record(z.string(), z.string()),
       mode: z.enum(['manual', 'central', 'local']),
       target_ids: z.array(z.string()).min(1, t('cronhub:validation.targetsRequired')),
       schedule: z.string().trim(),
@@ -31,6 +39,13 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       reason: reasonSchema(t),
     })
     .superRefine((v, ctx) => {
+      if (v.task_kind === 'catalog' && !v.task_policy) ctx.addIssue({ code: 'custom', path: ['task_policy'], message: t('cronhub:validation.taskRequired') });
+      if (v.task_kind === 'script') {
+        if (!v.script_id) ctx.addIssue({ code: 'custom', path: ['script_id'], message: t('cronhub:validation.scriptRequired') });
+        else if (!v.script_version_id) ctx.addIssue({ code: 'custom', path: ['script_version_id'], message: t('cronhub:validation.scriptVersionRequired') });
+        if (!v.run_as) ctx.addIssue({ code: 'custom', path: ['run_as'], message: t('cronhub:validation.runAsRequired') });
+        else if (!RUN_AS_PATTERN.test(v.run_as)) ctx.addIssue({ code: 'custom', path: ['run_as'], message: t('cronhub:validation.runAsInvalid') });
+      }
       if (v.max_run_minutes !== '' && (!/^\d+$/.test(v.max_run_minutes) || Number(v.max_run_minutes) < 1 || Number(v.max_run_minutes) > 360)) {
         ctx.addIssue({ code: 'custom', path: ['max_run_minutes'], message: t('cronhub:validation.maxRunInvalid') });
       }

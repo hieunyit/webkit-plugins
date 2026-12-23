@@ -386,7 +386,7 @@ export const ReasonSchema = /* @__PURE__ */ (() =>
 
 export const RunRequestSchema = /* @__PURE__ */ (() =>
   z.strictObject({
-    reason: z.string().min(1).max(512),
+    reason: z.string(),
     arguments: z.record(z.string(), z.union([z.string(), z.int(), z.boolean()])).refine((o) => Object.keys(o).length <= 32).optional(),
   }))();
 

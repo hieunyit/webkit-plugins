@@ -21,4 +21,8 @@ describe('cronhub i18n bundles', () => {
   it('have no empty text', () => {
     for (const bundle of [en, vi_]) for (const [k, v] of Object.entries(flat(bundle))) expect([k, v.trim().length > 0]).toEqual([k, true]);
   });
+  it('label the root_new_digest incident in both languages', () => {
+    expect(vi_.incident.kind.root_new_digest).toBe('Mã mới chạy với quyền root');
+    expect(en.incident.kind.root_new_digest).toBe('New code started as root');
+  });
 });

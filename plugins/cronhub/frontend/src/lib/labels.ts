@@ -54,6 +54,13 @@ export function useCronHubLabels() {
         default: return v;
       }
     };
+    const taskKind = (v: string): string => {
+      switch (v) {
+        case 'catalog': return t('taskKind.catalog');
+        case 'script': return t('taskKind.script');
+        default: return v;
+      }
+    };
     const trigger = (v: string): string => {
       switch (v) {
         case 'schedule': return t('trigger.schedule');
@@ -125,6 +132,8 @@ export function useCronHubLabels() {
         case 'version_number': return t('columns.version_number');
         case 'author': return t('columns.author');
         case 'archived': return t('columns.archived');
+        case 'task': return t('columns.task');
+        case 'run_as': return t('columns.run_as');
         default: return v;
       }
     };
@@ -134,6 +143,8 @@ export function useCronHubLabels() {
         case 'mode': return t('filters.mode');
         case 'env': return t('filters.env');
         case 'approval_kind': return t('filters.approval_kind');
+        case 'task_kind': return t('filters.task_kind');
+        case 'run_as': return t('filters.run_as');
         case 'interpreter': return t('filters.interpreter');
         case 'archived': return t('filters.archived');
         case 'q': return t('filters.q');
@@ -192,6 +203,11 @@ export function useCronHubLabels() {
         case 'timezone': return t('jobFields.timezone');
         case 'offline_ttl_seconds': return t('jobFields.offline_ttl_seconds');
         case 'max_run_seconds': return t('jobFields.max_run_seconds');
+        case 'task_kind': return t('jobFields.task_kind');
+        case 'script_version_id': return t('jobFields.script_version_id');
+        case 'script_digest': return t('jobFields.script_digest');
+        case 'run_as': return t('jobFields.run_as');
+        case 'arguments': return t('jobFields.arguments');
         default: return v;
       }
     };
@@ -219,12 +235,13 @@ export function useCronHubLabels() {
         case 'runner_reenroll_required': return t('incident.kind.runner_reenroll_required');
         case 'local_offline_expired': return t('incident.kind.local_offline_expired');
         case 'pause_unacknowledged': return t('incident.kind.pause_unacknowledged');
+        case 'root_new_digest': return t('incident.kind.root_new_digest');
         default: return v;
       }
     };
     const yesNo = (v: boolean): string => (v ? t('common.yes') : t('common.no'));
     const dateTime = (value: string | null | undefined, timeZone?: string | null) => formatTimestamp(value, { locale, timeZone });
     const number = (value: number | null | undefined) => formatCount(value, locale);
-    return { locale, tab, dashboard, column, filter, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind };
+    return { locale, taskKind, tab, dashboard, column, filter, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind };
   }, [t, locale]);
 }
