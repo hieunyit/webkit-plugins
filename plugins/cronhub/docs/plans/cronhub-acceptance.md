@@ -24,6 +24,8 @@ Tài liệu này mô tả tiêu chí nghiệm thu cho [kế hoạch plugin CronH
 
 ## Runbook pilot và rollback
 
+Ghi chú: bản này trong repo plugin là bản chuẩn của runbook. Bản kế hoạch trong `webkit-cronhub` tại d461f0e thiếu bước xóa dòng `core.job_schedules` ở bước 4 (CH14, F5); không dùng bản đó để rollback.
+
 1. Chốt danh sách host, job, catalog đã duyệt, chế độ, chủ lịch, phạm vi quyền và thời hạn hiệu lực ngoại tuyến. Lưu baseline crontab chỉ đọc, bản sao lưu dữ liệu CronHub, phiên bản và ngưỡng dừng đã duyệt. Kiểm lại dự phòng khôi phục và đầu mối vận hành.
 2. Khám phá chỉ đọc và xác nhận baseline. Hoàn tất ma trận trên môi trường mô phỏng, gồm lỗi vận chuyển, Webkit gián đoạn và nâng cấp cuốn chiếu. Khi đạt gate, mở pilot theo từng nhóm nhỏ. Theo dõi ít nhất một chu kỳ lịch liên quan, kiểm số lượt chạy, quyền và audit trước khi mở rộng.
 3. Dừng mở rộng khi phát hiện hai chủ lịch, lượt chạy trùng, vượt scope, agent bắt đầu sau khi hết hạn, crontab thay đổi hoặc vượt ngưỡng đã chốt. Chặn cấp việc mới tại Webkit và dừng lịch Local qua cơ chế vận hành đã duyệt. Với host mất kết nối, hết hạn offline chỉ chặn lần bắt đầu mới; phải có xác nhận dừng có thẩm quyền và settled mọi attempt cũ trước khi giao lại quyền. Nếu không xác minh được, giữ attempt `unknown` và không chuyển chủ.
