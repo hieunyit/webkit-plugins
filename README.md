@@ -73,7 +73,10 @@ the pinned Webkit sources, so it needs network access). The browser is Playwrigh
 ./scripts/e2e.sh` to run only the browser from the official Playwright image. Ports can be changed with
 `WEBKIT_E2E_HTTPS_PORT`, `WEBKIT_E2E_DB_PORT` and `CRONHUB_E2E_MAILPIT_PORT`. A failed run leaves the Playwright
 traces in `plugins/cronhub/e2e/test-results` together with `compose.log` and `runner.log`; the `e2e` CI job uploads
-them with the HTML report. The suite takes about 6 minutes after the images are built.
+them with the HTML report. These artifacts (traces, `compose.log`, `runner.log`) contain the suite's throwaway
+credentials (seeded passwords, TOTP secrets, enrollment tokens, session cookies for a stack that is destroyed after
+the run); they are retained for 7 days, so keep the repository's artifact access limited to people who can read CI.
+The suite takes about 6 minutes after the images are built.
 
 ## CronHub API and runner
 

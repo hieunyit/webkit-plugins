@@ -109,8 +109,8 @@ test('an authorized user reconciles it with the evidence: If-Match version, reas
 
   // The decision is audited with its outcome, actor and reason, and the history of the attempt is kept.
   const events = await adminApi().ok('GET', '/audit-events?action=cronhub.reconcile&page_size=50');
-  const event = events.items.find((e: { target?: { id?: string } }) => e.target?.id === attemptId) ?? events.items[0];
-  expect(event, JSON.stringify(events).slice(0, 500)).toBeTruthy();
+  const event = events.items.find((e: { target?: { id?: string } }) => e.target?.id === attemptId);
+  expect(event, `no cronhub.reconcile audit event for attempt ${attemptId}: ${JSON.stringify(events).slice(0, 500)}`).toBeTruthy();
   expect(event.action).toBe('cronhub.reconcile');
   expect(event.actor?.id ?? event.actor_id).toBe(readFixtures().people.admin.userId);
   expect(JSON.stringify(event)).toContain('failed');
@@ -129,7 +129,8 @@ test('after the decision the runner is released: it claims a new run, which can 
   // Restart the runner process (same credentials and state directory). Its spooled `unknown` is a late report for an
   // attempt that was already reconciled. The server answers 409, which the runner keeps retrying until 30 s after its
   // 120 s offer expired (a late result may still resolve an unknown attempt), and only then retires it and resumes
-  // claiming. That is the documented behaviour, so this test waits for it (about 3 min after the claim, depending on when the runner was killed).
+  // claiming. The runner computes that deadline itself from the offer expiry; the roughly 3-minute wait here is only a
+  // consequence of this suite fast-forwarding the lease in SQL, not a product delay a user would see.
   test.setTimeout(420_000);
   startRunner();
   const scope = readFixtures().group.id;
