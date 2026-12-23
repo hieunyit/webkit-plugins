@@ -616,11 +616,11 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	if job := f.s.st.Jobs[testJob]; job == nil || job.Phase != phaseHold {
 		t.Fatalf("hold after a restart with a run in flight: %+v", job)
 	}
-	ran := len(f.ran)
+	ran := f.runs()
 	f.advance(time.Minute)
 	f.tick() // the next minute arrives before the first sync
 	f.s.wg.Wait()
-	if len(f.ran) != ran {
+	if f.runs() != ran {
 		t.Fatal("no tick fires before the first sync")
 	}
 	f.center.state = "hold" // the unknown attempt is unresolved at the center
@@ -628,7 +628,7 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	f.advance(time.Minute)
 	f.tick()
 	f.s.wg.Wait()
-	if len(f.ran) != ran {
+	if f.runs() != ran {
 		t.Fatal("still held while the center says hold")
 	}
 	f.center.state = "run"
@@ -636,7 +636,13 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	f.advance(2 * time.Minute) // the fake center restarts the window at every run grant
 	f.tick()
 	f.s.wg.Wait()
-	if len(f.ran) != ran+1 {
-		t.Fatalf("fires again once the center says run: %d -> %d", ran, len(f.ran))
+	if f.runs() != ran+1 {
+		t.Fatalf("fires again once the center says run: %d -> %d", ran, f.runs())
 	}
+}
+
+func (f *localFixture) runs() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.ran)
 }
