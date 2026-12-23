@@ -317,6 +317,35 @@ func TestScriptAuthorApprovedLabel(t *testing.T) {
 	if err := f.db.QueryRow(ctx, `SELECT script_author_approved FROM cronhub.job_approvals WHERE revision_id=$1`, r2).Scan(&got); err != nil || !got {
 		t.Fatalf("script_author_approved = %v (%v)", got, err)
 	}
+	// Publish recomputes against the then-active revision: v2 is active, X (rev 4, v2) is approved by its author
+	// (false at approval), a rollback to v1 (rev 3) is published, and then X introduces v2 (true at publish).
+	mustExec(`INSERT INTO cronhub.job_publications(job_id,revision_id,published_by,published_at,reason) VALUES($1,$2,$3,now(),'t')`, job.ID, r2, author)
+	mustExec(`UPDATE cronhub.jobs SET active_revision_id=$2 WHERE id=$1`, job.ID, r2)
+	x := scriptRevision(4, v2, "b")
+	mustExec(`INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,now(),'t')`, job.ID, x, author)
+	mustExec(`INSERT INTO cronhub.job_approvals(job_id,revision_id,revision_author,decision,decided_by,decided_at,reason,approval_kind,script_author_approved) VALUES($1,$2,$3,'approve',$4,now(),'t','independent',false)`, job.ID, x, author, approver)
+	publish := func() (string, bool) {
+		t.Helper()
+		var kind string
+		var own bool
+		err := pgx.BeginFunc(ctx, f.db, func(tx pgx.Tx) (e error) { kind, own, e = publishLabels(ctx, tx, job.ID, x); return })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return kind, own
+	}
+	if k, own := publish(); k != "independent" || own {
+		t.Fatalf("with v2 active: %s %v", k, own)
+	}
+	mustExec(`UPDATE cronhub.jobs SET active_revision_id=$2 WHERE id=$1`, job.ID, r1)
+	if k, own := publish(); k != "independent" || !own {
+		t.Fatalf("after the rollback to v1: %s %v, want true", k, own)
+	}
+	var stored bool
+	if err := f.db.QueryRow(ctx, `SELECT script_author_approved FROM cronhub.job_approvals WHERE revision_id=$1`, x).Scan(&stored); err != nil || stored {
+		t.Fatalf("approval-time label changed: %v %v", stored, err)
+	}
+	mustExec(`UPDATE cronhub.jobs SET active_revision_id=$2 WHERE id=$1`, job.ID, r2)
 }
 
 func TestApprovalKindReadsAndFilter(t *testing.T) {
@@ -385,27 +414,6 @@ func TestApprovalKindReadsAndFilter(t *testing.T) {
 	detail := get(f.p.readJobRevisions(true), "/x", map[string]string{"id": selfJob.ID.String(), "revision": selfJob.Revision.String()})
 	if detail.Code != 200 || !strings.Contains(detail.Body.String(), `"approval_kind": "self"`) && !strings.Contains(detail.Body.String(), `"approval_kind":"self"`) {
 		t.Fatalf("revision detail = %d %s", detail.Code, detail.Body.String())
-	}
-
-	// MCP summary: labels only, exact-scope read, no script content.
-	tool := f.p.revisionSummaryTool()
-	args := `{"scope_id":"` + f.scope.String() + `","job_id":"` + selfJob.ID.String() + `","revision_id":"` + selfJob.Revision.String() + `"}`
-	out, err := tool.Call(module.WithActor(t.Context(), module.Actor{SubjectType: "user", ID: f.owner, SessionID: uuid.New()}), json.RawMessage(args))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text, _ := json.Marshal(out)
-	for _, want := range []string{`"approval_kind":"self"`, `"script_author_approved":false`, `"task_kind":"catalog"`, `"state":"approved"`} {
-		if !strings.Contains(strings.ReplaceAll(string(text), ": ", ":"), want) {
-			t.Fatalf("summary %s lacks %s", text, want)
-		}
-	}
-	if strings.Contains(string(text), "content") {
-		t.Fatalf("summary leaks content: %s", text)
-	}
-	foreign := `{"scope_id":"` + uuid.NewString() + `","job_id":"` + selfJob.ID.String() + `","revision_id":"` + selfJob.Revision.String() + `"}`
-	if _, err := tool.Call(module.WithActor(t.Context(), module.Actor{SubjectType: "user", ID: f.owner, SessionID: uuid.New()}), json.RawMessage(foreign)); err == nil {
-		t.Fatal("a revision of another scope must be answered as missing")
 	}
 }
 

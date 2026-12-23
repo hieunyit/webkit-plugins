@@ -752,7 +752,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
-            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, unavailable, internal, ...). */
+            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, unavailable, internal, ...). self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered. */
             code: string;
             request_id: string;
             /** @description Present on 422 validation_failed. Each entry has a JSON pointer (body field) or a parameter (query). */

@@ -129,7 +129,7 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 			fields = append(fields, "approval_kind", "script_author_approved")
 		}
 		if o.op == "publish" {
-			fields = append(fields, "approval_kind")
+			fields = append(fields, "approval_kind", "script_author_approved")
 		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}

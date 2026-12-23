@@ -324,10 +324,11 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_approvals(job_id,revision_id,revision_author,decision,decided_by,decided_at,reason,approval_kind,script_author_approved) VALUES($1,$2,$3,'approve',$4,$5,$6,$7,$8)`, c.id, c.revision, author, c.actor, c.now, c.Reason, kind, own)
 	case "publish":
 		// The approval label rides on the publish audit entry, so the publish record alone shows when one person did everything.
-		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT approval_kind FROM cronhub.job_approvals WHERE job_id=$1 AND revision_id=$2 AND decision='approve'),'')`, c.id, c.revision).Scan(&kind)
-		if err != nil {
+		var own bool
+		if kind, own, err = publishLabels(ctx, tx, c.id, c.revision); err != nil {
 			return changed{}, err
 		}
+		authored = &own
 		var newer bool
 		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision_number FROM cronhub.job_revisions WHERE id=$1),0)<(SELECT revision_number FROM cronhub.job_revisions WHERE id=$2)`, active, c.revision).Scan(&newer)
 		if err != nil {
@@ -352,6 +353,22 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
 	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1, ApprovalKind: kind, ScriptAuthorApproved: authored}, err
+}
+
+// publishLabels returns the stored approval_kind of a revision and script_author_approved recomputed for the approver
+// against the revision that is active now (an approval made while another version was active may introduce a script
+// only at publish, for example after a rollback). The approval-time label stays on the approval row.
+func publishLabels(ctx context.Context, tx pgx.Tx, jobID, revision uuid.UUID) (kind string, authored bool, err error) {
+	var approver uuid.UUID
+	err = tx.QueryRow(ctx, `SELECT approval_kind,decided_by FROM cronhub.job_approvals WHERE job_id=$1 AND revision_id=$2 AND decision='approve'`, jobID, revision).Scan(&kind, &approver)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	authored, err = introducesOwnScript(ctx, tx, jobID, revision, approver)
+	return kind, authored, err
 }
 
 const (

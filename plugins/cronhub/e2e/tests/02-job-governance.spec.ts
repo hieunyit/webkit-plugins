@@ -68,6 +68,29 @@ test('a second user approves and publishes the revision', async () => {
   await expect(jobRow).toContainText('Published');
 });
 
+test('an approver approves and publishes their own revision: labelled self-approved', async () => {
+  await openTab(admin, 'jobs');
+  const dialog = await fillJobDialog(admin, { slug: 'e2e-self', task: echoLabel, mode: 'Manual', runner: runnerOption(), reason: 'E2E: self-approval job' });
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
+  await expect(dialog).toBeHidden();
+  const jobRow = row(admin, 'e2e-self');
+  const approved = admin.waitForResponse((r) => /\/revisions\/[^/]+\/approve\?/.test(r.url()) && r.request().method() === 'POST');
+  await admin.getByRole('button', { name: 'Approve: e2e-self' }).click();
+  await actAndConfirm(admin, 'E2E: approve my own revision', { confirmLabel: 'Approve' });
+  const res = await approved;
+  expect(res.status()).toBe(200);
+  expect((await res.json()).approval_kind).toBe('self');
+  await expect(jobRow).toContainText('Approved');
+  await admin.getByRole('button', { name: 'Publish: e2e-self' }).click();
+  await actAndConfirm(admin, 'E2E: publish my own revision', { confirmLabel: 'Publish' });
+  await expect(jobRow).toContainText('Published');
+  const { group } = readFixtures();
+  const job = (await adminApi().ok('GET', `/cronhub/jobs?scope_id=${group.id}&approval_kind=self`)).items.find((j: { slug: string }) => j.slug === 'e2e-self');
+  expect(job.latest_approval_kind).toBe('self');
+  const revisions = await adminApi().ok('GET', `/cronhub/jobs/${job.id}/revisions?scope_id=${group.id}&approval_kind=self`);
+  expect(revisions.items).toHaveLength(1);
+});
+
 test('mode selection: a central job needs a schedule and time zone; manual jobs send neither', async () => {
   await openTab(admin, 'jobs');
   const dialog = await fillJobDialog(admin, { slug: 'e2e-central', task: echoLabel, mode: 'Central schedule', runner: runnerOption(), reason: 'E2E: central job' });
