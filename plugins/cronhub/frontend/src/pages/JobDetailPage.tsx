@@ -53,6 +53,7 @@ export default function JobDetailPage() {
             <dd>{job.schedule ? (job.timezone ? `${job.schedule} (${job.timezone})` : job.schedule) : t('common.notSet')}</dd>
           </div>
           <div><dt className="font-medium">{t('job.maxRunMinutes')}</dt><dd>{formatDuration(job.max_run_seconds, t)}</dd></div>
+          <div><dt className="font-medium">{t('job.concurrencyPolicy')}</dt><dd>{job.concurrency_policy === 'parallel' ? t('job.policyParallelCount', { count: job.max_parallel }) : t(`job.policyName.${job.concurrency_policy}`)}</dd></div>
           <div><dt className="font-medium">{t('job.targets')}</dt><dd>{job.target_ids.length}</dd></div>
           <div><dt className="font-medium">{L.column('created_at')}</dt><dd>{L.dateTime(job.created_at)}</dd></div>
           <div><dt className="font-medium">{t('job.version')}</dt><dd>{L.number(job.version)}</dd></div>

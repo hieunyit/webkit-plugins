@@ -175,6 +175,17 @@
     "inFlight_other": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
     "inFlightOpen": "Mở danh sách thực thi",
     "inFlight_one": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
+    "concurrencyPolicy": "Khi đến hạn chạy mà máy đang bận",
+    "concurrencyPolicyHint": "Áp dụng theo từng máy, cho cả lần chạy theo lịch và lần chạy thủ công. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả. Công việc Local chưa bị ảnh hưởng.",
+    "policyName": {
+      "skip": "Bỏ qua",
+      "queue": "Xếp hàng một lần chạy",
+      "parallel": "Chạy song song"
+    },
+    "maxParallel": "Số lần chạy cùng lúc trên một máy",
+    "maxParallelHint": "Từ 2 đến 8.",
+    "policyLine": "Chồng lấp: {{policy}}",
+    "policyParallelCount": "Chạy song song (tối đa {{count}})",
     "maxRunKeep": "Giữ giá trị hiện tại",
     "maxRunHintRevise": "Từ 1 đến 360 phút. Để nguyên (hoặc để trống) để giữ đúng giá trị hiện tại của công việc. Giới hạn của workspace là {{cap}}, và runner đích có thể có giới hạn thấp hơn. Runner không hỗ trợ chạy dài chỉ nhận 1 giờ."
   },
@@ -377,7 +388,9 @@
     "schedule": "Lịch",
     "timezone": "Múi giờ",
     "offline_ttl_seconds": "Thời hạn ngoại tuyến (giây)",
-    "max_run_seconds": "Thời gian chạy tối đa (giây)"
+    "max_run_seconds": "Thời gian chạy tối đa (giây)",
+    "concurrency_policy": "Chính sách chồng lấp",
+    "max_parallel": "Số lần chạy cùng lúc trên một máy"
   },
   "validation": {
     "reasonRequired": "Nhập lý do để ghi vào nhật ký kiểm toán.",
@@ -393,7 +406,8 @@
     "offlineInvalid": "Nhập số phút nguyên từ 5 đến 240.",
     "contentRequired": "Nhập mã nguồn script.",
     "contentTooLarge": "Mã nguồn lớn hơn 256 KiB.",
-    "maxRunInvalid": "Nhập số phút nguyên từ 1 đến 360, hoặc để trống để dùng mặc định."
+    "maxRunInvalid": "Nhập số phút nguyên từ 1 đến 360, hoặc để trống để dùng mặc định.",
+    "maxParallelInvalid": "Nhập một số nguyên từ 2 đến 8."
   },
   "filters": {
     "latest_state": "Trạng thái phiên bản",

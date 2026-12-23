@@ -27,6 +27,9 @@ type Request struct {
 	// runners and optionally a parent.
 	ActorID, Key, ParentID uuid.UUID
 	Ready                  []uuid.UUID
+	// NotAfter is the claim deadline stored on every new attempt of the execution (overlap policy queue, ADR 3.3).
+	// Zero stores NULL: the end of the tick's minute for a schedule execution, no deadline for a Manual one.
+	NotAfter time.Time
 }
 
 type publication struct {
@@ -382,8 +385,8 @@ func record(ctx context.Context, tx pgx.Tx, r Request, now time.Time, online boo
         FROM unnest($5::uuid[],$6::uuid[]) AS s(runner_id,revision_id)
         JOIN cronhub.runners r ON r.id=s.runner_id
         RETURNING id
-    ) INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status)
-      SELECT gen_random_uuid(),id,1,'queued' FROM snapshots`, id, r.ScopeID, p.env, r.JobID, targets.ids, targets.revisions)
+    ) INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status,not_after)
+      SELECT gen_random_uuid(),id,1,'queued',$7 FROM snapshots`, id, r.ScopeID, p.env, r.JobID, targets.ids, targets.revisions, nullableTime(r.NotAfter))
 	if err != nil {
 		return uuid.Nil, false, err
 	}
