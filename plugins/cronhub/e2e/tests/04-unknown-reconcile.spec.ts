@@ -51,7 +51,9 @@ test('a job on a long-running task is published and starts on the runner', async
 
   await openTab(admin, 'jobs');
   await admin.getByRole('button', { name: `Run now: ${SLUG}` }).click();
+  const started = admin.waitForResponse((r) => /\/jobs\/[^/]+\/runs\?/.test(r.url()) && r.request().method() === 'POST');
   await actAndConfirm(admin, 'E2E: start the long-running job', { confirm: false, confirmLabel: 'Run now' });
+  expect((await started).status()).toBeLessThan(300);
   await openTab(admin, 'executions');
   await expect(async () => {
     await admin.reload();
@@ -136,7 +138,10 @@ test('after the decision the runner is released: it claims a new run, which can 
   const scope = readFixtures().group.id;
   await openTab(admin, 'jobs');
   await admin.getByRole('button', { name: `Run now: ${SLUG}` }).click();
+  // Wait for the answer: navigating away right after the click aborts the request and no run is created.
+  const created = admin.waitForResponse((r) => /\/jobs\/[^/]+\/runs\?/.test(r.url()) && r.request().method() === 'POST');
   await actAndConfirm(admin, 'E2E: run again after the reconciliation', { confirm: false, confirmLabel: 'Run now' });
+  expect((await created).status()).toBeLessThan(300);
   await openTab(admin, 'executions');
   const running = row(admin, SLUG).filter({ hasText: 'Running' });
   await expect(async () => {
