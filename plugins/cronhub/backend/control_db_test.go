@@ -440,15 +440,18 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if len(audit.entries) != auditBeforeRenew {
 		t.Fatal("lease renewals must not write audit records")
 	}
-	// A pause withdraws the authorization: the renewal is refused so the runner stops (check says canceled too).
+	// A pause drains, it does not kill (managed-scripts.md 2.4): the started attempt keeps renewing and check does not
+	// cancel it. The resume changes nothing for it either.
 	var jobVersion int64
 	if err := db.QueryRow(ctx, `SELECT version FROM cronhub.jobs WHERE id=$1`, job.ID).Scan(&jobVersion); err != nil {
 		t.Fatal(err)
 	}
 	call("pause", job.ID, uuid.Nil, uuid.New(), `"v`+strconv.FormatInt(jobVersion, 10)+`"`, reason, 200)
-	renew(uuid.New(), 2, 409, "lease_revoked")
-	call("resume", job.ID, uuid.Nil, uuid.New(), `"v`+strconv.FormatInt(jobVersion+1, 10)+`"`, reason, 200)
 	renew(uuid.New(), 2, 200, "")
+	if lease := send("check", 200); string(lease["canceled"]) != "false" {
+		t.Fatal("a pause cancelled a running attempt")
+	}
+	call("resume", job.ID, uuid.Nil, uuid.New(), `"v`+strconv.FormatInt(jobVersion+1, 10)+`"`, reason, 200)
 	// The rest of this flow addresses the job at its original version; pause and resume advanced it twice.
 	if _, err := db.Exec(ctx, `UPDATE cronhub.jobs SET version=$2 WHERE id=$1`, job.ID, jobVersion); err != nil {
 		t.Fatal(err)

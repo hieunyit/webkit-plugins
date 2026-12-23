@@ -325,7 +325,8 @@
     "target_ids": "Runner đích",
     "schedule": "Lịch",
     "timezone": "Múi giờ",
-    "offline_ttl_seconds": "Thời hạn ngoại tuyến (giây)"
+    "offline_ttl_seconds": "Thời hạn ngoại tuyến (giây)",
+    "max_run_seconds": "Thời gian chạy tối đa (giây)"
   },
   "validation": {
     "reasonRequired": "Nhập lý do để ghi vào nhật ký kiểm toán.",

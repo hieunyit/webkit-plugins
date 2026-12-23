@@ -175,6 +175,7 @@ export function useCronHubLabels() {
         case 'schedule': return t('jobFields.schedule');
         case 'timezone': return t('jobFields.timezone');
         case 'offline_ttl_seconds': return t('jobFields.offline_ttl_seconds');
+        case 'max_run_seconds': return t('jobFields.max_run_seconds');
         default: return v;
       }
     };

@@ -1045,6 +1045,8 @@ export interface components {
             schedule: string | null;
             timezone: string | null;
             offline_ttl_seconds: number | null;
+            /** @description Run maximum of the latest revision, in seconds (60-21600). */
+            max_run_seconds: number;
         };
         JobDetail: components["schemas"]["Job"] & {
             /** Format: date-time */
@@ -1135,6 +1137,8 @@ export interface components {
             timezone: string | null;
             /** @description Offline validity window of a local revision, in seconds past the last confirmation; null for other modes. */
             offline_ttl_seconds: number | null;
+            /** @description Run maximum in seconds (60-21600). The lease of an attempt ends at the latest at its claim plus this value plus 120 s. Revisions written before 0.6.0 carry 3600. */
+            max_run_seconds: number;
             /** Format: uuid */
             created_by: string;
             /** Format: date-time */
@@ -1194,6 +1198,8 @@ export interface components {
             version: number;
             /** @description Longest offline validity a Local revision may carry in this workspace; 0 switches Local mode off. */
             offline_max_seconds: number;
+            /** @description Largest max_run_seconds a revision may carry in this workspace (60-21600, default 21600). */
+            max_run_cap_seconds: number;
             catalog_id: string | null;
             catalog_version: string | null;
             policy_id: string | null;
@@ -1205,6 +1211,8 @@ export interface components {
             policy_id: string;
             policy_version: string;
             offline_max_seconds?: number;
+            /** @description Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409) and its scheduled and queued work ends policy_denied. */
+            max_run_cap_seconds?: number;
             reason: string;
         };
         CreateJob: {
@@ -1220,6 +1228,8 @@ export interface components {
             timezone?: string;
             /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
             offline_ttl_seconds?: number;
+            /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
+            max_run_seconds?: number;
             reason: string;
         };
         CreateRevision: {
@@ -1233,6 +1243,8 @@ export interface components {
             timezone?: string;
             /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
             offline_ttl_seconds?: number;
+            /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
+            max_run_seconds?: number;
             reason: string;
         };
         CreateRunner: {
@@ -1386,7 +1398,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["TaskRef"][];
-            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules. */
+            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
         };
         AttemptBinding: {
@@ -1486,6 +1498,10 @@ export interface components {
             policy_version: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description The revision's run maximum. Sent only to a runner that advertises long_run/1. */
+            max_run_seconds?: number;
+            /** @description Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1. */
+            ceiling_remaining_seconds?: number;
         };
         RenewLease: {
             protocol_version: number;
@@ -1638,6 +1654,8 @@ export interface components {
             canceled: boolean;
             /** Format: date-time */
             expires_at: string;
+            /** @description Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock. Sent only to a runner that advertises long_run/1. */
+            ceiling_remaining_seconds?: number;
         };
         /** @description One entry of the parameters contract of a script version. Values reach the script as CRONHUB_PARAM_<NAME> environment variables. */
         ScriptParameter: {

@@ -186,6 +186,7 @@ type localJob struct {
 	schedule, timezone        string
 	ref                       taskRef
 	ttl                       *int
+	maxRun                    int
 	targets                   []uuid.UUID
 	publishedAt               time.Time
 	found, hasRevision, exact bool
@@ -216,9 +217,10 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 	}
 	var caps []string
 	var catalogJSON []byte
-	var offlineMax int
-	if err := tx.QueryRow(ctx, `SELECT b.capabilities,b.catalog,coalesce((SELECT s.offline_max_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0)
- FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax); err != nil {
+	var offlineMax, maxRunCap int
+	if err := tx.QueryRow(ctx, `SELECT b.capabilities,b.catalog,coalesce((SELECT s.offline_max_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),
+ coalesce((SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0)
+ FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax, &maxRunCap); err != nil {
 		return nil, nil, err
 	}
 	var catalog []taskRef
@@ -267,7 +269,10 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 		in.Eligible = job.found && !job.archived && job.hasRevision && job.mode == governance.Local && capable &&
 			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax &&
 			(settings.TaskID == job.ref.TaskID && settings.TaskVersion == job.ref.TaskVersion && settings.PolicyID == job.ref.PolicyID && settings.PolicyVersion == job.ref.PolicyVersion) &&
-			containsRef(catalog, job.ref)
+			containsRef(catalog, job.ref) &&
+			// A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and a lowered workspace cap
+			// stops the schedule like offline_max_seconds does (the run in flight is never killed).
+			(job.maxRun == longRunThresholdSeconds || contains(caps, longRunCapability)) && job.maxRun <= maxRunCap
 		if in.Eligible {
 			in.Digest = localDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl)
 		}
@@ -434,9 +439,9 @@ func loadLocalJob(ctx context.Context, tx pgx.Tx, scope, id uuid.UUID) (localJob
 	}
 	j.active = *active
 	var schedule, timezone *string
-	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at
+	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at,r.max_run_seconds
  FROM cronhub.job_revisions r JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id WHERE r.id=$1`, *active).
-		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt)
+		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt, &j.maxRun)
 	if err != nil {
 		return j, err
 	}

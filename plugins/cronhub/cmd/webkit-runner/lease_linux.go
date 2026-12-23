@@ -20,9 +20,10 @@ const (
 	renewRetryMax  = 15 * time.Second
 
 	// maxTaskTimeout is the largest per-task timeout the catalog accepts.
-	// The server refuses to extend an attempt beyond one hour from its claim
-	// (backend ledger.MaxAttemptDuration), so a longer timeout could never
-	// be honoured.
+	// This runner does not advertise long_run/1, so the server gives it only
+	// revisions with max_run_seconds of exactly 3600, whose lease ceiling is
+	// the claim + 1 h + 120 s (backend ledger.Ceiling): a longer timeout could
+	// never be honoured. Raising it is R1 (long_run/1 and the ceiling).
 	maxTaskTimeout = time.Hour
 )
 

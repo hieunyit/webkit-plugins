@@ -44,6 +44,10 @@ type changeRequest struct {
 	// OfflineMaxSeconds is the workspace opt-in, 0 switching Local mode off (settings only).
 	OfflineTTLSeconds *int `json:"offline_ttl_seconds,omitempty"`
 	OfflineMaxSeconds *int `json:"offline_max_seconds,omitempty"`
+	// MaxRunSeconds is the run maximum of a revision (60-21600, default min(21600, max_run_cap_seconds)); immutable once
+	// written. MaxRunCapSeconds is the workspace cap on it (settings only, 60-21600, default 21600).
+	MaxRunSeconds    *int `json:"max_run_seconds,omitempty"`
+	MaxRunCapSeconds *int `json:"max_run_cap_seconds,omitempty"`
 	// Managed scripts (create_script and add_script_version only; every other operation refuses them).
 	Description              string          `json:"description,omitempty"`
 	Interpreter              string          `json:"interpreter,omitempty"`

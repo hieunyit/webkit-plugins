@@ -325,7 +325,8 @@
     "target_ids": "Target runners",
     "schedule": "Schedule",
     "timezone": "Time zone",
-    "offline_ttl_seconds": "Offline validity (seconds)"
+    "offline_ttl_seconds": "Offline validity (seconds)",
+    "max_run_seconds": "Maximum run time (seconds)"
   },
   "validation": {
     "reasonRequired": "Enter a reason for the audit log.",
