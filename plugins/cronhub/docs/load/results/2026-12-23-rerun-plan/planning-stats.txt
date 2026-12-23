@@ -1,0 +1,19 @@
+track_planning on at 19:27:58
+snapshot at 19:32:28, loadavg 16.25 16.52 11.50
+--- top 12 by total (plan+exec) time: calls | mean plan ms | mean exec ms | total plan s | total exec s | query
+4928 | 28.16 | 6.41 | 138.8 | 31.6 | SELECT e.id,t.id,a.id,r.id,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,a.lease_until FROM cron
+24290 | 0.02 | 4.52 | 0.6 | 109.7 | SELECT core_api.machine_require($1)
+24508 | 0.56 | 1.26 | 13.7 | 30.8 | SELECT id,name FROM (SELECT id,name FROM core_api.groups_public WHERE id=$1 UNION ALL SELECT scope_id AS id,sc
+12544 | 1.93 | 0.21 | 24.2 | 2.6 | SELECT c.plugin_id,c.runner_id,c.service_account_id,c.scope_kind,c.scope_id,c.env,c.protocol,c.generation FROM
+24512 | 0.37 | 0.67 | 9.1 | 16.5 | (SELECT coalesce(CASE WHEN g.plugin_id IS NULL THEN session_user::text NOT LIKE 'webkit\_plugin\_%' -- a core 
+150734 | 0.25 | 0.03 | 20.9 | 4.4 | SELECT coalesce(( SELECT array_agg(e) FROM unnest(list) e WHERE EXISTS (SELECT $3 FROM jsonb_array_elements_te
+24289 | 0.62 | 0.10 | 15.1 | 2.3 | SELECT least(cred_expiry, rb.expires_at, p.expires_at) FROM core.role_bindings rb JOIN core.role_permissions r
+12122 | 1.13 | 0.07 | 13.7 | 0.9 | -- name: SubjectHasPermInScopes :one SELECT EXISTS ( SELECT 1 FROM core.role_bindings rb JOIN core.roles r ON 
+14455 | 0.58 | 0.06 | 8.4 | 0.9 | SELECT id, plugin_id, occurred_at, actor_type, actor_id, session_id_hash, action, target_type, target_id, scop
+24288 | 0.22 | 0.07 | 5.2 | 1.6 | SELECT 1 FROM core.plugins pl JOIN core.plugin_grants gr ON gr.plugin_id = pl.id WHERE pl.id = g.plugin_id AND
+24288 | 0.23 | 0.03 | 5.5 | 0.8 | SELECT c.expires_at, c.owner_user_id FROM core.machine_credentials c WHERE c.plugin_id = p.plugin_id AND c.run
+1983 | 2.61 | 0.45 | 5.2 | 0.9 | SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL, j.active_revision_id IS NO
+--- totals
+293.5 | 222.3
+--- pg_stat_database / activity
+8|35

@@ -1,0 +1,18 @@
+# new-build-serving at 18:37:04 UTC
+plugin migrations applied 14 16
+executions 11
+targets 32
+attempts 32
+events 95
+results 31
+log chunks 0
+non-final attempts 1
+audit events (cronhub.*) 128
+incident tables 3
+index attempts_recent_finish 1
+invalid indexes 0
+schedule cronhub.dispatch 2026-12-23 18:36:01.646117+00 2026-12-23 18:37:00+00
+schedule cronhub.archive_reconcile 2026-12-23 18:35:01.646838+00 2026-12-23 18:40:00+00
+schedule cronhub.incidents  2026-12-23 18:38:00+00
+core jobs cronhub.archive_reconcile succeeded 1
+core jobs cronhub.dispatch succeeded 5

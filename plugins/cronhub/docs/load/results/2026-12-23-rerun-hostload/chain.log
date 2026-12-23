@@ -1,0 +1,25 @@
+=== r100 start 15:53:09 load=7.40 6.94 7.24 docker=cronhub-f7-testpg,wkbreaker-pg,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== r100 exit 1 16:15:30
+=== r300 start 16:15:30 load=16.62 41.14 41.39 docker=wkbreaker-pg,heuristic_chandrasekhar,cronhub-e2e-browser,cronhub-e2e-runner-1,cronhub-e2e-webkit-1,cronhub-e2e-db-1,cronhub-e2e-redis-1,cronhub-e2e-mailpit-1,jolly_khorana,cronhub-b1-review-pg,cronhub-f7-testpg,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+--- chain2
+=== r300 start 16:32:32 load=6.85 16.62 28.31 docker=cronhub-b2-pg-41067,cronhub-b1-rereview-pg,zen_hugle,cronhub-f7-testpg,wkbreaker-pg,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== r300 exit 1 16:48:21
+--- chain3 (gate load<12 x3)
+=== r1000 start 17:37:34 load=8.09 15.72 23.95 docker=pensive_sanderson,b2rr-pg-37449-45990,cronhub-b5r2-pg-34726,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== r1000 exit 1 17:59:39
+=== ha start 18:01:20 load=7.54 21.58 23.96 docker=cronhub-b5m-pg-33898,pensive_cannon,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== ha exit 1 18:15:29
+=== rb start 18:16:30 load=3.00 6.34 13.40 docker=eloquent_chatterjee,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== rb exit 1 18:30:25
+DONE
+=== rb0 start 18:31:28 load=1.52 2.81 7.26 docker=cronhub-b2m-pg-34696,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== rb0 exit 1 18:43:28
+DONE4
+=== r100b start 18:44:37 load=0.46 1.34 4.10 docker=webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== r100b exit 1 19:04:27
+=== r100db5 start 19:05:28 load=1.39 2.56 2.95 docker=webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== r100db5 exit 1 19:25:27
+DONE5
+=== plan start 19:26:28 load=5.11 7.63 6.88 docker=cronhub-r1-pg-596581,m1-pg-569980,webkit-redis-1,webkit-mailpit-1,webkit-db-1,
+=== plan exit 1 19:40:36
+DONE6
