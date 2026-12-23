@@ -55,7 +55,7 @@ case "$mode" in
 	run) : "${label:=load-${hosts}h}" ;;
 	ha) hosts=100 duration=10m warmup=3m replicas=2; : "${label:=ha}" ;;
 	smoke) hosts=20 duration=3m warmup=1m replicas=1 drain=4m; : "${label:=smoke}" ;;
-	incidents) hosts=1000 duration=6m warmup=3m replicas=2; : "${label:=incidents}" ;;
+	incidents) hosts=1000 duration=6m warmup=3m replicas=2; export CRONHUB_LOAD_LOADGEN_ARGS="-setup-only"; : "${label:=incidents}" ;;
 	rollback) hosts=20 duration=9m warmup=1m replicas=1 drain=4m; : "${label:=rollback}" ;;
 	*) echo "unknown mode $mode" >&2; exit 2 ;;
 esac
@@ -164,7 +164,7 @@ run_loadgen() { # <label> <replicas> <hosts> <duration> <warmup> <chaos> <outdir
 		-invite-admin "$(invite admin)" -invite-reviewer "$(invite reviewer)" -pg "$pg_url" \
 		-hosts "$n" -duration "$dur" -warmup "$wu" -poll "$poll" -drain "$drain" -out "$od" -label "$lbl" \
 		-compose "docker compose --project-name $project --project-directory $repo_root ${compose_files[*]}" \
-		-project "$project" -chaos "$ch" -webkit-ref "$WEBKIT_REF_USED" -plugin-sha "$plugin_sha"
+		-project "$project" -chaos "$ch" -webkit-ref "$WEBKIT_REF_USED" -plugin-sha "$plugin_sha" ${CRONHUB_LOAD_LOADGEN_ARGS:-}
 }
 
 case "$mode" in
