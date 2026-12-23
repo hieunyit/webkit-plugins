@@ -20,6 +20,12 @@ export type Overview = Schemas['Overview'];
 export type Settings = Schemas['Settings'];
 export type AttemptLogs = Schemas['AttemptLogs'];
 export type Mutation = Schemas['Mutation'];
+export type Script = Schemas['Script'];
+export type ScriptDetail = Schemas['ScriptDetail'];
+export type ScriptVersion = Schemas['ScriptVersion'];
+export type ScriptVersionMeta = Schemas['ScriptVersionMeta'];
+export type ScriptParameter = Schemas['ScriptParameter'];
+export type ScriptDiff = Schemas['ScriptDiff'];
 
 /** Root of every CronHub query key; mutations invalidate this prefix. */
 export const CRONHUB_QUERY_ROOT = 'cronhub';

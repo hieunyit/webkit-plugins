@@ -1,0 +1,24 @@
+/// <reference types="vitest/globals" />
+import en from '../i18n/en.json';
+import vi_ from '../i18n/vi.json';
+
+const keys = (o: unknown, prefix = ''): string[] =>
+  Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
+const placeholders = (s: string) => [...s.matchAll(/{{\s*(\w+)\s*}}/g)].map((m) => m[1]!).sort();
+const flat = (o: unknown, prefix = ''): Record<string, string> =>
+  Object.fromEntries(Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => (v && typeof v === 'object' ? Object.entries(flat(v, `${prefix}${k}.`)) : [[`${prefix}${k}`, String(v)]])));
+
+describe('cronhub i18n bundles', () => {
+  it('have the same keys in vi and en, scripts included', () => {
+    expect(keys(vi_).sort()).toEqual(keys(en).sort());
+    expect(keys(en).filter((k) => k.startsWith('script.')).length).toBeGreaterThan(60);
+  });
+  it('use the same interpolation variables in both languages', () => {
+    const a = flat(en);
+    const b = flat(vi_);
+    for (const k of Object.keys(a)) expect([k, placeholders(b[k] ?? '')]).toEqual([k, placeholders(a[k]!)]);
+  });
+  it('have no empty text', () => {
+    for (const bundle of [en, vi_]) for (const [k, v] of Object.entries(flat(bundle))) expect([k, v.trim().length > 0]).toEqual([k, true]);
+  });
+});

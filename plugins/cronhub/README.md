@@ -171,7 +171,7 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   403 state, or a retryable error if permissions could not be loaded. A link with a bare workspace uuid is rewritten to
   the reference. The API enforces every permission regardless.
 - Routes (pages are lazy; per-workspace `cronhub:read` is checked by the page): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
-  `/cronhub/incidents`, `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
+  `/cronhub/incidents`, `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/scripts`, `/cronhub/scripts/:scriptId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
   `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
 - Lists use `ListPage`/`DataTable` with filters, search, `page_size` and `page_token` in the URL (keyset pagination).
   Jobs filter by revision state, distribution, environment and name; executions by status, trigger, runner, job and
@@ -180,6 +180,17 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 - Detail pages read one record: `GET /jobs/{id}` (created time, pause reason) and `GET /executions/{id}` (targets and
   attempts; cancel sends the attempt's own `version` as `If-Match`). A `404` shows "not found" without a retry. The
   number of machines still to acknowledge a pause is not shown: the API has no such data.
+- Scripts tab (managed scripts, ADR section 8): the list and the script page show metadata (slug, interpreter, version,
+  SHA-256, size, parameters contract) to every reader. The source of a version and the side-by-side diff are asked from the
+  API for every user, and shown only when it answers with `content` (`cronhub:write` or `cronhub:approve`); a metadata-only
+  answer is a normal state, and the diff request is not made without one of those permissions. The editor is a plain
+  monospaced textarea (no extra bundle). A password-style line (422 `script_contains_secret`, tier `warning`) shows the
+  lines and needs an explicit acknowledgement before the same content is sent again with `acknowledge_secret_warning`; the
+  blocking tier and the hidden-character 422 (with its line number) only show where to fix the text. Space-like characters
+  (U+00A0, U+3000, U+2000-200A, ...) are drawn as `U+XXXX` markers in the viewer, the diff and the editor notice. A `429`
+  from the diff endpoint (4 concurrent per process, 1 per actor) shows a busy message with a retry button.
+  Not yet in the UI because the API does not accept it before B6: the job revision editor's task kind "script" with
+  version, `run_as` and arguments, the script diff in the approve dialog, and typed Manual-run inputs.
 - Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"` through `versionIfMatch`),
   an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits

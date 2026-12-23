@@ -72,6 +72,21 @@ export const cronhubActions = {
     api.POST('/cronhub/runners/{id}/revoke', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   reenrollRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
     api.POST('/cronhub/runners/{id}/reenroll', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
+  // Scripts (cronhub:write; revoke is cronhub:manage). A new version and an archive carry the script's row version.
+  createScript: (api: CronHubApi, c: ActionContext, body: Schemas['ScriptCreate']) =>
+    api.POST('/cronhub/scripts', { ...write(c), body }),
+  addScriptVersion: (api: CronHubApi, c: ActionContext, a: Versioned & { body: Schemas['ScriptVersionCreate'] }) =>
+    api.POST('/cronhub/scripts/{id}/versions', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: a.body }),
+  archiveScript: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/scripts/{id}/archive', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
+  // Revoking a version changes no script row, so it takes no If-Match.
+  revokeScriptVersion: (api: CronHubApi, c: ActionContext, a: { id: string; versionNumber: number; reason: string }) =>
+    api.POST('/cronhub/scripts/{id}/versions/{version}/revoke', {
+      query: { scope_id: c.scopeId },
+      idempotencyKey: c.idempotencyKey,
+      path: { id: a.id, version: a.versionNumber },
+      body: { reason: a.reason },
+    }),
   // PATCH /cronhub/settings is a merge-patch: the shell client sends application/merge-patch+json for PATCH.
   updateSettings: (api: CronHubApi, c: ActionContext, a: { version: number; body: Schemas['UpdateSettings'] }) =>
     api.PATCH('/cronhub/settings', { ...write(c, a.version), body: a.body }),
@@ -97,6 +112,10 @@ export type CronHubAction =
   | Tagged<'reconcileAttempt'>
   | Tagged<'acknowledgeIncident'>
   | Tagged<'resolveIncident'>
+  | { kind: 'createScript'; body: Params<'createScript'> }
+  | Tagged<'addScriptVersion'>
+  | Tagged<'archiveScript'>
+  | Tagged<'revokeScriptVersion'>
   | { kind: 'registerRunner'; body: Params<'registerRunner'> }
   | Tagged<'disableRunner'>
   | Tagged<'revokeRunner'>
@@ -117,6 +136,10 @@ export function performAction(api: CronHubApi, c: ActionContext, action: CronHub
     case 'reconcileAttempt': return cronhubActions.reconcileAttempt(api, c, action);
     case 'acknowledgeIncident': return cronhubActions.acknowledgeIncident(api, c, action);
     case 'resolveIncident': return cronhubActions.resolveIncident(api, c, action);
+    case 'createScript': return cronhubActions.createScript(api, c, action.body);
+    case 'addScriptVersion': return cronhubActions.addScriptVersion(api, c, action);
+    case 'archiveScript': return cronhubActions.archiveScript(api, c, action);
+    case 'revokeScriptVersion': return cronhubActions.revokeScriptVersion(api, c, action);
     case 'registerRunner': return cronhubActions.registerRunner(api, c, action.body);
     case 'disableRunner': return cronhubActions.disableRunner(api, c, action);
     case 'revokeRunner': return cronhubActions.revokeRunner(api, c, action);

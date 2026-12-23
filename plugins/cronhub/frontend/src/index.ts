@@ -15,6 +15,8 @@ export default defineModule({
     { path: '/cronhub/incidents', page: () => import('./pages/IncidentsPage'), ...read },
     { path: '/cronhub/jobs', page: () => import('./pages/JobsPage'), ...read },
     { path: '/cronhub/jobs/$jobId', page: () => import('./pages/JobDetailPage'), ...read },
+    { path: '/cronhub/scripts', page: () => import('./pages/ScriptsPage'), ...read },
+    { path: '/cronhub/scripts/$scriptId', page: () => import('./pages/ScriptDetailPage'), ...read },
     { path: '/cronhub/executions', page: () => import('./pages/ExecutionsPage'), ...read },
     { path: '/cronhub/executions/$executionId', page: () => import('./pages/ExecutionDetailPage'), ...read },
     { path: '/cronhub/calendar', page: () => import('./pages/CalendarPage'), ...read },

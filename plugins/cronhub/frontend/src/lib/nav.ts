@@ -1,13 +1,14 @@
 import { useCallback } from 'react';
 import { useCanGoBack, useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 
-export const TAB_IDS = ['dashboard', 'incidents', 'jobs', 'executions', 'calendar', 'runners', 'settings'] as const;
+export const TAB_IDS = ['dashboard', 'incidents', 'jobs', 'scripts', 'executions', 'calendar', 'runners', 'settings'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 export const TAB_PATHS: Record<TabId, string> = {
   dashboard: '/cronhub/dashboard',
   incidents: '/cronhub/incidents',
   jobs: '/cronhub/jobs',
+  scripts: '/cronhub/scripts',
   executions: '/cronhub/executions',
   calendar: '/cronhub/calendar',
   runners: '/cronhub/runners',
@@ -15,6 +16,7 @@ export const TAB_PATHS: Record<TabId, string> = {
 };
 
 export const jobPath = (jobId: string) => `/cronhub/jobs/${encodeURIComponent(jobId)}`;
+export const scriptPath = (scriptId: string) => `/cronhub/scripts/${encodeURIComponent(scriptId)}`;
 export const executionPath = (executionId: string) => `/cronhub/executions/${encodeURIComponent(executionId)}`;
 
 /**
@@ -34,7 +36,7 @@ export function useCronHubNavigate() {
   );
 }
 
-export function useRouteParam(name: 'jobId' | 'executionId'): string {
+export function useRouteParam(name: 'jobId' | 'executionId' | 'scriptId'): string {
   const params = useParams({ strict: false }) as Record<string, string | undefined>;
   return params[name] ?? '';
 }

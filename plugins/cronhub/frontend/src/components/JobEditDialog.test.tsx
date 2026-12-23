@@ -21,6 +21,7 @@ const problem = (status: number, errors?: unknown[], code = 'x') => new ApiError
 function route(path: string, init: { method: string }) {
   if (init.method === 'GET' && path === '/cronhub/catalog') return { data: catalog };
   if (init.method === 'GET' && path === '/cronhub/runners') return { data: runners };
+  if (init.method === 'GET' && path === '/cronhub/settings') return { data: { version: 1, offline_max_seconds: 14400, max_run_cap_seconds: 7200, catalog_id: null, catalog_version: null, policy_id: null, policy_version: null } };
   if (init.method === 'GET' && path === '/cronhub/jobs/j1') return { data: { ...job, version: 4, target_ids: [] , mode: 'central', schedule: '0 * * * *', timezone: 'Asia/Tokyo' } };
   return undefined;
 }
@@ -151,5 +152,49 @@ describe('JobEditDialog', () => {
     expect(reload?.[1].query).toEqual({ scope_id: '11111111-1111-4111-8111-111111111111' });
     expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(false);
     expect(document.body.querySelectorAll('[role="dialog"]').length).toBeGreaterThan(1);
+  });
+
+  it('prefills the run maximum of the job in minutes and sends it in seconds', async () => {
+    await open({ ...job, max_run_seconds: 5400 });
+    expect(field('max_run_minutes').value).toBe('90');
+    expect(document.body.textContent).toContain('job.maxRunHung');
+    await typeInto(field('max_run_minutes'), '120');
+    await typeInto(field('reason'), 'longer');
+    await click(submit());
+    expect(writes).toHaveLength(1);
+    expect((writes[0]!.init.body as Record<string, unknown>).max_run_seconds).toBe(7200);
+  });
+
+  it('revising with an untouched run maximum sends nothing, so a value that is not whole minutes is kept exactly', async () => {
+    await open({ ...job, max_run_seconds: 3630 });
+    await typeInto(field('reason'), 'tweak');
+    await click(submit());
+    expect(writes).toHaveLength(1);
+    expect((writes[0]!.init.body as Record<string, unknown>).max_run_seconds).toBeUndefined();
+  });
+
+  it('leaves the run maximum out for a new job so the server default applies, and checks the range', async () => {
+    await open(null);
+    expect(field('max_run_minutes').value).toBe('');
+    await typeInto(field('slug'), 'fresh');
+    await typeInto(field('task_policy'), 'backup@1|std@1');
+    await typeInto(field('target_ids'), 'r1');
+    await typeInto(field('max_run_minutes'), '361');
+    await typeInto(field('reason'), 'x');
+    await click(submit());
+    expect(writes).toHaveLength(0);
+    expect(document.body.textContent).toContain('cronhub:validation.maxRunInvalid');
+    await typeInto(field('max_run_minutes'), '');
+    await click(submit());
+    expect(writes).toHaveLength(1);
+    expect((writes[0]!.init.body as Record<string, unknown>).max_run_seconds).toBeUndefined();
+  });
+
+  it('shows the cap refusal on the run maximum field (422 /max_run_seconds)', async () => {
+    writeImpl = () => { throw problem(422, [{ pointer: '/max_run_seconds', code: 'out_of_range', message: 'above the cap' }], 'validation_failed'); };
+    await open({ ...job, max_run_seconds: 21600 });
+    await typeInto(field('reason'), 'try');
+    await click(submit());
+    expect(document.body.textContent).toContain('job.maxRunRefused');
   });
 });
