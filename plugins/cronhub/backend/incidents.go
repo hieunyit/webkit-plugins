@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,9 @@ const (
 	// incidentLookback bounds how far back finished attempts are inspected: a failure with no later success clears
 	// itself after a day without a new event.
 	incidentLookback = 24 * time.Hour
+	// incidentStateHorizon is how long the state tables keep rows: the lookback plus an hour, so a pass whose clock is a
+	// little behind never finds the state pruned under it.
+	incidentStateHorizon = incidentLookback + time.Hour
 	// runnerOfflineAfter is how long a bound runner stays silent before it is an incident. The dataset counts a runner
 	// offline after 90 seconds; an incident needs a calmer threshold so one missed heartbeat opens nothing.
 	runnerOfflineAfter = 5 * time.Minute
@@ -43,6 +47,11 @@ const (
 	// on the next pass. If the host's limit is lower anyway, the 54000 stops the pass cleanly (see deliverBatch).
 	incidentSendsPerPass = 60
 )
+
+// incidentReconcileEvery is how often a pass first rebuilds the state tables from execution_attempts (the repair of
+// drift the result path cannot rule out: a replica of an older build, a manual change, a restore). A variable so tests
+// can force or forbid it.
+var incidentReconcileEvery = time.Hour
 
 const (
 	incidentOpen         = "open"
@@ -73,17 +82,116 @@ var incidentKindLabels = map[string][2]string{
 //
 //	$1 now, $2 lookback start, $3 offline cutoff, $4 pause-ack cutoff, $5 manual-resolve hold start
 //
-// Event kinds read the finished attempts of the last day once (fin). attempt_failed and tick_missed are derived
-// independently of each other: each holds while that class of attempt exists after the last success of the same
-// (job, runner), so a failed -> missed -> failed sequence never flaps one record into the other. Every failing attempt
-// is counted once through last_event_at, and an episode never re-counts what an earlier resolved incident of the same
-// subject already covered (floors). State kinds have no events: they keep the count of the first detection, except
-// attempt_unknown, which counts the unknown attempts. A manually resolved state condition does not reopen for
-// manualResolveHold; an event kind reopens at once, and only for an event newer than the resolution.
+// This is the incremental derivation (CH14 F7). The failing attempts of the last day are not found by scanning
+// execution_attempts: the result path mirrors every finished attempt into incident_events (failed, timed_out, missed)
+// and incident_pair_state (the last success per job and runner) in the same transaction as the attempt itself, so the
+// pass reads a table that holds only the failures of the window. Everything after the ev CTE is textually identical to
+// the full derivation (incidentFullReconcileSQL, the test oracle and the repair path; a test compares the two tails),
+// and ev selects exactly what fin/ok/ev select there: the failing attempts finished in (lookback, now] that are newer
+// than the last success of the same (job, runner).
+//
+// Event kinds: attempt_failed and tick_missed are derived independently of each other: each holds while that class of
+// attempt exists after the last success of the same (job, runner), so a failed -> missed -> failed sequence never flaps
+// one record into the other. Every failing attempt is counted once through last_event_at, and an episode never
+// re-counts what an earlier resolved incident of the same subject already covered (floors). State kinds have no
+// events: they keep the count of the first detection, except attempt_unknown, which counts the unknown attempts. A
+// manually resolved state condition does not reopen for manualResolveHold; an event kind reopens at once, and only for
+// an event newer than the resolution.
 //
 // last_seen_at moves only when something changed (a new event, a new label or detail, more unknown attempts): a pass
 // over an unchanged condition rewrites nothing.
 const incidentReconcileSQL = `
+WITH ev AS (
+  SELECT e.job_id, e.runner_id, e.scope_id, e.env, e.execution_id, e.runner_name, e.attempt_id, e.finished_at, e.kind
+  FROM cronhub.incident_events e
+  LEFT JOIN cronhub.incident_pair_state ok ON ok.job_id=e.job_id AND ok.runner_id=e.runner_id
+  WHERE e.finished_at > $2 AND e.finished_at <= $1 AND (ok.last_success_at IS NULL OR e.finished_at > ok.last_success_at)
+), floors AS (
+  SELECT DISTINCT ON (h.scope_id, h.kind, h.subject_key) h.scope_id, h.kind, h.subject_key,
+         CASE WHEN h.resolution='manual' THEN greatest(h.last_event_at, h.resolved_at) ELSE h.last_event_at END AS at
+  FROM cronhub.incidents h
+  WHERE h.status='resolved' AND h.kind IN ('attempt_failed','tick_missed') AND h.resolved_at > $2
+  ORDER BY h.scope_id, h.kind, h.subject_key, h.resolved_at DESC
+), raw AS (
+  SELECT e.scope_id, e.env, e.kind, 'job' AS subject_type, e.job_id::text AS subject_key, e.job_id, NULL::uuid AS runner_id,
+         j.slug AS label, e.finished_at AS event_at, e.execution_id, e.attempt_id, e.runner_name
+  FROM ev e JOIN cronhub.jobs j ON j.id=e.job_id
+  LEFT JOIN floors fl ON fl.scope_id=e.scope_id AND fl.kind=e.kind AND fl.subject_key=e.job_id::text
+  WHERE fl.at IS NULL OR e.finished_at > fl.at
+  UNION ALL
+  SELECT t.scope_id, t.env, 'attempt_unknown', 'job', t.job_id::text, t.job_id, NULL, j.slug,
+         NULL, t.execution_id, a.id, t.runner_name
+  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+  JOIN cronhub.jobs j ON j.id=t.job_id WHERE a.status='unknown'
+  UNION ALL
+  SELECT r.scope_id, r.env, 'runner_offline', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND r.last_seen_at IS NOT NULL AND r.last_seen_at <= $3
+  UNION ALL
+  SELECT r.scope_id, r.env, 'runner_reenroll_required', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+  WHERE b.revoked_at IS NOT NULL AND EXISTS (
+    SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+    WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND r.id = ANY(v.target_ids))
+  UNION ALL
+  SELECT j.scope_id, j.env, 'local_offline_expired', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
+         j.slug||' / '||r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.schedule_assignments sa JOIN cronhub.jobs j ON j.id=sa.job_id JOIN cronhub.runners r ON r.id=sa.runner_id
+  WHERE sa.stopped_at IS NULL AND sa.valid_until <= $1 AND j.archived_at IS NULL
+  UNION ALL
+  SELECT j.scope_id, j.env, 'pause_unacknowledged', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
+         j.slug||' / '||r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.schedule_assignments sa JOIN cronhub.jobs j ON j.id=sa.job_id JOIN cronhub.runners r ON r.id=sa.runner_id
+  WHERE sa.stopped_at IS NULL AND sa.valid_until > $1 AND sa.pause_acked_at IS NULL AND j.archived_at IS NULL
+    AND j.pause_requested_at IS NOT NULL AND j.pause_requested_at <= $4
+), grouped AS (
+  SELECT r.scope_id, r.kind, r.subject_key, i.id AS existing_id,
+         (array_agg(r.subject_type))[1] AS subject_type, (array_agg(r.env))[1] AS env,
+         (array_agg(r.job_id))[1] AS job_id, (array_agg(r.runner_id))[1] AS runner_id,
+         (array_agg(r.label))[1] AS label, count(*) AS rows_n,
+         count(*) FILTER (WHERE r.event_at IS NOT NULL AND (i.last_event_at IS NULL OR r.event_at > i.last_event_at)) AS new_events,
+         min(r.event_at) AS first_event_at, max(r.event_at) AS last_event_at,
+         jsonb_strip_nulls(jsonb_build_object(
+           'execution_id', (array_agg(r.execution_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
+           'attempt_id', (array_agg(r.attempt_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
+           'runner_name', (array_agg(r.runner_name ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1])) AS detail
+  FROM raw r LEFT JOIN cronhub.incidents i ON i.scope_id=r.scope_id AND i.kind=r.kind AND i.subject_key=r.subject_key AND i.status <> 'resolved'
+  GROUP BY r.scope_id, r.kind, r.subject_key, i.id, i.last_event_at
+), conds AS (
+  SELECT g.* FROM grouped g
+  WHERE g.existing_id IS NOT NULL OR g.last_event_at IS NOT NULL OR NOT EXISTS (
+    SELECT FROM cronhub.incidents h WHERE h.scope_id=g.scope_id AND h.kind=g.kind AND h.subject_key=g.subject_key
+      AND h.status='resolved' AND h.resolution='manual' AND h.resolved_at > $5)
+), resolved AS (
+  UPDATE cronhub.incidents n SET status='resolved', resolved_at=$1, resolution='auto', version=version+1
+  WHERE n.status <> 'resolved' AND NOT EXISTS (SELECT FROM conds c WHERE c.existing_id=n.id)
+  RETURNING n.id
+), refreshed AS (
+  UPDATE cronhub.incidents n SET last_seen_at=$1,
+         occurrences=CASE WHEN c.kind='attempt_unknown' THEN greatest(n.occurrences, c.rows_n) ELSE n.occurrences+c.new_events END,
+         last_event_at=coalesce(c.last_event_at, n.last_event_at), subject_label=c.label, detail=c.detail
+  FROM conds c WHERE n.id=c.existing_id AND n.status <> 'resolved'
+    AND (c.new_events > 0 OR (c.kind='attempt_unknown' AND c.rows_n > n.occurrences)
+         OR n.subject_label IS DISTINCT FROM c.label OR n.detail IS DISTINCT FROM c.detail)
+  RETURNING n.id
+), opened AS (
+  INSERT INTO cronhub.incidents (id, scope_id, env, kind, severity, subject_type, subject_key, job_id, runner_id, subject_label,
+                                 status, first_seen_at, last_seen_at, last_event_at, occurrences, detail)
+  SELECT gen_random_uuid(), c.scope_id, c.env, c.kind,
+         CASE WHEN c.kind IN ('attempt_failed','attempt_unknown','local_offline_expired') THEN 'critical' ELSE 'warning' END,
+         c.subject_type, c.subject_key, c.job_id, c.runner_id, c.label, 'open',
+         least($1::timestamptz, coalesce(c.first_event_at, $1::timestamptz)), $1, c.last_event_at,
+         CASE WHEN c.kind='attempt_unknown' THEN greatest(c.rows_n, 1) ELSE greatest(c.new_events, 1) END, c.detail
+  FROM conds c WHERE c.existing_id IS NULL
+  ON CONFLICT (scope_id, kind, subject_key) WHERE status <> 'resolved' DO NOTHING
+  RETURNING id
+)
+SELECT (SELECT count(*) FROM opened), (SELECT count(*) FROM refreshed), (SELECT count(*) FROM resolved)`
+
+// incidentFullReconcileSQL is the derivation as it was before the incremental pass (CH12): it scans every attempt
+// finished in the last 24 h (CTE fin). It stays as the oracle of the equivalence test and as the reference the
+// reconciliation repairs the state tables against; the job does not run it. Same parameters as incidentReconcileSQL.
+const incidentFullReconcileSQL = `
 WITH fin AS MATERIALIZED (
   SELECT t.job_id, t.runner_id, t.scope_id, t.env, t.execution_id, t.runner_name, a.id AS attempt_id, a.status, a.finished_at
   FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
@@ -176,14 +284,182 @@ WITH fin AS MATERIALIZED (
 )
 SELECT (SELECT count(*) FROM opened), (SELECT count(*) FROM refreshed), (SELECT count(*) FROM resolved)`
 
-// incidentStats counts what one pass changed.
-type incidentStats struct{ Opened, Refreshed, Resolved int64 }
+// incidentRebuildSQL is the reconciliation of the state tables against execution_attempts: the one place the pass reads
+// the attempt table. It brings incident_events and incident_pair_state to exactly what the result path would have
+// written for the attempts finished after $1 (the failures after the last success of their pair, and that last success;
+// inserts what is missing, fixes what differs, removes what no attempt
+// backs) and removes whatever is older than $1 (the pruning of every pass). Rows written concurrently by the result
+// path are never lost: the statement works on one snapshot, an event commits together with its attempt, and a pair row
+// is only changed when it still holds the value the snapshot saw. It returns six counts: events inserted, fixed,
+// removed from the window, and the same for pair rows; their sum is the drift that was repaired.
+//
+//	$1 state horizon (now - incidentStateHorizon)
+const incidentRebuildSQL = `
+WITH wins AS (
+  SELECT t.job_id, t.runner_id, max(a.finished_at) AS at
+  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+  WHERE a.finished_at > $1 AND a.status='succeeded' GROUP BY t.job_id, t.runner_id
+), fails AS (
+  SELECT a.id AS attempt_id, t.scope_id, t.env, t.job_id, t.runner_id, t.execution_id, t.runner_name, a.finished_at,
+         CASE WHEN a.status='missed' THEN 'tick_missed' ELSE 'attempt_failed' END AS kind
+  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+  LEFT JOIN wins w ON w.job_id=t.job_id AND w.runner_id=t.runner_id
+  WHERE a.finished_at > $1 AND a.status IN ('failed','timed_out','missed') AND (w.at IS NULL OR a.finished_at > w.at)
+), pc AS (
+  SELECT job_id, runner_id, last_success_at FROM cronhub.incident_pair_state
+), ev_gone AS (
+  DELETE FROM cronhub.incident_events e WHERE NOT EXISTS (SELECT FROM fails f WHERE f.attempt_id=e.attempt_id)
+  RETURNING e.finished_at
+), ev_up AS (
+  INSERT INTO cronhub.incident_events AS e (attempt_id, scope_id, env, job_id, runner_id, kind, execution_id, runner_name, finished_at)
+  SELECT attempt_id, scope_id, env, job_id, runner_id, kind, execution_id, runner_name, finished_at FROM fails
+  ON CONFLICT (attempt_id) DO UPDATE SET scope_id=excluded.scope_id, env=excluded.env, job_id=excluded.job_id,
+         runner_id=excluded.runner_id, kind=excluded.kind, execution_id=excluded.execution_id,
+         runner_name=excluded.runner_name, finished_at=excluded.finished_at
+  WHERE (e.scope_id, e.env, e.job_id, e.runner_id, e.kind, e.execution_id, e.runner_name, e.finished_at)
+        IS DISTINCT FROM (excluded.scope_id, excluded.env, excluded.job_id, excluded.runner_id, excluded.kind,
+                          excluded.execution_id, excluded.runner_name, excluded.finished_at)
+  RETURNING (xmax = 0) AS inserted
+), pr_new AS (
+  INSERT INTO cronhub.incident_pair_state (job_id, runner_id, last_success_at) SELECT job_id, runner_id, at FROM wins
+  ON CONFLICT (job_id, runner_id) DO NOTHING RETURNING 1
+), pr_fix AS (
+  UPDATE cronhub.incident_pair_state p SET last_success_at=w.at FROM wins w, pc
+  WHERE p.job_id=w.job_id AND p.runner_id=w.runner_id AND pc.job_id=p.job_id AND pc.runner_id=p.runner_id
+    AND pc.last_success_at=p.last_success_at AND p.last_success_at <> w.at
+  RETURNING 1
+), pr_gone AS (
+  DELETE FROM cronhub.incident_pair_state p USING pc
+  WHERE pc.job_id=p.job_id AND pc.runner_id=p.runner_id AND pc.last_success_at=p.last_success_at
+    AND NOT EXISTS (SELECT FROM wins w WHERE w.job_id=p.job_id AND w.runner_id=p.runner_id)
+  RETURNING p.last_success_at
+)
+SELECT (SELECT count(*) FROM ev_up WHERE inserted), (SELECT count(*) FROM ev_up WHERE NOT inserted),
+       (SELECT count(*) FROM ev_gone WHERE finished_at > $1), (SELECT count(*) FROM pr_new), (SELECT count(*) FROM pr_fix),
+       (SELECT count(*) FROM pr_gone WHERE last_success_at > $1)`
+
+// incidentPruneEventsSQL and incidentPruneStateSQL drop the state the derivation can no longer use (older than the
+// horizon, $1) on a pass that does not reconcile. Two statements, events first: every writer of the state takes row locks
+// in the order events, then pair rows, so none of them can deadlock with another.
+const incidentPruneEventsSQL = `DELETE FROM cronhub.incident_events WHERE finished_at <= $1`
+const incidentPrunePairsSQL = `DELETE FROM cronhub.incident_pair_state WHERE last_success_at <= $1`
+
+// incidentVanishedSQL finds the event incidents that this pass ($1 is its instant, $2 the lookback start) auto-resolved
+// although nothing explains it: the newest event is still inside the window and the success that would end it is missing.
+// The newest event is the attempt in the incident's detail; it is ended only by a success of its own (job, runner) at or
+// after it (a success of another runner of the job does not end it), or by the window passing. If the state has no such
+// success the state is missing something the attempts have (a replica of an older build finished it, see
+// reconcileIncidents). An attempt that cannot be found counts as unexplained, which only costs a rebuild.
+const incidentVanishedSQL = `SELECT count(*) FROM cronhub.incidents n
+WHERE n.status='resolved' AND n.resolution='auto' AND n.resolved_at=$1 AND n.kind IN ('attempt_failed','tick_missed')
+  AND n.last_event_at > $2
+  AND NOT EXISTS (
+    SELECT FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+    JOIN cronhub.incident_pair_state p ON p.job_id=t.job_id AND p.runner_id=t.runner_id
+    WHERE a.id=(n.detail->>'attempt_id')::uuid AND p.last_success_at >= n.last_event_at)`
+
+// incidentRebuildStmt is the statement the reconciliation runs; a variable only so a test can make it fail.
+var incidentRebuildStmt = incidentRebuildSQL
+
+// incidentRebuildBackoff is how long a failed reconciliation is not retried.
+const incidentRebuildBackoff = 5 * time.Minute
+
+// incidentStats counts what one pass changed. Reconciled is set on a pass that rebuilt the state tables from the
+// attempts; Repaired is the number of state rows that reconciliation had to insert, fix or remove inside the window
+// (0 when the result path kept the state exactly, which is the normal case). RebuildErr is set when a reconciliation was
+// due or needed and failed: the pass then derived from the state it had.
+type incidentStats struct {
+	Opened, Refreshed, Resolved int64
+	Reconciled                  bool
+	Repaired                    int64
+	RebuildErr                  error
+}
+
+// incidentYoungWindow is how long after its start a process rebuilds the state on every pass. It covers the overlap of a
+// rolling upgrade or a restart next to a replica of an older build (minutes); what a longer window would add is already
+// bounded by the guard against vanished events and by the hourly reconciliation. Each rebuilding pass costs about
+// 1.4-2.0 s at 500 000 attempts per day, above the I3 limit of 1 s, so the window is kept short.
+const incidentYoungWindow = 15 * time.Minute
+
+// incidentRebuildPolicy makes a process distrust the state tables for its first incidentYoungWindow: a replica of an
+// older build may still be finishing attempts without mirroring them (rolling upgrade), and after a rollback and a new
+// upgrade the stored reconciled_at can be minutes old while the state lacks what the older build finished. So every pass
+// of the first minutes of a process rebuilds first (a failed rebuild is not retried for incidentRebuildBackoff). The zero
+// value is ready; a nil policy never forces.
+type incidentRebuildPolicy struct {
+	mu      sync.Mutex
+	started time.Time
+	retryAt time.Time
+}
+
+// start records the start of the process (Plugin.Init); force starts the window itself if nobody did.
+func (r *incidentRebuildPolicy) start(now time.Time) {
+	r.mu.Lock()
+	if r.started.IsZero() {
+		r.started = now
+	}
+	r.mu.Unlock()
+}
+
+func (r *incidentRebuildPolicy) force(now time.Time) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.started.IsZero() {
+		r.started = now
+	}
+	return now.Sub(r.started) < incidentYoungWindow && !now.Before(r.retryAt)
+}
+
+func (r *incidentRebuildPolicy) failed(now time.Time) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.retryAt = now.Add(incidentRebuildBackoff)
+	r.mu.Unlock()
+}
+
+// rebuildState runs the reconciliation in a savepoint: a failure (a statement timeout, a lock timeout) undoes only the
+// rebuild, never the pass. It returns the number of rows repaired inside the window.
+func rebuildState(ctx context.Context, tx pgx.Tx, now time.Time) (int64, error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var c [6]int64
+	if err = sp.QueryRow(ctx, incidentRebuildStmt, now.Add(-incidentStateHorizon)).Scan(&c[0], &c[1], &c[2], &c[3], &c[4], &c[5]); err == nil {
+		_, err = sp.Exec(ctx, `UPDATE cronhub.incident_pass_lock SET reconciled_at=$1`, now)
+	}
+	if err != nil {
+		_ = sp.Rollback(ctx)
+		return 0, err
+	}
+	if err = sp.Commit(ctx); err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, v := range c {
+		n += v
+	}
+	return n, nil
+}
 
 // reconcileIncidents applies the current conditions to the incidents table. A second replica running the same pass at
 // the same time skips it (a row lock held to the end of the transaction; the plugin role cannot use advisory locks).
-func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time) (incidentStats, error) {
+//
+// The derivation trusts the state tables, which only this build's result path writes, so the pass rebuilds them first
+// when (a) they were never rebuilt, or the last time was incidentReconcileEvery ago or in the future (a clock step), or
+// (b) the policy says this process is young (see incidentRebuildPolicy). And when a pass that did not rebuild resolves
+// an event incident for no visible reason (incidentVanishedSQL), it undoes its derivation, rebuilds, and derives again:
+// an event that vanished without a success means the state is missing it, never that the failure is over. A rebuild that
+// fails is logged by the caller, backed off, and the pass derives from the state it has.
+func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time, policy *incidentRebuildPolicy) (incidentStats, error) {
 	var locked int16
-	err := tx.QueryRow(ctx, `SELECT id FROM cronhub.incident_pass_lock FOR UPDATE SKIP LOCKED`).Scan(&locked)
+	var last *time.Time
+	err := tx.QueryRow(ctx, `SELECT id, reconciled_at FROM cronhub.incident_pass_lock FOR UPDATE SKIP LOCKED`).Scan(&locked, &last)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return incidentStats{}, nil
 	}
@@ -191,7 +467,76 @@ func reconcileIncidents(ctx context.Context, tx pgx.Tx, now time.Time) (incident
 		return incidentStats{}, err
 	}
 	var s incidentStats
-	err = tx.QueryRow(ctx, incidentReconcileSQL, now, now.Add(-incidentLookback), now.Add(-runnerOfflineAfter),
+	horizon := now.Add(-incidentStateHorizon)
+	rebuild := func() error {
+		n, err := rebuildState(ctx, tx, now)
+		if err != nil {
+			s.RebuildErr = err
+			policy.failed(now)
+			// Back off in the database too, so a restart does not retry at once: due again in incidentRebuildBackoff.
+			_, uerr := tx.Exec(ctx, `UPDATE cronhub.incident_pass_lock SET reconciled_at=$1`, now.Add(incidentRebuildBackoff-incidentReconcileEvery))
+			return uerr
+		}
+		s.Reconciled = true
+		if last != nil { // the first reconciliation builds the state; only a later one finds drift
+			s.Repaired += n
+		}
+		return nil
+	}
+	due := last == nil || now.Sub(*last) >= incidentReconcileEvery || now.Before(*last)
+	forced := policy.force(now)
+	if due || forced {
+		if err = rebuild(); err != nil {
+			return s, err
+		}
+	}
+	if !s.Reconciled {
+		if _, err = tx.Exec(ctx, incidentPruneEventsSQL, horizon); err != nil {
+			return s, err
+		}
+		if _, err = tx.Exec(ctx, incidentPrunePairsSQL, horizon); err != nil {
+			return s, err
+		}
+	}
+	derive := func(q interface {
+		QueryRow(context.Context, string, ...any) pgx.Row
+	}) error {
+		return q.QueryRow(ctx, incidentReconcileSQL, now, now.Add(-incidentLookback), now.Add(-runnerOfflineAfter),
+			now.Add(-pauseAckGrace), now.Add(-manualResolveHold)).Scan(&s.Opened, &s.Refreshed, &s.Resolved)
+	}
+	if s.Reconciled || s.RebuildErr != nil {
+		return s, derive(tx)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return s, err
+	}
+	if err = derive(sp); err != nil {
+		_ = sp.Rollback(ctx)
+		return s, err
+	}
+	var vanished int64
+	if err = sp.QueryRow(ctx, incidentVanishedSQL, now, now.Add(-incidentLookback)).Scan(&vanished); err != nil {
+		_ = sp.Rollback(ctx)
+		return s, err
+	}
+	if vanished == 0 {
+		return s, sp.Commit(ctx)
+	}
+	if err = sp.Rollback(ctx); err != nil {
+		return s, err
+	}
+	if err = rebuild(); err != nil {
+		return s, err
+	}
+	return s, derive(tx)
+}
+
+// reconcileIncidentsFull is the derivation of CH12 over the whole attempt window, the oracle of the equivalence test.
+// It reads no state table and changes none.
+func reconcileIncidentsFull(ctx context.Context, tx pgx.Tx, now time.Time) (incidentStats, error) {
+	var s incidentStats
+	err := tx.QueryRow(ctx, incidentFullReconcileSQL, now, now.Add(-incidentLookback), now.Add(-runnerOfflineAfter),
 		now.Add(-pauseAckGrace), now.Add(-manualResolveHold)).Scan(&s.Opened, &s.Refreshed, &s.Resolved)
 	return s, err
 }
@@ -221,15 +566,23 @@ func (p *Plugin) incidentJob(ctx context.Context, _ module.Job) error {
 		return errUnavailable
 	}
 	var now time.Time
+	var stats incidentStats
 	if err := p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
 		var err error
 		if now, err = p.passTime(ctx, tx); err != nil {
 			return err
 		}
-		_, err = reconcileIncidents(ctx, tx, now)
+		s, err := reconcileIncidents(ctx, tx, now, &p.incidentRebuild)
+		stats = s
 		return err
 	}); err != nil {
 		return err
+	}
+	if stats.RebuildErr != nil && p.deps.Log != nil {
+		p.deps.Log.Warn("cronhub: incident state reconciliation failed, deriving from the state it has", "reason", "reconcile_failed", "err", stats.RebuildErr.Error())
+	}
+	if stats.Repaired > 0 && p.deps.Log != nil {
+		p.deps.Log.Warn("cronhub: incident state was out of step with the attempts and has been repaired", "reason", "state_drift", "count", stats.Repaired)
 	}
 	return p.announceIncidents(ctx, now)
 }
