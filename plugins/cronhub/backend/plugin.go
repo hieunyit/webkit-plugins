@@ -34,6 +34,7 @@ type Plugin struct {
 // Init initializes the CronHub plugin with runtime dependencies.
 func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	p.deps = d
+	p.sizeGate()
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
 		return nil // Control-plane operations use PostgreSQL independently of archive storage.
 	}

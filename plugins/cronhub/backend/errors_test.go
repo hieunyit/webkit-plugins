@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,6 +27,7 @@ func TestControlErrorProblemMapping(t *testing.T) {
 		{governance.ErrInvalid, 400, "invalid_request"},
 		{errUnavailable, 503, "unavailable"},
 		{fmt.Errorf("%w: authz check", errUnavailable), 503, "unavailable"},
+		{fmt.Errorf("%w: waiting for a transaction slot: %w", errUnavailable, context.DeadlineExceeded), 503, "unavailable"},
 		{module.ErrReauthenticationRequired, 403, "reauthentication_required"},
 		{module.ErrPermissionDenied, 403, "permission_denied"},
 		{&module.PermissionError{Permission: "cronhub:run"}, 403, "permission_denied"},

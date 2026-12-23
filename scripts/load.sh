@@ -160,10 +160,14 @@ run_loadgen() { # <label> <replicas> <hosts> <duration> <warmup> <chaos> <outdir
 	base="https://localhost:${CRONHUB_LOAD_PORT1}"
 	[[ "$reps" -ge 2 ]] && base="$base,https://localhost:${CRONHUB_LOAD_PORT2}"
 	mkdir -p "$od"
+	# Words separated by US (0x1f), so a path with spaces stays one word (loadgen splits on it).
+	local compose_cmd=(docker compose --project-name "$project" --project-directory "$repo_root" "${compose_files[@]}")
+	local compose_arg
+	compose_arg="$(IFS=$'\x1f'; printf '%s' "${compose_cmd[*]}")"
 	"$loadgen_bin" -base "$base" -ca "$certs_dir/server-ca.crt" \
 		-invite-admin "$(invite admin)" -invite-reviewer "$(invite reviewer)" -pg "$pg_url" \
 		-hosts "$n" -duration "$dur" -warmup "$wu" -poll "$poll" -drain "$drain" -out "$od" -label "$lbl" \
-		-compose "docker compose --project-name $project --project-directory $repo_root ${compose_files[*]}" \
+		-compose "$compose_arg" \
 		-project "$project" -chaos "$ch" -webkit-ref "$WEBKIT_REF_USED" -plugin-sha "$plugin_sha" ${CRONHUB_LOAD_LOADGEN_ARGS:-}
 }
 

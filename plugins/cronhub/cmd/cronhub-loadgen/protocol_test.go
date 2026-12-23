@@ -41,7 +41,8 @@ func TestWireFieldsExistInRunnerSource(t *testing.T) {
 				if name == "" || name == "-" {
 					continue
 				}
-				if !strings.Contains(src.String(), `json:"`+name) {
+				// The whole name must match: up to the closing quote or the option separator.
+				if !strings.Contains(src.String(), `json:"`+name+`"`) && !strings.Contains(src.String(), `json:"`+name+`,`) {
 					t.Errorf("%s.%s: json field %q is not in the runner's wire structs", typ.Name(), f.Name, name)
 				}
 			}

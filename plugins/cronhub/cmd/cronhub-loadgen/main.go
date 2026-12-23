@@ -87,7 +87,11 @@ func main() {
 	flag.StringVar(&c.pluginSHA, "plugin-sha", "", "recorded in the summary")
 	flag.Parse()
 	c.endpoints = strings.Split(base, ",")
-	c.compose = strings.Fields(composeStr)
+	if strings.Contains(composeStr, "\x1f") {
+		c.compose = strings.Split(composeStr, "\x1f") // load.sh separates the words with US so a path may hold spaces
+	} else {
+		c.compose = strings.Fields(composeStr)
+	}
 	if len(c.endpoints) == 0 || c.endpoints[0] == "" || c.inviteAdmin == "" || c.inviteReviewer == "" || c.pg == "" || c.out == "" {
 		flag.Usage()
 		os.Exit(2)

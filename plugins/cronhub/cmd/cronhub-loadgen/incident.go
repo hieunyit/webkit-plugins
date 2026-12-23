@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,7 +28,11 @@ func incidentBench(args []string) error {
 	seed := fs.Bool("seed", true, "seed 24 h of attempts before measuring")
 	runs := fs.Int("runs", 10, "warm passes")
 	wait := fs.Duration("wait", 0, "afterwards, wait this long and report the durations of the real periodic jobs at this volume")
+	remote := fs.Bool("allow-remote-db", false, "allow a -pg host that is not loopback or a unix socket (the bench seeds 500 k rows and deletes by label)")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := requireLoopbackDB(*pg, *remote); err != nil {
 		return err
 	}
 	ctx := context.Background()
@@ -226,3 +231,26 @@ SELECT count(*) FROM ins`, scope).Scan(&n)
 }
 
 var _ = pgx.ErrNoRows
+
+// requireLoopbackDB refuses a DSN whose host is not this machine unless the caller said so: the bench writes about
+// 500 000 rows, so a mistyped URL must not reach a shared database.
+func requireLoopbackDB(dsn string, allowRemote bool) error {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("-pg: %w", err)
+	}
+	hosts := []string{cfg.Host}
+	for _, fb := range cfg.Fallbacks {
+		hosts = append(hosts, fb.Host)
+	}
+	for _, h := range hosts {
+		if allowRemote || strings.HasPrefix(h, "/") || h == "localhost" {
+			continue
+		}
+		if ip := net.ParseIP(h); ip != nil && ip.IsLoopback() {
+			continue
+		}
+		return fmt.Errorf("-pg host %q is not loopback or a unix socket: refusing to seed it; pass -allow-remote-db to override", h)
+	}
+	return nil
+}
