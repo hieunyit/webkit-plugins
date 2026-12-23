@@ -1,5 +1,5 @@
 // Plan: cronhub-acceptance.md ("Local, Central, Manual" and the revision-approval E2E) and plugin-cronhub.md
-// (a revision is approved and published by someone other than its author; the author's own approval is refused).
+// (a revision is approved and published by someone with the approve and publish permissions; self-approval by an approver is allowed since 0.6.0 and covered by the Go DB tests).
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { actAndConfirm, adminApi, approveAndPublish, fillJobDialog, openTab, row } from '../lib/cronhub';
 import { TASKS } from '../lib/runner';
@@ -53,23 +53,6 @@ test('admin creates a manual job; its first revision awaits approval', async () 
   patchRuntime({ jobs: { ...readRuntime().jobs, echo: { id: job.id, slug: SLUG } } });
 });
 
-test('the author cannot approve their own revision: 409 self_action_forbidden is shown', async () => {
-  await openTab(admin, 'jobs');
-  await admin.getByRole('button', { name: `Approve: ${SLUG}` }).click();
-  const refused = admin.waitForResponse((r) => /\/revisions\/[^/]+\/approve\?/.test(r.url()) && r.request().method() === 'POST');
-  await actAndConfirm(admin, 'E2E: self approval must fail', { confirmLabel: 'Approve' });
-  const res = await refused;
-  expect(res.status()).toBe(409);
-  expect((await res.json()).code).toBe('self_action_forbidden');
-  await expect(admin.getByRole('dialog').getByText('You cannot approve or publish your own change. Ask another authorized person.')).toBeVisible();
-  // Back out of the confirmation, then discard the reason form; the revision is untouched.
-  await admin.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await admin.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await admin.getByRole('button', { name: 'Discard changes' }).click();
-  await expect(admin.getByRole('dialog')).toBeHidden();
-  await expect(row(admin, SLUG)).toContainText('Awaiting approval');
-});
-
 test('a second user approves and publishes the revision', async () => {
   await openTab(reviewer, 'jobs');
   const jobRow = row(reviewer, SLUG);
@@ -83,6 +66,29 @@ test('a second user approves and publishes the revision', async () => {
   await reviewer.getByRole('button', { name: `Publish: ${SLUG}` }).click();
   await actAndConfirm(reviewer, 'E2E: publish the echo job', { confirmLabel: 'Publish' });
   await expect(jobRow).toContainText('Published');
+});
+
+test('an approver approves and publishes their own revision: labelled self-approved', async () => {
+  await openTab(admin, 'jobs');
+  const dialog = await fillJobDialog(admin, { slug: 'e2e-self', task: echoLabel, mode: 'Manual', runner: runnerOption(), reason: 'E2E: self-approval job' });
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
+  await expect(dialog).toBeHidden();
+  const jobRow = row(admin, 'e2e-self');
+  const approved = admin.waitForResponse((r) => /\/revisions\/[^/]+\/approve\?/.test(r.url()) && r.request().method() === 'POST');
+  await admin.getByRole('button', { name: 'Approve: e2e-self' }).click();
+  await actAndConfirm(admin, 'E2E: approve my own revision', { confirmLabel: 'Approve' });
+  const res = await approved;
+  expect(res.status()).toBe(200);
+  expect((await res.json()).approval_kind).toBe('self');
+  await expect(jobRow).toContainText('Approved');
+  await admin.getByRole('button', { name: 'Publish: e2e-self' }).click();
+  await actAndConfirm(admin, 'E2E: publish my own revision', { confirmLabel: 'Publish' });
+  await expect(jobRow).toContainText('Published');
+  const { group } = readFixtures();
+  const job = (await adminApi().ok('GET', `/cronhub/jobs?scope_id=${group.id}&approval_kind=self`)).items.find((j: { slug: string }) => j.slug === 'e2e-self');
+  expect(job.latest_approval_kind).toBe('self');
+  const revisions = await adminApi().ok('GET', `/cronhub/jobs/${job.id}/revisions?scope_id=${group.id}&approval_kind=self`);
+  expect(revisions.items).toHaveLength(1);
 });
 
 test('mode selection: a central job needs a schedule and time zone; manual jobs send neither', async () => {

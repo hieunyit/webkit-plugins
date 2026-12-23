@@ -21,6 +21,11 @@ export const ProblemSchema = /* @__PURE__ */ (() =>
     request_id: z.string(),
     errors: z.array(FieldErrorSchema).optional(),
     required_permission: z.string().optional(),
+    tier: z.enum(['blocking', 'warning']).optional(),
+    line: z.int().optional(),
+    lines: z.array(z.int()).optional(),
+    kind: z.string().optional(),
+    pointer: z.string().optional(),
   }))();
 
 export const RunnerSchema = /* @__PURE__ */ (() =>
@@ -106,6 +111,7 @@ export const JobSchema = /* @__PURE__ */ (() =>
     paused_at: z.iso.datetime({ offset: true }).nullable(),
     latest_revision_id: z.uuid(),
     latest_state: z.string(),
+    latest_approval_kind: z.enum(['independent', 'self']).nullable().optional(),
     catalog_id: z.string(),
     catalog_version: z.string(),
     policy_id: z.string(),
@@ -177,8 +183,8 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     state: z.enum(['draft', 'submitted', 'approved', 'rejected', 'published']),
     active: z.boolean(),
     rollback_of_id: z.uuid().nullable(),
-    catalog_id: z.string(),
-    catalog_version: z.string(),
+    catalog_id: z.string().nullable(),
+    catalog_version: z.string().nullable(),
     policy_id: z.string(),
     policy_version: z.string(),
     mode: z.enum(['manual', 'central', 'local']),
@@ -193,6 +199,8 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     submitted_at: z.iso.datetime({ offset: true }).nullable(),
     decided_at: z.iso.datetime({ offset: true }).nullable(),
     published_at: z.iso.datetime({ offset: true }).nullable(),
+    approval_kind: z.enum(['independent', 'self']).nullable().optional(),
+    script_author_approved: z.boolean().nullable().optional(),
   }))();
 
 export const JobRevisionListSchema = /* @__PURE__ */ (() =>
@@ -313,8 +321,13 @@ export const MutationSchema = /* @__PURE__ */ (() =>
     version: z.int(),
     outcome: z.enum(['succeeded', 'failed', 'timed_out', 'cancelled']).optional(),
     revision_id: z.uuid().optional(),
+    approval_kind: z.enum(['independent', 'self']).optional(),
+    script_author_approved: z.boolean().optional(),
     enrollment_token: z.string().optional(),
     expires_at: z.iso.datetime({ offset: true }).optional(),
+    script_version_id: z.uuid().optional(),
+    version_number: z.int().min(1).optional(),
+    sha256: z.string().optional(),
   }))();
 
 export const TaskRefSchema = /* @__PURE__ */ (() =>
@@ -605,4 +618,115 @@ export const LeaseSchema = /* @__PURE__ */ (() =>
     canceled: z.boolean(),
     expires_at: z.iso.datetime({ offset: true }),
     ceiling_remaining_seconds: z.int().optional(),
+  }))();
+
+export const ScriptParameterSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    name: z.string().regex(new RegExp('^[a-z][a-z0-9_]{0,31}$')),
+    type: z.enum(['string', 'integer', 'boolean', 'enum']),
+    required: z.boolean().optional(),
+    manual: z.boolean().optional(),
+    default: z.unknown().optional(),
+    description: z.string().max(512).optional(),
+    max_length: z.int().min(1).max(1024).optional(),
+    pattern: z.string().max(512).optional(),
+    min: z.int().optional(),
+    max: z.int().optional(),
+    values: z.array(z.string().max(128)).min(1).max(64).optional(),
+  }))();
+
+export const ScriptCreateSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    slug: z.string(),
+    name: z.string().min(1).max(128),
+    description: z.string().max(1024).optional(),
+    interpreter: z.enum(['bash', 'sh', 'python3']),
+    content: z.string(),
+    parameters: z.array(ScriptParameterSchema).max(32).optional(),
+    acknowledge_secret_warning: z.boolean().optional(),
+    reason: z.string(),
+  }))();
+
+export const ScriptVersionCreateSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    interpreter: z.enum(['bash', 'sh', 'python3']),
+    content: z.string(),
+    parameters: z.array(ScriptParameterSchema).max(32).optional(),
+    acknowledge_secret_warning: z.boolean().optional(),
+    reason: z.string(),
+  }))();
+
+export const ScriptSchema = /* @__PURE__ */ (() =>
+  z.object({
+    id: z.uuid(),
+    scope_id: z.uuid(),
+    slug: z.string(),
+    name: z.string(),
+    description: z.string(),
+    version: z.int(),
+    created_at: z.iso.datetime({ offset: true }),
+    created_by: z.uuid(),
+    archived_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    latest_version_id: z.uuid().nullable().optional(),
+    latest_version_number: z.int().nullable().optional(),
+    latest_sha256: z.string().nullable().optional(),
+    latest_interpreter: z.enum(['bash', 'sh', 'python3']).nullable().optional(),
+    latest_size_bytes: z.int().nullable().optional(),
+  }))();
+
+export const ScriptDetailSchema = /* @__PURE__ */ (() =>
+  ScriptSchema.extend({
+    create_reason: z.string(),
+    archived_by: z.uuid().nullable().optional(),
+    archive_reason: z.string().nullable().optional(),
+  }))();
+
+export const ScriptListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(ScriptSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const ScriptVersionMetaSchema = /* @__PURE__ */ (() =>
+  z.object({
+    id: z.uuid(),
+    script_id: z.uuid(),
+    version_number: z.int().min(1),
+    sha256: z.string(),
+    size_bytes: z.int().min(1).max(262144),
+    interpreter: z.enum(['bash', 'sh', 'python3']),
+    parameters: z.array(ScriptParameterSchema),
+    parent_version_id: z.uuid().nullable().optional(),
+    created_by: z.uuid(),
+    created_at: z.iso.datetime({ offset: true }),
+    reason: z.string(),
+    revoked: z.boolean(),
+    revoked_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    revoke_reason: z.string().nullable().optional(),
+  }))();
+
+export const ScriptVersionSchema = /* @__PURE__ */ (() =>
+  ScriptVersionMetaSchema.extend({
+    content: z.string().optional(),
+  }))();
+
+export const ScriptVersionListSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    items: z.array(ScriptVersionMetaSchema),
+    next_page_token: z.string().optional(),
+    total_size: z.int().min(0).optional(),
+  }))();
+
+export const ScriptDiffSchema = /* @__PURE__ */ (() =>
+  z.object({
+    script_id: z.uuid(),
+    from_version: z.int(),
+    to_version: z.int(),
+    from_sha256: z.string(),
+    to_sha256: z.string(),
+    identical: z.boolean(),
+    additions: z.int().min(0),
+    deletions: z.int().min(0),
+    diff: z.string(),
   }))();

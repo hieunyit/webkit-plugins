@@ -18,7 +18,6 @@ var (
 	ErrStaleVersion         = errors.New("job version no longer current")
 	ErrConflict             = errors.New("job or revision state conflict")
 	ErrInvalid              = errors.New("invalid governance input")
-	ErrSelfApproval         = errors.New("the revision author cannot decide its approval")
 	ErrAssuranceUnavailable = errors.New("production assurance unavailable")
 	ErrAssuranceDenied      = errors.New("production assurance denied")
 )

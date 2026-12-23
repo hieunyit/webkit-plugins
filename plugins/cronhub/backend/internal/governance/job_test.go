@@ -152,7 +152,6 @@ func TestDecisionAndRollback(t *testing.T) {
 	first := f.draft(t, 1)
 	wantError(t, f.job.Publish(ctx, mutation(f.author, 2), first.ID), ErrConflict)
 	mustSucceed(t, f.job.Submit(mutation(f.author, 2), first.ID))
-	wantError(t, f.job.Decide(ctx, mutation(f.author, 3), first.ID, Approve), ErrSelfApproval)
 	mustSucceed(t, f.job.Decide(ctx, mutation(f.reviewer, 3), first.ID, Approve))
 	mustSucceed(t, f.job.Publish(ctx, mutation(f.author, 4), first.ID))
 

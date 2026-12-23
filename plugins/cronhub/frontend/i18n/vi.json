@@ -113,6 +113,7 @@
     "diffField": "Trường",
     "diffSelected": "Bản {{number}}",
     "diffActive": "Đang dùng (bản {{number}})",
+    "selfApproved": "Tự duyệt",
     "revisionsImmutable": "Các bản không thể sửa. Mọi thay đổi, kể cả khôi phục, đều tạo bản mới và phải được phê duyệt, phát hành lại.",
     "noActiveRevision": "Chưa có bản nào đang dùng nên không có gì để so sánh.",
     "paused": "Đang tạm dừng",

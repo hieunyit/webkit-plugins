@@ -21,6 +21,13 @@ const (
 	codeLeaseLimit   = "lease_limit_reached"
 	codeLeaseRevoked = "lease_revoked"
 	codeRenewalOrder = "renewal_out_of_order"
+
+	// Managed scripts (docs/architecture/managed-scripts.md section 7).
+	codeScriptSecret    = "script_contains_secret"
+	codeScriptUnchanged = "script_version_unchanged"
+	codeScriptRevoked   = "script_revoked"
+	codeScriptArchived  = "script_archived"
+	codeScriptQuota     = "script_quota_exceeded"
 )
 
 func init() {
@@ -29,6 +36,11 @@ func init() {
 	apierr.Register(codeLeaseLimit, http.StatusConflict, "Attempt reached its maximum duration")
 	apierr.Register(codeLeaseRevoked, http.StatusConflict, "Attempt is no longer authorized to run")
 	apierr.Register(codeRenewalOrder, http.StatusConflict, "Lease renewal is out of order")
+	apierr.Register(codeScriptSecret, http.StatusUnprocessableEntity, "Script content or a parameter looks like a secret")
+	apierr.Register(codeScriptUnchanged, http.StatusConflict, "The script version is identical to the latest version")
+	apierr.Register(codeScriptRevoked, http.StatusConflict, "The script version is revoked")
+	apierr.Register(codeScriptArchived, http.StatusConflict, "The script is archived")
+	apierr.Register(codeScriptQuota, http.StatusConflict, "The workspace script quota is exhausted")
 }
 
 // errIdempotencyReused marks an Idempotency-Key replayed with a different request fingerprint.
@@ -36,7 +48,7 @@ var errIdempotencyReused = errors.New("idempotency key reused with a different r
 
 // controlError answers err as application/problem+json (docs/guides/module-authoring.md, "Lỗi"): every
 // CronHub failure carries a stable `code`, and validation failures carry `errors[].pointer` / `.parameter`.
-// Status codes: 400 malformed, 403 denied, 404 missing or outside scope, 409 state conflict (self_action_forbidden), 412 stale
+// Status codes: 400 malformed, 403 denied, 404 missing or outside scope, 409 state conflict (self_action_forbidden is deprecated and no longer returned since 0.6.0), 412 stale
 // version, 422 field validation or idempotency_key_reused, 428 If-Match missing, 503 dependency unavailable, 500 anything else
 // (the cause is logged by the host and never put in the body).
 func controlError(w http.ResponseWriter, r *http.Request, err error) {
@@ -55,8 +67,6 @@ func toProblem(err error) error {
 		return apierr.Unavailable(0).WithCause(err)
 	case errors.Is(err, module.ErrReauthenticationRequired), errors.Is(err, module.ErrPermissionDenied):
 		return apierr.From(err)
-	case errors.Is(err, governance.ErrSelfApproval):
-		return apierr.New("self_action_forbidden").WithDetail("The author of a revision cannot decide its approval").WithCause(err)
 	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ledger.ErrNotFound), errors.Is(err, governance.ErrNotFound):
 		return apierr.NotFound().WithCause(err)
 	case errors.Is(err, governance.ErrPreconditionRequired):

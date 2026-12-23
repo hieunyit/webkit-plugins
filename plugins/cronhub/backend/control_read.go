@@ -88,6 +88,7 @@ func (p *Plugin) controlReads(r module.Router) {
 	p.overviewRoute(r)
 	p.listRoutes(r)
 	p.detailRoutes(r)
+	p.scriptRoutes(r)
 }
 
 func (p *Plugin) readLogs(w http.ResponseWriter, r *http.Request) {
