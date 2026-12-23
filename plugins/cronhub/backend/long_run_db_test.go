@@ -914,3 +914,40 @@ func (h *longRunHarness) scalarStatus(job, runner uuid.UUID) string {
  JOIN cronhub.job_executions e ON e.id=t.execution_id WHERE t.job_id=$1 AND t.runner_id=$2 ORDER BY e.created_at DESC LIMIT 1`, &s, job, runner)
 	return s
 }
+
+// A runner that stops advertising long_run/1 after publication is not given a 600 s revision either: without the
+// capability only exactly 3600 is accepted (its 1 h timeout would outlive the ceiling claim + 600 s + grace).
+func TestShortRevisionNotClaimedAfterLongRunDropped(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("runner", longRunCapability)
+	job, _ := h.job("short", ptr(600), r.id)
+	h.run(job)
+	r.cap = nil
+	r.heartbeat()
+	if offered, _ := r.claim(); offered != nil {
+		t.Fatal("a 600 s revision was claimed by a runner without long_run/1")
+	}
+	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.scalarStatus(job, r.id); s != "policy_denied" {
+		t.Fatalf("queued 600 s attempt for a runner without long_run/1 ended %s", s)
+	}
+}
+
+// A claimed attempt that has not started is not started once the workspace cap drops below its revision's value.
+func TestStartRefusedAfterCapLowered(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("runner", longRunCapability)
+	job, _ := h.job("capped-start", ptr(7200), r.id)
+	h.run(job)
+	a, _ := r.claim()
+	if a == nil {
+		t.Fatal("nothing offered")
+	}
+	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(3600) }, 200)
+	a.Event = uuid.New()
+	if code, body := r.send("start", *a); code != 200 || string(body["canceled"]) != "true" {
+		t.Fatalf("start under a lowered cap: %d %v", code, body)
+	}
+}
