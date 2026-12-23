@@ -25,6 +25,18 @@ publish, rollback, pause, resume, run, and attempt cancellation. See
 [the OpenAPI contract](api/cronhub.openapi.yaml) for request shapes and
 permissions.
 
+Incidents (CH12, [ADR](docs/architecture/CH12-incidents.md)): the `cronhub.incidents` job derives, every minute, `attempt_failed`,
+`attempt_unknown`, `tick_missed`, `runner_offline`, `runner_reenroll_required`, `local_offline_expired` and
+`pause_unacknowledged` incidents from the ledger and the machine state. `GET /cronhub/incidents` (keyset-paginated, filters
+`status`, `severity`, `kind`, `env`, `job_id`, `runner_id`, `last_seen_at_after/before`, `q`) and `GET /cronhub/incidents/{id}` (ETag
+`"v<n>"`) need `cronhub:read` on the exact `scope_id`; an incident of another workspace is `404`. An incident is deduplicated by
+workspace, kind and subject, resolves itself when its condition clears (a later detection opens a new one), and a person can
+`POST /incidents/{id}/acknowledge` or `/resolve` (`cronhub:manage`, elevated session, `Idempotency-Key`, `If-Match`, audited).
+`GET /cronhub/overview` feeds the Home tab. With the `notify` and `group_members_public` approvals the plugin sends one in-app
+notification per workspace member who holds `cronhub:read` at that moment, per (workspace, kind), at most every 15 minutes, with a
+count; without them incidents stay in the app. Read-only MCP tools `list_incidents` and `get_incident` check `cronhub:read` on the
+exact `scope_id`. CronHub does not depend on Inventory (no `requires`, no `plugin_read`), so it works with Inventory on or off.
+
 Every error is `application/problem+json` with a stable `code`
 (`validation_failed`, `permission_denied`, `not_found`, `etag_mismatch`,
 `if_match_required`, `invalid_state_transition`, `unavailable`, ...). A `422
@@ -157,7 +169,7 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   403 state, or a retryable error if permissions could not be loaded. A link with a bare workspace uuid is rewritten to
   the reference. The API enforces every permission regardless.
 - Routes (pages are lazy; per-workspace `cronhub:read` is checked by the page): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
-  `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
+  `/cronhub/incidents`, `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
   `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
 - Lists use `ListPage`/`DataTable` with filters, search, `page_size` and `page_token` in the URL (keyset pagination).
   Jobs filter by revision state, distribution, environment and name; executions by status, trigger, runner, job and
@@ -192,6 +204,7 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 - Lists are paginated (page_size up to 200) but an execution detail returns all its targets in one response, and pause acknowledgement per machine is not recorded, so the UI cannot show pending acknowledgements yet.
 - Free-text search (`q`) is a substring match without a trigram index, fine for the pilot's per-scope sizes.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
+- Incidents (CH12): drift is not derived (no drift result is stored yet); a user holding a role on a workspace without being a member of its group sees incidents but is not notified, because plugins cannot list role holders; acknowledge and resolve need `cronhub:manage` (no separate permission); the derivation reads the last 24 hours of finished attempts (see the ADR for the scale limit). The Home tab is a CronHub tab, not a Webkit home widget: the pinned SDK has no dashboard-widget extension.
 - Deviations from the plan that are not built yet:
   - The Calendar tab is a read-only agenda of the upcoming runs of published central and local jobs (`GET /cronhub/calendar`, window of at most 31 days, computed in each job's own time zone); it is a preview, not a record of what ran. Maintenance windows do not exist in the product yet, so nothing is overlaid. The execution timeline on the detail page is built from the fields the API already returns (planned instant, creation, attempt start and finish), not from a state-transition log.
   - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
