@@ -1,0 +1,189 @@
+# genplan1000: 1000 hosts, poll 15s, window 2026-12-24T04:13:00+07:00 .. 2026-12-24T04:21:00+07:00 (480 s)
+requests in window by op: {'check': 5121, 'claim': 26823, 'enroll': 0, 'heartbeat': 29674, 'probe': 10, 'renew': 179, 'result': 3569, 'start': 3094} total 68470 = 142.6 req/s
+
+## CPU of the DB container (cgroup cpu.stat, 96 samples, 475 s): 4.90 cores (user 4.19, sys 0.71), throttled 0.0 s
+  client backend           4.81 cores
+  checkpointer             0.00 cores
+  postmaster               0.00 cores
+  walwriter                0.00 cores
+  autovacuum worker        0.00 cores
+  other:/bin/sh -c pg_isready -h 127.0   0.00 cores
+  other:                   0.00 cores
+  other:/usr/lib/postgresql/16/bin/pg_   0.00 cores
+  bgwriter                 0.00 cores
+  autovacuum launcher      0.00 cores
+  logical launcher         0.00 cores
+  other:runc init          0.00 cores
+    client backend while idle         2.69
+    client backend while BIND         1.10
+    client backend while SELECT       0.92
+    client backend while COMMIT       0.05
+    client backend while INSERT       0.03
+    client backend while UPDATE       0.01
+    client backend while BEGIN        0.00
+    client backend while RELEASE      0.00
+    client backend while notify       0.00
+  tracked (live processes at sample) 4.82; untracked = exited processes (short-lived backends/execs) 0.09 cores
+  avg processes 39.3, new client backends seen per 5 s sample 0.03; host load1 start/end 16.28 16.45
+
+## pg_stat_database (webkit) over 495 s
+  xact_commit                594177  (1200.2/s)
+  xact_rollback                 253  (0.5/s)
+  blks_read                       0  (0.0/s)
+  blks_hit                 58860520  (118898.1/s)
+  tup_returned             65753427  (132821.8/s)
+  tup_fetched              16043103  (32407.0/s)
+  tup_inserted               184454  (372.6/s)
+  tup_updated                 41737  (84.3/s)
+  tup_deleted                143113  (289.1/s)
+  temp_files                      0  (0.0/s)
+  temp_bytes                      0  (0.0/s)
+  deadlocks                       0  (0.0/s)
+  sessions                      251  (0.5/s)
+  sessions_abandoned              0  (0.0/s)
+  sessions_fatal                  0  (0.0/s)
+  sessions_killed                 0  (0.0/s)
+  session_time               15789.7 s = 31.90 sessions-equivalent
+  active_time                1213.1 s = 2.45 sessions-equivalent
+  idle_in_transaction_time   854.6 s = 1.73 sessions-equivalent
+  commits per HTTP request: 8.68; sessions per request 0.0037
+
+## pg_stat_wal over 495 s
+  wal_records               1879581 (3796.7/s)
+  wal_fpi                      1838 (3.7/s)
+  wal_bytes               152815024 (308686.0/s)
+  wal_buffers_full                0 (0.0/s)
+  wal_write                  204019 (412.1/s)
+  wal_sync                   203997 (412.1/s)
+  wal_write_time               8306 (16.8/s)
+  wal_sync_time               88474 (178.7/s)
+  WAL bytes per request 2232; records per request 27.5; fsyncs per request 2.98
+
+## bgwriter/checkpointer deltas
+  buffers_alloc            2161
+  buffers_clean            0
+  buffers_backend          5542
+  checkpoints_req          0
+  maxwritten_clean         0
+  checkpoints_timed        2
+  buffers_checkpoint       5118
+  checkpoint_sync_time     69
+  buffers_backend_fsync    0
+  checkpoint_write_time    269790
+
+## pg_stat_io deltas (backend_type/object/context: writes, write_time ms, extends, fsyncs, fsync_time ms, reads, read_time ms), nonzero only
+  autovacuum worker  relation  normal    w=0 wt=0 ext=39 fs=0 fst=0 r=0 rt=0
+  checkpointer       relation  normal    w=5118 wt=352 ext=0 fs=831 fst=50 r=0 rt=0
+  client backend     relation  normal    w=0 wt=0 ext=2121 fs=0 fst=0 r=0 rt=0
+
+## user tables, deltas over the window (ins/upd/del/hot, autovacuum/autoanalyze runs, live/dead at end), sorted by writes
+  core.machine_tx_proofs                     ins= 133829 upd=      0 del= 133868 hot=      0 av=  8 aa=  8 live=185 dead=15754  per req 3.910
+  cronhub.runners                            ins=      0 upd=  28874 del=      0 hot=  28866 av=  8 aa=  8 live=1000 dead=377  per req 0.422
+  core.audit_plugin_pending                  ins=   8749 upd=      0 del=   8749 hot=      0 av=  8 aa=  8 live=20 dead=2210  per req 0.256
+  cronhub.execution_attempts                 ins=   3200 upd=   9093 del=      0 hot=      0 av=  7 aa=  8 live=3500 dead=2291  per req 0.180
+  core.audit_pii                             ins=   8969 upd=      0 del=      0 hot=      0 av=  1 aa=  4 live=17866 dead=0  per req 0.131
+  core.audit_events_2026_12                  ins=   8969 upd=      0 del=      0 hot=      0 av=  1 aa=  4 live=17855 dead=0  per req 0.131
+  cronhub.execution_events                   ins=   8899 upd=      0 del=      0 hot=      0 av=  3 aa=  7 live=9821 dead=0  per req 0.130
+  cronhub.execution_targets                  ins=   3200 upd=      0 del=      0 hot=      0 av=  2 aa=  6 live=3500 dead=0  per req 0.047
+  cronhub.online_claims                      ins=   2942 upd=      0 del=      0 hot=      0 av=  1 aa=  6 live=3259 dead=0  per req 0.043
+  cronhub.attempt_results                    ins=   2811 upd=      0 del=      0 hot=      0 av=  1 aa=  6 live=3104 dead=0  per req 0.041
+  cronhub.incident_pair_state                ins=    963 upd=   1608 del=      0 hot=   1587 av=  1 aa=  7 live=1148 dead=216  per req 0.038
+  cronhub.schedule_cursors                   ins=      0 upd=    872 del=      0 hot=    872 av=  0 aa=  8 live=109 dead=28  per req 0.013
+  cronhub.job_executions                     ins=    820 upd=      0 del=      0 hot=      0 av=  0 aa=  5 live=1021 dead=0  per req 0.012
+  cronhub.incident_events                    ins=    304 upd=      0 del=    194 hot=      0 av=  1 aa=  4 live=120 dead=115  per req 0.007
+  core.human_tx_proofs                       ins=    217 upd=      0 del=    218 hot=      0 av=  0 aa=  0 live=24 dead=218  per req 0.006
+  cronhub.incidents                          ins=     90 upd=    181 del=      0 hot=     28 av=  2 aa=  3 live=94 dead=31  per req 0.004
+  cronhub.mutation_receipts                  ins=    109 upd=    109 del=      0 hot=    103 av=  0 aa=  0 live=1437 dead=181  per req 0.003
+  cronhub.attempt_lease_renewals             ins=    194 upd=      0 del=      0 hot=      0 av=  0 aa=  2 live=195 dead=0  per req 0.003
+  core.jobs                                  ins=     31 upd=     93 del=      0 hot=      0 av=  0 aa=  0 live=44 dead=132  per req 0.002
+  cronhub.jobs                               ins=      0 upd=    109 del=      0 hot=     96 av=  0 aa=  0 live=109 dead=56  per req 0.002
+  core.job_schedules                         ins=      0 upd=     31 del=      0 hot=     31 av=  0 aa=  0 live=15 dead=35  per req 0.000
+  cronhub.incident_notify_state              ins=      2 upd=     26 del=      0 hot=     26 av=  0 aa=  0 live=3 dead=28  per req 0.000
+  cronhub.incident_pass_lock                 ins=      0 upd=      9 del=      0 hot=      9 av=  0 aa=  0 live=1 dead=13  per req 0.000
+  core.sessions                              ins=      0 upd=      9 del=      0 hot=      9 av=  0 aa=  0 live=2 dead=20  per req 0.000
+  core.recovery_codes                        ins=      0 upd=      1 del=      0 hot=      1 av=  0 aa=  0 live=20 dead=4  per req 0.000
+  total autovacuum runs 44, autoanalyze 94
+
+(pg_stat_statements: last snapshot inside the window at +478 s; its counters cover the window up to then; request counts scaled to the same span: 68136)
+
+## pg_stat_statements, toplevel=True: planning 1201.0 s + execution 974.0 s = 2175.0 s = 4.55 cores averaged; calls 1371050; WAL 137.1 MB, records 1599474
+  calls | plan s | exec s | rows | wal_rec | wal KB | calls/req | query
+    26437 |  763.9 |   87.5 |    3078 |   14406 |     791 |  0.39 | SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_versi
+   128973 |    3.1 |  594.1 |  128973 |  735190 |   41492 |  1.89 | SELECT core_api.machine_require($1)
+   130584 |   72.9 |  164.9 |  130584 |       2 |       0 |  1.92 | SELECT id,name FROM (SELECT id,name FROM core_api.groups_public WHERE id=$1 UNION ALL SELECT scope_id AS id,sc
+    68175 |  130.6 |   14.3 |   68175 |       0 |       0 |  1.00 | SELECT c.plugin_id,c.runner_id,c.service_account_id,c.scope_kind,c.scope_id,c.env,c.protocol,c.generation FROM
+    64602 |   71.2 |    4.7 |   64602 |       0 |       0 |  0.95 | -- name: SubjectHasPermInScopes :one SELECT EXISTS ( SELECT 1 FROM core.role_bindings rb JOIN core.roles r ON 
+    82796 |   47.1 |    6.9 |    8548 |    9064 |     491 |  1.22 | SELECT id, plugin_id, occurred_at, actor_type, actor_id, session_id_hash, action, target_type, target_id, scop
+    10305 |   25.7 |    7.2 |   10301 |   38523 |    2136 |  0.15 | SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,b.capabilities @> ARRAY[$10
+     8548 |    0.3 |   30.2 |    8548 |   34413 |    6169 |  0.13 | SELECT core_api.audit_append($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, $19,$20,$21,$22,$
+    64585 |   20.2 |    5.3 |   64585 |   82632 |    4962 |  0.95 | SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings 
+   128975 |    7.9 |   16.0 |  128975 |  388087 |   42972 |  1.89 | INSERT INTO core.machine_tx_proofs (id,plugin_id,transaction_id,action,runner_id,service_account_id,scope_kind
+     8065 |   14.4 |    0.4 |       0 |       3 |       0 |  0.12 | SELECT e.id FROM core.audit_events e JOIN unnest($1::uuid[], $2::timestamptz[]) AS k(id, at) ON e.id = k.id AN
+    27842 |    3.2 |    4.5 |   27842 |   28584 |    2244 |  0.41 | UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1
+     8849 |    5.7 |    1.1 |    8849 |      76 |       4 |  0.13 | SELECT e.job_id,a.id,a.attempt_no,a.version,a.status,a.lease_until,a.started_at,a.finished_at, COALESCE(e.sche
+     8549 |    0.3 |    5.5 |    8549 |   26951 |    2396 |  0.13 | -- name: InsertPII :exec INSERT INTO core.audit_pii (audit_event_id, occurred_at, ip, user_agent, actor_name, 
+    27842 |    3.5 |    0.8 |       0 |       0 |       0 |  0.41 | UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1 AND catalog IS DISTINCT FROM $2
+      459 |    0.7 |    3.1 |   23409 |       0 |       0 |  0.01 | SELECT (SELECT to_jsonb(x) FROM (SELECT j.id,j.scope_id,j.env,j.slug,j.version,j.active_revision_id, j.pause_r
+     8549 |    0.6 |    3.2 |    8549 |   86355 |   13184 |  0.13 | -- name: InsertPlainEvent :one INSERT INTO core.audit_events (id, occurred_at, actor_type, actor_id, session_i
+    27842 |    3.0 |    0.6 |       0 |       0 |       0 |  0.41 | UPDATE cronhub.runner_bindings SET capabilities=$2 WHERE runner_id=$1 AND capabilities IS DISTINCT FROM $2
+     8659 |    0.3 |    3.3 |    8659 |   26129 |    3589 |  0.13 | INSERT INTO cronhub.execution_events (attempt_id,source_id,version,status,occurred_at,lease_until,received_at)
+     8659 |    1.1 |    2.5 |    8659 |   44553 |    4021 |  0.13 | UPDATE cronhub.execution_attempts SET status=$2,version=$3, lease_until=$4,started_at=$5,finished_at=$6 WHERE 
+     2813 |    3.1 |    0.1 |     187 |     312 |      18 |  0.04 | DELETE FROM cronhub.incident_events e USING ( SELECT t.job_id, t.runner_id, a.finished_at FROM cronhub.executi
+     2931 |    2.8 |    0.2 |    2931 |      66 |       4 |  0.04 | SELECT EXISTS ( SELECT FROM cronhub.job_executions e JOIN cronhub.execution_targets t ON t.execution_id=e.id J
+  --- write statements (wal_records>0), by WAL bytes
+   128975 calls (1.893/req) wal   42972 KB (341 B/call, 3.0 rec/call) exec 16.0s | INSERT INTO core.machine_tx_proofs (id,plugin_id,transaction_id,action,runner_id,service_account_id,
+   128973 calls (1.893/req) wal   41492 KB (329 B/call, 5.7 rec/call) exec 594.1s | SELECT core_api.machine_require($1)
+     8549 calls (0.125/req) wal   13184 KB (1579 B/call, 10.1 rec/call) exec 3.2s | -- name: InsertPlainEvent :one INSERT INTO core.audit_events (id, occurred_at, actor_type, actor_id,
+     8548 calls (0.125/req) wal    6169 KB (739 B/call, 4.0 rec/call) exec 30.2s | SELECT core_api.audit_append($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, $19,$20
+    64585 calls (0.948/req) wal    4962 KB (79 B/call, 1.3 rec/call) exec 5.3s | SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner
+     8659 calls (0.127/req) wal    4021 KB (476 B/call, 5.1 rec/call) exec 2.5s | UPDATE cronhub.execution_attempts SET status=$2,version=$3, lease_until=$4,started_at=$5,finished_at
+      820 calls (0.012/req) wal    3610 KB (4508 B/call, 36.3 rec/call) exec 2.3s | WITH snapshots AS ( INSERT INTO cronhub.execution_targets (id,execution_id,runner_id,runner_name,sco
+     8659 calls (0.127/req) wal    3589 KB (424 B/call, 3.0 rec/call) exec 3.3s | INSERT INTO cronhub.execution_events (attempt_id,source_id,version,status,occurred_at,lease_until,re
+     8549 calls (0.125/req) wal    2396 KB (287 B/call, 3.2 rec/call) exec 5.5s | -- name: InsertPII :exec INSERT INTO core.audit_pii (audit_event_id, occurred_at, ip, user_agent, ac
+    27842 calls (0.409/req) wal    2244 KB (83 B/call, 1.0 rec/call) exec 4.5s | UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1
+    10305 calls (0.151/req) wal    2136 KB (212 B/call, 3.7 rec/call) exec 7.2s | SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,b.capabilities @>
+     2747 calls (0.040/req) wal    1262 KB (470 B/call, 3.0 rec/call) exec 1.0s | INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncat
+      820 calls (0.012/req) wal    1259 KB (1573 B/call, 10.1 rec/call) exec 0.7s | INSERT INTO cronhub.job_executions (id,scope_id,env,job_id,revision_id,trigger_kind,scheduled_for_ut
+    26437 calls (0.388/req) wal     791 KB (31 B/call, 0.5 rec/call) exec 87.5s | SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.po
+     2813 calls (0.041/req) wal     771 KB (281 B/call, 3.0 rec/call) exec 0.3s | WITH a AS ( SELECT a.id, a.status, a.finished_at, t.scope_id, t.env, t.job_id, t.runner_id, t.execut
+
+## pg_stat_statements, toplevel=False: planning 410.8 s + execution 169.0 s = 579.8 s = 1.21 cores averaged; calls 2238151; WAL 49.6 MB, records 783079
+  calls | plan s | exec s | rows | wal_rec | wal KB | calls/req | query
+   130596 |   48.7 |   88.5 |  130596 |       0 |       0 |  1.92 | (SELECT coalesce(CASE WHEN g.plugin_id IS NULL THEN session_user::text NOT LIKE 'webkit\_plugin\_%' -- a core 
+   818205 |  112.4 |   23.8 |  818205 |       0 |       0 | 12.01 | SELECT coalesce(( SELECT array_agg(e) FROM unnest(list) e WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_tex
+   128974 |   82.6 |   12.8 |  128974 |  202687 |   11171 |  1.89 | SELECT least(cred_expiry, rb.expires_at, p.expires_at) FROM core.role_bindings rb JOIN core.role_permissions r
+   128974 |   28.0 |    8.7 |  128974 |  193526 |   11340 |  1.89 | SELECT 1 FROM core.plugins pl JOIN core.plugin_grants gr ON gr.plugin_id = pl.id WHERE pl.id = g.plugin_id AND
+   128974 |   30.0 |    4.5 |  128974 |   64585 |    3845 |  1.89 | SELECT c.expires_at, c.owner_user_id FROM core.machine_credentials c WHERE c.plugin_id = p.plugin_id AND c.run
+   128974 |   28.1 |    3.8 |  128974 |   77137 |    4238 |  1.89 | SELECT 1 FROM core.users u WHERE u.id = cred_owner AND u.status = 'active' FOR SHARE
+   128974 |   17.5 |    8.7 |  128974 |  132680 |    7264 |  1.89 | DELETE FROM core.machine_tx_proofs WHERE id = proof AND plugin_id = g.plugin_id AND transaction_id = txid_curr
+   128974 |   17.7 |    3.5 |  128974 |   64585 |    3634 |  1.89 | SELECT 1 FROM core.service_accounts sa WHERE sa.id = p.service_account_id AND sa.status = 'active' AND sa.owne
+   137522 |   16.8 |    3.0 |  137522 |       0 |       0 |  2.02 | EXISTS (SELECT 1 FROM core.plugin_grants o WHERE o.plugin_id <> g.plugin_id AND o.prefixes && g.prefixes)
+   137522 |   10.4 |    3.2 |  137522 |       0 |       0 |  2.02 | SELECT p.approved_capabilities, p.enabled AND p.state = 'active' FROM core.plugins p WHERE p.id = g.plugin_id
+     8548 |    4.8 |    0.2 |    8548 |       4 |       0 |  0.13 | EXISTS (SELECT 1 FROM core.audit_events e WHERE e.id = p_id AND e.occurred_at = p_occurred_at) OR EXISTS (SELE
+     8548 |    3.0 |    1.5 |    8548 |       0 |       0 |  0.13 | EXISTS ( WITH RECURSIVE walk(val) AS ( SELECT p UNION ALL SELECT c.val FROM walk w, LATERAL (SELECT e.value AS
+
+## pg_stat_activity, mean number of backends per 5 s sample (96 samples), >=0.05
+   25.76  client backend       state=idle wait=Client/ClientRead
+    4.42  client backend       state=active wait=None/None
+    1.24  client backend       state=idle in transaction wait=Client/ClientRead
+    1.00  walwriter            state=None wait=Activity/WalWriterMain
+    1.00  autovacuum launcher  state=None wait=Activity/AutoVacuumMain
+    1.00  logical replication launcher state=None wait=Activity/LogicalLauncherMain
+    0.83  checkpointer         state=None wait=Timeout/CheckpointWriteDelay
+    0.58  background writer    state=None wait=Activity/BgWriterMain
+    0.57  client backend       state=active wait=Client/ClientRead
+    0.47  client backend       state=idle in transaction wait=None/None
+    0.42  background writer    state=None wait=Activity/BgWriterHibernate
+    0.38  client backend       state=idle wait=None/None
+    0.17  checkpointer         state=None wait=Activity/CheckpointerMain
+    0.15  client backend       state=active wait=IO/WALSync
+    0.09  client backend       state=active wait=LWLock/WALWrite
+    0.05  client backend       state=idle wait=IO/WALSync
+
+## client connections by role/application (mean, max over samples)
+  ('webkit', '')                                               mean  20.7 max 21
+  ('webkit', 'webkit-listener')                                mean   2.0 max 2
+  ('webkit', 'webkit-plugins-listener')                        mean   2.0 max 2
+  ('webkit_plugin_cronhub', '')                                mean   8.0 max 8
+  ('webkit_plugin_inventory', '')                              mean   0.5 max 1
+  total client backends mean 33.2 max 34

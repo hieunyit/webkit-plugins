@@ -1,0 +1,7 @@
+ALTER SYSTEM SET pg_stat_statements.track_planning = on
+ALTER SYSTEM SET log_checkpoints = on
+ALTER SYSTEM SET log_autovacuum_min_duration = 0
+ALTER SYSTEM SET track_wal_io_timing = 'on'
+ALTER DATABASE webkit SET pg_stat_statements.track = 'none'
+ALTER DATABASE webkit SET track_io_timing = 'off'
+t
