@@ -119,7 +119,7 @@ test('mode selection: Local (runner schedule) is explained, needs the workspace 
 
   // Off by default: the revision is refused until the workspace allows offline running.
   let dialog = await fillJobDialog(admin, { slug: 'e2e-local', task: echoLabel, mode: 'Runner schedule', runner: runnerOption(), schedule: '* * * * *', timezone: 'UTC', offlineMinutes: '60', reason: 'E2E: local job' });
-  await expect(dialog.getByRole('note')).toContainText('The runner owns this schedule');
+  await expect(dialog.getByRole('note').filter({ hasText: 'The runner owns this schedule' })).toContainText('The runner owns this schedule');
   await dialog.getByRole('button', { name: 'Create draft' }).click();
   await expect(dialog.getByText('The workspace does not allow this offline validity').first()).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();

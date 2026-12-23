@@ -28,13 +28,13 @@ test('admin creates a script; its version 1 shows the source with line numbers a
   await admin.getByRole('button', { name: 'Create script' }).first().click();
   const dialog = admin.getByRole('dialog');
   await dialog.getByLabel('Slug').fill(SLUG);
-  await dialog.getByLabel('Name', { exact: true }).fill('E2E hello');
+  await dialog.getByLabel(/^Name\b/).fill('E2E hello');
   await dialog.getByLabel('Interpreter').selectOption('bash');
   await dialog.getByLabel('Source').fill('#!/bin/bash\necho hello\n');
   await dialog.getByLabel('Reason').fill('E2E: first version');
   await dialog.getByRole('button', { name: 'Create script' }).click();
   // Creating opens the new script.
-  await expect(admin.getByRole('heading', { name: SLUG })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: SLUG, exact: true })).toBeVisible();
   const source = admin.getByRole('region', { name: /^Source of / });
   await expect(source).toContainText('echo hello');
   await expect(admin.getByText(/^[0-9a-f]{64}$/).first()).toBeVisible();
@@ -84,7 +84,7 @@ test('a read-only user sees the script and its digest but never the source or th
   await expect(row(viewer, SLUG)).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Create script' })).toBeDisabled();
   await row(viewer, SLUG).click();
-  await expect(viewer.getByRole('heading', { name: SLUG })).toBeVisible();
+  await expect(viewer.getByRole('heading', { name: SLUG, exact: true })).toBeVisible();
   await expect(viewer.getByText('The source is shown only to people with the write or approve permission.')).toBeVisible();
   await expect(viewer.getByRole('region', { name: /^Source of / })).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: 'Add version' })).toHaveCount(0);
