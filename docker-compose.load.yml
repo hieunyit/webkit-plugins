@@ -11,6 +11,10 @@ x-webkit-load: &webkit-load
     WEBKIT_TLS_KEY_FILE: /certs/server.key
     WEBKIT_MACHINE_CA_FILE: /certs/machine-ca.crt
     WEBKIT_MACHINE_CA_KEY_FILE: /certs/machine-ca.key
+    # One audit MAC key for every replica. Without it each process generates its own, and the second replica drains the
+    # first one's queued plugin audit entries as forged and quarantines the plugin (capability_violation, found by the
+    # first 2-replica run). Production requires the key (WEBKIT_KEYS_AUDIT_HMAC); this value is a throwaway.
+    WEBKIT_KEYS_AUDIT_HMAC: 6c6f61642d746573742d61756469742d686d61632d6b65792d30303030303031
     # The API rate limit is per client IP; the load generator and the simulated operator share one.
     WEBKIT_LIMITS_API_PER_MINUTE: "10000000"
   volumes:
