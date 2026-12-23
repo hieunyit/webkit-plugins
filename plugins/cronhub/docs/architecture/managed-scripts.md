@@ -1024,9 +1024,9 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 
 | Finding | Resolution |
 |---|---|
-| Owner: polkit / Q1 | D9: scripts and root only where the rule is tied to the runner process; no `CAP_SYS_ADMIN` fallback; Q1 removed (§0, §4.4, §13) |
+| Owner: polkit / Q1 | *(Superseded by D10, see the next table.)* D9: scripts and root only where the rule is tied to the runner process; no `CAP_SYS_ADMIN` fallback; Q1 removed (§0, §4.4, §13) |
 | Owner: 6 h revision default | New revisions default to 21 600; hung-job consequence in editor copy and T19 (§2.1, §10) |
-| P1-A polkit scoping | Rule gated by `polkit.spawn` of `polkit-check` (runner cgroup and executable), unit/verb checks where passed, self-probe gating, lab test with another root service (§4.4, T18) |
+| P1-A polkit scoping | *(Superseded by D10, see the next table.)* Rule gated by `polkit.spawn` of `polkit-check` (runner cgroup and executable), unit/verb checks where passed, self-probe gating, lab test with another root service (§4.4, T18) |
 | P1-B runner crash | Helper kills on socket EOF; startup sweep stops `cronhub-task-*` before any claim or tick; `RuntimeMaxSec`; lab and §11.1 rows (§4.4, §2.2) |
 | P2-A drop-in coupling | Drop-in only for catalog parallel or long; `long_run/1` independent; `OOMPolicy` checked on systemd ≥ 243 only (§3.4) |
 | P2-B writable paths | Account `working_directory` + `read_write_paths` as `ReadWritePaths=`; `limits` in the §4.1 example |
