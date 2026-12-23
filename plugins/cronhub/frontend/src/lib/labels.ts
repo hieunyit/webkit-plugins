@@ -69,6 +69,7 @@ export function useCronHubLabels() {
         case 'jobs': return t('tabs.jobs');
         case 'executions': return t('tabs.executions');
         case 'calendar': return t('tabs.calendar');
+        case 'incidents': return t('tabs.incidents');
         case 'settings': return t('tabs.settings');
         default: return v;
       }
@@ -82,6 +83,13 @@ export function useCronHubLabels() {
         case 'failed': return t('dashboard.failed');
         case 'succeeded': return t('dashboard.succeeded');
         case 'scheduler_checked_at': return t('dashboard.scheduler_checked_at');
+        case 'open_critical': return t('dashboard.open_critical');
+        case 'open_warning': return t('dashboard.open_warning');
+        case 'acknowledged': return t('dashboard.acknowledged');
+        case 'online': return t('dashboard.online');
+        case 'offline': return t('dashboard.offline');
+        case 'unknown': return t('dashboard.unknown');
+        case 'disabled': return t('dashboard.disabled');
         default: return v;
       }
     };
@@ -103,6 +111,12 @@ export function useCronHubLabels() {
         case 'revision_number': return t('columns.revision_number');
         case 'state': return t('columns.state');
         case 'active': return t('columns.active');
+        case 'severity': return t('columns.severity');
+        case 'kind': return t('columns.kind');
+        case 'subject': return t('columns.subject');
+        case 'occurrences': return t('columns.occurrences');
+        case 'first_seen_at': return t('columns.first_seen_at');
+        case 'last_seen': return t('columns.last_seen');
         default: return v;
       }
     };
@@ -120,6 +134,10 @@ export function useCronHubLabels() {
         case 'created_at_before': return t('filters.created_at_before');
         case 'enabled': return t('filters.enabled');
         case 'revoked': return t('filters.revoked');
+        case 'severity': return t('filters.severity');
+        case 'kind': return t('filters.kind');
+        case 'last_seen_at_after': return t('filters.last_seen_at_after');
+        case 'last_seen_at_before': return t('filters.last_seen_at_before');
         default: return v;
       }
     };
@@ -140,6 +158,8 @@ export function useCronHubLabels() {
         case 'resume': return t('actions.resume');
         case 'rollback': return t('actions.rollback');
         case 'revise': return t('actions.revise');
+        case 'acknowledge': return t('actions.acknowledge');
+        case 'resolve': return t('actions.resolve');
         default: return v;
       }
     };
@@ -158,9 +178,36 @@ export function useCronHubLabels() {
         default: return v;
       }
     };
+    const severity = (v: string): string => {
+      switch (v) {
+        case 'critical': return t('incident.severity.critical');
+        case 'warning': return t('incident.severity.warning');
+        default: return v;
+      }
+    };
+    const incidentStatus = (v: string): string => {
+      switch (v) {
+        case 'open': return t('incident.status.open');
+        case 'acknowledged': return t('incident.status.acknowledged');
+        case 'resolved': return t('incident.status.resolved');
+        default: return v;
+      }
+    };
+    const incidentKind = (v: string): string => {
+      switch (v) {
+        case 'attempt_failed': return t('incident.kind.attempt_failed');
+        case 'attempt_unknown': return t('incident.kind.attempt_unknown');
+        case 'tick_missed': return t('incident.kind.tick_missed');
+        case 'runner_offline': return t('incident.kind.runner_offline');
+        case 'runner_reenroll_required': return t('incident.kind.runner_reenroll_required');
+        case 'local_offline_expired': return t('incident.kind.local_offline_expired');
+        case 'pause_unacknowledged': return t('incident.kind.pause_unacknowledged');
+        default: return v;
+      }
+    };
     const yesNo = (v: boolean): string => (v ? t('common.yes') : t('common.no'));
     const dateTime = (value: string | null | undefined, timeZone?: string | null) => formatTimestamp(value, { locale, timeZone });
     const number = (value: number | null | undefined) => formatCount(value, locale);
-    return { locale, tab, dashboard, column, filter, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number };
+    return { locale, tab, dashboard, column, filter, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind };
   }, [t, locale]);
 }

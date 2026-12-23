@@ -12,6 +12,7 @@ export default defineModule({
   routes: [
     { path: '/cronhub', page: () => import('./pages/RootRedirect'), ...read },
     { path: '/cronhub/dashboard', page: () => import('./pages/DashboardPage'), ...read },
+    { path: '/cronhub/incidents', page: () => import('./pages/IncidentsPage'), ...read },
     { path: '/cronhub/jobs', page: () => import('./pages/JobsPage'), ...read },
     { path: '/cronhub/jobs/$jobId', page: () => import('./pages/JobDetailPage'), ...read },
     { path: '/cronhub/executions', page: () => import('./pages/ExecutionsPage'), ...read },

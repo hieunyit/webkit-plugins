@@ -10,6 +10,12 @@ export const RUN_STATUSES = [
   'queued', 'claimed', 'running', 'cancel_requested', 'unknown', 'succeeded', 'failed', 'timed_out', 'cancelled',
   'policy_denied', 'missed', 'skipped_overlap', 'skipped_maintenance',
 ] as const;
+export const INCIDENT_STATUSES = ['open', 'acknowledged', 'resolved'] as const;
+export const INCIDENT_SEVERITIES = ['critical', 'warning'] as const;
+export const INCIDENT_KINDS = [
+  'attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired',
+  'pause_unacknowledged',
+] as const;
 export const TRIGGER_KINDS = ['schedule', 'manual', 'rerun'] as const;
 export const BOOLEANS = ['true', 'false'] as const;
 

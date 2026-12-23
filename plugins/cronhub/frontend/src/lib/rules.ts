@@ -40,3 +40,7 @@ export function runnerActionsFor(runner: Pick<Runner, 'revoked_at' | 'disabled_a
   if (runner.revoked_at || runner.disabled_at) out.push('reenroll');
   return out;
 }
+
+/** Acknowledge needs an open incident; resolve any unresolved one (the server answers 409 otherwise). */
+export const canAcknowledgeIncident = (status: string): boolean => status === 'open';
+export const canResolveIncident = (status: string): boolean => status === 'open' || status === 'acknowledged';

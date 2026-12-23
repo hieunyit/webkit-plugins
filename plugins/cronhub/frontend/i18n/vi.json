@@ -12,7 +12,8 @@
     "jobs": "Công việc",
     "settings": "Cấu hình",
     "executions": "Lần thực thi",
-    "calendar": "Lịch chạy"
+    "calendar": "Lịch chạy",
+    "incidents": "Sự cố"
   },
   "common": {
     "scope": "Không gian làm việc",
@@ -46,7 +47,14 @@
     "running": "Đang chạy",
     "failed": "Thất bại",
     "succeeded": "Thành công",
-    "scheduler_checked_at": "Lần kiểm tra lịch gần nhất"
+    "scheduler_checked_at": "Lần kiểm tra lịch gần nhất",
+    "open_critical": "Sự cố nghiêm trọng đang mở",
+    "open_warning": "Cảnh báo đang mở",
+    "acknowledged": "Sự cố đã xác nhận",
+    "online": "Runner trực tuyến",
+    "offline": "Runner mất kết nối",
+    "unknown": "Runner chưa rõ",
+    "disabled": "Runner bị tắt hoặc thu hồi"
   },
   "runner": {
     "name": "Tên runner",
@@ -227,7 +235,13 @@
     "revision_number": "Phiên bản",
     "state": "Trạng thái",
     "active": "Đang chạy",
-    "attempt_no": "Lượt"
+    "attempt_no": "Lượt",
+    "severity": "Mức độ",
+    "kind": "Loại",
+    "subject": "Đối tượng",
+    "occurrences": "Số lần",
+    "first_seen_at": "Thấy lần đầu",
+    "last_seen": "Thấy lần cuối"
   },
   "actions": {
     "history": "Lịch sử",
@@ -244,7 +258,9 @@
     "revise": "Sửa (tạo bản mới)",
     "open": "Mở",
     "reconcile": "Đối soát",
-    "resume": "Tiếp tục"
+    "resume": "Tiếp tục",
+    "acknowledge": "Xác nhận đã nhận",
+    "resolve": "Đóng sự cố"
   },
   "errors": {
     "generic": "Yêu cầu thất bại. Hãy thử lại.",
@@ -341,7 +357,12 @@
     "invalidTitle": "Một số bộ lọc không hợp lệ nên danh sách chưa được tải.",
     "problem": "{{filter}}: {{message}}",
     "timeZoneHint": "Thời gian theo múi giờ của trình duyệt ({{zone}}).",
-    "timeRange": "Khoảng thời gian tạo"
+    "timeRange": "Khoảng thời gian tạo",
+    "severity": "Mức độ",
+    "kind": "Loại",
+    "last_seen_at_after": "Thấy lần cuối từ",
+    "last_seen_at_before": "Thấy lần cuối trước",
+    "searchIncidents": "Tìm theo tên công việc hoặc runner (từ 2 ký tự)"
   },
   "calendar": {
     "start": "Từ",
@@ -379,6 +400,71 @@
       "paused": "Đã tạm dừng (đã xác nhận)",
       "expired": "Hết thời hạn ngoại tuyến, không chạy",
       "releasing": "Đang trả lịch, chờ runner dừng"
+    }
+  },
+  "home": {
+    "health": "Tình trạng hiện tại",
+    "openList": "{{label}}: {{count}}. Mở danh sách.",
+    "runnersHint": "Chỉ tính runner đã liên kết và đang bật; trực tuyến nghĩa là có liên lạc trong 90 giây gần nhất.",
+    "updated": "Cập nhật lúc {{time}}.",
+    "latestIncidents": "Sự cố gần nhất",
+    "noIncidents": "Không có sự cố đang mở.",
+    "recentFailures": "Lần chạy lỗi gần đây (24 giờ)",
+    "noFailures": "Không có lần chạy lỗi trong 24 giờ qua.",
+    "upcoming": "Lần chạy sắp tới ({{hours}} giờ tới)",
+    "noUpcoming": "Không có lần chạy theo lịch trong khoảng này.",
+    "upcomingFailed": "Không tải được các lần chạy sắp tới.",
+    "openCalendar": "Mở lịch",
+    "totals": "Tổng số"
+  },
+  "incident": {
+    "emptyTitle": "Không có sự cố phù hợp",
+    "emptyHint": "Sự cố xuất hiện khi một lần chạy lỗi, runner mất liên lạc hoặc lịch vượt giới hạn, và tự đóng khi tình trạng hết.",
+    "targetLine": "{{kind}}: {{name}}",
+    "dialog": {
+      "acknowledge": "Xác nhận đã nhận sự cố {{name}}",
+      "resolve": "Đóng sự cố {{name}}"
+    },
+    "consequence": {
+      "acknowledge": "Đánh dấu đã xem. Sự cố vẫn cập nhật khi tình trạng còn và tự đóng khi hết.",
+      "resolve": "Đóng sự cố ngay. Nếu tình trạng còn, sự cố không mở lại trong một giờ trừ khi có lỗi mới."
+    },
+    "detailTitle": "Sự cố: {{name}}",
+    "timeHint": "Giờ hiển thị theo múi giờ trình duyệt của bạn.",
+    "openJob": "Mở công việc",
+    "openExecution": "Mở lần thực thi gần nhất",
+    "openRunners": "Mở danh sách runner",
+    "resolution": {
+      "auto": "tự đóng",
+      "manual": "đóng thủ công"
+    },
+    "severity": {
+      "critical": "Nghiêm trọng",
+      "warning": "Cảnh báo"
+    },
+    "status": {
+      "open": "Đang mở",
+      "acknowledged": "Đã xác nhận",
+      "resolved": "Đã đóng"
+    },
+    "kind": {
+      "attempt_failed": "Lần chạy lỗi",
+      "attempt_unknown": "Lần chạy chưa xác định",
+      "tick_missed": "Lỡ lịch",
+      "runner_offline": "Runner mất kết nối",
+      "runner_reenroll_required": "Runner cần đăng ký lại",
+      "local_offline_expired": "Lịch cục bộ quá giới hạn offline",
+      "pause_unacknowledged": "Runner chưa xác nhận tạm dừng"
+    },
+    "fields": {
+      "kind": "Loại",
+      "subject": "Đối tượng",
+      "env": "Môi trường",
+      "first_seen_at": "Thấy lần đầu",
+      "last_seen_at": "Thấy lần cuối",
+      "occurrences": "Số lần",
+      "acknowledged_at": "Đã xác nhận lúc",
+      "resolved_at": "Đã đóng lúc"
     }
   }
 }

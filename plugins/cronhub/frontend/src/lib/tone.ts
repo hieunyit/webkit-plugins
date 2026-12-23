@@ -26,3 +26,16 @@ export function revisionStateTone(state: string): Tone {
     default: return 'default';
   }
 }
+
+export function severityTone(severity: string): Tone {
+  return severity === 'critical' ? 'danger' : severity === 'warning' ? 'warning' : 'default';
+}
+
+export function incidentStatusTone(status: string): Tone {
+  switch (status) {
+    case 'open': return 'danger';
+    case 'acknowledged': return 'warning';
+    case 'resolved': return 'success';
+    default: return 'default';
+  }
+}

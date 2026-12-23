@@ -1,5 +1,5 @@
 /// <reference types="vitest/globals" />
-import { canCancelAttempt, canReconcileAttempt, canRunJob, reconcileOutcomesFor, runnerActionsFor } from './rules';
+import { canAcknowledgeIncident, canCancelAttempt, canReconcileAttempt, canResolveIncident, canRunJob, reconcileOutcomesFor, runnerActionsFor } from './rules';
 
 describe('attempt rules', () => {
   it.each([['queued', true], ['claimed', true], ['running', true], ['cancel_requested', false], ['unknown', false], ['succeeded', false], ['cancelled', false]])('cancel on %s is %s', (status, ok) => {
@@ -27,4 +27,9 @@ describe('runner action rules', () => {
   it('a healthy runner can be disabled or revoked, not re-enrolled', () => expect(runnerActionsFor({ revoked_at: null, disabled_at: null })).toEqual(['disable', 'revoke']));
   it('a disabled runner can be revoked or re-enrolled, not disabled again', () => expect(runnerActionsFor({ revoked_at: null, disabled_at: 'x' })).toEqual(['revoke', 'reenroll']));
   it('a revoked runner can only be re-enrolled', () => expect(runnerActionsFor({ revoked_at: 'x', disabled_at: null })).toEqual(['reenroll']));
+});
+
+describe('incident rules', () => {
+  it.each([['open', true], ['acknowledged', false], ['resolved', false]])('acknowledge on %s is %s', (status, ok) => expect(canAcknowledgeIncident(status)).toBe(ok));
+  it.each([['open', true], ['acknowledged', true], ['resolved', false]])('resolve on %s is %s', (status, ok) => expect(canResolveIncident(status)).toBe(ok));
 });

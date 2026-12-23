@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 import { useCanGoBack, useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 
-export const TAB_IDS = ['dashboard', 'jobs', 'executions', 'calendar', 'runners', 'settings'] as const;
+export const TAB_IDS = ['dashboard', 'incidents', 'jobs', 'executions', 'calendar', 'runners', 'settings'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
 export const TAB_PATHS: Record<TabId, string> = {
   dashboard: '/cronhub/dashboard',
+  incidents: '/cronhub/incidents',
   jobs: '/cronhub/jobs',
   executions: '/cronhub/executions',
   calendar: '/cronhub/calendar',
@@ -20,13 +21,15 @@ export const executionPath = (executionId: string) => `/cronhub/executions/${enc
  * Navigation inside the plugin. Only plugin-owned paths are ever passed, never external URLs.
  * The selected workspace lives in the `?scope=` URL parameter (the shell syncs it both ways), so it is carried over:
  * without it every tab or row navigation would drop the workspace and the user would have to pick it again.
+ * `search` adds list filters of the target page (the Home counters open the matching list).
  */
 export function useCronHubNavigate() {
   const navigate = useNavigate();
   const raw = (useSearch({ strict: false }) as { scope?: unknown }).scope;
   const scope = typeof raw === 'string' && raw !== '' ? raw : undefined;
   return useCallback(
-    (to: string, options?: { replace?: boolean }) => void navigate({ to, replace: options?.replace, search: (scope ? { scope } : {}) as never }),
+    (to: string, options?: { replace?: boolean; search?: Record<string, string> }) =>
+      void navigate({ to, replace: options?.replace, search: { ...options?.search, ...(scope ? { scope } : {}) } as never }),
     [navigate, scope],
   );
 }

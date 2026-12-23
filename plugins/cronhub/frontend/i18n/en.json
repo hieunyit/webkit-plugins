@@ -7,12 +7,13 @@
     "description": "Manage trusted runners, published tasks, and execution history."
   },
   "tabs": {
-    "dashboard": "Overview",
+    "dashboard": "Home",
     "runners": "Runners",
     "jobs": "Jobs",
     "settings": "Settings",
     "executions": "Executions",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "incidents": "Incidents"
   },
   "common": {
     "scope": "Workspace",
@@ -46,7 +47,14 @@
     "running": "Running",
     "failed": "Failed",
     "succeeded": "Succeeded",
-    "scheduler_checked_at": "Scheduler checked"
+    "scheduler_checked_at": "Scheduler checked",
+    "open_critical": "Open critical incidents",
+    "open_warning": "Open warnings",
+    "acknowledged": "Acknowledged incidents",
+    "online": "Runners online",
+    "offline": "Runners offline",
+    "unknown": "Runners not seen yet",
+    "disabled": "Runners disabled or revoked"
   },
   "runner": {
     "name": "Runner name",
@@ -227,7 +235,13 @@
     "revision_number": "Revision",
     "state": "State",
     "active": "Active",
-    "attempt_no": "Attempt"
+    "attempt_no": "Attempt",
+    "severity": "Severity",
+    "kind": "Kind",
+    "subject": "Subject",
+    "occurrences": "Occurrences",
+    "first_seen_at": "First seen",
+    "last_seen": "Last seen"
   },
   "actions": {
     "history": "History",
@@ -244,7 +258,9 @@
     "revise": "Edit (new revision)",
     "open": "Open",
     "reconcile": "Reconcile",
-    "resume": "Resume"
+    "resume": "Resume",
+    "acknowledge": "Acknowledge",
+    "resolve": "Resolve"
   },
   "errors": {
     "generic": "The request failed. Try again.",
@@ -341,7 +357,12 @@
     "invalidTitle": "Some filters are not valid, so the list was not loaded.",
     "problem": "{{filter}}: {{message}}",
     "timeZoneHint": "Times use your browser time zone ({{zone}}).",
-    "timeRange": "Created between"
+    "timeRange": "Created between",
+    "severity": "Severity",
+    "kind": "Kind",
+    "last_seen_at_after": "Last seen from",
+    "last_seen_at_before": "Last seen before",
+    "searchIncidents": "Search by job or runner name (2+ characters)"
   },
   "calendar": {
     "start": "From",
@@ -379,6 +400,71 @@
       "paused": "Paused (confirmed)",
       "expired": "Offline validity ended, not running",
       "releasing": "Releasing, waiting for the runner to stop"
+    }
+  },
+  "home": {
+    "health": "Current health",
+    "openList": "{{label}}: {{count}}. Open the list.",
+    "runnersHint": "Runners count only enabled bound runners; online means contact within the last 90 seconds.",
+    "updated": "Updated {{time}}.",
+    "latestIncidents": "Latest incidents",
+    "noIncidents": "No open incidents.",
+    "recentFailures": "Recent failures (24 hours)",
+    "noFailures": "No failed runs in the last 24 hours.",
+    "upcoming": "Upcoming runs (next {{hours}} hours)",
+    "noUpcoming": "No scheduled runs in this window.",
+    "upcomingFailed": "The upcoming runs could not be loaded.",
+    "openCalendar": "Open the calendar",
+    "totals": "Totals"
+  },
+  "incident": {
+    "emptyTitle": "No incidents match",
+    "emptyHint": "Incidents appear here when a run fails, a runner goes silent or a schedule misses its limit, and close themselves when the condition clears.",
+    "targetLine": "{{kind}}: {{name}}",
+    "dialog": {
+      "acknowledge": "Acknowledge incident {{name}}",
+      "resolve": "Resolve incident {{name}}"
+    },
+    "consequence": {
+      "acknowledge": "Marks the incident as seen. It keeps updating while the condition lasts and closes itself when it clears.",
+      "resolve": "Closes the incident now. If the condition still holds it is not reopened for one hour unless a newer failure arrives."
+    },
+    "detailTitle": "Incident: {{name}}",
+    "timeHint": "Times use your browser time zone.",
+    "openJob": "Open the job",
+    "openExecution": "Open the latest execution",
+    "openRunners": "Open the runners",
+    "resolution": {
+      "auto": "closed automatically",
+      "manual": "closed by a person"
+    },
+    "severity": {
+      "critical": "Critical",
+      "warning": "Warning"
+    },
+    "status": {
+      "open": "Open",
+      "acknowledged": "Acknowledged",
+      "resolved": "Resolved"
+    },
+    "kind": {
+      "attempt_failed": "Failed runs",
+      "attempt_unknown": "Run with unknown outcome",
+      "tick_missed": "Missed schedule tick",
+      "runner_offline": "Runner offline",
+      "runner_reenroll_required": "Runner needs re-enrollment",
+      "local_offline_expired": "Local schedule past its offline limit",
+      "pause_unacknowledged": "Pause not acknowledged by the runner"
+    },
+    "fields": {
+      "kind": "Kind",
+      "subject": "Subject",
+      "env": "Environment",
+      "first_seen_at": "First seen",
+      "last_seen_at": "Last seen",
+      "occurrences": "Occurrences",
+      "acknowledged_at": "Acknowledged",
+      "resolved_at": "Resolved"
     }
   }
 }

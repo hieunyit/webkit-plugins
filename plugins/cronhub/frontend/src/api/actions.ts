@@ -59,6 +59,11 @@ export const cronhubActions = {
   // The outcome is the operator's authorized decision for an attempt whose status is unknown (cronhub-acceptance.md:13).
   reconcileAttempt: (api: CronHubApi, c: ActionContext, a: Versioned & { outcome: Schemas['ReconcileRequest']['outcome']; reason: string }) =>
     api.POST('/cronhub/attempts/{id}/reconcile', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { outcome: a.outcome, reason: a.reason } }),
+  // Acknowledge needs an open incident, resolve any unresolved one; the incident's own version is the If-Match.
+  acknowledgeIncident: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/incidents/{id}/acknowledge', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
+  resolveIncident: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/incidents/{id}/resolve', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   registerRunner: (api: CronHubApi, c: ActionContext, body: Schemas['CreateRunner']) =>
     api.POST('/cronhub/runners', { ...write(c), body }),
   disableRunner: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
@@ -90,6 +95,8 @@ export type CronHubAction =
   | Tagged<'resumeJob'>
   | Tagged<'cancelAttempt'>
   | Tagged<'reconcileAttempt'>
+  | Tagged<'acknowledgeIncident'>
+  | Tagged<'resolveIncident'>
   | { kind: 'registerRunner'; body: Params<'registerRunner'> }
   | Tagged<'disableRunner'>
   | Tagged<'revokeRunner'>
@@ -108,6 +115,8 @@ export function performAction(api: CronHubApi, c: ActionContext, action: CronHub
     case 'resumeJob': return cronhubActions.resumeJob(api, c, action);
     case 'cancelAttempt': return cronhubActions.cancelAttempt(api, c, action);
     case 'reconcileAttempt': return cronhubActions.reconcileAttempt(api, c, action);
+    case 'acknowledgeIncident': return cronhubActions.acknowledgeIncident(api, c, action);
+    case 'resolveIncident': return cronhubActions.resolveIncident(api, c, action);
     case 'registerRunner': return cronhubActions.registerRunner(api, c, action.body);
     case 'disableRunner': return cronhubActions.disableRunner(api, c, action);
     case 'revokeRunner': return cronhubActions.revokeRunner(api, c, action);
