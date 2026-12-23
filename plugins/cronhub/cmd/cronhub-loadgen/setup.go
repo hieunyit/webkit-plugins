@@ -21,6 +21,7 @@ type fixture struct {
 	env             string
 	runners         []*fakeRunner
 	jobs            []jobInfo
+	par             int // concurrent admin writes
 }
 
 type jobInfo struct {
@@ -37,7 +38,7 @@ func (f *fixture) scopeQuery() string { return "?scope_id=" + f.scopeID }
 // bootstrap creates the workspace as an operator would: two invited humans (so nobody approves their own revision),
 // a group (the scope), a runner role, one service account per fake host and one runner binding per host.
 func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) profile) (*fixture, error) {
-	f := &fixture{env: "dev"}
+	f := &fixture{env: "dev", par: max(1, min(8, c.setupPar))}
 	var err error
 	if f.admin, err = newAdminSession(c.endpoints[0], c.ca); err != nil {
 		return nil, err
@@ -82,7 +83,7 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 
 	f.runners = make([]*fakeRunner, hosts)
 	errs := make(chan error, hosts)
-	sem := make(chan struct{}, 16)
+	sem := make(chan struct{}, max(1, c.setupPar))
 	var wg sync.WaitGroup
 	for i := 0; i < hosts; i++ {
 		wg.Add(1)
@@ -170,7 +171,7 @@ func (f *fixture) createJobs(ctx context.Context) error {
 	}
 	out := make([]jobInfo, len(plan))
 	errs := make(chan error, len(plan))
-	sem := make(chan struct{}, 8)
+	sem := make(chan struct{}, f.par)
 	var wg sync.WaitGroup
 	for i := range plan {
 		wg.Add(1)
@@ -251,7 +252,7 @@ func (f *fixture) pauseJobs(ctx context.Context) error {
 	if err := f.admin.elevate(ctx); err != nil {
 		return err
 	}
-	sem := make(chan struct{}, 8)
+	sem := make(chan struct{}, f.par)
 	errs := make(chan error, len(f.jobs))
 	var wg sync.WaitGroup
 	for _, j := range f.jobs {

@@ -38,6 +38,7 @@ type cfg struct {
 	pg             string
 	hosts          int
 	setupOnly      bool
+	setupPar       int
 	warmup         time.Duration
 	duration       time.Duration
 	drain          time.Duration
@@ -69,6 +70,7 @@ func main() {
 	flag.StringVar(&c.inviteReviewer, "invite-reviewer", "", "invitation URL of the approver")
 	flag.StringVar(&c.pg, "pg", "", "PostgreSQL URL reachable from this host (read-only checks)")
 	flag.IntVar(&c.hosts, "hosts", 100, "number of fake hosts")
+	flag.IntVar(&c.setupPar, "setup-par", 16, "concurrent registrations in setup (the pre-0.5 plugin wedges its 4 connection pool above 3, see docs/load)")
 	flag.BoolVar(&c.setupOnly, "setup-only", false, "enroll the fleet and publish the jobs, pause them and stop (data for incident-bench)")
 	flag.DurationVar(&c.warmup, "warmup", 3*time.Minute, "warm-up before the measured window")
 	flag.DurationVar(&c.duration, "duration", 30*time.Minute, "measured window")

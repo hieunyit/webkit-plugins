@@ -292,6 +292,8 @@ EOS
 		chmod +x "$scripts_dir"/*.sh
 		[[ -n "$chaos" ]] || chaos="1m:script:$scripts_dir/migrate-new.sh,3m:script:$scripts_dir/swap-new.sh,5m:pause:jobs,5m10s:script:$scripts_dir/rollback-old.sh,6m30s:resume:jobs"
 		duration=9m; warmup=1m
+		# The 0.4.x plugin has the nested pool acquire that hostTx gates (txgate.go): register runners two at a time on it.
+		export CRONHUB_LOAD_LOADGEN_ARGS="-setup-par 2"
 		set +e
 		run_loadgen "$label" 1 "$hosts" "$duration" "$warmup" "$chaos" "$results"
 		rc=$?
