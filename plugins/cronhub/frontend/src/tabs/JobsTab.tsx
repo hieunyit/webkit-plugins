@@ -29,7 +29,7 @@ const URL_SPEC = {
   page_size: PAGE_SIZE_FIELD,
 } as const;
 
-type JobActionId = 'revise' | 'approve' | 'publish' | 'run' | 'pause';
+type JobActionId = 'revise' | 'approve' | 'publish' | 'run' | 'pause' | 'resume';
 
 export default function JobsTab() {
   const { t } = useTranslation('cronhub');
@@ -74,7 +74,8 @@ export default function JobsTab() {
       ...(can.approve && row.latest_state === 'submitted' ? (['approve'] as const) : []),
       ...(can.publish && row.latest_state === 'approved' ? (['publish'] as const) : []),
       ...(can.run && canRunJob(row) ? (['run'] as const) : []),
-      ...(can.manage && row.mode === 'central' ? (['pause'] as const) : []),
+      ...(can.manage && row.mode === 'central' && !row.paused_at ? (['pause'] as const) : []),
+      ...(can.manage && row.paused_at ? (['resume'] as const) : []),
     ];
     return ids.map((id) => ({ id, label: L.action(id), ariaLabel: t('common.actionOn', { action: L.action(id), name: row.slug }) }));
   };
@@ -94,6 +95,9 @@ export default function JobsTab() {
         break;
       case 'run':
         setSpec({ title: t('job.dialog.run', { slug: row.slug }), target: [...target, t('job.consequence.run')], confirmLabel: L.action('run'), danger: false, confirm: false, build: (reason) => ({ kind: 'runJob', ...base, reason }) });
+        break;
+      case 'resume':
+        setSpec({ title: t('job.dialog.resume', { slug: row.slug }), target: [...target, t('job.consequence.resume')], confirmLabel: L.action('resume'), danger: false, confirm: true, build: (reason) => ({ kind: 'resumeJob', ...base, reason }) });
         break;
       default:
         setSpec({ title: t('job.dialog.pause', { slug: row.slug }), target: [...target, t('job.consequence.pause')], confirmLabel: L.action('pause'), danger: true, confirm: true, build: (reason) => ({ kind: 'pauseJob', ...base, reason }) });

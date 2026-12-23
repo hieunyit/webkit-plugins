@@ -127,13 +127,15 @@
       "publish": "Phát hành bản mới nhất của {{slug}}",
       "run": "Chạy {{slug}} ngay",
       "pause": "Tạm dừng {{slug}}",
-      "rollback": "Khôi phục {{slug}} về bản {{number}}"
+      "rollback": "Khôi phục {{slug}} về bản {{number}}",
+      "resume": "Tiếp tục {{slug}}"
     },
     "consequence": {
       "publish": "Bản này trở thành bản đang dùng và không thể sửa. Mọi thay đổi sau đó tạo bản mới.",
       "run": "Tạo một lần thực thi của bản đã phát hành trên các runner đích.",
-      "pause": "Các lần chạy theo lịch dừng cho tới khi công việc được phát hành lại. Lần thực thi runner đã nhận không bị ngắt.",
-      "rollback": "Tạo bản mới sao chép bản {{number}}. Bản này phải được phê duyệt và phát hành lại mới có hiệu lực. Các thay đổi sẽ áp dụng liệt kê bên dưới."
+      "pause": "Lịch chạy dừng cho đến khi công việc được tiếp tục hoặc phát hành lại. Các lượt đã được runner nhận không bị ngắt.",
+      "rollback": "Tạo bản mới sao chép bản {{number}}. Bản này phải được phê duyệt và phát hành lại mới có hiệu lực. Các thay đổi sẽ áp dụng liệt kê bên dưới.",
+      "resume": "Lịch chạy hoạt động lại từ phút kế tiếp. Các lượt đến hạn trong lúc tạm dừng bị bỏ qua, không chạy bù. Lượt đang chạy hoặc chưa xác định được giữ nguyên."
     },
     "pauseReason": "Lý do tạm dừng"
   },
@@ -216,7 +218,8 @@
     "rollback": "Tạo phiên bản khôi phục",
     "revise": "Sửa (tạo bản mới)",
     "open": "Mở",
-    "reconcile": "Đối soát"
+    "reconcile": "Đối soát",
+    "resume": "Tiếp tục"
   },
   "errors": {
     "generic": "Yêu cầu thất bại. Hãy thử lại.",

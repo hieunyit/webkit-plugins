@@ -127,13 +127,15 @@
       "publish": "Publish the latest revision of {{slug}}",
       "run": "Run {{slug}} now",
       "pause": "Pause {{slug}}",
-      "rollback": "Roll back {{slug}} to revision {{number}}"
+      "rollback": "Roll back {{slug}} to revision {{number}}",
+      "resume": "Resume {{slug}}"
     },
     "consequence": {
       "publish": "The revision becomes the active one and is immutable. Any later change creates a new revision.",
       "run": "Creates one execution of the published revision on its target runners.",
-      "pause": "Scheduled runs stop until the job is published again. Executions already claimed by runners are not interrupted.",
-      "rollback": "Creates a new revision copying revision {{number}}. It must be approved and published again before it takes effect. Changes it would apply are listed below."
+      "pause": "Scheduled runs stop until the job is resumed or published again. Executions already claimed by runners are not interrupted.",
+      "rollback": "Creates a new revision copying revision {{number}}. It must be approved and published again before it takes effect. Changes it would apply are listed below.",
+      "resume": "Scheduled runs start again from the next minute. Runs that were due while the job was paused are skipped, not made up. Executions already running or still unknown are not changed."
     },
     "pauseReason": "Pause reason"
   },
@@ -216,7 +218,8 @@
     "rollback": "Create rollback revision",
     "revise": "Edit (new revision)",
     "open": "Open",
-    "reconcile": "Reconcile"
+    "reconcile": "Reconcile",
+    "resume": "Resume"
   },
   "errors": {
     "generic": "The request failed. Try again.",

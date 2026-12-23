@@ -10,7 +10,7 @@ and status endpoints.
 Users with the relevant Webkit permissions can manage runner bindings, scope
 catalog/policy settings, and job revisions. A job is created or revised against
 an advertised task and policy version, submitted for review, approved by a
-separate reviewer, then published. Published jobs may be paused, manually run,
+separate reviewer, then published. Published jobs may be paused and resumed, manually run,
 or rolled back to a prior published revision (rollback creates a new revision
 that follows approval and publication). Operators can inspect execution
 attempts and logs, or cancel attempts. Changes require reasons, elevated
@@ -21,7 +21,7 @@ Useful API resources are `/api/v1/cronhub/dashboard`, `runners`, `catalog`,
 under `/api/v1/cronhub/jobs/{id}/revisions`; attempt output is under
 `/api/v1/cronhub/attempts/{id}/logs`. Write routes cover runner binding,
 re-enrollment, disable/revoke, settings, job creation/revision, approval,
-publish, rollback, pause, run, and attempt cancellation. See
+publish, rollback, pause, resume, run, and attempt cancellation. See
 [the OpenAPI contract](api/cronhub.openapi.yaml) for request shapes and
 permissions.
 
@@ -60,6 +60,21 @@ with `304`. The job version is the job's `version`; the execution ETag is only
 a change token, cancel uses the attempt `version` from `attempts[]`. The job
 detail has no count of machines still to acknowledge a pause: the schema does
 not record per-machine acknowledgements.
+
+Pause and resume (`POST /jobs/{id}/pause` and `/resume`, `cronhub:manage`, elevated session, `If-Match`, audited as
+`cronhub.pause` and `cronhub.resume`) are a central request: scheduling and machine claims stop while paused, and
+publishing a new revision also clears a pause. Resume keeps the single-owner guarantees
+([plugin-cronhub.md](docs/plans/plugin-cronhub.md) lines 39-48 and 62):
+
+- Ticks that fell inside the pause are skipped, never replayed: the schedule cursor moves to the resume instant and the
+  scheduler starts at the next minute. A pause is a deliberate stop, not a misfire, so no execution or `missed` record
+  is created for it; the audit chain records who paused and resumed and why.
+- Attempts are not touched. Queued attempts that the pause cancelled stay cancelled, a running attempt keeps its lease,
+  and an unknown attempt stays unknown until an operator reconciles it, so the runner it holds still blocks new ticks
+  (`skipped_overlap`). Ownership rows and the active revision are not changed.
+- Only a paused job resumes (409 `invalid_state_transition` otherwise); a stale version is 412, a missing `If-Match`
+  428. Whoever holds `cronhub:manage` may resume, including the person who paused (there is no second-person rule in
+  the plan for operational controls); machine identities cannot.
 
 The revision history `GET /jobs/{id}/revisions` uses the same `page_size`, `page_token`
 and `include_total` (newest revision first); its token is bound to the scope and
@@ -171,7 +186,6 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 - Deviations from the plan that are not built yet:
   - No `cronhub:download` permission and no log download (`cronhub-ui.md`, `plugin-cronhub.md`): logs can only be read in the page, with `cronhub:logs`.
   - No Calendar and timeline view (CH11).
-  - No resume after a pause: only publishing a new revision clears a pause.
   - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89, not yet merged). `go.mod` pins that branch commit (`d643e97`); bump the pin to the merge commit once PR #89 lands. The harness checks out the same commit.

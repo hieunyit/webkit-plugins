@@ -52,6 +52,8 @@ export const cronhubActions = {
     api.POST('/cronhub/jobs/{id}/runs', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   pauseJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
     api.POST('/cronhub/jobs/{id}/pause', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
+  resumeJob: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
+    api.POST('/cronhub/jobs/{id}/resume', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   cancelAttempt: (api: CronHubApi, c: ActionContext, a: Versioned & { reason: string }) =>
     api.POST('/cronhub/attempts/{id}/cancel', { ...write(c, a.version, a.ifMatch), path: { id: a.id }, body: { reason: a.reason } }),
   // The outcome is the operator's authorized decision for an attempt whose status is unknown (cronhub-acceptance.md:13).
@@ -85,6 +87,7 @@ export type CronHubAction =
   | Tagged<'publishRevision'>
   | Tagged<'runJob'>
   | Tagged<'pauseJob'>
+  | Tagged<'resumeJob'>
   | Tagged<'cancelAttempt'>
   | Tagged<'reconcileAttempt'>
   | { kind: 'registerRunner'; body: Params<'registerRunner'> }
@@ -102,6 +105,7 @@ export function performAction(api: CronHubApi, c: ActionContext, action: CronHub
     case 'publishRevision': return cronhubActions.publishRevision(api, c, action);
     case 'runJob': return cronhubActions.runJob(api, c, action);
     case 'pauseJob': return cronhubActions.pauseJob(api, c, action);
+    case 'resumeJob': return cronhubActions.resumeJob(api, c, action);
     case 'cancelAttempt': return cronhubActions.cancelAttempt(api, c, action);
     case 'reconcileAttempt': return cronhubActions.reconcileAttempt(api, c, action);
     case 'registerRunner': return cronhubActions.registerRunner(api, c, action.body);

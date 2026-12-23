@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { ApiError } from '@hieunyit/webkit-core';
 import type { Job } from '../api/client';
-import { typeInto } from '../testing/harness';
+import { click, typeInto } from '../testing/harness';
 import { mountAt, settle } from '../testing/router';
 import JobsTab from './JobsTab';
 
@@ -78,6 +78,42 @@ describe('JobsTab permission gating', () => {
     const runIn = (slug: string) => rows.find((r) => r.textContent?.includes(slug))!.textContent?.includes('actions.run');
     expect(runIn('newer-draft')).toBe(true);
     expect(runIn('never-published')).toBe(false);
+  });
+
+  it('a paused job offers resume (not pause) under manage, and nothing without it', async () => {
+    const paused = { ...jobs[3]!, id: 'j9', slug: 'paused-one', paused_at: '2026-12-23T01:00:00Z', pause_reason: 'maintenance' } as Job;
+    requestRaw.mockImplementation(async () => ({ data: { items: [paused, jobs[3]!] } }));
+    state.granted = new Set(['cronhub:manage']);
+    await mountAt(<JobsTab />, '/cronhub/jobs');
+    await settle();
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    const actionsOf = (slug: string) => rows.find((r) => r.textContent?.includes(slug))!.textContent ?? '';
+    expect(actionsOf('paused-one')).toContain('actions.resume');
+    expect(actionsOf('paused-one')).not.toContain('actions.pause');
+    expect(actionsOf('central-one')).toContain('actions.pause');
+    expect(actionsOf('central-one')).not.toContain('actions.resume');
+    document.body.replaceChildren();
+    state.granted = new Set(['cronhub:run']);
+    await mountAt(<JobsTab />, '/cronhub/jobs');
+    await settle();
+    expect(document.body.textContent).not.toContain('actions.resume');
+  });
+
+  it('resume asks for a reason and confirmation, then posts with the job version as If-Match', async () => {
+    const paused = { ...jobs[3]!, id: 'j9', slug: 'paused-one', version: 7, paused_at: '2026-12-23T01:00:00Z' } as Job;
+    state.granted = new Set(['cronhub:manage']);
+    requestRaw.mockImplementation(async (path: string) => (path.endsWith('/resume') ? { data: { id: 'j9', version: 8 } } : { data: { items: [paused] } }));
+    await mountAt(<JobsTab />, '/cronhub/jobs');
+    await settle();
+    const resume = [...document.body.querySelectorAll<HTMLButtonElement>('table button')].find((b) => b.textContent?.includes('actions.resume'))!;
+    await click(resume);
+    expect(document.body.textContent).toContain('job.consequence.resume');
+    await typeInto(document.body.querySelector<HTMLInputElement>('[role="dialog"] textarea, [role="dialog"] input')!, 'maintenance over');
+    await click([...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.getAttribute('type') === 'submit')!);
+    await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
+    const call = requestRaw.mock.calls.find(([p]) => String(p).endsWith('/resume'))!;
+    expect(call[0]).toBe('/cronhub/jobs/j9/resume');
+    expect(call[1]).toMatchObject({ method: 'POST', ifMatch: '"v7"', body: { reason: 'maintenance over' }, query: { scope_id: '11111111-1111-4111-8111-111111111111' } });
   });
 
   it('write allows proposing a revision on every row', async () => {

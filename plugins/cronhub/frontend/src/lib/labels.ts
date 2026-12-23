@@ -136,6 +136,7 @@ export function useCronHubLabels() {
         case 'publish': return t('actions.publish');
         case 'run': return t('actions.run');
         case 'pause': return t('actions.pause');
+        case 'resume': return t('actions.resume');
         case 'rollback': return t('actions.rollback');
         case 'revise': return t('actions.revise');
         default: return v;
