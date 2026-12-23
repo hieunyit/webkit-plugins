@@ -144,6 +144,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	})}}
 	defer func() {
 		for _, q := range []string{
+			`DELETE FROM cronhub.attempt_lease_renewals WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
 			`DELETE FROM cronhub.attempt_results WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
 			`DELETE FROM cronhub.attempt_log_chunks WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
 			`DELETE FROM cronhub.online_claims WHERE attempt_id IN(SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.scope_id=$1)`,
@@ -372,6 +373,92 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	accept(send("claim", 200))
 	m.Event = uuid.New()
 	send("start", 200)
+	// Lease renewal: fenced by the renewal number, idempotent per event, refused with stable 409 codes.
+	renew := func(event uuid.UUID, number int, expected int, code string) map[string]json.RawMessage {
+		t.Helper()
+		saved := m
+		defer func() { m = saved }()
+		m.Event = event
+		m.RenewalNo = &number
+		data, _ := json.Marshal(m)
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+		r.Header.Set("Content-Type", "application/json")
+		r.SetPathValue("runner_id", m.Runner.String())
+		r.SetPathValue("attempt_id", m.Attempt.String())
+		w := httptest.NewRecorder()
+		p.machine("renew")(w, r)
+		if w.Code != expected {
+			t.Fatalf("renew %d: %d %s", number, w.Code, w.Body.String())
+		}
+		var body map[string]json.RawMessage
+		if expected == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			decodeProblem(t, w, expected, code)
+		}
+		return body
+	}
+	leaseEnd := func() time.Time {
+		var until time.Time
+		if err := db.QueryRow(ctx, `SELECT lease_until FROM cronhub.execution_attempts WHERE id=$1`, m.Attempt).Scan(&until); err != nil {
+			t.Fatal(err)
+		}
+		return until
+	}
+	if _, err := db.Exec(ctx, `UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp()+interval '20 seconds' WHERE id=$1`, m.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	auditBeforeRenew := len(audit.entries)
+	first := uuid.New()
+	grant := renew(first, 1, 200, "")
+	var remaining int
+	if err := json.Unmarshal(grant["remaining_seconds"], &remaining); err != nil || remaining < 100 || remaining > 120 {
+		t.Fatalf("renewal granted %d seconds (%v)", remaining, err)
+	}
+	if got := leaseEnd(); got.Before(time.Now().Add(100 * time.Second)) {
+		t.Fatalf("lease not extended: %s", got)
+	}
+	if again := renew(first, 1, 200, ""); string(again["expires_at"]) != string(grant["expires_at"]) {
+		t.Fatal("a repeated renewal changed the answer")
+	}
+	renew(uuid.New(), 1, 409, "renewal_out_of_order") // a stale or duplicated renewer
+	renew(uuid.New(), 3, 409, "renewal_out_of_order") // skipped number
+	renew(first, 2, 409, "renewal_out_of_order")      // the event is bound to its number
+	data, _ := json.Marshal(machineMessage{Runner: m.Runner, Scope: scope, Protocol: 1, Env: "test", Execution: m.Execution, Target: m.Target, Attempt: m.Attempt, Revision: m.Revision, Event: uuid.New()})
+	missing := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+	missing.Header.Set("Content-Type", "application/json")
+	missing.SetPathValue("runner_id", m.Runner.String())
+	missing.SetPathValue("attempt_id", m.Attempt.String())
+	if w := httptest.NewRecorder(); func() int { p.machine("renew")(w, missing); return w.Code }() != 400 {
+		t.Fatalf("renewal without a number: %d", w.Code)
+	}
+	if len(audit.entries) != auditBeforeRenew {
+		t.Fatal("lease renewals must not write audit records")
+	}
+	// A pause withdraws the authorization: the renewal is refused so the runner stops (check says canceled too).
+	var jobVersion int64
+	if err := db.QueryRow(ctx, `SELECT version FROM cronhub.jobs WHERE id=$1`, job.ID).Scan(&jobVersion); err != nil {
+		t.Fatal(err)
+	}
+	call("pause", job.ID, uuid.Nil, uuid.New(), `"v`+strconv.FormatInt(jobVersion, 10)+`"`, reason, 200)
+	renew(uuid.New(), 2, 409, "lease_revoked")
+	call("resume", job.ID, uuid.Nil, uuid.New(), `"v`+strconv.FormatInt(jobVersion+1, 10)+`"`, reason, 200)
+	renew(uuid.New(), 2, 200, "")
+	// The rest of this flow addresses the job at its original version; pause and resume advanced it twice.
+	if _, err := db.Exec(ctx, `UPDATE cronhub.jobs SET version=$2 WHERE id=$1`, job.ID, jobVersion); err != nil {
+		t.Fatal(err)
+	}
+	// Once the lease ran out the renewal is refused, and so it is after the observer made the attempt unknown.
+	if _, err := db.Exec(ctx, `UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp() WHERE id=$1`, m.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	renew(uuid.New(), 3, 409, "lease_expired")
+	if err := p.dispatch(ctx, module.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	renew(uuid.New(), 3, 409, "lease_lost")
 	// Simulate loss of the lease while the task is running.
 	if _, err := db.Exec(ctx, `UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp() WHERE id=$1`, m.Attempt); err != nil {
 		t.Fatal(err)

@@ -21,9 +21,16 @@ type bodyError struct{}
 func (e *bodyError) Error() string { return "invalid HTTPS response body" }
 
 // statusError is a complete HTTP response with an unaccepted status.
-type statusError struct{ status int }
+type statusError struct {
+	status int
+	// code is the stable problem code of the answer, empty when absent.
+	code string
+}
 
 func (e *statusError) Error() string {
+	if e.code != "" {
+		return "unexpected HTTPS response status " + strconv.Itoa(e.status) + " (" + e.code + ")"
+	}
 	return "unexpected HTTPS response status " + strconv.Itoa(e.status)
 }
 

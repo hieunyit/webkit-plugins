@@ -25,8 +25,10 @@ type taskRef struct {
 	PolicyVersion string `json:"policy_version"`
 }
 type machineMessage struct {
-	Tasks     []taskRef     `json:"tasks,omitempty"`
-	Sequence  *int          `json:"seq,omitempty"`
+	Tasks    []taskRef `json:"tasks,omitempty"`
+	Sequence *int      `json:"seq,omitempty"`
+	// RenewalNo is the lease-renewal fence: one more than the last renewal the server accepted for the attempt.
+	RenewalNo *int          `json:"renewal_no,omitempty"`
 	Protocol  int           `json:"protocol_version"`
 	Runner    uuid.UUID     `json:"runner_id"`
 	Scope     uuid.UUID     `json:"scope_id"`
@@ -46,7 +48,7 @@ func (m machineMessage) address() ledger.Address {
 	return ledger.Address{ScopeID: m.Scope, ExecutionID: m.Execution, RevisionID: m.Revision, RunnerID: m.Runner, TargetID: m.Target, AttemptID: m.Attempt, Environment: m.Env}
 }
 func (p *Plugin) machineRoutes(router module.Router) {
-	for _, op := range []string{"heartbeat", "claim", "start", "check", "result", "log"} {
+	for _, op := range []string{"heartbeat", "claim", "start", "check", "renew", "result", "log"} {
 		path := "/cronhub/runners/{runner_id}/"
 		if op != "heartbeat" && op != "claim" {
 			path += "attempts/{attempt_id}/"
@@ -244,7 +246,8 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 	var until time.Time
 	var started bool
 	var allowed bool
-	err := tx.QueryRow(ctx, `SELECT a.status,lease.lease_until,a.started_at IS NOT NULL,
+	// The current lease is the attempt's own; the claim event keeps only the original grant (renewals move it).
+	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,
  j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL
  AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
@@ -289,6 +292,20 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_log_chunks VALUES($1,$2,$3,$4)`, m.Attempt, m.Event, *m.Sequence, m.Log)
 		return nil, false, err
+	}
+	if op == "renew" {
+		// A repeat of an accepted renewal is answered from the ledger, so only a first request needs the gates below.
+		if m.Event == uuid.Nil || m.RenewalNo == nil || *m.RenewalNo < 1 {
+			return nil, false, errInput
+		}
+		if !allowed {
+			return nil, false, ledger.ErrLeaseRevoked
+		}
+		expires, err := ledger.Renew(ctx, tx, m.address(), m.Event, *m.RenewalNo, now)
+		if err != nil {
+			return nil, false, err
+		}
+		return map[string]any{"expires_at": expires, "remaining_seconds": max(0, int(expires.Sub(now).Seconds())), "renewal_no": *m.RenewalNo}, false, nil
 	}
 	if op == "check" || op == "start" {
 		if op == "start" && m.Event == uuid.Nil {

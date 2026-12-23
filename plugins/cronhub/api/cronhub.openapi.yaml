@@ -1,9 +1,13 @@
 openapi: 3.1.0
 info:
   title: CronHub Plugin API
-  version: 0.3.0
+  version: 0.4.0
   description: Scoped job governance, machine bindings and durable execution history.
   x-changelog:
+    - version: 0.4.0
+      date: '2026-12-23'
+      changes:
+        - 'POST /cronhub/runners/{runner_id}/attempts/{attempt_id}/renew (new, cronhub:runner, machine credentials only): the runner extends the lease of its running attempt. Body: the attempt addressing plus event_id (UUID) and renewal_no, the fence (one more than the last accepted number, starting at 1). The answer is {expires_at, remaining_seconds, renewal_no}: the lease is restored to 2 minutes from the server clock, never shortened, and never beyond 1 hour after the claim (the maximum attempt duration). A repeat of an accepted (event_id, renewal_no) returns the original answer without a new write. Only a running attempt that the platform still authorizes (job not paused or archived, same published revision, same catalog and credential generation) can be renewed; every refusal is 409 with a stable code: lease_lost (the attempt is not running under this lease: unknown, finished, cancel requested or not started), lease_expired (the lease ended before the request, so the next reconciliation records unknown; renewal never revives it), lease_limit_reached (the maximum duration is used up), lease_revoked (no longer authorized to run) and renewal_out_of_order (a stale or duplicated renewer). A renewal is not an execution event and is not audited. The runner treats any refusal as the loss of the attempt: it kills the process group and reports unknown, and a late result can still resolve it. Older runners are unaffected; a runner that meets a server without this route keeps the original 2-minute lease. Migration 00013 adds execution_attempts.lease_renewals and attempt_lease_renewals; 00001-00012 are unchanged. Plugin version 0.4.0.'
     - version: 0.3.0
       date: '2026-12-23'
       changes:
@@ -3334,6 +3338,101 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /cronhub/runners/{runner_id}/attempts/{attempt_id}/renew:
+    post:
+      operationId: runnerRenew
+      tags:
+      - cronhub
+      x-permission: cronhub:runner
+      x-machine: true
+      x-summary-en: Runner renew
+      summary: Runner renew
+      parameters:
+      - in: path
+        name: runner_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: attempt_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewLease'
+      responses:
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Machine credential required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Machine authorization denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Runner binding or attempt outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: 'The lease cannot be renewed (stable code: lease_lost, lease_expired, lease_limit_reached, lease_revoked or renewal_out_of_order)'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaseRenewal'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /cronhub/runners/{runner_id}/attempts/{attempt_id}/result:
     post:
       operationId: runnerResult
@@ -4612,6 +4711,66 @@ components:
       - policy_id
       - policy_version
       - expires_at
+      additionalProperties: false
+    RenewLease:
+      type: object
+      properties:
+        protocol_version:
+          type: integer
+        runner_id:
+          type: string
+          format: uuid
+        scope_id:
+          type: string
+          format: uuid
+        environment:
+          type: string
+        execution_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+          format: uuid
+        attempt_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        renewal_no:
+          description: The fence, one more than the last accepted renewal of the attempt (starting at 1).
+          type: integer
+          minimum: 1
+      required:
+      - protocol_version
+      - runner_id
+      - scope_id
+      - environment
+      - execution_id
+      - target_id
+      - attempt_id
+      - revision_id
+      - event_id
+      - renewal_no
+      additionalProperties: false
+    LeaseRenewal:
+      type: object
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+        remaining_seconds:
+          description: The lease left on the server clock when it answered; the runner measures it from before it sent the request.
+          type: integer
+        renewal_no:
+          type: integer
+      required:
+      - expires_at
+      - remaining_seconds
+      - renewal_no
       additionalProperties: false
     Lease:
       type: object

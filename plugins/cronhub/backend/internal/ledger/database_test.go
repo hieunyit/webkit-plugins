@@ -116,6 +116,7 @@ func removeFixture(t *testing.T, conn *pgx.Conn, ref Revision) {
 	ctx := context.Background()
 	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		for _, stmt := range []string{
+			`DELETE FROM cronhub.attempt_lease_renewals WHERE attempt_id IN (SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.revision_id=$1)`,
 			`DELETE FROM cronhub.execution_events WHERE attempt_id IN (SELECT a.id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.revision_id=$1)`,
 			`DELETE FROM cronhub.execution_attempts WHERE target_id IN (SELECT id FROM cronhub.execution_targets WHERE revision_id=$1)`,
 			`DELETE FROM cronhub.execution_targets WHERE revision_id=$1`,

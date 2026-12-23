@@ -414,6 +414,27 @@ export const ClaimSchema = /* @__PURE__ */ (() =>
     expires_at: z.iso.datetime({ offset: true }),
   }))();
 
+export const RenewLeaseSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    protocol_version: z.int(),
+    runner_id: z.uuid(),
+    scope_id: z.uuid(),
+    environment: z.string(),
+    execution_id: z.uuid(),
+    target_id: z.uuid(),
+    attempt_id: z.uuid(),
+    revision_id: z.uuid(),
+    event_id: z.uuid(),
+    renewal_no: z.int().min(1),
+  }))();
+
+export const LeaseRenewalSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    expires_at: z.iso.datetime({ offset: true }),
+    remaining_seconds: z.int(),
+    renewal_no: z.int(),
+  }))();
+
 export const LeaseSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     canceled: z.boolean(),

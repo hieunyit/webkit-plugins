@@ -146,7 +146,7 @@ attempt marker and receives explicit start authorization before launching
 the local executable. The assignment includes no command, arguments, or
 environment. The runner checks authorization while the process is active
 and terminates its process group on cancellation, timeout, or loss of the
-lease. Run the supervisor in its systemd control group so service shutdown
+lease (see Lease renewal). Run the supervisor in its systemd control group so service shutdown
 also terminates its children. The runner uses no local cron scheduler.
 
 Output capture is disabled by default. An opted-in task's stdout and
@@ -156,6 +156,28 @@ credential patterns and applies configured Go regular expressions from
 `redact` line by line. Overlong lines are discarded. Only enable capture
 for approved tasks whose output is safe for the operators who can see
 it. Keep secret-bearing output disabled.
+
+### Lease renewal
+
+A claim grants a 2-minute lease. While the task runs the runner renews it
+(`POST .../attempts/{id}/renew`) once a third of the lease has passed, that is
+about every 40 s, so a task can run for as long as its `timeout_seconds` (at
+most 3600, the server's maximum attempt duration of one hour from the claim).
+Each request carries the next renewal number (the fence) and an event ID that
+stays the same while that number is retried; a repeated request is answered
+identically, a stale or duplicated runner is refused. The runner measures the
+lease from the remaining seconds the server reports, taken from before it sent
+the request, so the runner and server clocks do not need to agree.
+
+| Outcome of a renewal | Runner behaviour |
+| --- | --- |
+| Accepted | Lease restored to 2 minutes from the server clock; the next renewal is due in a third of that. |
+| Network error, timeout, 408, 429, 5xx, 401, unusable body | Retried with the same event and number, sooner than the regular interval (1 s growing to 15 s) but never later than half of the remaining lease. If the lease runs out first the attempt is lost. |
+| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown`. The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
+| 404 or 405 without the `not_found` code (a server without the route) | Not renewed; the attempt keeps its original 2-minute lease, as before this feature. |
+
+Upgrade the server first: a runner configured with tasks longer than 120 s
+needs a server that offers renewal. Older runners are unaffected by it.
 
 An interrupted attempt without a durable result is reported as `unknown`.
 An unacknowledged result is replayed with the same event ID. The runner

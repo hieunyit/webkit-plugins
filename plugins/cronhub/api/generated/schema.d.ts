@@ -541,6 +541,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/runners/{runner_id}/attempts/{attempt_id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runner renew */
+        post: operations["runnerRenew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/runners/{runner_id}/attempts/{attempt_id}/result": {
         parameters: {
             query?: never;
@@ -1045,6 +1062,33 @@ export interface components {
             policy_version: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        RenewLease: {
+            protocol_version: number;
+            /** Format: uuid */
+            runner_id: string;
+            /** Format: uuid */
+            scope_id: string;
+            environment: string;
+            /** Format: uuid */
+            execution_id: string;
+            /** Format: uuid */
+            target_id: string;
+            /** Format: uuid */
+            attempt_id: string;
+            /** Format: uuid */
+            revision_id: string;
+            /** Format: uuid */
+            event_id: string;
+            /** @description The fence, one more than the last accepted renewal of the attempt (starting at 1). */
+            renewal_no: number;
+        };
+        LeaseRenewal: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The lease left on the server clock when it answered; the runner measures it from before it sent the request. */
+            remaining_seconds: number;
+            renewal_no: number;
         };
         Lease: {
             canceled: boolean;
@@ -4961,6 +5005,123 @@ export interface operations {
                 };
             };
             /** @description Conflicting evidence */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runnerRenew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewLease"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseRenewal"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine credential required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine authorization denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Runner binding or attempt outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The lease cannot be renewed (stable code: lease_lost, lease_expired, lease_limit_reached, lease_revoked or renewal_out_of_order) */
             409: {
                 headers: {
                     [name: string]: unknown;

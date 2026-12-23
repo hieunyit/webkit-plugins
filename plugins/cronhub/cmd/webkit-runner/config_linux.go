@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -131,8 +132,8 @@ func (t task) validate() error {
 	if t.UID == 0 || t.UID > 1<<31-1 || t.GID == 0 || t.GID > 1<<31-1 {
 		return errors.New("UID and GID must identify a non-root task account")
 	}
-	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > 120 {
-		return errors.New("timeout_seconds must be between 1 and 120")
+	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > int(maxTaskTimeout/time.Second) {
+		return errors.New("timeout_seconds must be between 1 and 3600")
 	}
 	for _, arg := range t.Args {
 		if strings.ContainsRune(arg, 0) {

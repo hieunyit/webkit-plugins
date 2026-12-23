@@ -31,9 +31,12 @@ type stateStore struct {
 }
 
 type attemptRecord struct {
-	Offer        assignment    `json:"offer"`
-	StartEventID string        `json:"start_event_id"`
-	Result       *resultReport `json:"result,omitempty"`
+	Offer        assignment `json:"offer"`
+	StartEventID string     `json:"start_event_id"`
+	// Renewed: the lease of this attempt was renewed at least once, so the server's lease can be later than
+	// Offer.ExpiresAt.
+	Renewed bool          `json:"renewed,omitempty"`
+	Result  *resultReport `json:"result,omitempty"`
 }
 
 func openStateStore(dir string) (*stateStore, error) {

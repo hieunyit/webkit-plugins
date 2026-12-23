@@ -65,7 +65,7 @@ permission check and the separate download permission; an `unknown` attempt (run
 an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
 (`tests/99-plan-gaps.spec.ts`, and the Local mode case). Users, roles, the workspace group and service
 accounts are seeded through Webkit's own API (invitations, MFA enrollment, roles, role bindings); the only direct SQL
-is a fast-forward of the fixed 120 s lease for the `unknown` case. Tests wait on UI/API conditions, never on fixed delays.
+is a fast-forward of the 2-minute lease for the `unknown` case. Tests wait on UI/API conditions, never on fixed delays.
 
 Requirements: Docker with Compose, Git, curl, OpenSSL, Node.js 22 or newer (the first run downloads the images and
 the pinned Webkit sources, so it needs network access). The browser is Playwright's Chromium (`npx playwright install
@@ -124,7 +124,7 @@ go test -race -p 1 ./backend/...
 
 - Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
 - Job modes: Manual and Central only. Local (offline) mode is not implemented.
-- A task attempt is bounded by a fixed 120 s lease with no lease renewal yet; longer tasks end as `unknown`.
+- An attempt holds a 2-minute lease that the runner renews every 40 s while the task runs, up to one hour after the claim (`ledger.MaxAttemptDuration`); a task that needs longer ends as `unknown`. A per-job maximum duration is not configurable yet.
 - One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
 - Lists are capped at 500 rows without pagination.

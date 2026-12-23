@@ -14,7 +14,8 @@ import (
 const (
 	checkInterval     = 2 * time.Second
 	heartbeatInterval = 15 * time.Second
-	maxLease          = 120 * time.Second
+	// maxLease is the lease term of a claim and of each renewal (backend ledger.LeaseTerm).
+	maxLease = 120 * time.Second
 
 	// serverRenewWindow is the server rule (core auth machine_credentials.go):
 	// a renewal is accepted only while the credential expires within 12 h of
@@ -81,6 +82,9 @@ type runner struct {
 	// sleep and jitter are replaced in tests; nil selects real time.
 	sleep  func(context.Context, time.Duration) error
 	jitter func() float64
+	// onFirstRenewal persists that the lease of the running attempt was renewed, so a restart knows the
+	// server's lease can outlive the offer it holds (see unknownRetryDeadline). Nil in tests.
+	onFirstRenewal func()
 	// Integration tests can use their own UID to exercise the protocol without root.
 	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
 }
@@ -302,6 +306,12 @@ func (r *runner) cycle(ctx context.Context) (retry, fatal error) {
 		if err := r.state.write(attemptFile, record); err != nil {
 			return nil, fmt.Errorf("persist claimed attempt: %w", err)
 		}
+		r.onFirstRenewal = func() {
+			record.Renewed = true
+			if err := r.state.write(attemptFile, record); err != nil {
+				log.Printf("unable to persist the lease renewal marker: %v", err)
+			}
+		}
 		if err := r.saveOutcome(record, r.runAssignment(ctx, *record)); err != nil {
 			return nil, err
 		}
@@ -364,6 +374,10 @@ func (r *runner) unknownMayStillBeAccepted(record attemptRecord, status int) boo
 // cannot block new claims.
 func (r *runner) unknownRetryDeadline(record attemptRecord) time.Time {
 	now := r.nowFunc()()
+	if record.Renewed {
+		// The lease was extended after the offer: the server may hold it for up to one more lease term.
+		return now.Add(maxLease).Add(unknownRetryGrace)
+	}
 	return earliest(record.Offer.ExpiresAt, now.Add(maxLease)).Add(unknownRetryGrace)
 }
 
@@ -410,7 +424,9 @@ func (r *runner) runAssignment(ctx context.Context, record attemptRecord) outcom
 	if *active.Canceled {
 		return outcome{status: "cancelled"}
 	}
-	now := time.Now()
+	// The start and check answers carry only the server's absolute lease end (older servers answer nothing else),
+	// so the first deadline is bounded by one lease term on the runner clock; renewals then use durations.
+	now := r.nowFunc()()
 	leaseExpires := earliest(offer.ExpiresAt, active.ExpiresAt, now.Add(maxLease))
 	if !now.Before(leaseExpires) {
 		return outcome{status: "unknown"}
@@ -435,13 +451,15 @@ func (r *runner) monitor(ctx context.Context, t task, ref attemptRef, leaseExpir
 	defer cancel(nil)
 	localTimer := time.AfterFunc(time.Duration(t.TimeoutSeconds)*time.Second, func() { cancel(errTimedOut) })
 	defer localTimer.Stop()
-	leaseTimer := time.AfterFunc(time.Until(leaseExpires), func() { cancel(errLease) })
+	renewer := newLeaseRenewer(r, ref, leaseExpires)
+	leaseTimer := time.AfterFunc(renewer.deadline.Sub(r.nowFunc()()), func() { cancel(errLease) })
 	defer leaseTimer.Stop()
 
 	results := make(chan outcome, 1)
 	go func() { results <- r.runTask(processCtx, t, r.config.LogLimitBytes, r.patterns) }()
 	poll := time.NewTicker(checkInterval)
 	defer poll.Stop()
+	renewed := false
 	for {
 		select {
 		case result := <-results:
@@ -458,14 +476,21 @@ func (r *runner) monitor(ctx context.Context, t task, ref attemptRef, leaseExpir
 				cancel(errCancelled)
 				return <-results
 			}
-			if active.ExpiresAt.Before(leaseExpires) {
-				leaseExpires = active.ExpiresAt
-				if time.Until(leaseExpires) <= 0 {
-					cancel(errLease)
-					return <-results
-				}
-				leaseTimer.Reset(time.Until(leaseExpires))
+			changed, err := renewer.step(processCtx, func(event string, number int) (lease, error) {
+				return r.client.renew(processCtx, ref, event, number)
+			})
+			if err != nil {
+				log.Printf("stopping the task of attempt %s: %v", ref.AttemptID, err)
+				cancel(errLease)
+				return <-results
 			}
+			if changed && !renewed {
+				renewed = true
+				if r.onFirstRenewal != nil {
+					r.onFirstRenewal()
+				}
+			}
+			leaseTimer.Reset(renewer.deadline.Sub(r.nowFunc()()))
 			if err := r.heartbeat(processCtx); err != nil {
 				cancel(errLease)
 				return <-results

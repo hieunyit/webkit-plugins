@@ -69,6 +69,24 @@ type startRequest struct {
 type lease struct {
 	Canceled  *bool     `json:"canceled"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// RemainingSeconds is the lease left on the server clock when it answered a renewal. Other answers omit it.
+	RemainingSeconds *int `json:"remaining_seconds,omitempty"`
+	// RenewalNo echoes the accepted renewal number (renewal answers only).
+	RenewalNo int `json:"renewal_no,omitempty"`
+}
+
+// deadline is the runner-clock end of a renewed lease: sent plus the server's remaining time, which is conservative
+// by the request latency, so the deadline does not depend on the two clocks agreeing.
+func (l lease) deadline(sent time.Time) time.Time {
+	return sent.Add(time.Duration(*l.RemainingSeconds) * time.Second)
+}
+
+// renewRequest asks to extend the lease. EventID and RenewalNo identify the request: repeating them is safe and
+// always answered the same way, and RenewalNo is the fence (the server only accepts the next number).
+type renewRequest struct {
+	attemptRef
+	EventID   string `json:"event_id"`
+	RenewalNo int    `json:"renewal_no"`
 }
 
 type resultReport struct {
@@ -207,6 +225,14 @@ func (a *apiClient) start(ctx context.Context, ref attemptRef, eventID string) (
 	return a.readLease(ctx, ref, "start", startRequest{ref, eventID})
 }
 
+func (a *apiClient) renew(ctx context.Context, ref attemptRef, eventID string, number int) (lease, error) {
+	active, err := a.readLease(ctx, ref, "renew", renewRequest{ref, eventID, number})
+	if err == nil && (active.RemainingSeconds == nil || *active.RemainingSeconds < 1) {
+		err = errors.New("invalid lease renewal response")
+	}
+	return active, err
+}
+
 func (a *apiClient) check(ctx context.Context, ref attemptRef) (lease, error) {
 	return a.readLease(ctx, ref, "check", ref)
 }
@@ -214,7 +240,8 @@ func (a *apiClient) check(ctx context.Context, ref attemptRef) (lease, error) {
 func (a *apiClient) readLease(ctx context.Context, ref attemptRef, operation string, payload any) (lease, error) {
 	var active lease
 	_, err := a.post(ctx, a.attemptPath(ref, operation), payload, &active, http.StatusOK)
-	if err == nil && (active.Canceled == nil || active.ExpiresAt.IsZero()) {
+	// A renewal answers no canceled flag: refusal is an error status.
+	if err == nil && operation != "renew" && (active.Canceled == nil || active.ExpiresAt.IsZero()) {
 		err = errors.New("invalid lease response")
 	}
 	return active, err
@@ -269,8 +296,16 @@ func (a *apiClient) post(ctx context.Context, path string, payload, response any
 		}
 		return code, nil
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
-	return 0, &statusError{status: resp.StatusCode}
+	// The problem body carries the stable error code; keep it for the log, never trust it for a decision.
+	head, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	var problem struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(head, &problem)
+	if !namePattern.MatchString(problem.Code) {
+		problem.Code = ""
+	}
+	return 0, &statusError{status: resp.StatusCode, code: problem.Code}
 }
 
 func newEventID() (string, error) {
