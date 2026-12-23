@@ -37,6 +37,8 @@ its network"). Central and Manual are unchanged.
   it, and it refuses a snapshot whose digest does not match, whose dialect or rules version it does not know, or whose
   task and policy are not in its own catalog (the local catalog stays the only thing that can execute, line 11).
 - The runner never receives a script, argument or environment from the center.
+  *Superseded by [managed-scripts.md](managed-scripts.md) §6.5: a script revision's snapshot carries the script digest,
+  `run_as`, typed arguments and `max_run_seconds`, and the runner caches the script before it holds the grant.*
 
 ### 2.3 Offline validity and expiry (line 38; CH00 §2: 4 hours, off by default)
 
@@ -105,7 +107,8 @@ that was offline reports later, inside its own window, and resolves its attempt 
 becomes `missed` only when the revision's `offline_ttl_seconds` have passed since the tick, the horizon after which a
 runner can no longer hold valid unreported work for that tick.
 
-**Known limitation (follow-up).** The horizon above is also the acceptance limit of a real report: a fan-out sibling
+*The sibling horizon above is superseded by [managed-scripts.md](managed-scripts.md) §2.2 (tick + TTL + queue wait + max run +
+5 min).* **Known limitation (follow-up).** The horizon above is also the acceptance limit of a real report: a fan-out sibling
 whose report arrives later than tick + `offline_ttl_seconds` (a very long run, or a network outage longer than the
 validity) is refused, and its attempt stays `missed`. So not every tick is eventually reported; such a tick keeps the
 `missed` record and is not repaired automatically. Allowing a late report to resolve a `missed` attempt is a follow-up.
@@ -184,6 +187,8 @@ as written.
   alert need a decision on the grace period.
 - **Q4 Cancel of a Local run.** A run in flight is reported after the fact, so the center cannot cancel it; only pause
   prevents the next tick.
+- *(Q5 and Q7 superseded by [managed-scripts.md](managed-scripts.md) §2 and §3: per-revision `max_run_seconds` up to 6 h;
+  skip/queue/parallel for Local.)*
 - **Q5 Offline maximum duration per job** and the 1 hour attempt ceiling (shared with Central lease renewal) are
   constants, not per-job settings.
 - **Q6 Snapshot signing.** The snapshot is integrity-checked by its digest over the authenticated mTLS channel; a signature
