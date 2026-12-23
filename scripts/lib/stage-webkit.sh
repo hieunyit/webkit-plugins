@@ -12,7 +12,7 @@ stage_webkit_host() {
 	tar -C "$plugin_root" \
 		--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \
 		--exclude=frontend/test-results --exclude=frontend/test-results.previous \
-		--exclude=frontend/playwright-report --exclude=e2e \
+		--exclude=frontend/playwright-report --exclude=e2e --exclude=cmd/cronhub-loadgen --exclude=docs/load/results \
 		-cf - . | tar -C "$webkit_root/plugins/cronhub" -xf -
 	rm -f "$webkit_root/plugins/cronhub/go.mod" "$webkit_root/plugins/cronhub/go.sum"
 
