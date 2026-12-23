@@ -38,10 +38,16 @@ ALTER TABLE cronhub.job_approvals
 
 -- Manual overrides, their digest (idempotency fingerprint) and the digest of the merged effective arguments
 -- (root_new_digest, section 4.3). effective_args_digest is distinct from arguments_digest.
+-- job_executions is the largest table: the CHECKs are added NOT VALID (all existing rows are NULL, so they hold)
+-- to avoid a full-table scan under ACCESS EXCLUSIVE. They are enforced for every new or updated row.
 ALTER TABLE cronhub.job_executions
-    ADD COLUMN arguments JSONB CHECK (arguments IS NULL OR jsonb_typeof(arguments) = 'object'),
-    ADD COLUMN arguments_digest BYTEA CHECK (arguments_digest IS NULL OR octet_length(arguments_digest) = 32),
-    ADD COLUMN effective_args_digest BYTEA CHECK (effective_args_digest IS NULL OR octet_length(effective_args_digest) = 32);
+    ADD COLUMN arguments JSONB,
+    ADD COLUMN arguments_digest BYTEA,
+    ADD COLUMN effective_args_digest BYTEA;
+ALTER TABLE cronhub.job_executions
+    ADD CONSTRAINT job_executions_arguments_object CHECK (arguments IS NULL OR jsonb_typeof(arguments) = 'object') NOT VALID,
+    ADD CONSTRAINT job_executions_arguments_digest_len CHECK (arguments_digest IS NULL OR octet_length(arguments_digest) = 32) NOT VALID,
+    ADD CONSTRAINT job_executions_effective_args_digest_len CHECK (effective_args_digest IS NULL OR octet_length(effective_args_digest) = 32) NOT VALID;
 
 -- First start of (runner, code, account, arguments) as root; read by the incident pass.
 CREATE TABLE cronhub.root_first_starts (
@@ -50,7 +56,8 @@ CREATE TABLE cronhub.root_first_starts (
     run_as TEXT NOT NULL CHECK (btrim(run_as) <> ''),
     effective_args_digest BYTEA NOT NULL CHECK (octet_length(effective_args_digest) = 32),
     first_started_at TIMESTAMPTZ NOT NULL,
-    attempt_id UUID REFERENCES cronhub.execution_attempts (id),
+    -- No foreign key: attempts are subject to retention, and this row must outlive them.
+    attempt_id UUID,
     PRIMARY KEY (runner_id, code_ref, run_as, effective_args_digest)
 );
 CREATE INDEX root_first_starts_recent ON cronhub.root_first_starts (first_started_at);

@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
@@ -207,7 +209,8 @@ func TestApprovalKindConstraints(t *testing.T) {
  VALUES($1,$2,1,'c','1','p','1','* * * * *','UTC','central','pinned',ARRAY[gen_random_uuid()],$3,now(),'t')`, rev, f.job, f.author)
 	f.exec(t, `INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,now(),'t')`, f.job, rev, f.author)
 
-	// The auto-named column CHECK of 00006 is gone, and the exact name was the one dropped.
+	// The 00006 column CHECK is gone. Migration 00019 drops it by the exact name job_approvals_check without IF EXISTS,
+	// so the schema reaching this point already proves that was its auto-assigned name.
 	var n int
 	if err := f.conn.QueryRow(t.Context(), `SELECT count(*) FROM pg_constraint WHERE conname='job_approvals_check'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("job_approvals_check still present: n=%d err=%v", n, err)
@@ -247,6 +250,8 @@ func TestExecutionAndSettingsColumns(t *testing.T) {
 	f.accept(t, first, f.runner, "sha2", d)
 	f.reject(t, "23514", "", first, f.runner, "sha", []byte{1})
 	f.reject(t, "23503", "", first, uuid.New(), "sha", d)
+	// attempt_id has no foreign key: the row outlives attempt retention.
+	f.accept(t, `INSERT INTO cronhub.root_first_starts VALUES($1,'sha3','root',$2,now(),gen_random_uuid())`, f.runner, d)
 
 	f.exec(t, `INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,generation) VALUES($1,gen_random_uuid(),1)`, f.runner)
 	f.reject(t, "23514", "", `UPDATE cronhub.runner_bindings SET profile='[]'`)
@@ -296,4 +301,77 @@ func TestScriptMigrationsDownAndUp(t *testing.T) {
 	}
 	f.exec(t, up18)
 	f.exec(t, up19)
+}
+
+func TestExecutionColumnChecksAreEnforced(t *testing.T) {
+	f := newSchemaFixture(t)
+	for _, name := range []string{"job_executions_arguments_object", "job_executions_arguments_digest_len", "job_executions_effective_args_digest_len"} {
+		var n int
+		if err := f.conn.QueryRow(t.Context(), `SELECT count(*) FROM pg_constraint WHERE conname=$1 AND NOT convalidated`, name).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%s must exist as NOT VALID: n=%d err=%v", name, n, err)
+		}
+	}
+	// CHECKs run before the foreign keys, so a bad value is refused with the constraint name even without a publication.
+	ins := `INSERT INTO cronhub.job_executions(id,scope_id,env,job_id,revision_id,trigger_kind,actor_id,idempotency_key,created_at,%s)
+ VALUES(gen_random_uuid(),$1,'test',$2,gen_random_uuid(),'manual',$3,gen_random_uuid(),now(),$4)`
+	short := []byte{1, 2}
+	f.reject(t, "23514", "job_executions_arguments_object", sprintf(ins, "arguments"), f.scope, f.job, f.author, `[]`)
+	f.reject(t, "23514", "job_executions_arguments_digest_len", sprintf(ins, "arguments_digest"), f.scope, f.job, f.author, short)
+	f.reject(t, "23514", "job_executions_effective_args_digest_len", sprintf(ins, "effective_args_digest"), f.scope, f.job, f.author, short)
+	// A valid value passes the CHECKs and then meets the publication foreign key.
+	f.reject(t, "23503", "", sprintf(ins, "effective_args_digest"), f.scope, f.job, f.author, make([]byte, 32))
+}
+
+func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
+
+func TestScriptTableConstraints(t *testing.T) {
+	f := newSchemaFixture(t)
+	scr := `INSERT INTO cronhub.scripts(id,scope_id,slug,name,created_by,created_at,create_reason,archived_by,archived_at,archive_reason)
+ VALUES(gen_random_uuid(),$1,$2,'n',$3,now(),'t',$4,$5,$6)`
+	f.accept(t, scr, f.scope, "other", f.author, nil, nil, nil)
+	f.accept(t, scr, f.scope, "other", f.author, f.author, time.Now(), "why")
+	f.reject(t, "23514", "", scr, f.scope, "other", f.author, f.author, nil, nil)
+	f.reject(t, "23514", "", scr, f.scope, "other", f.author, nil, time.Now(), nil)
+	f.reject(t, "23514", "", scr, f.scope, "  ", f.author, nil, nil, nil)
+	f.reject(t, "23505", "scripts_scope_id_slug_key", scr, f.scope, "s", f.author, nil, nil, nil)
+	f.accept(t, scr, uuid.New(), "s", f.author, nil, nil, nil) // slugs are unique per scope only
+
+	// parent_version_id: same script only, and never itself.
+	other := uuid.New()
+	f.exec(t, `INSERT INTO cronhub.scripts(id,scope_id,slug,name,created_by,created_at,create_reason) VALUES($1,$2,'o','O',$3,now(),'t')`, other, f.scope, f.author)
+	ins := `INSERT INTO cronhub.script_versions(id,script_id,version_number,content,sha256,interpreter,parent_version_id,created_by,created_at,reason)
+ VALUES($1,$2,$3,'x'::bytea,sha256('x'::bytea),'sh',$4,$5,now(),'t')`
+	f.accept(t, ins, uuid.New(), f.scriptID, 2, f.version, f.author)
+	f.reject(t, "23503", "", ins, uuid.New(), other, 1, f.version, f.author)
+	self := uuid.New()
+	f.reject(t, "23514", "", ins, self, f.scriptID, 2, self, f.author)
+}
+
+func TestScriptMigrationDownRefusals(t *testing.T) {
+	f := newSchemaFixture(t)
+	down := func(file string) string {
+		raw, err := os.ReadFile("migrations/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, d, _ := strings.Cut(string(raw), "-- +goose Down")
+		return d
+	}
+	down18, down19 := down("00018_scripts.sql"), down("00019_revision_script_columns.sql")
+
+	// A script exists: 00018 Down refuses (SQLSTATE 23514) and nothing is dropped.
+	f.reject(t, "23514", "scripts_down_requires_empty", down18)
+
+	// A script revision exists: 00019 Down refuses at SET NOT NULL (23502).
+	f.exec(t, revisionSQL("task_kind,script_version_id,script_digest", "NULL", "NULL", "'script',$3,$4"), f.job, f.author, f.version, f.digest)
+	f.reject(t, "23502", "", down19)
+	f.exec(t, `DELETE FROM cronhub.job_revisions`)
+
+	// A self-approval exists: 00019 Down refuses when it restores job_approvals_check (23514).
+	rev := uuid.New()
+	f.exec(t, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason)
+ VALUES($1,$2,1,'c','1','p','1','* * * * *','UTC','central','pinned',ARRAY[gen_random_uuid()],$3,now(),'t')`, rev, f.job, f.author)
+	f.exec(t, `INSERT INTO cronhub.job_submissions VALUES($1,$2,$3,$3,now(),'t')`, f.job, rev, f.author)
+	f.exec(t, `INSERT INTO cronhub.job_approvals(job_id,revision_id,revision_author,decision,decided_by,decided_at,reason,approval_kind) VALUES($1,$2,$3,'approve',$3,now(),'t','self')`, f.job, rev, f.author)
+	f.reject(t, "23514", "job_approvals_check", down19)
 }

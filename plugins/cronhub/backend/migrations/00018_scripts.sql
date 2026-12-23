@@ -29,12 +29,15 @@ CREATE TABLE cronhub.script_versions (
     sha256 BYTEA NOT NULL,
     interpreter TEXT NOT NULL CHECK (interpreter IN ('bash', 'sh', 'python3')),
     parameters JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(parameters) = 'array' AND jsonb_array_length(parameters) <= 32),
-    parent_version_id UUID REFERENCES cronhub.script_versions (id),
+    parent_version_id UUID,
     created_by UUID NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     reason TEXT NOT NULL,
     UNIQUE (script_id, version_number),
     UNIQUE (id, sha256),
+    UNIQUE (script_id, id),
+    -- The parent must be a version of the same script.
+    FOREIGN KEY (script_id, parent_version_id) REFERENCES cronhub.script_versions (script_id, id),
     CONSTRAINT script_versions_sha256_matches_content CHECK (sha256 = sha256(content)),
     CHECK (parent_version_id IS NULL OR parent_version_id <> id)
 );
@@ -48,6 +51,9 @@ CREATE TABLE cronhub.script_version_revocations (
 );
 
 -- +goose Down
+-- Refuse, on purpose, while any script exists: dropping the tables would silently delete script content. The
+-- CHECK (false) is validated against existing rows, so it fails with 23514 unless the table is empty.
+ALTER TABLE cronhub.scripts ADD CONSTRAINT scripts_down_requires_empty CHECK (false);
 DROP TABLE cronhub.script_version_revocations;
 DROP TABLE cronhub.script_versions;
 DROP TABLE cronhub.scripts;

@@ -866,10 +866,20 @@ SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';
 - more than `0`: do **not** roll back; roll forward. A script revision has a NULL `catalog_id`, which 0.5 code cannot
   scan.
 
-The `-- +goose Down` of 00019 refuses by itself in two cases, on purpose: a script revision exists (`catalog_id` would
-become NULL under `SET NOT NULL`) and a self-approval exists (the restored `job_approvals_check` forbids it). It does not
-delete data. 00018's Down drops the three script tables, so it also fails while a revision references a version. The
-Down sections are for a fresh database and for tests, not for production rollback.
+goose runs 00019's Down first, then 00018's. Both refuse on purpose and delete nothing:
+
+- 00019 Down: a script revision exists (`catalog_id` would become NULL under `SET NOT NULL`, SQLSTATE 23502), or a
+  self-approval exists (the restored `job_approvals_check` forbids it, 23514).
+- 00018 Down: any script exists (`ADD CONSTRAINT ... CHECK (false)` on `cronhub.scripts` fails on a non-empty table,
+  23514), so script content is never dropped silently.
+
+The Down sections are for a fresh database and for tests, not for production rollback.
+
+Notes for later PRs: `job_revisions.catalog_id` is now nullable, so the revision JSON carries `catalog_id: null` for a
+script revision; B5 must record that in the OpenAPI `x-changelog`. There is no index on `job_revisions
+(script_version_id)` yet; B6 adds it (own `NO TRANSACTION` file, `CONCURRENTLY`) when it starts querying by version.
+`root_first_starts.attempt_id` has no foreign key, so the row outlives attempt retention. The three new
+`job_executions` CHECKs are `NOT VALID` to avoid a table scan under lock; a later `VALIDATE CONSTRAINT` is optional.
 
 B1 deliberately keeps the schema default `max_run_seconds = 3600` (existing and 0.5-written revisions keep the one-hour
 limit). The `min(21600, max_run_cap_seconds)` default for a **new** revision is applied by the application in B2. The
@@ -1016,7 +1026,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 
 | PR | Model | After | Scope |
 |---|---|---|---|
-| B1 | S, A review | CH14 | Migrations **00018** (scripts, versions, revocations) and **00019** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_check` (the auto-name of the 00006 column CHECK), execution argument digests, `root_first_starts`, runner profile, settings `max_run_cap_seconds` default 21 600). Governance and ledger types, no behaviour change. Rollback runbook query. |
+| B1 | S, A review | CH14 | Migrations **00018** (scripts, versions, revocations) and **00019** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_check` (the auto-name of the 00006 column CHECK), execution argument digests, `root_first_starts`, runner profile, settings `max_run_cap_seconds` default 21 600). Rollback runbook query. No Go types for the new fields: governance types come with B4/B5 and ledger types with B2/B6, where behaviour uses them. |
 | B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00020** index. Long revisions accepted only for `long_run/1` targets. |
 | R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. |
 | B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00021**), indexes (**00022**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile |
