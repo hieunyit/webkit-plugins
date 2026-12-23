@@ -138,7 +138,10 @@
       "rollback": "Creates a new revision copying revision {{number}}. It must be approved and published again before it takes effect. Changes it would apply are listed below.",
       "resume": "Scheduled runs start again from the next minute. Runs that were due while the job was paused are skipped, not made up. Executions already running or still unknown are not changed."
     },
-    "pauseReason": "Pause reason"
+    "pauseReason": "Pause reason",
+    "offlineMinutes": "Offline validity (minutes)",
+    "offlineHint": "How long the runner may keep running this schedule without hearing from the center, 5 to 240 minutes. It must not exceed the workspace limit in Settings.",
+    "localExplanation": "The runner owns this schedule and fires it itself, even when it cannot reach the center, but only for the offline validity below and only while it holds the approved revision. It reports each run afterwards. Pausing is a request each machine must confirm. Local mode must be allowed for the workspace in Settings and the runner must have it enabled."
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -148,7 +151,17 @@
     "currentValue": "Task {{task}} @{{taskVersion}}, policy {{policy}} @{{policyVersion}}",
     "applyTitle": "Change the active task and policy",
     "currentLine": "Current: {{value}}",
-    "newLine": "New: {{value}}"
+    "newLine": "New: {{value}}",
+    "offlineTitle": "Local (offline) mode",
+    "offlineOff": "Off: Local jobs cannot be published in this workspace.",
+    "offlineOn": "Allowed: a Local job may run offline for up to {{minutes}} minutes.",
+    "offlineChoice": "Longest offline validity",
+    "offlineOption_off": "Off",
+    "offlineOption_minutes": "{{minutes}} minutes",
+    "applyOffline": "Save Local mode limit",
+    "offlineApplyTitle": "Change the Local mode limit",
+    "offlineHint": "Lowering it or switching it off stops every Local runner at its next contact. Runners also need local_schedule enabled in their own configuration.",
+    "needCatalog": "Choose and save the active catalog and policy first."
   },
   "run": {
     "logs": "Execution log",
@@ -293,7 +306,8 @@
     "target_mode": "Target mode",
     "target_ids": "Target runners",
     "schedule": "Schedule",
-    "timezone": "Time zone"
+    "timezone": "Time zone",
+    "offline_ttl_seconds": "Offline validity (seconds)"
   },
   "validation": {
     "reasonRequired": "Enter a reason for the audit log.",
@@ -305,7 +319,8 @@
     "timezoneInvalid": "Enter a valid IANA time zone, for example Asia/Ho_Chi_Minh.",
     "nameRequired": "Enter a runner name.",
     "serviceAccountRequired": "Choose a service account.",
-    "outcomeRequired": "Choose an outcome."
+    "outcomeRequired": "Choose an outcome.",
+    "offlineInvalid": "Enter whole minutes between 5 and 240."
   },
   "filters": {
     "latest_state": "Revision state",
@@ -345,5 +360,24 @@
     "utc": "{{time}} UTC",
     "otherDay": "{{day}} there",
     "more": "Show more runs"
+  },
+  "owners": {
+    "title": "Runner schedule owners",
+    "hint": "Each machine owns the schedule only after it confirmed the approved revision. Pause and stop are requests that each machine confirms.",
+    "runner": "Runner",
+    "state": "State",
+    "validUntil": "Valid until",
+    "confirmed": "Last confirmed",
+    "pauseAck": "Pause confirmed",
+    "empty": "No machine owns this schedule yet.",
+    "notYet": "Not yet",
+    "states": {
+      "pending_handover": "Waiting for the runner to confirm",
+      "active": "Owns the schedule",
+      "paused_pending": "Pause requested, not yet confirmed",
+      "paused": "Paused (confirmed)",
+      "expired": "Offline validity ended, not running",
+      "releasing": "Releasing, waiting for the runner to stop"
+    }
   }
 }

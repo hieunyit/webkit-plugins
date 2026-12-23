@@ -154,6 +154,7 @@ export function useCronHubLabels() {
         case 'target_ids': return t('jobFields.target_ids');
         case 'schedule': return t('jobFields.schedule');
         case 'timezone': return t('jobFields.timezone');
+        case 'offline_ttl_seconds': return t('jobFields.offline_ttl_seconds');
         default: return v;
       }
     };

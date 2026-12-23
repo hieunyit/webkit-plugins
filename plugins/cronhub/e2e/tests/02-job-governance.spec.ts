@@ -1,7 +1,7 @@
 // Plan: cronhub-acceptance.md ("Local, Central, Manual" and the revision-approval E2E) and plugin-cronhub.md
 // (a revision is approved and published by someone other than its author; the author's own approval is refused).
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { actAndConfirm, adminApi, fillJobDialog, openTab, row } from '../lib/cronhub';
+import { actAndConfirm, adminApi, approveAndPublish, fillJobDialog, openTab, row } from '../lib/cronhub';
 import { TASKS } from '../lib/runner';
 import { patchRuntime, readFixtures, readRuntime, storagePath } from '../lib/state';
 import { elevate, newContext, signIn } from '../lib/ui';
@@ -101,11 +101,58 @@ test('mode selection: a central job needs a schedule and time zone; manual jobs 
   await expect(row(admin, SLUG)).toContainText('Manual');
 });
 
-// Local mode is a plan item that the product does not implement yet (README "Current limitations": Manual and Central
-// only; cronhub-acceptance.md "Local, Central, Manual": Local is triggered by the host scheduler). The Create dialog
-// offers Manual and Central only, so there is nothing to drive. Re-enable when Local mode ships.
-test.fixme('mode selection: Local (runner schedule) mode runs on the host scheduler, one owner per schedule', async () => {
+// Local (offline) mode, docs/architecture/local-mode.md and plan lines 31, 37-40: the runner owns the schedule, the
+// center only grants it. Offline is off by default, so the workspace opts in first; the handover is two-phase and a
+// pause is a request that the machine confirms.
+test('mode selection: Local (runner schedule) is explained, needs the workspace opt-in, and hands over to one runner', async () => {
+  test.setTimeout(240_000);
   await openTab(admin, 'jobs');
   await admin.getByRole('button', { name: 'Create job' }).first().click();
   await expect(admin.getByRole('dialog').getByLabel('Dispatch').getByRole('option', { name: 'Runner schedule' })).toHaveCount(1);
+  await admin.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+  // Off by default: the revision is refused until the workspace allows offline running.
+  let dialog = await fillJobDialog(admin, { slug: 'e2e-local', task: echoLabel, mode: 'Runner schedule', runner: runnerOption(), schedule: '* * * * *', timezone: 'UTC', offlineMinutes: '60', reason: 'E2E: local job' });
+  await expect(dialog.getByRole('note')).toContainText('The runner owns this schedule');
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
+  await expect(dialog.getByText('The workspace settings do not allow this offline validity')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await admin.getByRole('button', { name: 'Discard changes' }).click();
+
+  await openTab(admin, 'settings');
+  await expect(admin.getByText('Off: Local jobs cannot be published in this workspace.')).toBeVisible();
+  await admin.getByLabel('Longest offline validity').selectOption({ label: '120 minutes' });
+  await admin.getByRole('button', { name: 'Save Local mode limit' }).click();
+  await actAndConfirm(admin, 'E2E: allow Local jobs', { confirmLabel: 'Save Local mode limit' });
+  await expect(admin.getByText('Allowed: a Local job may run offline for up to 120 minutes.')).toBeVisible();
+
+  await openTab(admin, 'jobs');
+  dialog = await fillJobDialog(admin, { slug: 'e2e-local', task: echoLabel, mode: 'Runner schedule', runner: runnerOption(), schedule: '* * * * *', timezone: 'UTC', offlineMinutes: '180', reason: 'E2E: local job' });
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
+  // 180 minutes is within the product range but above this workspace's 120-minute limit.
+  await expect(dialog.getByText('The workspace settings do not allow this offline validity')).toBeVisible();
+  await dialog.getByLabel(/^Offline validity/).fill('60');
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row(admin, 'e2e-local')).toContainText('Runner schedule');
+
+  await openTab(reviewer, 'jobs');
+  await approveAndPublish(reviewer, 'e2e-local');
+
+  // The runner is offered the snapshot, holds it, and only then owns the schedule (one owner).
+  const job = (await adminApi().ok('GET', `/cronhub/jobs?scope_id=${readFixtures().group.id}`)).items.find((j: { slug: string }) => j.slug === 'e2e-local');
+  const scope = encodeURIComponent(`cronhub.cronhub_group:${readFixtures().group.id}`);
+  await admin.goto(`/cronhub/jobs/${job.id}?scope=${scope}`);
+  const owner = admin.locator('tr[data-owner-state]');
+  await expect(owner).toHaveCount(1);
+  await expect(owner).toHaveAttribute('data-owner-state', 'active', { timeout: 150_000 });
+  await expect(owner).toContainText('Owns the schedule');
+
+  // Pause is a request; the machine confirms it on its next contact.
+  await openTab(admin, 'jobs');
+  await admin.getByRole('button', { name: 'Pause: e2e-local' }).click();
+  await actAndConfirm(admin, 'E2E: pause the Local job', { confirmLabel: 'Pause' });
+  await admin.goto(`/cronhub/jobs/${job.id}?scope=${scope}`);
+  await expect(admin.locator('tr[data-owner-state]')).toHaveAttribute('data-owner-state', /^(paused_pending|paused)$/);
+  await expect(admin.locator('tr[data-owner-state]')).toHaveAttribute('data-owner-state', 'paused', { timeout: 90_000 });
 });

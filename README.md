@@ -63,7 +63,7 @@ heartbeat with the advertised catalog; job creation, refused self-approval (`409
 publishing by a second user, manual vs central mode; a run executed by the runner with its redacted output, the log
 permission check and the separate download permission; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
 an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
-(`tests/99-plan-gaps.spec.ts`, and the Local mode case). Users, roles, the workspace group and service
+(`tests/99-plan-gaps.spec.ts`). The Local mode case enables the workspace opt-in, creates and publishes a Local job, and waits for the runner to take the schedule and to confirm a pause. Users, roles, the workspace group and service
 accounts are seeded through Webkit's own API (invitations, MFA enrollment, roles, role bindings); the only direct SQL
 is a fast-forward of the 2-minute lease for the `unknown` case. Tests wait on UI/API conditions, never on fixed delays.
 
@@ -123,7 +123,7 @@ go test -race -p 1 ./backend/...
 ## Current limitations
 
 - Task source is the runner-local versioned catalog only, as the pilot plan specifies. Inline script, Git, and bundle sources are out of scope for the pilot and need a separate ADR.
-- Job modes: Manual and Central only. Local (offline) mode is not implemented.
+- Job modes: Manual, Central and Local (runner schedule). Local is off by default: a workspace allows it with `offline_max_seconds` in Settings (at most 4 hours), each Local revision carries its own offline validity, and the runner must enable `local_schedule`. Decisions and open items: `plugins/cronhub/docs/architecture/local-mode.md`. Not built: an operator route to confirm the stop of an unreachable runner (its schedule stays unreleased, so the center never takes the job back), a reported-versus-expected comparison for Local runs, and cancelling a Local run in flight.
 - An attempt holds a 2-minute lease that the runner renews every 40 s while the task runs, up to one hour after the claim (`ledger.MaxAttemptDuration`); a task that needs longer ends as `unknown`. A per-job maximum duration is not configurable yet.
 - One active catalog/policy entry per scope; changing settings affects all jobs in that scope.
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.

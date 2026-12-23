@@ -25,7 +25,7 @@ vi.mock('../lib/nav', async (importOriginal) => ({
 const problem = (status: number, code = 'x') => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code } as never });
 const job = {
   id: 'job-1', scope_id: 's', env: 'prod', slug: 'nightly', version: 2, active_revision_id: null, paused_at: '2026-12-22T00:00:00Z', latest_revision_id: 'r', latest_state: 'published',
-  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC',
+  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null,
   created_at: '2026-12-01T00:00:00Z', pause_reason: 'maintenance window',
 };
 const execution = {

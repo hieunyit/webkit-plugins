@@ -14,7 +14,7 @@ const catalog = { items: [{ runner_id: 'r1', task_id: 'backup', task_version: '1
 const runners = { items: [{ id: 'r1', scope_id: 's', env: 'dev', name: 'run-1', last_seen_at: null, version: 1, revoked_at: null, disabled_at: null, enabled: true }] };
 const job: Job = {
   id: 'j1', scope_id: 's', env: 'dev', slug: 'nightly', version: 3, active_revision_id: null, paused_at: null, latest_revision_id: 'rev', latest_state: 'published',
-  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null,
+  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null, offline_ttl_seconds: null,
 };
 const problem = (status: number, errors?: unknown[], code = 'x') => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code, errors } as never });
 
@@ -74,6 +74,36 @@ describe('JobEditDialog', () => {
     await typeInto(field('timezone'), 'Asia/Ho_Chi_Minh');
     await click(submit());
     expect(writes[0]!.init.body).toMatchObject({ mode: 'central', schedule: '0 3 * * *', timezone: 'Asia/Ho_Chi_Minh' });
+  });
+
+  it('offers Local mode with an explanation, a required offline validity and sends it in seconds', async () => {
+    await open(null);
+    expect(Array.from(field('mode').options).map((o) => o.value)).toContain('local');
+    await typeInto(field('mode'), 'local');
+    expect(document.body.querySelector('[role="note"]')?.textContent).toContain('job.localExplanation');
+    await typeInto(field('slug'), 'edge');
+    await typeInto(field('task_policy'), 'backup@1|std@1');
+    await typeInto(field('target_ids'), 'r1');
+    await typeInto(field('schedule'), '*/5 * * * *');
+    await typeInto(field('timezone'), 'Asia/Ho_Chi_Minh');
+    await typeInto(field('offline_minutes'), '2');
+    await typeInto(field('reason'), 'edge job');
+    await click(submit());
+    expect(writes).toHaveLength(0);
+    expect(document.body.textContent).toContain('cronhub:validation.offlineInvalid');
+    await typeInto(field('offline_minutes'), '90');
+    await click(submit());
+    expect(writes[0]!.path).toBe('/cronhub/jobs');
+    expect(writes[0]!.init.body).toMatchObject({ mode: 'local', schedule: '*/5 * * * *', timezone: 'Asia/Ho_Chi_Minh', offline_ttl_seconds: 5400 });
+  });
+
+  it('sends no offline validity for a central job', async () => {
+    await open(job);
+    await typeInto(field('mode'), 'central');
+    await typeInto(field('schedule'), '0 3 * * *');
+    await typeInto(field('reason'), 'x');
+    await click(submit());
+    expect((writes[0]!.init.body as Record<string, unknown>).offline_ttl_seconds).toBeUndefined();
   });
 
   it('requires a reason', async () => {

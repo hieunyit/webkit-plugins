@@ -138,7 +138,10 @@
       "rollback": "Tạo bản mới sao chép bản {{number}}. Bản này phải được phê duyệt và phát hành lại mới có hiệu lực. Các thay đổi sẽ áp dụng liệt kê bên dưới.",
       "resume": "Lịch chạy hoạt động lại từ phút kế tiếp. Các lượt đến hạn trong lúc tạm dừng bị bỏ qua, không chạy bù. Lượt đang chạy hoặc chưa xác định được giữ nguyên."
     },
-    "pauseReason": "Lý do tạm dừng"
+    "pauseReason": "Lý do tạm dừng",
+    "offlineMinutes": "Thời hạn chạy ngoại tuyến (phút)",
+    "offlineHint": "Thời gian tối đa runner được tự chạy lịch này khi không liên lạc được với máy chủ, từ 5 đến 240 phút. Không được vượt giới hạn của workspace trong Cài đặt.",
+    "localExplanation": "Runner tự giữ và tự kích hoạt lịch này, kể cả khi mất kết nối tới máy chủ, nhưng chỉ trong thời hạn ngoại tuyến bên dưới và chỉ khi đang giữ đúng phiên bản đã duyệt. Mỗi lần chạy được báo lại sau đó. Tạm dừng là một yêu cầu mà từng máy phải xác nhận. Cần bật chế độ Local cho workspace trong Cài đặt và bật trên runner."
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -148,7 +151,17 @@
     "currentValue": "Tác vụ {{task}} @{{taskVersion}}, chính sách {{policy}} @{{policyVersion}}",
     "applyTitle": "Đổi tác vụ và chính sách đang dùng",
     "currentLine": "Hiện tại: {{value}}",
-    "newLine": "Mới: {{value}}"
+    "newLine": "Mới: {{value}}",
+    "offlineTitle": "Chế độ Local (ngoại tuyến)",
+    "offlineOff": "Tắt: không thể phát hành công việc Local trong workspace này.",
+    "offlineOn": "Cho phép: công việc Local được chạy ngoại tuyến tối đa {{minutes}} phút.",
+    "offlineChoice": "Thời hạn ngoại tuyến tối đa",
+    "offlineOption_off": "Tắt",
+    "offlineOption_minutes": "{{minutes}} phút",
+    "applyOffline": "Lưu giới hạn chế độ Local",
+    "offlineApplyTitle": "Đổi giới hạn chế độ Local",
+    "offlineHint": "Giảm hoặc tắt sẽ dừng mọi runner Local ở lần liên lạc kế tiếp. Runner cũng cần bật local_schedule trong cấu hình của nó.",
+    "needCatalog": "Hãy chọn và lưu catalog và chính sách đang dùng trước."
   },
   "run": {
     "logs": "Nhật ký thực thi",
@@ -293,7 +306,8 @@
     "target_mode": "Chế độ đích",
     "target_ids": "Runner đích",
     "schedule": "Lịch",
-    "timezone": "Múi giờ"
+    "timezone": "Múi giờ",
+    "offline_ttl_seconds": "Thời hạn ngoại tuyến (giây)"
   },
   "validation": {
     "reasonRequired": "Nhập lý do để ghi vào nhật ký kiểm toán.",
@@ -305,7 +319,8 @@
     "timezoneInvalid": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
     "nameRequired": "Nhập tên runner.",
     "serviceAccountRequired": "Chọn tài khoản dịch vụ.",
-    "outcomeRequired": "Chọn kết quả."
+    "outcomeRequired": "Chọn kết quả.",
+    "offlineInvalid": "Nhập số phút nguyên từ 5 đến 240."
   },
   "filters": {
     "latest_state": "Trạng thái phiên bản",
@@ -345,5 +360,24 @@
     "utc": "{{time}} UTC",
     "otherDay": "{{day}} tại đó",
     "more": "Xem thêm lượt chạy"
+  },
+  "owners": {
+    "title": "Máy đang giữ lịch",
+    "hint": "Mỗi máy chỉ giữ lịch sau khi đã xác nhận phiên bản được duyệt. Tạm dừng và dừng là yêu cầu mà từng máy phải xác nhận.",
+    "runner": "Runner",
+    "state": "Trạng thái",
+    "validUntil": "Hiệu lực đến",
+    "confirmed": "Xác nhận gần nhất",
+    "pauseAck": "Đã xác nhận tạm dừng",
+    "empty": "Chưa có máy nào giữ lịch này.",
+    "notYet": "Chưa",
+    "states": {
+      "pending_handover": "Chờ runner xác nhận",
+      "active": "Đang giữ lịch",
+      "paused_pending": "Đã yêu cầu tạm dừng, chưa xác nhận",
+      "paused": "Đã tạm dừng (đã xác nhận)",
+      "expired": "Hết thời hạn ngoại tuyến, không chạy",
+      "releasing": "Đang trả lịch, chờ runner dừng"
+    }
   }
 }

@@ -32,6 +32,8 @@ export function configureRunner(runnerId: string, scopeId: string, env: string):
     ca_file: CA,
     state_dir: '/var/lib/webkit-runner',
     poll_seconds: 1,
+    // Lets the center grant this machine the schedule of Local jobs (offline mode); the e2e Local case needs it.
+    local_schedule: true,
     log_limit_bytes: 16384,
     tasks: catalog(),
   };

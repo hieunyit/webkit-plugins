@@ -16,7 +16,7 @@ vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<type
 
 const base: Job = {
   id: 'j', scope_id: 's', env: 'dev', slug: 'job-a', version: 1, active_revision_id: null, paused_at: null, latest_revision_id: 'r', latest_state: 'draft',
-  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'manual', target_ids: ['x'], schedule: null, timezone: null,
+  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'manual', target_ids: ['x'], schedule: null, timezone: null, offline_ttl_seconds: null,
 };
 const jobs: Job[] = [
   { ...base, id: 'j1', slug: 'to-approve', latest_state: 'submitted' },

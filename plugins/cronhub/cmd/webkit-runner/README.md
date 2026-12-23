@@ -147,7 +147,7 @@ the local executable. The assignment includes no command, arguments, or
 environment. The runner checks authorization while the process is active
 and terminates its process group on cancellation, timeout, or loss of the
 lease (see Lease renewal). Run the supervisor in its systemd control group so service shutdown
-also terminates its children. The runner uses no local cron scheduler.
+also terminates its children. The runner uses no local cron scheduler unless Local mode is enabled (next section).
 
 Output capture is disabled by default. An opted-in task's stdout and
 stderr are combined, limited to 16 KiB by default and at most 64 KiB,
@@ -195,3 +195,23 @@ reconciliation, 404 or 412, is final. The runner logs it, moves the spool entry 
 and resumes claiming. The newest 50 copies from the last 30 days are kept.
 Review them when the controller shows an attempt the runner already
 finished. Use persistent storage for the private state directory.
+
+## Local (offline) schedules
+
+Set `"local_schedule": true` in the runner configuration to let the center grant this machine the schedule of Local jobs
+(default off). Upgrade the server first: the heartbeat then carries `capabilities`, which an older server rejects.
+
+- The center sends a snapshot (schedule, time zone, a catalog task and policy reference, the offline validity, a digest).
+  The runner checks the digest, the dialect and that the task and policy exist in its own catalog, persists the snapshot
+  and only then holds it; the center starts the ownership after it saw the exact snapshot held. No command, argument or
+  environment ever comes from the center.
+- Ticks fire from the runner's own copy of the calendar rules (the image cannot import the plugin calendar; a test
+  compares both over DST changes). Each tick is reported afterwards with a stable event id; reports wait in
+  `<state_dir>/local/spool/` (at most 100, then no new run starts) and are retried; a report the server permanently
+  refuses is kept as an audit copy in `local/rejected/`.
+- The window is the offline validity from the last contact. Past it, or within a minute of its ends, no new run starts;
+  a running process is not killed. A restart never extends it. A missed minute (runner down) is reported `missed`, never
+  run later; a tick that finds the job still running is `skipped_overlap`; a run in flight at a restart is reported
+  `unknown` once.
+- If the clock differs from the server by more than one minute, or moves backwards, scheduling is suspended until a
+  sync shows a normal clock. A paused job fires nothing and is not made up on resume. At most 8 Local runs at once.

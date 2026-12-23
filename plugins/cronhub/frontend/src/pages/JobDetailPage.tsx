@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '@hieunyit/webkit-core';
 import { DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
+import { LocalOwnersPanel } from '../components/LocalOwnersPanel';
 import { RevisionHistory } from '../components/RevisionHistory';
 import { RevisionStateBadge } from '../components/badges';
 import { isNotFound } from '../lib/errors';
@@ -57,7 +58,11 @@ export default function JobDetailPage() {
           {job.paused_at && (
             <div><dt className="font-medium">{t('job.pauseReason')}</dt><dd>{job.pause_reason || t('common.notSet')}</dd></div>
           )}
+          {job.mode === 'local' && (
+            <div><dt className="font-medium">{t('job.offlineMinutes')}</dt><dd>{job.offline_ttl_seconds ? Math.round(job.offline_ttl_seconds / 60) : t('common.notSet')}</dd></div>
+          )}
         </dl>
+        {job.mode === 'local' && <LocalOwnersPanel job={job} />}
         <RevisionHistory job={job} />
       </DetailPage>
     </PageContainer>

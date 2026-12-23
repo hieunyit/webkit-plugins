@@ -46,10 +46,11 @@ export async function actAndConfirm(page: Page, reason: string, opts: { confirm?
 export interface JobInput {
   slug: string;
   task: string; // option label, "<task> @<v> · <policy> @<v>"
-  mode: 'Manual' | 'Central schedule';
+  mode: 'Manual' | 'Central schedule' | 'Runner schedule';
   runner: string; // option label "<name> · <Environment>"
   schedule?: string;
   timezone?: string;
+  offlineMinutes?: string; // Local only
   reason: string;
 }
 
@@ -63,6 +64,7 @@ export async function fillJobDialog(page: Page, job: JobInput) {
   await dialog.getByLabel('Target runners').selectOption({ label: job.runner });
   if (job.schedule !== undefined) await dialog.getByLabel('Cron schedule (optional)').fill(job.schedule);
   if (job.timezone !== undefined) await dialog.getByLabel(/^Time zone/).fill(job.timezone);
+  if (job.offlineMinutes !== undefined) await dialog.getByLabel(/^Offline validity/).fill(job.offlineMinutes);
   await dialog.getByLabel('Reason').fill(job.reason);
   return dialog;
 }

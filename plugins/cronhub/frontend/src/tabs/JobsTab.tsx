@@ -74,7 +74,7 @@ export default function JobsTab() {
       ...(can.approve && row.latest_state === 'submitted' ? (['approve'] as const) : []),
       ...(can.publish && row.latest_state === 'approved' ? (['publish'] as const) : []),
       ...(can.run && canRunJob(row) ? (['run'] as const) : []),
-      ...(can.manage && row.mode === 'central' && !row.paused_at ? (['pause'] as const) : []),
+      ...(can.manage && (row.mode === 'central' || row.mode === 'local') && !row.paused_at ? (['pause'] as const) : []),
       ...(can.manage && row.paused_at ? (['resume'] as const) : []),
     ];
     return ids.map((id) => ({ id, label: L.action(id), ariaLabel: t('common.actionOn', { action: L.action(id), name: row.slug }) }));

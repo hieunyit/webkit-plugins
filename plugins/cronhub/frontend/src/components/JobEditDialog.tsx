@@ -17,17 +17,18 @@ import { jobFormSchema, type JobFormValues } from '../lib/validation';
 import { ChangePreview, type PreviewRow } from './ChangePreview';
 import { useScopeId } from '../lib/scope';
 
-const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'reason'];
-const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), reason: '' };
+const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'reason'];
+const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', reason: '' };
 
 const toValues = (job: Job): JobFormValues => ({
   slug: job.slug,
   env: job.env === 'staging' || job.env === 'prod' ? job.env : 'dev',
   task_policy: taskPolicyKey({ task_id: job.catalog_id, task_version: job.catalog_version, policy_id: job.policy_id, policy_version: job.policy_version }),
-  mode: job.mode === 'central' ? 'central' : 'manual',
+  mode: job.mode === 'central' || job.mode === 'local' ? job.mode : 'manual',
   target_ids: job.target_ids,
   schedule: job.schedule ?? '',
   timezone: job.timezone || defaultTimeZone(),
+  offline_minutes: job.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : '60',
   reason: '',
 });
 
@@ -63,7 +64,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
 
   const conflict = useConflict412<JobFormValues>({
     form,
-    fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone') },
+    fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes') },
     loadLatest: async () => {
       if (!job) throw new Error('no job to reload');
       const latest = await api.GET('/cronhub/jobs/{id}', { path: { id: job.id }, query: { scope_id: scopeId } });
@@ -92,20 +93,22 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
   }, [open, runnersLoaded, form]);
 
   const values = form.watch();
-  const central = values.mode === 'central';
+  const scheduled = values.mode === 'central' || values.mode === 'local';
+  const local = values.mode === 'local';
   const picked = choices.find((x) => taskPolicyKey(x) === values.task_policy);
 
   const onSubmit = form.handleSubmit(async (v) => {
     const chosen = choices.find((x) => taskPolicyKey(x) === v.task_policy);
     if (!chosen) return;
     setErrors([]);
-    const isCentral = v.mode === 'central';
+    const isScheduled = v.mode === 'central' || v.mode === 'local';
     const body = {
       catalog_id: chosen.task_id, catalog_version: chosen.task_version, policy_id: chosen.policy_id, policy_version: chosen.policy_version,
       mode: v.mode, target_ids: v.target_ids,
-      // The time zone is only meaningful (and only sent) for central schedules.
-      schedule: isCentral ? v.schedule : undefined,
-      timezone: isCentral ? v.timezone : undefined,
+      // Schedule and time zone are only meaningful (and only sent) for scheduled modes.
+      schedule: isScheduled ? v.schedule : undefined,
+      timezone: isScheduled ? v.timezone : undefined,
+      offline_ttl_seconds: v.mode === 'local' ? Number(v.offline_minutes) * 60 : undefined,
       reason: v.reason,
     };
     try {
@@ -125,7 +128,8 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     { label: t('job.taskPolicy'), before: job ? changed(toValues(job).task_policy, choices) : undefined, after: picked ? taskLabel(picked) : '' },
     { label: L.column('mode'), before: job ? L.mode(job.mode) : undefined, after: L.mode(values.mode) },
     { label: t('job.targets'), before: job ? String(job.target_ids.length) : undefined, after: String(values.target_ids.length) },
-    ...(central ? [{ label: t('job.schedule'), before: job?.schedule ?? undefined, after: `${values.schedule} (${values.timezone})` }] : []),
+    ...(scheduled ? [{ label: t('job.schedule'), before: job?.schedule ?? undefined, after: `${values.schedule} (${values.timezone})` }] : []),
+    ...(local ? [{ label: t('job.offlineMinutes'), before: job?.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : undefined, after: values.offline_minutes }] : []),
   ];
   function taskLabel(x: { task_id: string; task_version: string; policy_id: string; policy_version: string }) {
     return t('job.catalogOption', { task: x.task_id, taskVersion: x.task_version, policy: x.policy_id, policyVersion: x.policy_version });
@@ -174,14 +178,16 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
         <Select {...form.register('mode')}>
           <option value="manual">{L.mode('manual')}</option>
           <option value="central">{L.mode('central')}</option>
+          <option value="local">{L.mode('local')}</option>
         </Select>
       </FormField>
+      {local && <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.localExplanation')}</p>}
       <FormField label={t('job.targets')} description={t('job.targetsHint')} error={form.formState.errors.target_ids?.message as string | undefined} required>
         <Select multiple size={Math.min(6, Math.max(3, targets.length))} {...form.register('target_ids')}>
           {targets.map((x) => <option key={x.id} value={x.id}>{t('job.runnerOption', { name: x.name, env: L.env(x.env) })}</option>)}
         </Select>
       </FormField>
-      {central && (
+      {scheduled && (
         <>
           <FormField label={t('job.schedule')} error={form.formState.errors.schedule?.message} required>
             <Input autoComplete="off" {...form.register('schedule')} />
@@ -189,6 +195,11 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
           <FormField label={t('job.timezone')} error={form.formState.errors.timezone?.message} required>
             <Input autoComplete="off" {...form.register('timezone')} />
           </FormField>
+          {local && (
+            <FormField label={t('job.offlineMinutes')} description={t('job.offlineHint')} error={form.formState.errors.offline_minutes?.message} required>
+              <Input inputMode="numeric" autoComplete="off" {...form.register('offline_minutes')} />
+            </FormField>
+          )}
         </>
       )}
       <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>

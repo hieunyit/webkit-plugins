@@ -10,6 +10,9 @@ import { useCronHubLabels } from '../lib/labels';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { useScopeId } from '../lib/scope';
 
+// Longest offline validity a workspace can allow, in seconds: off, then 1, 2 and 4 hours (plan line 38 caps it at 4 h).
+const OFFLINE_CHOICES = [0, 3600, 7200, 14400];
+
 export default function SettingsTab() {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
@@ -18,6 +21,7 @@ export default function SettingsTab() {
   const { can } = useCronHubPermissions(scopeId);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const [choice, setChoice] = useState('');
+  const [offline, setOffline] = useState('');
   const settings = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
     enabled: !!scopeId,
@@ -75,6 +79,48 @@ export default function SettingsTab() {
               </>
             )}
             <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.catalogHint')}</p>
+            <h3 className="pt-2 font-medium">{t('settings.offlineTitle')}</h3>
+            <p>
+              {data.offline_max_seconds > 0
+                ? t('settings.offlineOn', { minutes: Math.round(data.offline_max_seconds / 60) })
+                : t('settings.offlineOff')}
+            </p>
+            {can.manage && (
+              <>
+                <Select aria-label={t('settings.offlineChoice')} value={offline || String(data.offline_max_seconds)} onChange={(e) => setOffline(e.target.value)}>
+                  {OFFLINE_CHOICES.map((seconds) => (
+                    <option key={seconds} value={String(seconds)}>
+                      {seconds === 0 ? t('settings.offlineOption_off') : t('settings.offlineOption_minutes', { minutes: seconds / 60 })}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  disabled={!data.catalog_id || Number(offline || data.offline_max_seconds) === data.offline_max_seconds}
+                  onClick={() => data.catalog_id && data.catalog_version && data.policy_id && data.policy_version && setSpec({
+                    title: t('settings.offlineApplyTitle'),
+                    target: [
+                      t('settings.currentLine', { value: data.offline_max_seconds > 0 ? t('settings.offlineOption_minutes', { minutes: data.offline_max_seconds / 60 }) : t('settings.offlineOption_off') }),
+                      t('settings.newLine', { value: Number(offline) > 0 ? t('settings.offlineOption_minutes', { minutes: Number(offline) / 60 }) : t('settings.offlineOption_off') }),
+                      t('settings.offlineHint'),
+                    ],
+                    confirmLabel: t('settings.applyOffline'),
+                    danger: Number(offline) < data.offline_max_seconds,
+                    confirm: true,
+                    build: (reason) => ({
+                      kind: 'updateSettings',
+                      version: data.version,
+                      body: {
+                        catalog_id: data.catalog_id ?? '', catalog_version: data.catalog_version ?? '', policy_id: data.policy_id ?? '', policy_version: data.policy_version ?? '',
+                        offline_max_seconds: Number(offline), reason,
+                      },
+                    }),
+                  })}
+                >
+                  {t('settings.applyOffline')}
+                </Button>
+                {!data.catalog_id && <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.needCatalog')}</p>}
+              </>
+            )}
             <ActionDialog spec={spec} onClose={() => setSpec(null)} />
           </CardContent>
         </Card>

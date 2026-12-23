@@ -12,22 +12,30 @@ export function reasonFormSchema(t: Translate) {
 }
 export type ReasonValues = { reason: string };
 
-/** Job editor: task+policy and targets are required; central jobs also need a schedule and an IANA zone. */
+/** Job editor: task+policy and targets are required; central and local jobs also need a schedule and an IANA zone. */
 export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
   return z
     .object({
       slug: z.string().trim(),
       env: z.enum(['dev', 'staging', 'prod']),
       task_policy: z.string().min(1, t('cronhub:validation.taskRequired')),
-      mode: z.enum(['manual', 'central']),
+      mode: z.enum(['manual', 'central', 'local']),
       target_ids: z.array(z.string()).min(1, t('cronhub:validation.targetsRequired')),
       schedule: z.string().trim(),
       timezone: z.string().trim(),
+      // Offline validity of a Local job, in minutes (the API stores seconds, 5 to 240 minutes).
+      offline_minutes: z.string().trim(),
       reason: reasonSchema(t),
     })
     .superRefine((v, ctx) => {
       if (mode === 'create' && !v.slug) ctx.addIssue({ code: 'custom', path: ['slug'], message: t('cronhub:validation.slugRequired') });
-      if (v.mode === 'central') {
+      if (v.mode === 'local') {
+        const minutes = Number(v.offline_minutes);
+        if (!/^\d+$/.test(v.offline_minutes) || minutes < 5 || minutes > 240) {
+          ctx.addIssue({ code: 'custom', path: ['offline_minutes'], message: t('cronhub:validation.offlineInvalid') });
+        }
+      }
+      if (v.mode === 'central' || v.mode === 'local') {
         if (!v.schedule) ctx.addIssue({ code: 'custom', path: ['schedule'], message: t('cronhub:validation.scheduleRequired') });
         if (!isValidTimeZone(v.timezone)) ctx.addIssue({ code: 'custom', path: ['timezone'], message: t('cronhub:validation.timezoneInvalid') });
       }
