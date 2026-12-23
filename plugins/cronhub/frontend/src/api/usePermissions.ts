@@ -1,7 +1,7 @@
 import { usePermission } from '@hieunyit/webkit-core';
 import { scopeRef } from '../lib/scope';
 
-export const CRONHUB_PERMISSIONS = ['read', 'write', 'approve', 'publish', 'run', 'cancel', 'manage', 'logs'] as const;
+export const CRONHUB_PERMISSIONS = ['read', 'write', 'approve', 'publish', 'run', 'cancel', 'manage', 'logs', 'download'] as const;
 export type CronHubPermission = (typeof CRONHUB_PERMISSIONS)[number];
 
 export interface CronHubPermissions {
@@ -26,7 +26,8 @@ export function useCronHubPermissions(scopeId: string): CronHubPermissions {
   const cancel = usePermission('cronhub:cancel', scopeKey);
   const manage = usePermission('cronhub:manage', scopeKey);
   const logs = usePermission('cronhub:logs', scopeKey);
-  const all = { read, write, approve, publish, run, cancel, manage, logs };
+  const download = usePermission('cronhub:download', scopeKey);
+  const all = { read, write, approve, publish, run, cancel, manage, logs, download };
   const has = Boolean(scopeId);
   const can = Object.fromEntries(
     CRONHUB_PERMISSIONS.map((p) => [p, has && !all[p].isLoading && all[p].allowed]),

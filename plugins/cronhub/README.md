@@ -61,6 +61,13 @@ a change token, cancel uses the attempt `version` from `attempts[]`. The job
 detail has no count of machines still to acknowledge a pause: the schema does
 not record per-machine acknowledgements.
 
+Log download: `GET /attempts/{id}/logs/download` streams the stored (already redacted) output as a `text/plain`
+attachment (`attempt-<id>.log`, `no-store`). It needs `cronhub:download` and `cronhub:logs` on the exact workspace,
+checked on every request (no long-lived URL survives a revoked permission), and each download is audited as
+`cronhub.download_log` in the same transaction as the read: if the audit fails nothing is sent. `cronhub:download`
+is granted to the owner and editor default roles and not to viewer (`plugin-cronhub.md` line 98, `cronhub-ui.md` line 37).
+The UI shows the button only with both permissions and fetches it through the shell client's `downloadBlob`.
+
 Pause and resume (`POST /jobs/{id}/pause` and `/resume`, `cronhub:manage`, elevated session, `If-Match`, audited as
 `cronhub.pause` and `cronhub.resume`) are a central request: scheduling and machine claims stop while paused, and
 publishing a new revision also clears a pause. Resume keeps the single-owner guarantees
@@ -164,7 +171,8 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
   (`useConflict412`); state-changing actions ask for a per-dialog reason and a `ConfirmDialog`.
 - Permissions: approve `cronhub:approve`, cancel `cronhub:cancel`, publish/rollback `cronhub:publish`, run
-  `cronhub:run`, write `cronhub:write`, logs `cronhub:logs`, runner admin/pause/settings/reconcile `cronhub:manage`. While
+  `cronhub:run`, write `cronhub:write`, logs `cronhub:logs`, log download `cronhub:download` (needs `logs` too), runner admin/pause/resume/settings/reconcile
+  `cronhub:manage`. While
   permissions load, actions stay hidden and no "denied" state is shown. The API remains the authority.
 - A central job's time zone is sent only for central jobs. Timestamps use the active locale and name their zone.
 - Enrollment tokens are shown once in a dialog, kept in component state only, and cleared on close, scope change
@@ -184,7 +192,6 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
 - Free-text search (`q`) is a substring match without a trigram index, fine for the pilot's per-scope sizes.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
 - Deviations from the plan that are not built yet:
-  - No `cronhub:download` permission and no log download (`cronhub-ui.md`, `plugin-cronhub.md`): logs can only be read in the page, with `cronhub:logs`.
   - No Calendar and timeline view (CH11).
   - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.

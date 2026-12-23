@@ -184,7 +184,9 @@
       "outcomeLine": "Outcome: {{outcome}}",
       "confirmWarning": "This decision is final and cannot be changed.",
       "targetShort": "{{name}} on {{runner}} (currently {{status}})"
-    }
+    },
+    "download": "Download log",
+    "downloadUnavailable": "No log output to download for this attempt."
   },
   "columns": {
     "name": "Name",

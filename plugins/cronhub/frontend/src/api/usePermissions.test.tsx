@@ -31,7 +31,7 @@ describe('useCronHubPermissions', () => {
     state.granted = new Set(['cronhub:approve', 'cronhub:cancel']);
     await mount(<Probe scope="s1" />);
     expect(seen.isLoading).toBe(false);
-    expect(seen.can).toMatchObject({ approve: true, cancel: true, manage: false, write: false, publish: false, run: false, logs: false });
+    expect(seen.can).toMatchObject({ approve: true, cancel: true, manage: false, write: false, publish: false, run: false, logs: false, download: false });
   });
 
   it('asks core about the workspace by its scope reference, never the bare id', async () => {

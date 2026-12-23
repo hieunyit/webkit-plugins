@@ -6,12 +6,15 @@ import ExecutionDetailPage from './ExecutionDetailPage';
 import JobDetailPage from './JobDetailPage';
 
 const requestRaw = vi.fn();
+const downloadBlobApi = vi.fn();
+const saveFile = vi.fn();
 const state = { granted: new Set<string>() };
 vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
-  useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
+  useAuth: () => ({ api: { requestRaw, downloadBlob: downloadBlobApi }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
   usePermission: (p: string) => ({ allowed: state.granted.has(p), isLoading: false }),
 }));
+vi.mock('@hieunyit/webkit-ui', async (importOriginal) => ({ ...(await importOriginal<typeof import('@hieunyit/webkit-ui')>()), downloadBlob: (...args: unknown[]) => saveFile(...args) }));
 vi.mock('../lib/nav', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/nav')>()),
   useRouteParam: (name: string) => (name === 'jobId' ? 'job-1' : 'exec-1'),
@@ -37,7 +40,7 @@ const attempt = (id: string, status: string, started_at: string | null = null) =
 const rowButtons = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].filter((b) => b.textContent === label);
 const retry = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'app.retry');
 
-beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); state.granted = new Set(); });
+beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); downloadBlobApi.mockReset(); saveFile.mockReset(); state.granted = new Set(); });
 
 describe('JobDetailPage', () => {
   it('reads the single job with scope_id and shows created_at and the pause reason', async () => {
@@ -144,5 +147,60 @@ describe('ExecutionDetailPage', () => {
     const write = requestRaw.mock.calls.find((c) => c[1].method === 'POST')!;
     expect(write[0]).toBe('/cronhub/attempts/u1/reconcile');
     expect(write[1]).toMatchObject({ ifMatch: '"v3"', body: { outcome: 'cancelled', reason: 'host never confirmed the claim' } });
+  });
+});
+
+describe('ExecutionDetailPage log download', () => {
+  const logPayload = { attempt_id: 'att-2', output: 'hello\n', truncated: false, exit_code: 0, chunks: [] };
+  const serve = (log: unknown) => requestRaw.mockImplementation(async (path: string) => ({ data: path.endsWith('/logs') ? log : execution }));
+  const downloadButton = () => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'run.download');
+
+  it('is hidden without cronhub:download, even when the log can be read', async () => {
+    state.granted = new Set(['cronhub:logs']);
+    serve(logPayload);
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(document.body.textContent).toContain('hello');
+    expect(downloadButton()).toBeUndefined();
+  });
+
+  it('is hidden without cronhub:logs: download alone shows no log section', async () => {
+    state.granted = new Set(['cronhub:download']);
+    serve(logPayload);
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(downloadButton()).toBeUndefined();
+  });
+
+  it('is disabled with a reason while there is no output to download', async () => {
+    state.granted = new Set(['cronhub:logs', 'cronhub:download']);
+    serve({ ...logPayload, output: '' });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(downloadButton()?.disabled).toBe(true);
+    expect(downloadButton()?.title).toBe('run.downloadUnavailable');
+  });
+
+  it('fetches the selected attempt as a blob with the workspace id and saves it under the server file name', async () => {
+    state.granted = new Set(['cronhub:logs', 'cronhub:download']);
+    serve(logPayload);
+    const blob = new Blob(['hello\n'], { type: 'text/plain' });
+    downloadBlobApi.mockResolvedValue({ blob, filename: 'attempt-att-2.log' });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    await click(downloadButton()!);
+    expect(downloadBlobApi).toHaveBeenCalledWith('/cronhub/attempts/att-2/logs/download?scope_id=11111111-1111-4111-8111-111111111111', 'text/plain');
+    expect(saveFile).toHaveBeenCalledWith(blob, 'attempt-att-2.log');
+  });
+
+  it('reports a refused download (403) instead of saving a file', async () => {
+    state.granted = new Set(['cronhub:logs', 'cronhub:download']);
+    serve(logPayload);
+    downloadBlobApi.mockRejectedValue(problem(403, 'permission_denied'));
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    await click(downloadButton()!);
+    expect(saveFile).not.toHaveBeenCalled();
+    expect(downloadButton()?.disabled).toBe(false);
   });
 });

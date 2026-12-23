@@ -51,8 +51,11 @@ export default async function globalSetup(): Promise<void> {
   // API case also proves that a workspace-bound role works. The runner identity must be scoped as well.
   const reviewerRole = await role(`E2E CronHub reviewer${SFX}`, ['cronhub:read', 'cronhub:approve', 'cronhub:publish']);
   const operatorRole = await role(`E2E CronHub operator${SFX}`, ['cronhub:read', 'cronhub:run']);
+  // Can read logs but not download them: proves the two permissions are separate (tests/03).
+  const logReaderRole = await role(`E2E CronHub log reader${SFX}`, ['cronhub:logs']);
   const runnerRole = await role(`E2E CronHub runner identity${SFX}`, ['cronhub:runner']);
   await bind('user', reviewer.person.userId, reviewerRole);
+  await bind('user', reviewer.person.userId, logReaderRole);
   await bind('user', limited.person.userId, operatorRole);
   // `create-admin` makes every invited user a global Super admin. Only the admin stays one; the other two must hold
   // exactly the narrow role above or the permission assertions would be vacuous.

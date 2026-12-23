@@ -8,6 +8,7 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { RunStatusBadge } from '../components/badges';
+import { LogDownloadButton } from '../components/LogDownloadButton';
 import { ReconcileDialog, type ReconcileTarget } from '../components/ReconcileDialog';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
@@ -127,7 +128,10 @@ export default function ExecutionDetailPage() {
         </section>
         {can.logs && (
           <section aria-labelledby="cronhub-run-log" className="space-y-2">
-            <h2 id="cronhub-run-log" className="text-base font-semibold">{selected ? t('run.logsOf', { runner: selected.runner_name, number: selected.attempt_no }) : t('run.logs')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="cronhub-run-log" className="text-base font-semibold">{selected ? t('run.logsOf', { runner: selected.runner_name, number: selected.attempt_no }) : t('run.logs')}</h2>
+              {can.download && selected && <LogDownloadButton attemptId={selected.id} unavailable={!logs.data?.output} />}
+            </div>
             <DataRegion isLoading={logs.isLoading} error={logs.error} isEmpty={!logs.data?.output} onRetry={() => void logs.refetch()} emptyTitle={t('run.logsEmpty')}>
               {logs.data?.truncated && <p className="pb-2 text-sm">{t('run.logsTruncated')}</p>}
               {typeof logs.data?.exit_code === 'number' && <p className="pb-2 text-sm">{t('run.exitCode')}: {logs.data.exit_code}</p>}

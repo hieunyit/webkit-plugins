@@ -87,10 +87,39 @@ test('a user without cronhub:logs sees the execution but neither the log nor the
   await limitedCtx.close();
 });
 
-// The plan lists a separate download permission and log download (cronhub-ui.md, plugin-cronhub.md); the product has
-// neither `cronhub:download` nor a download action yet (plugin README "Deviations from the plan": logs are only read in
-// the page, with cronhub:logs). Re-enable when the permission and action exist.
-test.fixme('log download requires cronhub:download, separate from cronhub:logs', async () => {
-  await admin.goto(`/cronhub/executions/${executionId}?scope=${readFixtures().group.id}`);
-  await expect(admin.getByRole('button', { name: /Download log/ })).toBeVisible();
+// cronhub-ui.md: `cronhub:logs` reads, `cronhub:download` downloads; plugin-cronhub.md "Đọc log, tải log": read + logs,
+// download additionally, audited per request. The reviewer holds logs but not download; the admin holds everything.
+test('log download requires cronhub:download, separate from cronhub:logs', async ({ browser }) => {
+  const scope = readFixtures().group.id;
+  const url = `/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`;
+
+  // Reader without download: sees the log, no button, and the API refuses the same call.
+  const readerCtx = await newContext(browser, 'reviewer');
+  const reader = await readerCtx.newPage();
+  await reader.goto(url);
+  await expect(reader.getByRole('region', { name: /Execution log/ })).toContainText(TASKS.echo.output);
+  await expect(reader.getByRole('button', { name: 'Download log' })).toHaveCount(0);
+  const refused = await readerCtx.request.get(`/api/v1/cronhub/attempts/${attemptId}/logs/download?scope_id=${scope}`);
+  expect(refused.status()).toBe(403);
+  expect((await refused.json()).code).toBe('permission_denied');
+  await readerCtx.close();
+
+  // Holder of both: the button saves the stored, redacted output under the server's file name.
+  await admin.goto(url);
+  const button = admin.getByRole('button', { name: 'Download log' });
+  await expect(button).toBeEnabled();
+  const [download] = await Promise.all([admin.waitForEvent('download'), button.click()]);
+  expect(download.suggestedFilename()).toBe(`attempt-${attemptId}.log`);
+  const stream = await download.createReadStream();
+  let body = '';
+  for await (const chunk of stream) body += chunk.toString();
+  expect(body).toContain(TASKS.echo.output);
+  expect(body).toContain('[REDACTED]');
+  expect(body).not.toContain('hunter2');
+
+  // The access is audited with the actor and the attempt.
+  const events = await adminApi().ok('GET', '/audit-events?action=cronhub.download_log&page_size=50');
+  const event = events.items.find((e: { target?: { id?: string } }) => e.target?.id === attemptId);
+  expect(event, `no cronhub.download_log audit event for ${attemptId}: ${JSON.stringify(events).slice(0, 400)}`).toBeTruthy();
+  expect(event.actor?.id ?? event.actor_id).toBe(readFixtures().people.admin.userId);
 });

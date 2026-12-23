@@ -60,10 +60,10 @@ catalog holds harmless `/usr/bin/dash -c ...` tasks. It then runs the Playwright
 The suite is one serial scenario (workers: 1, files run in order): admin sign-in with MFA and elevation; a user sees
 only their own service accounts; runner registration through the UI, one-time enrollment token, mTLS enrollment and
 heartbeat with the advertised catalog; job creation, refused self-approval (`409 self_action_forbidden`), approval and
-publishing by a second user, manual vs central mode; a run executed by the runner with its redacted output and the log
-permission check; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
+publishing by a second user, manual vs central mode; a run executed by the runner with its redacted output, the log
+permission check and the separate download permission; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
 an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
-(`tests/99-plan-gaps.spec.ts` and the Local mode and log download cases). Users, roles, the workspace group and service
+(`tests/99-plan-gaps.spec.ts`, and the Local mode case). Users, roles, the workspace group and service
 accounts are seeded through Webkit's own API (invitations, MFA enrollment, roles, role bindings); the only direct SQL
 is a fast-forward of the fixed 120 s lease for the `unknown` case. Tests wait on UI/API conditions, never on fixed delays.
 

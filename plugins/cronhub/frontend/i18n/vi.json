@@ -184,7 +184,9 @@
       "outcomeLine": "Kết quả: {{outcome}}",
       "confirmWarning": "Quyết định này là cuối cùng và không thể thay đổi.",
       "targetShort": "{{name}} trên {{runner}} (hiện {{status}})"
-    }
+    },
+    "download": "Tải nhật ký",
+    "downloadUnavailable": "Lần chạy này chưa có nhật ký để tải."
   },
   "columns": {
     "name": "Tên",
