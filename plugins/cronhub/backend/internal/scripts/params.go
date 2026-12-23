@@ -76,6 +76,8 @@ func Normalize(in []Param) ([]Param, []apierr.FieldError) {
 		seen[p.Name] = true
 		if utf8.RuneCountInString(p.Description) > maxDescriptionLen {
 			bad(i, "description", apierr.FieldTooLong, "Description must be at most 512 characters")
+		} else if fe := TextError("/parameters/"+strconv.Itoa(i)+"/description", p.Description); fe != nil {
+			errs = append(errs, *fe)
 		} else if ContainsBlocking(p.Description) {
 			errs = append(errs, secretField(i, "description"))
 		}
@@ -100,7 +102,9 @@ func Normalize(in []Param) ([]Param, []apierr.FieldError) {
 			if len(p.Pattern) > maxPatternBytes {
 				bad(i, "pattern", apierr.FieldTooLong, "Pattern must be at most 512 bytes")
 			} else if p.Pattern != "" {
-				if _, err := anchored(p.Pattern); err != nil {
+				if fe := TextError("/parameters/"+strconv.Itoa(i)+"/pattern", p.Pattern); fe != nil {
+					errs = append(errs, *fe)
+				} else if _, err := anchored(p.Pattern); err != nil {
 					bad(i, "pattern", apierr.FieldInvalidFormat, "Pattern is not a valid RE2 expression")
 				} else if ContainsBlocking(p.Pattern) {
 					errs = append(errs, secretField(i, "pattern"))
@@ -143,6 +147,8 @@ func Normalize(in []Param) ([]Param, []apierr.FieldError) {
 						bad(i, field, apierr.FieldInvalidFormat, "An enum value is 1 to 128 bytes of UTF-8")
 					case dup[v]:
 						bad(i, field, apierr.FieldDuplicate, "Duplicate enum value")
+					case TextError("", v) != nil:
+						errs = append(errs, *TextError("/parameters/"+strconv.Itoa(i)+"/"+field, v))
 					case ContainsBlocking(v):
 						errs = append(errs, secretField(i, field))
 					}
@@ -161,7 +167,9 @@ func Normalize(in []Param) ([]Param, []apierr.FieldError) {
 		if p.Default == nil {
 			continue
 		}
-		if err := ValidateValue(p, p.Default, false); err != nil {
+		if ds, ok := p.Default.(string); ok && TextError("", ds) != nil {
+			errs = append(errs, *TextError("/parameters/"+strconv.Itoa(i)+"/default", ds))
+		} else if err := ValidateValue(p, p.Default, false); err != nil {
 			errs = append(errs, apierr.Field("/parameters/"+strconv.Itoa(i)+"/default", apierr.FieldInvalidFormat, err.Error()))
 		} else if s, ok := p.Default.(string); ok && ContainsBlocking(s) {
 			errs = append(errs, secretField(i, "default"))

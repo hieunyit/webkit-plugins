@@ -844,6 +844,34 @@ func TestScriptHardeningWithPostgres(t *testing.T) {
 	if e.count(`SELECT count(*) FROM cronhub.scripts`) != 0 {
 		t.Fatal("a refused write left a script")
 	}
+	// Hidden characters in the name, description and parameter text have their own pointers.
+	for pointer, mut := range map[string]func(map[string]any){
+		"/name":        func(b map[string]any) { b["name"] = "n" + string(rune(0x202e)) },
+		"/description": func(b map[string]any) { b["description"] = "d" + string(rune(0x3164)) },
+		"/parameters/0/description": func(b map[string]any) {
+			b["parameters"] = []map[string]any{{"name": "a", "type": "boolean", "description": "x" + string(rune(0x200b))}}
+		},
+		"/parameters/0/default": func(b map[string]any) {
+			b["parameters"] = []map[string]any{{"name": "a", "type": "string", "default": "x" + string(rune(0xe0020))}}
+		},
+		"/parameters/0/pattern": func(b map[string]any) {
+			b["parameters"] = []map[string]any{{"name": "a", "type": "string", "pattern": "a" + string(rune(0x180b))}}
+		},
+		"/parameters/0/values/0": func(b map[string]any) {
+			b["parameters"] = []map[string]any{{"name": "a", "type": "enum", "values": []string{"a" + string(rune(0xfe0f))}}}
+		},
+	} {
+		b := scriptBody("hid2", "echo ok\n")
+		mut(b)
+		r := e.expect(e.write("create_script", uuid.Nil, 0, "", b, 422), 422, "validation_failed")
+		if got := r.json["errors"].([]any)[0].(map[string]any)["pointer"]; got != pointer {
+			t.Errorf("%s: pointer %v", pointer, got)
+		}
+	}
+	// Vietnamese text with combining marks is fine.
+	vn := scriptBody("viet", "echo ok\n")
+	vn["name"], vn["description"] = "Sao l\u01b0u", "Ti\u1ebfng Vi\u1ec7t e"+string(rune(0x302))+string(rune(0x301))
+	e.write("create_script", uuid.Nil, 0, "", vn, 200)
 	// Job fields do not apply to a script operation.
 	b := scriptBody("jobfield", "echo ok\n")
 	b["mode"] = "manual"
@@ -866,5 +894,39 @@ func TestScriptHardeningWithPostgres(t *testing.T) {
 	e.expect(e.get(e.p.diffScriptVersions, e.scope, path, url.Values{"against": {"1"}}, nil), 200, "")
 	if len(diffSlots) != 0 {
 		t.Fatal("a diff leaked its slot")
+	}
+}
+
+func TestAcquireDiffLimits(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	rel, ok := acquireDiff(a)
+	if !ok {
+		t.Fatal("first diff refused")
+	}
+	if _, ok := acquireDiff(a); ok {
+		t.Fatal("a second concurrent diff of one actor was allowed")
+	}
+	var rels []func()
+	for i := 0; i < cap(diffSlots)-1; i++ {
+		r, ok := acquireDiff(uuid.New())
+		if !ok {
+			t.Fatalf("diff %d refused below the global cap", i)
+		}
+		rels = append(rels, r)
+	}
+	if _, ok := acquireDiff(b); ok {
+		t.Fatal("global cap not enforced")
+	}
+	rel()
+	rel2, ok := acquireDiff(a)
+	if !ok {
+		t.Fatal("slot not released")
+	}
+	rel2()
+	for _, r := range rels {
+		r()
+	}
+	if len(diffSlots) != 0 || len(diffActive) != 0 {
+		t.Fatal("leaked slots")
 	}
 }

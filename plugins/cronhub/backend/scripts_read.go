@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/scripts"
@@ -196,8 +197,32 @@ func etagListMatches(header, tag string) bool {
 	return false
 }
 
-// diffSlots bounds the concurrent diffs of the whole process.
-var diffSlots = make(chan struct{}, 4)
+// diffSlots bounds the concurrent diffs of the whole process; diffActive allows one per actor.
+var (
+	diffSlots  = make(chan struct{}, 4)
+	diffMu     sync.Mutex
+	diffActive = map[uuid.UUID]bool{}
+)
+
+func acquireDiff(actor uuid.UUID) (release func(), ok bool) {
+	diffMu.Lock()
+	defer diffMu.Unlock()
+	if diffActive[actor] {
+		return nil, false
+	}
+	select {
+	case diffSlots <- struct{}{}:
+	default:
+		return nil, false
+	}
+	diffActive[actor] = true
+	return func() {
+		diffMu.Lock()
+		defer diffMu.Unlock()
+		delete(diffActive, actor)
+		<-diffSlots
+	}, true
+}
 
 type scriptDiffResponse struct {
 	ScriptID    uuid.UUID `json:"script_id"`
@@ -243,12 +268,13 @@ func (p *Plugin) diffScriptVersions(w http.ResponseWriter, r *http.Request) {
 	if err == nil && p.deps.DB == nil {
 		err = errUnavailable
 	}
-	// Diffing costs CPU and memory, so at most diffSlots run at once; the rest are told to retry (429 rate_limited).
+	// Diffing costs CPU and memory: at most diffSlots at once per process and one per actor; the rest are told to
+	// retry (429 rate_limited with Retry-After).
 	if err == nil {
-		select {
-		case diffSlots <- struct{}{}:
-			defer func() { <-diffSlots }()
-		default:
+		actor, _ := module.ActorFrom(r.Context())
+		if release, ok := acquireDiff(actor.ID); ok {
+			defer release()
+		} else {
 			err = apierr.RateLimited(1)
 		}
 	}

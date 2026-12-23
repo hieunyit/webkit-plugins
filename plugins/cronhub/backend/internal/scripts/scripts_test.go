@@ -320,3 +320,60 @@ func TestUnifiedDiffBeyondTheCapStillReconstructs(t *testing.T) {
 		t.Fatal("fallback diff does not reconstruct the target")
 	}
 }
+
+func TestHiddenCharacterCategories(t *testing.T) {
+	hidden := []rune{
+		0x3164, 0x115f, 0x1160, 0xffa0, // blank-looking Hangul fillers
+		0xe0001, 0xe0020, 0xe007f, // tags
+		0x180b, 0x180c, 0x180d, 0x180e, 0x180f, // Mongolian selectors and separator
+		0xfe00, 0xfe0f, 0xe0100, 0xe01ef, // variation selectors
+		0x034f, 0x17b4, 0x17b5, // combining grapheme joiner, Khmer inherent vowels
+		0x1d173, 0x1d17a, 0x206a, 0x206f, // musical and deprecated format controls
+		0x2065, 0x0378, 0xfdd0, // unassigned
+		0xe000, 0xf8ff, // private use
+		0x200b, 0x200e, 0x202a, 0x202e, 0x2066, 0x2069, 0x061c, 0xfeff, 0x00ad, 0x2060, // format
+		0x2028, 0x2029, 0x0085, 0x007f, 0x0007, 0x001b, '\r',
+	}
+	for _, r := range hidden {
+		if line, _ := HiddenCharacter("a\nb " + string(r) + "\n"); line != 2 {
+			t.Errorf("U+%04X not refused (line %d)", r, line)
+		}
+		if len(ContentErrors("echo "+string(r)+"\n")) == 0 {
+			t.Errorf("U+%04X accepted in content", r)
+		}
+	}
+	for name, text := range map[string]string{
+		"tab":                "\tx\n",
+		"vietnamese":         "Tiếng Việt, đặc biệt\n",
+		"decomposed":         "ế ă ớ\n",
+		"nbsp":               "a b",
+		"ideographic space":  "a　b",
+		"hair space":         "a b",
+		"cjk and symbols":    "中文 € → \U0001f600",
+		"combining on latin": "ñ",
+	} {
+		if line, what := HiddenCharacter(text); line != 0 {
+			t.Errorf("%s refused: line %d %s", name, line, what)
+		}
+	}
+}
+
+func TestTextErrorPointsAtTheField(t *testing.T) {
+	if fe := TextError("/name", "ok"); fe != nil {
+		t.Fatal(fe)
+	}
+	if fe := TextError("/name", "a‮b"); fe == nil || fe.Pointer != "/name" {
+		t.Fatalf("%+v", fe)
+	}
+	for field, p := range map[string]Param{
+		"description": {Name: "a", Type: TypeString, Description: "x​"},
+		"default":     {Name: "a", Type: TypeString, Default: "xㅤ"},
+		"pattern":     {Name: "a", Type: TypeString, Pattern: "a᠋"},
+		"values/0":    {Name: "a", Type: TypeEnum, Values: []string{"a⁦"}},
+	} {
+		_, errs := Normalize([]Param{p})
+		if len(errs) != 1 || errs[0].Pointer != "/parameters/0/"+field {
+			t.Errorf("%s: %+v", field, errs)
+		}
+	}
+}

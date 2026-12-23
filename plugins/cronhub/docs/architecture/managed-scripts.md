@@ -646,7 +646,7 @@ statement exists) and the audit chain. A database-level attacker is out of scope
 | Column | Constraint |
 |---|---|
 | `id`, `script_id`, `version_number` | `UNIQUE (script_id, version_number)`, `UNIQUE (id, sha256)` for the composite FK below |
-| `content bytea` | `octet_length(content) BETWEEN 1 AND 262144` (256 KiB). Valid UTF-8 without NUL, checked in Go. Lines end in LF, and CR LF is refused with 422 rather than silently rewritten, so the digest is of exactly what the author saw. To stop code from being hidden from an approver (Trojan Source), these are also refused with `422 /content` and the line number: a lone CR, C0 controls other than TAB and LF (ESC, ANSI), DEL, C1 controls, bidirectional controls (U+061C, U+202A–202E, U+2066–2069), U+2028 and U+2029, the BOM and zero-width family (U+FEFF, U+200B–200F, U+2060–2064), the soft hyphen U+00AD, U+180E and U+FFF9–FFFB. |
+| `content bytea` | `octet_length(content) BETWEEN 1 AND 262144` (256 KiB). Valid UTF-8 without NUL, checked in Go. Lines end in LF, and CR LF is refused with 422 rather than silently rewritten, so the digest is of exactly what the author saw. To stop code from being hidden from an approver (Trojan Source), the check is by Unicode category and refuses with `422 /content` and the line number: every control (Cc, so CR, ESC, DEL and C1) except TAB and LF, every format character (Cf: bidirectional controls, zero-width characters, tags U+E0001–E007F, the BOM, the soft hyphen), line and paragraph separators (Zl, Zp), private use, surrogates and unassigned code points, plus the blank-looking but non-Cf U+034F, U+115F, U+1160, U+17B4, U+17B5, U+180B–180F, U+3164, U+FE00–FE0F, U+FFA0 and U+E0100–E01EF. Letters, combining marks (Mn, so Vietnamese diacritics) and visible whitespace (Zs: U+00A0, U+2000–200A, U+3000) are accepted; the editor should render that whitespace distinctly. The same check applies to the script `name` and `description` and to a parameter `description`, `default`, enum values and `pattern`, each with its own pointer.
 | `sha256 bytea` | `CHECK (sha256 = sha256(content))`, so PostgreSQL itself guarantees the digest |
 | `interpreter text` | `CHECK (interpreter IN ('bash','sh','python3'))`. The set is closed and grows only by migration. |
 | `parameters jsonb` | The contract of §6.3, validated in Go, at most 32 entries |
@@ -734,7 +734,7 @@ can read in `/proc/*/cmdline`, and never by string interpolation. The editor sho
 
 Parameters are not for secrets. A value that matches the secret guard is refused. An integer `default` is limited to ±2^53 (it travels as a JSON number decoded as a double); a larger default is refused. `min` and `max` are exact 64-bit integers.
 
-**Diff cost.** The server diff is bounded: Myers search capped at an edit distance of 500 (beyond it the changed middle is shown as one replaced block, still a correct diff), and at most 4 diffs run at once per process; the others get `429 rate_limited`.
+**Diff cost.** The server diff is bounded: Myers search capped at an edit distance of 500 (beyond it the changed middle is shown as one replaced block, still a correct diff), and at most 4 diffs run at once per process and 1 per actor; the others get `429 rate_limited` with `Retry-After`.
 
 ### 6.4 Approval: the revision flow, unchanged in shape
 

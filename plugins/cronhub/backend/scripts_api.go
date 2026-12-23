@@ -189,6 +189,11 @@ func writeScript(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			errs = append(errs, apierr.Field("/description", apierr.FieldTooLong, "Description must be at most 1024 characters"))
 		}
 		c.Name = name
+		for _, f := range []struct{ pointer, value string }{{"/name", name}, {"/description", c.Description}} {
+			if fe := scripts.TextError(f.pointer, f.value); fe != nil {
+				errs = append(errs, *fe)
+			}
+		}
 	}
 	v, err := prepareVersion(c)
 	if len(errs) > 0 {

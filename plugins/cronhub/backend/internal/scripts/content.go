@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	apierr "github.com/hieunyit/webkit/go/platform/errors"
@@ -49,19 +50,22 @@ func ContentErrors(content string) []apierr.FieldError {
 	case strings.Contains(content, "\r\n"):
 		return []apierr.FieldError{apierr.Field(pointer, apierr.FieldInvalidFormat, "Content must use LF line endings; CR LF is not accepted")}
 	}
-	if line, what := hiddenCharacter(content); line > 0 {
+	if line, what := HiddenCharacter(content); line > 0 {
 		return []apierr.FieldError{apierr.Field(pointer, apierr.FieldInvalidFormat, fmt.Sprintf("Line %d contains %s, which can hide code from a reviewer", line, what))}
 	}
 	return nil
 }
 
-// hiddenCharacter finds the first character that can make the code a reviewer reads differ from the code that runs
-// (Trojan Source): a lone CR (rewinds the line on a terminal), C0 controls other than TAB and LF (ESC and ANSI
-// sequences), DEL, C1 controls, bidirectional controls (U+061C, U+202A-202E, U+2066-2069), line and paragraph
-// separators (U+2028, U+2029), the BOM and zero-width space family (U+FEFF, U+200B-U+200F, U+2060-U+2064), the soft
-// hyphen (U+00AD), the Mongolian vowel separator (U+180E) and the interlinear annotation marks (U+FFF9-U+FFFB).
-// It returns the 1-based line and a name, or 0.
-func hiddenCharacter(content string) (int, string) {
+// HiddenCharacter finds the first character that can make the text a reviewer reads differ from the text that runs
+// (Trojan Source) or that renders as nothing. The refusal is by Unicode category, not a fixed list: every control
+// (Cc: CR, ESC, DEL, C1) except TAB and LF, every format character (Cf: bidirectional controls, zero-width and
+// invisible operators, tags U+E0001-E007F, BOM), line and paragraph separators (Zl, Zp), private use (Co),
+// surrogates (Cs) and every unassigned code point, plus a set of characters that are not Cf but render blank or
+// alter the previous one: U+034F, U+115F, U+1160, U+17B4, U+17B5, U+180B-180F, U+3164, U+FE00-FE0F, U+FFA0 and
+// U+E0100-E01EF. Letters, marks (combining diacritics, Mn), digits, punctuation and symbols are accepted, and so is
+// visible whitespace (Zs: U+00A0, U+2000-200A, U+3000), which an editor should render distinctly. It returns the
+// 1-based line and a name, or 0.
+func HiddenCharacter(content string) (int, string) {
 	line := 1
 	for _, r := range content {
 		switch {
@@ -70,19 +74,37 @@ func hiddenCharacter(content string) (int, string) {
 		case r == '\t':
 		case r == '\r':
 			return line, "a carriage return"
-		case r < 0x20 || r == 0x7f:
+		case unicode.Is(unicode.Cc, r):
 			return line, "a control character"
-		case r >= 0x80 && r <= 0x9f:
-			return line, "a control character"
-		case r == 0x061c, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
-			return line, "a bidirectional control character"
-		case r == 0x2028 || r == 0x2029:
+		case unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r):
 			return line, "a Unicode line or paragraph separator"
-		case r == 0xfeff, r >= 0x200b && r <= 0x200f, r >= 0x2060 && r <= 0x2064, r == 0x00ad, r == 0x180e, r >= 0xfff9 && r <= 0xfffb:
-			return line, "an invisible formatting character"
+		case unicode.Is(unicode.Cf, r), blankLooking(r):
+			return line, "an invisible or bidirectional formatting character"
+		case !unicode.IsGraphic(r):
+			return line, "an unassigned, private-use or non-graphic character"
 		}
 	}
 	return 0, ""
+}
+
+func blankLooking(r rune) bool {
+	switch {
+	case r == 0x034f, r == 0x115f, r == 0x1160, r == 0x17b4, r == 0x17b5, r == 0x3164, r == 0xffa0:
+		return true
+	case r >= 0x180b && r <= 0x180f, r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef:
+		return true
+	}
+	return false
+}
+
+// TextError reports a hidden character of a short text field (a name, a description, a parameter value) as a
+// field error at pointer, or nil.
+func TextError(pointer, value string) *apierr.FieldError {
+	if line, what := HiddenCharacter(value); line > 0 {
+		fe := apierr.Field(pointer, apierr.FieldInvalidFormat, fmt.Sprintf("Line %d contains %s, which can hide text from a reader", line, what))
+		return &fe
+	}
+	return nil
 }
 
 // Tier of a secret-guard finding.
