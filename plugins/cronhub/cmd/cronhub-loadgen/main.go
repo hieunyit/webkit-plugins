@@ -118,6 +118,16 @@ func run(ctx context.Context, c *cfg) error {
 	if err != nil {
 		return err
 	}
+	// A step after the end of the measured window would only hold the run open.
+	inWindow := steps[:0]
+	for _, st := range steps {
+		if st.Offset < c.duration {
+			inWindow = append(inWindow, st)
+		} else {
+			log.Printf("chaos step %s:%s:%s is after the measured window and is skipped", st.Offset, st.Action, st.Service)
+		}
+	}
+	steps = inWindow
 	db, err := pgxpool.New(ctx, c.pg)
 	if err != nil {
 		return err

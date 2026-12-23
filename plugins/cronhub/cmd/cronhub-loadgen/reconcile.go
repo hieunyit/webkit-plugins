@@ -156,6 +156,17 @@ func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, sinc
 			return nil, err
 		}
 		if first == nil {
+			// A job whose schedule names no minute in the observed span (a 5 minute job in a 3 minute smoke) has no tick to miss.
+			due := false
+			for t := since.UTC().Truncate(time.Minute); t.Before(time.Now().UTC().Add(-2*time.Minute)); t = t.Add(time.Minute) {
+				if t.Minute()%step == 0 && !inWindows(paused, t) {
+					due = true
+					break
+				}
+			}
+			if !due {
+				continue
+			}
 			r.TickGaps = append(r.TickGaps, tickGap{Job: j.Slug, Missing: -1, First: "no execution at all"})
 			continue
 		}

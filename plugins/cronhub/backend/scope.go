@@ -84,10 +84,21 @@ func (s *cronhubGroupScopeProvider) Get(ctx context.Context, id uuid.UUID) (*mod
 		return nil, errDBNotConfigured
 	}
 
+	// The host resolves the scope of every authorization check (every runner request, every admin write) through
+	// this method, so it is a keyed lookup: the filter is inside each branch (the list query in groupsSQL builds
+	// DISTINCT scope_id over every runner first, which the load run measured at 4 ms per call at 100 runners).
+	groups := `SELECT id,name FROM core_api.groups_public WHERE id=$1 UNION ALL `
+	if !s.p.deps.Capabilities.Has(module.CapGroupsPublic) {
+		groups = ""
+	}
+	guard := ""
+	if groups != "" {
+		guard = ` AND NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=$1)`
+	}
 	var info module.ScopeInfo
 	err := s.p.deps.DB.QueryRow(
 		ctx,
-		`SELECT id,name FROM (`+s.groupsSQL()+`) groups WHERE id=$1`,
+		`SELECT id,name FROM (`+groups+`SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE scope_id=$1`+guard+`) groups LIMIT 1`,
 		id,
 	).Scan(&info.ID, &info.Name)
 	if err != nil {
