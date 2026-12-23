@@ -54,7 +54,38 @@ type machineMessage struct {
 	ScheduledFor *time.Time     `json:"scheduled_for,omitempty"`
 	StartedAt    *time.Time     `json:"started_at,omitempty"`
 	FinishedAt   *time.Time     `json:"finished_at,omitempty"`
+	// Profile is what the runner tells about itself in a heartbeat (slots, machine run cap), stored in
+	// runner_bindings.profile. HeldAttempts is the claim request's list of attempts the runner already holds, and
+	// Attempts the batched check's addressing (managed-scripts.md 3.4).
+	Profile      *runnerProfile  `json:"profile,omitempty"`
+	HeldAttempts []string        `json:"held_attempt_ids,omitempty"`
+	Attempts     []attemptTarget `json:"attempts,omitempty"`
 }
+
+// runnerProfile is the heartbeat profile. R1 knows slots and max_run_seconds; the managed-script and root fields of
+// the ADR (accounts, interpreters) join it with R3 and R4.
+type runnerProfile struct {
+	Slots         *int `json:"slots,omitempty"`
+	MaxRunSeconds *int `json:"max_run_seconds,omitempty"`
+}
+
+// attemptTarget addresses one attempt in a batched check (the same ids as the path and body of a single check).
+type attemptTarget struct {
+	Attempt   uuid.UUID `json:"attempt_id"`
+	Execution uuid.UUID `json:"execution_id"`
+	Target    uuid.UUID `json:"target_id"`
+	Revision  uuid.UUID `json:"revision_id"`
+}
+
+const (
+	// slotsCapability is advertised by a runner that can hold several Central attempts and sends held_attempt_ids
+	// and the batched check (managed-scripts.md 3.4). Without it the server assumes one slot.
+	slotsCapability = "slots/1"
+	// maxRunnerSlots bounds profile.slots, held_attempt_ids and one batched check.
+	maxRunnerSlots = 16
+	// maxMachineRunSeconds is the platform cap (ledger.MaxAttemptCeiling) a machine may advertise.
+	maxMachineRunSeconds = 21600
+)
 
 func (m machineMessage) address() ledger.Address {
 	return ledger.Address{ScopeID: m.Scope, ExecutionID: m.Execution, RevisionID: m.Revision, RunnerID: m.Runner, TargetID: m.Target, AttemptID: m.Attempt, Environment: m.Env}
@@ -67,6 +98,9 @@ func (p *Plugin) machineRoutes(router module.Router) {
 		}
 		router.POST(path+op, p.machine(op), module.MachineOnly("cronhub:runner"), module.Summary("Runner "+op))
 	}
+	// One request for every attempt a runner holds (managed-scripts.md 3.4). The literal segment does not clash with
+	// the {attempt_id} routes: those have one more segment.
+	router.POST("/cronhub/runners/{runner_id}/attempts/check", p.machine("attempts_check"), module.MachineOnly("cronhub:runner"), module.Summary("Runner batched check"))
 	for _, op := range []string{"sync", "report"} {
 		router.POST("/cronhub/runners/{runner_id}/local/"+op, p.machine("local_"+op), module.MachineOnly("cronhub:runner"), module.Summary("Runner local "+op))
 	}
@@ -87,7 +121,7 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 	if m.Env == "" {
 		errs = append(errs, apierr.Field("/environment", apierr.FieldRequired, "environment is required"))
 	}
-	if op == "heartbeat" || op == "claim" || op == "local_sync" || op == "local_report" {
+	if op == "heartbeat" || op == "claim" || op == "attempts_check" || op == "local_sync" || op == "local_report" {
 		return errs
 	}
 	if m.Attempt == uuid.Nil || m.Attempt.String() != r.PathValue("attempt_id") {
@@ -204,6 +238,14 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET capabilities=$2 WHERE runner_id=$1 AND capabilities IS DISTINCT FROM $2`, m.Runner, caps); e != nil {
 					return e
 				}
+				profile, e := heartbeatProfile(m.Profile)
+				if e != nil {
+					return e
+				}
+				// A heartbeat without a profile (an older runner) clears it, so a downgrade never leaves a stale slot count.
+				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET profile=$2 WHERE runner_id=$1 AND profile IS DISTINCT FROM $2`, m.Runner, profile); e != nil {
+					return e
+				}
 				_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
 			case "local_sync", "local_report":
 				var now time.Time
@@ -220,6 +262,8 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				}
 			case "claim":
 				reply, evidence, err = claimAttempt(ctx, tx, &m, generation)
+			case "attempts_check":
+				reply, err = checkAttempts(ctx, tx, m, generation)
 			default:
 				reply, evidence, err = machineAttempt(ctx, tx, m, op, generation)
 			}
@@ -254,14 +298,79 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 		writeJSON(w, 200, reply)
 	}
 }
+
+// heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when
+// the runner sent none).
+func heartbeatProfile(p *runnerProfile) ([]byte, error) {
+	if p == nil {
+		return []byte("{}"), nil
+	}
+	var errs []apierr.FieldError
+	out := map[string]int{}
+	if p.Slots != nil {
+		if *p.Slots < 1 || *p.Slots > maxRunnerSlots {
+			errs = append(errs, apierr.Field("/profile/slots", apierr.FieldOutOfRange, "slots must be between 1 and "+strconv.Itoa(maxRunnerSlots)))
+		}
+		out["slots"] = *p.Slots
+	}
+	if p.MaxRunSeconds != nil {
+		if *p.MaxRunSeconds < 60 || *p.MaxRunSeconds > maxMachineRunSeconds {
+			errs = append(errs, apierr.Field("/profile/max_run_seconds", apierr.FieldOutOfRange, "max_run_seconds must be between 60 and "+strconv.Itoa(maxMachineRunSeconds)))
+		}
+		out["max_run_seconds"] = *p.MaxRunSeconds
+	}
+	if len(errs) > 0 {
+		return nil, apierr.Validation(errs...)
+	}
+	return json.Marshal(out)
+}
+
+// runnerSlots is how many Central attempts the runner may hold a lease for at once: the heartbeat profile's slots
+// when it advertises slots/1, otherwise exactly 1 (an older runner keeps today's one-attempt rule).
+func runnerSlots(ctx context.Context, tx pgx.Tx, runner uuid.UUID) (int, error) {
+	var slots int
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN capabilities @> ARRAY[$2::text] AND jsonb_typeof(profile->'slots')='number'
+ THEN least(greatest(floor((profile->>'slots')::numeric),1),$3::numeric)::int ELSE 1 END
+ FROM cronhub.runner_bindings WHERE runner_id=$1`, runner, slotsCapability, maxRunnerSlots).Scan(&slots)
+	return slots, err
+}
+
+// heldAttemptIDs validates held_attempt_ids of a claim: at most min(slots, 16) distinct UUIDs.
+func heldAttemptIDs(ids []string, slots int) ([]string, error) {
+	if len(ids) > min(slots, maxRunnerSlots) {
+		return nil, invalidField("/held_attempt_ids", apierr.FieldTooLong, "At most one entry per slot")
+	}
+	seen := make(map[string]bool, len(ids))
+	out := make([]string, 0, len(ids))
+	for i, id := range ids {
+		parsed, err := uuid.Parse(id)
+		if err != nil || parsed == uuid.Nil || seen[parsed.String()] {
+			return nil, invalidField("/held_attempt_ids/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Each entry must be a distinct attempt UUID")
+		}
+		seen[parsed.String()] = true
+		out = append(out, parsed.String())
+	}
+	return out, nil
+}
+
 func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
 	var task, taskVersion, policy, pv string
 	var maxRun int
 	var longRun bool
 	var previousLease *time.Time
-	// Replay a lost claim response for the same credential generation until
-	// start is accepted. Unresolved running attempts bar any new claim.
-	err := tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until
+	slots, err := runnerSlots(ctx, tx, m.Runner)
+	if err != nil {
+		return nil, false, err
+	}
+	held, err := heldAttemptIDs(m.HeldAttempts, slots)
+	if err != nil {
+		return nil, false, err
+	}
+	// Replay a lost claim response for the same credential generation until start is accepted, but only for a claimed
+	// attempt the runner does not list in held_attempt_ids (the ones it holds are not lost), and claim at most one
+	// attempt per request. The runner holds at most `slots` attempts with a lease (an unknown attempt keeps its
+	// slot until it is reconciled): more are refused here, whatever the runner thinks it may take.
+	err = tx.QueryRow(ctx, `SELECT e.id,t.id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
  JOIN cronhub.job_executions e ON e.id=t.execution_id JOIN cronhub.job_revisions r ON r.id=t.revision_id
  JOIN cronhub.jobs j ON j.id=e.job_id
@@ -274,9 +383,10 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
  AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
  AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
- AND NOT EXISTS(SELECT FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
-                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)
- ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability).
+ AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
+ AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
+                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id)<$8::int
+ ORDER BY e.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots).
 		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
@@ -324,6 +434,39 @@ func addCeiling(ctx context.Context, tx pgx.Tx, reply map[string]any, attempt uu
 		reply["ceiling_remaining_seconds"] = remainingSeconds(ceiling, now)
 	}
 	return err
+}
+
+// checkAttempts answers a batched check (managed-scripts.md 3.4): one reply per attempt the runner holds, each the
+// same answer a single check would give, in one transaction. An attempt that does not exist for this runner
+// answers canceled with code not_found, like the 404 of a single check (the runner then treats the lease as lost).
+func checkAttempts(ctx context.Context, tx pgx.Tx, m machineMessage, generation int64) (any, error) {
+	if len(m.Attempts) < 1 || len(m.Attempts) > maxRunnerSlots {
+		return nil, invalidField("/attempts", apierr.FieldOutOfRange, "Between 1 and "+strconv.Itoa(maxRunnerSlots)+" attempts")
+	}
+	seen := make(map[uuid.UUID]bool, len(m.Attempts))
+	for i, a := range m.Attempts {
+		if a.Attempt == uuid.Nil || a.Execution == uuid.Nil || a.Target == uuid.Nil || a.Revision == uuid.Nil || seen[a.Attempt] {
+			return nil, invalidField("/attempts/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Each entry needs distinct, non-empty attempt, execution, target and revision ids")
+		}
+		seen[a.Attempt] = true
+	}
+	replies := make([]map[string]any, 0, len(m.Attempts))
+	for _, a := range m.Attempts {
+		one := m
+		one.Attempt, one.Execution, one.Target, one.Revision = a.Attempt, a.Execution, a.Target, a.Revision
+		reply, _, err := machineAttempt(ctx, tx, one, "check", generation)
+		if errors.Is(err, pgx.ErrNoRows) {
+			replies = append(replies, map[string]any{"attempt_id": a.Attempt, "canceled": true, "code": "not_found"})
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		item := reply.(map[string]any)
+		item["attempt_id"] = a.Attempt
+		replies = append(replies, item)
+	}
+	return map[string]any{"protocol_version": 1, "attempts": replies}, nil
 }
 
 // remainingSeconds is the whole number of seconds from now to an instant on the server clock, never negative. The
