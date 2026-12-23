@@ -52,7 +52,8 @@ type calendarResponse struct {
 	JobsTruncated bool           `json:"jobs_truncated"`
 	Items         []calendarItem `json:"items"`
 	HasMore       bool           `json:"has_more"`
-	// NextFrom is the `from` that continues after this page: the first instant not (fully) returned.
+	// NextFrom is the `from` that continues after this page: the first instant not (fully) returned. It is omitted
+	// when HasMore is true but that instant lies beyond the 366-day limit on `from`.
 	NextFrom *time.Time `json:"next_from,omitempty"`
 }
 
@@ -146,6 +147,11 @@ func (p *Plugin) listCalendar(w http.ResponseWriter, r *http.Request) {
 			keep--
 		}
 		items, out.HasMore, out.NextFrom = items[:keep], true, &cut
+		// A continuation beyond the 366-day horizon of `from` would be refused (422), so none is offered: the
+		// client stops paging and narrows the window or the job filter instead.
+		if cut.After(now.Add(calendarMaxAhead)) {
+			out.NextFrom = nil
+		}
 	}
 	if items != nil {
 		out.Items = items

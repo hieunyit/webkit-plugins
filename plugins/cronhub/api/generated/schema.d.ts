@@ -891,7 +891,7 @@ export interface components {
             has_more: boolean;
             /**
              * Format: date-time
-             * @description The from value that continues after this page. A page ends on an instant boundary, so no job is split from its instant.
+             * @description The from value that continues after this page. A page ends on an instant boundary, so no job is split from its instant. Omitted, with has_more true, when that instant is beyond the 366-day limit on from.
              */
             next_from?: string;
         };

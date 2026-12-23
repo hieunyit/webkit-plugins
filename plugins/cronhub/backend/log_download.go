@@ -47,8 +47,9 @@ func (p *Plugin) downloadLog(w http.ResponseWriter, r *http.Request) {
 		truncated bool
 	)
 	err = p.deps.Tx.WithTx(r.Context(), func(tx pgx.Tx) error {
-		// The final result's output when there is one, otherwise the chunks received so far, in order.
-		if err := tx.QueryRow(r.Context(), `SELECT coalesce(res.output,(SELECT string_agg(l.output,'' ORDER BY l.seq) FROM cronhub.attempt_log_chunks l WHERE l.attempt_id=a.id),''),coalesce(res.truncated,false)
+		// The final result's output when there is one, otherwise the chunks received so far, in order. Without a final
+		// result the output is cut when the chunk quota (64 KiB, enforced by the log route) was reached.
+		if err := tx.QueryRow(r.Context(), `SELECT coalesce(res.output,(SELECT string_agg(l.output,'' ORDER BY l.seq) FROM cronhub.attempt_log_chunks l WHERE l.attempt_id=a.id),''),coalesce(res.truncated,(SELECT sum(octet_length(l.output))>=65536 FROM cronhub.attempt_log_chunks l WHERE l.attempt_id=a.id),false)
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
  LEFT JOIN LATERAL (SELECT output,truncated FROM cronhub.attempt_results WHERE attempt_id=a.id ORDER BY (status='unknown') LIMIT 1) res ON true
  WHERE t.scope_id=$1 AND a.id=$2`, scope.ID, id).Scan(&output, &truncated); err != nil {

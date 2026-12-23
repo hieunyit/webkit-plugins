@@ -17,7 +17,7 @@ export function scopeRef(scopeId: string): string {
 
 /**
  * The workspace id of a shell scope: the id inside a `cronhub.cronhub_group:<uuid>` reference. A bare uuid (a link
- * from before references were used) is accepted and converted by `useNormalizedScope`. Anything else, such as another
+ * from before references were used) is accepted and rewritten to its reference by CronHubShell (`isLegacyScope`). Anything else, such as another
  * plugin's scope the shell still holds, is not a CronHub workspace: ''.
  */
 export function scopeIdOf(scope: string | null | undefined): string {

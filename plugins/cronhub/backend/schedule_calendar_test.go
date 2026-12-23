@@ -199,6 +199,13 @@ func TestCalendarWithPostgres(t *testing.T) {
 	if len(second.Items) == 0 || !second.Items[0].ScheduledFor.Equal(*first.NextFrom) {
 		t.Fatalf("second page does not start at next_from: %+v", second.Items[:1])
 	}
+	// At the far edge of the horizon a cut page has no continuation: next_from would be refused as a `from`, so it
+	// is omitted (has_more stays true) and the client stops paging with the same `until` in hand.
+	edge := calendarNow.Add(calendarMaxAhead).Truncate(time.Minute)
+	code, last2 := get(pageScopeA, "from", edge.Format(time.RFC3339), "until", edge.Add(4*time.Hour).Format(time.RFC3339), "limit", "100")
+	if code != 200 || !last2.HasMore || last2.NextFrom != nil || len(last2.Items) != 99 {
+		t.Fatalf("page at the horizon: %d more=%v next=%v n=%d", code, last2.HasMore, last2.NextFrom, len(last2.Items))
+	}
 	atFirst := 0
 	for _, it := range second.Items {
 		if it.ScheduledFor.Equal(*first.NextFrom) {

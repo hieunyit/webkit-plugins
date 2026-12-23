@@ -8,6 +8,7 @@ info:
       date: '2026-12-23'
       changes:
         - 'POST /cronhub/runners/{runner_id}/attempts/{attempt_id}/renew (new, cronhub:runner, machine credentials only): the runner extends the lease of its running attempt. Body: the attempt addressing plus event_id (UUID) and renewal_no, the fence (one more than the last accepted number, starting at 1). The answer is {expires_at, remaining_seconds, renewal_no}: the lease is restored to 2 minutes from the server clock, never shortened, and never beyond 1 hour after the claim (the maximum attempt duration). A repeat of an accepted (event_id, renewal_no) returns the original answer without a new write. Only a running attempt that the platform still authorizes (job not paused or archived, same published revision, same catalog and credential generation) can be renewed; every refusal is 409 with a stable code: lease_lost (the attempt is not running under this lease: unknown, finished, cancel requested or not started), lease_expired (the lease ended before the request, so the next reconciliation records unknown; renewal never revives it), lease_limit_reached (the maximum duration is used up), lease_revoked (no longer authorized to run) and renewal_out_of_order (a stale or duplicated renewer). A renewal is not an execution event and is not audited. The runner treats any refusal as the loss of the attempt: it kills the process group and reports unknown, and a late result can still resolve it. Older runners are unaffected; a runner that meets a server without this route keeps the original 2-minute lease. Migration 00013 adds execution_attempts.lease_renewals and attempt_lease_renewals; 00001-00012 are unchanged. Plugin version 0.4.0.'
+        - 'GET /cronhub/calendar: next_from is now omitted (has_more stays true) when the instant that would continue the page lies beyond the 366-day limit on from, because that request would be refused with 422; the client stops paging and keeps the same until. GET /cronhub/attempts/{id}/logs/download: without a final result, the download is marked truncated (X-Log-Truncated, audit truncated) once the chunk quota of 64 KiB is used up. No migration.'
     - version: 0.3.0
       date: '2026-12-23'
       changes:
@@ -4313,7 +4314,7 @@ components:
         has_more:
           type: boolean
         next_from:
-          description: The from value that continues after this page. A page ends on an instant boundary, so no job is split from its instant.
+          description: The from value that continues after this page. A page ends on an instant boundary, so no job is split from its instant. Omitted, with has_more true, when that instant is beyond the 366-day limit on from.
           type: string
           format: date-time
       required:

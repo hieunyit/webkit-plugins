@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -98,6 +99,16 @@ func TestDownloadLogWithPostgres(t *testing.T) {
 	// Still running: the chunks received so far, in order.
 	if w := call(newPlugin(authz), pageScopeA, running); w.Code != 200 || w.Body.String() != "part-0 part-1" || w.Header().Get("X-Log-Truncated") != "" {
 		t.Fatalf("chunk download = %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+	// A running attempt that used the whole chunk quota (64 KiB) has lost output: the download says so.
+	if _, err := pool.Exec(ctx, `INSERT INTO cronhub.attempt_log_chunks(attempt_id,event_id,seq,output) VALUES($1,$2,2,$3)`, running, uuid.New(), strings.Repeat("x", 65536-len("part-0 part-1"))); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(newPlugin(authz), pageScopeA, running); w.Code != 200 || w.Body.Len() != 65536 || w.Header().Get("X-Log-Truncated") != "true" {
+		t.Fatalf("full-quota download = %d %d bytes %v", w.Code, w.Body.Len(), w.Header())
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM cronhub.attempt_log_chunks WHERE attempt_id=$1 AND seq=2`, running); err != nil {
+		t.Fatal(err)
 	}
 	for _, perm := range []string{"cronhub:download", "cronhub:logs"} {
 		before := len(audit.entries)
