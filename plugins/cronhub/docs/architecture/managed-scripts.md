@@ -391,22 +391,31 @@ is limited to standard streams on older systemd, so no descriptor is handed to s
    --attempt <attempt_uuid>`, `User=root`, `BindsTo=` and `After=webkit-runner.service`, `CollectMode=inactive-or-failed`,
    `RuntimeMaxSec=<deadline + 60 s>` (a second deadline enforced by systemd if the runner dies), `KillMode=control-group`,
    `MemoryMax=`/`TasksMax=` from the machine's `execution.limits` (per account kind), `NoNewPrivileges=yes` and a
-   sandbox profile chosen **by the machine** for root versus non-root (root: full capabilities, writable file system;
-   non-root: the current runner restrictions plus `CAP_SETUID CAP_SETGID` for the helper's own drop, and
+   sandbox profile chosen **by the machine** for root versus non-root (root: full capabilities, writable file system,
+   but `ProtectControlGroups=yes` still applies, because a root task has no business writing cgroupfs and this closes
+   T23 for task units; typical root work such as package installs, service restarts through `systemctl` over the bus and
+   file edits is unaffected; non-root: the current runner restrictions plus `CAP_SETUID CAP_SETGID` for the helper's own drop, and
    `ReadWritePaths=` from the account, §4.1). `NoNewPrivileges=yes` holds for root units too, so setuid helpers such as
    `sudo` or `su` inside a script cannot change identity; a root script already has what it needs. The unit name and
    every property are built by the launcher only from the validated attempt UUID and its own reading of the machine
-   configuration, never from server text and never from free text in the runner's request.
-3. The helper connects to the socket. The runner accepts only a peer with `SO_PEERCRED` uid 0 whose cgroup (read from
-   `/proc/<pid>/cgroup`) is exactly that unit, and only once per attempt. Where the kernel offers `SO_PEERPIDFD`
+   configuration, never from server text and never from free text in the runner's request. **Identity comes from the
+   launcher**: it resolves the account to a UID/GID (and supplementary-group-free drop) from its own reading of
+   `runner.json` and `getpwnam`, and passes them as fixed `ExecStart=` arguments
+   (`webkit-runner task-exec --attempt <uuid> --uid <n> --gid <n>`, `--uid 0 --gid 0` for root). The helper takes its
+   identity only from these arguments.
+3. The helper connects to the socket (it is still uid 0 at this point; the drop happens in step 5). The runner accepts
+   only a peer with `SO_PEERCRED` uid 0 whose cgroup (read from `/proc/<pid>/cgroup`, parsed as described under "Caller
+   authentication") is exactly that unit, and only once per attempt. Where the kernel offers `SO_PEERPIDFD`
    (Linux ≥ 6.5), the runner reads the cgroup through the pidfd so a reused PID cannot pass the check; otherwise it
    re-checks the cgroup after receiving the first message. Every socket is opened with `SOCK_CLOEXEC`, and the protocol
    per connection is exactly: one request (runner to helper), at most one `kill` message (runner to helper), and one
    final status (helper to runner). Anything else closes the connection and fails the attempt.
 4. Over the socket (`SCM_RIGHTS`) the runner sends the sealed memfd of the verified script, the write end of an output
-   pipe, and the exec spec (interpreter path, fixed flags, UID/GID, working directory, environment).
-5. The helper places the memfd at fd 3 and the pipe at fd 1 and 2, opens `/dev/null` as stdin, drops to the account
-   (`setgroups([])`, `setgid`, `setuid`; nothing for root), sets umask 077, then **forks** the interpreter
+   pipe, and the exec spec (interpreter path, fixed flags, working directory, environment). The spec carries no identity;
+   any `uid`, `gid` or `groups` field in it is ignored, so a buggy runner cannot make the helper run as a different
+   account from the one the launcher validated.
+5. The helper places the memfd at fd 3 and the pipe at fd 1 and 2, opens `/dev/null` as stdin, drops to the UID/GID from its
+   own `ExecStart=` arguments (`setgroups([])`, `setgid`, `setuid`; nothing for uid 0), sets umask 077, then **forks** the interpreter
    `<path> <flags> /dev/fd/3` and waits for it. After `execve` of a non-setuid binary the kernel resets the dumpable flag,
    so the unprivileged interpreter may open `/proc/self/fd/3`.
 6. The helper sends `{exit_code | signal}` back over the socket and exits. The runner reads the output from the pipe
@@ -444,26 +453,36 @@ runner:
 - **Caller authentication.** The launcher accepts a connection only from a peer with `SO_PEERCRED` uid 0 whose cgroup
   is exactly `/system.slice/webkit-runner.service` (read through `SO_PEERPIDFD` where the kernel offers it, otherwise
   through `/proc/<pid>/cgroup` read twice, before and after the request, so a PID that exits and is reused in between
-  fails the second read). The peer PID race is thereby narrowed to a root process inside the runner's own cgroup, which
+  fails the second read). Parsing is per hierarchy: on cgroup v2 and hybrid hosts the launcher (and the runner, for the
+  exec socket) compares the `0::` line; on pure v1 hosts (RHEL 8 default) it compares the `name=systemd` line. Any other
+  line is ignored, a missing expected line is a refusal, and the comparison is an exact string match. The peer PID race is thereby narrowed to a root process inside the runner's own cgroup, which
   is the runner.
 - **Request schema `launcher/1`** (one JSON object per connection, at most 4 KiB, unknown fields refused, one reply):
-  - `{"v":1,"op":"start","attempt_id":<uuid>,"account":<name>,"deadline_seconds":<int>}`
+  - `{"v":1,"op":"start","attempt_id":<uuid>,"kind":"script"|"catalog","job_id":<uuid>,"account":<name>,"deadline_seconds":<int>}`
   - `{"v":1,"op":"stop","attempt_id":<uuid>}`, `{"v":1,"op":"kill","attempt_id":<uuid>}`
   - `{"v":1,"op":"status","attempt_id":<uuid>}` (active state and `ExecMainStatus`)
   - `{"v":1,"op":"list"}` (names of loaded `cronhub-task-*` units)
 - **Validation in the launcher, independent of the runner.** The launcher reads `runner.json` itself with the same
   trusted-file rules. `account` must be a configured account, or `root` only when `allow_root` is present and
-  `/etc/webkit-runner/deny-root` is absent; script work is refused when `deny-scripts` exists. `deadline_seconds` must be
+  `/etc/webkit-runner/deny-root` is absent and, when `allow_root.job_ids` is set, `job_id` is in it; `kind: "script"` is
+  refused when `deny-scripts` exists or `execution.managed_scripts` is not true. `kind` and `job_id` are asserted by the
+  runner: these checks protect against runner bugs, not against a compromised runner (T21). `deadline_seconds` must be
   between 60 and the machine `max_run_seconds` + 60. The unit name is `cronhub-task-<attempt_id>.service` from the
   parsed UUID; every property comes from the launcher's own configuration. It never stops, kills or lists units with
-  another name. Every request and its outcome is logged to the journal with the attempt id.
+  another name. Every request and its outcome is logged to the journal with the attempt id, kind and job id.
+- **Configuration freshness.** The launcher re-reads and re-validates `runner.json` and the `deny-*` files on **every**
+  request; it caches nothing. Removing `allow_root`, adding `deny-root` or changing an account takes effect at the next
+  start without restarting the launcher, and a file that fails the trusted-file rules refuses the request.
 - **Opt-in packaging.** `webkit-runner setup` installs and enables the socket only when `runner.json` has
   `execution.managed_scripts: true` or an `allow_root` block, and disables and removes it when neither is present.
   Without the launcher the runner advertises neither `managed_script/1` nor root, so revisions that need them cannot
   target it. **No polkit rule is shipped, and the runner unit keeps no unit-management rights**: a test asserts that
   `StartTransientUnit` from the default runner unit fails with `AccessDenied`.
-- **Version and upgrade.** Runner and launcher come from one package and exchange `v` on every request; a mismatch is
-  "launcher unavailable". Restarting the launcher does not touch running task units (they are separate units, held by the
+- **Version and upgrade.** `v` is the `launcher/1` **schema** version, not the package version. Runner and launcher
+  come from one package, but a package upgrade that keeps the schema keeps `v: 1`, so an old runner still draining keeps
+  `stop`, `kill`, `status` and `list` against the new launcher. A schema change bumps `v`; the new launcher then accepts
+  both the old and the new value for at least one release, so the draining runner's backup stop and status keep working.
+  A `v` the launcher does not know is "launcher unavailable". Restarting the launcher does not touch running task units (they are separate units, held by the
   runner through the exec socket), so a launcher upgrade needs no drain. A runner upgrade still drains (§2.2).
 - **Launcher unavailable** (socket missing, version mismatch, error, or a failed startup sweep): the runner stops
   advertising `managed_script/1` and root at the next heartbeat, does not claim script or root attempts (the claim
@@ -499,6 +518,8 @@ Debian 11/12 and RHEL 8/9):
 - cgroup v1 and hybrid hosts (RHEL 8, Ubuntu 20.04): whether `MemoryMax=`/`TasksMax=` are enforced (v1 maps them to
   `MemoryLimit=`; the runner sets both and the README states what is enforced per host);
 - the launcher on systemd 239 and on cgroup v1/hybrid hosts: start, stop, kill, status and list with every property;
+  the peer check matches on the `name=systemd` line on pure v1 (RHEL 8) and on the `0::` line on hybrid and v2, and
+  refuses a peer in another unit on each;
 - `AccessDenied` for `StartTransientUnit` from the runner unit, and **unchanged** `AccessDenied` for another sandboxed
   root service calling the bus directly while the launcher is installed (the launcher adds no bus rights to anyone
   else);
@@ -915,9 +936,9 @@ generated clients and a diff review.
 | T17 | E | A local non-root process connects to the exec or launcher socket, or impersonates the helper or the runner. | Both sockets root-only (0700 directory, 0600 socket); exec peer must be uid 0 in the exact `cronhub-task-<uuid>.service` cgroup, launcher peer uid 0 in `webkit-runner.service`; `SO_PEERPIDFD` or a double read against PID reuse; one connection per attempt. | Local root is out of scope. |
 | T18 | E | Unit-management rights leak beyond CronHub. | No polkit rule is shipped. The runner has no bus rights (tested `AccessDenied`). Only the launcher holds `CAP_SYS_ADMIN`, and it only acts on `cronhub-task-<uuid>` units for the authenticated runner. Other services' bus rights are unchanged (lab test). | — |
 | T20 | E | Launcher compromise (memory bug, malicious request). | Tiny code path, no network (`PrivateNetwork=yes`, `AF_UNIX` only), strict JSON schema ≤ 4 KiB, syscall filter, `ProtectSystem=strict`, installed only on opted-in machines. | A launcher compromise gives `CAP_SYS_ADMIN` root on that machine. |
-| T21 | E | Confused deputy: a compromised or buggy runner asks for root outside the opt-in, or for another unit. | The launcher re-checks `allow_root`, `deny-root`/`deny-scripts`, the account and the deadline from its own reading of `runner.json`; unit names come only from a parsed UUID with the fixed prefix; no free-text property. | A compromised runner may start root units **within** the opt-in (T10). |
+| T21 | E | Confused deputy: a compromised or buggy runner asks for root outside the opt-in, or for another unit. | The launcher re-checks `allow_root` (including `job_ids`), `deny-root`/`deny-scripts`, the account and the deadline from its own reading of `runner.json`, re-read per request; it resolves the UID/GID itself and the helper ignores any identity in the runner's spec. `kind` and `job_id` are runner-asserted, so the `deny-scripts` and `job_ids` checks stop runner bugs, not a compromised runner; unit names come only from a parsed UUID with the fixed prefix; no free-text property. | A compromised runner may start root units **within** the opt-in (T10). |
 | T22 | T | Request injection into unit properties. | Properties are never taken from the request; the only request fields are a UUID, an account name looked up in local config, an integer range and an op enum. | — |
-| T23 | S | A root process moves itself into `webkit-runner.service`'s cgroup to pass the peer check. | Writing to another unit's `cgroup.procs` needs write access to cgroupfs, which `ProtectControlGroups=yes` removes for the runner, the launcher and every task unit; the README recommends it for other services. | An unsandboxed root process can do it, but it could already call the bus itself, so it gains nothing. |
+| T23 | S | A root process moves itself into `webkit-runner.service`'s cgroup to pass the peer check. | Writing to another unit's `cgroup.procs` needs write access to cgroupfs, which `ProtectControlGroups=yes` removes for the runner, the launcher and every task unit, root units included (§4.4 step 2); the README recommends it for other services. | An unsandboxed root process can do it, but it could already call the bus itself, so it gains nothing. |
 | T19 | D | A hung job under the 6 h default holds its slot and skips its own ticks. | Editor copy recommends a lower `max_run_seconds` for short jobs; `skipped_overlap` and `timed_out` are visible; cancel releases it. | Up to 6 h of skipped ticks per (job, runner) with the default (D9). |
 | T15 | E | `owner` (or a custom role with approve + publish) granted broadly, so many people can publish alone. | IAM binding changes are audited by core. The CronHub settings page shows "N people can approve and publish alone here". | Organizational |
 | T16 | D | A queued or parallel policy amplifies a misbehaving job. | Pending ≤ 1, parallel ≤ 8, an unknown run blocks everything, retry is 0. | — |
@@ -932,7 +953,7 @@ generated clients and a diff review.
 | Overlap | The same fixture under skip, queue and parallel(3), with ticks every minute and 5-minute runs, plus Manual requests and a fan-out of 3 with one slow machine. | Ledger counts match the table in §3.2 exactly. 0 duplicates per `(job, scheduled_for_utc)` and per idempotency key. At most 1 pending. Never more than N running. Nothing starts after an unknown run. Siblings are independent. Local pending is dropped at stop and expiry and reported `missed`. |
 | Slots | A runner with 2 slots and a 3 h job plus a 1-minute job. | The short job keeps its schedule while the long one runs. An unknown run holds exactly one slot. |
 | Root | A machine without `allow_root`, with it for another scope, with it and `job_ids`, and with `deny-root` present. A forged profile. | Only the allowed combination starts, as UID 0 in a transient unit. Every other combination gets `policy_denied`, with a start counter of 0. The kill switch stops a running root task (`failed`, `reason: kill_switch`) on Central and Local, offline too, and a `deny-root` with odd owner or mode still counts. `root_new_digest` (critical, notified) opens for new code, new arguments and for known code switched to root, and not for a repeat. The runner unit gets `AccessDenied` from `StartTransientUnit`; root starts go through the launcher, which refuses root without `allow_root` or with `deny-root` even when the runner asks. |
-| Launcher | Launcher absent, stopped, version-mismatched; a startup sweep that fails; malformed, oversized and out-of-range requests; a request from another root process; a launcher restart during a 3 h run. | Absent or failing: no script or root claims, Local script ticks `policy_denied` (`launcher_unavailable`), `runner_launcher_unavailable` open, catalog work unaffected. Bad requests and foreign peers refused and logged. A launcher restart leaves running tasks untouched; kill still works through the exec socket. |
+| Launcher | Launcher absent, stopped, version-mismatched; a startup sweep that fails; malformed, oversized and out-of-range requests; a request from another root process; a launcher restart during a 3 h run. | Absent or failing: no script or root claims, Local script ticks `policy_denied` (`launcher_unavailable`), `runner_launcher_unavailable` open, catalog work unaffected. Bad requests and foreign peers refused and logged. A launcher restart leaves running tasks untouched; kill still works through the exec socket. A runner spec carrying a foreign `uid`/`gid` still runs as the launcher-resolved account; `kind: "script"` under `deny-scripts` and a `job_id` outside `allow_root.job_ids` are refused; removing `allow_root` takes effect on the next start without a launcher restart; an old runner with `v: 1` keeps stop/status after a package upgrade. |
 | Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. **No incident and no notification** is produced by any self-approval. The DB CHECK refuses a wrong label. |
 | Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content (blocking and warning tiers). A Manual parameter out of contract, and a root string parameter outside the safe set. An old runner as target. A viewer opening a version. A revision with a half-NULL script reference. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. The viewer gets metadata without `content`, and 403 on diff. The half-NULL row is refused by the DB. Nothing is written to disk outside the cache. |
 | Drain and upgrade | `drain --wait` with a 3 h run in flight; package upgrade during a run; restart with `attempt.json` from 0.5; downgrade attempt with a non-empty `attempts/`. | No new start during drain (`skipped_overlap`, `reason: draining`). The run finishes and reports. Post-install does not restart while runs are in flight. The old `attempt.json` is moved into `attempts/` and resolved. The runbook blocks the downgrade. |
@@ -1049,3 +1070,14 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | P2 polkit.spawn text | Removed |
 | Nit default | New revisions default to `min(21 600, max_run_cap_seconds)` (§0 D9, §2.1) |
 | Nit PID race | Launcher peer check via `SO_PEERPIDFD` or a double read; race limited to a root process inside the runner's cgroup (§4.4) |
+
+### Re-review of 595ee02
+
+| Finding | Resolution |
+|---|---|
+| P2 start fields | `launcher/1` start carries `kind` and `job_id`; the launcher checks `deny-scripts`/`managed_scripts` and `allow_root.job_ids` itself; T21 states they are runner-asserted (§4.4, §10) |
+| P2 identity | Launcher resolves UID/GID and passes them as `ExecStart=` arguments; helper drops only to those and ignores identity in the runner's spec; peer check stays uid 0 before the drop; §11.1 Launcher row (§4.4 steps 2–5) |
+| P2 `v` meaning | `v` is the schema version; package upgrades keep `v: 1`, and a schema bump keeps the old value accepted for one release so a draining runner keeps stop/status (§4.4) |
+| P2 cgroup parsing | `0::` line on v2/hybrid, `name=systemd` line on v1; exact match, missing line refused; v1 lab row extended (§4.4) |
+| Nit config freshness | Launcher re-reads `runner.json` and `deny-*` per request, no cache; removing `allow_root` needs no restart (§4.4) |
+| Nit root `ProtectControlGroups` | Applies to root units too; T23 and the root profile say so (§4.4 step 2, §10) |
