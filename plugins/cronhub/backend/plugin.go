@@ -27,6 +27,8 @@ type Plugin struct {
 	module.Base
 	deps    module.Deps
 	archive *logstore.Service
+	// gate bounds the transactions that call into the host while holding a pool connection (txgate.go).
+	gate gateState
 }
 
 // Init initializes the CronHub plugin with runtime dependencies.

@@ -214,7 +214,7 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 		raw, _ := json.Marshal([]any{c.id, c.revision, c.version, c.changeRequest})
 		fp := sha256.Sum256(raw)
 		var result changed
-		err = p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
+		err = p.hostTx(ctx, func(tx pgx.Tx) error {
 			intent := module.HumanIntent{Permission: "cronhub:" + o.perm, Scope: scope, RequireElevated: true}
 			verify := func() error {
 				ref, e := p.deps.Human.RequireInTx(ctx, tx, intent)
