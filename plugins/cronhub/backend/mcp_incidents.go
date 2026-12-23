@@ -91,7 +91,7 @@ func (p *Plugin) toolScopeCheck(ctx context.Context, scope uuid.UUID) error {
 func (p *Plugin) incidentListTool() module.MCPTool {
 	return module.MCPTool{
 		Name:        "list_incidents",
-		Description: "List CronHub incidents of one group, newest activity first: kind, severity, status, subject name, first and last seen and occurrence count. Default status is open; at most 50 per call.",
+		Description: "List CronHub incidents of one group, newest first: kind, severity, status, subject name, first and last seen and occurrence count. Default status is open; at most 50 per call.",
 		Permission:  cronhubReadPermission, ReadOnly: true,
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"scope_id":{"type":"string","format":"uuid","minLength":36,"maxLength":36},"status":{"type":"string","enum":["open","acknowledged","resolved"]},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["scope_id"],"additionalProperties":false}`),
 		Validate: func(raw json.RawMessage) error {
@@ -107,9 +107,9 @@ func (p *Plugin) incidentListTool() module.MCPTool {
 				return nil, err
 			}
 			var out json.RawMessage
-			err = p.deps.DB.QueryRow(ctx, `SELECT coalesce(jsonb_agg(q.p ORDER BY q.seen DESC, q.id),'[]'::jsonb) FROM (
- SELECT `+incidentPayload+` - 'detail' - 'scope_id' - 'version' AS p, n.last_seen_at AS seen, n.id FROM cronhub.incidents n
- WHERE n.scope_id=$1 AND n.status=$2 ORDER BY n.last_seen_at DESC, n.id LIMIT $3) q`, scope, args.Status, args.Limit).Scan(&out)
+			err = p.deps.DB.QueryRow(ctx, `SELECT coalesce(jsonb_agg(q.p ORDER BY q.seen DESC, q.id DESC),'[]'::jsonb) FROM (
+ SELECT `+incidentPayload+` - 'detail' - 'scope_id' - 'version' AS p, n.first_seen_at AS seen, n.id FROM cronhub.incidents n
+ WHERE n.scope_id=$1 AND n.status=$2 ORDER BY n.first_seen_at DESC, n.id DESC LIMIT $3) q`, scope, args.Status, args.Limit).Scan(&out)
 			if err != nil {
 				return nil, err
 			}

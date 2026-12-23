@@ -35,7 +35,7 @@ nothing to derive it from yet. `policy_denied` and `skipped_*` are policy outcom
   its own class of attempt after the last success), so a failed, missed, failed sequence keeps both records and never resolves
   one while opening the other.
 - **List order** is `first_seen_at DESC, id DESC`. It is immutable, so a keyset cursor stays valid while the job refreshes
-  incidents (ordering by `last_seen_at` made page 2 vanish after a pass). `last_seen_at` is still returned and filterable.
+  incidents (ordering by `last_seen_at` made page 2 vanish after a pass). `last_seen_at` is still returned and filterable. A keyset walk is a snapshot of the order, not of the data: an incident opened after page 1 was read has a newer `first_seen_at` and appears *ahead of* the cursor, so a client that wants it re-reads page 1. The MCP `list_incidents` tool uses the same order.
 - **Auto-resolve**: when the condition clears, the next pass resolves the row (`resolution=auto`). A later detection opens a **new**
   row, so every episode keeps its own first/last seen and count. A failure with no recurrence clears itself after 24 h.
 - **Human**: `POST /incidents/{id}/acknowledge` (open only) and `/resolve` (open or acknowledged). `cronhub:manage`, elevated
@@ -73,14 +73,14 @@ core change is needed.
   the same person, because the progress is committed with the sends.
 - **Core limits**: `core_api.notify_send` refuses an inactive or deleted recipient with `22023` and a plugin over `notify_per_minute`
   (default 120, shared by all of the plugin's sends) with `54000`; either would abort a whole transaction. Each send runs in a
-  savepoint. `22023` skips that recipient for good. A pass sends at most 60 notifications over all groups, well below the default,
+  savepoint. `22023` skips that recipient for good (the number skipped is logged per batch). A pass sends at most 60 notifications over all groups, well below the default,
   so a group with more readers continues on the next pass; if the host's limit is lower anyway, `54000` ends the pass cleanly (the
   sends already made are committed, the round resumes next pass, only an info log, no error).
 - **Locking**: permission checks run before any lock. The state row is taken `FOR UPDATE SKIP LOCKED` and incidents are claimed by
   id with `SKIP LOCKED`, so the announcement never waits for rows the derivation is writing (and the derivation only waits for the
   short claim): no deadlock between the two jobs, and two replicas do not both deliver one round.
 - Groups still cooling down are not selected (the 200-group window is spent only on groups that can send or are mid-round).
-- **Recipients** are the members of the workspace group (scope id = group id, at most 500 read per round) who hold `cronhub:read`
+- **Recipients** are the members of the workspace group (scope id = group id; at most 500 members are read, in the directory's page order, then sorted by user id; a member who joins mid-round with an id below the progress mark, or beyond the 500 read, is not in that round) who hold `cronhub:read`
   on that scope **at send time** (`Authz.Check` with that user as actor). A revoked member gets nothing; a notification carries only
   the kind, a count and up to three subject names the recipient may already read.
 - Without the `notify` or group-member approvals, or without `Deps.Notify`, the plugin stays in-app (incident list and Home) and
@@ -115,7 +115,7 @@ optional stored reference rendered only after a permission check, and the same t
 ## 7. Limits
 
 Each pass reads attempts finished in the last 24 h once (partial index `attempts_recent_finish`, built `CONCURRENTLY` by migration
-00016, a no-transaction file of its own, so an upgrade does not lock `execution_attempts`) plus every `unknown` attempt, bound
+00016, a no-transaction file of its own, so an upgrade does not lock `execution_attempts`; the Up drops the index `CONCURRENTLY IF EXISTS` before creating it, because a failed concurrent build leaves an INVALID index that `IF NOT EXISTS` would skip forever) plus every `unknown` attempt, bound
 runners and Local assignments. One replica runs a pass at a time (a row lock on `incident_pass_lock`; the plugin's database role cannot call advisory-lock functions, which the E2E run showed). At the scale of the plan's pilot this
 is one statement per minute; if the 24 h window grows beyond a few hundred thousand attempts the derivation should move to an
 incremental cursor.

@@ -483,8 +483,9 @@ func (p *Plugin) deliverBatch(ctx context.Context, scope uuid.UUID, kind string,
 	title, body, link := incidentMessage(scope, kind, round.count, round.labels)
 	data := map[string]any{"scope_id": scope.String(), "kind": kind, "severity": round.severity, "count": round.count}
 	rateLimited := false
+	skipped := 0
 	err := p.deps.Tx.WithTx(ctx, func(tx pgx.Tx) error {
-		rateLimited = false
+		rateLimited, skipped = false, 0
 		cur, err := readNotifyRound(ctx, tx, scope, kind, true)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && cur.progress != round.progress) {
 			return nil // another replica is delivering this round
@@ -506,6 +507,7 @@ func (p *Plugin) deliverBatch(ctx context.Context, scope uuid.UUID, kind string,
 				switch pgErrCode(err) {
 				case "22023": // not an active user any more: nothing to send, never retried
 					through = &u
+					skipped++
 					continue
 				case "54000": // plugin notification rate limit
 					rateLimited = true
@@ -540,6 +542,9 @@ func (p *Plugin) deliverBatch(ctx context.Context, scope uuid.UUID, kind string,
 	})
 	if err != nil {
 		return err
+	}
+	if skipped > 0 && p.deps.Log != nil {
+		p.deps.Log.Info("cronhub: incident recipients skipped (not active users)", "scope", scope.String(), "kind", kind, "count", skipped)
 	}
 	if rateLimited {
 		budget.stopped = true

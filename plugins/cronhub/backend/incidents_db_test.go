@@ -91,7 +91,7 @@ func (r *recNotifier) newMinute() {
 	r.window = 0
 }
 
-func (r *recNotifier) Send(_ context.Context, tx pgx.Tx, n module.Notification) error {
+func (r *recNotifier) Send(ctx context.Context, tx pgx.Tx, n module.Notification) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.fail != nil {
@@ -101,12 +101,21 @@ func (r *recNotifier) Send(_ context.Context, tx pgx.Tx, n module.Notification) 
 		r.attempts = map[uuid.UUID]int{}
 	}
 	r.attempts[n.UserID]++
+	// Like the real function the refusal is raised by the database inside the caller's transaction, which aborts it
+	// until the savepoint is rolled back: a caller without a savepoint fails on its next statement.
+	raise := func(code string) error {
+		if tx == nil {
+			return &pgconn.PgError{Code: code}
+		}
+		_, err := tx.Exec(ctx, fmt.Sprintf("DO $$ BEGIN RAISE EXCEPTION 'core_api.notify_send refused' USING ERRCODE = '%s'; END $$", code))
+		return err
+	}
 	if r.inactive[n.UserID] {
-		return &pgconn.PgError{Code: "22023", Message: "core_api.notify_send: recipient is not an active user"}
+		return raise("22023")
 	}
 	if r.limit > 0 && r.window >= r.limit {
 		r.refused++
-		return &pgconn.PgError{Code: "54000", Message: "core_api.notify_send: plugin exceeded notifications per minute"}
+		return raise("54000")
 	}
 	r.window++
 	r.sent = append(r.sent, sentNotification{n: n, tx: tx != nil})
