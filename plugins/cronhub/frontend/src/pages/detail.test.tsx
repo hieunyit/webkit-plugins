@@ -25,7 +25,7 @@ vi.mock('../lib/nav', async (importOriginal) => ({
 const problem = (status: number, code = 'x') => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code } as never });
 const job = {
   id: 'job-1', scope_id: 's', env: 'prod', slug: 'nightly', version: 2, active_revision_id: null, paused_at: '2026-12-22T00:00:00Z', latest_revision_id: 'r', latest_state: 'published',
-  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null,
+  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null, max_run_seconds: 3600,
   created_at: '2026-12-01T00:00:00Z', pause_reason: 'maintenance window',
 };
 const execution = {
@@ -52,6 +52,17 @@ describe('JobDetailPage', () => {
     expect(init).toMatchObject({ method: 'GET', query: { scope_id: '11111111-1111-4111-8111-111111111111' } });
     expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs')).toBe(false);
     expect(document.body.textContent).toContain('maintenance window');
+  });
+
+  it('badges a self-approved revision in the history and not an independent one', async () => {
+    const rev = (id: string, n: number, approval_kind: 'self' | 'independent') => ({ id, job_id: 'job-1', revision_number: n, state: 'approved', active: false, approval_kind, created_at: '2026-12-01T00:00:00Z' });
+    requestRaw.mockImplementation(async (path: string) => (path.endsWith('/revisions') ? { data: { items: [rev('r2', 2, 'self'), rev('r1', 1, 'independent')], total_size: 2 } } : { data: job }));
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('job.selfApproved');
+    expect(rows[1]!.textContent).not.toContain('job.selfApproved');
   });
 
   it('shows not-found without a retry on 404', async () => {

@@ -29,11 +29,14 @@ type Plugin struct {
 	archive *logstore.Service
 	// gate bounds the transactions that call into the host while holding a pool connection (txgate.go).
 	gate gateState
+	// incidentRebuild makes a young process rebuild the incident state tables on every pass (incidents.go).
+	incidentRebuild incidentRebuildPolicy
 }
 
 // Init initializes the CronHub plugin with runtime dependencies.
 func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	p.deps = d
+	p.incidentRebuild.start(p.now())
 	p.sizeGate()
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
 		return nil // Control-plane operations use PostgreSQL independently of archive storage.
@@ -71,16 +74,10 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	return nil
 }
 
-// Jobs reconciles online schedules and archived log objects.
+// Jobs reconciles online schedules, archived log objects and the lease renewal ledger, and derives incidents.
 func (p *Plugin) Jobs() []module.JobHandler {
 	return []module.JobHandler{{Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch}, {
-		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true,
-		Handle: func(ctx context.Context, _ module.Job) error {
-			if p.archive == nil {
-				return nil
-			}
-			return p.archive.Reconcile(ctx, 100)
-		},
+		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true, Handle: p.archiveReconcile,
 	}, {Name: "cronhub.incidents", Schedule: "* * * * *", Handle: p.incidentJob}}
 }
 

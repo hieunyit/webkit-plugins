@@ -1,9 +1,21 @@
 openapi: 3.1.0
 info:
   title: CronHub Plugin API
-  version: 0.5.0
+  version: 0.6.0
   description: Scoped job governance, machine bindings and durable execution history.
   x-changelog:
+    - version: 0.6.0
+      date: '2026-12-23'
+      changes:
+        - 'Long runs (ADR docs/architecture/managed-scripts.md section 2). Revisions: max_run_seconds (new, 60-21600, immutable once written) on POST /cronhub/jobs and POST /cronhub/jobs/{id}/revisions, returned by jobs and revisions. When it is omitted, a new revision of an existing job keeps the latest revision''s value, and a new job gets min(21600, workspace max_run_cap_seconds) lowered to every target''s advertised machine cap, or exactly 3600 when a target lacks long_run/1, so older runners and clients that do not send the field keep working. A value out of range or above the workspace cap is 422 /max_run_seconds; a target without long_run/1 accepts exactly 3600 (its own 1 h timeout must fit the lease ceiling), anything else is 422 /target_ids/<i>; a value above a target''s advertised machine cap is 422 /max_run_seconds. A stored revision above a cap lowered later cannot be approved, published, rolled back to or run (409 invalid_state_transition), and its new work is stopped like a Local opt-out: claims skip it, Central ticks and queued attempts end policy_denied and Local sync stops the schedule; a run in flight is never killed by the cap. A rollback keeps the source revision''s value. PATCH /cronhub/settings takes optional max_run_cap_seconds (60-21600, default 21600) and GET /cronhub/settings returns it. Machine protocol: the lease ceiling is now the claim + max_run_seconds + 120 s grace (it was the claim + 1 h; existing revisions carry 3600), so lease_limit_reached means the run used up its own maximum. A runner that advertises the heartbeat capability long_run/1 receives max_run_seconds in the claim reply and ceiling_remaining_seconds (seconds left to the ceiling on the server clock, counted from the claim) in the claim, start and check replies; an older runner gets exactly the previous fields and is only offered revisions of exactly 3600 s (claim, start, Central dispatch and Local sync skip others; its queued attempts end policy_denied). Credential renewal no longer revokes attempts in flight: the runner''s claimed, running and cancel-requested attempts move to the renewed generation in the same transaction; re-enroll, revoke and disable still revoke them. Drain: once an attempt has started, pausing the job, publishing another revision (which also clears a pause) or a change of the runner''s advertised catalog no longer cancels it (check stays canceled false, renew keeps working) and it runs to its own maximum; cancel, archive, a change of the workspace catalog or policy reference and a stale credential still revoke it. Queued attempts and claims stay strict: a paused or superseded job is never claimed or started. The cronhub.archive_reconcile job now also deletes the lease renewal rows of attempts finished more than 24 hours ago, in batches of 1000, within a 2-second budget per pass. Migration 00020 builds the index attempt_lease_renewals (renewed_at) CONCURRENTLY; 00001-00019 are unchanged. Plugin version 0.6.0.'
+        - 'Managed scripts, authoring API (B5, docs/architecture/managed-scripts.md sections 6.1-6.3 and 7). New routes: POST /cronhub/scripts (cronhub:write) creates a script with its version 1; POST /cronhub/scripts/{id}/versions (write, If-Match "v<script version>") adds the next immutable version; POST /cronhub/scripts/{id}/archive (write, If-Match); POST /cronhub/scripts/{id}/versions/{version}/revoke (cronhub:manage, reason, irreversible, no If-Match); GET /cronhub/scripts (keyset list, filters q, interpreter, archived), GET /cronhub/scripts/{id} (ETag "v<version>", 304), GET /cronhub/scripts/{id}/versions (keyset, newest first), GET /cronhub/scripts/{id}/versions/{version} and GET /cronhub/scripts/{id}/versions/{version}/diff?against=<version>. Every write is an elevated-session humanChange with Idempotency-Key, receipts and audit (actions cronhub.create_script, add_script_version, archive_script, revoke_script_version; the audit entry carries version, script_version_id, version_number, sha256, interpreter, size_bytes and, when a warning was acknowledged, secret_warning_acknowledged and secret_warning_lines, never the content); the answer is a Mutation with ETag "v<script version>" plus script_version_id, version_number and sha256 for the version written.'
+        - 'Permissions: no new permission (decision D5). Authoring is cronhub:write. The source (content of a version and the diff) is visible only to cronhub:write or cronhub:approve holders on the exact scope; a read-only user gets the same version body without content (its ETag is "sha256-<hex>-meta"; the full view is "sha256-<hex>", with "-revoked" appended once a version is revoked, because revocation is the only mutable part) and 403 on the diff. The diff route carries host permission cronhub:read and the handler adds the write-or-approve check. Lists and the script detail never carry source. GET version: Cache-Control private, max-age=0; diff: private, no-store.'
+        - 'Content rules: interpreter bash, sh or python3; 1 byte to 262144 bytes; valid UTF-8 without NUL; lines end in LF and nothing is rewritten, so the digest is of exactly what the author saw. Refused with 422 /content and the line number, by Unicode category: every control (Cc, including CR) except TAB and LF, every format character (Cf: bidirectional controls, zero-width characters, tags, BOM, soft hyphen), line and paragraph separators (Zl, Zp), private use, surrogates and unassigned code points, plus the blank-looking U+034F, U+115F, U+1160, U+17B4, U+17B5, U+180B-180F, U+3164, U+FE00-FE0F, U+FFA0 and U+E0100-E01EF. Letters, combining marks (Mn) and visible whitespace (U+00A0, U+2000-200A, U+3000) are accepted; an editor should render that whitespace distinctly. The same check applies to the script name and description and to parameter description, default, enum values and pattern (422 with their own pointers). An integer parameter default is limited to +-2^53. The SHA-256 is computed by the server (a digest in the body is 422 unknown_field) and PostgreSQL re-checks it. The parameters contract (at most 32 entries: name, type string, integer, boolean or enum, required, default, manual, description, max_length, pattern, min, max, values) is validated per field with pointers /parameters/<i>/<field>. A version that repeats the latest content, interpreter and parameters is 409 script_version_unchanged.'
+        - 'Secret guard (two tiers). Blocking, 422 script_contains_secret with tier blocking, line and kind and never the value: Bearer or Basic followed by a token, wkmt_ and wken_ tokens, PEM PRIVATE KEY blocks, AWS access keys; the same tier refuses a script name or description, and a parameter default, enum value, description or pattern, that looks like a secret (pointer member). Job fields (env, mode, catalog_id, ...) in a script write are 422 unknown_field. The diff runs at most 4 at a time per process and 1 at a time per actor, the others answer 429 rate_limited with Retry-After, and a very different pair of files is shown as one replaced block. Warning, 422 script_contains_secret with tier warning and lines: password, secret, api_key or token assignments; resend with acknowledge_secret_warning true and the acknowledgement is audited. The flag never bypasses the blocking tier.'
+        - 'New codes (problem+json): script_contains_secret 422, script_version_unchanged 409, script_revoked 409 (a second revoke), script_archived 409 (a version for an archived script), script_quota_exceeded 409 (at most 500 scripts, 20000 versions and 512 MiB of content per scope; counted in cronhub.script_quota under a row lock). Problem gains the optional members tier, line, lines, kind and pointer. Mutation gains script_version_id, version_number and sha256.'
+        - 'Revision JSON (GET /cronhub/jobs/{id}/revisions and .../{revision}) may carry catalog_id: null (and catalog_version: null) for script revisions, which migration 00019 allows; the schema marks these fields nullable.'
+        - 'Migration 00021 adds cronhub.script_quota (per-scope counters). 00001-00019 are unchanged. The revision write, the machine fetch route, runner delivery and revoke effects on claims are not part of this change.'
+        - 'Self-approval (D4, revised). Anyone who holds cronhub:approve on the workspace (default role owner, and super admin) may now approve their own revision; no new permission exists. A user without cronhub:approve (editor, viewer) still gets 403 from the permission check, which also runs again inside the approve transaction, so a grant revoked between drafting and approving is 403 and nothing is written. Tokens, machines and MCP actors are still refused. The approval is labelled: approval_kind is "self" when the approver authored the revision and "independent" otherwise (the database CHECK keeps the label true), and script_author_approved is true when the approver authored a script version that the revision introduces (always false until script revisions exist). POST .../approve and .../publish answer approval_kind in Mutation (script_author_approved on approve). JobRevision gains approval_kind and script_author_approved (null until the revision is approved); Job and JobDetail gain latest_approval_kind. GET /cronhub/jobs takes the filter approval_kind (independent, self; latest revision) and GET /cronhub/jobs/{id}/revisions takes approval_kind too; keyset pagination is unchanged. Audit: a self-approval is recorded as the separate action cronhub.self_approve instead of cronhub.approve; the approve and publish audit fields gain approval_kind (approve also script_author_approved; publish also script_author_approved, recomputed against the then-active revision). No incident and no notification is raised for any self-approval. Deprecated: the stable code self_action_forbidden is deprecated and no longer returned since 0.6.0; it stays registered so older clients that switch on it still compile. No migration (00019 already carries the columns). Plugin version 0.6.0.'
     - version: 0.5.0
       date: '2026-12-23'
       changes:
@@ -351,6 +363,11 @@ paths:
         required: false
         description: 'Latest revision mode; a comma list matches any'
         schema: {type: string, enum: [local, central, manual]}
+      - name: approval_kind
+        in: query
+        required: false
+        description: 'Approval label of the latest revision (self = approved by its own author); a comma list matches any'
+        schema: {type: string, enum: [independent, self]}
       - name: env
         in: query
         required: false
@@ -1047,6 +1064,11 @@ paths:
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/PageToken'
       - $ref: '#/components/parameters/IncludeTotal'
+      - name: approval_kind
+        in: query
+        required: false
+        description: 'Approval label of the revision (self = approved by its own author); a comma list matches any'
+        schema: {type: string, enum: [independent, self]}
       responses:
         '200':
           description: Revisions ordered newest first
@@ -2030,7 +2052,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: Conflict, or self_action_forbidden when the caller authored the revision
+          description: Conflict (the revision is not submitted, or already decided). self_action_forbidden is deprecated and no longer returned since 0.6.0
           content:
             application/problem+json:
               schema:
@@ -4343,6 +4365,732 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /cronhub/scripts:
+    get:
+      operationId: getCronhubScripts
+      tags: [cronhub]
+      summary: List managed scripts
+      x-summary-en: List managed scripts
+      x-permission: cronhub:read
+      description: 'Keyset-paginated (page_size, page_token, include_total). Metadata only: slug, name, latest version number, digest, interpreter and size. Source is never in a list.'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
+      - {name: q, in: query, required: false, schema: {type: string, minLength: 2, maxLength: 128}, description: 'Case-insensitive substring of the slug or name, 2 to 128 characters'}
+      - {name: interpreter, in: query, required: false, schema: {type: string, enum: [bash, sh, python3]}, description: 'Interpreter of the latest version; a comma list matches any'}
+      - {name: archived, in: query, required: false, schema: {type: boolean}, description: 'true for archived scripts only, false for the others'}
+      responses:
+        '200':
+          description: Scripts ordered by slug (metadata only, never source)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptList'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: postCronhubScripts
+      tags: [cronhub]
+      summary: Create script
+      x-summary-en: Create script
+      x-permission: cronhub:write
+      description: 'Creates the script and its version 1 in one transaction. Authoring is part of cronhub:write (no new permission). The digest is computed by the server; a client digest is 422 unknown_field. The content passes the two-tier secret guard (422 script_contains_secret).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScriptCreate'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay. id is the script, script_version_id its version 1, sha256 the digest computed by the server
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current script version as a strong ETag, `"v<version>"`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: already_exists (slug taken in the scope) or script_quota_exceeded
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scripts/{id}:
+    get:
+      operationId: getCronhubScript
+      tags: [cronhub]
+      summary: Get managed script
+      x-summary-en: Get managed script
+      x-permission: cronhub:read
+      description: 'Metadata only.'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: If-None-Match, in: header, required: false, schema: {type: string}, description: 'ETag of a cached copy; an unchanged record answers 304 without a body'}
+      responses:
+        '200':
+          description: The script as listed, plus the create and archive reasons
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 'Script version as a strong ETag, "v<version>"; send it as If-Match on the script mutations'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptDetail'
+        '304':
+          description: Not modified
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scripts/{id}/versions:
+    get:
+      operationId: listCronhubScriptVersions
+      tags: [cronhub]
+      summary: List script versions
+      x-summary-en: List script versions
+      x-permission: cronhub:read
+      description: 'Number, digest, size, interpreter, author, parameters contract and revocation state. Never the source: that is GET .../versions/{version} with cronhub:write or cronhub:approve.'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/PageToken'
+      - $ref: '#/components/parameters/IncludeTotal'
+      responses:
+        '200':
+          description: Versions ordered newest first (metadata only)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptVersionList'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      operationId: postCronhubScriptsIdVersions
+      tags: [cronhub]
+      summary: Add script version
+      x-summary-en: Add script version
+      x-permission: cronhub:write
+      description: 'Creates the next immutable version with parent_version_id set to the latest. A version is never modified afterwards.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScriptVersionCreate'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      - {name: If-Match, in: header, required: true, schema: {type: string}, description: 'Expected script version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412; a missing header is 428.'}
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay. script_version_id, version_number and sha256 describe the new version
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current script version as a strong ETag, `"v<version>"`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: script_archived, script_version_unchanged (content, interpreter and parameters identical to the latest version) or script_quota_exceeded
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Stale script version
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Missing precondition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scripts/{id}/versions/{version}:
+    get:
+      operationId: getCronhubScriptVersion
+      tags: [cronhub]
+      summary: Get script version
+      x-summary-en: Get script version
+      x-permission: cronhub:read
+      description: 'Immutable except for its revocation state. Without cronhub:write or cronhub:approve the same body is returned without content, under a distinct ETag.'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}, description: 'Script version number (1, 2, ...)'}
+      - {name: If-None-Match, in: header, required: false, schema: {type: string}, description: 'ETag of a cached copy; an unchanged view answers 304 without a body'}
+      responses:
+        '200':
+          description: The version. content is present only for cronhub:write or cronhub:approve on the exact scope
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 'Strong ETag of the digest, "sha256-<hex>", with "-meta" for the view without content and "-revoked" once revoked'
+            Cache-Control:
+              schema:
+                type: string
+              description: private, max-age=0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptVersion'
+        '304':
+          description: Not modified
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scripts/{id}/versions/{version}/diff:
+    get:
+      operationId: getCronhubScriptVersionDiff
+      tags: [cronhub]
+      summary: Diff script versions
+      x-summary-en: Diff script versions
+      x-permission: cronhub:read
+      description: 'Host permission cronhub:read; the handler additionally requires cronhub:write or cronhub:approve on the exact scope, otherwise 403 (viewers never see source). Cache-Control private, no-store.'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}, description: 'Script version number (1, 2, ...)'}
+      - {name: against, in: query, required: true, schema: {type: integer, minimum: 1}, description: 'Version number to compare from; the diff goes from this version to the path version'}
+      responses:
+        '200':
+          description: Unified diff, computed on the server (each side at most 256 KiB)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScriptDiff'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Too many diffs at once (4 per process, 1 per actor); retry after the delay
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds to wait before retrying
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scripts/{id}/archive:
+    post:
+      operationId: postCronhubScriptsIdArchive
+      tags: [cronhub]
+      summary: Archive script
+      x-summary-en: Archive script
+      x-permission: cronhub:write
+      description: 'An archived script takes no new version and no new revision may reference it. Published revisions keep running.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      - {name: If-Match, in: header, required: true, schema: {type: string}, description: 'Expected script version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412; a missing header is 428.'}
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current script version as a strong ETag, `"v<version>"`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: invalid_state_transition (already archived)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Stale script version
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: Missing precondition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/scripts/{id}/versions/{version}/revoke:
+    post:
+      operationId: postCronhubScriptsIdVersionsVersionRevoke
+      tags: [cronhub]
+      summary: Revoke script version
+      x-summary-en: Revoke script version
+      x-permission: cronhub:manage
+      description: 'Irreversible emergency brake with a reason and an audit record. Not an approval. No If-Match: the script row is not changed.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}, description: 'Script version number (1, 2, ...)'}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Committed mutation or matching idempotent replay. version is the unchanged script version
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Current script version as a strong ETag, `"v<version>"`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mutation'
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Exact scope permission and a recently elevated session are required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Outside scope or missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: script_revoked (already revoked)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: Unsupported media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
   parameters:
     PageSize:
@@ -4389,7 +5137,7 @@ components:
           type: string
         code:
           description: Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition,
-            etag_mismatch, if_match_required, validation_failed, self_action_forbidden, idempotency_key_reused, unavailable, internal, ...).
+            etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, script_contains_secret, script_version_unchanged, script_revoked, script_archived, script_quota_exceeded, unavailable, internal, ...). self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered.
           type: string
         request_id:
           type: string
@@ -4400,6 +5148,23 @@ components:
             $ref: '#/components/schemas/FieldError'
         required_permission:
           description: 403 permission_denied - the missing permission code.
+          type: string
+        tier:
+          description: 422 script_contains_secret - blocking (refused) or warning (needs acknowledge_secret_warning).
+          type: string
+          enum: [blocking, warning]
+        line:
+          description: 422 script_contains_secret, blocking tier - 1-based line of the first hit. The matched text is never echoed.
+          type: integer
+        lines:
+          description: 422 script_contains_secret, warning tier - lines of the password-style assignments (at most 50).
+          type: array
+          items: {type: integer}
+        kind:
+          description: 422 script_contains_secret - kind of pattern (authorization_token, webkit_token, private_key, aws_access_key).
+          type: string
+        pointer:
+          description: 422 script_contains_secret - JSON pointer of the parameter field that carries the secret.
           type: string
     FieldError:
       type: object
@@ -4678,6 +5443,12 @@ components:
           format: uuid
         latest_state:
           type: string
+        latest_approval_kind:
+          description: Approval label of the latest revision once approved (self = approved by its own author); null before.
+          anyOf:
+          - type: string
+            enum: [independent, self]
+          - type: 'null'
         catalog_id:
           type: string
         catalog_version:
@@ -4705,6 +5476,9 @@ components:
           anyOf:
           - type: integer
           - type: 'null'
+        max_run_seconds:
+          description: Run maximum of the latest revision, in seconds (60-21600).
+          type: integer
       required:
       - id
       - scope_id
@@ -4724,6 +5498,7 @@ components:
       - schedule
       - timezone
       - offline_ttl_seconds
+      - max_run_seconds
       additionalProperties: false
     JobDetail:
       allOf:
@@ -4859,8 +5634,8 @@ components:
         rollback_of_id:
           type: [string, 'null']
           format: uuid
-        catalog_id: {type: string}
-        catalog_version: {type: string}
+        catalog_id: {description: 'null for a script revision (task_kind script)', type: [string, 'null']}
+        catalog_version: {description: 'null for a script revision (task_kind script)', type: [string, 'null']}
         policy_id: {type: string}
         policy_version: {type: string}
         mode:
@@ -4879,6 +5654,9 @@ components:
         offline_ttl_seconds:
           description: Offline validity window of a local revision, in seconds past the last confirmation; null for other modes.
           type: [integer, 'null']
+        max_run_seconds:
+          description: Run maximum in seconds (60-21600). The lease of an attempt ends at the latest at its claim plus this value plus 120 s. Revisions written before 0.6.0 carry 3600.
+          type: integer
         created_by: {type: string, format: uuid}
         created_at: {type: string, format: date-time}
         submitted_at:
@@ -4890,7 +5668,14 @@ components:
         published_at:
           type: [string, 'null']
           format: date-time
-      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, created_by, created_at, submitted_at, decided_at, published_at]
+        approval_kind:
+          description: self when the approver authored the revision, independent otherwise; null until approved.
+          type: [string, 'null']
+          enum: [independent, self, null]
+        script_author_approved:
+          description: True when the approver authored a script version this revision introduces; null until approved.
+          type: [boolean, 'null']
+      required: [id, job_id, revision_number, state, active, rollback_of_id, catalog_id, catalog_version, policy_id, policy_version, mode, target_mode, target_ids, schedule, timezone, offline_ttl_seconds, max_run_seconds, created_by, created_at, submitted_at, decided_at, published_at]
       additionalProperties: false
     JobRevisionList:
       type: object
@@ -4996,6 +5781,9 @@ components:
         offline_max_seconds:
           description: Longest offline validity a Local revision may carry in this workspace; 0 switches Local mode off.
           type: integer
+        max_run_cap_seconds:
+          description: Largest max_run_seconds a revision may carry in this workspace (60-21600, default 21600).
+          type: integer
         catalog_id:
           anyOf:
           - type: string
@@ -5015,6 +5803,7 @@ components:
       required:
       - version
       - offline_max_seconds
+      - max_run_cap_seconds
       - catalog_id
       - catalog_version
       - policy_id
@@ -5035,6 +5824,11 @@ components:
           type: integer
           minimum: 0
           maximum: 14400
+        max_run_cap_seconds:
+          description: Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409) and its scheduled and queued work ends policy_denied.
+          type: integer
+          minimum: 60
+          maximum: 21600
         reason:
           type: string
       required:
@@ -5075,6 +5869,11 @@ components:
           type: integer
           minimum: 300
           maximum: 14400
+        max_run_seconds:
+          description: 'Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target''s machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
+          type: integer
+          minimum: 60
+          maximum: 21600
         reason:
           type: string
       required:
@@ -5115,6 +5914,11 @@ components:
           type: integer
           minimum: 300
           maximum: 14400
+        max_run_seconds:
+          description: 'Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target''s machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
+          type: integer
+          minimum: 60
+          maximum: 21600
         reason:
           type: string
       required:
@@ -5181,12 +5985,30 @@ components:
         revision_id:
           type: string
           format: uuid
+        approval_kind:
+          description: Set on approve and publish. self when the approver authored the revision.
+          type: string
+          enum: [independent, self]
+        script_author_approved:
+          description: Set on approve. True when the approver authored a script version the revision introduces.
+          type: boolean
         enrollment_token:
           description: One-time enrollment token returned only on a new binding or reenrollment
           type: string
         expires_at:
           type: string
           format: date-time
+        script_version_id:
+          description: Script writes only - the version that was created or revoked
+          type: string
+          format: uuid
+        version_number:
+          description: Script writes only - number of that version
+          type: integer
+          minimum: 1
+        sha256:
+          description: Script writes only - hex SHA-256 of that version's content, computed by the server
+          type: string
       required:
       - id
       - version
@@ -5429,7 +6251,7 @@ components:
           items:
             $ref: '#/components/schemas/TaskRef'
         capabilities:
-          description: What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules.
+          description: What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies.
           type: array
           maxItems: 16
           items:
@@ -5644,6 +6466,12 @@ components:
         expires_at:
           type: string
           format: date-time
+        max_run_seconds:
+          description: The revision's run maximum. Sent only to a runner that advertises long_run/1.
+          type: integer
+        ceiling_remaining_seconds:
+          description: Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1.
+          type: integer
       required:
       - protocol_version
       - runner_id
@@ -5885,7 +6713,140 @@ components:
         expires_at:
           type: string
           format: date-time
+        ceiling_remaining_seconds:
+          description: Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock. Sent only to a runner that advertises long_run/1.
+          type: integer
       required:
       - canceled
       - expires_at
       additionalProperties: false
+    ScriptParameter:
+      description: One entry of the parameters contract of a script version. Values reach the script as CRONHUB_PARAM_<NAME> environment variables.
+      type: object
+      properties:
+        name: {type: string, pattern: '^[a-z][a-z0-9_]{0,31}$'}
+        type: {type: string, enum: [string, integer, boolean, enum]}
+        required: {type: boolean}
+        manual: {description: 'true lets POST /cronhub/jobs/{id}/runs supply the value', type: boolean}
+        default: {description: 'A string, integer, boolean or enum value matching the contract; never a secret'}
+        description: {type: string, maxLength: 512}
+        max_length: {description: 'string only, 1 to 1024 (default 1024)', type: integer, minimum: 1, maximum: 1024}
+        pattern: {description: 'string only, RE2, anchored by the server, at most 512 bytes', type: string, maxLength: 512}
+        min: {description: 'integer only, required', type: integer}
+        max: {description: 'integer only, required', type: integer}
+        values: {description: 'enum only, 1 to 64 values of at most 128 bytes', type: array, minItems: 1, maxItems: 64, items: {type: string, maxLength: 128}}
+      required: [name, type]
+      additionalProperties: false
+    ScriptCreate:
+      type: object
+      properties:
+        slug: {description: 'Unique per scope', type: string}
+        name: {type: string, minLength: 1, maxLength: 128}
+        description: {type: string, maxLength: 1024}
+        interpreter: {type: string, enum: [bash, sh, python3]}
+        content: {description: 'Valid UTF-8, LF line endings (CR LF is refused), no NUL, 1 byte to 256 KiB. The digest is of exactly these bytes.', type: string}
+        parameters: {type: array, maxItems: 32, items: {$ref: '#/components/schemas/ScriptParameter'}}
+        acknowledge_secret_warning: {description: 'Confirms password-style assignment lines (warning tier); recorded in the audit entry. Does not bypass the blocking tier.', type: boolean}
+        reason: {description: '1 to 512 characters', type: string}
+      required: [slug, name, interpreter, content, reason]
+      additionalProperties: false
+    ScriptVersionCreate:
+      type: object
+      properties:
+        interpreter: {type: string, enum: [bash, sh, python3]}
+        content: {type: string}
+        parameters: {type: array, maxItems: 32, items: {$ref: '#/components/schemas/ScriptParameter'}}
+        acknowledge_secret_warning: {type: boolean}
+        reason: {description: '1 to 512 characters', type: string}
+      required: [interpreter, content, reason]
+      additionalProperties: false
+    Script:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        scope_id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        version: {description: 'Script row version, the ETag and If-Match value', type: integer}
+        created_at: {type: string, format: date-time}
+        created_by: {type: string, format: uuid}
+        archived_at: {anyOf: [{type: string, format: date-time}, {type: 'null'}]}
+        latest_version_id: {anyOf: [{type: string, format: uuid}, {type: 'null'}]}
+        latest_version_number: {anyOf: [{type: integer}, {type: 'null'}]}
+        latest_sha256: {description: 'Hex SHA-256 of the latest content', anyOf: [{type: string}, {type: 'null'}]}
+        latest_interpreter: {anyOf: [{type: string, enum: [bash, sh, python3]}, {type: 'null'}]}
+        latest_size_bytes: {anyOf: [{type: integer}, {type: 'null'}]}
+      required: [id, scope_id, slug, name, description, version, created_at, created_by]
+    ScriptDetail:
+      allOf:
+      - $ref: '#/components/schemas/Script'
+      - type: object
+        properties:
+          create_reason: {type: string}
+          archived_by: {anyOf: [{type: string, format: uuid}, {type: 'null'}]}
+          archive_reason: {anyOf: [{type: string}, {type: 'null'}]}
+        required: [create_reason]
+    ScriptList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Script'}}
+        next_page_token:
+          description: Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id and the filters.
+          type: string
+        total_size:
+          description: Row count of the filtered list. Present only when include_total=true.
+          type: integer
+          minimum: 0
+      required: [items]
+      additionalProperties: false
+    ScriptVersionMeta:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        script_id: {type: string, format: uuid}
+        version_number: {type: integer, minimum: 1}
+        sha256: {description: 'Hex SHA-256 of the content, computed by the server', type: string}
+        size_bytes: {type: integer, minimum: 1, maximum: 262144}
+        interpreter: {type: string, enum: [bash, sh, python3]}
+        parameters: {type: array, items: {$ref: '#/components/schemas/ScriptParameter'}}
+        parent_version_id: {anyOf: [{type: string, format: uuid}, {type: 'null'}]}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        reason: {type: string}
+        revoked: {type: boolean}
+        revoked_at: {anyOf: [{type: string, format: date-time}, {type: 'null'}]}
+        revoke_reason: {anyOf: [{type: string}, {type: 'null'}]}
+      required: [id, script_id, version_number, sha256, size_bytes, interpreter, parameters, created_by, created_at, reason, revoked]
+    ScriptVersion:
+      allOf:
+      - $ref: '#/components/schemas/ScriptVersionMeta'
+      - type: object
+        properties:
+          content: {description: 'The source. Present only for cronhub:write or cronhub:approve on the exact scope.', type: string}
+    ScriptVersionList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ScriptVersionMeta'}}
+        next_page_token:
+          description: Opaque signed cursor of the next (older) page. Bound to scope_id and the script.
+          type: string
+        total_size:
+          description: Version count of the script. Present only when include_total=true.
+          type: integer
+          minimum: 0
+      required: [items]
+      additionalProperties: false
+    ScriptDiff:
+      type: object
+      properties:
+        script_id: {type: string, format: uuid}
+        from_version: {type: integer}
+        to_version: {type: integer}
+        from_sha256: {type: string}
+        to_sha256: {type: string}
+        identical: {type: boolean}
+        additions: {type: integer, minimum: 0}
+        deletions: {type: integer, minimum: 0}
+        diff: {description: 'Unified diff with 3 lines of context; empty when identical. Two unrelated large files may be shown as one replaced block.', type: string}
+      required: [script_id, from_version, to_version, from_sha256, to_sha256, identical, additions, deletions, diff]

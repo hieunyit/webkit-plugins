@@ -740,6 +740,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List managed scripts
+         * @description Keyset-paginated (page_size, page_token, include_total). Metadata only: slug, name, latest version number, digest, interpreter and size. Source is never in a list.
+         */
+        get: operations["getCronhubScripts"];
+        put?: never;
+        /**
+         * Create script
+         * @description Creates the script and its version 1 in one transaction. Authoring is part of cronhub:write (no new permission). The digest is computed by the server; a client digest is 422 unknown_field. The content passes the two-tier secret guard (422 script_contains_secret).
+         */
+        post: operations["postCronhubScripts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/scripts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get managed script
+         * @description Metadata only.
+         */
+        get: operations["getCronhubScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/scripts/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List script versions
+         * @description Number, digest, size, interpreter, author, parameters contract and revocation state. Never the source: that is GET .../versions/{version} with cronhub:write or cronhub:approve.
+         */
+        get: operations["listCronhubScriptVersions"];
+        put?: never;
+        /**
+         * Add script version
+         * @description Creates the next immutable version with parent_version_id set to the latest. A version is never modified afterwards.
+         */
+        post: operations["postCronhubScriptsIdVersions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/scripts/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get script version
+         * @description Immutable except for its revocation state. Without cronhub:write or cronhub:approve the same body is returned without content, under a distinct ETag.
+         */
+        get: operations["getCronhubScriptVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/scripts/{id}/versions/{version}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff script versions
+         * @description Host permission cronhub:read; the handler additionally requires cronhub:write or cronhub:approve on the exact scope, otherwise 403 (viewers never see source). Cache-Control private, no-store.
+         */
+        get: operations["getCronhubScriptVersionDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/scripts/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive script
+         * @description An archived script takes no new version and no new revision may reference it. Published revisions keep running.
+         */
+        post: operations["postCronhubScriptsIdArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/scripts/{id}/versions/{version}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke script version
+         * @description Irreversible emergency brake with a reason and an audit record. Not an approval. No If-Match: the script row is not changed.
+         */
+        post: operations["postCronhubScriptsIdVersionsVersionRevoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -752,13 +900,26 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
-            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, self_action_forbidden, idempotency_key_reused, unavailable, internal, ...). */
+            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, script_contains_secret, script_version_unchanged, script_revoked, script_archived, script_quota_exceeded, unavailable, internal, ...). self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered. */
             code: string;
             request_id: string;
             /** @description Present on 422 validation_failed. Each entry has a JSON pointer (body field) or a parameter (query). */
             errors?: components["schemas"]["FieldError"][];
             /** @description 403 permission_denied - the missing permission code. */
             required_permission?: string;
+            /**
+             * @description 422 script_contains_secret - blocking (refused) or warning (needs acknowledge_secret_warning).
+             * @enum {string}
+             */
+            tier?: "blocking" | "warning";
+            /** @description 422 script_contains_secret, blocking tier - 1-based line of the first hit. The matched text is never echoed. */
+            line?: number;
+            /** @description 422 script_contains_secret, warning tier - lines of the password-style assignments (at most 50). */
+            lines?: number[];
+            /** @description 422 script_contains_secret - kind of pattern (authorization_token, webkit_token, private_key, aws_access_key). */
+            kind?: string;
+            /** @description 422 script_contains_secret - JSON pointer of the parameter field that carries the secret. */
+            pointer?: string;
         } & {
             [key: string]: unknown;
         };
@@ -873,6 +1034,8 @@ export interface components {
             /** Format: uuid */
             latest_revision_id: string;
             latest_state: string;
+            /** @description Approval label of the latest revision once approved (self = approved by its own author); null before. */
+            latest_approval_kind?: ("independent" | "self") | null;
             catalog_id: string;
             catalog_version: string;
             policy_id: string;
@@ -882,6 +1045,8 @@ export interface components {
             schedule: string | null;
             timezone: string | null;
             offline_ttl_seconds: number | null;
+            /** @description Run maximum of the latest revision, in seconds (60-21600). */
+            max_run_seconds: number;
         };
         JobDetail: components["schemas"]["Job"] & {
             /** Format: date-time */
@@ -957,8 +1122,10 @@ export interface components {
             active: boolean;
             /** Format: uuid */
             rollback_of_id: string | null;
-            catalog_id: string;
-            catalog_version: string;
+            /** @description null for a script revision (task_kind script) */
+            catalog_id: string | null;
+            /** @description null for a script revision (task_kind script) */
+            catalog_version: string | null;
             policy_id: string;
             policy_version: string;
             /** @enum {string} */
@@ -970,6 +1137,8 @@ export interface components {
             timezone: string | null;
             /** @description Offline validity window of a local revision, in seconds past the last confirmation; null for other modes. */
             offline_ttl_seconds: number | null;
+            /** @description Run maximum in seconds (60-21600). The lease of an attempt ends at the latest at its claim plus this value plus 120 s. Revisions written before 0.6.0 carry 3600. */
+            max_run_seconds: number;
             /** Format: uuid */
             created_by: string;
             /** Format: date-time */
@@ -980,6 +1149,13 @@ export interface components {
             decided_at: string | null;
             /** Format: date-time */
             published_at: string | null;
+            /**
+             * @description self when the approver authored the revision, independent otherwise; null until approved.
+             * @enum {string|null}
+             */
+            approval_kind?: "independent" | "self" | null;
+            /** @description True when the approver authored a script version this revision introduces; null until approved. */
+            script_author_approved?: boolean | null;
         };
         JobRevisionList: {
             items: components["schemas"]["JobRevision"][];
@@ -1022,6 +1198,8 @@ export interface components {
             version: number;
             /** @description Longest offline validity a Local revision may carry in this workspace; 0 switches Local mode off. */
             offline_max_seconds: number;
+            /** @description Largest max_run_seconds a revision may carry in this workspace (60-21600, default 21600). */
+            max_run_cap_seconds: number;
             catalog_id: string | null;
             catalog_version: string | null;
             policy_id: string | null;
@@ -1033,6 +1211,8 @@ export interface components {
             policy_id: string;
             policy_version: string;
             offline_max_seconds?: number;
+            /** @description Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409) and its scheduled and queued work ends policy_denied. */
+            max_run_cap_seconds?: number;
             reason: string;
         };
         CreateJob: {
@@ -1048,6 +1228,8 @@ export interface components {
             timezone?: string;
             /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
             offline_ttl_seconds?: number;
+            /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
+            max_run_seconds?: number;
             reason: string;
         };
         CreateRevision: {
@@ -1061,6 +1243,8 @@ export interface components {
             timezone?: string;
             /** @description Required for mode local (300-14400 and within the workspace offline_max_seconds), refused otherwise. */
             offline_ttl_seconds?: number;
+            /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
+            max_run_seconds?: number;
             reason: string;
         };
         CreateRunner: {
@@ -1093,10 +1277,26 @@ export interface components {
             outcome?: "succeeded" | "failed" | "timed_out" | "cancelled";
             /** Format: uuid */
             revision_id?: string;
+            /**
+             * @description Set on approve and publish. self when the approver authored the revision.
+             * @enum {string}
+             */
+            approval_kind?: "independent" | "self";
+            /** @description Set on approve. True when the approver authored a script version the revision introduces. */
+            script_author_approved?: boolean;
             /** @description One-time enrollment token returned only on a new binding or reenrollment */
             enrollment_token?: string;
             /** Format: date-time */
             expires_at?: string;
+            /**
+             * Format: uuid
+             * @description Script writes only - the version that was created or revoked
+             */
+            script_version_id?: string;
+            /** @description Script writes only - number of that version */
+            version_number?: number;
+            /** @description Script writes only - hex SHA-256 of that version's content, computed by the server */
+            sha256?: string;
         };
         TaskRef: {
             task_id: string;
@@ -1198,7 +1398,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["TaskRef"][];
-            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules. */
+            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
         };
         AttemptBinding: {
@@ -1298,6 +1498,10 @@ export interface components {
             policy_version: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description The revision's run maximum. Sent only to a runner that advertises long_run/1. */
+            max_run_seconds?: number;
+            /** @description Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1. */
+            ceiling_remaining_seconds?: number;
         };
         RenewLease: {
             protocol_version: number;
@@ -1450,6 +1654,134 @@ export interface components {
             canceled: boolean;
             /** Format: date-time */
             expires_at: string;
+            /** @description Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock. Sent only to a runner that advertises long_run/1. */
+            ceiling_remaining_seconds?: number;
+        };
+        /** @description One entry of the parameters contract of a script version. Values reach the script as CRONHUB_PARAM_<NAME> environment variables. */
+        ScriptParameter: {
+            name: string;
+            /** @enum {string} */
+            type: "string" | "integer" | "boolean" | "enum";
+            required?: boolean;
+            /** @description true lets POST /cronhub/jobs/{id}/runs supply the value */
+            manual?: boolean;
+            /** @description A string, integer, boolean or enum value matching the contract; never a secret */
+            default?: unknown;
+            description?: string;
+            /** @description string only, 1 to 1024 (default 1024) */
+            max_length?: number;
+            /** @description string only, RE2, anchored by the server, at most 512 bytes */
+            pattern?: string;
+            /** @description integer only, required */
+            min?: number;
+            /** @description integer only, required */
+            max?: number;
+            /** @description enum only, 1 to 64 values of at most 128 bytes */
+            values?: string[];
+        };
+        ScriptCreate: {
+            /** @description Unique per scope */
+            slug: string;
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            interpreter: "bash" | "sh" | "python3";
+            /** @description Valid UTF-8, LF line endings (CR LF is refused), no NUL, 1 byte to 256 KiB. The digest is of exactly these bytes. */
+            content: string;
+            parameters?: components["schemas"]["ScriptParameter"][];
+            /** @description Confirms password-style assignment lines (warning tier); recorded in the audit entry. Does not bypass the blocking tier. */
+            acknowledge_secret_warning?: boolean;
+            /** @description 1 to 512 characters */
+            reason: string;
+        };
+        ScriptVersionCreate: {
+            /** @enum {string} */
+            interpreter: "bash" | "sh" | "python3";
+            content: string;
+            parameters?: components["schemas"]["ScriptParameter"][];
+            acknowledge_secret_warning?: boolean;
+            /** @description 1 to 512 characters */
+            reason: string;
+        };
+        Script: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            scope_id: string;
+            slug: string;
+            name: string;
+            description: string;
+            /** @description Script row version, the ETag and If-Match value */
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            archived_at?: string | null;
+            latest_version_id?: string | null;
+            latest_version_number?: number | null;
+            /** @description Hex SHA-256 of the latest content */
+            latest_sha256?: string | null;
+            latest_interpreter?: ("bash" | "sh" | "python3") | null;
+            latest_size_bytes?: number | null;
+        };
+        ScriptDetail: components["schemas"]["Script"] & {
+            create_reason: string;
+            archived_by?: string | null;
+            archive_reason?: string | null;
+        };
+        ScriptList: {
+            items: components["schemas"]["Script"][];
+            /** @description Opaque signed cursor of the next page. Absent on the last page. Bound to scope_id and the filters. */
+            next_page_token?: string;
+            /** @description Row count of the filtered list. Present only when include_total=true. */
+            total_size?: number;
+        };
+        ScriptVersionMeta: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            script_id: string;
+            version_number: number;
+            /** @description Hex SHA-256 of the content, computed by the server */
+            sha256: string;
+            size_bytes: number;
+            /** @enum {string} */
+            interpreter: "bash" | "sh" | "python3";
+            parameters: components["schemas"]["ScriptParameter"][];
+            parent_version_id?: string | null;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            reason: string;
+            revoked: boolean;
+            revoked_at?: string | null;
+            revoke_reason?: string | null;
+        };
+        ScriptVersion: components["schemas"]["ScriptVersionMeta"] & {
+            /** @description The source. Present only for cronhub:write or cronhub:approve on the exact scope. */
+            content?: string;
+        };
+        ScriptVersionList: {
+            items: components["schemas"]["ScriptVersionMeta"][];
+            /** @description Opaque signed cursor of the next (older) page. Bound to scope_id and the script. */
+            next_page_token?: string;
+            /** @description Version count of the script. Present only when include_total=true. */
+            total_size?: number;
+        };
+        ScriptDiff: {
+            /** Format: uuid */
+            script_id: string;
+            from_version: number;
+            to_version: number;
+            from_sha256: string;
+            to_sha256: string;
+            identical: boolean;
+            additions: number;
+            deletions: number;
+            /** @description Unified diff with 3 lines of context; empty when identical. Two unrelated large files may be shown as one replaced block. */
+            diff: string;
         };
     };
     responses: never;
@@ -1751,6 +2083,8 @@ export interface operations {
                 latest_state?: "submitted" | "approved" | "rejected" | "published";
                 /** @description Latest revision mode; a comma list matches any */
                 mode?: "local" | "central" | "manual";
+                /** @description Approval label of the latest revision (self = approved by its own author); a comma list matches any */
+                approval_kind?: "independent" | "self";
                 /** @description Environment, lowercase */
                 env?: string;
                 /** @description Case-insensitive substring of the job slug, 2 to 128 characters */
@@ -2598,6 +2932,8 @@ export interface operations {
                 page_token?: components["parameters"]["PageToken"];
                 /** @description Send true to compute total_size (an extra count query). */
                 include_total?: components["parameters"]["IncludeTotal"];
+                /** @description Approval label of the revision (self = approved by its own author); a comma list matches any */
+                approval_kind?: "independent" | "self";
             };
             header?: never;
             path: {
@@ -3836,7 +4172,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Conflict, or self_action_forbidden when the caller authored the revision */
+            /** @description Conflict (the revision is not submitted, or already decided). self_action_forbidden is deprecated and no longer returned since 0.6.0 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6605,6 +6941,1028 @@ export interface operations {
                 };
             };
             /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubScripts: {
+        parameters: {
+            query: {
+                scope_id: string;
+                /** @description Items per page (default 50, maximum 200; larger values are clamped). */
+                page_size?: components["parameters"]["PageSize"];
+                /** @description Opaque signed cursor from next_page_token. A tampered token, or one replayed for another scope_id, is 400 invalid_request. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description Send true to compute total_size (an extra count query). */
+                include_total?: components["parameters"]["IncludeTotal"];
+                /** @description Case-insensitive substring of the slug or name, 2 to 128 characters */
+                q?: string;
+                /** @description Interpreter of the latest version; a comma list matches any */
+                interpreter?: "bash" | "sh" | "python3";
+                /** @description true for archived scripts only, false for the others */
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scripts ordered by slug (metadata only, never source) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptList"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubScripts: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptCreate"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay. id is the script, script_version_id its version 1, sha256 the digest computed by the server */
+            200: {
+                headers: {
+                    /** @description Current script version as a strong ETag, `"v<version>"` */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Exact scope permission and a recently elevated session are required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description already_exists (slug taken in the scope) or script_quota_exceeded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubScript: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: {
+                /** @description ETag of a cached copy; an unchanged record answers 304 without a body */
+                "If-None-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The script as listed, plus the create and archive reasons */
+            200: {
+                headers: {
+                    /** @description Script version as a strong ETag, "v<version>"; send it as If-Match on the script mutations */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptDetail"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCronhubScriptVersions: {
+        parameters: {
+            query: {
+                scope_id: string;
+                /** @description Items per page (default 50, maximum 200; larger values are clamped). */
+                page_size?: components["parameters"]["PageSize"];
+                /** @description Opaque signed cursor from next_page_token. A tampered token, or one replayed for another scope_id, is 400 invalid_request. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description Send true to compute total_size (an extra count query). */
+                include_total?: components["parameters"]["IncludeTotal"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions ordered newest first (metadata only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptVersionList"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubScriptsIdVersions: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+                /** @description Expected script version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412; a missing header is 428. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay. script_version_id, version_number and sha256 describe the new version */
+            200: {
+                headers: {
+                    /** @description Current script version as a strong ETag, `"v<version>"` */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Exact scope permission and a recently elevated session are required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description script_archived, script_version_unchanged (content, interpreter and parameters identical to the latest version) or script_quota_exceeded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Stale script version */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing precondition */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubScriptVersion: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header?: {
+                /** @description ETag of a cached copy; an unchanged view answers 304 without a body */
+                "If-None-Match"?: string;
+            };
+            path: {
+                id: string;
+                /** @description Script version number (1, 2, ...) */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. content is present only for cronhub:write or cronhub:approve on the exact scope */
+            200: {
+                headers: {
+                    /** @description Strong ETag of the digest, "sha256-<hex>", with "-meta" for the view without content and "-revoked" once revoked */
+                    ETag?: string;
+                    /** @description private, max-age=0 */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptVersion"];
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubScriptVersionDiff: {
+        parameters: {
+            query: {
+                scope_id: string;
+                /** @description Version number to compare from; the diff goes from this version to the path version */
+                against: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                /** @description Script version number (1, 2, ...) */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unified diff, computed on the server (each side at most 256 KiB) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptDiff"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many diffs at once (4 per process, 1 per actor); retry after the delay */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubScriptsIdArchive: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+                /** @description Expected script version as a strong ETag, \"v<version>\" (for example \"v3\"); the ETag of the last read. A bare number, weak, wildcard or list value is 412; a missing header is 428. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay */
+            200: {
+                headers: {
+                    /** @description Current script version as a strong ETag, `"v<version>"` */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Exact scope permission and a recently elevated session are required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_state_transition (already archived) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Stale script version */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing precondition */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postCronhubScriptsIdVersionsVersionRevoke: {
+        parameters: {
+            query: {
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                /** @description Script version number (1, 2, ...) */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Committed mutation or matching idempotent replay. version is the unchanged script version */
+            200: {
+                headers: {
+                    /** @description Current script version as a strong ETag, `"v<version>"` */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mutation"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Exact scope permission and a recently elevated session are required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Outside scope or missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description script_revoked (already revoked) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter), idempotency_key_reused, or script_contains_secret */
             422: {
                 headers: {
                     [name: string]: unknown;

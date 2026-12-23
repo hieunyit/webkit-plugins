@@ -19,7 +19,7 @@ const selectDashboard = `SELECT (SELECT count(*) FROM cronhub.runners WHERE scop
  count(*) FILTER(WHERE a.status='queued') AS queued,count(*) FILTER(WHERE a.status='running') AS running,
  count(*) FILTER(WHERE a.status='failed') AS failed,count(*) FILTER(WHERE a.status='succeeded') AS succeeded
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id WHERE t.scope_id=$1`
-const selectSettings = `SELECT coalesce(s.version,0) AS version,coalesce(s.offline_max_seconds,0) AS offline_max_seconds,s.catalog_id,s.catalog_version,s.policy_id,s.policy_version
+const selectSettings = `SELECT coalesce(s.version,0) AS version,coalesce(s.offline_max_seconds,0) AS offline_max_seconds,coalesce(s.max_run_cap_seconds,21600) AS max_run_cap_seconds,s.catalog_id,s.catalog_version,s.policy_id,s.policy_version
  FROM (SELECT $1::uuid AS scope_id) q LEFT JOIN cronhub.scope_settings s USING(scope_id)`
 
 func exactScope(r *http.Request) (*module.ScopeRef, error) {
@@ -88,6 +88,7 @@ func (p *Plugin) controlReads(r module.Router) {
 	p.overviewRoute(r)
 	p.listRoutes(r)
 	p.detailRoutes(r)
+	p.scriptRoutes(r)
 }
 
 func (p *Plugin) readLogs(w http.ResponseWriter, r *http.Request) {

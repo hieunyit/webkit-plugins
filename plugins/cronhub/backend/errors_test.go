@@ -31,7 +31,6 @@ func TestControlErrorProblemMapping(t *testing.T) {
 		{module.ErrReauthenticationRequired, 403, "reauthentication_required"},
 		{module.ErrPermissionDenied, 403, "permission_denied"},
 		{&module.PermissionError{Permission: "cronhub:run"}, 403, "permission_denied"},
-		{governance.ErrSelfApproval, 409, "self_action_forbidden"},
 		{pgx.ErrNoRows, 404, "not_found"},
 		{ledger.ErrNotFound, 404, "not_found"},
 		{governance.ErrNotFound, 404, "not_found"},

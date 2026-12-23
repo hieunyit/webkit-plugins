@@ -165,7 +165,40 @@ budget** per pass is used up (not a fixed row count, which could fall behind und
 matters while the attempt runs. After it finishes, a stale renewer gets `lease_lost` whatever the ledger holds, so the
 rows have no further use.
 
-Migration **00019** adds the index for the sweep, built `CONCURRENTLY` in its own no-transaction file, as 00016 does.
+Migration **00020** adds the index for the sweep, built `CONCURRENTLY` in its own no-transaction file, as 00016 does.
+
+### 2.6 Implementation notes (PR B2)
+
+- **Older runners take exactly 3 600 s.** A runner without `long_run/1` kills at its own catalog timeout (up to 1 h
+  from the start) and does not know the ceiling. Above 3 600 its timer could outlive the lease; below, the lease
+  ceiling (claim + value + 120 s) would end before its timer (`lease_limit_reached`, SIGKILL, `unknown`). So the gate is
+  `max_run_seconds = 3600 OR long_run/1`, at revision write, claim, start, Central dispatch, reconciliation and Local
+  sync. A workspace cap below 3 600 is therefore refused for such targets (422 on write, 409 on approve, publish, run).
+- **Default `max_run_seconds` (pending owner confirmation of this D9 deviation).** For a new job:
+  `min(21 600, max_run_cap_seconds)`, lowered to every target's advertised machine cap, and exactly 3 600 as soon as one
+  target lacks `long_run/1`. Without this, the 6 h default would make every revision for a 0.5 runner fail the gate,
+  and the 0.5 UI (which does not send the field) could no longer write revisions. A new revision of an existing job
+  that omits the field keeps the latest revision's value, so a client that does not know it never resets it. Any value
+  is then checked strictly (422 as in §2.1).
+- **Lowered workspace cap.** Like `offline_max_seconds`: a stored revision above the cap cannot be approved, published,
+  rolled back to or run (409), claims skip it, Central ticks and queued attempts end `policy_denied`, and Local sync
+  stops the schedule. A run in flight is never killed by it.
+- **Reply fields only for `long_run/1`.** The 0.5 runner decodes claim, start and check replies with
+  `DisallowUnknownFields`. `max_run_seconds` (claim) and `ceiling_remaining_seconds` (claim, start, check) are therefore
+  sent only to a runner whose binding advertises `long_run/1`; an older runner gets exactly the 0.5 fields.
+- **Drain scope.** The relaxed rule applies once `started_at` is set. A claimed attempt that has not started is still
+  checked strictly at `start` (active revision, no pause, binding catalog, `long_run/1`), like `claimAttempt`.
+- **Machine cap.** `checkTargets` reads `runner_bindings.profile -> max_run_seconds` when it is a number. B2 does not
+  write the profile; the heartbeat `profile` arrives with R1.
+- **Sweep index.** 00020 indexes `attempt_lease_renewals (renewed_at)`. Every renewal precedes the finish of its
+  attempt, so walking old renewals finds all rows of attempts finished before the cutoff without touching the rows of
+  runs in flight. Unknown attempts (no `finished_at`) keep their rows until resolved, and each pass walks past those
+  older than the cutoff again: at most about 540 rows per unresolved unknown attempt, which is a critical incident an
+  operator reconciles. The CH14 long-run re-run (§11.3) measures the pass time with unknown attempts left unresolved;
+  a durable cursor is the fallback if it does not fit the 2 s budget.
+- **Local grants** do not carry `max_run_seconds` yet and the Local digest is unchanged: the runner keeps its catalog
+  timeout for Local runs until R1/R2 add the field (a Local long revision is only offered to `long_run/1` runners).
+- **Sweep and archive** run independently in `cronhub.archive_reconcile`; both errors are returned (`errors.Join`).
 
 ## 3. Overlap policy (D2)
 
@@ -215,7 +248,7 @@ stays at 0.
   - `claimAttempt` accepts a queued attempt when `coalesce(not_after, minute end) > now`, its (job, runner) has no
     earlier unfinished attempt (queue) or fewer than `max_parallel` (parallel), and the runner has a free slot.
   - `reconcileAttempts` marks a queued attempt `missed` when `not_after` passes instead of applying the one-minute rule.
-  - A partial index cannot span two tables. Migration **00020** adds `not_after`; migration **00021** (no-transaction)
+  - A partial index cannot span two tables. Migration **00022** adds `not_after`; migration **00023** (no-transaction)
     builds `execution_attempts (target_id) WHERE finished_at IS NULL` and `execution_targets (job_id, runner_id)`
     `CONCURRENTLY`. The predicate joins the small set of unfinished attempts to their targets. Denormalizing `job_id`
     and `runner_id` onto attempts was rejected: it needs a backfill of the largest table inside a migration.
@@ -360,11 +393,11 @@ changed after approval and a forged or stale advertisement.
 - **Incident** `root_new_digest` (**critical**, grouped notification per D7; subject: job and runner). It holds for 24 h
   after a root start whose key **(runner, code reference, `run_as`, `effective_args_digest`)** has never started
   before. The code reference is the script digest, or `task_id@version` for a catalog entry.
-  `effective_args_digest` is a column of `job_executions` (migration 00018, B1), **distinct from** the Manual
+  `effective_args_digest` is a column of `job_executions` (migration 00019, B1), **distinct from** the Manual
   idempotency `arguments_digest`: the SHA-256 of the canonical JSON of the revision `arguments` merged with the Manual
   values, computed when the execution is created (dispatch, Manual run, or the first Local report of the tick). The
   first starts are kept in `cronhub.root_first_starts (runner_id, code_ref, run_as, effective_args_digest)` (primary
-  key; 00018), inserted `ON CONFLICT DO NOTHING` in the same transaction as the Central `start` event or the Local
+  key; 00019), inserted `ON CONFLICT DO NOTHING` in the same transaction as the Central `start` event or the Local
   report, with `first_started_at` and `attempt_id`. The incident pass reads rows newer than 24 h by an index on
   `first_started_at`. New code, new arguments to known code, or known code switched to root all open it. It is grouped
   and notified by the CH12 path with no new delivery code. This is the only real-time signal for T1, and for a **Local**
@@ -595,11 +628,13 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
   there with `403`, and nothing is written. No second check is needed. The approve handler computes `approval_kind =
   self` when `decided_by` equals the revision author, inside the transaction, after locking the revision.
 - **Step-up.** Every human write already requires an elevated session. This is unchanged and not relaxed.
-- **Schema** (migration 00018):
-  - drop the column check created by 00006 line 74. PostgreSQL names a column-level CHECK `<table>_<column>_check`, so
-    the statement is `ALTER TABLE cronhub.job_approvals DROP CONSTRAINT job_approvals_decided_by_check` (no `IF
-    EXISTS`, no dynamic SQL, which the plugin SQL rules forbid). A migration test asserts the name in `pg_constraint`
-    before and its absence after.
+- **Schema** (migration 00019):
+  - drop the column check created by 00006 line 74. It is `CHECK (decided_by <> revision_author)`, which names two
+    columns, so PostgreSQL names it `<table>_check`, not `<table>_<column>_check`: the name is
+    **`job_approvals_check`** (the earlier draft of this ADR said `job_approvals_decided_by_check`, which does not
+    exist and made migration 00019 fail). The statement is `ALTER TABLE cronhub.job_approvals DROP CONSTRAINT
+    job_approvals_check` (no `IF EXISTS`, no dynamic SQL, which the plugin SQL rules forbid). A migration test asserts
+    the name in `pg_constraint` before and its absence after.
   - add `approval_kind text NOT NULL DEFAULT 'independent' CHECK (approval_kind IN ('independent','self'))`
   - add `CHECK ((approval_kind = 'self') = (decided_by = revision_author))`
   - add `script_author_approved boolean NOT NULL DEFAULT false` (§6.4)
@@ -623,7 +658,7 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
 
 ## 6. Managed scripts (D5)
 
-### 6.1 Data model (migration 00017)
+### 6.1 Data model (migration 00018)
 
 `cronhub.scripts` holds one row per script:
 
@@ -644,7 +679,7 @@ statement exists) and the audit chain. A database-level attacker is out of scope
 | Column | Constraint |
 |---|---|
 | `id`, `script_id`, `version_number` | `UNIQUE (script_id, version_number)`, `UNIQUE (id, sha256)` for the composite FK below |
-| `content bytea` | `octet_length(content) BETWEEN 1 AND 262144` (256 KiB). Valid UTF-8 without NUL, checked in Go. Lines end in LF, and CR LF is refused with 422 rather than silently rewritten, so the digest is of exactly what the author saw. |
+| `content bytea` | `octet_length(content) BETWEEN 1 AND 262144` (256 KiB). Valid UTF-8 without NUL, checked in Go. Lines end in LF, and CR LF is refused with 422 rather than silently rewritten, so the digest is of exactly what the author saw. To stop code from being hidden from an approver (Trojan Source), the check is by Unicode category and refuses with `422 /content` and the line number: every control (Cc, so CR, ESC, DEL and C1) except TAB and LF, every format character (Cf: bidirectional controls, zero-width characters, tags U+E0001–E007F, the BOM, the soft hyphen), line and paragraph separators (Zl, Zp), private use, surrogates and unassigned code points, plus the blank-looking but non-Cf U+034F, U+115F, U+1160, U+17B4, U+17B5, U+180B–180F, U+2800, U+3164, U+FE00–FE0F, U+FFA0 and U+E0100–E01EF. Letters, combining marks (Mn, so Vietnamese diacritics) and visible whitespace (Zs: U+00A0, U+2000–200A, U+3000) are accepted; the editor should render that whitespace distinctly. The same check applies to the script `name` and `description` and to a parameter `description`, `default`, enum values and `pattern`, each with its own pointer.
 | `sha256 bytea` | `CHECK (sha256 = sha256(content))`, so PostgreSQL itself guarantees the digest |
 | `interpreter text` | `CHECK (interpreter IN ('bash','sh','python3'))`. The set is closed and grows only by migration. |
 | `parameters jsonb` | The contract of §6.3, validated in Go, at most 32 entries |
@@ -652,9 +687,11 @@ statement exists) and the audit chain. A database-level attacker is out of scope
 | `revoked_by`, `revoked_at`, `revoke_reason` | Kill of a known-bad version (§6.7). The only mutable fields, on a separate table `script_version_revocations` so the version row stays insert-only. |
 
 Quota: at most 500 scripts and 20 000 versions per scope, and 512 MiB of content per scope. These are checked in the
-write transaction under a row lock on `scope_settings` (`script_bytes`).
+write transaction against the per-scope counters of `cronhub.script_quota` (`script_count`, `version_count`,
+`script_bytes`, migration **00021**, B5), upserted under the row lock of the scope's counter row. `scope_settings` is not
+used, because its row does not exist until a manager saves settings. A refused write is `409 script_quota_exceeded`.
 
-`cronhub.job_revisions` gets new columns (migration 00018). Older migrations are not edited:
+`cronhub.job_revisions` gets new columns (migration 00019). Older migrations are not edited:
 
 - `task_kind text NOT NULL DEFAULT 'catalog' CHECK (task_kind IN ('catalog','script'))`
 - `script_version_id uuid` and `script_digest bytea`, with `FOREIGN KEY (script_version_id, script_digest) REFERENCES
@@ -671,7 +708,7 @@ write transaction under a row lock on `scope_settings` (`script_bytes`).
 
 `cronhub.job_executions` gets `arguments jsonb` (Manual overrides, §6.3), `arguments_digest` (of the Manual values,
 part of the idempotency fingerprint) and `effective_args_digest` (of the merged effective arguments, §4.3). All three
-and `cronhub.root_first_starts` are in migration 00018 (B1), so B6 does not depend on B3's migrations.
+and `cronhub.root_first_starts` are in migration 00019 (B1), so B6 does not depend on B3's migrations.
 
 ### 6.2 Authoring API
 
@@ -681,7 +718,7 @@ problem+json:
 | Route | Permission | Notes |
 |---|---|---|
 | `POST /cronhub/scripts` | `cronhub:write` | Creates the script and version 1. Body: slug, name, description, interpreter, `content` (string), parameters, reason. Answers `Mutation` + ETag. |
-| `POST /cronhub/scripts/{id}/versions` | `cronhub:write` | If-Match `"v<script version>"`. Creates the next version with `parent_version_id`. An identical digest to the latest version is `409 script_version_unchanged`. |
+| `POST /cronhub/scripts/{id}/versions` | `cronhub:write` | If-Match `"v<script version>"`. Creates the next version with `parent_version_id`. A version whose content digest, interpreter **and** parameters contract are all identical to the latest version is `409 script_version_unchanged` (the digest covers content only, so a change of interpreter or contract alone is a new version). |
 | `POST /cronhub/scripts/{id}/archive` | `cronhub:write` | No new revision may reference the script. Published revisions keep running. |
 | `POST /cronhub/scripts/{id}/versions/{version}/revoke` | `cronhub:manage` | §6.7 |
 | `GET /cronhub/scripts`, `GET /cronhub/scripts/{id}` | `cronhub:read` | Keyset list (`page_size`, `page_token`, `include_total`, filters `q`, `interpreter`, `archived`), ETag and 304 on detail. Metadata only. |
@@ -695,7 +732,7 @@ review it. Read-only users (`viewer`) see names, versions, digests and the param
 permission check for `content` and `diff` is the exact-scope `Authz.Check` used elsewhere, done before the row is read.
 Plan line 11 ("no command on the UI") is overridden by D5 for these users only; catalog tasks still show no command.
 
-**Secret guard.** On write, content is checked in two tiers. **Blocking** (`422 script_contains_secret`, line number,
+**Secret guard.** On write, content is checked in two tiers; the blocking tier also covers the script `name` and `description` and a parameter `default`, enum value, `description` and `pattern` (`422 script_contains_secret` with a `pointer`). **Blocking** (`422 script_contains_secret`, line number,
 no value): literal credentials with a recognizable shape: `Bearer`/`Basic` followed by a token, `wkmt_`/`wken_` tokens,
 PEM `PRIVATE KEY` blocks, AWS-style access keys. **Warning**: `password=`-like assignments, which in scripts are mostly
 legitimate (`PASSWORD=$(cat /etc/…)`); the write succeeds only with `acknowledge_secret_warning: true`, which is
@@ -728,7 +765,9 @@ Value sources:
 **Delivery.** Values reach the script as environment variables `CRONHUB_PARAM_<NAME>`, never as argv, which other users
 can read in `/proc/*/cmdline`, and never by string interpolation. The editor shows a quoting reminder.
 
-Parameters are not for secrets. A value that matches the secret guard is refused.
+Parameters are not for secrets. A value that matches the secret guard is refused. An integer `default` is limited to ±2^53 (it travels as a JSON number decoded as a double); a larger default is refused. `min` and `max` are exact 64-bit integers.
+
+**Diff cost.** The server diff is bounded: Myers search capped at an edit distance of 500 (beyond it the changed middle is shown as one replaced block, still a correct diff), and at most 4 diffs run at once per process and 1 per actor; the others get `429 rate_limited` with `Retry-After`.
 
 ### 6.4 Approval: the revision flow, unchanged in shape
 
@@ -847,11 +886,41 @@ revocation does not take effect at once while a machine is offline (local-mode �
 - `b.catalog @>` checks become "catalog entry trusted" for catalog revisions, or "`managed_script/1` advertised and the
   interpreter advertised" for script revisions.
 - **App rollback.** 0.5.0 code reads `catalog_id` as a non-null string and does not know `approval_kind`. It works on
-  the 00017–00021 schema **as long as no script revision exists** (all new columns have defaults, and a self-approved
+  the 00018–00023 schema **as long as no script revision exists** (all new columns have defaults, and a self-approved
   row breaks no 0.5 query). Once the first script revision is written, rollback to 0.5 is not supported; the procedure
   is roll forward. B1 ships a runbook query (`SELECT count(*) FROM cronhub.job_revisions WHERE task_kind='script'`)
   and the upgrade notes state the rule. Making 0.5.x tolerant was rejected: it would be a release of old code just to
   support a downgrade window.
+
+**Rollback runbook (shipped by B1).** Before rolling the app back to 0.5.x, run:
+
+```sql
+SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';
+```
+
+- `0`: roll back. 0.5 code works on the 00018–00019 schema (every new column has a default, `catalog_id` is still
+  non-NULL for every row, and the 0.5 approve insert is accepted with the default `approval_kind = 'independent'`).
+- more than `0`: do **not** roll back; roll forward. A script revision has a NULL `catalog_id`, which 0.5 code cannot
+  scan.
+
+goose runs 00019's Down first, then 00018's. Both refuse on purpose and delete nothing:
+
+- 00019 Down: a script revision exists (`catalog_id` would become NULL under `SET NOT NULL`, SQLSTATE 23502), or a
+  self-approval exists (the restored `job_approvals_check` forbids it, 23514).
+- 00018 Down: any script exists (`ADD CONSTRAINT ... CHECK (false)` on `cronhub.scripts` fails on a non-empty table,
+  23514), so script content is never dropped silently.
+
+The Down sections are for a fresh database and for tests, not for production rollback.
+
+Notes for later PRs: `job_revisions.catalog_id` is now nullable, so the revision JSON carries `catalog_id: null` for a
+script revision; B5 must record that in the OpenAPI `x-changelog`. There is no index on `job_revisions
+(script_version_id)` yet; B6 adds it (own `NO TRANSACTION` file, `CONCURRENTLY`) when it starts querying by version.
+`root_first_starts.attempt_id` has no foreign key, so the row outlives attempt retention. The three new
+`job_executions` CHECKs are `NOT VALID` to avoid a table scan under lock; a later `VALIDATE CONSTRAINT` is optional.
+
+B1 deliberately keeps the schema default `max_run_seconds = 3600` (existing and 0.5-written revisions keep the one-hour
+limit). The `min(21600, max_run_cap_seconds)` default for a **new** revision is applied by the application in B2. The
+per-scope script quota counter (`script_bytes`, §6.1) is part of B5, not B1.
 
 ## 7. API and OpenAPI
 
@@ -865,7 +934,7 @@ Plugin 0.6.0. A single `x-changelog` entry lists:
 - the heartbeat `profile`
 - `not_after` and `queue_position` on attempts
 - the new codes
-- migrations 00017–00021, with "00001–00016 are unchanged"
+- migrations 00018–00023 (00021 is `script_quota`), with "00001–00017 are unchanged"
 - no new permission; `self_action_forbidden` marked deprecated (no longer returned, §5.1)
 - the batched check route and the result/report `reason` field
 
@@ -875,7 +944,8 @@ New stable codes, registered with `apierr.Register` and returned as problem+json
 |---|---|---|
 | `script_contains_secret` | 422 | Content or parameter looks like a secret |
 | `script_version_unchanged` | 409 | Same digest as the latest version |
-| `script_revoked` | 409 | Version revoked (publish, fetch, claim) |
+| `script_revoked` | 409 | Version revoked (publish, fetch, claim; also a second revoke) |
+| `script_quota_exceeded` | 409 | The scope reached 500 scripts, 20 000 versions or 512 MiB of content (B5) |
 | `script_archived` | 409 | New revision references an archived script |
 | `run_as_not_offered` | 422 (pointer `/run_as`) | A target does not advertise the account |
 
@@ -957,7 +1027,7 @@ generated clients and a diff review.
 | Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. **No incident and no notification** is produced by any self-approval. The DB CHECK refuses a wrong label. |
 | Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content (blocking and warning tiers). A Manual parameter out of contract, and a root string parameter outside the safe set. An old runner as target. A viewer opening a version. A revision with a half-NULL script reference. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. The viewer gets metadata without `content`, and 403 on diff. The half-NULL row is refused by the DB. Nothing is written to disk outside the cache. |
 | Drain and upgrade | `drain --wait` with a 3 h run in flight; package upgrade during a run; restart with `attempt.json` from 0.5; downgrade attempt with a non-empty `attempts/`. | No new start during drain (`skipped_overlap`, `reason: draining`). The run finishes and reports. Post-install does not restart while runs are in flight. The old `attempt.json` is moved into `attempts/` and resolved. The runbook blocks the downgrade. |
-| Rolling upgrade | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00017–00021 schema with and without a script revision. | Catalog jobs are unaffected in every combination. Long, script and root revisions target only capable runners (`long_run/1`, `managed_script/1`, `run_as/1`). App rollback works with no script revision; with one, the runbook query blocks it and the procedure is roll forward (§6.8). |
+| Rolling upgrade | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00018–00023 schema with and without a script revision. | Catalog jobs are unaffected in every combination. Long, script and root revisions target only capable runners (`long_run/1`, `managed_script/1`, `run_as/1`). App rollback works with no script revision; with one, the runbook query blocks it and the procedure is roll forward (§6.8). |
 
 ### 11.2 Unit and DB tests per PR
 
@@ -994,10 +1064,10 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 
 | PR | Model | After | Scope |
 |---|---|---|---|
-| B1 | S, A review | CH14 | Migrations **00017** (scripts, versions, revocations) and **00018** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_decided_by_check`, execution argument digests, `root_first_starts`, runner profile, settings `max_run_cap_seconds` default 21 600). Governance and ledger types, no behaviour change. Rollback runbook query. |
-| B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00019** index. Long revisions accepted only for `long_run/1` targets. |
+| B1 | S, A review | CH14 | Migrations **00018** (scripts, versions, revocations) and **00019** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_check` (the auto-name of the 00006 column CHECK), execution argument digests, `root_first_starts`, runner profile, settings `max_run_cap_seconds` default 21 600). Rollback runbook query. No Go types for the new fields: governance types come with B4/B5 and ledger types with B2/B6, where behaviour uses them. |
+| B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00020** index. Long revisions accepted only for `long_run/1` targets. |
 | R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. |
-| B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00020**), indexes (**00021**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile |
+| B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00022**), indexes (**00023**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile |
 | R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
 | B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
 | B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
@@ -1005,10 +1075,10 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | R3 | **A writes, S tests** | B6 | Runner: `execution` config, accounts/run_as, interpreter allowlist, cache, memfd, env sanitising, kill-switch files on the local ticker, `reason` field, head+tail capture |
 | R4 | **A writes, S tests** | R3 | `cronhub-task-launcher` (socket + service units, `launcher/1` schema, peer check, own config validation, journal log), `task-exec` helper + exec socket with kill message (§4.4), runner-death handling (socket EOF, startup sweep through the launcher), launcher-unavailable gating + `runner_launcher_unavailable` incident, `setup` packaging, `AccessDenied` tests, supported-host lab proofs and report, README |
 | F1 | S, A review | B5, B4 | UI: scripts tab, editor/diff (write/approve only), revision editor fields, approve dialog notices, Manual typed inputs, badges, publish-dialog copy (drain, Local ~12 h, publish clears pause) |
-| M1 | S | B5 | MCP `list_scripts`, `get_revision_summary` |
+| M1 | S | B5 | MCP `list_scripts`, `get_revision_summary`. B4 deliberately adds no MCP tool: a new `mcp_tools` manifest entry changes the capability approval hash and would put CronHub in `pending_approval`, so the summary (fields: task kind, script digest, `run_as`, `approval_kind`, `script_author_approved`, overlap policy) ships here with the other manifest change. |
 | L1 | S + A review | all | CH14 long-run profile re-run, acceptance rows of §11.1, lab proofs of §4.4, independent security review of B4/B6/R1/R3/R4 (a reviewer who is not the author, plan §4) |
 
-Migration numbers follow merge order: B1 00017–00018, B2 00019, B3 00020–00021. The critical path is B1 → B2 → R1 → B6 → R3 → R4. B4 and B5 can run in parallel with B2 and R1. At most three agents
+Migration numbers follow merge order. 00017 belongs to F7 (`00017_incident_state.sql`, incremental incidents), which merges first: B1 00018–00019, B2 00020, B5 00021, B3 00022–00023. The critical path is B1 → B2 → R1 → B6 → R3 → R4. B4 and B5 can run in parallel with B2 and R1. At most three agents
 work at once (plan §4).
 
 ## 13. Open questions for the owner
@@ -1023,7 +1093,7 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | P1-1 FK bypass | `MATCH FULL` plus both-non-null CHECK (§6.1) |
 | P1-2 GRANT forbidden | Immutability rewritten: CHECK + NO ACTION FK for referenced versions, Go + audit otherwise (§6.1) |
 | P1-3 Local regression | Pools `central_slots` 1 / `local_slots` 8 + shared `max_tasks`; only Central counted at the center (§3.4) |
-| P1-4 numbering | B1 00017–00018, B2 00019, B3 00020–00021 (§12) |
+| P1-4 numbering | B1 00018–00019, B2 00020, B5 00021, B3 00022–00023 (§12) |
 | P1-5 two-table index | `attempts(target_id) WHERE finished_at IS NULL` + `targets(job_id, runner_id)`; denormalization rejected (§3.3) |
 | P1-6 drain | Asynchronous drain, `drain --wait`, post-install rule, state migration, downgrade only when drained (§2.2) |
 | P1-7 shared cgroup | Transient units for every script and root task; catalog concurrency needs the drop-in with `OOMPolicy=continue` (§3.4, §4.4) |
@@ -1052,7 +1122,7 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | P2-A drop-in coupling | Drop-in only for catalog parallel or long; `long_run/1` independent; `OOMPolicy` checked on systemd ≥ 243 only (§3.4) |
 | P2-B writable paths | Account `working_directory` + `read_write_paths` as `ReadWritePaths=`; `limits` in the §4.1 example |
 | P2-C socket hygiene | `SOCK_CLOEXEC`, one request + one status per connection, `SO_PEERPIDFD` where available (§4.4) |
-| P2-D effective args | `effective_args_digest` on executions + `root_first_starts` table, both in 00018 (B1); Local delay noted in T1 (§4.3, §6.1) |
+| P2-D effective args | `effective_args_digest` on executions + `root_first_starts` table, both in 00019 (B1); Local delay noted in T1 (§4.3, §6.1) |
 | P2-E lab matrix | cgroup v1/hybrid enforcement and systemd 239 transient properties added (§4.4) |
 | Nits | MCP lists `script_author_approved`; `held_attempt_ids` bounded and validated; drain runbook (exit 0, `systemctl start`, Local ticks missed); `NoNewPrivileges` line for root units |
 

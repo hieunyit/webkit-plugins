@@ -132,9 +132,7 @@ func (r *revisionRecord) transition(op Operation, change Change, activeNumber in
 		}
 		r.state.Submitted = change
 	case OpApprove, OpReject:
-		if r.revision.Created.ActorID == change.ActorID {
-			return ErrSelfApproval
-		}
+		// D4 (revised): the author may decide their own revision. Who may decide is the caller's permission check.
 		if r.state.Submitted.At.IsZero() || r.state.Review.Decision != "" {
 			return ErrConflict
 		}

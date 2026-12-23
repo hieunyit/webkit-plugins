@@ -12,9 +12,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
- r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.created_at,r.created_by,r.rollback_of_id,
- sub.submitted_at,a.decided_at,pub.published_at,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,
+var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
+ r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.created_at,r.created_by,r.rollback_of_id,
+ sub.submitted_at,a.decided_at,pub.published_at,
+ ` + approvalKindExpr("a") + ` AS approval_kind,(CASE WHEN a.decision='approve' THEN a.script_author_approved END) AS script_author_approved,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,
  CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
       WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END AS state`
 
@@ -23,9 +24,9 @@ const jobRevisionJoins = `cronhub.job_revisions r
  LEFT JOIN cronhub.job_approvals a ON a.job_id=r.job_id AND a.revision_id=r.id
  LEFT JOIN cronhub.job_publications pub ON pub.job_id=r.job_id AND pub.revision_id=r.id`
 
-const selectJobRevision = `SELECT ` + jobRevisionColumns + ` FROM ` + jobRevisionJoins
+var selectJobRevision = `SELECT ` + jobRevisionColumns + ` FROM ` + jobRevisionJoins
 
-const jobRevisionDetail = `SELECT to_jsonb(item) FROM cronhub.jobs j
+var jobRevisionDetail = `SELECT to_jsonb(item) FROM cronhub.jobs j
  CROSS JOIN LATERAL (` + selectJobRevision + ` WHERE r.job_id=j.id AND r.id=$3) item
  WHERE j.scope_id=$1 AND j.id=$2`
 
@@ -37,10 +38,12 @@ var revisionListSpec = listSpec{
 	from:    jobRevisionJoins + ` JOIN cronhub.jobs j ON j.id=r.job_id`,
 	payload: `(SELECT to_jsonb(x) FROM (SELECT ` + jobRevisionColumns + `) x)`,
 	keys:    []string{"r.revision_number", "r.id"},
+	filters: []listFilter{{name: "approval_kind", column: approvalKindExpr("a"), kind: query.KindString, enum: approvalKinds}},
 	schema: query.Schema{
 		Fields: map[string]query.FieldSpec{
-			"scope_id": {Column: "j.scope_id", Kind: query.KindUUID},
-			"job_id":   {Column: "r.job_id", Kind: query.KindUUID},
+			"scope_id":      {Column: "j.scope_id", Kind: query.KindUUID},
+			"job_id":        {Column: "r.job_id", Kind: query.KindUUID},
+			"approval_kind": {Column: approvalKindExpr("a"), Kind: query.KindString},
 		},
 		SortFields:  map[string]string{},
 		DefaultSort: []query.SortTerm{{Field: "revision_number", Column: "r.revision_number", Desc: true}},

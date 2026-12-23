@@ -12,11 +12,42 @@ import (
 const (
 	// LeaseTerm is the lease a claim grants and the length a renewal restores.
 	LeaseTerm = 2 * time.Minute
-	// MaxAttemptDuration bounds claim-to-finish for one attempt (an operating
-	// limit, plugin-cronhub.md section 5 pilot stop criteria: no unbounded
-	// work). A renewal never extends a lease beyond claim time plus this value.
-	MaxAttemptDuration = time.Hour
+	// MaxAttemptCeiling is the platform cap on a revision's max_run_seconds
+	// (docs/architecture/managed-scripts.md section 2.1, D1: 6 h). The schema
+	// CHECK on job_revisions.max_run_seconds enforces the same bound.
+	MaxAttemptCeiling = 6 * time.Hour
+	// CeilingGrace is added to the run maximum to form the lease ceiling. It
+	// covers the runner's own timeout kill (SIGKILL to the group plus its wait)
+	// and the delivery of the timed_out result, so a run that hits its own
+	// maximum ends timed_out, never unknown.
+	CeilingGrace = 2 * time.Minute
+	// LongRunThreshold is the largest max_run_seconds a runner without the
+	// long_run/1 capability may be given (the old 1 h runner limit).
+	LongRunThreshold = time.Hour
 )
+
+// ceilingSQL is the lease ceiling of one attempt: the claim instant plus the
+// revision's max_run_seconds (capped at MaxAttemptCeiling) plus CeilingGrace.
+const ceilingSQL = `SELECT c.occurred_at+make_interval(secs=>least(r.max_run_seconds,$2::int)+$3::int)
+        FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+        JOIN cronhub.job_revisions r ON r.id=t.revision_id
+        JOIN cronhub.execution_events c ON c.attempt_id=a.id AND c.status='claimed'
+        WHERE a.id=$1`
+
+// Ceiling returns the instant after which the lease of a claimed attempt can
+// never be renewed: claim + min(max_run_seconds, MaxAttemptCeiling) +
+// CeilingGrace (section 2.1). The server counts from the claim; the runner's
+// own timer counts from the start, so the claim and start replies carry the
+// remaining time to this instant (ceiling_remaining_seconds). ErrNotFound when
+// the attempt has no claim.
+func Ceiling(ctx context.Context, tx pgx.Tx, attempt uuid.UUID) (time.Time, error) {
+	var ceiling time.Time
+	err := tx.QueryRow(ctx, ceilingSQL, attempt, int(MaxAttemptCeiling/time.Second), int(CeilingGrace/time.Second)).Scan(&ceiling)
+	if err != nil {
+		return time.Time{}, scopedError(err)
+	}
+	return instant(ceiling), nil
+}
 
 var (
 	// ErrLeaseLost: the attempt is not running under this lease any more
@@ -84,11 +115,10 @@ func Renew(ctx context.Context, tx pgx.Tx, key Address, source uuid.UUID, number
 	if number != renewals+1 {
 		return time.Time{}, ErrRenewalOrder
 	}
-	var claimed time.Time
-	if err = tx.QueryRow(ctx, `SELECT occurred_at FROM cronhub.execution_events WHERE attempt_id=$1 AND status='claimed'`, id).Scan(&claimed); err != nil {
+	ceiling, err := Ceiling(ctx, tx, id)
+	if err != nil {
 		return time.Time{}, err
 	}
-	ceiling := instant(claimed).Add(MaxAttemptDuration)
 	if !current.Before(ceiling) {
 		return time.Time{}, ErrLeaseLimit
 	}
