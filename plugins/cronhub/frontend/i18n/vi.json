@@ -13,7 +13,8 @@
     "settings": "Cấu hình",
     "executions": "Lần thực thi",
     "calendar": "Lịch chạy",
-    "incidents": "Sự cố"
+    "incidents": "Sự cố",
+    "scripts": "Script"
   },
   "common": {
     "scope": "Không gian làm việc",
@@ -38,7 +39,10 @@
     "close": "Đóng",
     "noScopes": "Bạn chưa có quyền trên không gian làm việc nào. Hãy nhờ quản trị viên cấp vai trò CronHub trên một không gian làm việc.",
     "scopesTruncated": "Chỉ hiển thị 100 không gian làm việc đầu tiên.",
-    "accessUnavailable": "Không kiểm tra được quyền của bạn trên không gian làm việc này."
+    "accessUnavailable": "Không kiểm tra được quyền của bạn trên không gian làm việc này.",
+    "durationHours": "{{count}} giờ",
+    "durationMinutes": "{{count}} phút",
+    "durationHoursMinutes": "{{hours}} giờ {{minutes}} phút"
   },
   "dashboard": {
     "jobs": "Công việc",
@@ -97,7 +101,7 @@
     "timezone": "Múi giờ (IANA, bắt buộc với chế độ central)",
     "createDraft": "Tạo bản nháp",
     "createRevision": "Gửi phiên bản mới",
-    "approvalHint": "Người có quyền khác phải duyệt và phát hành phiên bản trước khi có thể chạy.",
+    "approvalHint": "Người có quyền duyệt phải duyệt và phát hành phiên bản trước khi có thể chạy. Người duyệt được phép duyệt phiên bản do chính mình viết; khi đó phiên bản mang nhãn tự duyệt.",
     "revisionHistory": "Lịch sử phiên bản · {{slug}}",
     "noRevisions": "Không có phiên bản nào.",
     "compareRevision": "So sánh với phiên bản đang hoạt động",
@@ -145,13 +149,34 @@
       "run": "Tạo một lần thực thi của bản đã phát hành trên các runner đích.",
       "pause": "Lịch chạy dừng cho đến khi công việc được tiếp tục hoặc phát hành lại. Các lượt đã được runner nhận không bị ngắt.",
       "rollback": "Tạo bản mới sao chép bản {{number}}. Bản này phải được phê duyệt và phát hành lại mới có hiệu lực. Các thay đổi sẽ áp dụng liệt kê bên dưới.",
-      "resume": "Lịch chạy hoạt động lại từ phút kế tiếp. Các lượt đến hạn trong lúc tạm dừng bị bỏ qua, không chạy bù. Lượt đang chạy hoặc chưa xác định được giữ nguyên."
+      "resume": "Lịch chạy hoạt động lại từ phút kế tiếp. Các lượt đến hạn trong lúc tạm dừng bị bỏ qua, không chạy bù. Lượt đang chạy hoặc chưa xác định được giữ nguyên.",
+      "publishDrain": "Các lần chạy đã bắt đầu vẫn tiếp tục với phiên bản trước cho đến khi xong hoặc hết thời gian chạy tối đa ({{duration}}). Phát hành không bao giờ dừng chúng; hãy huỷ lần thực thi nếu cần.",
+      "publishClearsPause": "Công việc này đang tạm dừng. Phát hành sẽ gỡ trạng thái tạm dừng: lịch chạy hoạt động lại.",
+      "publishLocal": "Công việc Local: máy có thể vẫn chạy phiên bản trước tới {{hours}} giờ trước khi thay đổi có hiệu lực."
     },
     "pauseReason": "Lý do tạm dừng",
     "offlineMinutes": "Thời hạn chạy ngoại tuyến (phút)",
     "offlineHint": "Thời gian tối đa runner được tự chạy lịch này khi không liên lạc được với máy chủ, từ 5 đến 240 phút. Không được vượt giới hạn của workspace trong Cài đặt.",
     "localExplanation": "Runner tự giữ và tự kích hoạt lịch này, kể cả khi mất kết nối tới máy chủ, nhưng chỉ trong thời hạn ngoại tuyến bên dưới và chỉ khi đang giữ đúng phiên bản đã duyệt. Mỗi lần chạy được báo lại sau đó. Tạm dừng là một yêu cầu mà từng máy phải xác nhận. Cần bật chế độ Local cho workspace trong Cài đặt và bật trên runner.",
-    "offlineRefused": "Workspace không cho phép thời hạn ngoại tuyến này. Hãy chọn thời gian ngắn hơn hoặc nâng giới hạn trong Cài đặt."
+    "offlineRefused": "Workspace không cho phép thời hạn ngoại tuyến này. Hãy chọn thời gian ngắn hơn hoặc nâng giới hạn trong Cài đặt.",
+    "scriptAuthorApproved": "Người viết script đã duyệt",
+    "approvalKind": {
+      "self": "Tự duyệt",
+      "independent": "Người khác duyệt"
+    },
+    "selfApprovalNotice": "Bạn là người viết phiên bản này. Duyệt sẽ được ghi nhận là tự duyệt, hiển thị trong lịch sử, nhật ký kiểm toán và danh sách công việc.",
+    "maxRunLine": "Thời gian chạy tối đa: {{duration}}",
+    "maxRunMinutes": "Thời gian chạy tối đa (phút)",
+    "maxRunDefault": "Mặc định",
+    "maxRunHint": "Từ 1 đến 360 phút. Để trống để dùng mặc định: 6 giờ, hoặc giới hạn của workspace nếu thấp hơn (hiện là {{cap}}), và 1 giờ khi runner đích không hỗ trợ chạy dài. Runner cũng có thể hạ xuống giới hạn riêng của nó.",
+    "maxRunHung": "Một lần chạy bị treo giữ chỗ của runner cho đến hết thời gian này, nên với chính sách chồng lấp \"bỏ qua\", mọi lần chạy đến hạn trong khoảng đó sẽ bị bỏ qua. Hãy đặt giá trị thấp hơn nếu công việc ngắn. Không sửa được giá trị sau khi lưu; muốn đổi thì tạo phiên bản mới.",
+    "maxRunHandover": "Với công việc Local, chuyển sang phiên bản mới có thể mất tới gấp đôi thời gian này (lần chạy đang dở cộng một lần chạy lấy từ hàng đợi trước khi lệnh dừng tới).",
+    "maxRunRefused": "Thời gian chạy tối đa vượt giới hạn của workspace hoặc của một runner đích. Hãy giảm xuống, hoặc đổi giới hạn trong Cấu hình.",
+    "inFlight_other": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
+    "inFlightOpen": "Mở danh sách thực thi",
+    "inFlight_one": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
+    "maxRunKeep": "Giữ giá trị hiện tại",
+    "maxRunHintRevise": "Từ 1 đến 360 phút. Để nguyên (hoặc để trống) để giữ đúng giá trị hiện tại của công việc. Giới hạn của workspace là {{cap}}, và runner đích có thể có giới hạn thấp hơn. Runner không hỗ trợ chạy dài chỉ nhận 1 giờ."
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -171,7 +196,15 @@
     "applyOffline": "Lưu giới hạn chế độ Local",
     "offlineApplyTitle": "Đổi giới hạn chế độ Local",
     "offlineHint": "Giảm hoặc tắt sẽ dừng mọi runner Local ở lần liên lạc kế tiếp. Runner cũng cần bật local_schedule trong cấu hình của nó.",
-    "needCatalog": "Hãy chọn và lưu catalog và chính sách đang dùng trước."
+    "needCatalog": "Hãy chọn và lưu catalog và chính sách đang dùng trước.",
+    "runCapTitle": "Giới hạn thời gian chạy tối đa",
+    "runCapCurrent": "Một phiên bản được xin thời gian chạy tối đa tới {{duration}}.",
+    "runCapChoice": "Thời gian chạy tối đa lớn nhất",
+    "applyRunCap": "Lưu giới hạn thời gian chạy",
+    "runCapApplyTitle": "Đổi giới hạn thời gian chạy tối đa",
+    "runCapHint": "Mặc định của phiên bản mới là 6 giờ hoặc giới hạn này, lấy giá trị thấp hơn. Một lần chạy bị treo giữ runner bận tới hết thời gian chạy tối đa.",
+    "runCapLowered": "Hạ giới hạn không dừng lần chạy đang chạy. Phiên bản vượt giới hạn mới không còn được duyệt, phát hành hay chạy, và các lần chạy theo lịch của nó bị từ chối.",
+    "runCapUnchanged": "Hãy chọn một giá trị khác trước."
   },
   "run": {
     "logs": "Nhật ký thực thi",
@@ -242,7 +275,14 @@
     "subject": "Đối tượng",
     "occurrences": "Số lần",
     "first_seen_at": "Thấy lần đầu",
-    "last_seen": "Thấy lần cuối"
+    "last_seen": "Thấy lần cuối",
+    "interpreter": "Trình thông dịch",
+    "latest_version": "Phiên bản mới nhất",
+    "digest": "SHA-256",
+    "size": "Kích thước",
+    "version_number": "Phiên bản",
+    "author": "Người tạo",
+    "archived": "Lưu trữ"
   },
   "actions": {
     "history": "Lịch sử",
@@ -261,7 +301,12 @@
     "reconcile": "Đối soát",
     "resume": "Tiếp tục",
     "acknowledge": "Xác nhận đã nhận",
-    "resolve": "Đóng sự cố"
+    "resolve": "Đóng sự cố",
+    "addVersion": "Thêm phiên bản",
+    "archive": "Lưu trữ",
+    "revokeVersion": "Thu hồi phiên bản",
+    "view": "Xem",
+    "diff": "So sánh"
   },
   "errors": {
     "generic": "Yêu cầu thất bại. Hãy thử lại.",
@@ -276,7 +321,13 @@
     "selfAction": "Bạn không thể tự phê duyệt hoặc phát hành thay đổi của mình. Hãy nhờ người có quyền khác.",
     "idempotencyReused": "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang và gửi lại.",
     "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại.",
-    "invalidTransition": "Lượt chạy không còn ở trạng thái cho phép thao tác này, hoặc không thể nhận kết quả đã chọn. Hãy tải lại trang và xem lại."
+    "invalidTransition": "Lượt chạy không còn ở trạng thái cho phép thao tác này, hoặc không thể nhận kết quả đã chọn. Hãy tải lại trang và xem lại.",
+    "scriptUnchanged": "Không có thay đổi: nội dung, trình thông dịch và tham số giống hệt phiên bản mới nhất. Hãy sửa gì đó rồi thêm phiên bản.",
+    "scriptArchived": "Script này đã lưu trữ và không nhận phiên bản mới.",
+    "scriptRevoked": "Phiên bản script này đã bị thu hồi và không dùng được nữa.",
+    "scriptQuota": "Workspace đã đạt giới hạn script (số script, số phiên bản hoặc tổng dung lượng). Hãy lưu trữ hoặc giảm bớt script.",
+    "scriptSecret": "Script có vẻ chứa bí mật. Hãy xoá và để bí mật trong tệp cục bộ trên máy chạy.",
+    "rateLimited": "Quá nhiều yêu cầu cùng lúc. Hãy chờ một lát rồi thử lại."
   },
   "status": {
     "queued": "Đang chờ",
@@ -339,7 +390,10 @@
     "nameRequired": "Nhập tên runner.",
     "serviceAccountRequired": "Chọn tài khoản dịch vụ.",
     "outcomeRequired": "Chọn kết quả.",
-    "offlineInvalid": "Nhập số phút nguyên từ 5 đến 240."
+    "offlineInvalid": "Nhập số phút nguyên từ 5 đến 240.",
+    "contentRequired": "Nhập mã nguồn script.",
+    "contentTooLarge": "Mã nguồn lớn hơn 256 KiB.",
+    "maxRunInvalid": "Nhập số phút nguyên từ 1 đến 360, hoặc để trống để dùng mặc định."
   },
   "filters": {
     "latest_state": "Trạng thái phiên bản",
@@ -364,7 +418,11 @@
     "kind": "Loại",
     "last_seen_at_after": "Thấy lần cuối từ",
     "last_seen_at_before": "Thấy lần cuối trước",
-    "searchIncidents": "Tìm theo tên công việc hoặc runner (từ 2 ký tự)"
+    "searchIncidents": "Tìm theo tên công việc hoặc runner (từ 2 ký tự)",
+    "approval_kind": "Cách duyệt",
+    "interpreter": "Trình thông dịch",
+    "archived": "Lưu trữ",
+    "searchScripts": "Tìm theo tên hoặc slug script (từ 2 ký tự)"
   },
   "calendar": {
     "start": "Từ",
@@ -468,5 +526,148 @@
       "acknowledged_at": "Đã xác nhận lúc",
       "resolved_at": "Đã đóng lúc"
     }
+  },
+  "script": {
+    "listHint": "Script được quản lý và các phiên bản. Mọi người đọc đều thấy tên, mã băm và hợp đồng tham số; mã nguồn chỉ hiển thị cho người có quyền ghi hoặc duyệt.",
+    "createAction": "Tạo script",
+    "emptyTitle": "Chưa có script",
+    "emptyHint": "Tạo script, rồi tham chiếu phiên bản của nó từ một phiên bản công việc.",
+    "activeOnly": "Chỉ đang dùng",
+    "archivedOnly": "Chỉ đã lưu trữ",
+    "archivedBadge": "Đã lưu trữ",
+    "revokedBadge": "Đã thu hồi",
+    "bytes_other": "{{count}} byte",
+    "backToList": "Quay lại danh sách script",
+    "metadataOnly": "Bạn xem được tên script, phiên bản, mã băm và tham số. Mã nguồn và so sánh cần quyền ghi hoặc duyệt.",
+    "noSourceForYou": "Mã nguồn chỉ hiển thị cho người có quyền ghi hoặc duyệt.",
+    "name": "Tên",
+    "slug": "Slug",
+    "slugHint": "Duy nhất trong workspace. Không đổi được.",
+    "description": "Mô tả",
+    "sha256": "SHA-256 của nội dung",
+    "archiveReason": "Lý do lưu trữ",
+    "reasonLabel": "Lý do của phiên bản này",
+    "createTitle": "Tạo script",
+    "createHint": "Tạo script và phiên bản 1 của nó. Phiên bản không thể sửa.",
+    "versionTitle": "Phiên bản mới của {{slug}}",
+    "versionHint": "Tạo phiên bản {{number}}, bắt đầu từ phiên bản mới nhất; các phiên bản công việc hiện có không thay đổi.",
+    "createSubmit": "Tạo script",
+    "versionSubmit": "Thêm phiên bản",
+    "interpreter": "Trình thông dịch",
+    "interpreterHint": "Danh sách cố định. Chỉ đổi trình thông dịch cũng tạo phiên bản mới.",
+    "interpreters": {
+      "bash": "bash",
+      "sh": "sh",
+      "python3": "python3"
+    },
+    "content": "Mã nguồn",
+    "contentHint": "UTF-8, xuống dòng LF, tối đa 256 KiB. Không bao giờ đặt bí mật trong script; hãy đọc chúng từ tệp cục bộ trên máy.",
+    "size": "{{size}} / {{max}} byte",
+    "lineNumber": "Dòng {{line}}",
+    "lineExcerpt": "Dòng {{line}}:",
+    "spaceMarker": "Ký tự giống khoảng trắng {{code}}",
+    "spaceLikeNotice_other": "{{count}} dòng có ký tự giống khoảng trắng nhưng không phải dấu cách thường (ví dụ dấu cách không ngắt). Trình xem và so sánh hiển thị nó bằng dấu đánh dấu:",
+    "hiddenCharacter": "Dòng {{line}} có ký tự vô hình hoặc ký tự điều khiển có thể che giấu mã khỏi người duyệt.",
+    "hiddenCharacterAction": "Xoá ký tự vô hình khỏi các dòng này (gõ lại dòng nếu bạn không nhìn thấy nó):",
+    "secretWarning": "Các dòng {{lines}} giống phép gán kiểu mật khẩu. Thường là hợp lệ (ví dụ đọc mật khẩu từ tệp), nhưng hãy kiểm tra không có giá trị bí mật nào được viết trong script.",
+    "secretAcknowledge": "Tôi đã kiểm tra các dòng này: không dòng nào chứa giá trị bí mật. Xác nhận này được ghi vào nhật ký kiểm toán.",
+    "secretBlockedLine": "Dòng {{line}} giống {{kind}} nên không thể lưu.",
+    "secretBlockedPointer": "Trường {{pointer}} giống {{kind}} nên không thể lưu.",
+    "secretBlockedHint": "Hãy xoá giá trị đó. Script đọc bí mật từ tệp cục bộ trên máy, không bao giờ từ mã nguồn.",
+    "secretKind": {
+      "authorization_token": "token xác thực",
+      "webkit_token": "token Webkit",
+      "private_key": "khoá riêng",
+      "aws_access_key": "khoá truy cập đám mây",
+      "other": "bí mật"
+    },
+    "versions": "Các phiên bản của {{slug}}",
+    "versionsImmutable": "Phiên bản không thể sửa. Mỗi thay đổi là một phiên bản mới; thu hồi phiên bản là không thể hoàn tác và dừng các lần chạy dùng nó.",
+    "noVersions": "Script này chưa có phiên bản.",
+    "versionName": "{{slug}} phiên bản {{number}}",
+    "versionOption": "Phiên bản {{number}}",
+    "versionView": "{{slug}} · phiên bản {{number}}",
+    "sourceOf": "Mã nguồn của {{name}}",
+    "revokedNotice": "Đã thu hồi ({{at}}): {{reason}}",
+    "diffTitle": "So sánh phiên bản",
+    "diffAgainst": "So sánh phiên bản {{number}} với",
+    "diffPick": "Chọn một phiên bản",
+    "diffSummary": "Phiên bản {{from}} đến {{to}}: thêm {{additions}}, xoá {{deletions}}.",
+    "diffIdentical": "Phiên bản {{from}} và {{to}} có nội dung giống hệt.",
+    "diffRegion": "Khác biệt giữa phiên bản {{from}} và phiên bản {{to}}",
+    "diffVersion": "Phiên bản {{number}}",
+    "diffOldLine": "Cũ",
+    "diffNewLine": "Mới",
+    "diffAdded": "Dòng thêm",
+    "diffRemoved": "Dòng xoá",
+    "diffBusy": "Máy chủ đang bận với các phép so sánh khác. Hãy thử lại sau một lát.",
+    "diffBusyAfter": "Máy chủ đang bận với các phép so sánh khác. Hãy thử lại sau {{seconds}} giây.",
+    "diffRetry": "Thử lại",
+    "targetLine": "Script {{slug}}",
+    "targetVersionLine": "Script {{slug}}, phiên bản {{number}}",
+    "dialog": {
+      "archive": "Lưu trữ {{slug}}",
+      "revoke": "Thu hồi phiên bản {{number}} của {{slug}}"
+    },
+    "consequence": {
+      "archive": "Không phiên bản hay phiên bản công việc mới nào dùng được script này. Phiên bản công việc đã phát hành vẫn tiếp tục chạy.",
+      "revoke": "Phanh khẩn cấp, không thể hoàn tác: các lần chạy dùng phiên bản này bị dừng và không phiên bản công việc nào chạy được nó. Đây không phải là một lần duyệt. Runner Local đang ngoại tuyến vẫn tiếp tục chạy phiên bản đã thu hồi cho đến hết thời hạn ngoại tuyến; nó chỉ biết việc thu hồi khi kết nối lại với máy chủ."
+    },
+    "param": {
+      "title": "Tham số",
+      "hint": "Giá trị tới script dưới dạng biến môi trường CRONHUB_PARAM_<TÊN>. Không bao giờ dùng tham số cho bí mật.",
+      "none": "Không có tham số.",
+      "entry": "Tham số {{name}}",
+      "name": "Tên",
+      "nameOf": "Tên của tham số {{index}}",
+      "type": "Kiểu",
+      "typeOf": "Kiểu của {{name}}",
+      "types": {
+        "string": "Văn bản",
+        "integer": "Số nguyên",
+        "boolean": "Có/Không",
+        "enum": "Một trong danh sách"
+      },
+      "maxLength": "Độ dài tối đa",
+      "maxLengthOf": "Độ dài tối đa của {{name}}",
+      "pattern": "Mẫu (RE2)",
+      "patternHint": "Máy chủ neo hai đầu: toàn bộ giá trị phải khớp.",
+      "patternOf": "Mẫu của {{name}}",
+      "min": "Giá trị nhỏ nhất",
+      "minOf": "Giá trị nhỏ nhất của {{name}}",
+      "max": "Giá trị lớn nhất",
+      "maxOf": "Giá trị lớn nhất của {{name}}",
+      "values": "Giá trị cho phép",
+      "valuesHint": "Mỗi dòng một giá trị, từ 1 đến 64 giá trị.",
+      "valuesOf": "Giá trị cho phép của {{name}}",
+      "default": "Mặc định",
+      "defaultHint": "Tuỳ chọn. Không bao giờ là bí mật.",
+      "defaultOf": "Mặc định của {{name}}",
+      "description": "Mô tả",
+      "descriptionOf": "Mô tả của {{name}}",
+      "required": "Bắt buộc",
+      "requiredOf": "{{name}} là bắt buộc",
+      "manual": "Người vận hành đặt được khi chạy Manual",
+      "manualOf": "{{name}} đặt được khi chạy Manual",
+      "add": "Thêm tham số",
+      "remove": "Xoá",
+      "removeOf": "Xoá tham số {{name}}",
+      "fixFirst": "Hãy sửa các tham số được đánh dấu trước.",
+      "problem": {
+        "name": "Dùng tên chữ thường tối đa 32 ký tự: chữ cái, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái.",
+        "duplicate": "Tên tham số phải khác nhau.",
+        "range": "Số nguyên cần giá trị nhỏ nhất và lớn nhất là số nguyên, nhỏ nhất đứng trước.",
+        "enumValues": "Cho từ 1 đến 64 giá trị cho phép.",
+        "enumDefault": "Giá trị mặc định phải thuộc danh sách cho phép.",
+        "integerDefault": "Giá trị mặc định phải là số nguyên trong khoảng.",
+        "maxLength": "Độ dài tối đa phải là số nguyên từ 1 đến 1024."
+      }
+    },
+    "bytes_one": "{{count}} byte",
+    "spaceLikeNotice_one": "{{count}} dòng có ký tự giống khoảng trắng nhưng không phải dấu cách thường (ví dụ dấu cách không ngắt). Trình xem và so sánh hiển thị nó bằng dấu đánh dấu:",
+    "hiddenMarker": "Ký tự ẩn {{code}}",
+    "conflictLatest": "Phiên bản mới nhất",
+    "loadFailed": "Không tải được phiên bản hiện tại của script nên chưa thể lưu. Hãy đóng hộp thoại và thử lại.",
+    "paramPointer": "tham số {{name}} ({{field}})"
   }
 }

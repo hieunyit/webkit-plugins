@@ -44,8 +44,8 @@ export async function flush(): Promise<void> {
 export { act };
 
 /** Set a controlled/uncontrolled input's value the way a user typing would (fires React's onChange). */
-export async function typeInto(el: HTMLInputElement | HTMLSelectElement, value: string): Promise<void> {
-  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+export async function typeInto(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string): Promise<void> {
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   await act(async () => {
     Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
