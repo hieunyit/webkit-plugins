@@ -431,7 +431,7 @@ export interface paths {
         };
         /**
          * GET /incidents
-         * @description Incidents of the workspace derived from operational signals, newest activity first. A condition that holds is one incident whose last_seen_at and occurrences advance; a cleared condition resolves it automatically, and the next detection opens a new incident.
+         * @description Incidents of the workspace derived from operational signals, newest first by first_seen_at (stable between pages while the job runs). A condition that holds is one incident whose last_seen_at and occurrences advance when something changed; a cleared condition resolves it automatically, and the next detection opens a new incident.
          */
         get: operations["getCronhubIncidents"];
         put?: never;
@@ -4735,10 +4735,7 @@ export interface operations {
             query: {
                 scope_id: string;
             };
-            header?: {
-                /** @description ETag of a cached copy; an unchanged record answers 304 without a body */
-                "If-None-Match"?: string;
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -4746,23 +4743,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The incident */
+            /** @description The incident (Cache-Control no-store; this read never answers 304) */
             200: {
                 headers: {
-                    /** @description Incident version as a strong ETag, "v<version>"; send it as If-Match on acknowledge and resolve. It moves only with the lifecycle, not with last_seen_at or occurrences. */
+                    /** @description Incident version as a strong ETag, "v<version>"; send it as If-Match on acknowledge and resolve. It moves only with the lifecycle, not with last_seen_at or occurrences, so it is not a cache validator for this read. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Incident"];
                 };
-            };
-            /** @description Not modified */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Invalid request */
             400: {

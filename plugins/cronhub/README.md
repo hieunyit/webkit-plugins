@@ -29,7 +29,7 @@ Incidents (CH12, [ADR](docs/architecture/CH12-incidents.md)): the `cronhub.incid
 `attempt_unknown`, `tick_missed`, `runner_offline`, `runner_reenroll_required`, `local_offline_expired` and
 `pause_unacknowledged` incidents from the ledger and the machine state. `GET /cronhub/incidents` (keyset-paginated, filters
 `status`, `severity`, `kind`, `env`, `job_id`, `runner_id`, `last_seen_at_after/before`, `q`) and `GET /cronhub/incidents/{id}` (ETag
-`"v<n>"`) need `cronhub:read` on the exact `scope_id`; an incident of another workspace is `404`. An incident is deduplicated by
+`"v<n>"`, no-store, never 304) need `cronhub:read` on the exact `scope_id`; an incident of another workspace is `404`. An incident is deduplicated by
 workspace, kind and subject, resolves itself when its condition clears (a later detection opens a new one), and a person can
 `POST /incidents/{id}/acknowledge` or `/resolve` (`cronhub:manage`, elevated session, `Idempotency-Key`, `If-Match`, audited).
 `GET /cronhub/overview` feeds the Home tab. With the `notify` and `group_members_public` approvals the plugin sends one in-app

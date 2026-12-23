@@ -1,8 +1,9 @@
 -- +goose Up
 -- Incidents (plan line 82, CH12): one record per scope, kind and subject, derived from operational signals by the
 -- cronhub.incidents job (docs/architecture/CH12-incidents.md). The partial unique index is the dedupe key: while an
--- incident is open or acknowledged the same condition only moves last_seen_at/count; once resolved, the next detection
--- opens a new record, so every episode keeps its own first/last seen and count.
+-- incident is open or acknowledged the same condition only moves last_seen_at/count when something changed (a new
+-- event, a new label or detail); once resolved, the next detection opens a new record, so every episode keeps its own
+-- first/last seen and count.
 CREATE TABLE cronhub.incidents (
     id UUID PRIMARY KEY,
     scope_id UUID NOT NULL,
@@ -22,6 +23,7 @@ CREATE TABLE cronhub.incidents (
     first_seen_at TIMESTAMPTZ NOT NULL,
     last_seen_at TIMESTAMPTZ NOT NULL,
     -- Time of the newest failing attempt counted so far; occurrences are counted once, never re-counted.
+    -- last_seen_at moves only with a new event or a change of label/detail (a no-op pass rewrites nothing).
     last_event_at TIMESTAMPTZ,
     occurrences BIGINT NOT NULL DEFAULT 1 CHECK (occurrences >= 1),
     detail JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(detail) = 'object'),
@@ -41,17 +43,30 @@ CREATE TABLE cronhub.incidents (
     CHECK (first_seen_at <= last_seen_at)
 );
 CREATE UNIQUE INDEX incidents_dedupe ON cronhub.incidents (scope_id, kind, subject_key) WHERE status <> 'resolved';
-CREATE INDEX incidents_by_scope ON cronhub.incidents (scope_id, last_seen_at DESC, id DESC);
-CREATE INDEX incidents_by_status ON cronhub.incidents (scope_id, status, last_seen_at DESC, id DESC);
+-- The list is keyset-paginated on the immutable (first_seen_at, id), so a page boundary never moves while the job runs.
+CREATE INDEX incidents_by_scope ON cronhub.incidents (scope_id, first_seen_at DESC, id DESC);
+CREATE INDEX incidents_by_status ON cronhub.incidents (scope_id, status, first_seen_at DESC, id DESC);
 CREATE INDEX incidents_unannounced ON cronhub.incidents (scope_id, kind) WHERE notified_at IS NULL AND status = 'open';
 CREATE INDEX incidents_recently_resolved ON cronhub.incidents (scope_id, kind, subject_key, resolved_at DESC) WHERE status = 'resolved';
 
--- Per (scope, kind) notification rate limit: a storm becomes one coalesced message per interval.
+-- Per (scope, kind) notification state: the rate limit (a storm becomes one coalesced message per interval) and the
+-- delivery of a round that is split over several passes (the core caps notify_send per minute). A round freezes what
+-- is announced (count, severity, up to three labels); delivered_through is the last recipient (by user id) handled, so
+-- a continued round never sends twice to the same person. progress counts committed delivery steps (compare-and-swap
+-- between replicas).
 CREATE TABLE cronhub.incident_notify_state (
     scope_id UUID NOT NULL,
-    kind TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'attempt_failed','attempt_unknown','tick_missed','runner_offline','runner_reenroll_required',
+        'local_offline_expired','pause_unacknowledged')),
     last_sent_at TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (scope_id, kind)
+    pending_count INTEGER NOT NULL DEFAULT 0 CHECK (pending_count >= 0),
+    pending_severity TEXT CHECK (pending_severity IN ('critical','warning')),
+    pending_labels TEXT[] NOT NULL DEFAULT '{}',
+    delivered_through UUID,
+    progress BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (scope_id, kind),
+    CHECK ((pending_count > 0) = (pending_severity IS NOT NULL))
 );
 
 -- One row that the derivation pass locks (FOR UPDATE SKIP LOCKED): a second replica running the same pass skips it. The
@@ -61,11 +76,7 @@ CREATE TABLE cronhub.incident_pass_lock (
 );
 INSERT INTO cronhub.incident_pass_lock (id) VALUES (1);
 
--- The incident job looks at attempts that finished in the last day.
-CREATE INDEX attempts_recent_finish ON cronhub.execution_attempts (finished_at DESC) WHERE finished_at IS NOT NULL;
-
 -- +goose Down
-DROP INDEX cronhub.attempts_recent_finish;
 DROP TABLE cronhub.incident_pass_lock;
 DROP TABLE cronhub.incident_notify_state;
 DROP TABLE cronhub.incidents;

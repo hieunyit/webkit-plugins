@@ -7,9 +7,9 @@ info:
     - version: 0.5.0
       date: '2026-12-23'
       changes:
-        - 'Incidents (CH12). GET /cronhub/incidents (new, cronhub:read, scope_id; keyset-paginated like the other lists, newest activity first) lists the operational conditions the plugin derives each minute: attempt_failed, attempt_unknown, tick_missed (jobs), runner_offline, runner_reenroll_required (runners), local_offline_expired and pause_unacknowledged (job and runner). Filters: status, severity, kind (enum comma lists), env, job_id, runner_id, last_seen_at_after/last_seen_at_before, q (subject name substring); a bad value is 422 with errors[].parameter. GET /cronhub/incidents/{id} reads one (404 outside the scope, ETag "v<n>", 304 on If-None-Match). An incident is deduplicated by scope, kind and subject: while its condition holds it only advances last_seen_at and occurrences; when the condition clears it resolves itself (resolution auto) and a later detection opens a new incident. POST /cronhub/incidents/{id}/acknowledge and /resolve (new, cronhub:manage, elevated session, Idempotency-Key, If-Match "v<incident version>", body {reason}; audit actions cronhub.acknowledge_incident and cronhub.resolve_incident): only an open incident can be acknowledged and only an unresolved one resolved (409 invalid_state_transition otherwise; 412 stale, 428 without If-Match). The version moves only with the lifecycle, so an ETag stays valid while last_seen_at and occurrences advance. A manually resolved condition is not reopened for one hour unless a newer failing attempt arrives. Migration 00015 adds cronhub.incidents, cronhub.incident_notify_state and an index on finished attempts; 00001-00014 are unchanged.'
+        - 'Incidents (CH12). GET /cronhub/incidents (new, cronhub:read, scope_id; keyset-paginated like the other lists, newest first by first_seen_at, which never changes, so a page boundary does not move while the incident job runs) lists the operational conditions the plugin derives each minute: attempt_failed, attempt_unknown, tick_missed (jobs), runner_offline, runner_reenroll_required (runners), local_offline_expired and pause_unacknowledged (job and runner). Filters: status, severity, kind (enum comma lists), env, job_id, runner_id, last_seen_at_after/last_seen_at_before, q (subject name substring); a bad value is 422 with errors[].parameter. GET /cronhub/incidents/{id} reads one (404 outside the scope; ETag "v<n>" is the If-Match value of the lifecycle writes, the response is Cache-Control no-store and never 304, because last_seen_at and occurrences change without the version). An incident is deduplicated by scope, kind and subject: while its condition holds, last_seen_at and occurrences advance only when something changed (a new failing attempt or missed tick, more unknown attempts, a new label or detail), never on a pass that saw the same thing; when the condition clears it resolves itself (resolution auto) and a later detection opens a new incident. POST /cronhub/incidents/{id}/acknowledge and /resolve (new, cronhub:manage, elevated session, Idempotency-Key, If-Match "v<incident version>", body {reason}; audit actions cronhub.acknowledge_incident and cronhub.resolve_incident): only an open incident can be acknowledged and only an unresolved one resolved (409 invalid_state_transition otherwise; 412 stale, 428 without If-Match). The version moves only with the lifecycle, so an ETag stays valid while last_seen_at and occurrences advance. attempt_failed and tick_missed are derived independently of each other (a failed, missed, failed sequence keeps both records). A manually resolved state condition is not reopened for one hour; a failing or missed condition reopens only for an attempt newer than the resolution and counts only those. Migration 00015 adds cronhub.incidents, cronhub.incident_notify_state and cronhub.incident_pass_lock; 00016 builds the index on finished attempts CONCURRENTLY; 00001-00014 are unchanged.'
         - 'GET /cronhub/overview (new, cronhub:read, scope_id): the Home overview of one workspace - open incidents by severity and acknowledged count, the five latest unresolved incidents, enabled runners online/offline/unknown (90 seconds) plus disabled, and the five latest failed attempts of the last 24 hours. Upcoming runs are read from GET /cronhub/calendar. No migration.'
-        - 'Notifications and MCP. Plugin capability notify and core_read group_members_public are now requested: when the host approves them the plugin sends one in-app notification per workspace member who holds cronhub:read at that moment, for each (scope, kind) at most once per 15 minutes, with the number of incidents opened since the last one (type cronhub.incident_opened, link to the incident list). Without the approvals incidents stay in-app only. Read-only MCP tools list_incidents (scope_id, optional status default open, limit 1-50) and get_incident (scope_id, incident_id) check cronhub:read on the exact scope_id and return the same fields as GET /cronhub/incidents without detail. New job cronhub.incidents. Plugin version 0.5.0.'
+        - 'Notifications and MCP. Plugin capability notify and core_read group_members_public are now requested: when the host approves them the plugin sends one in-app notification per workspace member who holds cronhub:read at that moment, for each (scope, kind) at most one round per 15 minutes, with the number of incidents opened since the last one (type cronhub.incident_opened, link to the incident list). Grouping is by (scope, kind) on purpose, not per recipient: the plan asks for grouped alerts, so one message carries the count and up to three names. A recipient who is no longer an active user is skipped, at most 60 notifications are sent per pass (the core allows 120 per minute per plugin) and a round with more recipients continues on the next pass without sending twice to anyone. Without the approvals incidents stay in-app only. Read-only MCP tools list_incidents (scope_id, optional status default open, limit 1-50) and get_incident (scope_id, incident_id) check cronhub:read on the exact scope_id and return the same fields as GET /cronhub/incidents without detail. New job cronhub.incidents. Plugin version 0.5.0.'
     - version: 0.4.0
       date: '2026-12-23'
       changes:
@@ -2708,7 +2708,7 @@ paths:
       summary: GET /incidents
       x-summary-en: GET /incidents
       x-permission: cronhub:read
-      description: Incidents of the workspace derived from operational signals, newest activity first. A condition that holds is one incident whose last_seen_at and occurrences advance; a cleared condition resolves it automatically, and the next detection opens a new incident.
+      description: Incidents of the workspace derived from operational signals, newest first by first_seen_at (stable between pages while the job runs). A condition that holds is one incident whose last_seen_at and occurrences advance when something changed; a cleared condition resolves it automatically, and the next detection opens a new incident.
       parameters:
       - name: scope_id
         in: query
@@ -2823,21 +2823,18 @@ paths:
       parameters:
       - {name: scope_id, in: query, required: true, schema: {type: string, format: uuid}}
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
-      - {name: If-None-Match, in: header, required: false, schema: {type: string}, description: 'ETag of a cached copy; an unchanged record answers 304 without a body'}
       responses:
         '200':
-          description: The incident
+          description: The incident (Cache-Control no-store; this read never answers 304)
           headers:
             ETag:
               schema:
                 type: string
-              description: 'Incident version as a strong ETag, "v<version>"; send it as If-Match on acknowledge and resolve. It moves only with the lifecycle, not with last_seen_at or occurrences.'
+              description: 'Incident version as a strong ETag, "v<version>"; send it as If-Match on acknowledge and resolve. It moves only with the lifecycle, not with last_seen_at or occurrences, so it is not a cache validator for this read.'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Incident'
-        '304':
-          description: Not modified
         '400':
           description: Invalid request
           content:

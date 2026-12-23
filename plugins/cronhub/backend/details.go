@@ -47,15 +47,18 @@ func listSpecFor(path string) listSpec {
 }
 
 func (p *Plugin) detailRoutes(r module.Router) {
-	r.GET("/cronhub/jobs/{id}", p.detailHandler("job", detailJobSQL()), module.Require(cronhubReadPermission),
+	r.GET("/cronhub/jobs/{id}", p.detailHandler("job", detailJobSQL(), false), module.Require(cronhubReadPermission),
 		module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub job"))
-	r.GET("/cronhub/incidents/{id}", p.detailHandler("incident", incidentDetailSQL), module.Require(cronhubReadPermission),
+	r.GET("/cronhub/incidents/{id}", p.detailHandler("incident", incidentDetailSQL, true), module.Require(cronhubReadPermission),
 		module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub incident"))
-	r.GET("/cronhub/executions/{id}", p.detailHandler("execution", detailExecutionSQL), module.Require(cronhubReadPermission),
+	r.GET("/cronhub/executions/{id}", p.detailHandler("execution", detailExecutionSQL, false), module.Require(cronhubReadPermission),
 		module.AnyScope("cronhub."+cronhubScopeKind), module.Summary("Get CronHub execution"))
 }
 
-func (p *Plugin) detailHandler(what, sql string) http.HandlerFunc {
+// detailHandler serves one record. With alwaysFresh the ETag is still "v<version>" (the If-Match value of the lifecycle
+// writes) but If-None-Match is never answered with 304 and the response is no-store: an incident's last_seen_at and
+// occurrences advance without moving its version, so a version-only validator would serve them stale.
+func (p *Plugin) detailHandler(what, sql string, alwaysFresh bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		scope, err := exactScope(r)
 		if err == nil {
@@ -79,7 +82,10 @@ func (p *Plugin) detailHandler(what, sql string) http.HandlerFunc {
 			controlError(w, r, err) // no row in the scope: pgx.ErrNoRows is 404
 			return
 		}
-		if etag.CheckIfNoneMatch(w, r, version) {
+		if alwaysFresh {
+			etag.Set(w, version)
+			w.Header().Set("Cache-Control", "no-store")
+		} else if etag.CheckIfNoneMatch(w, r, version) {
 			return
 		}
 		writeJSON(w, http.StatusOK, body)

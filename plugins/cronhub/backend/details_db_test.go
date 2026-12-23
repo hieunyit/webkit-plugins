@@ -55,7 +55,7 @@ func TestDetailHandlersWithPostgres(t *testing.T) {
 			r.Header.Set(header[i], header[i+1])
 		}
 		rec := httptest.NewRecorder()
-		p.detailHandler(what, sql)(rec, r)
+		p.detailHandler(what, sql, what == "incident")(rec, r)
 		return rec
 	}
 
@@ -144,9 +144,9 @@ func TestDetailHandlersWithPostgres(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/?scope_id="+pageScopeA.String(), nil)
 	r.SetPathValue("id", jobID)
 	w := httptest.NewRecorder()
-	denied.detailHandler("job", detailJobSQL())(w, r)
+	denied.detailHandler("job", detailJobSQL(), false)(w, r)
 	decodeProblem(t, w, 403, "permission_denied")
 	w = httptest.NewRecorder()
-	denied.detailHandler("job", detailJobSQL())(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	denied.detailHandler("job", detailJobSQL(), false)(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	decodeProblem(t, w, 422, "validation_failed")
 }

@@ -190,7 +190,7 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 		if strings.Contains(o.path, "{id}") {
 			c.id, err = uuid.Parse(r.PathValue("id"))
 			if err != nil || c.id == uuid.Nil {
-				controlError(w, r, apierr.InvalidRequest("Invalid job identifier"))
+				controlError(w, r, apierr.InvalidRequest("Invalid identifier in the path"))
 				return
 			}
 		}

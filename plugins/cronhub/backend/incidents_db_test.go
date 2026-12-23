@@ -19,6 +19,7 @@ import (
 	"github.com/hieunyit/webkit/go/module"
 	"github.com/hieunyit/webkit/go/platform/pagination"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -70,10 +71,24 @@ type sentNotification struct {
 	tx bool
 }
 
+// recNotifier records what core_api.notify_send would queue and models its two refusals: 22023 for a recipient that is
+// not an active user, and 54000 once more than limit sends happened in the current window (newMinute starts the next
+// one). A refused send queues nothing.
 type recNotifier struct {
-	mu   sync.Mutex
-	sent []sentNotification
-	fail error
+	mu       sync.Mutex
+	sent     []sentNotification
+	fail     error
+	inactive map[uuid.UUID]bool
+	limit    int // 0: unlimited
+	window   int
+	refused  int // 54000 answers so far
+	attempts map[uuid.UUID]int
+}
+
+func (r *recNotifier) newMinute() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.window = 0
 }
 
 func (r *recNotifier) Send(_ context.Context, tx pgx.Tx, n module.Notification) error {
@@ -82,6 +97,18 @@ func (r *recNotifier) Send(_ context.Context, tx pgx.Tx, n module.Notification) 
 	if r.fail != nil {
 		return r.fail
 	}
+	if r.attempts == nil {
+		r.attempts = map[uuid.UUID]int{}
+	}
+	r.attempts[n.UserID]++
+	if r.inactive[n.UserID] {
+		return &pgconn.PgError{Code: "22023", Message: "core_api.notify_send: recipient is not an active user"}
+	}
+	if r.limit > 0 && r.window >= r.limit {
+		r.refused++
+		return &pgconn.PgError{Code: "54000", Message: "core_api.notify_send: plugin exceeded notifications per minute"}
+	}
+	r.window++
 	r.sent = append(r.sent, sentNotification{n: n, tx: tx != nil})
 	return nil
 }
@@ -255,6 +282,17 @@ func (f *incidentFixture) incidents(scope uuid.UUID, where string, args ...any) 
 	return out
 }
 
+// pendingRound is the number of incidents of the running notification round of (scope, kind); 0 when none runs.
+func (f *incidentFixture) pendingRound(scope uuid.UUID, kind string) int {
+	f.t.Helper()
+	var n int
+	err := f.pool.QueryRow(f.t.Context(), `SELECT coalesce((SELECT pending_count FROM cronhub.incident_notify_state WHERE scope_id=$1 AND kind=$2),0)`, scope, kind).Scan(&n)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
 func (f *incidentFixture) only(scope uuid.UUID, kind, status string) incidentRow {
 	f.t.Helper()
 	rows := f.incidents(scope, `AND kind=$2 AND status=$3`, kind, status)
@@ -284,20 +322,20 @@ func TestIncidentFailureLifecycleWithFakeClock(t *testing.T) {
 		t.Fatalf("incident = %+v", in)
 	}
 
-	// The same condition on later passes is deduplicated: no new row, last_seen moves, the version does not.
-	if s := f.tick(time.Minute); s.Opened != 0 || s.Refreshed != 1 {
+	// The same condition on later passes is deduplicated and rewrites nothing: no new row, no last_seen move, no version.
+	if s := f.tick(time.Minute); s.Opened != 0 || s.Refreshed != 0 {
 		t.Fatalf("repeat pass = %+v", s)
 	}
 	again := f.only(scope, "attempt_failed", "open")
-	if again.ID != in.ID || again.Version != 1 || again.Occurrences != 1 || !again.LastSeen.After(in.LastSeen) {
+	if again.ID != in.ID || again.Version != 1 || again.Occurrences != 1 || !again.LastSeen.Equal(in.LastSeen) {
 		t.Fatalf("after repeat: %+v (was %+v)", again, in)
 	}
 
-	// A new failing attempt is counted once, however many passes see it.
+	// A new failing attempt is counted once, however many passes see it, and it is what moves last_seen_at.
 	f.attempt(scope, j, r, "timed_out", f.at(-30*time.Second))
 	f.tick(time.Minute)
 	f.tick(time.Minute)
-	if got := f.only(scope, "attempt_failed", "open"); got.ID != in.ID || got.Occurrences != 2 {
+	if got := f.only(scope, "attempt_failed", "open"); got.ID != in.ID || got.Occurrences != 2 || !got.LastSeen.After(in.LastSeen) {
 		t.Fatalf("occurrences = %d, want 2 (%+v)", got.Occurrences, got)
 	}
 
@@ -424,6 +462,83 @@ func TestManualResolveHoldsUntilANewFailure(t *testing.T) {
 	}
 }
 
+// attempt_failed and tick_missed are derived independently: failed -> missed -> failed never flaps one into the other.
+func TestIncidentFailedAndMissedDoNotFlap(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	r := f.runner(scope, "runner-1", ptr(f.at(1000*time.Hour)))
+	j := f.job(scope, "nightly", r)
+	f.attempt(scope, j, r, "failed", f.at(-30*time.Minute))
+	f.tick(0)
+	f.attempt(scope, j, r, "missed", f.at(-20*time.Minute))
+	f.tick(time.Minute)
+	f.attempt(scope, j, r, "failed", f.at(-10*time.Minute))
+	f.tick(time.Minute)
+	f.tick(time.Minute)
+	failed, missed := f.only(scope, "attempt_failed", "open"), f.only(scope, "tick_missed", "open")
+	if failed.Occurrences != 2 || missed.Occurrences != 1 || failed.Version != 1 || missed.Version != 1 {
+		t.Fatalf("failed=%+v missed=%+v", failed, missed)
+	}
+	if all := f.incidents(scope, ""); len(all) != 2 {
+		t.Fatalf("records flapped: %+v", all)
+	}
+	// A success clears both episodes of that (job, runner).
+	f.attempt(scope, j, r, "succeeded", f.at(2*time.Minute))
+	if s := f.tick(3 * time.Minute); s.Resolved != 2 {
+		t.Fatalf("pass after success = %+v", s)
+	}
+}
+
+// After a manual resolution the old events are not counted again, and only a newer event reopens the incident.
+func TestIncidentReopenAfterManualResolveCountsOnlyNewEvents(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	r := f.runner(scope, "runner-1", ptr(f.at(1000*time.Hour)))
+	j := f.job(scope, "nightly", r)
+	for _, ago := range []time.Duration{-30 * time.Minute, -20 * time.Minute, -10 * time.Minute} {
+		f.attempt(scope, j, r, "failed", f.at(ago))
+	}
+	f.tick(0)
+	in := f.only(scope, "attempt_failed", "open")
+	if in.Occurrences != 3 {
+		t.Fatalf("occurrences = %d, want 3", in.Occurrences)
+	}
+	f.exec(`UPDATE cronhub.incidents SET status='resolved',resolved_at=$2,resolution='manual',resolved_by=$3,version=version+1 WHERE id=$1`, in.ID, f.at(0), uuid.New())
+	f.tick(manualResolveHold + time.Minute) // the hold is over; the same three failures are still in the window
+	f.tick(time.Minute)
+	if rows := f.incidents(scope, `AND status<>'resolved'`); len(rows) != 0 {
+		t.Fatalf("re-announced without a new event: %+v", rows)
+	}
+	f.attempt(scope, j, r, "failed", f.at(-30*time.Second))
+	f.tick(time.Minute)
+	if got := f.only(scope, "attempt_failed", "open"); got.ID == in.ID || got.Occurrences != 1 {
+		t.Fatalf("new incident = %+v, want a new record counting only the new failure", got)
+	}
+}
+
+func TestIncidentUnknownAttemptsAreCounted(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	r1 := f.runner(scope, "runner-1", ptr(f.at(1000*time.Hour)))
+	r2 := f.runner(scope, "runner-2", ptr(f.at(1000*time.Hour)))
+	j := f.job(scope, "nightly", r1)
+	f.attempt(scope, j, r1, "unknown", f.at(0))
+	f.tick(0)
+	if got := f.only(scope, "attempt_unknown", "open"); got.Occurrences != 1 {
+		t.Fatalf("occurrences = %d", got.Occurrences)
+	}
+	f.attempt(scope, j, r2, "unknown", f.at(0))
+	if s := f.tick(time.Minute); s.Refreshed != 1 {
+		t.Fatalf("stats = %+v", s)
+	}
+	if got := f.only(scope, "attempt_unknown", "open"); got.Occurrences != 2 {
+		t.Fatalf("occurrences = %d, want 2", got.Occurrences)
+	}
+	if s := f.tick(time.Minute); s.Refreshed != 0 {
+		t.Fatalf("an unchanged unknown rewrote the row: %+v", s)
+	}
+}
+
 // --- reads, scopes and revoked users ---
 
 func (f *incidentFixture) get(user uuid.UUID, handler http.HandlerFunc, path string, q url.Values, pathID string) *httptest.ResponseRecorder {
@@ -529,7 +644,7 @@ func TestIncidentReadsAreScopedAndRevocable(t *testing.T) {
 	}
 
 	// Detail: own scope with ETag "v<n>" and a 304 round trip; another scope's id is a 404, not a 403.
-	detail := f.p.detailHandler("incident", incidentDetailSQL)
+	detail := f.p.detailHandler("incident", incidentDetailSQL, true)
 	w := f.get(userA, detail, "/", url.Values{"scope_id": {scopeA.String()}}, incA[0].ID.String())
 	if w.Code != http.StatusOK || w.Header().Get("ETag") != `"v1"` {
 		t.Fatalf("detail = %d etag %q: %s", w.Code, w.Header().Get("ETag"), w.Body.String())
@@ -539,6 +654,23 @@ func TestIncidentReadsAreScopedAndRevocable(t *testing.T) {
 	}
 	if w := f.get(userA, detail, "/", url.Values{"scope_id": {scopeB.String()}}, incB[0].ID.String()); w.Code != http.StatusForbidden {
 		t.Fatalf("foreign scope detail = %d, want 403", w.Code)
+	}
+
+	// The detail never answers 304: last_seen_at and occurrences advance without moving the version.
+	if w := f.get(userA, detail, "/", url.Values{"scope_id": {scopeA.String()}}, incA[0].ID.String()); w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("detail cache-control = %q", w.Header().Get("Cache-Control"))
+	}
+	{
+		q := url.Values{"scope_id": {scopeA.String()}}
+		req := httptest.NewRequest(http.MethodGet, "/?"+q.Encode(), nil)
+		req.Header.Set("If-None-Match", `"v1"`)
+		req.SetPathValue("id", incA[0].ID.String())
+		req = req.WithContext(module.WithActor(req.Context(), module.Actor{SubjectType: "user", ID: userA}))
+		w := httptest.NewRecorder()
+		detail(w, req)
+		if w.Code != http.StatusOK || w.Header().Get("ETag") != `"v1"` {
+			t.Fatalf("conditional detail = %d etag %q, want 200 \"v1\"", w.Code, w.Header().Get("ETag"))
+		}
 	}
 
 	// Overview counts only its own scope.
@@ -574,6 +706,58 @@ func TestIncidentReadsAreScopedAndRevocable(t *testing.T) {
 	}
 	if w := f.get(revoked, f.p.overview, "/", url.Values{"scope_id": {scopeA.String()}}, ""); w.Code != http.StatusForbidden {
 		t.Fatalf("revoked overview = %d", w.Code)
+	}
+}
+
+// A page boundary does not move while the incident job refreshes incidents: page 2 is still complete after a tick.
+func TestIncidentListPagesStayStableAcrossPasses(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope, user := uuid.New(), uuid.New()
+	f.authz.allow(user, scope, true)
+	r := f.runner(scope, "runner-1", ptr(f.at(1000*time.Hour)))
+	var jobs []fxJob
+	for i := 0; i < 5; i++ {
+		j := f.job(scope, fmt.Sprintf("job-%d", i), r)
+		jobs = append(jobs, j)
+		f.attempt(scope, j, r, "failed", f.at(-time.Duration(60-i)*time.Minute))
+	}
+	f.tick(0)
+	list := func(token string) (ids []string, next string) {
+		q := url.Values{"scope_id": {scope.String()}, "page_size": {"2"}}
+		if token != "" {
+			q.Set("page_token", token)
+		}
+		w := f.get(user, f.p.listHandler(listSpecFor("incidents")), "/", q, "")
+		var page pageResponse
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil {
+			t.Fatalf("list = %d %s", w.Code, w.Body.String())
+		}
+		for _, it := range page.Items {
+			ids = append(ids, it["id"].(string))
+		}
+		return ids, page.NextPageToken
+	}
+	page1, token := list("")
+	if len(page1) != 2 || token == "" {
+		t.Fatalf("page 1 = %v token %q", page1, token)
+	}
+	// The minute job runs between the two requests and a failure arrives for an incident of each page.
+	f.attempt(scope, jobs[0], r, "failed", f.at(-time.Minute))
+	f.attempt(scope, jobs[4], r, "failed", f.at(-time.Minute))
+	f.tick(time.Minute)
+	f.tick(time.Minute)
+	seen := append([]string(nil), page1...)
+	for token != "" {
+		var ids []string
+		ids, token = list(token)
+		seen = append(seen, ids...)
+	}
+	uniq := map[string]bool{}
+	for _, id := range seen {
+		uniq[id] = true
+	}
+	if len(seen) != 5 || len(uniq) != 5 {
+		t.Fatalf("walk across a pass = %d rows, %d distinct: %v", len(seen), len(uniq), seen)
 	}
 }
 
@@ -767,19 +951,152 @@ func TestIncidentNotificationSkipsClosedIncidentsAndFailureRollsBack(t *testing.
 	f.exec(`UPDATE cronhub.runners SET last_seen_at=$2 WHERE id=$1`, r.id, f.at(time.Minute))
 	f.tick(2 * time.Minute)
 
-	// A failing sender leaves the incident unannounced so the next pass retries it; nothing is half-recorded.
+	// A failing sender rolls the delivery back: the round stays pending, nothing is recorded as sent, and the next pass
+	// delivers it once.
 	f.exec(`UPDATE cronhub.runners SET last_seen_at=$2 WHERE id=$1`, r.id, f.at(-time.Hour))
 	f.tick(manualResolveHold + time.Minute)
 	f.notifier.fail = errors.New("outbox down")
 	if err := f.p.announceIncidents(t.Context(), f.now); err == nil {
 		t.Fatal("a failed send was reported as success")
 	}
-	if rows := f.incidents(scope, `AND status='open' AND notified_at IS NULL`); len(rows) != 1 {
-		t.Fatalf("incident marked announced although the send failed: %+v", rows)
+	if len(f.notifier.sent) != 0 || f.pendingRound(scope, "runner_offline") != 1 {
+		t.Fatalf("failed send: sent=%d pending=%d", len(f.notifier.sent), f.pendingRound(scope, "runner_offline"))
 	}
 	f.notifier.fail = nil
-	if err := f.p.announceIncidents(t.Context(), f.now); err != nil || len(f.notifier.sent) != 1 {
+	if err := f.p.announceIncidents(t.Context(), f.now); err != nil || len(f.notifier.sent) != 1 || f.pendingRound(scope, "runner_offline") != 0 {
 		t.Fatalf("retry: err=%v sent=%d", err, len(f.notifier.sent))
+	}
+}
+
+// readers adds n workspace members who may read the scope and returns them.
+func (f *incidentFixture) readers(scope uuid.UUID, n int) []uuid.UUID {
+	users := make([]uuid.UUID, n)
+	for i := range users {
+		users[i] = uuid.New()
+		f.authz.allow(users[i], scope, true)
+	}
+	f.members[scope] = append(f.members[scope], users...)
+	return users
+}
+
+func (f *incidentFixture) onceEach(users []uuid.UUID) {
+	f.t.Helper()
+	for _, u := range users {
+		if got := len(f.notifier.to(u)); got != 1 {
+			f.t.Fatalf("user %s got %d notifications, want exactly 1", u, got)
+		}
+	}
+}
+
+func TestIncidentNotificationSkipsInactiveRecipients(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	users := f.readers(scope, 3)
+	f.notifier.inactive = map[uuid.UUID]bool{users[1]: true} // deactivated after joining the group
+	f.runner(scope, "silent", ptr(f.at(-time.Hour)))
+	f.tick(0)
+	// core_api.notify_send raises 22023 for the inactive member; that must not abort the others or the group.
+	if err := f.p.announceIncidents(t.Context(), f.now); err != nil {
+		t.Fatalf("an inactive member failed the announcement: %v", err)
+	}
+	if len(f.notifier.to(users[0])) != 1 || len(f.notifier.to(users[2])) != 1 || len(f.notifier.to(users[1])) != 0 {
+		t.Fatalf("sent = %+v", f.notifier.sent)
+	}
+	if rows := f.incidents(scope, `AND notified_at IS NULL`); len(rows) != 0 || f.pendingRound(scope, "runner_offline") != 0 {
+		t.Fatalf("group not closed: unannounced=%+v pending=%d", rows, f.pendingRound(scope, "runner_offline"))
+	}
+	// Nothing repeats on the next passes (no resend, no retry of the inactive member).
+	f.now = f.now.Add(2 * incidentNotifyInterval)
+	f.notifier.newMinute()
+	if err := f.p.announceIncidents(t.Context(), f.now); err != nil || len(f.notifier.sent) != 2 || f.notifier.attempts[users[1]] != 1 {
+		t.Fatalf("second pass: err=%v sent=%d attempts=%d", err, len(f.notifier.sent), f.notifier.attempts[users[1]])
+	}
+}
+
+func TestIncidentNotificationRoundSplitsOverPassesWithoutDuplicates(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	users := f.readers(scope, 130) // more than the core's default 120 sends per minute
+	f.notifier.limit = 120
+	f.notifier.inactive = map[uuid.UUID]bool{users[7]: true, users[100]: true}
+	f.runner(scope, "silent", ptr(f.at(-time.Hour)))
+	f.tick(0)
+	passes := 0
+	for f.pendingRound(scope, "runner_offline") > 0 || passes == 0 {
+		if passes++; passes > 6 {
+			t.Fatal("the round never finished")
+		}
+		f.notifier.newMinute()
+		if err := f.p.announceIncidents(t.Context(), f.now); err != nil {
+			t.Fatalf("pass %d: %v", passes, err)
+		}
+		if f.notifier.window > incidentSendsPerPass {
+			t.Fatalf("pass %d sent %d, more than %d", passes, f.notifier.window, incidentSendsPerPass)
+		}
+	}
+	if f.notifier.refused != 0 {
+		t.Fatalf("the core refused %d sends: the pass cap must stay below the limit", f.notifier.refused)
+	}
+	var rest []uuid.UUID
+	for i, u := range users {
+		if i != 7 && i != 100 {
+			rest = append(rest, u)
+		}
+	}
+	f.onceEach(rest)
+	if got := len(f.notifier.sent); got != 128 {
+		t.Fatalf("sent %d, want 128 (130 readers, 2 inactive)", got)
+	}
+	// The same incidents are never announced again, and the next round respects the interval.
+	f.notifier.newMinute()
+	if err := f.p.announceIncidents(t.Context(), f.now.Add(time.Hour)); err != nil || len(f.notifier.sent) != 128 {
+		t.Fatalf("after the round: err=%v sent=%d", err, len(f.notifier.sent))
+	}
+}
+
+func TestIncidentNotificationStopsCleanlyOnTheCoreRateLimit(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope := uuid.New()
+	users := f.readers(scope, 70)
+	f.notifier.limit = 25 // a host that allows far fewer than the pass cap
+	f.runner(scope, "silent", ptr(f.at(-time.Hour)))
+	f.tick(0)
+	for pass := 1; f.pendingRound(scope, "runner_offline") > 0 || pass == 1; pass++ {
+		if pass > 6 {
+			t.Fatal("the round never finished")
+		}
+		f.notifier.newMinute()
+		if err := f.p.announceIncidents(t.Context(), f.now); err != nil {
+			t.Fatalf("pass %d: the rate limit was reported as an error: %v", pass, err)
+		}
+		if pass == 1 && (f.notifier.refused != 1 || len(f.notifier.sent) != 25) {
+			t.Fatalf("first pass: refused=%d sent=%d, want a clean stop after 25", f.notifier.refused, len(f.notifier.sent))
+		}
+	}
+	f.onceEach(users)
+	if rows := f.incidents(scope, `AND notified_at IS NULL`); len(rows) != 0 {
+		t.Fatalf("incident left unannounced: %+v", rows)
+	}
+}
+
+// Groups that are still cooling down must not use up the 200 groups one pass looks at.
+func TestIncidentCoolingGroupsDoNotStarveOthers(t *testing.T) {
+	f := newIncidentFixture(t)
+	for i := 0; i < 210; i++ {
+		scope := uuid.New()
+		f.exec(`INSERT INTO cronhub.incident_notify_state(scope_id,kind,last_sent_at) VALUES($1,'runner_offline',$2)`, scope, f.now)
+		f.exec(`INSERT INTO cronhub.incidents(id,scope_id,kind,severity,subject_type,subject_key,subject_label,status,first_seen_at,last_seen_at)
+ VALUES(gen_random_uuid(),$1,'runner_offline','warning','runner',$2,'x','open',$3,$3)`, scope, uuid.NewString(), f.at(-time.Hour))
+	}
+	scope := uuid.New()
+	u := f.readers(scope, 1)[0]
+	f.runner(scope, "late", ptr(f.at(-time.Hour)))
+	f.tick(0)
+	if err := f.p.announceIncidents(t.Context(), f.now); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.notifier.to(u)) != 1 {
+		t.Fatalf("a group behind 210 cooling groups was not announced: %+v", f.notifier.sent)
 	}
 }
 
@@ -877,9 +1194,9 @@ func TestIncidentAcknowledgeAndResolveHTTP(t *testing.T) {
 	if got.Version != 2 {
 		t.Fatalf("version = %d", got.Version)
 	}
-	// An acknowledged incident keeps counting while the condition holds, and its ETag stays valid.
+	// An acknowledged incident whose condition holds and did not change is left alone; its ETag stays valid.
 	f.tick(time.Minute)
-	if again := f.only(scope, "runner_offline", "acknowledged"); again.Version != 2 || !again.LastSeen.After(got.LastSeen) {
+	if again := f.only(scope, "runner_offline", "acknowledged"); again.Version != 2 || !again.LastSeen.Equal(got.LastSeen) {
 		t.Fatalf("refresh changed the lifecycle version: %+v", again)
 	}
 	if w := post("resolve_incident", scope, in.ID, `"v2"`, uuid.New(), "fixed by hand"); w.Code != 200 || w.Header().Get("ETag") != `"v3"` {

@@ -61,12 +61,12 @@ test('acknowledging needs the reason, sends the incident version and keeps it li
 test('resolving closes it by a person and the Home counters drop it', async () => {
   const scope = readFixtures().group.id;
   await admin.getByRole('button', { name: `Resolve: ${SLUG}` }).click();
+  const done = admin.waitForResponse((r) => /\/incidents\/[^/]+\/resolve\?/.test(r.url()) && r.request().method() === 'POST');
   await actAndConfirm(admin, 'E2E: handled, the run was reconciled', { confirmLabel: 'Resolve' });
-  await expect(async () => {
-    const one = await adminApi().ok('GET', `/cronhub/incidents/${incidentId}?scope_id=${scope}`);
-    expect(one.status).toBe('resolved');
-    expect(one.resolution).toBe('manual');
-  }).toPass({ timeout: 15_000 });
+  expect((await done).status()).toBe(200);
+  const one = await adminApi().ok('GET', `/cronhub/incidents/${incidentId}?scope_id=${scope}`);
+  expect(one.status).toBe('resolved');
+  expect(one.resolution).toBe('manual');
   await openTab(admin, 'incidents');
   await expect(row(admin, SLUG)).toHaveCount(0);
 });

@@ -254,14 +254,15 @@ var listSpecs = []listSpec{
 			[]query.SortTerm{{Field: "name", Column: "r.name"}}, "r.id", runnerFilters, "r.name"),
 	},
 	{
-		// Newest activity first; the default view of the UI asks for status=open,acknowledged.
+		// Newest first by the immutable first_seen_at, so a page boundary never moves while the incident job refreshes
+		// last_seen_at; the default view of the UI asks for status=open,acknowledged.
 		path: "incidents", summary: "List CronHub incidents",
 		from:    `cronhub.incidents n`,
 		payload: incidentPayload,
-		keys:    []string{"n.last_seen_at", "n.id"},
+		keys:    []string{"n.first_seen_at", "n.id"},
 		filters: incidentFilters,
 		schema: scopeSchema("n.scope_id",
-			[]query.SortTerm{{Field: "last_seen_at", Column: "n.last_seen_at", Desc: true}}, "n.id", incidentFilters, "n.subject_label"),
+			[]query.SortTerm{{Field: "first_seen_at", Column: "n.first_seen_at", Desc: true}}, "n.id", incidentFilters, "n.subject_label"),
 	},
 	{
 		// One row per advertised (runner, task, policy) reference. The five columns are NOT NULL (the heartbeat
