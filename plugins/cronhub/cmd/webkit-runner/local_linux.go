@@ -201,6 +201,11 @@ func (s *localScheduler) load() error {
 			return err
 		}
 		job.Running = nil
+		// The unknown attempt still holds the machine at the center until it resolves (plan line 48): a tick fired
+		// now would be refused and lost, so the job waits for the center's "run" before it fires again.
+		if job.Phase == phaseOwned {
+			job.Phase = phaseHold
+		}
 	}
 	if !s.st.LastSeen.IsZero() && now.Before(s.st.LastSeen.Add(-2*time.Second)) {
 		s.st.Suspended = "the system clock moved backwards"

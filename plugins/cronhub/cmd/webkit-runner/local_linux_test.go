@@ -599,3 +599,44 @@ func TestLocalStopReportsTheLastTickAndNothingFiresAfterIt(t *testing.T) {
 		t.Fatal("the last fired tick survives a restart")
 	}
 }
+
+// Review finding (restart): an in-flight run becomes unknown, which blocks the machine at the center, so the job must
+// not fire before the center answers run again (a tick fired now would be refused and lost, plan line 48).
+func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
+	f := newLocalFixture(t)
+	f.own()
+	f.release = make(chan struct{})
+	f.advance(2 * time.Minute)
+	f.tick() // run in flight at the crash
+	f.s = newLocalScheduler(f.r)
+	if err := f.s.load(); err != nil {
+		t.Fatal(err)
+	}
+	close(f.release)
+	if job := f.s.st.Jobs[testJob]; job == nil || job.Phase != phaseHold {
+		t.Fatalf("hold after a restart with a run in flight: %+v", job)
+	}
+	ran := len(f.ran)
+	f.advance(time.Minute)
+	f.tick() // the next minute arrives before the first sync
+	f.s.wg.Wait()
+	if len(f.ran) != ran {
+		t.Fatal("no tick fires before the first sync")
+	}
+	f.center.state = "hold" // the unknown attempt is unresolved at the center
+	f.sync()
+	f.advance(time.Minute)
+	f.tick()
+	f.s.wg.Wait()
+	if len(f.ran) != ran {
+		t.Fatal("still held while the center says hold")
+	}
+	f.center.state = "run"
+	f.sync()
+	f.advance(2 * time.Minute) // the fake center restarts the window at every run grant
+	f.tick()
+	f.s.wg.Wait()
+	if len(f.ran) != ran+1 {
+		t.Fatalf("fires again once the center says run: %d -> %d", ran, len(f.ran))
+	}
+}

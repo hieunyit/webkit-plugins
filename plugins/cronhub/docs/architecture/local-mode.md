@@ -59,6 +59,9 @@ its network"). Central and Manual are unchanged.
   runner suspends Local scheduling and reports the reason; it resumes only after a sync with a normal clock. The runner
   also stops a minute before its own computed expiry (safety margin), and the server accepts reports for ticks up to 2
   minutes ahead of its own clock (skew tolerance), clamping the event time.
+- A restart with a run in flight turns it into an `unknown` report and puts the job in **hold**: nothing fires until the
+  center answers `run` again. That answer comes only after the unknown attempt is resolved (line 48), so a tick fired
+  before the first sync (which the center would refuse while the attempt is unresolved and so never record) cannot happen.
 - If the durable local state is missing or unreadable after a restart, the runner holds nothing: it does not schedule
   until the center offers the snapshot again, and it reports nothing for the lost window as run.
 
@@ -151,7 +154,7 @@ report whose tick is not on its own calendar, so the worst case is a refused rep
 | Link back after expiry | Closes the old interval at `valid_until`, opens a new one after the confirmation | Resumes from the new `effective_from`, skips the gap |
 | Duplicate delivery of a result | No new event, audit or notification | Removes the spool entry on any success |
 | Result for a tick outside the interval | Refused `local_report_refused` | Keeps `rejected/` copy |
-| Restart with a run in flight | Receives `unknown` | Reports `unknown`, never starts the task again |
+| Restart with a run in flight | Receives `unknown`, answers `hold` until it is resolved | Reports `unknown`, never starts the task again, fires nothing until `run` |
 | Release while the runner clock is fast (up to 60 s) | Interval and cursor end after the runner's last fired tick and one minute past now | Stops at the stop grant, reports the last tick with `stopped` |
 | Clock jump or skew over 60 s | Reports accepted only inside 2 minutes of skew | Suspends scheduling until a normal sync |
 | Fan-out sibling reports late | Its queued attempt resolves with its report; `missed` only after `offline_ttl_seconds` | Reports from its spool as usual |
