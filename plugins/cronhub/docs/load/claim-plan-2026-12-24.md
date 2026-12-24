@@ -129,6 +129,11 @@ dominated by the existing join of 1 500 unfinished attempts to their targets (a 
 the new term adds about 40 ms at 1 500 queued attempts, evaluated only for queued attempts of non-Local revisions. Absolute
 times are from a busy shared machine and vary by +-30 % between runs; the buffer counts are stable.
 
-`targets_by_job_runner` (00023) is not chosen by any of the final plans. It is kept because the ADR asks for it and because
-the planner may still prefer it on a deployment with few unfinished attempts and many targets per pair; if production plans
-confirm it is unused, dropping it saves one index on `execution_targets`. Not measured here: a full `scripts/load.sh` run.
+The index `execution_targets (job_id, runner_id)` that the ADR first planned was not chosen by any of the final plans (the
+first, rejected form was the only user), so it was dropped from 00023 before release; 00023 builds only
+`attempts_unfinished_by_target`.
+
+**Per-poll cost.** A runner with a `queue` attempt waiting behind a running predecessor evaluates the claim predicate on every
+poll, so it reads `ua`, all unfinished attempts globally (including Local siblings' reports that are still unfinished): about
+1 500 index entries and primary-key lookups, a few ms per poll at this seed. A runner with nothing queued pays nothing.
+Not measured here: a full `scripts/load.sh` run.

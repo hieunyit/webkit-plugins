@@ -532,7 +532,7 @@ func TestOverlapClaimPredicatesAreLoadBearing(t *testing.T) {
 			return []*machineMessage{a, b}
 		}},
 		{"unknown blocks the claim", func(q string) string {
-			return strings.Replace(q, "NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id\n                  AND (unf.status='unknown' OR (unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))", "true", 1)
+			return strings.Replace(q, "NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id\n                  AND (unf.status='unknown' OR (unf.status<>'claimed' AND unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))", "true", 1)
 		}, func(h *longRunHarness, r *longRunner) []*machineMessage {
 			job := h.overlapJob("u", "manual", "parallel", ptr(4), r.id)
 			h.run(job)
@@ -732,5 +732,55 @@ func TestLocalRevisionRefusesPolicy(t *testing.T) {
 	draft.Schedule, draft.Timezone, draft.OfflineTTLSeconds, draft.ConcurrencyPolicy = "* * * * *", "UTC", ptr(600), "queue"
 	if _, p := h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 422); !slices.Equal(p, []string{"/concurrency_policy"}) {
 		t.Fatalf("pointers %v", p)
+	}
+}
+
+// A predecessor that was only claimed (the runner crashed before the start) is cancelled by reconcile when its lease ends,
+// never made unknown: it must not block, so a pending queue run survives, nothing is skipped meanwhile, and it is claimable
+// once the cancel is recorded.
+func TestOverlapClaimedPredecessorLeaseExpiryDoesNotDropPending(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	job := h.overlapJob("claimed-crash", "manual", "queue", nil, r.id)
+	h.run(job)
+	a1, _, _ := r.claimHeld() // claimed, never started
+	if a1 == nil {
+		t.Fatal("first attempt not offered")
+	}
+	h.run(job)
+	h.wantStatuses(job, r.id, "claimed", "queued")
+	pending := h.attemptOf(job, r.id, 1)
+	h.exec(`UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1`, a1.Attempt)
+	// Before reconcile: the claimed predecessor still holds its place (not offered), but it is not unknown, so a new request
+	// is skipped by the pending place, not by an unknown block, and the pending run is not missed.
+	h.run(job)
+	h.wantStatuses(job, r.id, "claimed", "queued", "skipped_overlap")
+	h.reconcile()
+	h.wantStatuses(job, r.id, "cancelled", "queued", "skipped_overlap")
+	if h.status(pending) != "queued" {
+		t.Fatalf("pending run = %s", h.status(pending))
+	}
+	got := r.offered()
+	if got == nil || got.Attempt != pending {
+		t.Fatalf("pending run not claimable after the cancel: %v", got)
+	}
+}
+
+// The same for parallel: a claimed predecessor with an expired lease does not count as unknown, so the dispatch queues the
+// new run (it is not skipped) and the claim offers it.
+func TestOverlapClaimedExpiredLeaseIsNotUnknownForParallel(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	job := h.overlapJob("claimed-par", "manual", "parallel", ptr(3), r.id)
+	h.run(job)
+	a1, _, _ := r.claimHeld()
+	if a1 == nil {
+		t.Fatal("first attempt not offered")
+	}
+	h.exec(`UPDATE cronhub.execution_attempts SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1`, a1.Attempt)
+	h.run(job)
+	h.wantStatuses(job, r.id, "claimed", "queued")
+	if got := r.offered(a1); got == nil || got.Attempt != h.attemptOf(job, r.id, 1) {
+		t.Fatalf("the new run was not offered beside the claimed predecessor: %v", got)
 	}
 }

@@ -350,7 +350,7 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
  AND (a.status<>'queued' OR (
       NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
-                  AND (unf.status='unknown' OR (unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))
+                  AND (unf.status='unknown' OR (unf.status<>'claimed' AND unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))
       AND (SELECT count(*) FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
                   AND (unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel))
  AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id

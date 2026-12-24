@@ -304,8 +304,9 @@ stays at 0.
     earlier unfinished attempt (queue) or fewer than `max_parallel` (parallel), and the runner has a free slot.
   - `reconcileAttempts` marks a queued attempt `missed` when `not_after` passes instead of applying the one-minute rule.
   - A partial index cannot span two tables. Migration **00022** adds `not_after`; migration **00023** (no-transaction)
-    builds `execution_attempts (target_id) WHERE finished_at IS NULL` and `execution_targets (job_id, runner_id)`
-    `CONCURRENTLY`. The predicate joins the small set of unfinished attempts to their targets. Denormalizing `job_id`
+    builds `execution_attempts (target_id) WHERE finished_at IS NULL` `CONCURRENTLY`. The predicate reads the small set of
+    unfinished attempts and reaches their targets by primary key. An `execution_targets (job_id, runner_id)` index was
+    planned and dropped before release: measured at 300 000 targets, no plan chooses it (load doc, "After B3"). Denormalizing `job_id`
     and `runner_id` onto attempts was rejected: it needs a backfill of the largest table inside a migration.
 - **Local.** The runner state changes:
   - `localJobState.Running *localRun` becomes `Runs []localRun` (≤ `max_parallel`), plus `Pending *localPending {tick,
@@ -385,10 +386,13 @@ center (profile `slots`, capability `slots/1`): Local runs hold no lease at the 
   `/max_parallel`), inherited from the latest revision when omitted, kept by a rollback, and returned by jobs and
   revisions. The job editor has the two fields for Manual and Central jobs; Local jobs send `skip` until R2.
 - **Cost.** The counts are read from the unfinished attempts (a per-statement `unf` CTE joined to targets by primary key),
-  so the cost follows the work in flight, not the history of the (job, runner): the per-pair form through
-  `targets_by_job_runner` walked every past target of the pair (about 33 000 at 300 000 targets in 9 pairs). Measurements
+  so the cost follows the work in flight, not the history of the (job, runner): the per-pair form through a
+  (job, runner) index on targets walked every past target of the pair (about 33 000 at 300 000 targets in 9 pairs). Measurements
   and plans: docs/load/claim-plan-2026-12-24.md, "B3". `unf` of the claim is a CTE read only when a queued candidate
   reaches the predicate, so a poll with nothing queued pays nothing.
+- **Claimed is not unknown.** A predecessor that is only `claimed` (the runner crashed before the start) is cancelled by
+  reconcile when its lease ends, not made `unknown`. It therefore does not block: only `unknown` and a *started* attempt whose
+  lease expired (not yet reconciled) do, so a pending `queue` run survives and is claimed after the cancel.
 - **Local.** The API refuses `queue` and `parallel` on a Local revision (422 `/concurrency_policy`) until R2, and resets an
   inherited pair to `skip`.
 - **Mixed fleet during a rolling upgrade.** A 0.5 replica's reconcile applies the one-minute rule and marks a `queue`
@@ -1185,7 +1189,7 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | P1-2 GRANT forbidden | Immutability rewritten: CHECK + NO ACTION FK for referenced versions, Go + audit otherwise (§6.1) |
 | P1-3 Local regression | Pools `central_slots` 1 / `local_slots` 8 + shared `max_tasks`; only Central counted at the center (§3.4) |
 | P1-4 numbering | B1 00018–00019, B2 00020, B5 00021, B3 00022–00023 (§12) |
-| P1-5 two-table index | `attempts(target_id) WHERE finished_at IS NULL` + `targets(job_id, runner_id)`; denormalization rejected (§3.3) |
+| P1-5 two-table index | `attempts(target_id) WHERE finished_at IS NULL`; the planned `targets(job_id, runner_id)` was measured and dropped before release; denormalization rejected (§3.3) |
 | P1-6 drain | Asynchronous drain, `drain --wait`, post-install rule, state migration, downgrade only when drained (§2.2) |
 | P1-7 shared cgroup | Transient units for every script and root task; catalog concurrency needs the drop-in with `OOMPolicy=continue` (§3.4, §4.4) |
 | P1-8 owner decisions | D5–D8 in §0 and applied throughout |

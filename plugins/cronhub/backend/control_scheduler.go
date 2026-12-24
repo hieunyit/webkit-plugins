@@ -154,7 +154,7 @@ const reconcileQuery = `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_
       ELSE disallowed OR unavailable
         OR coalesce(CASE WHEN a.not_after IS NOT NULL THEN a.not_after<clock_timestamp() ELSE e.scheduled_for_utc<date_trunc('minute',clock_timestamp()) END,false)
         OR EXISTS(SELECT FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
-                  WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND oa.finished_at IS NULL AND (oa.status='unknown' OR (oa.lease_until IS NOT NULL AND oa.lease_until<=clock_timestamp())) AND oa.id<>a.id) END)
+                  WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND oa.finished_at IS NULL AND (oa.status='unknown' OR (oa.status<>'claimed' AND oa.lease_until IS NOT NULL AND oa.lease_until<=clock_timestamp())) AND oa.id<>a.id) END)
  ORDER BY a.lease_until NULLS LAST,e.created_at,a.id LIMIT 500 FOR UPDATE OF a SKIP LOCKED`
 
 func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {

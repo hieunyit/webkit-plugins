@@ -103,9 +103,9 @@ func overlapSkips(policy string, maxParallel, unfinished int, unknown, pending b
 // overlapWith and overlapLateral give the per-target view of the (job, runner) the overlap decision needs, for the
 // execution $1. unf is every unfinished attempt of the execution's job, read once from the small set of unfinished
 // attempts (attempts_unfinished_by_target, migration 00023) and their targets by primary key, so the cost follows the
-// work in flight and not the history of the (job, runner): asking per target through targets_by_job_runner walks every
+// work in flight and not the history of the (job, runner): asking per target through (job, runner) walks every
 // past target of the pair (about 33 000 per pair at 300 000 targets and 9 pairs, docs/load/claim-plan-2026-12-24.md). The
-// caller holds the job row lock. A lease that has expired but is not yet reconciled to unknown already counts as unknown.
+// caller holds the job row lock. A started attempt whose lease has expired but is not yet reconciled to unknown already counts as unknown. A merely claimed one does not: reconcile cancels it (the runner crashed before the start), it never becomes unknown.
 const overlapWith = `WITH unf AS MATERIALIZED (
  SELECT ot.id AS target_id,ot.runner_id,oa.status,oa.lease_until
  FROM cronhub.execution_attempts oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
@@ -113,7 +113,7 @@ const overlapWith = `WITH unf AS MATERIALIZED (
  `
 
 const overlapLateral = ` CROSS JOIN LATERAL (SELECT count(*) AS unfinished,
-        coalesce(bool_or(unf.status='unknown' OR (unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())),false) AS unknown,
+        coalesce(bool_or(unf.status='unknown' OR (unf.status<>'claimed' AND unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())),false) AS unknown,
         coalesce(bool_or(unf.status='queued'),false) AS pending
    FROM unf WHERE unf.runner_id=t.runner_id AND unf.target_id<>t.id) ov`
 
