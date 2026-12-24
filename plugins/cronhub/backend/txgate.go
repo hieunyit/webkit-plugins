@@ -36,7 +36,7 @@ func (p *Plugin) hostTx(ctx context.Context, fn func(pgx.Tx) error) error {
 			return fmt.Errorf("%w: waiting for a transaction slot: %w", errUnavailable, ctx.Err())
 		}
 	}
-	return p.deps.Tx.WithTx(ctx, fn)
+	return withAutoPlan(p.deps.Tx).WithTx(ctx, fn)
 }
 
 type gateState struct {

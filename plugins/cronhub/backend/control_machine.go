@@ -222,9 +222,6 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if m.Tasks == nil {
 					catalog = []byte("[]")
 				}
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1 AND catalog IS DISTINCT FROM $2`, m.Runner, catalog); e != nil {
-					return e
-				}
 				if len(m.Capabilities) > 16 {
 					return invalidField("/capabilities", apierr.FieldTooLong, "At most 16 capabilities")
 				}
@@ -237,15 +234,15 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if caps == nil {
 					caps = []string{}
 				}
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET capabilities=$2 WHERE runner_id=$1 AND capabilities IS DISTINCT FROM $2`, m.Runner, caps); e != nil {
-					return e
-				}
 				profile, e := heartbeatProfile(m.Profile)
 				if e != nil {
 					return e
 				}
-				// A heartbeat without a profile (an older runner) clears it, so a downgrade never leaves a stale slot count.
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET profile=$2 WHERE runner_id=$1 AND profile IS DISTINCT FROM $2`, m.Runner, profile); e != nil {
+				// One statement for the three binding columns, and only when one of them differs (the common heartbeat
+				// changes none: the statement then matches no row). A heartbeat without a profile (an older runner)
+				// clears it, so a downgrade never leaves a stale slot count.
+				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2, capabilities=$3, profile=$4
+ WHERE runner_id=$1 AND (catalog IS DISTINCT FROM $2 OR capabilities IS DISTINCT FROM $3 OR profile IS DISTINCT FROM $4)`, m.Runner, catalog, caps, profile); e != nil {
 					return e
 				}
 				_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
@@ -301,8 +298,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 	}
 }
 
-// claimQuery is the claim statement. Planning cost: it is planned on every call (the runner id makes the generic plan
-// lose against a custom one), so it is split by a materialized candidate list. The fence keeps the planner from joining
+// claimQuery is the claim statement. Planning cost: the 9-table join is expensive to plan. Webkit pools default to
+// force_custom_plan (re-planned on every call, ~28 ms); plugin transactions run with plan_cache_mode=auto (plancache.go),
+// where a generic plan is adopted after a few calls (~0.05 ms). It is split by a materialized candidate list so that
+// plan, custom or generic, stays small. The fence keeps the planner from joining
 // all nine tables in one search: cand is the keyed part (this runner's targets, only their queued/claimed attempts), the
 // outer query reaches every other table by primary key (docs/load/claim-plan-2026-12-24.md).
 //
