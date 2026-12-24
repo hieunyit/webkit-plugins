@@ -40,8 +40,11 @@ InaccessiblePaths=/run/dbus
 TemporaryFileSystem=/run/systemd:ro
 BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve
 # No ptrace-class access to other processes (a root process with fewer capabilities may still see the bus). The
-# calls fail with EPERM instead of killing the caller.
-SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd
+# calls fail with EPERM instead of killing the caller. setfsuid and setfsgid (and their 32-bit forms) are denied too:
+# the kernel checks access to /proc/<pid>/root with the caller's fsuid and fsgid, and with CAP_SETUID and CAP_SETGID
+# they would let the runner take another uid for file access only while keeping uid 0 for connect() (T25,
+# managed-scripts.md 4.4). Neither Go's os/exec nor the runner's uid drop uses them (setgroups, setgid, setuid).
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd setfsuid setfsgid setfsuid32 setfsgid32
 SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 RestrictSUIDSGID=yes
@@ -52,6 +55,10 @@ LockPersonality=yes
 # packaging/catalog-concurrency.conf (the runner refuses to start without it).
 TasksMax=64
 MemoryMax=256M
+# One catalog task hitting the OOM killer must not stop the runner and every other run with it. If the runner itself is
+# killed, its main process is gone and the unit stops and restarts as on any other failure. systemd 243 or later; 239
+# (RHEL 8) logs "Unknown lvalue 'OOMPolicy'" and keeps its old behaviour, under which one OOM kill stops the runner.
+OOMPolicy=continue
 KillMode=control-group
 TimeoutStopSec=15s
 # There is no ExecReload: to upgrade, drain (`webkit-runner drain --wait`), install, then start. A clean drain exits 0

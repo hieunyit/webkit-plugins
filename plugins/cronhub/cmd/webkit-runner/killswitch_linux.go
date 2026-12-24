@@ -23,6 +23,10 @@ const (
 	reasonKillSwitch          = "kill_switch"
 	reasonDraining            = "draining"
 	reasonLauncherUnavailable = "launcher_unavailable"
+	// reasonConfigRefused: the host checks of the runner or the launcher refused the account, catalog entry or root
+	// directory (L2). The server does not accept it yet (its reason enum and CHECK name the three above), so it is never
+	// sent (serverReason); the result's log carries the explanation instead.
+	reasonConfigRefused = "config_refused"
 )
 
 // errKillSwitch is the cancellation cause of a task stopped by a kill switch.

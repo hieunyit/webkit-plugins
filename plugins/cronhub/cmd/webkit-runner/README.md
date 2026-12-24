@@ -82,9 +82,15 @@ journal's varlink socket (`io.systemd.journal`) and resolved's
 architecture document (`managed-scripts.md`, T25) lists this residual. It hides
 whole directories, not socket files: a mask on a socket file is lost when the
 daemon re-creates the file, for example on `systemctl daemon-reexec`.
-`SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd`
-with `SystemCallErrorNumber=EPERM` forbids ptrace-class access to other
-processes.
+`SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd
+setfsuid setfsgid setfsuid32 setfsgid32` with `SystemCallErrorNumber=EPERM`
+forbids ptrace-class access to other processes and switching the file-access
+identity alone (the kernel checks `/proc/<pid>/root` with the fsuid and fsgid).
+The runner's own uid drop uses `setgroups`, `setgid` and `setuid` only. The
+`setfs*` deny is **partial**: with `CAP_SETUID` the runner can still switch its
+effective uid (and keep, for example, an `O_PATH` descriptor opened meanwhile),
+so it removes the simplest route only. This is the open part of T25 in the
+architecture document.
 
 The runner checks that it cannot connect to `/run/dbus/system_bus_socket` or
 `/run/systemd/private`, and logs the reason if it can:
@@ -107,7 +113,8 @@ Consequences:
 * `/run/systemd/system` is hidden too, so tools that test it report
   "System has not been booted with systemd" inside the unit.
 * Catalog tasks cannot use `strace`, `gdb` or other ptrace-based tools; the
-  calls fail with `EPERM`.
+  calls fail with `EPERM`. A catalog program that calls `setfsuid` or
+  `setfsgid` (some file servers do) gets `EPERM` too.
 * Journal logging keeps working: standard output, `logger` and `systemd-cat`.
   User and host lookups keep working through files and DNS, and through
   `systemd-resolved` and `systemd-userdb` where they run. An NSS module that
@@ -117,13 +124,19 @@ Consequences:
   `/run/dbus`. Every supported distribution installs dbus by default; check
   with `test -d /run/dbus` before installing.
 * Do not remove these lines in an override. They hide paths in the runner's
-  own view only. A root process that can still see the bus is a way around
-  them through `/proc/<pid>/root` when its capabilities are a subset of the
+  own view only. A process that can still see the bus is a way around them
+  through `/proc/<pid>/root` when its capabilities are a subset of the
   runner's (`SETUID`, `SETGID`, `KILL`, or none) and it has not made itself
-  non-dumpable. Root services started with an empty `CapabilityBoundingSet=`
-  are the usual case. Run such services with `User=`, or give their
-  `CapabilityBoundingSet=` one capability outside that set (for example
-  `CAP_WAKE_ALARM`).
+  non-dumpable. Because the runner holds `CAP_SETUID` and `CAP_SETGID`, this
+  is not limited to root processes: an ordinary non-root process of any
+  account qualifies. CronHub's own non-root task units hide the bus like the
+  runner, but other services and user sessions on the host do not. This is
+  the open part of T25 in the architecture document; the definitive fix, a
+  runner without setuid capabilities, is tracked in its own ADR (pending owner
+  approval). Until then: give root services one capability outside that set
+  (for example `CAP_WAKE_ALARM`) rather than an empty
+  `CapabilityBoundingSet=`, and add `InaccessiblePaths=/run/dbus` to services
+  that do not need the bus.
 
 In the container deployment, do not mount the host's `/run/dbus` or
 `/run/systemd` into the runner container.
@@ -269,15 +282,17 @@ the runner already holds, and one request claims at most one attempt.
 
 More than one Central slot, or a catalog task with `timeout_seconds` above
 3600, means catalog tasks share the runner's cgroup (`MemoryMax=256M`,
-`TasksMax=64` in the shipped unit, and `OOMPolicy=stop` by default, under which
-one task hitting the OOM killer stops the whole runner). Install the drop-in
+`TasksMax=64` in the shipped unit). Install the drop-in
 [packaging/catalog-concurrency.conf](packaging/catalog-concurrency.conf) as
 `/etc/systemd/system/webkit-runner.service.d/catalog-concurrency.conf`, size it
 for the tasks that can run at once, `systemctl daemon-reload` and restart. The
 runner reads its own cgroup limits at start and refuses these settings while
-the shipped limits are still in place. (`OOMPolicy=continue` exists from systemd
-243; on an older systemd one OOM kill still stops the runner.) A container or a
-host where the limits cannot be read is not checked.
+the shipped limits are still in place. A container or a host where the limits
+cannot be read is not checked. The unit sets `OOMPolicy=continue`, so one task
+hitting the OOM killer does not stop the runner; the setting exists from
+systemd 243, and systemd 239 (RHEL 8) ignores it with a warning, so one OOM kill
+still stops the runner there. Earlier releases put that line in the drop-in; a
+copy that still has it is harmless.
 
 ### Run limits
 
@@ -346,6 +361,18 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
 
 ### Upgrade notes
 
+* **Runner sandbox hardening (2026-12-24).** Before installing, check the
+  configuration against the new account rules under "Managed scripts and root
+  tasks". A writable path over a root-owned tree makes the configuration
+  invalid, as other validation errors do. The host checks (groups, where
+  writable paths resolve, root working directories) only disable what fails
+  them, with a log line at runner start: the account, the catalog entry or root
+  scripts; everything else keeps running, and `drain`, `enroll` and `setup`
+  never run them.
+  Non-root managed scripts lose the bus (as catalog tasks already did); look for
+  `systemctl` and other bus clients in them with the grep below. Run
+  `webkit-runner setup` again after the upgrade so the launcher unit gets its
+  new lines (setup reloads systemd and restarts the launcher itself).
 * **Server first.** The 0.6 runner sends `profile` in the heartbeat and
   `held_attempt_ids` in the claim, and uses the batched check. A server that
   predates them rejects an unknown field with 422: the runner then repeats the
@@ -391,7 +418,7 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
      systemd-run --wait --pipe \
        -p InaccessiblePaths=/run/dbus -p TemporaryFileSystem=/run/systemd:ro \
        -p BindReadOnlyPaths=/run/systemd/journal \
-       -p 'SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd' \
+       -p 'SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd setfsuid setfsgid setfsuid32 setfsgid32' \
        -p SystemCallErrorNumber=EPERM \
        -p User=<task-user> <executable> <args>
      ```
@@ -487,6 +514,38 @@ Add to the `execution` block of `runner.json`. Only the machine sets these; the 
 * Accounts are never root. A script's writable paths are exactly the account's `working_directory` and
   `read_write_paths` (at most 16). Paths under `/tmp` or `/var/tmp` (the task unit has a private `/tmp`) and under
   `/home`, `/root` or `/run/user` (hidden by `ProtectHome=yes`) are refused when the configuration is loaded.
+* A writable path may not be at, under or above a place where a write gives root: `/etc` (so `/etc/webkit-runner`),
+  `/usr` (so `/usr/local/bin`), `/bin`, `/sbin`, `/lib*`, `/boot`, `/proc`, `/sys`, `/dev`, `/run/systemd`,
+  `/run/dbus`, `/run/webkit-runner`, the launcher socket, `/var/lib/systemd`, `/var/lib/dpkg`, `/var/lib/rpm`,
+  `/var/spool/cron`, the runner's `state_dir`, an interpreter, the root working directory, or a root catalog entry's
+  working directory or executable. So `/`, `/run`, `/var` and `/var/lib` are refused too (they hold those). Such a
+  configuration is invalid. Another `/run/<app>` path is allowed with a warning.
+
+The next checks read the host (`/etc/group`, `/etc/passwd`, `/etc/os-release`, the directory tree). The runner runs
+them at start and the launcher on each start request, for the requested account or root directory only. A failure
+disables only what it concerns, logged as `runner configuration: account "x" is disabled on this machine: …`: the
+account leaves the heartbeat profile, root becomes false, or the catalog entry is no longer offered. A run that still
+names it is refused before it starts, as `policy_denied` (or `failed` for a Central attempt already started) with a
+log line `not started: … (config_refused): <why>`.
+
+* Each writable path is also checked where it resolves, because systemd follows links in `ReadWritePaths=`.
+* An account, or a non-root catalog entry, may not be in a root-equivalent group, as its primary group or as a
+  supplementary one in `/etc/group` (or the primary group of its uid in `/etc/passwd`): `root`, `disk`, `kmem`,
+  `shadow`, `docker`, `lxd`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `sudo`, `wheel`. The task itself gets
+  only its primary group, but other processes of the same uid hold the rest and a task can reach them. `adm` and
+  `systemd-journal` (they read every log) are disabling as the primary group and a warning as a supplementary group.
+  `staff` disables only where `/usr/local` or `/usr/local/bin` is group-writable by it (old Debian), and `admin` only
+  on Ubuntu; elsewhere both are warnings. Groups that come only from LDAP or SSSD are not seen: check those yourself.
+* The root working directory (`allow_root.working_directory`, default `/root`) and the working directory of a root
+  catalog entry must exist and, with every directory above them, be owned by root and not writable by group or
+  others. Both the configured path and the path it resolves to are checked, so a link inside a user-owned directory
+  is refused even when its target is safe. Under `/home` or `/run/user` they are always refused. `/root` and paths
+  under it are not checked (the runner and the launcher cannot see into it).
+* **One account per trust domain.** Tasks of the same account are not isolated from each other or from other
+  processes of that uid: they see each other in `/proc` (command lines, and environments they can read, parameters
+  included), can signal each other, reach each other's private `/tmp` through `/proc/<pid>/root`, and, where Yama
+  `ptrace_scope` is 0, read and write each other's memory. Give each team, data set or sensitivity level its own
+  account.
 * Root needs `allow_root`, and its `scope_ids` and `environments` must name this runner's own scope and environment:
   otherwise the runner refuses to start, so a copied file never grants root. A non-empty `job_ids` allows root for those
   jobs only. A catalog entry may have `uid: 0` and `gid: 0` only with `allow_root`; it then runs through the launcher.
@@ -513,7 +572,12 @@ started by `cronhub-task-launcher`, the only CronHub process that talks to syste
 bus). The launcher authenticates the runner (uid 0 in `webkit-runner.service`'s cgroup), re-reads `runner.json` and the
 kill-switch files on every request, and builds every unit property from them: account uid and gid, `ReadWritePaths=`,
 limits, `RuntimeMaxSec=` (the run limit plus 60 s), `OOMPolicy=continue` on systemd 243 or later, `Type=exec` on 240 or
-later (`simple` on 239). The unit's process is `webkit-runner task-exec`, which connects to the runner's exec socket
+later (`simple` on 239). A non-root task unit also hides the bus exactly as `webkit-runner.service` does (see
+"Build and configure"): a non-root script cannot use `systemctl`, `busctl` or any other D-Bus or varlink client, and
+sees "Failed to connect to bus" or "not been booted with systemd"; journal logging and user and host lookups keep
+working, and the unit does not start on a host without `/run/dbus`. This is the trade-off already accepted for the
+runner and its catalog tasks. A script that needs the bus must run as root; root task units keep the bus, and so
+does a process that a root script starts as another user (`runuser -u`), which the runner can reach (T25). The unit's process is `webkit-runner task-exec`, which connects to the runner's exec socket
 `/run/webkit-runner/exec.sock`, receives the script in a sealed memory file and the output pipe, drops to the account
 and runs the interpreter on `/dev/fd/3`. The script's environment is only `PATH`, `LANG`, `HOME`, `CRONHUB_JOB_ID`,
 `CRONHUB_EXECUTION_ID`, `CRONHUB_ATTEMPT_ID`, `CRONHUB_SCHEDULED_FOR` (those known for the run) and one
@@ -546,6 +610,14 @@ killed and reported `failed` with reason `kill_switch`, nothing matching starts 
 `kill_switch`), the heartbeat reports `managed_scripts: false` or `root: false`, and the launcher refuses such starts
 too. Remove the file to switch back. Removing `allow_root` from `runner.json` needs a runner restart (the launcher sees
 it at once).
+
+The kill switch stops new work and kills running units; it does not contain a root script that is already running. In
+the up to two seconds before the kill, such a script has full root and can leave persistence (a unit, a cron entry, a
+changed binary) that the switch cannot undo. Use `allow_root.job_ids` and the approval flow to keep untrusted root
+scripts from starting.
+
+A script can signal its own helper (they run as the same account after the helper's drop). That only ends its own
+attempt as `failed`, `killed` or `unknown`; it can never report a success it did not have.
 
 ### Hosts
 

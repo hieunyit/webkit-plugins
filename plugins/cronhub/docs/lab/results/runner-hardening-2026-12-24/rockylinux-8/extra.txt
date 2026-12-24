@@ -1,0 +1,12 @@
+== runner unit
+SystemCallFilter=~pidfd_getfd process_vm_readv process_vm_writev ptrace setfsgid setfsgid32 setfsuid setfsuid32
+== launcher unit
+CapabilityBoundingSet=cap_wake_alarm
+PrivateDevices=yes
+SystemCallArchitectures=native
+ActiveState=active
+== unit warnings
+      1 /etc/systemd/system/cronhub-task-launcher.service:41: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+      1 /etc/systemd/system/cronhub-task-launcher.service:42: Unknown lvalue 'ProtectHostname' in section 'Service'
+      1 /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+      1 /etc/systemd/system/webkit-runner.service:61: Unknown lvalue 'OOMPolicy' in section 'Service'

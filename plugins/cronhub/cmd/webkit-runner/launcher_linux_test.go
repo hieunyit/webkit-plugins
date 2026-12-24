@@ -147,6 +147,7 @@ func newLauncherFixture(t *testing.T, e executionConfig) *launcherFixture {
 			return f.cgroup, f.recheck, f.peerErr
 		},
 		conns: make(chan struct{}, maxLauncherConns),
+		host:  fakeHost(nil, nil),
 	}
 	sock := shortSocketPath(t, "l.sock")
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
@@ -865,9 +866,19 @@ func TestLauncherUnitsCarryTheirHardening(t *testing.T) {
 		"CapabilityBoundingSet": "CAP_WAKE_ALARM", "NoNewPrivileges": "yes", "PrivateNetwork": "yes", "RestrictAddressFamilies": "AF_UNIX",
 		"ProtectSystem": "strict", "ProtectHome": "yes", "ProtectControlGroups": "yes", "ProtectKernelTunables": "yes",
 		"MemoryDenyWriteExecute": "yes", "SystemCallFilter": "@system-service", "User": "root", "Type": "simple",
+		// L3, defence in depth.
+		"PrivateDevices": "yes", "ProtectKernelLogs": "yes", "ProtectHostname": "yes", "SystemCallArchitectures": "native",
 	} {
 		if got := service[key]; len(got) != 1 || got[0] != want {
 			t.Errorf("service %s=%v, want %s", key, got, want)
+		}
+	}
+	// ProtectClock= removes CAP_WAKE_ALARM from the bounding set: the launcher's set would be empty, a subset of the
+	// runner's, and its /proc/<pid>/root readable by the runner. ProtectProc= would hide the runner from the launcher
+	// (root without CAP_SYS_PTRACE), which identifies it through /proc/<pid>/cgroup. ProcSubset= is not proven.
+	for _, key := range []string{"ProtectClock", "ProtectProc", "ProcSubset"} {
+		if got, ok := service[key]; ok {
+			t.Errorf("service sets %s=%v", key, got)
 		}
 	}
 	if got := service["ExecStart"]; len(got) != 1 || got[0] != "/usr/local/bin/webkit-runner launcher --config /etc/webkit-runner/runner.json" {
@@ -944,4 +955,112 @@ func TestTaskUnitPropertiesHardening(t *testing.T) {
 	if p["TimeoutStopUSec"] != (dbusVariant{"t", uint64(5_000_000)}) {
 		t.Fatalf("root TimeoutStopUSec %v", p["TimeoutStopUSec"])
 	}
+}
+
+// Non-root task units hide the bus exactly as webkit-runner.service does (T25): through /proc/<pid>/root their mount
+// view is reachable by the runner, so it must not hold the bus either. Root units keep the bus (owner decision).
+func TestTaskUnitBusHidingForNonRootOnly(t *testing.T) {
+	account := taskSpec{attempt: launcherAttempt, uid: 1901, gid: 1901, writable: []string{"/srv"}, memoryMax: 1 << 30, tasks: 64, deadline: 120 * time.Second}
+	root := account
+	root.root, root.uid, root.gid = true, 0, 0
+	want := map[string]dbusVariant{
+		"InaccessiblePaths":   {"as", []any{"/run/dbus"}},
+		"TemporaryFileSystem": {"a(ss)", []any{[]any{"/run/systemd", "ro"}}},
+		"BindReadOnlyPaths": {"a(ssbt)", []any{
+			[]any{"/run/systemd/journal", "/run/systemd/journal", false, uint64(0x4000)},
+			[]any{"/run/systemd/userdb", "/run/systemd/userdb", true, uint64(0x4000)},
+			[]any{"/run/systemd/resolve", "/run/systemd/resolve", true, uint64(0x4000)},
+		}},
+	}
+	for _, version := range []int{0, 239, 243, 245, 247, 249, 252, 255} {
+		for _, unified := range []bool{true, false} {
+			p := propertyMap(taskUnitProperties(account, launcherHelper, version, unified))
+			for name, w := range want {
+				if got := p[name]; !reflect.DeepEqual(got, w) {
+					t.Errorf("version %d: non-root %s=%#v, want %#v", version, name, got, w)
+				}
+			}
+			r := propertyMap(taskUnitProperties(root, launcherHelper, version, unified))
+			for name := range want {
+				if got, ok := r[name]; ok {
+					t.Errorf("version %d: a root unit sets %s=%#v (root scripts may use the bus)", version, name, got)
+				}
+			}
+		}
+	}
+	// Every property, the new ones included, must encode.
+	list := []any{}
+	for _, p := range taskUnitProperties(account, launcherHelper, 239, false) {
+		list = append(list, []any{p.Name, p.Value})
+	}
+	if err := newDBusEncoder(0).encode("a(sv)", list, 0); err != nil {
+		t.Fatalf("a property cannot be encoded: %v", err)
+	}
+}
+
+// The transient lines are the runner unit's lines, word for word: a path the runner unit hides and a task unit does not
+// (or one it binds back and a task unit does not) is a way around T25.
+func TestTaskUnitBusHidingMirrorsTheRunnerUnit(t *testing.T) {
+	settings := serviceSettings(t, "webkit-runner.service")
+	fromUnit := map[string][]string{}
+	for _, key := range []string{"InaccessiblePaths", "TemporaryFileSystem", "BindReadOnlyPaths"} {
+		for _, value := range settings[key] {
+			fromUnit[key] = append(fromUnit[key], strings.Fields(value)...)
+		}
+	}
+	fromTask := map[string][]string{}
+	for _, p := range busHidingProperties() {
+		switch p.Name {
+		case "InaccessiblePaths":
+			for _, v := range p.Value.Value.([]any) {
+				fromTask[p.Name] = append(fromTask[p.Name], v.(string))
+			}
+		case "TemporaryFileSystem":
+			for _, v := range p.Value.Value.([]any) {
+				e := v.([]any)
+				fromTask[p.Name] = append(fromTask[p.Name], e[0].(string)+":"+e[1].(string))
+			}
+		case "BindReadOnlyPaths":
+			for _, v := range p.Value.Value.([]any) {
+				e := v.([]any)
+				if e[0] != e[1] || e[3] != uint64(msRec) {
+					t.Errorf("bind %v: source and destination differ or not recursive", e)
+				}
+				word := e[0].(string)
+				if e[2].(bool) {
+					word = "-" + word
+				}
+				fromTask[p.Name] = append(fromTask[p.Name], word)
+			}
+		default:
+			t.Errorf("unexpected property %s", p.Name)
+		}
+	}
+	if !reflect.DeepEqual(fromUnit, fromTask) {
+		t.Fatalf("task unit bus hiding %v, runner unit %v", fromTask, fromUnit)
+	}
+}
+
+// L2 in the launcher: only the requested account, or a root script's directory, is checked against the host, and a
+// refusal is config_refused for that request alone.
+func TestLauncherChecksOnlyTheRequestedIdentity(t *testing.T) {
+	e := rootExecution()
+	e.AllowRoot.WorkingDir = "/srv/rootwork"
+	e.Accounts = append(e.Accounts, account{Name: "devtasks", UID: 1960, GID: 1960, WorkingDir: "/srv/dev"})
+	f := newLauncherFixture(t, e)
+	f.l.host = fakeHost(map[string]fakeDir{"/srv/rootwork": dir(0, 0o777)}, nil)
+	f.wantRefused(lstart("script", "devtasks", 3600), launcherErrConfigRefused) // member of docker
+	f.wantStarted(lstart("script", "backup", 3600))                             // another account is not blocked
+	f.wantRefused(lstart("script", "root", 3600), launcherErrConfigRefused)     // world-writable root directory
+	// A root catalog entry's directory comes from the runner, which checks it; the launcher does not refuse it.
+	f.wantStarted(lstart("catalog", "root", 3600))
+	// The launcher goes through its host view: with a safe root directory the root request starts.
+	f.l.host = fakeHost(nil, nil)
+	f.wantStarted(lstart("script", "root", 3600))
+	// Unset, it is the real host (systemHost).
+	f.l.host = hostView{}
+	saved := systemHost
+	t.Cleanup(func() { systemHost = saved })
+	systemHost = fakeHost(map[string]fakeDir{"/srv/rootwork": dir(1000, 0o755)}, nil)
+	f.wantRefused(lstart("script", "root", 3600), launcherErrConfigRefused)
 }

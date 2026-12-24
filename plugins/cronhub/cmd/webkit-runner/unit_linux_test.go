@@ -41,7 +41,8 @@ var busHidingSettings = map[string][]string{
 	"InaccessiblePaths":   {"/run/dbus"},
 	"TemporaryFileSystem": {"/run/systemd:ro"},
 	"BindReadOnlyPaths":   {"/run/systemd/journal"},
-	"SystemCallFilter":    {"~ptrace", "process_vm_readv", "process_vm_writev", "pidfd_getfd"},
+	// setfsuid and setfsgid: /proc/<pid>/root access is checked with the caller's fsuid and fsgid (T25).
+	"SystemCallFilter": {"~ptrace", "process_vm_readv", "process_vm_writev", "pidfd_getfd", "setfsuid", "setfsgid", "setfsuid32", "setfsgid32"},
 	// Without it a filtered call kills the caller with SIGSYS (a catalog task running strace, say).
 	"SystemCallErrorNumber": {"EPERM"},
 }
@@ -93,5 +94,16 @@ func TestPackagedDropInKeepsTheBusHidden(t *testing.T) {
 		if _, ok := settings[key]; ok {
 			t.Errorf("catalog-concurrency.conf sets %s=", key)
 		}
+	}
+}
+
+// L4: one catalog task hitting the OOM killer does not stop the runner (systemd 243 or later; 239 ignores the key).
+// The drop-in no longer sets it, and must never set it to anything else.
+func TestShippedUnitContinuesAfterAnOOMKill(t *testing.T) {
+	if got := serviceSettings(t, "webkit-runner.service")["OOMPolicy"]; len(got) != 1 || got[0] != "continue" {
+		t.Fatalf("webkit-runner.service OOMPolicy=%v, want continue", got)
+	}
+	if got, ok := serviceSettings(t, "packaging/catalog-concurrency.conf")["OOMPolicy"]; ok {
+		t.Fatalf("catalog-concurrency.conf sets OOMPolicy=%v; the unit carries it", got)
 	}
 }

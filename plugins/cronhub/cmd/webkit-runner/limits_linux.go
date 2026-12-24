@@ -7,9 +7,10 @@ import (
 )
 
 // The shipped unit limits are MemoryMax=256M and TasksMax=64 (webkit-runner.service). Catalog tasks run in the
-// runner's own cgroup, so with several Central slots, or a task that runs for hours, they share those limits, and with
-// OOMPolicy=stop one task hitting the OOM killer stops the whole runner (managed-scripts.md 3.4, Resources). The
-// drop-in packaging/catalog-concurrency.conf raises the limits; the runner refuses such a configuration without it.
+// runner's own cgroup, so with several Central slots, or a task that runs for hours, they share those limits
+// (managed-scripts.md 3.4, Resources). The unit sets OOMPolicy=continue (systemd 243 or later), so one task hitting the
+// OOM killer does not stop the runner. The drop-in packaging/catalog-concurrency.conf raises the limits; the runner
+// refuses such a configuration without it.
 const (
 	shippedMemoryMax = 256 << 20
 	shippedTasksMax  = 64
@@ -30,7 +31,7 @@ func checkUnitLimits(cfg config, read func(path string) ([]byte, error)) error {
 	tasks, tasksOK := cgroupLimit(read, "/sys/fs/cgroup"+group+"/pids.max")
 	if (memoryOK && memory <= shippedMemoryMax) || (tasksOK && tasks <= shippedTasksMax) {
 		return fmt.Errorf("execution.central_slots above 1, or a catalog timeout above 3600 seconds, needs the unit drop-in " +
-			"catalog-concurrency.conf (MemoryMax and TasksMax raised above the shipped 256M and 64, OOMPolicy=continue on systemd 243 or later); " +
+			"catalog-concurrency.conf (MemoryMax and TasksMax raised above the shipped 256M and 64); " +
 			"install it under /etc/systemd/system/webkit-runner.service.d/, run systemctl daemon-reload and restart the runner (see the README)")
 	}
 	return nil

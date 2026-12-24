@@ -1570,3 +1570,18 @@ func TestFailedStartRechecksTheLauncherAtOnce(t *testing.T) {
 		t.Fatal("the launcher was not checked again at once")
 	}
 }
+
+// The launcher's host checks refused the request: nothing started, and the log says why.
+func TestManagedLauncherConfigRefusal(t *testing.T) {
+	fx := newManagedFixture(t)
+	fx.launcher.handle("start", func(launcherRequest) (launcherReply, error) {
+		return launcherReply{V: 1, Error: launcherErrConfigRefused}, nil
+	})
+	got := fx.m.run(t.Context(), fx.request("exit 0"))
+	if got.status != "policy_denied" || got.reason != reasonConfigRefused || !strings.Contains(got.log, "config_refused") {
+		t.Fatalf("outcome %+v", got)
+	}
+	if !fx.m.available.Load() {
+		t.Fatal("a refusal is an answer: the launcher stays available")
+	}
+}

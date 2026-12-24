@@ -43,6 +43,9 @@ type config struct {
 	// Every field is optional; the defaults keep the behaviour of earlier releases (one Central attempt, eight Local
 	// runs) and give a run the platform cap of 6 hours.
 	Execution executionConfig `json:"execution,omitempty"`
+	// refused is set by prepareRunConfig for `run` only: the accounts, catalog entries and root directory that the
+	// host checks disabled (L2). Never read from the file.
+	refused hostRefusals
 }
 
 const (
@@ -155,6 +158,9 @@ func (t task) key() taskKey {
 	return taskKey{t.ID, t.Version, t.PolicyID, t.PolicyVersion}
 }
 
+// loadConfig reads and validates the configuration. It never looks at the host's accounts or directories: drain,
+// enroll and setup use it as is, and `run` and the launcher add their own host checks (prepareRunConfig,
+// launcher.start).
 func loadConfig(path string) (config, error) {
 	var cfg config
 	data, err := readTrustedFile(path, maxConfigBytes, false)
@@ -198,7 +204,7 @@ func (c *config) validate() error {
 	if err := c.Execution.validate(); err != nil {
 		return err
 	}
-	if err := c.Execution.validateScripts(c.ScopeID, c.Environment); err != nil {
+	if err := c.Execution.validateScripts(c.ScopeID, c.Environment, c.StateDir, c.rootPaths()); err != nil {
 		return err
 	}
 	if len(c.Redact) > 32 {

@@ -49,6 +49,18 @@ LockPersonality=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
+# Defence in depth (managed-scripts.md 4.4, L3). The launcher needs no device, kernel log, hostname or foreign
+# system-call ABI. Minimum systemd: PrivateDevices and SystemCallArchitectures 209 (they apply on every supported host,
+# 239 included), ProtectHostname 242, ProtectKernelLogs 244. systemd 239 to 241 ignore both newer keys and 242 and 243
+# ignore ProtectKernelLogs, each with an "Unknown lvalue" warning. Left out on purpose: ProtectClock= drops CAP_WAKE_ALARM from the bounding set, which would leave
+# the launcher an empty set, a subset of the runner's; ProtectProc= hides from the launcher (root without
+# CAP_SYS_PTRACE) the runner it must identify through /proc/<pid>/cgroup; ProcSubset=pid is not needed by anything the
+# launcher reads and is left out until it is proven on systemd 247 and 252 with ProtectKernelTunables and
+# ProtectKernelLogs.
+PrivateDevices=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 UMask=0077

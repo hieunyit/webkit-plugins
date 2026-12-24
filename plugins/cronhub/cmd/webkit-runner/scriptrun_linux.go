@@ -40,6 +40,22 @@ func (p managedPlan) root() bool { return p.runAs == runAsRoot }
 // denied is a refusal before anything started: policy_denied with an optional reason.
 func denied(reason string) *outcome { return &outcome{status: "policy_denied", reason: reason} }
 
+// configRefused is a refusal by the host checks (L2) before anything started. The log says why, so that the center
+// shows it: the reason itself is not one the server accepts yet.
+func configRefused(id, why string) *outcome {
+	log.Printf("task %s: refused by the machine's host checks: %s", id, why)
+	return &outcome{status: "policy_denied", reason: reasonConfigRefused,
+		log: "not started: this machine's account and directory checks refused the task (config_refused): " + why + "\n"}
+}
+
+// refusedEntry is the host-check refusal of a catalog entry, if any.
+func (r *runner) refusedEntry(id string, t task) *outcome {
+	if why, ok := r.config.refused.entry(t.key()); ok {
+		return configRefused(id, why)
+	}
+	return nil
+}
+
 // prepareManaged checks a plan against this machine and builds the launcher request. A refusal is returned as the
 // outcome to report (policy_denied); nothing has been started then, so it is a valid answer before the Central start
 // and for a Local tick.
@@ -73,6 +89,9 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 			log.Printf("task %s: root is not allowed for this job on this machine", p.id)
 			return managedRequest{}, denied("")
 		}
+		if why := r.config.refused.rootDir; why != "" && p.catalog == nil {
+			return managedRequest{}, configRefused(p.id, why)
+		}
 		q.dir, home = e.AllowRoot.rootDir(), e.AllowRoot.rootDir()
 	} else {
 		a, ok := e.account(p.runAs)
@@ -80,9 +99,15 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 			log.Printf("task %s: the account %q is not configured on this machine", p.id, p.runAs)
 			return managedRequest{}, denied("")
 		}
+		if why, refused := r.config.refused.account(p.runAs); refused {
+			return managedRequest{}, configRefused(p.id, fmt.Sprintf("account %q: %s", p.runAs, why))
+		}
 		q.dir, home = a.WorkingDir, a.home()
 	}
 	if p.catalog != nil {
+		if refused := r.refusedEntry(p.id, *p.catalog); refused != nil {
+			return managedRequest{}, refused
+		}
 		q.path, q.args = p.catalog.Executable, p.catalog.Args
 		q.dir = p.catalog.WorkingDir
 		q.env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
@@ -243,10 +268,12 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	sort.Strings(interpreters)
 	accounts := []string{}
 	for _, a := range e.Accounts {
-		accounts = append(accounts, a.Name)
+		if _, refused := r.config.refused.account(a.Name); !refused {
+			accounts = append(accounts, a.Name) // an account the host checks disabled is not offered (L2)
+		}
 	}
 	scripts := e.ManagedScripts && !denyScripts
-	root := e.AllowRoot != nil && !denyRoot && launcher
+	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == ""
 	profile.Accounts, profile.Interpreters = accounts, interpreters
 	profile.ManagedScripts, profile.Root, profile.Launcher = &scripts, &root, &launcher
 	if launcher {
@@ -264,6 +291,9 @@ func (r *runner) rootCatalog(t task) bool { return t.root() && r.config.Executio
 
 // catalogUsable reports whether a catalog entry can run now: a root entry needs the launcher and no deny-root.
 func (r *runner) catalogUsable(t task) bool {
+	if _, refused := r.config.refused.entry(t.key()); refused {
+		return false // disabled by the host checks (L2)
+	}
 	if !r.rootCatalog(t) {
 		return true
 	}
