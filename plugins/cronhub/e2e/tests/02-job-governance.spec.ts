@@ -157,7 +157,11 @@ test('mode selection: Local (runner schedule) is explained, needs the workspace 
   // Pause is a request; the machine confirms it on its next contact.
   await openTab(admin, 'jobs');
   await admin.getByRole('button', { name: 'Pause: e2e-local' }).click();
+  // Wait for the answer before navigating: leaving the page right after the click aborts the request and the pause is
+  // never recorded (the Local job then stays "active").
+  const paused = admin.waitForResponse((r) => /\/jobs\/[^/]+\/pause\?/.test(r.url()) && r.request().method() === 'POST');
   await actAndConfirm(admin, 'E2E: pause the Local job', { confirmLabel: 'Pause' });
+  expect((await paused).status()).toBeLessThan(300);
   await admin.goto(`/cronhub/jobs/${job.id}?scope=${scope}`);
   await expect(admin.locator('tr[data-owner-state]')).toHaveAttribute('data-owner-state', /^(paused_pending|paused)$/);
   await expect(admin.locator('tr[data-owner-state]')).toHaveAttribute('data-owner-state', 'paused', { timeout: 90_000 });
