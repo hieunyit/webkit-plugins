@@ -513,6 +513,7 @@ func (a *apiClient) readLease(ctx context.Context, ref attemptRef, operation str
 // report delivers a result. A server that predates the reason field refuses it as an unknown field (422): the result
 // is then delivered without it, and the field is not sent again by this client.
 func (a *apiClient) report(ctx context.Context, report resultReport) error {
+	report.Reason = serverReason(report.Reason)
 	if a.noReason.Load() {
 		report.Reason = ""
 	}
@@ -524,6 +525,16 @@ func (a *apiClient) report(ctx context.Context, report resultReport) error {
 		_, err = a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
 	}
 	return err
+}
+
+// serverReason is the reason as sent: only the values the server accepts (its enum and the attempt_results CHECK),
+// so a runner-only reason such as config_refused never turns a result into a 422.
+func serverReason(reason string) string {
+	switch reason {
+	case reasonKillSwitch, reasonDraining, reasonLauncherUnavailable:
+		return reason
+	}
+	return ""
 }
 
 func unknownFieldRefusal(err error) bool {
@@ -578,6 +589,7 @@ func (a *apiClient) localSync(ctx context.Context, holdings []localHolding) (loc
 
 func (a *apiClient) localReport(ctx context.Context, report localReport) error {
 	var reply localReportReply
+	report.Reason = serverReason(report.Reason)
 	if a.noReason.Load() {
 		report.Reason = ""
 	}

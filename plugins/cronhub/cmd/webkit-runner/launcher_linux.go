@@ -64,6 +64,8 @@ const (
 	launcherErrAccount     = "unknown_account"
 	launcherErrDeadline    = "deadline_out_of_range"
 	launcherErrSystemd     = "systemd_error"
+	// launcherErrConfigRefused: the host checks refused the requested account or the root working directory (L2).
+	launcherErrConfigRefused = "config_refused"
 )
 
 var taskUnitPattern = regexp.MustCompile(`^cronhub-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$`)
@@ -105,7 +107,9 @@ type launcher struct {
 	version int
 	// unified reports a pure cgroup v2 host; elsewhere MemoryLimit= is set next to MemoryMax=.
 	unified func() bool
-	conns   chan struct{}
+	// host is what the host checks read (systemHost when unset; tests replace it).
+	host  hostView
+	conns chan struct{}
 }
 
 func (l *launcher) denyFile(name string) string {
@@ -417,11 +421,28 @@ func (l *launcher) start(req *launcherRequest) launcherReply {
 		case !e.AllowRoot.jobAllowed(req.JobID):
 			return launcherReply{Error: launcherErrJob}
 		}
+		// Only the root directory of this request is checked: a root script's (allow_root.working_directory). A root
+		// catalog entry's directory reaches the helper from the runner, which checks it (prepareRunConfig).
+		if req.Kind == "script" {
+			if err := rootDirProblem(l.hostView(), e.AllowRoot.rootDir()); err != nil {
+				log.Printf("launcher: refused root start %s: the root working directory %s %v", req.AttemptID, e.AllowRoot.rootDir(), err)
+				return launcherReply{Error: launcherErrConfigRefused}
+			}
+		}
 		spec.root = true
 	} else {
 		a, ok := e.account(req.Account)
 		if !ok {
 			return launcherReply{Error: launcherErrAccount}
+		}
+		// Only the requested account is checked against the host: another account's problem never blocks this one.
+		facts, err := readHostFacts(l.hostView())
+		if err == nil {
+			_, err = checkAccountHost(l.hostView(), facts, a, cfg.protectedPaths())
+		}
+		if err != nil {
+			log.Printf("launcher: refused start %s for account %q: %v", req.AttemptID, a.Name, err)
+			return launcherReply{Error: launcherErrConfigRefused}
 		}
 		spec.uid, spec.gid, spec.writable = a.UID, a.GID, a.writablePaths()
 	}
@@ -432,6 +453,13 @@ func (l *launcher) start(req *launcherRequest) launcherReply {
 		return launcherReply{Error: launcherErrSystemd}
 	}
 	return launcherReply{OK: true}
+}
+
+func (l *launcher) hostView() hostView {
+	if l.host.readFile == nil {
+		return systemHost
+	}
+	return l.host
 }
 
 func variant(sig string, v any) dbusVariant { return dbusVariant{Sig: sig, Value: v} }
@@ -476,8 +504,10 @@ func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []
 			unitProperty{"ProtectKernelTunables", variant("b", true)},
 			unitProperty{"ProtectKernelModules", variant("b", true)},
 			unitProperty{"ReadWritePaths", variant("as", stringList(s.writable))},
-			// The runner unit's other restrictions (security review of R3/R4, P2). The bus hiding of the runner unit is
-			// not repeated: systemd refuses unit management to a non-root uid, which is what these tasks run as.
+		)
+		props = append(props, busHidingProperties()...)
+		props = append(props,
+			// The runner unit's other restrictions (security review of R3/R4, P2).
 			unitProperty{"RestrictNamespaces", variant("t", uint64(0))}, // the allowed namespace types: none
 			unitProperty{"LockPersonality", variant("b", true)},
 			unitProperty{"RestrictRealtime", variant("b", true)},
@@ -508,6 +538,28 @@ func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []
 	props = append(props, unitProperty{"TasksMax", variant("t", s.tasks)})
 	props = append(props, unitProperty{"ExecStart", variant("a(sasb)", []any{[]any{helper, stringList(args), false}})})
 	return props
+}
+
+// msRec is MS_REC: the recursive bind that BindReadOnlyPaths= in a unit file uses unless "norbind" is given.
+const msRec = 0x4000
+
+// busHidingProperties are the bus-hiding lines of webkit-runner.service as transient properties (managed-scripts.md
+// 4.4, T25), for non-root task units only. systemd refuses unit management to a non-root uid, but a task unit's mount
+// view is reachable through /proc/<pid>/root by a process with the caller's fsuid and a superset of its capabilities
+// (the runner holds CAP_SETUID): without these lines that view still holds the bus socket. Root task units do not get
+// them: a root script may use the bus (owner decision). The lines, their order and their '-' prefixes mirror the
+// runner unit exactly (TestTaskUnitBusHidingMirrorsTheRunnerUnit): /run/dbus must exist (a missing one fails the unit
+// with 226/NAMESPACE, as for the runner), the three bound-back directories are optional.
+func busHidingProperties() []unitProperty {
+	return []unitProperty{
+		{"InaccessiblePaths", variant("as", stringList([]string{"/run/dbus"}))},
+		{"TemporaryFileSystem", variant("a(ss)", []any{[]any{"/run/systemd", "ro"}})},
+		{"BindReadOnlyPaths", variant("a(ssbt)", []any{
+			[]any{"/run/systemd/journal", "/run/systemd/journal", false, uint64(msRec)},
+			[]any{"/run/systemd/userdb", "/run/systemd/userdb", true, uint64(msRec)},
+			[]any{"/run/systemd/resolve", "/run/systemd/resolve", true, uint64(msRec)},
+		})},
+	}
 }
 
 func encodeJSONLine(v any) ([]byte, error) {

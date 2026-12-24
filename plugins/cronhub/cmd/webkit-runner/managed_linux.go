@@ -430,6 +430,10 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 		return outcome{status: "failed"}
 	case reply.Error == launcherErrDenyRoot || reply.Error == launcherErrDenyScripts:
 		return outcome{status: "failed", reason: reasonKillSwitch}
+	case reply.Error == launcherErrConfigRefused:
+		// Nothing started (policy_denied; a started Central attempt ends failed, see startedOutcome), and the log says
+		// why. The launcher's own log names the check.
+		return *configRefused(q.id, "the task launcher refused the account or root directory on this host; see its log")
 	case !reply.OK:
 		log.Printf("task %s: the launcher refused the unit: %s", q.id, reply.Error)
 		return outcome{status: "failed"}

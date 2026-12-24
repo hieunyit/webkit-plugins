@@ -157,6 +157,8 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
+	// Host checks (L2): an account or catalog entry the host makes unsafe is disabled, the rest runs.
+	cfg = prepareRunConfig(cfg)
 	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser,
 		switches: newKillSwitches(*path), cache: newScriptCache(cfg.StateDir, time.Now), spreadStart: true}
 	defer func() { service.client.http.CloseIdleConnections() }()

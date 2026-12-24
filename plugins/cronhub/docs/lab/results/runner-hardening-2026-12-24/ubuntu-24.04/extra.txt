@@ -1,0 +1,11 @@
+== runner unit
+OOMPolicy=continue
+SystemCallFilter=~pidfd_getfd process_vm_readv process_vm_writev ptrace setfsgid setfsgid32 setfsuid setfsuid32
+== launcher unit
+CapabilityBoundingSet=cap_wake_alarm
+PrivateDevices=yes
+ProtectKernelLogs=yes
+SystemCallArchitectures=native
+ProtectHostname=yes
+ActiveState=active
+== unit warnings

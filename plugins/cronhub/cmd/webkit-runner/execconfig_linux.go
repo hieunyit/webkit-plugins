@@ -3,11 +3,16 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
+	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Managed scripts and root (docs/architecture/managed-scripts.md 4.1): the parts of runner.json that only the machine
@@ -160,9 +165,40 @@ func under(p string, dirs ...string) bool {
 	return false
 }
 
+// protectedTrees are system paths that a task account must not be able to write at, under or above: a write there
+// gives root (configuration, the runner's binary and units, libraries, cron, package maintainer scripts, kernel and
+// runtime interfaces, the bus and the runner's own runtime paths). /run itself is refused as their parent; another
+// /run/<app> path is a warning (checkAccountHost). The list is not exhaustive (managed-scripts.md 4.1, L2).
+var protectedTrees = []string{
+	"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/boot", "/proc", "/sys", "/dev",
+	"/run/systemd", "/run/dbus", "/run/webkit-runner", launcherSocket,
+	"/var/lib/webkit-runner", "/var/lib/systemd", "/var/lib/dpkg", "/var/lib/rpm", "/var/spool/cron",
+}
+
+// overlaps reports whether p is d, lies under d or lies above d.
+func overlaps(p, d string) bool { return under(p, d) || under(d, p) }
+
+// protectedPaths are the paths no account may write at, under or above: protectedTrees, the runner's state directory,
+// the configured interpreters, and the working directories and executables of root tasks. stateDir and rootPaths come
+// from the rest of the configuration.
+func (e executionConfig) protectedPaths(stateDir string, rootPaths []string) []string {
+	out := append([]string{}, protectedTrees...)
+	if stateDir != "" {
+		out = append(out, stateDir)
+	}
+	for _, name := range slices.Sorted(maps.Keys(e.Interpreters)) {
+		out = append(out, e.Interpreters[name])
+	}
+	if e.AllowRoot != nil {
+		out = append(out, e.AllowRoot.rootDir())
+	}
+	return append(out, rootPaths...)
+}
+
 // validateScripts checks the managed-script and root parts of the execution block. binding is the runner's own scope
-// and environment: a copied allow_root that does not name them refuses the start (4.1).
-func (e executionConfig) validateScripts(scope, env string) error {
+// and environment: a copied allow_root that does not name them refuses the start (4.1). stateDir and rootPaths (the
+// working directories and executables of root catalog entries) are paths no account may write.
+func (e executionConfig) validateScripts(scope, env, stateDir string, rootPaths []string) error {
 	if len(e.Interpreters) > len(scriptInterpreters) {
 		return errors.New("execution.interpreters lists an unknown interpreter")
 	}
@@ -178,8 +214,9 @@ func (e executionConfig) validateScripts(scope, env string) error {
 		return fmt.Errorf("at most %d execution.accounts are allowed", maxAccounts)
 	}
 	seen := map[string]bool{}
+	protected := e.protectedPaths(stateDir, rootPaths)
 	for _, a := range e.Accounts {
-		if err := a.validate(); err != nil {
+		if err := a.validate(protected); err != nil {
 			return fmt.Errorf("execution.accounts %q: %w", a.Name, err)
 		}
 		if seen[a.Name] {
@@ -217,7 +254,8 @@ func (e executionConfig) validateScripts(scope, env string) error {
 	return nil
 }
 
-func (a account) validate() error {
+// validate checks an account on its own. protected are the paths its writable paths must not overlap.
+func (a account) validate(protected []string) error {
 	if !accountNamePattern.MatchString(a.Name) || a.Name == runAsRoot || a.Name == runAsCatalog {
 		return errors.New("name must be a POSIX-style account name other than root and catalog")
 	}
@@ -242,6 +280,346 @@ func (a account) validate() error {
 		if under(p, "/home", "/root", "/run/user") {
 			return fmt.Errorf("%s is under a home directory, which a task unit cannot see (ProtectHome=yes)", p)
 		}
+		for _, d := range protected {
+			if cleanAbs(d) && overlaps(p, d) {
+				return fmt.Errorf("%s covers or lies in %s, which only root may write: a task that writes there can gain root", p, d)
+			}
+		}
 	}
 	return nil
+}
+
+// hostView is the host state that the host checks read; tests replace it.
+type hostView struct {
+	readFile func(path string) ([]byte, error)
+	lstat    func(path string) (fs.FileInfo, error)
+	resolve  func(path string) (string, error)
+}
+
+// systemHost is the real host. A variable so that tests can prove the runner and the launcher go through it.
+var systemHost = hostView{readFile: os.ReadFile, lstat: os.Lstat, resolve: filepath.EvalSymlinks}
+
+// Groups an account must not hold (L2). A task gets only its primary group (setgroups to none, NoNewPrivileges), but
+// every process of the same uid elsewhere on the host holds the uid's other groups, and a task can reach those
+// processes (M1: signals, /proc, memory where Yama ptrace_scope is 0). So an account in one of these groups, primary or
+// supplementary, is not a boundary: each gives root or the means to take it (raw disks and kernel memory, password
+// hashes, a container or VM daemon, sudo).
+var rootEquivalentGroups = []string{
+	"root", "disk", "kmem", "shadow", "docker", "lxd", "incus-admin", "libvirt", "libvirtd", "microk8s", "sudo", "wheel",
+}
+
+// Groups that read every log (system logs, the whole journal): refused as the task's own (primary) group, which the
+// task holds; a warning as a supplementary group, which discloses logs only through another process of the uid.
+var logReaderGroups = []string{"adm", "systemd-journal"}
+
+// Groups whose weight depends on the host, refused only where it gives root there and a warning elsewhere:
+//   - staff: Debian's /usr/local was root:staff 2775, and root runs what is in /usr/local/bin (this runner included).
+//     Refused when /usr/local or /usr/local/bin is group-writable by staff on this host.
+//   - admin: the sudo group of Ubuntu before 12.04, still in Ubuntu's sudoers. Refused on Ubuntu.
+const (
+	staffGroup = "staff"
+	adminGroup = "admin"
+)
+
+type groupEntry struct {
+	name    string
+	gid     uint32
+	members []string
+}
+
+// parseGroups reads /etc/group text. Malformed lines are skipped (a name service other than files is not seen).
+func parseGroups(data []byte) []groupEntry {
+	var out []groupEntry
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) != 4 || f[0] == "" {
+			continue
+		}
+		gid, err := strconv.ParseUint(f[2], 10, 32)
+		if err != nil {
+			continue
+		}
+		g := groupEntry{name: f[0], gid: uint32(gid)}
+		for _, m := range strings.Split(f[3], ",") {
+			if m = strings.TrimSpace(m); m != "" {
+				g.members = append(g.members, m)
+			}
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// passwdEntries returns the names and primary gids of the /etc/passwd entries with the given uid.
+func passwdEntries(data []byte, uid uint32) (names []string, gids []uint32) {
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) < 4 || f[0] == "" {
+			continue
+		}
+		u, err1 := strconv.ParseUint(f[2], 10, 32)
+		g, err2 := strconv.ParseUint(f[3], 10, 32)
+		if err1 != nil || err2 != nil || uint32(u) != uid {
+			continue
+		}
+		names, gids = append(names, f[0]), append(gids, uint32(g))
+	}
+	return names, gids
+}
+
+// hostFacts are what the group check needs from the host, read once per check.
+type hostFacts struct {
+	groups []groupEntry
+	passwd []byte
+	ubuntu bool
+	// staffWrites: /usr/local or /usr/local/bin is group-writable and owned by the staff group.
+	staffWrites bool
+}
+
+func readHostFacts(h hostView) (hostFacts, error) {
+	group, err := h.readFile("/etc/group")
+	if err != nil {
+		return hostFacts{}, fmt.Errorf("read /etc/group to check the account's groups: %w", err)
+	}
+	passwd, err := h.readFile("/etc/passwd")
+	if err != nil {
+		return hostFacts{}, fmt.Errorf("read /etc/passwd to check the account's groups: %w", err)
+	}
+	f := hostFacts{groups: parseGroups(group), passwd: passwd}
+	if osRelease, err := h.readFile("/etc/os-release"); err == nil {
+		for _, line := range strings.Split(string(osRelease), "\n") {
+			key, value, _ := strings.Cut(line, "=")
+			value = strings.Trim(value, `"'`)
+			if (key == "ID" && value == "ubuntu") || (key == "ID_LIKE" && slices.Contains(strings.Fields(value), "ubuntu")) {
+				f.ubuntu = true
+			}
+		}
+	}
+	for _, g := range f.groups {
+		if g.name != staffGroup {
+			continue
+		}
+		for _, dir := range []string{"/usr/local", "/usr/local/bin"} {
+			if info, err := h.lstat(dir); err == nil {
+				if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Gid == g.gid && info.Mode().Perm()&0o020 != 0 {
+					f.staffWrites = true
+				}
+			}
+		}
+	}
+	return f, nil
+}
+
+// checkGroups refuses an identity (a configured name, may be empty, a uid and the task's gid) that holds a
+// root-equivalent group, and warns about a group that discloses logs or gives root only on other hosts.
+func (f hostFacts) checkGroups(name string, uid, gid uint32) (warnings []string, err error) {
+	names, others := passwdEntries(f.passwd, uid)
+	if name != "" {
+		names = append(names, name)
+	}
+	for _, g := range f.groups {
+		refused := slices.Contains(rootEquivalentGroups, g.name) || (g.name == staffGroup && f.staffWrites) || (g.name == adminGroup && f.ubuntu)
+		logs := slices.Contains(logReaderGroups, g.name)
+		lesser := g.name == staffGroup || g.name == adminGroup
+		if !refused && !logs && !lesser {
+			continue
+		}
+		primary := g.gid == gid
+		supplementary := slices.Contains(others, g.gid)
+		for _, n := range names {
+			supplementary = supplementary || slices.Contains(g.members, n)
+		}
+		switch {
+		case !primary && !supplementary:
+		case refused:
+			return nil, fmt.Errorf("uid %d gid %d holds the group %s, which gives root on this host; use an account without it", uid, gid, g.name)
+		case logs && primary:
+			return nil, fmt.Errorf("gid %d is the group %s, which reads every log; use a dedicated group", gid, g.name)
+		case logs:
+			warnings = append(warnings, fmt.Sprintf("uid %d is a member of the group %s, which reads every log; "+
+				"the task itself does not get it, other processes of the uid do", uid, g.name))
+		default:
+			warnings = append(warnings, fmt.Sprintf("uid %d holds the group %s, which gives root on some hosts (not on this one as "+
+				"configured now); remove it if the host changes", uid, g.name))
+		}
+	}
+	return warnings, nil
+}
+
+// pathProblem reports why a directory, or a directory above it, can be written by a non-root user, who could then plant
+// files there or replace it. Both the configured path and the path it resolves to are walked: a link inside a
+// user-owned directory can be repointed even when its current target is safe.
+func pathProblem(h hostView, dir string) error {
+	real, err := h.resolve(dir)
+	if err != nil {
+		return fmt.Errorf("cannot be checked: %w", err)
+	}
+	for _, start := range []string{dir, real} {
+		for p := start; ; p = filepath.Dir(p) {
+			info, err := h.lstat(p)
+			if err != nil {
+				return fmt.Errorf("cannot be checked: %w", err)
+			}
+			st, ok := info.Sys().(*syscall.Stat_t)
+			switch {
+			case !ok:
+				return fmt.Errorf("cannot be checked: no owner for %s", p)
+			case info.Mode()&fs.ModeSymlink != 0:
+				// A link's own mode means nothing; the directory holding it is checked next.
+			case !info.IsDir():
+				return fmt.Errorf("cannot be checked: %s is not a directory", p)
+			case st.Uid != 0 || info.Mode().Perm()&0o022 != 0:
+				return fmt.Errorf("is writable by a non-root user through %s (owner uid %d, mode %04o)", p, st.Uid, info.Mode().Perm())
+			}
+			if p == "/" {
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// rootDirProblem reports why a root task's working directory is unsafe (L2): a non-root user could plant files that a
+// root script reads or runs from there.
+func rootDirProblem(h hostView, dir string) error {
+	switch {
+	case under(dir, "/root"):
+		// Root's home: hidden from the runner and the launcher by ProtectHome=yes, so it cannot be checked here.
+		return nil
+	case under(dir, "/home", "/run/user"):
+		return errors.New("is in a user's home directory")
+	}
+	return pathProblem(h, dir)
+}
+
+// protectedPaths of the whole configuration (validate passes the same list to every account).
+func (c config) protectedPaths() []string {
+	return c.Execution.protectedPaths(c.StateDir, c.rootPaths())
+}
+
+// rootPaths are the working directories and executables of root catalog entries.
+func (c config) rootPaths() []string {
+	var out []string
+	for _, t := range c.Tasks {
+		if t.root() && filepath.IsAbs(t.WorkingDir) && filepath.IsAbs(t.Executable) {
+			out = append(out, filepath.Clean(t.WorkingDir), filepath.Clean(t.Executable))
+		}
+	}
+	return out
+}
+
+// checkAccountHost checks one account against the host: its groups, and its writable paths after resolving links
+// (systemd follows them for ReadWritePaths=). A path that does not exist is left to the unit, which then fails to
+// start. facts may be read once for several accounts.
+func checkAccountHost(h hostView, facts hostFacts, a account, protected []string) (warnings []string, err error) {
+	warnings, err = facts.checkGroups(a.Name, a.UID, a.GID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range a.writablePaths() {
+		real, err := h.resolve(p)
+		if err != nil {
+			continue
+		}
+		for _, d := range protected {
+			if cleanAbs(d) && overlaps(real, d) {
+				return nil, fmt.Errorf("%s resolves to %s, which covers or lies in %s, which only root may write", p, real, d)
+			}
+		}
+		if under(real, "/home", "/root", "/run/user", "/tmp", "/var/tmp") {
+			return nil, fmt.Errorf("%s resolves to %s, which a task unit cannot see or write", p, real)
+		}
+		if under(real, "/run") {
+			warnings = append(warnings, fmt.Sprintf("%s is under /run: make sure no root service trusts files there", real))
+		}
+	}
+	return warnings, nil
+}
+
+// hostRefusals are the parts of the configuration that the host checks disabled at runner start (L2). Everything
+// else keeps running: one refused account or catalog entry never stops the runner, scripts, root or other entries.
+type hostRefusals struct {
+	accounts map[string]string  // account name -> why
+	catalog  map[taskKey]string // catalog entry -> why
+	rootDir  string             // why allow_root's working directory is refused; "" when it is fine
+}
+
+func (h hostRefusals) account(name string) (string, bool) {
+	why, ok := h.accounts[name]
+	return why, ok
+}
+
+func (h hostRefusals) entry(k taskKey) (string, bool) {
+	why, ok := h.catalog[k]
+	return why, ok
+}
+
+// checkHost applies the host checks to the whole configuration for the runner: the groups and resolved paths of every
+// account, the group of every non-root catalog entry, and the ownership of every root working directory. A failure
+// disables only the part it concerns. warnings are for the operator.
+func (c config) checkHost(h hostView) (refused hostRefusals, warnings []string) {
+	refused = hostRefusals{accounts: map[string]string{}, catalog: map[taskKey]string{}}
+	facts, factsErr := readHostFacts(h)
+	protected := c.protectedPaths()
+	for _, a := range c.Execution.Accounts {
+		err := factsErr
+		if err == nil {
+			var ws []string
+			ws, err = checkAccountHost(h, facts, a, protected)
+			for _, line := range ws {
+				warnings = append(warnings, fmt.Sprintf("execution.accounts %q: %s", a.Name, line))
+			}
+		}
+		if err != nil {
+			refused.accounts[a.Name] = err.Error()
+		}
+	}
+	if r := c.Execution.AllowRoot; r != nil {
+		if err := rootDirProblem(h, r.rootDir()); err != nil {
+			refused.rootDir = fmt.Sprintf("the root working directory %s %v", r.rootDir(), err)
+		}
+	}
+	for _, t := range c.Tasks {
+		var err error
+		switch {
+		case t.root():
+			if p := rootDirProblem(h, filepath.Clean(t.WorkingDir)); p != nil {
+				err = fmt.Errorf("the root working directory %s %w", filepath.Clean(t.WorkingDir), p)
+			}
+		case factsErr != nil:
+			err = factsErr
+		default:
+			var ws []string
+			ws, err = facts.checkGroups("", t.UID, t.GID)
+			for _, line := range ws {
+				warnings = append(warnings, fmt.Sprintf("catalog entry %q: %s", t.ID, line))
+			}
+		}
+		if err != nil {
+			refused.catalog[t.key()] = err.Error()
+		}
+	}
+	return refused, warnings
+}
+
+// prepareRunConfig applies the host checks for `webkit-runner run` and logs what they found. drain, enroll and setup
+// never call it, so a host change can never block an upgrade, a rollback or an enrollment.
+func prepareRunConfig(cfg config) config {
+	refused, warnings := cfg.checkHost(systemHost)
+	for _, w := range warnings {
+		log.Printf("runner configuration: warning: %s", w)
+	}
+	for _, name := range slices.Sorted(maps.Keys(refused.accounts)) {
+		log.Printf("runner configuration: account %q is disabled on this machine: %s", name, refused.accounts[name])
+	}
+	if refused.rootDir != "" {
+		log.Printf("runner configuration: root scripts are disabled on this machine: %s", refused.rootDir)
+	}
+	for _, t := range cfg.Tasks {
+		if why, ok := refused.entry(t.key()); ok {
+			log.Printf("runner configuration: catalog entry %q is disabled on this machine: %s", t.ID, why)
+		}
+	}
+	cfg.refused = refused
+	return cfg
 }

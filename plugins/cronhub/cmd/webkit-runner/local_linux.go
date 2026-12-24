@@ -468,17 +468,19 @@ func (s *localScheduler) handleTick(ctx context.Context, job *localJobState, tic
 	if err != nil {
 		return
 	}
-	record := func(status, reason string) {
+	// recordOutcome records a tick that did not start: its status, reason and (for a host-check refusal) the log.
+	recordOutcome := func(status string, o outcome) {
 		if s.spoolCount() >= localMaxSpool {
 			log.Printf("local report spool is full; tick %s of job %s is not recorded", tick.Format(time.RFC3339), job.JobID)
 			return
 		}
 		report := s.baseReport(job, tick, event, status)
-		report.Reason = reason
+		report.Reason, report.Log = o.reason, o.log
 		if err := s.spool(report); err != nil {
 			log.Printf("unable to record %s tick: %v", status, err)
 		}
 	}
+	record := func(status, reason string) { recordOutcome(status, outcome{reason: reason}) }
 	switch {
 	case !current:
 		record("missed", "") // no catch-up burst (plan line 47)
@@ -506,10 +508,10 @@ func (s *localScheduler) handleTick(ctx context.Context, job *localJobState, tic
 		log.Printf("local report spool is full; job %s is not started", job.JobID)
 		return
 	}
-	if outcome, reason := s.startLocked(ctx, job, tick, event, now); outcome != startedRun {
-		switch outcome {
+	if started, refusal := s.startLocked(ctx, job, tick, event, now); started != startedRun {
+		switch started {
 		case noCatalogTask:
-			record("policy_denied", reason)
+			recordOutcome("policy_denied", refusal)
 		default:
 			record("skipped_overlap", "")
 		}
@@ -526,35 +528,38 @@ const (
 )
 
 // startLocked starts one run of the job. The caller holds s.mu and has checked the policy. A refusal of the machine
-// (policy_denied) comes with its reason, if any.
-func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, tick time.Time, event string, now time.Time) (startOutcome, string) {
+// (policy_denied) comes with its reason and log, if any.
+func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, tick time.Time, event string, now time.Time) (startOutcome, outcome) {
 	var t task
 	var run func(context.Context) outcome
 	limit := time.Duration(min(job.runLimitSeconds(nil), s.r.config.Execution.maxRun())) * time.Second
 	if job.TaskKind == taskKindScript {
 		args, err := parseArguments(job.Arguments)
 		if err != nil {
-			return noCatalogTask, ""
+			return noCatalogTask, outcome{}
 		}
 		// Only the cache is used here (the scheduler lock is held): a lost entry is policy_denied offline and is
 		// fetched again at the next sync (managed-scripts.md 6.6).
 		q, refused := s.r.prepareManaged(ctx, managedPlan{id: event, jobID: job.JobID, script: job.Script, runAs: job.RunAs, args: args,
 			ids: map[string]string{"CRONHUB_JOB_ID": job.JobID, "CRONHUB_SCHEDULED_FOR": tick.UTC().Format(time.RFC3339)}, limit: limit, cacheOnly: true})
 		if refused != nil {
-			return noCatalogTask, refused.reason
+			return noCatalogTask, *refused
 		}
 		run = func(ctx context.Context) outcome { return s.r.runManagedTask(ctx, q) }
 	} else {
 		var err error
 		t, err = s.r.catalogTask(assignment{TaskID: job.TaskID, TaskVersion: job.TaskVersion, PolicyID: job.PolicyID, PolicyVersion: job.PolicyVersion})
 		if err != nil {
-			return noCatalogTask, ""
+			return noCatalogTask, outcome{}
+		}
+		if refused := s.r.refusedEntry(event, t); refused != nil {
+			return noCatalogTask, *refused
 		}
 		limit = time.Duration(min(job.runLimitSeconds(&t), s.r.config.Execution.maxRun())) * time.Second
 		if s.r.rootCatalog(t) {
 			q, refused := s.r.prepareManaged(ctx, managedPlan{id: event, jobID: job.JobID, runAs: runAsRoot, catalog: &t, limit: limit})
 			if refused != nil {
-				return noCatalogTask, refused.reason
+				return noCatalogTask, *refused
 			}
 			run = func(ctx context.Context) outcome { return s.r.runManagedTask(ctx, q) }
 		} else {
@@ -566,7 +571,7 @@ func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, ti
 	}
 	// The Local pool (default 8 runs, today's localMaxRun) and the machine-wide max_tasks limit.
 	if !s.r.pools().tryAcquire(poolLocal) {
-		return noSlot, ""
+		return noSlot, outcome{}
 	}
 	started := localRun{Tick: tick, EventID: event, StartedAt: now}
 	job.Runs = append(job.Runs, started)
@@ -574,13 +579,13 @@ func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, ti
 		job.removeRun(event)
 		s.r.pools().release(poolLocal)
 		log.Printf("unable to persist the start of a local run: %v", err)
-		return notPersisted, ""
+		return notPersisted, outcome{}
 	}
 	snapshot := *job
 	snapshot.Runs, snapshot.Pending = nil, nil
 	s.wg.Add(1)
 	go s.execute(ctx, &snapshot, limit, run, started)
-	return startedRun, ""
+	return startedRun, outcome{}
 }
 
 // runLimitSeconds is the longest a run of this job may last from its start: the smallest of the catalog entry's
@@ -631,13 +636,13 @@ func (s *localScheduler) promoteLocked(ctx context.Context, job *localJobState, 
 		return false // the predecessor is still running
 	}
 	job.Pending = nil
-	switch outcome, reason := s.startLocked(ctx, job, p.Tick, p.EventID, now); outcome {
+	switch started, refusal := s.startLocked(ctx, job, p.Tick, p.EventID, now); started {
 	case startedRun:
 		return true
 	case noCatalogTask:
 		if s.spoolCount() < localMaxSpool {
 			report := s.baseReport(job, p.Tick, p.EventID, "policy_denied")
-			report.Reason = reason
+			report.Reason, report.Log = refusal.reason, refusal.log
 			_ = s.spool(report)
 		}
 	default:

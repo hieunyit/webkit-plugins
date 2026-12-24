@@ -620,3 +620,52 @@ func TestCatalogRootEntriesAreOfferedOnlyWhileTheLauncherWorks(t *testing.T) {
 		t.Fatal("rootCatalog needs allow_root")
 	}
 }
+
+// L2 at runner start: what the host checks disabled is refused before anything starts, with a log that says why,
+// and is not advertised; everything else keeps running.
+func TestHostRefusalsDisableOnlyTheirPart(t *testing.T) {
+	s := newScriptRunner(t, nil)
+	s.cached(t, "exit 0")
+	entry := task{ID: "rooted", Version: "1", PolicyID: "p", PolicyVersion: "1", Executable: "/usr/bin/true", WorkingDir: "/srv/rw", UID: 0, GID: 0, TimeoutSeconds: 60}
+	plain := task{ID: "plain", Version: "1", PolicyID: "p", PolicyVersion: "1", Executable: "/usr/bin/true", WorkingDir: "/", UID: 65534, GID: 65534, TimeoutSeconds: 60}
+	s.config.Tasks = []task{entry, plain}
+	s.config.refused = hostRefusals{accounts: map[string]string{"backup": "uid 1901 holds the group docker"},
+		catalog: map[taskKey]string{entry.key(): "the root working directory /srv/rw is writable"}, rootDir: "the root working directory /srv/x is writable"}
+
+	p, _ := s.plan("exit 0")
+	_, refused := s.prepareManaged(t.Context(), p)
+	wantDenied(t, refused, reasonConfigRefused)
+	if !strings.Contains(refused.log, "config_refused") || !strings.Contains(refused.log, "group docker") {
+		t.Fatalf("log %q", refused.log)
+	}
+	p.runAs = "etl" // another account is not affected
+	if _, refused := s.prepareManaged(t.Context(), p); refused != nil {
+		t.Fatalf("etl: %+v", refused)
+	}
+	p.runAs = runAsRoot
+	_, refused = s.prepareManaged(t.Context(), p)
+	wantDenied(t, refused, reasonConfigRefused)
+	_, refused = s.prepareManaged(t.Context(), managedPlan{id: managedAttempt, jobID: execJob, runAs: runAsRoot, catalog: &entry, limit: time.Minute})
+	wantDenied(t, refused, reasonConfigRefused)
+	if r := s.refusedEntry(managedAttempt, plain); r != nil {
+		t.Fatalf("plain entry refused: %+v", r)
+	}
+
+	_, profile := s.advertisement()
+	if !reflect.DeepEqual(profile.Accounts, []string{"etl"}) || profile.Root == nil || *profile.Root {
+		t.Fatalf("accounts %v root %v", profile.Accounts, profile.Root)
+	}
+	if s.catalogUsable(entry) || !s.catalogUsable(plain) {
+		t.Fatal("only the refused catalog entry is withheld")
+	}
+	// A started Central attempt ends failed (no reason goes with it) and keeps the log; the reason is never sent.
+	if got := startedOutcome(*refused); got.status != "failed" || got.reason != "" || got.log != refused.log {
+		t.Fatalf("started outcome %+v", got)
+	}
+	for reason, want := range map[string]string{reasonConfigRefused: "", reasonKillSwitch: reasonKillSwitch,
+		reasonLauncherUnavailable: reasonLauncherUnavailable, reasonDraining: reasonDraining, "": ""} {
+		if got := serverReason(reason); got != want {
+			t.Errorf("serverReason(%q)=%q, want %q", reason, got, want)
+		}
+	}
+}

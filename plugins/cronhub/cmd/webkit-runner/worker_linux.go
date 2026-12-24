@@ -315,10 +315,11 @@ func (r *runner) work(ctx context.Context, record *attemptRecord, w *attemptWork
 // maximum (sent by a server that knows long_run/1) and this machine's cap. A server that sends no maximum has the
 // older lease ceiling of one hour from the claim, so the limit stays at one hour there.
 // startedOutcome adapts a managed outcome to an attempt the center already counts as started: policy_denied (the
-// launcher could not be reached) is no longer possible there, so it ends failed, without the reason.
+// launcher could not be reached, or refused the configuration) is no longer possible there, so it ends failed,
+// without the reason (none goes with failed) but with the log that says why.
 func startedOutcome(o outcome) outcome {
 	if o.status == "policy_denied" {
-		return outcome{status: "failed"}
+		return outcome{status: "failed", log: o.log}
 	}
 	return o
 }
@@ -368,6 +369,9 @@ func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *at
 		t, err := r.catalogTask(offer)
 		if err != nil {
 			return outcome{status: "policy_denied"}
+		}
+		if refused := r.refusedEntry(offer.AttemptID, t); refused != nil {
+			return *refused
 		}
 		catalogTask, limit = t, r.runLimit(t, offer)
 		if r.rootCatalog(t) {
