@@ -146,16 +146,23 @@ describe('JobEditDialog', () => {
     expect(writes[0]!.init.body).toMatchObject({ concurrency_policy: 'parallel', max_parallel: 3 });
   });
 
-  it('does not offer the overlap policy for a Local job and sends skip', async () => {
+  it('offers the overlap policy for a Local job and sends it', async () => {
     await open({ ...job, concurrency_policy: 'queue' });
     await typeInto(field('mode'), 'local');
-    expect(document.body.querySelector('[name="concurrency_policy"]')).toBeNull();
+    expect(field('concurrency_policy').value).toBe('queue');
     await typeInto(field('schedule'), '*/5 * * * *');
     await typeInto(field('timezone'), 'UTC');
     await typeInto(field('offline_minutes'), '90');
+    await typeInto(field('concurrency_policy'), 'parallel');
+    await typeInto(field('max_parallel'), '3');
     await typeInto(field('reason'), 'local');
     await click(submit());
-    expect(writes[0]!.init.body).toMatchObject({ mode: 'local', concurrency_policy: 'skip' });
+    expect(writes[0]!.init.body).toMatchObject({ mode: 'local', concurrency_policy: 'parallel', max_parallel: 3 });
+  });
+
+  it('keeps the Local explanation of the policy next to the field', async () => {
+    await open({ ...job, mode: 'local', schedule: '*/5 * * * *', timezone: 'UTC', offline_ttl_seconds: 3600 });
+    expect(document.body.textContent).toContain('job.concurrencyPolicyHintLocal');
   });
 
   it('shows the refused max_parallel on its field (422 /max_parallel)', async () => {

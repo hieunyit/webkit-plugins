@@ -747,13 +747,13 @@ func TestScriptLocalGrant(t *testing.T) {
 	_ = json.Unmarshal(g["offline_ttl_seconds"], &ttl)
 	_ = json.Unmarshal(g["max_run_seconds"], &maxRun)
 	d := scriptDelivery{VersionID: s.version, SHA256: s.digest, Interpreter: "bash", RunAs: "root", Arguments: map[string]any{"unit": "nginx"}}
-	if want := localScriptDigest(job, rev, "* * * * *", "UTC", d, "standard", "1", ttl, maxRun); digest != want {
+	if want := localScriptDigest(job, rev, "* * * * *", "UTC", d, "standard", "1", ttl, maxRun, policySkip, 1); digest != want {
 		t.Fatalf("grant digest %s, want %s", digest, want)
 	}
 	// One byte of the script changes the grant digest; the catalog digest format is untouched.
 	d2 := d
 	d2.SHA256 = s.digest[:63] + "0"
-	if localScriptDigest(job, rev, "* * * * *", "UTC", d2, "standard", "1", ttl, maxRun) == digest {
+	if localScriptDigest(job, rev, "* * * * *", "UTC", d2, "standard", "1", ttl, maxRun, policySkip, 1) == digest {
 		t.Fatal("the grant digest does not cover the script digest")
 	}
 	// Hold the snapshot: ownership starts and the grant is run.

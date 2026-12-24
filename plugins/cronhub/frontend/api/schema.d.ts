@@ -1346,7 +1346,7 @@ export interface components {
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
             /**
-             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision accepts only skip until R2.
+             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2; queue, parallel and a maximum other than 3600 s need local_overlap/1 on every target).
              * @enum {string}
              */
             concurrency_policy?: "skip" | "queue" | "parallel";
@@ -1384,7 +1384,7 @@ export interface components {
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
             /**
-             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision accepts only skip until R2.
+             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2; queue, parallel and a maximum other than 3600 s need local_overlap/1 on every target).
              * @enum {string}
              */
             concurrency_policy?: "skip" | "queue" | "parallel";
@@ -1580,7 +1580,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["TaskRef"][];
-            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
+            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
             /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
             profile?: {
@@ -1837,8 +1837,15 @@ export interface components {
             run_as?: string;
             /** @description Effective parameter values (defaults, then revision values, then Manual values). Delivered to the script as environment variables CRONHUB_PARAM_<NAME upper-cased>; a string as is, an integer in base 10, a boolean as true or false; never as argv. */
             arguments?: components["schemas"]["ArgumentValues"];
-            /** @description Script snapshots only: the run maximum, covered by the digest. */
+            /** @description The run maximum, covered by the digest. Sent with script snapshots, and with catalog snapshots in format 3 (only to a runner that advertises local_overlap/1; absent from a format 1 catalog grant, whose maximum is 3600 s). */
             max_run_seconds?: number;
+            /**
+             * @description Overlap policy of the revision, covered by the digest. Format 3 and 4 snapshots only (a runner that advertises local_overlap/1); together with max_parallel and, for a catalog snapshot, max_run_seconds.
+             * @enum {string}
+             */
+            concurrency_policy?: "skip" | "queue" | "parallel";
+            /** @description Runs of the job at once on this machine (2-8 with parallel, otherwise 1). Format 3 and 4 snapshots only. */
+            max_parallel?: number;
             /** Format: date-time */
             effective_from?: string;
             /** @description The window left on the server clock when it answered; the runner measures it from before it sent the request. */

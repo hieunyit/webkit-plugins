@@ -32,6 +32,14 @@ type fakeCenter struct {
 	seen     map[string]bool
 	down     bool
 	refuse   func(localReport) (int, string)
+	// overlap, when set, makes the grant a snapshot in format 3 (run maximum and overlap policy).
+	overlap *overlapFields
+}
+
+type overlapFields struct {
+	policy   string
+	parallel int
+	maxRun   int
 }
 
 func (c *fakeCenter) handle(t *testing.T, r *runner) http.HandlerFunc {
@@ -54,6 +62,9 @@ func (c *fakeCenter) handle(t *testing.T, r *runner) http.HandlerFunc {
 			if c.state != "" {
 				g := localGrant{JobID: testJob, RevisionID: testRevision, State: c.state, Digest: "", Schedule: "* * * * *", Timezone: "UTC",
 					Dialect: cronDialect, RulesVersion: cronRulesVersion, TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", OfflineTTL: 600}
+				if o := c.overlap; o != nil {
+					g.ConcurrencyPolicy, g.MaxParallel, g.MaxRunSeconds = &o.policy, &o.parallel, &o.maxRun
+				}
 				g.Digest = localDigestOf(g)
 				if c.state != "stop" && c.state != "offer" {
 					g.EffectiveFrom, g.ValidForSeconds = server, &c.validFor
@@ -353,10 +364,10 @@ func TestLocalRunInFlightAtRestartIsReportedUnknownOnce(t *testing.T) {
 	f.advance(2 * time.Minute)
 	f.tick() // a run starts and is still going when the process dies
 	job := f.s.st.Jobs[testJob]
-	if job.Running == nil {
+	if len(job.Runs) != 1 {
 		t.Fatal("the run is durable before it starts")
 	}
-	run := *job.Running
+	run := job.Runs[0]
 	// Simulate the crash: the goroutine never gets to write a result, a new process loads the state.
 	f.crash()
 	f.s.flush(t.Context())
@@ -371,7 +382,7 @@ func TestLocalRunInFlightAtRestartIsReportedUnknownOnce(t *testing.T) {
 	if len(unknown) != 1 || unknown[0].EventID != run.EventID || !unknown[0].ScheduledFor.Equal(run.Tick) || unknown[0].FinishedAt != nil {
 		t.Fatalf("unknown report: %+v", unknown)
 	}
-	if f.s.st.Jobs[testJob].Running != nil {
+	if len(f.s.st.Jobs[testJob].Runs) != 0 {
 		t.Fatal("the marker is cleared")
 	}
 }
@@ -633,7 +644,7 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	f.release = make(chan struct{})
 	f.advance(2 * time.Minute)
 	f.tick() // run in flight at the crash
-	if job := f.s.st.Jobs[testJob]; job == nil || job.Running == nil {
+	if job := f.s.st.Jobs[testJob]; job == nil || len(job.Runs) != 1 {
 		t.Fatal("the run is durable before it starts")
 	}
 	f.crash()
@@ -655,6 +666,7 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	if f.runs() != ran {
 		t.Fatal("still held while the center says hold")
 	}
+	f.s.flush(t.Context()) // the unknown report is delivered: the center holds the job and later answers run
 	f.center.state = "run"
 	f.sync()
 	f.advance(2 * time.Minute) // the fake center restarts the window at every run grant

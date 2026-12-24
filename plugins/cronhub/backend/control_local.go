@@ -33,6 +33,10 @@ import (
 //	stop   the runner stops firing, finishes running work, drops the snapshot and acknowledges by no longer holding it.
 const (
 	localSnapshotVersion = "cronhub-local-snapshot/1"
+	// localOverlapCapability is what a runner advertises when it keeps the per-job overlap state of PR R2 (skip, queue and
+	// parallel, the run maximum of a Local grant, snapshot formats 3 and 4). The center never sends such a grant to a
+	// runner without it.
+	localOverlapCapability = "local_overlap/1"
 	// localSkew is how far a runner clock may run ahead of the server before a report is refused (plan line 38,
 	// "abnormal clock"). The runner suspends itself earlier (one minute).
 	localSkew = 2 * time.Minute
@@ -69,10 +73,23 @@ type localHolding struct {
 
 var holdingStatuses = []string{"active", "paused", "stopped", "expired", "suspended"}
 
-// localDigest is the integrity token of a snapshot; the runner recomputes it from the grant it receives.
+// localDigest is the integrity token of a catalog snapshot in format 1; the runner recomputes it from the grant it
+// receives. A revision that is not plain skip with a 3600 s maximum uses localOverlapDigest instead.
 func localDigest(job, revision uuid.UUID, schedule, timezone string, ref taskRef, ttl int) string {
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\ntask=%s@%s\npolicy=%s@%s\nttl=%d\n",
 		localSnapshotVersion, job, revision, calendar.Dialect, calendar.RulesVersion, schedule, timezone, ref.TaskID, ref.TaskVersion, ref.PolicyID, ref.PolicyVersion, ttl)))
+	return hex.EncodeToString(sum[:])
+}
+
+// localOverlapSnapshotVersion is the catalog snapshot format of PR R2: format 1 plus the run maximum and the overlap
+// policy pair, so a runner that does not know them (no local_overlap/1) can never be given a grant that depends on
+// them (managed-scripts.md 3.3). Grants in format 1 keep their digest, so a runner holding one is not disturbed.
+const localOverlapSnapshotVersion = "cronhub-local-snapshot/3"
+
+// localOverlapDigest is the integrity token of a catalog snapshot in format 3.
+func localOverlapDigest(job, revision uuid.UUID, schedule, timezone string, ref taskRef, ttl, maxRun int, policy string, parallel int) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\ntask=%s@%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\nconcurrency=%s\nmax_parallel=%d\n",
+		localOverlapSnapshotVersion, job, revision, calendar.Dialect, calendar.RulesVersion, schedule, timezone, ref.TaskID, ref.TaskVersion, ref.PolicyID, ref.PolicyVersion, ttl, maxRun, policy, parallel)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -80,13 +97,21 @@ func localDigest(job, revision uuid.UUID, schedule, timezone string, ref taskRef
 // localSnapshotVersion and its digest, so the grants of runners that hold one do not change on upgrade.
 const localScriptSnapshotVersion = "cronhub-local-snapshot/2"
 
+// localScriptOverlapSnapshotVersion is a script snapshot whose overlap policy is not skip (PR R2): format 2 plus the
+// policy pair. A script revision with the skip policy keeps format 2 and its digest.
+const localScriptOverlapSnapshotVersion = "cronhub-local-snapshot/4"
+
 // localScriptDigest is the integrity token of a script snapshot: it covers the script digest, the interpreter, the
 // account, the effective arguments (canonical JSON, the same bytes as effective_args_digest hashes) and the run
 // maximum, so one byte changed in the script changes the grant (section 6.5). The runner recomputes it from the grant.
-func localScriptDigest(job, revision uuid.UUID, schedule, timezone string, d scriptDelivery, policyID, policyVersion string, ttl, maxRun int) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\nscript=%s@sha256:%s\ninterpreter=%s\nrun_as=%s\narguments=%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\n",
-		localScriptSnapshotVersion, job, revision, calendar.Dialect, calendar.RulesVersion, schedule, timezone, d.VersionID, d.SHA256, d.Interpreter, d.RunAs,
-		canonicalJSON(d.Arguments), policyID, policyVersion, ttl, maxRun)))
+func localScriptDigest(job, revision uuid.UUID, schedule, timezone string, d scriptDelivery, policyID, policyVersion string, ttl, maxRun int, policy string, parallel int) string {
+	version, tail := localScriptSnapshotVersion, ""
+	if policy != policySkip {
+		version, tail = localScriptOverlapSnapshotVersion, fmt.Sprintf("concurrency=%s\nmax_parallel=%d\n", policy, parallel)
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\nscript=%s@sha256:%s\ninterpreter=%s\nrun_as=%s\narguments=%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\n%s",
+		version, job, revision, calendar.Dialect, calendar.RulesVersion, schedule, timezone, d.VersionID, d.SHA256, d.Interpreter, d.RunAs,
+		canonicalJSON(d.Arguments), policyID, policyVersion, ttl, maxRun, tail)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -131,7 +156,10 @@ func decideLocal(in localInput) localDecision {
 		return in.Held != nil && in.Held.Revision == rev && in.Held.Digest == digest
 	}
 	if o := in.Owned; o != nil {
-		if !in.Eligible || o.Revision != in.Active {
+		// A change of snapshot format (or of any digest input) for the same revision is a handover like a new revision:
+		// the runner stops, the assignment is released on its "stopped" holding, and a fresh offer follows. Offering it
+		// the new digest while it still owns the old one would loop forever (it never holds the stored digest).
+		if !in.Eligible || o.Revision != in.Active || o.Digest != in.Digest {
 			d.State = "stop"
 			if (in.Held == nil || in.Held.Status == "stopped") && !in.Unresolved {
 				d.Release = true
@@ -192,6 +220,16 @@ func decideLocal(in localInput) localDecision {
 	return d
 }
 
+// needsOverlap says whether the grant of this revision is in a format that carries the overlap policy: a policy other
+// than skip, or (catalog revisions, whose format 1 has no run maximum) a maximum other than the old 3600 s. A script
+// snapshot always carries its maximum, so only the policy decides.
+func (j localJob) needsOverlap() bool {
+	if j.policy != policySkip {
+		return true
+	}
+	return j.script == nil && j.maxRun != longRunThresholdSeconds
+}
+
 // localJob is the part of a job row the sync needs.
 type localJob struct {
 	id, scope, active         uuid.UUID
@@ -201,6 +239,8 @@ type localJob struct {
 	ref                       taskRef
 	ttl                       *int
 	maxRun                    int
+	policy                    string
+	parallel                  int
 	targets                   []uuid.UUID
 	publishedAt               time.Time
 	found, hasRevision, exact bool
@@ -299,11 +339,17 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax && taskOK &&
 			// A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and a lowered workspace cap
 			// stops the schedule like offline_max_seconds does (the run in flight is never killed).
-			(job.maxRun == longRunThresholdSeconds || contains(caps, longRunCapability)) && job.maxRun <= maxRunCap
+			(job.maxRun == longRunThresholdSeconds || contains(caps, longRunCapability)) && job.maxRun <= maxRunCap &&
+			// A grant that depends on the overlap policy or on a run maximum the catalog grant cannot carry goes only to
+			// a runner that advertises local_overlap/1 (PR R2): an older one never owns such a schedule.
+			(!job.needsOverlap() || contains(caps, localOverlapCapability))
 		if in.Eligible {
-			if job.script != nil {
-				in.Digest = localScriptDigest(id, job.active, job.schedule, job.timezone, *job.script, job.ref.PolicyID, job.ref.PolicyVersion, ttl, job.maxRun)
-			} else {
+			switch {
+			case job.script != nil:
+				in.Digest = localScriptDigest(id, job.active, job.schedule, job.timezone, *job.script, job.ref.PolicyID, job.ref.PolicyVersion, ttl, job.maxRun, job.policy, job.parallel)
+			case job.needsOverlap():
+				in.Digest = localOverlapDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl, job.maxRun, job.policy, job.parallel)
+			default:
 				in.Digest = localDigest(id, job.active, job.schedule, job.timezone, job.ref, ttl)
 			}
 		}
@@ -455,6 +501,12 @@ func localGrant(id uuid.UUID, state string, job localJob, in localInput, o local
 			}
 			g["max_run_seconds"] = job.maxRun
 		}
+		if job.needsOverlap() {
+			// The snapshot of format 3 or 4 (only ever sent to a local_overlap/1 runner): the run maximum of a catalog
+			// revision (a script snapshot has it already) and the policy pair, all covered by the digest.
+			g["max_run_seconds"] = job.maxRun
+			g["concurrency_policy"], g["max_parallel"] = job.policy, job.parallel
+		}
 	}
 	if state != "offer" && in.Owned != nil {
 		g["effective_from"] = o.From
@@ -482,9 +534,9 @@ func loadLocalJob(ctx context.Context, tx pgx.Tx, scope, id uuid.UUID) (localJob
 	var schedule, timezone *string
 	var kind string
 	err = tx.QueryRow(ctx, `SELECT r.mode,r.schedule,r.timezone,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.offline_ttl_seconds,r.target_ids,p.published_at,r.max_run_seconds,
- r.task_kind,NOT `+notRevokedSQL+`
+ r.task_kind,NOT `+notRevokedSQL+`,r.concurrency_policy,r.max_parallel
  FROM cronhub.job_revisions r JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id WHERE r.id=$1`, *active).
-		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt, &j.maxRun, &kind, &j.revoked)
+		Scan(&j.mode, &schedule, &timezone, &j.ref.TaskID, &j.ref.TaskVersion, &j.ref.PolicyID, &j.ref.PolicyVersion, &j.ttl, &j.targets, &j.publishedAt, &j.maxRun, &kind, &j.revoked, &j.policy, &j.parallel)
 	if err != nil {
 		return j, err
 	}

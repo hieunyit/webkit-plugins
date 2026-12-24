@@ -52,7 +52,7 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       if (v.max_run_minutes !== '' && (!/^\d+$/.test(v.max_run_minutes) || Number(v.max_run_minutes) < 1 || Number(v.max_run_minutes) > 360)) {
         ctx.addIssue({ code: 'custom', path: ['max_run_minutes'], message: t('cronhub:validation.maxRunInvalid') });
       }
-      if (v.mode !== 'local' && v.concurrency_policy === 'parallel' && (!/^\d+$/.test(v.max_parallel) || Number(v.max_parallel) < 2 || Number(v.max_parallel) > 8)) {
+      if (v.concurrency_policy === 'parallel' && (!/^\d+$/.test(v.max_parallel) || Number(v.max_parallel) < 2 || Number(v.max_parallel) > 8)) {
         ctx.addIssue({ code: 'custom', path: ['max_parallel'], message: t('cronhub:validation.maxParallelInvalid') });
       }
       if (mode === 'create' && !v.slug) ctx.addIssue({ code: 'custom', path: ['slug'], message: t('cronhub:validation.slugRequired') });

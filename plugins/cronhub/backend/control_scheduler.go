@@ -47,7 +47,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
  FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.id=j.active_revision_id JOIN cronhub.schedule_cursors c ON c.job_id=j.id
  JOIN cronhub.job_publications p ON p.job_id=j.id AND p.revision_id=r.id
  JOIN cronhub.scope_settings s ON s.scope_id=j.scope_id AND `+settingsMatchSQL+`
- WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',now())
+ WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',`+schedulerNow+`)
  AND NOT EXISTS(SELECT FROM cronhub.schedule_assignments owner WHERE owner.job_id=j.id AND owner.stopped_at IS NULL)
  ORDER BY c.checked_at,j.id LIMIT 1 FOR UPDATE OF j,c SKIP LOCKED FOR SHARE OF s SKIP LOCKED`).Scan(&ref.ScopeID, &ref.JobID, &ref.RevisionID, &ref.Mode, &since, &now, &maxRun, &policy, &kind)
 	if err != nil {
@@ -152,9 +152,10 @@ const reconcileQuery = `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_
  OR NOT coalesce(` + settingsMatchSQL + `,false) AS unavailable) policy
  WHERE (a.status IN ('claimed','running','cancel_requested') AND claim.attempt_id IS NOT NULL AND a.lease_until<=clock_timestamp())
  OR (a.status='queued' AND CASE WHEN r.mode='local'
-      -- A Local sibling is resolved by its own runner's late report (ADR 2.5); it is missed only once the offline
-      -- validity of the revision has passed since the tick, never by the online one-minute rule.
-      THEN e.scheduled_for_utc+make_interval(secs=>coalesce(r.offline_ttl_seconds,0))<clock_timestamp()
+      -- A Local sibling is resolved by its own runner's late report (ADR 2.5); it is missed only at the horizon of
+      -- managed-scripts.md 2.2, never by the online one-minute rule: the tick, the offline validity of the revision
+      -- (the latest start), the queue wait (a full run behind the predecessor under queue), the run itself and 300 s.
+      THEN e.scheduled_for_utc+make_interval(secs=>coalesce(r.offline_ttl_seconds,0)+CASE WHEN r.concurrency_policy='queue' THEN r.max_run_seconds ELSE 0 END+r.max_run_seconds+300)<clock_timestamp()
       -- A queued attempt ends at its not_after (overlap policy queue); without one, at the end of the tick's minute
       -- (Manual: never). One behind an unknown attempt of its (job, runner) is never started (ADR 3.2).
       ELSE disallowed OR unavailable
