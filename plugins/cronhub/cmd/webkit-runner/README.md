@@ -74,19 +74,28 @@ uid 0 process start, stop or replace units, whatever its capability set, so
 without this the root runner could manage every service on the host. The unit
 uses `InaccessiblePaths=/run/dbus` for the system bus, and
 `TemporaryFileSystem=/run/systemd:ro` for systemd's private socket and its
-varlink sockets. It then binds back read-only only `/run/systemd/journal` and,
-where they exist, `/run/systemd/userdb` and `/run/systemd/resolve`. It hides
+varlink sockets. It then binds back read-only the directories
+`/run/systemd/journal` and, where they exist, `/run/systemd/userdb` and
+`/run/systemd/resolve`, with every socket in them. Those include the
+journal's varlink socket (`io.systemd.journal`) and resolved's
+`io.systemd.Resolve.Monitor`, which accept some calls from uid 0. The
+architecture document (`managed-scripts.md`, T25) lists this residual. It hides
 whole directories, not socket files: a mask on a socket file is lost when the
 daemon re-creates the file, for example on `systemctl daemon-reexec`.
 `SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd`
 with `SystemCallErrorNumber=EPERM` forbids ptrace-class access to other
 processes.
 
-The runner checks this at start and then every 30 seconds. If it can connect
-to `/run/dbus/system_bus_socket` or `/run/systemd/private`, it logs the reason
-and exits with status 6. Running tasks end as on any other exit, and
-`Restart=on-failure` starts it again in a freshly built namespace. A runner
-that keeps exiting with status 6 has an override that drops these lines.
+The runner checks that it cannot connect to `/run/dbus/system_bus_socket` or
+`/run/systemd/private`, and logs the reason if it can:
+
+* **At start**, it exits with status 7. The namespace was just built, so the
+  unit does not hide the endpoints, usually because an override drops these
+  lines. The unit lists 7 in `RestartPreventExitStatus=`, so systemd does not
+  restart it; fix the unit, then start the runner.
+* **Every 30 seconds afterwards**, it exits with status 6: a hidden path came
+  back into its namespace. Running tasks end as on any other exit, and
+  `Restart=on-failure` starts it again in a freshly built namespace.
 
 Consequences:
 
@@ -167,8 +176,8 @@ committed it, the old pair is already retired, the retry is refused with
 401 and the heartbeat probe is refused too, which the runner reports as "probably lost" with exit status 3. Only
 then is manual recovery needed: revoke the binding credential, issue a fresh
 enrollment token, stop the service and run `enroll` again. The unit sets
-`RestartPreventExitStatus=3`, so systemd does not restart a runner that only
-re-enrollment can fix; apply the same rule to a container restart policy.
+`RestartPreventExitStatus=3 7`, so systemd does not restart a runner that only
+re-enrollment (3) or a fixed unit (7, see "Build and configure") can fix; apply the same rule to a container restart policy.
 Keep the state directory and its attempt record during recoveries. A lost
 response to the first enrollment has no old credential to retry and always
 needs a fresh token.
@@ -390,7 +399,7 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
   The package replaces the unit file, so `systemctl daemon-reload` is part of
   the usual drain, install and start. A copied unit under
   `/etc/systemd/system/` overrides the packaged one and needs the lines added
-  by hand. The runner refuses to start without them (status 6).
+  by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 

@@ -615,8 +615,9 @@ only control:
   - `InaccessiblePaths=/run/dbus` for the system bus;
   - `TemporaryFileSystem=/run/systemd:ro` for systemd's private socket, the varlink sockets (`io.systemd.sysext`,
     `io.systemd.ManagedOOM`, `io.systemd.Manager` on systemd ≥ 257) and `/run/systemd/system`;
-  - `BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve` to bind back only the journal
-    and the optional user and resolver lookups;
+  - `BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve` to bind back the journal
+    directory and the optional user and resolver lookup directories, with every socket in them. That includes the
+    journal's and resolved's varlink sockets (T25);
   - `SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd` with `SystemCallErrorNumber=EPERM`.
 
   **Directories, not socket files.** Revision 4 masked the socket file `/run/systemd/private`. `systemctl
@@ -632,16 +633,17 @@ only control:
     - ptrace-class tools fail with `EPERM` (runner README).
   - A host without `/run/dbus` cannot start the runner (`226/NAMESPACE`), which fails closed.
   - The hiding is a denylist on the runner's mount namespace. Its residual risks are T25.
-- **Periodic self-check (shipped with the hardening).** At start and every 30 s the runner tries to connect to
-  `/run/dbus/system_bus_socket` and `/run/systemd/private`. If either connects, it logs the cause and exits with
-  status 6:
-  - an override may have dropped the lines;
-  - or a hidden path may have come back into its namespace.
+- **Self-check (shipped with the hardening).** At start and every 30 s the runner tries to connect to
+  `/run/dbus/system_bus_socket` and `/run/systemd/private`, and logs the cause if either connects.
+  - **At start**, the namespace was just built, so the unit does not hide the endpoints (an override dropped the
+    lines). The runner exits with **status 7**. The unit lists 7 in `RestartPreventExitStatus=` (with 3), because a
+    restart cannot help, so it does not restart every 10 s.
+  - **Later**, a hidden path came back into its namespace. The runner exits with **status 6**. Running tasks end as
+    on any other exit, and `Restart=on-failure` starts it again in a freshly built namespace.
 
-  Running tasks end as on any other exit, and `Restart=on-failure` starts it again in a freshly built namespace. A
-  runner that keeps exiting with 6 does no work, so a machine never runs scripts, root or catalog tasks from a
-  runner that can reach the bus. The 30 s period bounds how long such a gap lasts; it does not prevent use within
-  it.
+  A unit test ties both statuses to the unit's `RestartPreventExitStatus=`. A machine therefore never runs scripts,
+  root or catalog tasks from a runner that can reach the bus at start. Later, the 30 s period bounds how long such a
+  gap lasts; it does not prevent use within it.
 - **The launcher is the only CronHub bus client.** A polkit rule cannot be scoped to the runner portably: systemd
   passes no unit name for transient units, `polkit.spawn` runs as the unprivileged `polkitd` user on RHEL 8/9 and
   Debian 12+, and polkit 0.105 on Ubuntu 20.04/22.04 and Debian 11 has no JavaScript rules. Giving the runner the bus
@@ -776,7 +778,8 @@ simulation, so the R4 report repeats the proofs with the real binaries:
     - the seccomp filter returns `EPERM`;
     - a launcher with `CAP_WAKE_ALARM` and a race target with `CAP_WAKE_ALARM` are not readable, even inside the
       exec-to-`prctl` window;
-  - the real `webkit-runner` binary passes its bus check in the product unit and exits 6 with the lines removed
+  - the real `webkit-runner` binary passes its bus check in the product unit and refuses to run with the lines removed (lab: status 6; status 7 since
+    the split of start-time and periodic statuses)
     (P17);
   - the README dry-run command works (P18);
   - a host without `/run/dbus` fails closed (P15).
@@ -1350,7 +1353,7 @@ generated clients and a diff review.
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |
 | T17 | E | A local non-root process connects to the exec or launcher socket, or impersonates the helper or the runner. | Both sockets root-only (0700 directory, 0600 socket); exec peer must be uid 0 in the exact `cronhub-task-<uuid>.service` cgroup, launcher peer uid 0 in `webkit-runner.service`; `SO_PEERPIDFD` or a double read against PID reuse; one connection per attempt. | Local root is out of scope. |
 | T18 | E | The runner manages units itself, or unit-management rights leak beyond CronHub. | systemd grants unit management to every uid 0 caller whatever its capabilities, so the control is reachability. The runner unit hides `/run/dbus` and all of `/run/systemd` except the journal sockets, at directory level so that `daemon-reexec` and a dbus restart do not undo it. This is shipped with R1 on every runner and tested by a unit-file test and lab P05B/P05R. The runner checks at start and every 30 s and exits (status 6) if it can connect. The launcher is the only CronHub bus client; it and the non-root task units hold `CAP_WAKE_ALARM` so the runner cannot read them, and it acts only on `cronhub-task-<uuid>` units for the authenticated runner. No polkit rule is shipped. Other root services keep the rights every root process already had. | T25 |
-| T25 | E | A compromised runner reaches a unit-management plane around the hiding. | All of `/run/systemd` is hidden, which closes systemd's private socket and its uid 0 varlink planes too (`io.systemd.sysext` and `io.systemd.ManagedOOM` today, `io.systemd.Manager` on systemd ≥ 257). Launcher and non-root task units are never a capability subset of the runner and are non-dumpable. PID 1 and full-capability root processes cannot be read through `/proc/<pid>/root` (lab: denied). The runner's seccomp filter forbids ptrace-class calls. The README tells operators not to run root services with an empty capability set that see the bus. | **Open.** (a) Any dumpable root process whose permitted capabilities are a subset of the runner's, and that sees the bus, reopens it through `/proc/<pid>/root` (lab: ALLOWED for a root service with `CapabilityBoundingSet=` empty). Opening that path cannot be filtered by seccomp. (b) Other root-reachable control sockets outside `/run/dbus` and `/run/systemd` are not hidden, for example Docker (`/run/docker.sock`), Podman (`/run/podman/podman.sock`), containerd (`/run/containerd/containerd.sock`), libvirt (`/run/libvirt/libvirt-sock`) and snapd (`/run/snapd.socket`). On a machine with root or scripts enabled this adds nothing to T10. On a catalog-only machine it is the remaining path from a runner compromise to root. Options after the pilot: an allowlist for (b) (`TemporaryFileSystem=/run:ro` with `BindPaths=` for the journal, launcher and runtime sockets; untested); `PrivatePIDs=` for (a) (systemd ≥ 257, not on the supported hosts); or a non-root runner. A non-root runner must not hold `CAP_SETUID`, because it could `setuid(0)` and be root again, so the catalog UID drop would move into launcher-started units. |
+| T25 | E | A compromised runner reaches a unit-management plane around the hiding. | All of `/run/systemd` is hidden, which closes systemd's private socket and its uid 0 varlink planes too (`io.systemd.sysext` and `io.systemd.ManagedOOM` today, `io.systemd.Manager` on systemd ≥ 257), except those in the bound-back directories (residual b). Launcher and non-root task units are never a capability subset of the runner and are non-dumpable. PID 1 and full-capability root processes cannot be read through `/proc/<pid>/root` (lab: denied). The runner's seccomp filter forbids ptrace-class calls. The README tells operators not to run root services with an empty capability set that see the bus. | **Open.** (a) Any dumpable root process whose permitted capabilities are a subset of the runner's, and that sees the bus, reopens it through `/proc/<pid>/root` (lab: ALLOWED for a root service with `CapabilityBoundingSet=` empty). Opening that path cannot be filtered by seccomp. (b) The bound-back directories keep their varlink sockets. In `/run/systemd/journal`, `io.systemd.journal` accepts `Synchronize`, `Rotate`, `FlushToVar` and `RelinquishVar` from uid 0. `RelinquishVar` moves logging to `/run` and is a log-integrity and anti-forensics risk; the others are nuisance or disk churn. In `/run/systemd/resolve`, `io.systemd.Resolve.Monitor` lets uid 0 watch the host's DNS queries. Future option: bind back only the `socket`, `stdout` and `dev-log` files of the journal (and the resolver's `stub-resolv.conf`) instead of the directories. The trade-off is that a file bind is detached when journald or resolved re-creates the file, as the private socket was, so logging or lookups would break until the runner restarts. That would need its own detection. (c) Other root-reachable control sockets outside `/run/dbus` and `/run/systemd` are not hidden, for example Docker (`/run/docker.sock`), Podman (`/run/podman/podman.sock`), containerd (`/run/containerd/containerd.sock`), libvirt (`/run/libvirt/libvirt-sock`) and snapd (`/run/snapd.socket`). On a machine with root or scripts enabled this adds nothing to T10. On a catalog-only machine it is the remaining path from a runner compromise to root. Options after the pilot: an allowlist for (c) (`TemporaryFileSystem=/run:ro` with `BindPaths=` for the journal, launcher and runtime sockets; untested); `PrivatePIDs=` for (a) (systemd ≥ 257, not on the supported hosts); or a non-root runner. A non-root runner must not hold `CAP_SETUID`, because it could `setuid(0)` and be root again, so the catalog UID drop would move into launcher-started units. |
 | T20 | E | Launcher compromise (memory bug, malicious request). | Tiny code path, no network (`PrivateNetwork=yes`, `AF_UNIX` only), strict JSON schema ≤ 4 KiB, syscall filter, `ProtectSystem=strict`, installed only on opted-in machines. | A launcher compromise gives uid 0 with bus access, that is full control of the machine's units (root-equivalent). |
 | T21 | E | Confused deputy: a compromised or buggy runner asks for root outside the opt-in, or for another unit. | The launcher re-checks `allow_root` (including `job_ids`), `deny-root`/`deny-scripts`, the account and the deadline from its own reading of `runner.json`, re-read per request; it resolves the UID/GID itself and the helper ignores any identity in the runner's spec. `kind` and `job_id` are runner-asserted, so the `deny-scripts` and `job_ids` checks stop runner bugs, not a compromised runner; unit names come only from a parsed UUID with the fixed prefix; no free-text property. | A compromised runner may start root units **within** the opt-in (T10). |
 | T22 | T | Request injection into unit properties. | Properties are never taken from the request; the only request fields are a UUID, an account name looked up in local config, an integer range and an op enum. | — |
@@ -1427,7 +1430,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 
 The runner-unit hiding of §4.4 is not part of R3 or R4. That covers `InaccessiblePaths=/run/dbus`,
 `TemporaryFileSystem=/run/systemd:ro` with the journal bound back, the ptrace-class `SystemCallFilter=`, the periodic
-self-check (exit status 6) and their tests. They ship first as a hardening change to R1 (branch
+self-check (exit status 7 at start, 6 later) and their tests. They ship first as a hardening change to R1 (branch
 `sec/cronhub-runner-dbus-deny`), because the root R1 runner can manage units today.
 
 Migration numbers follow merge order. 00017 belongs to F7 (`00017_incident_state.sql`, incremental incidents), which merges first: B1 00018–00019, B2 00020, B5 00021, B3 00022–00023. The critical path is B1 → B2 → R1 → B6 → R3 → R4. B4 and B5 can run in parallel with B2 and R1. At most three agents
@@ -1529,3 +1532,10 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | P2-2 NSS wording | "files, DNS, resolved, userdb; a bus-backed NSS module returns UNAVAIL"; DNS tested in the lab (§4.4, README) |
 | P2-3/P2-4 README upgrade | `test -d /run/dbus` before installing; a grep pre-check for bus clients and wrappers, with its limits; a `systemd-run` dry run (lab P18) |
 | Nits | Lab note marks the `CAP_SYS_ADMIN` sentence historical; supported-host note on `ProtectKernelLogs=` on 239 |
+
+### Re-review of 3b69f3c
+
+| Finding | Resolution |
+|---|---|
+| Journal and resolver varlink sockets stay reachable | T25 residual (b): `io.systemd.journal` (`RelinquishVar` and others, uid 0) and `io.systemd.Resolve.Monitor`; future option to bind only the journal's `socket`/`stdout`/`dev-log` files, with its detach trade-off. Unit comment, README and §4.4 no longer say "only the journal sockets" |
+| Restart loop on a start-time detection | Start-time detection exits 7 (in `RestartPreventExitStatus=3 7`, not restarted); periodic detection exits 6 (restarted). Unit test ties both to the unit; README and §4.4 updated |

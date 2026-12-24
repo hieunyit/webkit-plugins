@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,12 +28,31 @@ func TestCheckBusHiddenRealSockets(t *testing.T) {
 	staleLn.SetUnlinkOnClose(false)
 	staleLn.Close() // the socket file stays, nobody accepts: connection refused
 
-	if err := checkBusHidden([]string{filepath.Join(dir, "missing"), stale}, dialUnixEndpoint); err != nil {
+	if err := checkBusHidden([]string{filepath.Join(dir, "missing"), stale}, dialUnixEndpoint, errBusReachableAtStart); err != nil {
 		t.Fatalf("missing and refused endpoints must count as hidden: %v", err)
 	}
-	err = checkBusHidden([]string{filepath.Join(dir, "missing"), listening}, dialUnixEndpoint)
-	if !errors.Is(err, errBusReachable) {
-		t.Fatalf("a listening endpoint must be reported, got %v", err)
+	err = checkBusHidden([]string{filepath.Join(dir, "missing"), listening}, dialUnixEndpoint, errBusReachableAtStart)
+	if !errors.Is(err, errBusReachableAtStart) || errors.Is(err, errBusReachable) {
+		t.Fatalf("a listening endpoint at start must be reported as errBusReachableAtStart only, got %v", err)
+	}
+}
+
+// Start-time detection must not be restarted by systemd (an override is the cause); periodic detection must be.
+func TestBusExitStatusesMatchTheUnit(t *testing.T) {
+	if exitBusReachable == exitBusReachableAtStart {
+		t.Fatal("the two bus exit statuses must differ")
+	}
+	prevented := map[string]bool{}
+	for _, value := range serviceSettings(t, "webkit-runner.service")["RestartPreventExitStatus"] {
+		for _, word := range strings.Fields(value) {
+			prevented[word] = true
+		}
+	}
+	if !prevented[strconv.Itoa(exitBusReachableAtStart)] || !prevented[strconv.Itoa(exitReenrollRequired)] {
+		t.Errorf("RestartPreventExitStatus= must list %d and %d, got %v", exitReenrollRequired, exitBusReachableAtStart, prevented)
+	}
+	if prevented[strconv.Itoa(exitBusReachable)] {
+		t.Errorf("RestartPreventExitStatus= must not list %d: a periodic detection needs a restart", exitBusReachable)
 	}
 }
 

@@ -16,10 +16,17 @@ var busEndpoints = []string{"/run/dbus/system_bus_socket", "/run/systemd/private
 
 const (
 	busCheckInterval = 30 * time.Second
+	// exitBusReachable: an endpoint became reachable while running; a restart builds a fresh namespace.
 	exitBusReachable = 6
+	// exitBusReachableAtStart: reachable in a namespace systemd has just built, so the unit (an override) does not
+	// hide it and a restart cannot help; the unit lists it in RestartPreventExitStatus=.
+	exitBusReachableAtStart = 7
 )
 
-var errBusReachable = errors.New("the runner can reach a systemd unit-management endpoint")
+var (
+	errBusReachable        = errors.New("the runner can reach a systemd unit-management endpoint")
+	errBusReachableAtStart = errors.New("the runner can reach a systemd unit-management endpoint at start")
+)
 
 // reachableBusEndpoint returns the first endpoint that accepts a connection, or "". Any failure to connect (the path
 // is hidden, missing, refused) counts as not reachable.
@@ -40,10 +47,11 @@ func dialUnixEndpoint(path string) error {
 	return conn.Close()
 }
 
-func checkBusHidden(endpoints []string, dial func(string) error) error {
+// checkBusHidden reports a reachable endpoint wrapped in kind (errBusReachableAtStart or errBusReachable).
+func checkBusHidden(endpoints []string, dial func(string) error, kind error) error {
 	if path := reachableBusEndpoint(endpoints, dial); path != "" {
 		return fmt.Errorf("%w (%s): webkit-runner.service must hide /run/dbus and /run/systemd "+
-			"(InaccessiblePaths=, TemporaryFileSystem=, see the README); remove any override that drops them", errBusReachable, path)
+			"(InaccessiblePaths=, TemporaryFileSystem=, see the README); remove any override that drops them", kind, path)
 	}
 	return nil
 }
@@ -57,7 +65,7 @@ func guardBus(ctx context.Context, interval time.Duration, endpoints []string, d
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := checkBusHidden(endpoints, dial); err != nil {
+			if err := checkBusHidden(endpoints, dial, errBusReachable); err != nil {
 				stop(err)
 				return
 			}

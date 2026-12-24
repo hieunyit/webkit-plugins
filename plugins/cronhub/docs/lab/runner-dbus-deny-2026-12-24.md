@@ -91,7 +91,9 @@ The product unit now has:
 - `BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve`;
 - `SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd` with `SystemCallErrorNumber=EPERM`.
 
-The runner checks at start and every 30 s and exits with status 6 if it can connect. In the lab, the launcher unit and
+The runner checks at start and every 30 s and exits with status 6 if it can connect. (After this run, the start-time
+detection got its own status 7, listed in `RestartPreventExitStatus=`. P17 below shows 6 because the run predates the
+split.) In the lab, the launcher unit and
 non-root task units carry `CAP_WAKE_ALARM`; the containers get it through `--cap-add WAKE_ALARM`, because Docker's
 default set lacks it and a unit cannot hold a capability its container lacks.
 

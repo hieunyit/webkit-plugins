@@ -27,6 +27,9 @@ func main() {
 		if errors.Is(err, errDrainUnsupported) {
 			os.Exit(exitDrainUnsupported)
 		}
+		if errors.Is(err, errBusReachableAtStart) {
+			os.Exit(exitBusReachableAtStart)
+		}
 		if errors.Is(err, errBusReachable) {
 			os.Exit(exitBusReachable)
 		}
@@ -102,9 +105,10 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err := requireNoNewPrivileges(); err != nil {
 		return err
 	}
-	// The unit hides systemd's unit-management endpoints; refuse to run where they are reachable, and stop (status 6,
-	// so Restart= rebuilds the namespace) if one becomes reachable later. Running tasks end as on any other exit.
-	if err := checkBusHidden(busEndpoints, dialUnixEndpoint); err != nil {
+	// The unit hides systemd's unit-management endpoints. Reachable at start means the unit does not hide them: refuse
+	// to run (status 7, not restarted). Reachable later means a path came back: stop (status 6, so Restart= rebuilds
+	// the namespace). Running tasks end as on any other exit.
+	if err := checkBusHidden(busEndpoints, dialUnixEndpoint, errBusReachableAtStart); err != nil {
 		return err
 	}
 	ctx, stopForBus := context.WithCancelCause(ctx)
