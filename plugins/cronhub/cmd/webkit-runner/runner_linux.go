@@ -132,6 +132,9 @@ type runner struct {
 	switches     *killSwitches
 	runManaged   func(context.Context, managedRequest) outcome
 	heartbeatNow atomic.Bool
+	// heartbeatSent: a heartbeat of this process was accepted. The center learns the catalog and the capabilities
+	// (local_schedule/1, local_overlap/1) only from a heartbeat, so the local schedule does not sync before one (see step).
+	heartbeatSent atomic.Bool
 }
 
 // api is the current client; use it from any goroutine other than the main loop.
@@ -445,6 +448,7 @@ func (r *runner) heartbeat(ctx context.Context) error {
 		return err
 	}
 	r.nextHeartbeat = time.Now().Add(heartbeatInterval)
+	r.heartbeatSent.Store(true)
 	return nil
 }
 

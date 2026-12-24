@@ -379,7 +379,10 @@ func (s *localScheduler) step(ctx context.Context) {
 	if !now.Before(s.nextSend) {
 		s.flush(ctx)
 	}
-	if !now.Before(s.nextSync) {
+	// local_sync refreshes the runner's last_seen_at and is answered from the capabilities and catalog the center holds,
+	// which only a heartbeat sets. Syncing first may be answered from a stale or empty catalog (after a restart the center still holds the previous one) and shows the runner as seen with an empty catalog,
+	// because the first cycle waits its random start offset (startOffset) before the heartbeat.
+	if !now.Before(s.nextSync) && s.r.heartbeatSent.Load() {
 		s.sync(ctx)
 	}
 }

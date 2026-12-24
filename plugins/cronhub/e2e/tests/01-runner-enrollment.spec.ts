@@ -95,8 +95,11 @@ test('the enrolled runner heartbeats over mTLS and advertises its local catalog'
   await expect(runnerRow).toContainText('Yes');
 
   // Advertised catalog: both local tasks are offered by Settings (it only lists what an enrolled runner advertises).
-  await openTab(page, 'settings');
-  const choice = page.getByLabel('Task and policy version');
-  await expect(choice.getByRole('option', { name: `${TASKS.echo.id} @${TASKS.echo.version} · ${TASKS.echo.policyId} @${TASKS.echo.policyVersion}` })).toHaveCount(1);
-  await expect(choice.getByRole('option', { name: `${TASKS.hang.id} @${TASKS.hang.version} · ${TASKS.hang.policyId} @${TASKS.hang.policyVersion}` })).toHaveCount(1);
+  // Settings loads the catalog once, so reload it until the heartbeat's catalog is there (a real condition, not a delay).
+  await expect(async () => {
+    await openTab(page, 'settings');
+    const choice = page.getByLabel('Task and policy version');
+    await expect(choice.getByRole('option', { name: `${TASKS.echo.id} @${TASKS.echo.version} · ${TASKS.echo.policyId} @${TASKS.echo.policyVersion}` })).toHaveCount(1, { timeout: 3_000 });
+    await expect(choice.getByRole('option', { name: `${TASKS.hang.id} @${TASKS.hang.version} · ${TASKS.hang.policyId} @${TASKS.hang.policyVersion}` })).toHaveCount(1, { timeout: 3_000 });
+  }, `runner log:\n${runnerLog()}`).toPass({ timeout: 30_000 });
 });
