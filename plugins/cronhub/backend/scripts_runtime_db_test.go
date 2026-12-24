@@ -662,7 +662,12 @@ func TestScriptRevokeStopsWork(t *testing.T) {
 	h := newScriptHarness(t)
 	s := h.script("bad", "bash", "echo bad\n", nil)
 	r := h.scriptRunner("capable", scriptCaps, scriptProfile(false, "backup"))
-	job, _ := h.scriptJob("bad", governance.Manual, s.version, "backup", nil, r.id)
+	// parallel(2), so the second run stays queued next to the running one instead of skipped_overlap (B3).
+	jd := h.scriptDraft("bad", governance.Manual, s.version, "backup", nil, r.id)
+	jd.ConcurrencyPolicy, jd.MaxParallel = "parallel", ptr(2)
+	created := h.must("create_job", nil, "", jd, 200)
+	job := uuid.MustParse(created["id"].(string))
+	h.approveAndPublish(job, uuid.MustParse(created["revision_id"].(string)))
 	if code, body := h.runWith(job, nil); code != 200 {
 		t.Fatalf("run: %d %v", code, body)
 	}

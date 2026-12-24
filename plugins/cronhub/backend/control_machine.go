@@ -257,9 +257,6 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if m.Tasks == nil {
 					catalog = []byte("[]")
 				}
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1 AND catalog IS DISTINCT FROM $2`, m.Runner, catalog); e != nil {
-					return e
-				}
 				if len(m.Capabilities) > 16 {
 					return invalidField("/capabilities", apierr.FieldTooLong, "At most 16 capabilities")
 				}
@@ -272,15 +269,15 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if caps == nil {
 					caps = []string{}
 				}
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET capabilities=$2 WHERE runner_id=$1 AND capabilities IS DISTINCT FROM $2`, m.Runner, caps); e != nil {
-					return e
-				}
 				profile, e := heartbeatProfile(m.Profile)
 				if e != nil {
 					return e
 				}
-				// A heartbeat without a profile (an older runner) clears it, so a downgrade never leaves a stale slot count.
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET profile=$2 WHERE runner_id=$1 AND profile IS DISTINCT FROM $2`, m.Runner, profile); e != nil {
+				// One statement for the three binding columns, and only when one of them differs (the common heartbeat
+				// changes none: the statement then matches no row). A heartbeat without a profile (an older runner)
+				// clears it, so a downgrade never leaves a stale slot count.
+				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2, capabilities=$3, profile=$4
+ WHERE runner_id=$1 AND (catalog IS DISTINCT FROM $2 OR capabilities IS DISTINCT FROM $3 OR profile IS DISTINCT FROM $4)`, m.Runner, catalog, caps, profile); e != nil {
 					return e
 				}
 				_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
@@ -351,8 +348,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 	}
 }
 
-// claimQuery is the claim statement. Planning cost: it is planned on every call (the runner id makes the generic plan
-// lose against a custom one), so it is split by a materialized candidate list. The fence keeps the planner from joining
+// claimQuery is the claim statement. Planning cost: the 9-table join is expensive to plan. Webkit pools default to
+// force_custom_plan (re-planned on every call, ~28 ms); plugin transactions run with plan_cache_mode=auto (plancache.go),
+// where a generic plan is adopted after a few calls (~0.05 ms). It is split by a materialized candidate list so that
+// plan, custom or generic, stays small. The fence keeps the planner from joining
 // all nine tables in one search: cand is the keyed part (this runner's targets, only their queued/claimed attempts), the
 // outer query reaches every other table by primary key (docs/load/claim-plan-2026-12-24.md).
 //
@@ -361,14 +360,29 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 // outer plan with the locked tables at their latest version and the other tables as already read. Without the repeat
 // the stale candidate would pass and the runner could be offered (or replayed) an attempt that is no longer
 // queued or claimed for it. clock_timestamp() is evaluated in cand and again in the outer query; the outer one is
-// never earlier, so it is the stricter of the two. A variable so a test can add a synchronization hook to cand.
+// never earlier, so it is the stricter of the two.
+//
+// Overlap policy (managed-scripts.md 3.2 and 3.3), queued attempts only: the claim deadline is not_after when set, the
+// tick's minute otherwise; an unknown attempt of the same (job, runner) blocks the claim (every policy); and the attempt
+// is claimed only when fewer than max_parallel other unfinished attempts of that (job, runner) are leased or older
+// than it, which is "no earlier unfinished attempt" under skip and queue (max_parallel is 1). These read other rows,
+// serialized with every other claim of the runner by the binding row lock, so they sit in the outer query with the
+// recheck of the locked row. They read unf, the runner's unfinished attempts, computed once: asking per candidate for the
+// (job, runner) pair walks the pair's whole history (docs/load/claim-plan-2026-12-24.md, B3 section). A variable so a test can add a synchronization hook to cand.
 var claimQuery = `WITH cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
  JOIN cronhub.job_executions e ON e.id=t.execution_id
  WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
- AND ((a.status='queued' AND (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())))
-      OR (a.status='claimed' AND a.lease_until>clock_timestamp())))
+ AND ((a.status='queued' AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
+                                  ELSE (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
+      OR (a.status='claimed' AND a.lease_until>clock_timestamp()))),
+ua AS MATERIALIZED (SELECT id,target_id,status,lease_until FROM cronhub.execution_attempts WHERE finished_at IS NULL),
+unf AS MATERIALIZED (
+ SELECT oa.id,oa.status,oa.lease_until,ot.job_id,oe.created_at
+ FROM ua oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
+ JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
+ WHERE ot.runner_id=$1)
 SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind
  FROM cand c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id
  JOIN cronhub.job_revisions r ON r.id=c.revision_id
@@ -376,12 +390,18 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  JOIN cronhub.runner_bindings b ON b.runner_id=$1
  JOIN cronhub.scope_settings s ON s.scope_id=c.scope_id AND ` + settingsMatchSQL + `
  LEFT JOIN cronhub.online_claims oc ON oc.attempt_id=a.id
- WHERE ((a.status='queued' AND (c.scheduled_for_utc IS NULL OR c.scheduled_for_utc>=date_trunc('minute',clock_timestamp())))
+ WHERE ((a.status='queued' AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
+                                  ELSE (c.scheduled_for_utc IS NULL OR c.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
       OR (a.status='claimed' AND oc.generation=$4 AND a.lease_until>clock_timestamp()))
  AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
  AND ` + taskOfferedSQL + `
  AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
  AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
+ AND (a.status<>'queued' OR (
+      NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
+                  AND (unf.status='unknown' OR (unf.status<>'claimed' AND unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))
+      AND (SELECT count(*) FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
+                  AND (unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel))
  AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 JOIN cronhub.job_revisions orev ON orev.id=ot.revision_id
                 WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int

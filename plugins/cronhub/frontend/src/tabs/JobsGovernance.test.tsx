@@ -18,7 +18,7 @@ vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<type
 
 const base: Job = {
   id: 'j', scope_id: 's', env: 'dev', slug: 'job-a', version: 1, active_revision_id: null, paused_at: null, latest_revision_id: 'rev-1', latest_state: 'approved',
-  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null, max_run_seconds: 21600, ...catalogJobFields,
+  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null, max_run_seconds: 21600, concurrency_policy: 'skip', max_parallel: 1, ...catalogJobFields,
 };
 let jobs: Job[];
 let revisionAuthor: string;

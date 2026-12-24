@@ -304,8 +304,9 @@ stays at 0.
     earlier unfinished attempt (queue) or fewer than `max_parallel` (parallel), and the runner has a free slot.
   - `reconcileAttempts` marks a queued attempt `missed` when `not_after` passes instead of applying the one-minute rule.
   - A partial index cannot span two tables. Migration **00022** adds `not_after`; migration **00023** (no-transaction)
-    builds `execution_attempts (target_id) WHERE finished_at IS NULL` and `execution_targets (job_id, runner_id)`
-    `CONCURRENTLY`. The predicate joins the small set of unfinished attempts to their targets. Denormalizing `job_id`
+    builds `execution_attempts (target_id) WHERE finished_at IS NULL` `CONCURRENTLY`. The predicate reads the small set of
+    unfinished attempts and reaches their targets by primary key. An `execution_targets (job_id, runner_id)` index was
+    planned and dropped before release: measured at 300 000 targets, no plan chooses it (load doc, "After B3"). Denormalizing `job_id`
     and `runner_id` onto attempts was rejected: it needs a backfill of the largest table inside a migration.
 - **Local.** The runner state changes:
   - `localJobState.Running *localRun` becomes `Runs []localRun` (≤ `max_parallel`), plus `Pending *localPending {tick,
@@ -361,6 +362,45 @@ center (profile `slots`, capability `slots/1`): Local runs hold no lease at the 
   checks the memory and task limits only, and the README states that one OOM kill stops the runner there).
   `long_run/1` is **not** tied to the drop-in: it means the runner has slots, the claim-time ceiling and drain, which is
   all a long script run needs.
+
+### 3.5 B3 implementation notes
+
+- **Where the decision is made.** `overlapSkips` (one pure function, `backend/overlap.go`) is the table of §3.2. The
+  scheduler (`dispatchOne`) and the Manual run (`POST /jobs/{id}/runs`, right after `ledger.Record`) both call it with the
+  same per-(job, runner) counts (`overlapWith`/`overlapLateral`: unfinished attempts of the other targets, whether one is
+  `unknown` or holds an expired lease not yet reconciled, whether one is `queued`), under the job row lock. A Manual run that finds the machine busy under `skip` now ends
+  `skipped_overlap` instead of queueing behind the run in flight. That is a behaviour change from 0.5, stated in the API
+  changelog.
+- **Pending means queued.** Under `queue` an attempt that is `queued` (not yet claimed, for example waiting for a slot)
+  is the pending one, so at most one `queued` attempt exists per (job, runner).
+- **Claim.** `not_after` replaces the minute rule when set. The claim also needs: no `unknown` attempt of the (job,
+  runner), and fewer than `max_parallel` other unfinished attempts that are leased or older than this one (for `skip` and
+  `queue`, `max_parallel` is 1, so "no earlier unfinished attempt"). The predicates read other rows and are serialized by
+  the runner's binding row lock, like the slot count; they sit in the outer query next to the status recheck. The
+  ledger's own check at the `claimed` event (a (job, runner) never holds more leases than its revision's `max_parallel`,
+  1 before B3) stays as a second line of defence.
+- **Reconcile.** A queued attempt becomes `missed` at `not_after`, or at the end of its tick's minute when it has none
+  (a Manual run without `not_after` never expires, as before), and also when an `unknown` attempt of its (job, runner)
+  exists. `skipped_overlap` is not an incident kind; an expired pending run is `missed` and feeds `tick_missed`.
+- **API.** `concurrency_policy` and `max_parallel` are written with a revision (422 `/concurrency_policy` or
+  `/max_parallel`), inherited from the latest revision when omitted, kept by a rollback, and returned by jobs and
+  revisions. The job editor has the two fields for Manual and Central jobs; Local jobs send `skip` until R2.
+- **Cost.** The counts are read from the unfinished attempts (a per-statement `unf` CTE joined to targets by primary key),
+  so the cost follows the work in flight, not the history of the (job, runner): the per-pair form through a
+  (job, runner) index on targets walked every past target of the pair (about 33 000 at 300 000 targets in 9 pairs). Measurements
+  and plans: docs/load/claim-plan-2026-12-24.md, "B3". `unf` of the claim is a CTE read only when a queued candidate
+  reaches the predicate, so a poll with nothing queued pays nothing.
+- **Claimed is not unknown.** A predecessor that is only `claimed` (the runner crashed before the start) is cancelled by
+  reconcile when its lease ends, not made `unknown`. It therefore does not block: only `unknown` and a *started* attempt whose
+  lease expired (not yet reconciled) do, so a pending `queue` run survives and is claimed after the cancel.
+- **Local.** The API refuses `queue` and `parallel` on a Local revision (422 `/concurrency_policy`) until R2, and resets an
+  inherited pair to `skip`.
+- **Mixed fleet during a rolling upgrade.** A 0.5 replica's reconcile applies the one-minute rule and marks a `queue`
+  pending attempt `missed` at the end of its tick's minute, ignoring `not_after`. Upgrade every replica before using
+  `queue` on Central or Manual jobs.
+- **Wording.** `missed` from an expired queue deadline feeds `tick_missed` ("Missed schedule ticks"), also for a Manual
+  run: the incident says a run was never started, and its attempt shows `missed`.
+- **Deferred.** Local (R2). The Local snapshot digest does not yet include the pair.
 
 ## 4. Root execution (D3)
 
@@ -1245,7 +1285,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | B1 | S, A review | CH14 | Migrations **00018** (scripts, versions, revocations) and **00019** (revision columns with `MATCH FULL` FK, `approval_kind`, `script_author_approved`, drop of `job_approvals_check` (the auto-name of the 00006 column CHECK), execution argument digests, `root_first_starts`, runner profile, settings `max_run_cap_seconds` default 21 600). Rollback runbook query. No Go types for the new fields: governance types come with B4/B5 and ledger types with B2/B6, where behaviour uses them. |
 | B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00020** index. Long revisions accepted only for `long_run/1` targets. |
 | R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. **Status: implemented on `feat/cronhub-scripts-r1` (2026-12-24), awaiting review and merge; notes and deferred items in §2.7.** |
-| B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00022**), indexes (**00023**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile |
+| B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00022**), indexes (**00023**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile. **Status: implemented on `feat/cronhub-scripts-b3` (2026-12-24), awaiting review and merge; notes in §3.5.** |
 | R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
 | B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
 | B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
@@ -1272,7 +1312,7 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | P1-2 GRANT forbidden | Immutability rewritten: CHECK + NO ACTION FK for referenced versions, Go + audit otherwise (§6.1) |
 | P1-3 Local regression | Pools `central_slots` 1 / `local_slots` 8 + shared `max_tasks`; only Central counted at the center (§3.4) |
 | P1-4 numbering | B1 00018–00019, B2 00020, B5 00021, B3 00022–00023 (§12) |
-| P1-5 two-table index | `attempts(target_id) WHERE finished_at IS NULL` + `targets(job_id, runner_id)`; denormalization rejected (§3.3) |
+| P1-5 two-table index | `attempts(target_id) WHERE finished_at IS NULL`; the planned `targets(job_id, runner_id)` was measured and dropped before release; denormalization rejected (§3.3) |
 | P1-6 drain | Asynchronous drain, `drain --wait`, post-install rule, state migration, downgrade only when drained (§2.2) |
 | P1-7 shared cgroup | Transient units for every script and root task; catalog concurrency needs the drop-in with `OOMPolicy=continue` (§3.4, §4.4) |
 | P1-8 owner decisions | D5–D8 in §0 and applied throughout |

@@ -36,6 +36,9 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       // Run maximum in minutes (the API stores seconds, 60 to 21600). Empty keeps the server default (or, for a new
       // revision, the latest revision's value).
       max_run_minutes: z.string().trim(),
+      // Overlap policy (managed-scripts ADR 3.1): what a due run does when its machine is busy with this job.
+      concurrency_policy: z.enum(['skip', 'queue', 'parallel']),
+      max_parallel: z.string().trim(),
       reason: reasonSchema(t),
     })
     .superRefine((v, ctx) => {
@@ -48,6 +51,9 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       }
       if (v.max_run_minutes !== '' && (!/^\d+$/.test(v.max_run_minutes) || Number(v.max_run_minutes) < 1 || Number(v.max_run_minutes) > 360)) {
         ctx.addIssue({ code: 'custom', path: ['max_run_minutes'], message: t('cronhub:validation.maxRunInvalid') });
+      }
+      if (v.mode !== 'local' && v.concurrency_policy === 'parallel' && (!/^\d+$/.test(v.max_parallel) || Number(v.max_parallel) < 2 || Number(v.max_parallel) > 8)) {
+        ctx.addIssue({ code: 'custom', path: ['max_parallel'], message: t('cronhub:validation.maxParallelInvalid') });
       }
       if (mode === 'create' && !v.slug) ctx.addIssue({ code: 'custom', path: ['slug'], message: t('cronhub:validation.slugRequired') });
       if (v.mode === 'local') {

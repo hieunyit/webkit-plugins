@@ -13,7 +13,7 @@ import (
 )
 
 var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
- r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.created_at,r.created_by,r.rollback_of_id,
+ r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.concurrency_policy,r.max_parallel,r.created_at,r.created_by,r.rollback_of_id,
  ` + revisionScriptColumns + `,
  sub.submitted_at,a.decided_at,pub.published_at,
  ` + approvalKindExpr("a") + ` AS approval_kind,(CASE WHEN a.decision='approve' THEN a.script_author_approved END) AS script_author_approved,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,

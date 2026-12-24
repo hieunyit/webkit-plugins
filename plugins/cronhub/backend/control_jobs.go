@@ -357,6 +357,7 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if errs := requestErrors(c); len(errs) > 0 {
 		return changed{}, apierr.Validation(errs...)
 	}
+	inheritedPolicy, inheritedParallel := policySkip, 1
 	if c.op == "create_job" {
 		c.id = uuid.New()
 		_, err := tx.Exec(ctx, `INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,$3,$4,$5,$6,$7)`, c.id, c.scope, c.Env, c.Slug, c.actor, c.now, c.Reason)
@@ -376,6 +377,13 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			}
 			c.MaxRunSeconds = &inherited
 		}
+		// The same for the overlap policy: a client that does not know it keeps the latest revision's pair.
+		if err := tx.QueryRow(ctx, `SELECT concurrency_policy,max_parallel FROM cronhub.job_revisions WHERE job_id=$1 ORDER BY revision_number DESC LIMIT 1`, c.id).Scan(&inheritedPolicy, &inheritedParallel); err != nil {
+			return changed{}, err
+		}
+	}
+	if errs := resolvePolicy(&c, inheritedPolicy, inheritedParallel); len(errs) > 0 {
+		return changed{}, apierr.Validation(errs...)
 	}
 	var arguments map[string]any
 	if c.taskKind() == taskKindScript {
@@ -460,10 +468,10 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	var published bool
 	var targetMode governance.TargetMode
 	err := tx.QueryRow(ctx, `SELECT coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.mode,r.target_mode,r.target_ids,
- coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds,r.max_run_seconds
+ coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds,r.max_run_seconds,r.concurrency_policy,r.max_parallel
  FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
  WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
-		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds, &c.MaxRunSeconds)
+		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds, &c.MaxRunSeconds, &c.ConcurrencyPolicy, &c.MaxParallel)
 	if err != nil {
 		return changed{}, err
 	}
@@ -495,8 +503,8 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 
 func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMode governance.TargetMode, source *uuid.UUID, arguments map[string]any) (changed, error) {
 	rid := uuid.New()
-	if c.MaxRunSeconds == nil {
-		return changed{}, errInput // checkTargets fills it in; never fall back to the column default silently
+	if c.MaxRunSeconds == nil || c.MaxParallel == nil || c.ConcurrencyPolicy == "" {
+		return changed{}, errInput // checkTargets and resolvePolicy fill them in; never fall back to the column defaults silently
 	}
 	// A catalog revision keeps the column defaults (task_kind catalog, run_as catalog, arguments {}).
 	kind, runAs, args := taskKindCatalog, runAsCatalog, "{}"
@@ -508,11 +516,11 @@ func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMod
 		}
 		kind, runAs, args, version, digest = taskKindScript, c.RunAs, canonicalJSON(arguments), &c.pin.versionID, c.pin.digest
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds,max_run_seconds,
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds,max_run_seconds,concurrency_policy,max_parallel,
  task_kind,script_version_id,script_digest,run_as,arguments)
  VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),nullif($3,''),nullif($4,''),$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,
- $18,$19,$20,$21,$22::jsonb)`,
-		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds, *c.MaxRunSeconds,
+ $18,$19,$20,$21,$22,$23,$24::jsonb)`,
+		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds, *c.MaxRunSeconds, c.ConcurrencyPolicy, *c.MaxParallel,
 		kind, version, digest, runAs, args)
 	if err != nil {
 		return changed{}, err
@@ -552,7 +560,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	var author uuid.UUID
 	var kind string
 	var authored *bool
-	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds,max_run_seconds FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds, &c.MaxRunSeconds)
+	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds,max_run_seconds,concurrency_policy,max_parallel FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds, &c.MaxRunSeconds, &c.ConcurrencyPolicy, &c.MaxParallel)
 	if err != nil {
 		return changed{}, err
 	}
@@ -604,6 +612,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 			_, err = tx.Exec(ctx, `INSERT INTO cronhub.schedule_cursors(job_id,checked_at) VALUES($1,$2) ON CONFLICT(job_id) DO UPDATE SET checked_at=greatest(cronhub.schedule_cursors.checked_at,excluded.checked_at)`, c.id, c.now)
 		}
 	case "run":
+		// A Manual request follows the overlap policy of its revision per target (managed-scripts.md 3.2); see manualRun.
 		return manualRun(ctx, tx, c, rs)
 	}
 	if err != nil {
@@ -625,7 +634,14 @@ func manualRun(ctx context.Context, tx pgx.Tx, c change, rs revisionScript) (cha
 			return changed{}, apierr.Validation(errs...)
 		}
 	}
-	id, created, err := ledger.Record(ctx, tx, ledger.Request{Revision: ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs}, c.now)
+	// The job row is locked, so the overlap count cannot interleave with a scheduler tick or another request for this
+	// job. A replay (same idempotency key) created nothing and is not evaluated again.
+	ref := ledger.Revision{ScopeID: c.scope, JobID: c.id, RevisionID: c.revision, Mode: c.Mode}
+	id, created, err := ledger.Record(ctx, tx, ledger.Request{Revision: ref, ActorID: c.actor, Key: c.key, Ready: c.TargetIDs,
+		NotAfter: queueNotAfter(c.ConcurrencyPolicy, c.now, *c.MaxRunSeconds)}, c.now)
+	if err == nil && created {
+		_, err = ingestOverlap(ctx, tx, ref, id, c.now)
+	}
 	if err != nil || rs.kind != taskKindScript {
 		return changed{ID: id, Revision: &c.revision, Version: c.version}, err
 	}

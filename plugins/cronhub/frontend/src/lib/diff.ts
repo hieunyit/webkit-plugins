@@ -2,7 +2,7 @@ import type { JobRevision } from '../api/client';
 
 export const REVISION_DIFF_FIELDS = [
   'catalog_id', 'catalog_version', 'policy_id', 'policy_version', 'mode', 'target_mode', 'target_ids', 'schedule', 'timezone', 'offline_ttl_seconds',
-  'max_run_seconds', 'task_kind', 'script_version_id', 'script_digest', 'run_as', 'arguments',
+  'max_run_seconds', 'concurrency_policy', 'max_parallel', 'task_kind', 'script_version_id', 'script_digest', 'run_as', 'arguments',
 ] as const;
 export type RevisionDiffField = (typeof REVISION_DIFF_FIELDS)[number];
 

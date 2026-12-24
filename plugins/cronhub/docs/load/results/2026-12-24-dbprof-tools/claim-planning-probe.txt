@@ -1,0 +1,22 @@
+=== role/db settings
+=== row counts and indexes of claim tables
+=== RLS in core tables used by machine_require
+=== claim: planning time over 8 executions of a prepared statement (as webkit plugin role, no rows locked: rolled back)
+ Planning Time: 34.913 ms
+ Execution Time: 1.296 ms
+ Planning Time: 20.763 ms
+ Execution Time: 0.423 ms
+ Planning Time: 20.200 ms
+ Execution Time: 0.394 ms
+ Planning Time: 20.595 ms
+ Execution Time: 0.426 ms
+ Planning Time: 21.411 ms
+ Execution Time: 0.525 ms
+ Planning Time: 20.583 ms
+ Execution Time: 0.492 ms
+ Planning Time: 0.098 ms
+ Execution Time: 0.310 ms
+ Planning Time: 0.049 ms
+ Execution Time: 0.263 ms
+=== same statement, planning-time sensitivity
+ Planning Time: 2.786 ms

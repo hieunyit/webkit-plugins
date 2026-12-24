@@ -15,7 +15,7 @@ const catalog = { items: [{ runner_id: 'r1', task_id: 'backup', task_version: '1
 const runners = { items: [{ id: 'r1', scope_id: 's', env: 'dev', name: 'run-1', last_seen_at: null, version: 1, revoked_at: null, disabled_at: null, enabled: true }] };
 const job: Job = {
   id: 'j1', scope_id: 's', env: 'dev', slug: 'nightly', version: 3, active_revision_id: null, paused_at: null, latest_revision_id: 'rev', latest_state: 'published',
-  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null, offline_ttl_seconds: null, max_run_seconds: 3600, ...catalogJobFields,
+  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null, offline_ttl_seconds: null, max_run_seconds: 3600, concurrency_policy: 'skip', max_parallel: 1, ...catalogJobFields,
 };
 const problem = (status: number, errors?: unknown[], code = 'x') => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code, errors } as never });
 
@@ -121,6 +121,50 @@ describe('JobEditDialog', () => {
     await typeInto(field('reason'), 'x');
     await click(submit());
     expect((writes[0]!.init.body as Record<string, unknown>).offline_ttl_seconds).toBeUndefined();
+  });
+
+  it('sends the overlap policy of the job, and max_parallel only with parallel', async () => {
+    await open({ ...job, concurrency_policy: 'queue' });
+    expect(field('concurrency_policy').value).toBe('queue');
+    expect(document.body.querySelector('[name="max_parallel"]')).toBeNull();
+    await typeInto(field('reason'), 'keep queue');
+    await click(submit());
+    expect(writes[0]!.init.body).toMatchObject({ concurrency_policy: 'queue' });
+    expect((writes[0]!.init.body as Record<string, unknown>).max_parallel).toBeUndefined();
+  });
+
+  it('asks for 2 to 8 runs with the parallel policy and sends the number', async () => {
+    await open(job);
+    await typeInto(field('concurrency_policy'), 'parallel');
+    await typeInto(field('max_parallel'), '9');
+    await typeInto(field('reason'), 'parallel');
+    await click(submit());
+    expect(writes).toHaveLength(0);
+    expect(document.body.textContent).toContain('cronhub:validation.maxParallelInvalid');
+    await typeInto(field('max_parallel'), '3');
+    await click(submit());
+    expect(writes[0]!.init.body).toMatchObject({ concurrency_policy: 'parallel', max_parallel: 3 });
+  });
+
+  it('does not offer the overlap policy for a Local job and sends skip', async () => {
+    await open({ ...job, concurrency_policy: 'queue' });
+    await typeInto(field('mode'), 'local');
+    expect(document.body.querySelector('[name="concurrency_policy"]')).toBeNull();
+    await typeInto(field('schedule'), '*/5 * * * *');
+    await typeInto(field('timezone'), 'UTC');
+    await typeInto(field('offline_minutes'), '90');
+    await typeInto(field('reason'), 'local');
+    await click(submit());
+    expect(writes[0]!.init.body).toMatchObject({ mode: 'local', concurrency_policy: 'skip' });
+  });
+
+  it('shows the refused max_parallel on its field (422 /max_parallel)', async () => {
+    writeImpl = () => { throw problem(422, [{ pointer: '/max_parallel', code: 'out_of_range', message: 'English text' }], 'validation_failed'); };
+    await open({ ...job, concurrency_policy: 'parallel', max_parallel: 4 });
+    await typeInto(field('reason'), 'x');
+    await click(submit());
+    await flush();
+    expect(document.body.querySelector('[name="max_parallel"][aria-invalid="true"]')).not.toBeNull();
   });
 
   it('requires a reason', async () => {

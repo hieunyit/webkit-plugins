@@ -48,6 +48,11 @@ type changeRequest struct {
 	// written. MaxRunCapSeconds is the workspace cap on it (settings only, 60-21600, default 21600).
 	MaxRunSeconds    *int `json:"max_run_seconds,omitempty"`
 	MaxRunCapSeconds *int `json:"max_run_cap_seconds,omitempty"`
+	// ConcurrencyPolicy (skip, queue, parallel; default skip) and MaxParallel (2-8 with parallel, otherwise 1) are the
+	// overlap policy of a revision (managed-scripts.md section 3.1); immutable once written. A revision that names
+	// neither keeps the latest revision's pair.
+	ConcurrencyPolicy string `json:"concurrency_policy,omitempty"`
+	MaxParallel       *int   `json:"max_parallel,omitempty"`
 	// Managed scripts (create_script and add_script_version only; every other operation refuses them).
 	Description              string          `json:"description,omitempty"`
 	Interpreter              string          `json:"interpreter,omitempty"`
