@@ -2,7 +2,7 @@
 
 Compares with [report-2026-12-24-rerun2.md](report-2026-12-24-rerun2.md). Thresholds: [thresholds.md](thresholds.md), owner-approved, **not changed**; 300-host runs use the 100-host gates as
 before (owner: no new 300-host thresholds). No product code, `go.mod`/`go.sum`, compose file, loadgen or threshold was changed; additions are results, tools and this report.
-Result directories are `results/2026-12-25-rerun3-*` (the date tag is the day the lab clock rolled over, not the report date).
+Result directories are `results/2026-12-25-rerun3-*` (every run happened on 2026-12-24, in both local time and UTC; the 2026-12-25 tag is a naming artifact).
 
 ## 1. Verdict
 
@@ -13,8 +13,8 @@ Webkit per-request path (about 7.4 database commits and 8 ms of database CPU per
 | Gate | 1000 / 5 s, jitter on (run1000, run1000b) | 1000 / 5 s, jitter off (run1000nj, run1000nj-b) | 300 / 5 s | 100 / 5 s | HA 300 / 5 s |
 |---|---|---|---|---|---|
 | C1-C6 | PASS, PASS | PASS, PASS | PASS | PASS | PASS (1560 == 1560, 0 duplicates, 0 absent ticks) |
-| L1-L4 normal / burst / recovery | PASS except L3-normal 303 ms FAIL (run1000); L3-normal 327 and L4-normal 317 ms FAIL (run1000b); burst <= 659 ms | PASS, PASS (normal <= 279 ms, burst <= 670 ms) | PASS (burst claim p95 660 ms, L3-burst 983 ms of 1000) | PASS (<= 48 ms) | PASS |
-| UI U1-U3 | PASS | PASS | PASS | PASS | PASS |
+| L1-L4 normal / burst / recovery | PASS except L3-normal 303 ms FAIL (run1000); L3-normal 327 and L4-normal 317 ms FAIL (run1000b); burst <= 659 ms | PASS, PASS (normal <= 279 ms, burst <= 670 ms) | PASS (burst claim p95 660 ms, L3-burst 983 ms of 1000) | PASS (<= 48 ms) | burst and recovery PASS; **normal NOT MEASURED** (no normal-class samples in the 12-minute window) |
+| UI U1-U3 | PASS | PASS | PASS | PASS | burst and recovery PASS; **normal NOT MEASURED** (no normal-class samples in the 12-minute window) |
 | D1 drain | PASS 58.7 s, 59.7 s (limit 60) | PASS 54.7 s, 56.2 s | PASS 26.2 s | **FAIL 31.7 s** (limit 30) | **FAIL 31.7 s** |
 | D2 in-minute claim | PASS 99.98 %, **FAIL 99.46 %** | PASS 99.69 %, 99.86 % | PASS 100 % | PASS 100 % | **FAIL 77.7 %** |
 | D3, D4 | PASS (150 s; 0 timeouts) | PASS | PASS | PASS | PASS |
@@ -55,7 +55,7 @@ LOAD_REPO=<scratch copy with plugin.yaml limits.concurrency: 128> scripts/load.s
 Same 15-minute windows as rerun2 (not the 30 of thresholds.md). Not run: rollback drill, 30-minute windows, poll 2 s.
 
 **The host was not quiet and not under my control.** A QEMU/TCG VM lab of another agent (`cronhub-vm-*`, one qemu process at 1.4-4 cores) ran during every run, and another agent's Webkit test stack and Go container were active at times.
-`hostload.log` of each run: load1 mean 8.8-12.3 (max 11-26), system CPU idle mean 54-59 % (min 1-32 %); rerun2 was at load below 10 with no VM. I did not wait for a quiet host because the VM lab never went idle, and I recorded the load instead.
+`hostload.log` of each run: load1 mean 6.4-12.3 (run300 mean 6.4, max 9.1; ha300 mean 7.6, max 10.8; the 1000-host runs 8.8-12.3, max 11-26), system CPU idle mean 54-59 % (min 1-32 %) measured in only three runs (run1000b, run1000nj-b, run1000-conc128); rerun2 was at load below 10 with no VM. I did not wait for a quiet host because the VM lab never went idle, and I recorded the load instead.
 The first two runs' load log only watched the VM container by a name that had changed (`ubuntu2004` -> `rocky8`), so their `vm=` column is empty or partial; the system-wide `vmstat`/load columns exist from run1000b on, and `host-before.txt` lists the containers.
 Orchestration incident: I edited `run.sh` while the `ha300` run was executing; bash re-read the shifted script after `load.sh` had finished, so the chain log shows `rc=127` for ha300 although the run completed
 (`summary.md` is complete; only the 25 s host-load logger of that run kept the old format). A coordinator-reported API login interruption left `run1000b` running; it finished on its own and is included.
@@ -83,8 +83,8 @@ Webkit documents the ceiling as `limits.concurrency` (standard tier 64, host cei
 none is `rate_limit`, and the in-flight gauge reaches the cap (64) on both replicas.
 
 **Diagnostic run `run1000-conc128`** (plugin.yaml `limits.concurrency: 128` in a scratchpad copy of the repo; worktree untouched; `plugin-yaml.diff`, `NOTE.txt` in the result directory; same build otherwise): in-flight reached 128 on both
-replicas, and the result was **worse, not better**: D5 7 121 (burst 6 954), D6 51 UI failures, 11 416 concurrency rejections, claim p95 burst 831 ms (293-393 at 64), L3/L4 burst 1 299 / 1 003 ms (**FAIL**, limit 1 000), L3/L4 normal 554 ms (FAIL),
-R3 231 % (FAIL, DB cores 2.23). Host load was higher in that run (mean 12.3; qemu about 1.6 cores), which inflates it, but the direction is the point: a larger cap only lets more requests queue inside the plugin
+replicas, and the result was **not better (and nominally worse)**: D5 7 121 (burst 6 954), D6 51 UI failures, 11 416 concurrency rejections, claim p95 burst 831 ms (293-393 at 64), L3/L4 burst 1 299 / 1 003 ms (**FAIL**, limit 1 000), L3/L4 normal 554 ms (FAIL),
+R3 231 % (FAIL, DB cores 2.23). Host load was higher in that run (mean 12.3; qemu about 1.6 cores), which inflates it, so "not better" is solid (64 and 128 both fail, and D5/D6 do not improve) but "worse" is confounded: this run had the highest host load of the five. The mechanism (a larger cap only lets more requests queue inside the plugin) is an inference: a larger cap only lets more requests queue inside the plugin
 (the standard tier also gives the plugin a **DB pool of 4 per replica**), so latency of the accepted ones grows and the overload moves, it does not disappear. **No `limits.concurrency` value up to the 256 ceiling is expected to clear D5/D6**:
 64 and 128 both fail, 128 is worse, and 256 was not run. The concurrency cap is a symptom (a queue in front of a saturated per-request path), not the bottleneck.
 
@@ -94,7 +94,7 @@ R3 231 % (FAIL, DB cores 2.23). Host load was higher in that run (mean 12.3; qem
 |---|---|
 | DB CPU (cgroup) | 2.23-2.44 cores for 279-289 req/s = **7.9-8.4 ms per request** (rerun2: 1.98 cores, 282 req/s, 7.0 ms) |
 | Commits | **7.4 per HTTP request** (2 100 commits/s), 1.05 fsync per request, 936 B WAL per request |
-| Statement time | only 0.89-0.98 core-equivalents of the 2.3 cores (about 40 %); the rest is protocol, bind, commit and fsync overhead of the many small transactions |
+| Statement time | only 0.89-0.98 core-equivalents of the 2.3 cores (about 40 %); the rest (about 60 %) is attributed to protocol, bind, commit and fsync overhead of the many small transactions **by inference, not measurement** (it is the CPU not seen in `pg_stat_statements`) |
 | `core_api.machine_require` (Webkit) | 33-35 % of statement time: 242-252 k calls, 1.07-1.20 ms mean, 0.29-0.34 cores, 111-116 MB WAL |
 | Scope provider lookup (`groups_public` UNION `cronhub.runners`) | 17-18 %, 2.0 calls per request, 0.15-0.17 cores |
 | Audit queue drain + `audit_append` chain (+ its 1.8 ms planning-heavy `audit_events` lookup) | 11-12 %, 0.10 cores |
@@ -111,12 +111,16 @@ it is what sets both R3 and the per-replica service rate behind the 64-slot queu
 (rerun2 at poll 10: 63 %, 51.6 req/s). Burst latency is high: claim p95 660 ms, L3 burst 983 ms of 1000 (rerun2: 34 ms), still PASS.
 
 **100 hosts / 5 s (`run100`):** 42 passed, 1 failed, 3 not measured. R3 37 % PASS (0.36 cores, 29.5 req/s = 12.2 ms), D5/D6 0, latency <= 48 ms. **D1 FAIL 31.7 s p95 (limit 30 s; rerun2 23.8 s).** The drain is claim delay 21.4 s plus
-**tick to execution created p95 10.2 s with p50 = p95 = max = 10.0-10.3 s**; rerun2 had 2.4-2.7 s with the same Webkit. A constant offset like that is a phase of the core job queue (stack start time) rather than load; the same offset is in every run
-(run1000 p50 4 s / p95 14 s, run300 3.9 s). I did not diagnose it further. It is Webkit core queue behaviour, not the plugin, and it costs D1 about 8 s.
+**tick to execution created p95 10.2 s with p50 = p95 = max = 10.0-10.3 s**; rerun2 had 2.4-2.7 s with the same Webkit. A constant offset like that is a phase of the core job queue (stack start time) rather than load; the value
+differs between runs (3.9-14 s: run300 p95 3.9 s, run1000 p50 4 s / p95 14 s).
+Root cause found in review (not by me, by reading Webkit): the core `TickSchedules` runs on a 15 s ticker anchored to process start, not to the minute, so `cronhub.dispatch` for minute M is queued at the first tick of either replica
+after M:00. D1 minus tick-to-created is 21.2 s in rerun2 and 21.5 s in rerun3, so the claim drain itself did not change; the 7.6 s difference is the scheduler phase. The dispatch code and the job schedule are unchanged between 09183e3 and fe84b4f, and the
+job run times are unchanged. **This is not a plugin regression**; it costs D1 up to 15 s depending on the stack start phase.
 
 **HA 300 hosts / 5 s (`ha300`, replica kill + restart):** H1-H4 PASS (C1-C6 hold, 0 duplicates, survivor takes over x2.03 and from 0 to 81.7 req/s; single owner of dispatch/incidents; 0 renewal 4xx). D5/D6 0 outside recovery. D1 FAIL 31.7 s; R3 FAIL 90 % vs 60 %.
 **D2 FAIL 77.7 %: 366 attempts recorded `missed` (rerun2: 10)**, because tick to execution created p95 was **66.5 s** in this run (rerun2 10.2 s), i.e. ticks were created after their own minute. C5 holds (no absent ticks, `missed` is a recorded outcome),
-but D2 is a threshold. Cause not diagnosed: the delay coincides with the replica kills (scheduler and job-queue ownership moving), plus the host load. It is one run; I would want a repeat before calling it a regression.
+but D2 is a threshold. Rerun2's HA300 also failed D1 (49.6 s). Hypothesis for the 66.5 s tick-to-created and the 366 missed attempts, **medium confidence, not verified**: a replica killed at :00 had already claimed that minute's dispatch for Redis publishing, and core re-dispatches only after
+`redisDispatchRecovery` = 1 min, so those ticks were created after their own minute. `core.jobs` rows were not captured, so this is unconfirmed. It is one run; I would want a repeat with the dump before calling it a regression.
 
 ## 6. How much is the host, how much is not
 
@@ -157,8 +161,11 @@ The hourly statement runs once an hour off the request path and has 15x headroom
 
 1. Webkit core: cut the machine request to fewer transactions (`machine_require` + scope lookup + proof insert + audit), the dominant per-request cost; that moves R3, the per-replica service rate and D5/D6 together. Needs the Webkit session.
 2. Decide the supported poll for 1000 hosts: 15 s passes everything measured (rerun2); 5 s does not; find the knee (for example 10 s) with a quiet host.
-3. D1 / D2 depend on the core job-queue phase (2.4 s vs 10 s vs 66 s at the same Webkit); measure it on a quiet host and ask whether the scheduler wake should be phase-independent.
-4. Repeat the 1000 / 5 s runs on a quiet host once the VM lab is gone, to separate the +13-20 % contention from the code.
+3. A 100-host run on a quiet host, recording each replica's `StartedAt` and a `core.jobs` dump for `cronhub.dispatch`, to confirm the 15 s ticker phase explains D1.
+4. A repeat of HA300 with the same `core.jobs` dump, to confirm or refute the `redisDispatchRecovery` hypothesis for the 66.5 s delay and the 366 missed attempts.
+5. A Webkit core proposal: align `TickSchedules` to the minute or shorten its tick, and shorten the Redis re-dispatch for due jobs.
+6. Optionally, have the loadgen offset chaos events from :00 so a kill does not coincide with the dispatch claim.
+7. Repeat the 1000 / 5 s runs on a quiet host once the VM lab is gone, to separate the +13-20 % contention from the code.
 
 ## 10. Files
 
