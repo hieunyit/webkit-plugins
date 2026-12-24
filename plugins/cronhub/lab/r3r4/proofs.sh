@@ -243,6 +243,7 @@ if want R13; then
   for i in 1 2 3 4; do systemctl restart cronhub-task-launcher.service; claim_script labacct bash 'sleep 0.5' >/dev/null; sleep 1.5; done
   while [ "$(systemctl is-active lab-runner-probe.service)" = activating ]; do sleep 0.5; done
   systemctl unset-environment PROBE_ARGS
+  $CTLPY wait-heartbeat "p.get('launcher') is True" 60 >/dev/null
   p=$(journalctl -u lab-runner-probe.service -o cat --no-pager | grep '^PROBE ' | tail -1 | cut -c7-)
   [ "$(jget "$p" "len(d['allowed'])")" = 0 ] && [ "$(jget "$p" "d['attempts'] > 0 and len(d['pids_seen']) >= 3")" = True ]
   record R13 $? "$p"
@@ -251,7 +252,7 @@ fi
 # ---------------------------------------------------------------- R14 helper SIGKILLed: status from the failed unit, reset
 if want R14; then
   a=$(claim_script labacct bash 'sleep 300 & wait'); $CTLPY wait-start "$a" 30; wait_active "$a"; sleep 1
-  hp=$(systemctl show -p MainPID --value "cronhub-task-$a.service"); kill -9 "$hp"
+  hp=$(systemctl show -p MainPID --value "cronhub-task-$a.service"); [ "${hp:-0}" -gt 1 ] && kill -9 "$hp"
   r=$($CTLPY wait-result "$a" 60); sleep 1; left=$(pgrep -u labuser -f 'sleep 300' | wc -l)
   jl=$(journalctl -o cat --no-pager | grep -E "op=(status|stop) attempt=$a" | tr '\n' ' ')
   [ "$(jget "$r" "d['status']")" = failed ] && [ -z "$(task_units)" ] && [ "$left" = 0 ]

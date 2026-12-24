@@ -214,6 +214,8 @@ type managedExec struct {
 
 	mu      sync.Mutex
 	running map[string]*managedTask
+	// recheck asks probeLoop to check the launcher now (after a failed request), not only every 30 s.
+	recheck chan struct{}
 }
 
 // managedTask is a running managed task, for the kill switch.
@@ -224,7 +226,7 @@ type managedTask struct {
 
 func newManagedExec(l launcherClient, s *execServer) *managedExec {
 	return &managedExec{launcher: l, exec: s, connectTimeout: helperConnectTimeout, killGrace: killGrace,
-		outputGrace: outputGrace, after: time.After, running: map[string]*managedTask{}}
+		outputGrace: outputGrace, after: time.After, running: map[string]*managedTask{}, recheck: make(chan struct{}, 1)}
 }
 
 func (m *managedExec) setAvailable(ok bool, cause string) {
@@ -304,6 +306,7 @@ func (m *managedExec) probeLoop(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-m.after(interval):
+		case <-m.recheck:
 		}
 	}
 }
@@ -411,6 +414,11 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 	case err != nil:
 		if ctx.Err() == nil {
 			m.setAvailable(false, "start failed: "+err.Error())
+			// A launcher restart or upgrade ends requests in flight: look again at once instead of 30 s later.
+			select {
+			case m.recheck <- struct{}{}:
+			default:
+			}
 		}
 		log.Printf("task %s: the launcher did not start the unit: %v", q.id, err)
 		var dial *net.OpError

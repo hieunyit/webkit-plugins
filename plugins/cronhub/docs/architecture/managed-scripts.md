@@ -921,6 +921,8 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
     `RestrictSUIDSGID=yes` (systemd 242 or later) and `ProtectKernelLogs=yes` (244 or later). The bus hiding is not
     repeated: systemd refuses unit management to their non-root uid. Every task unit has `TimeoutStopSec=5s`.
   - The launcher serves up to 128 requests at once and lets more wait in the accept queue; it never closes one unread.
+    A request that fails in transport (for example a launcher restart in the middle of it) still marks the launcher
+    unavailable, but the runner checks it again at once instead of after 30 s.
   - Peer cgroup parsing takes the `0::` line only on v2 and hybrid hosts; on a pure v1 host (whose kernel still prints
     `0::/`) it takes `name=systemd` (unit-tested on a RHEL 8 sample; VM proof open).
   - `launcher/1` member names are matched exactly and once each (`encoding/json` alone is case-insensitive and keeps
