@@ -1,0 +1,648 @@
+# ADR: Runner privilege — no setuid capabilities in the network-facing runner
+
+**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1) · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
+unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
+configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
+this ADR. File references are `cmd/webkit-runner/…` relative to `plugins/cronhub/`, at `04407b1`.
+
+## 1. Context and threat
+
+### 1.1 What runs with which privilege today
+
+| Process | Unit | uid | Capabilities | Network | What it does |
+|---|---|---|---|---|---|
+| `webkit-runner run` | `webkit-runner.service` | 0 (`webkit-runner.service:9-10`) | bounding set `CAP_SETUID CAP_SETGID CAP_KILL` (`:19`), `NoNewPrivileges=yes` | mTLS to the center, long-lived | Claims, heartbeats, renewals, Local scheduler; **forks and executes non-root catalog tasks itself** |
+| `webkit-runner launcher` | `cronhub-task-launcher.service` | 0 | `CAP_WAKE_ALARM` only, `PrivateNetwork=yes` | none | Starts, stops, lists `cronhub-task-<uuid>` transient units; installed only on opt-in (`setup_linux.go:30`) |
+| `webkit-runner task-exec` | `cronhub-task-<uuid>.service` | 0, then the account | non-root units: `CAP_SETUID CAP_SETGID CAP_WAKE_ALARM` (`launcher_linux.go:471`); root units: full | none | Drops to the uid/gid of its `ExecStart=` arguments (`taskexec_linux.go:206-220`) and runs the script or root catalog entry |
+
+Non-root catalog tasks are the only work the runner still executes in its own process tree:
+
+- Central: `runAssignment` routes a catalog entry to the launcher only when `rootCatalog(t)` (`worker_linux.go:373-380`);
+  every other catalog entry falls through to `r.runTask` (`worker_linux.go:483-489`).
+- Local: the same split in `startLocked` (`local_linux.go:554-565`).
+- `r.runTask` is `runAsTaskUser` (`main_linux.go:160`, `runner_linux.go:477-479`), which calls `execute` with
+  `SysProcAttr.Credential{Uid, Gid}` (`process_linux.go:45`). Go's fork child calls `setgroups`, `setgid` and `setuid`
+  before `execve`. This drop is why the runner holds `CAP_SETUID` and `CAP_SETGID`. `CAP_KILL` lets it SIGKILL the
+  task's process group, which runs under another uid (`process_linux.go:69`).
+- Catalog tasks share the runner's cgroup, its `MemoryMax=256M`/`TasksMax=64` (`webkit-runner.service:53-55`) or the
+  drop-in `packaging/catalog-concurrency.conf`. The runner refuses parallel or long catalog configurations without the
+  drop-in (`limits_linux.go:21-37`, `main_linux.go:133`). It is a child subreaper for their orphans
+  (`reap_linux.go:26-32`, `main_linux.go:144`).
+- The container image (`Dockerfile`) runs the same in-process path without systemd, with the README asking for the
+  same three capabilities (`README.md:185-188`). It has no launcher (D9).
+
+### 1.2 The finding
+
+The runner's bus hiding (`webkit-runner.service:39-44`, self-check in `busguard_linux.go`, T18) rests on one
+assumption: the runner can open no path that leads to `/run/dbus` or `/run/systemd/private` in another mount namespace.
+The R4 layers protect the launcher and the helper by making their capability sets never a subset of the runner's
+(managed-scripts.md §4.4, "Not readable by the runner").
+
+The internal review found that this assumption fails for an attacker who holds the runner process, because of
+`CAP_SETUID`/`CAP_SETGID`:
+
+- Opening `/proc/<pid>/root` (and `/proc/<pid>/cwd`, `/proc/<pid>/fd/*`) is checked with the ptrace access rule in
+  "fs credentials" mode. The kernel compares the caller's **fsuid/fsgid** with the target's uids and gids, requires a
+  dumpable target, and requires the target's permitted capabilities to be a subset of the caller's **effective** set
+  (in fs-credentials mode the caller's effective set is used).
+- With `CAP_SETUID` the runner can give itself the fsuid of any user: `setfsuid`, or `setresuid` with saved uid 0 kept,
+  or a forked child that calls `setuid(U)`. An ordinary user's process, such as a login shell, a user service or a
+  cron job, is dumpable and has an empty permitted set, so it passes all three conditions. Its mount namespace is the
+  host's, where `/run/dbus/system_bus_socket` and `/run/systemd/private` exist.
+- The runner then opens the bus socket through that path and connects while its **euid** is 0. `SO_PEERCRED`
+  reports uid 0, and systemd authorises unit management by uid 0 (lab P05). The fsuid may stay `U` during the
+  `connect` (the bus socket is 0666; the peer credential is the euid). Alternatively a child that has fully dropped to `U` opens the directory and passes the descriptor to the
+  euid 0 parent over a socket.
+- The same path defeats `ProtectSystem=strict` and `ProtectHome=yes`. Those are mounts of the runner's own namespace;
+  `/proc/<pid>/root` of a host process shows the host's writable file system. With the matching fsuid the runner
+  reads and writes that user's files. To write root-owned files it first opens a directory descriptor below
+  `/proc/<pid>/root` while its fsuid is `U` (the ptrace check runs when that link is followed), then moves the fsuid
+  back to 0 and works relative to the held descriptor. Root-owned files with the owner write bit (for example
+  `/etc/passwd`, mode 0644) are then writable, because owner access needs no capability.
+
+**What the attacker gains today:** the attacker is whoever controls the runner process. That is remote code
+execution in the runner (a parser bug in the HTTPS client or JSON handling, a malicious or compromised center or TLS
+terminator able to exploit one), or a local foothold already inside the runner unit. They gain **full root on the
+host on every machine where at least one ordinary user process is running**, catalog-only machines included, which
+D9 and T25 treat as the case the hiding protects. This is a stronger route than T25(a): T25(a) needs a misconfigured
+root service; this needs only a logged-in user or any non-root service.
+
+### 1.3 Why the interim PR is not the fix
+
+The interim PR (another branch) adds the bus hiding to non-root task units and filters `setfsuid`/`setfsgid` in the
+runner unit. That closes the task-unit targets and the one-syscall variant. It leaves:
+
+- **fork and pass the descriptor.** The runner must keep `setuid`, `setgid` and `setgroups` allowed, because the
+  catalog drop (`process_linux.go:45`) uses exactly those calls in the fork child. A child that drops to `U`, opens
+  `/proc/<victim>/root` and sends the descriptor back over `SCM_RIGHTS` needs nothing else. A seccomp filter cannot
+  inspect paths.
+- **Ordinary users' processes** in the host namespace. CronHub does not control them, and they cannot be given
+  `CAP_WAKE_ALARM` or made non-dumpable.
+
+The definitive property is: **no long-lived, network-facing process is uid 0 and holds `CAP_SETUID`/`CAP_SETGID` at
+the same time.** The only reason the runner holds them is the in-process catalog drop, so the drop has to move out of
+the runner.
+
+## 2. Options
+
+Every option except C has the same first step: **all catalog execution moves to the launcher**, as
+`cronhub-task-<uuid>` transient units, exactly as root catalog entries already run (`scriptrun_linux.go:85-90`). §2.1
+describes that common step; §2.2 to §2.4 compare what each option adds on top.
+
+### 2.1 Common step: catalog tasks through the launcher
+
+**Launcher request.** `launcher/1` `start` takes `kind: "catalog"` only with `account: "root"` in practice, because
+the launcher resolves `account` against `execution.accounts` (`launcher_linux.go:421-427`) and catalog entries carry
+numeric `uid`/`gid` (`config_linux.go:138-139`), not an account name. The step adds:
+
+- **`launcher/2`**: `start` with `kind: "catalog"` carries `task: {task_id, task_version, policy_id, policy_version}`
+  instead of `account`. The launcher finds the entry in its own reading of `runner.json` and takes `uid`, `gid` and
+  `root` from it. An entry that is absent is `unknown_task`. A uid 0 entry gets the existing root checks (`deny-root`,
+  `allow_root`, `job_ids`). The launcher accepts `v: 1` and `v: 2` for at least one release (managed-scripts.md §4.4,
+  "Version and upgrade").
+- **`job_id` only where it is used.** Today `start` requires a valid `job_id` for every kind (`launcher_linux.go:269`),
+  and the runner refuses any managed plan without one (`scriptrun_linux.go:64-68`). The center sends `job_id` only to
+  `managed_script/1` or `task_launcher/1` runners and only from migration 00026 on
+  (`backend/control_machine.go:613-621`). A non-root catalog entry has no use for it, so it becomes optional there.
+  This keeps catalog tasks working against a server older than R3.
+- **Catalog units are pinned by the launcher, not the runner.** Today the helper runs whatever `path`, `args` and `dir`
+  the runner sends (`taskexec_linux.go:37-44`, `59-80`; no `trustedExecutable` check). For `kind: "catalog"` the
+  launcher adds `--task-id`, `--task-version`, `--policy-id` and `--policy-version` to the helper's `ExecStart=`
+  (separate arguments, each from the validated key, like the attempt UUID). The helper, still uid 0 before its drop, re-reads `runner.json`, checks
+  `trustedExecutable` itself, and uses the entry's executable, arguments and working directory. The runner's request
+  then contributes only the output pipe and the environment, which is fixed for catalog (`scriptrun_linux.go:88`). A
+  compromised runner can then run a catalog entry only as that entry's uid, not an arbitrary binary (§5, T21).
+
+**Unit profile.** Non-root catalog units use the existing non-root profile (`launcher_linux.go:468-494`), including
+`CAP_WAKE_ALARM`, the ptrace-class filter and, after the interim PR, the bus hiding. Two inputs are missing for
+catalog entries:
+
+- **Writable paths.** Today a catalog task writes where an operator added `ReadWritePaths=` to the runner unit
+  (`README.md:63-66`). That override does not reach a task unit. Each catalog entry needs an optional
+  `read_write_paths`, validated like an account's (`execconfig_linux.go:220-247`). The upgrade (§3.3) must detect
+  `ReadWritePaths=` in `webkit-runner.service.d/` overrides and refuse to switch until they are moved.
+- **Memory (owner decision 2026-12-24, Q5).** Today a task unit gets `execution.limits.non_root` (default 1 GiB) or
+  `root` (default 4 GiB) (`execconfig_linux.go:24-27`, `108-120`), and on cgroup v2 `MemorySwapMax=0`
+  (`launcher_linux.go:502-504`). The owner rejected that default, because database dumps, `gpg` and heavy-I/O jobs
+  would be OOM-killed. The new policy applies to managed scripts and catalog tasks, root and non-root:
+  - The default `MemoryMax=` is **80 % of the host's RAM**, computed by the launcher at each start from `MemTotal`.
+    The admin can set a fixed value in `runner.json` (`execution.limits`), which then becomes the machine cap.
+  - **Swap is allowed by default**: `MemorySwapMax=0` is no longer set.
+  - A new per-job **`memory_max`** field in the revision, approved like any other field, may lower the limit for that
+    job. It must not exceed the machine cap. The center checks it against the advertised cap, and the launcher
+    enforces it again.
+
+  `TasksMax=` keeps the `execution.limits` defaults. **This policy is delivered by a separate PR, not by this ADR's
+  phases.** Catalog tasks today share the runner's cgroup: 256 MiB in total, or 2 GiB in total with
+  `catalog-concurrency.conf`, so one heavy task on a drop-in machine can use up to about 2 GiB, more than the old 1 GiB
+  per-unit default. Phase 2 therefore does not ship before that PR is merged. The machine cap has to reach the center
+  as a capability or a server-first profile member (see §2.5: current servers refuse new profile members). On cgroup
+  v1/hybrid hosts the limit is `MemoryLimit=` and swap is not limited anyway, so "swap allowed" changes behaviour only
+  on cgroup v2.
+
+**Opt-in gates that must change.** Today everything managed is gated on `execution.optedIn()` (managed scripts or
+`allow_root`, `execconfig_linux.go:83-84`):
+
+- `prepareManaged` refuses every plan when `r.managed == nil || !e.optedIn()` (`scriptrun_linux.go:47-51`), and
+  `r.managed` is created only on opted-in machines (`main_linux.go:165-176`). Both gates become "opted in **or**
+  catalog runs through the launcher".
+- The launcher resolves `account` only against `execution.accounts` and refuses anything else for a non-root start
+  (`launcher_linux.go:421-427`, `unknown_account`). Catalog entries are not accounts, so a catalog-only machine is
+  refused today. `launcher/2` (above) replaces the account lookup with the catalog lookup for `kind: "catalog"`, and the
+  launcher must not require `managed_scripts` or `allow_root` for a non-root catalog start.
+- `advertisement()` returns before any launcher capability for a machine that has not opted in
+  (`scriptrun_linux.go:232-234`), so a catalog-only machine never sends `task_launcher/1` or `profile.launcher` today.
+  It must append `task_launcher/1` and the new `catalog_launcher/1` when the launcher works, **without** adding profile
+  members: the opt-in profile fields stay limited to opted-in machines (below and §2.5).
+
+**Runner side.** `rootCatalog(t)` becomes "every catalog entry" on a machine where the launcher path is selected.
+`catalogUsable` then requires the launcher for every entry (`scriptrun_linux.go:266-272`). `catalogKeys`
+(`runner_linux.go:406-418`) therefore stops advertising the catalog while the launcher is unavailable, and the
+server stops offering it, because `taskOfferedSQL` matches the advertised catalog. Claiming and running need no server
+change; reporting the model and the outage does (§2.5). The exec socket and the managed-execution handle are created on every machine, not only on opt-in
+(`main_linux.go:165-176`). `webkit-runner setup` installs the launcher whenever catalog entries exist
+(`setup_linux.go:30`). `postinst` does not run `setup` today, so the upgrade order matters (§3.3).
+
+**Configuration compatibility.** `runner.json` is decoded with `DisallowUnknownFields` (`config_linux.go:255-258`) by
+the runner and, per request, by the launcher. Any new member (`execution.catalog_exec`, per-entry `read_write_paths`)
+makes an older runner **and** an older launcher refuse the whole file. Every rollback (§3.1) therefore reverts
+`runner.json` first.
+
+**Observation import.** The observation-import collector ([observation-import.md](observation-import.md)) reads other
+users' crontabs. Under A it lacks `CAP_DAC_OVERRIDE`, and under B the runner is not root, so the collector cannot live
+in the runner process; it needs its own unit or the launcher model.
+
+**Effects of the common step:**
+
+| Concern | Today (in-runner) | Through the launcher |
+|---|---|---|
+| Machines without the launcher | Catalog runs | **No catalog** unless the in-process path is kept for them (owner question Q2). Every systemd ≥ 239 host can run the launcher (§4.4 host table, VM lab). |
+| `task_launcher/1` | Advertised when the launcher works (`scriptrun_linux.go:252-254`), opt-in machines only | Advertised by every systemd runner, so every claim from an R3+ server carries `job_id` and `scheduled_for`. The runner already decodes them. See §2.5 for an advisory `catalog_launcher/1`. |
+| Non-systemd path | `Dockerfile`: in-process, three capabilities | Unchanged unless Q2 removes it. It is the only remaining user of `execute()`. In a container the runner shares a PID namespace only with the container, and the host's bus is not mounted (`README.md:128-129`), so the finding does not reach the host. |
+| Local mode offline | In-process, no dependency | Needs the launcher, which is local (unix socket, `PrivateNetwork=yes`). Offline is unaffected. **Launcher down now stops Local catalog ticks** (`policy_denied`, `launcher_unavailable`), where today it stops only scripts and root. |
+| Output capture | Head only: `execute` never sets `headTail` (`process_linux.go:48-51`). managed-scripts.md §4.6 says catalog tasks get head and tail; that is true only for root catalog entries today. | Head and tail for runs above 3 600 s (`managed_linux.go:464`), the same limit and redaction. Output now ends when the helper's copy closes, bounded by `outputGrace` (`managed_linux.go:503-508`). |
+| Kill | SIGKILL to the group by the runner (`process_linux.go:69`); escaped descendants stay in the runner cgroup until it stops; subreaper reaps them | Kill message on the exec socket; launcher `stop` after 10 s (`managed_linux.go:489-502`); `RuntimeMaxSec` as the third layer; `KillMode=control-group` ends escaped descendants when the unit ends. The subreaper is no longer needed under systemd. |
+| Timeouts | Runner timer only (`worker_linux.go:454`) | Same runner timer, plus `RuntimeMaxSec = deadline + 60 s` if the runner dies |
+| Start failure | `failed` when `orphans.start` fails | `failed` after the 30 s helper wait on systemd 239 (`managed_linux.go:438-446`), or `policy_denied`/`launcher_unavailable` if the launcher cannot be reached |
+| cgroup accounting | Shared with the runner; the drop-in sizes the sum | One unit per run with its own `MemoryMax`/`TasksMax`; the runner's own cgroup can return to the shipped 256M/64. `catalog-concurrency.conf` and `checkUnitLimits` are retired. |
+| OOM | One OOM kill stops the runner and every run unless `OOMPolicy=continue` (≥ 243) is installed; on 239 no remedy (`README.md:270-281`) | Confined to the task unit, whose limit is the job's `memory_max` or the machine cap (80 % of RAM by default, swap allowed; Q5); `OOMPolicy=continue` on ≥ 243 so the helper reports, `Result=oom-kill` → `failed` (`managed_linux.go:381-389`); the runner never stops for a task's OOM |
+| busguard self-check | Covers runner and catalog tasks (shared namespace) | Covers the runner only. Catalog tasks get the bus hiding from their own unit (interim PR). Today's README promise holds: catalog tasks cannot use `systemctl`. |
+| Environment, cwd | `PATH`, `LANG`, `WorkingDir`, shared `PrivateTmp` | Same values; `PrivateTmp` per run, so files left in `/tmp` between runs are no longer shared |
+| Performance | fork+exec | One `StartTransientUnit` plus job wait, helper connect, `StopUnit`/`ResetFailedUnit` per run, 4 to 6 launcher round trips. **Not measured.** The only datum is the bus client's first-call wait (worst 116 ms in 200 calls, r3r4 lab). Expect well under a second per start; §6 measures p50/p95. The launcher serves 128 requests at once (`launcher_linux.go:42`). Each run adds unit start and stop lines to the journal. |
+
+### 2.2 Option A: runner keeps uid 0, holds no capabilities
+
+`webkit-runner.service` gets `CapabilityBoundingSet=` (empty; in Phase 2 through the drop-in of §3.1) and keeps `User=root`, the bus hiding, the ptrace-class
+filter and the self-check. The in-process catalog path is removed or disabled on systemd hosts.
+
+- **Closes the finding.** Without `CAP_SETUID`/`CAP_SETGID` the runner's fsuid is 0 for good. `/proc/<pid>/root` of a
+  non-root process fails the uid comparison. A non-root helper (`SETUID SETGID WAKE_ALARM`) and the launcher
+  (`WAKE_ALARM`) are not subsets of the empty set. Root task units have full sets. The fork-and-pass path has nothing
+  to drop to.
+- **What remains**, because the runner is still uid 0:
+  - T25(a): a dumpable root process with an **empty** permitted set that sees the bus is still readable. The
+    subset-of-empty case is narrower than today's subset of three capabilities.
+  - T25(b): the journal's `RelinquishVar` and resolved's `Monitor` accept uid 0.
+  - T25(c): root-owned sockets such as `/run/docker.sock` (root:docker 0660) accept the owner, which is a path to root
+    on catalog-only machines.
+  - Owner access to root-owned files in the runner's own view, without capabilities. `ProtectSystem=strict` makes
+    them read-only but not hidden, so a compromised runner reads `/etc/ssh/ssh_host_*_key` (0600 root) and on
+    Debian-family hosts `/etc/shadow` (0640 root:shadow). On RHEL `/etc/shadow` is 0000 and needs
+    `CAP_DAC_OVERRIDE`, which the runner would not have.
+  - Signals to every uid 0 process (same uid; `CAP_KILL` not needed): denial of service against the launcher, sshd
+    and other root daemons, and `kill(-1, …)` against all of them at once. That includes **PID 1**. systemd acts on
+    the signals it handles: `SIGRTMIN+1`/`+2` isolate rescue or emergency, and `SIGRTMIN+4`/`+5` power off or reboot.
+    All of this is possible today; it needs no capability. A does not remove it, and B does.
+- **Peer authentication is unchanged.** The runner is still uid 0 in `/system.slice/webkit-runner.service`
+  (`launcher_linux.go:211`, `peer_linux.go:105`). T26 is unchanged.
+- **Kill switches** keep their root-owned files in `/etc/webkit-runner` (`killswitch_linux.go:20-21`). The runner
+  cannot remove them (read-only `/etc`), and with the finding closed it has no other view in which it could.
+- **Credentials and state:** no change. The state directory stays root 0700 (`trustedDirectories` at
+  `state_linux.go:49`, mode check at `:53`), and the
+  credential file stays private and root-owned (`config_linux.go:285`, `api_linux.go:676-686`).
+- **Upgrade and rollback:** the common step plus the capability drop-in, in the order of §3.3. Rollback follows §3.3:
+  revert `runner.json`, remove the drop-in, then reinstall. No file changes ownership.
+- **Code checks that change:** `requireNoNewPrivileges` stays. A start-time check refuses the in-process catalog path
+  when `CAP_SETUID` is absent, so an override that re-adds the path without the capability fails loudly. The subreaper
+  and `checkUnitLimits` go.
+- **Effort:** the common step about 12 to 15 engineer-days (`launcher/2`, helper pinning, `job_id` relaxation, opt-in
+  gates, advertisement, per-entry `read_write_paths`, setup and `postinst` ordering, override detection, tests); A
+  itself about 2 days of code and 2 to 3 days of container lab.
+
+### 2.3 Option B: runner as a dedicated non-root user
+
+`webkit-runner.service` gets `User=webkit-runner`, `Group=webkit-runner` (a system user, `useradd --system --no-create-home --shell /usr/sbin/nologin`; there is
+no deb or rpm today, so `packaging/postinst` creates it idempotently and the README gives the same command for manual
+installs; whether its uid must be the same on every host is Q12), `CapabilityBoundingSet=` (empty). The launcher is the
+only root CronHub service that is always present. Root work happens only in task units.
+
+- **Closes the finding and most of T25.** A non-root runner fails the uid comparison against every root process and
+  every other user's process. It cannot take another fsuid. systemd refuses it unit management even if it reached the
+  bus (lab P05: uid 1000 DENIED), so the bus hiding becomes defence in depth instead of the only control. The journal
+  and resolver uid 0 methods (T25b) refuse it. Root-owned sockets (T25c) refuse it unless the user is put in their
+  group (the README must say never to add `webkit-runner` to `docker`, `libvirt`, `lxd` or `adm`). Abstract unix
+  sockets have no file permissions; whether they refuse the non-root runner depends on each daemon's own peer check,
+  so they are only as closed as that check. It cannot read
+  `ssh_host_*_key` or `/etc/shadow`, cannot signal root processes, and cannot write root-owned files.
+- **Credentials and state ownership.** Several checks assume root ownership and must change. The rule is **"owned by
+  the configured runner user"** (resolved from `/etc/passwd` by name), never "owned by the process euid": `enroll`
+  and `drain`, and `postinst`'s drain probe, run as root and must accept the same state directory.
+  - `openStateStore` calls `trustedDirectories(dir)` on the state directory itself (`state_linux.go:49`), which requires
+    root ownership up to `/`, then checks mode 0700 (`:53`). It becomes: parents root-owned and not group- or
+    world-writable, the directory owned by the runner user with mode 0700.
+  - `readTrustedFile` requires `Uid == 0` (`config_linux.go:285`) **and** calls `trustedDirectories` on the file's
+    directory (`config_linux.go:288`). For files in the state directory (credentials, cache, attempts, Local state)
+    both become "runner user" for the file and the state directory, "root" above it. `runner.json` stays root-owned,
+    mode 0640 root:webkit-runner or 0644. It holds no secret: the credential is in the state directory.
+  - `drain` calls `trustedDirectories(cfg.StateDir)` (`main_linux.go:90`) and would refuse a runner-owned directory,
+    which breaks the `postinst` drain probe (`packaging/postinst:26`). It takes the same rule.
+  - `main_linux.go:79-81` refuses every subcommand unless euid 0. `run` must accept the runner user. `enroll`,
+    `drain` and `setup` remain operator commands run as root; `enroll` and the migration write files and then
+    `chown` them to the runner user.
+- **Prerequisites the runner user needs.**
+  - Search permission on the directories of every catalog executable: `catalogKeys` runs `trustedExecutable`
+    (`runner_linux.go:413`), and an unreadable path drops the entry from the advertisement.
+  - Read access to `ca_file` (`api_linux.go:283`).
+  - Read access to `runner.json`, and search permission on `/etc/webkit-runner`.
+- **The runner identity is reserved.** Config validation (`execconfig_linux.go:220-247`, `config_linux.go:230-249`)
+  and the launcher refuse any account or catalog entry whose uid or gid is the runner user's. Such a task would own the
+  state directory (the mTLS key, attempts, cache) and could connect to the launcher socket as the runner.
+  `RestrictSUIDSGID=yes` on the runner unit is load-bearing: it stops a compromised runner from leaving a
+  setuid/setgid `webkit-runner` file for another local user to execute. It arrived in systemd 242, but RHEL 8's 239
+  may carry a backport, so whether it is honoured there is a **VM lab check**. Where it is not, the protection is
+  that the runner can write nowhere but its 0700 state directory and its 2750 runtime directory, which other users
+  cannot traverse; `/dev/shm` is mounted `nosuid`, so a file left there does not help.
+  - The reserved-identity check resolves `webkit-runner` through `/etc/passwd`. When the user does not exist (the
+    container build, or before Phase 3), the check is skipped.
+  - The mTLS private key (`credentials.json`, `KeyPEM`, written by `enroll_linux.go:91`) and every later renewal are
+    written by the runner, owned by `webkit-runner`, mode 0600. The key is not newly exposed: today a compromised
+    runner reads it as root; under B it reads it as its owner.
+  - The script cache (T5) becomes `webkit-runner`-owned 0600. Other non-root users still cannot write it, and it is
+    re-hashed and sealed before every run.
+- **Kill switches.** `/etc/webkit-runner/deny-*` stay root-owned. The runner needs search permission on
+  `/etc/webkit-runner` (0755, or 0750 root:webkit-runner). `switchOn` treats `EACCES` as on
+  (`launcher_linux.go:377-380`), so a wrong mode fails closed: it blocks root and scripts, it never unblocks them.
+  The runner can no longer delete a switch in any view.
+- **Exec socket.** `RuntimeDirectory=webkit-runner` becomes owned by `webkit-runner`. A non-root task unit's helper
+  connects as uid 0 **without** `CAP_DAC_OVERRIDE` (its bounding set is `SETUID SETGID WAKE_ALARM`), so a 0600 socket
+  owned by `webkit-runner` refuses it. Three choices:
+  - (i) add `CAP_DAC_OVERRIDE` to the non-root task-unit bounding set. The helper's `setuid` to a non-zero uid clears
+    it before the task's `execve` (no `SECBIT_KEEP_CAPS`, `NoNewPrivileges=yes`).
+  - (ii) directory 0711 and socket 0666, with the peer check (uid 0 and the exact task-unit cgroup,
+    `managed_linux.go:105-130`) as the only gate. Any local user can then make the runner log refusals.
+  - (iii) a **setgid directory**: `/run/webkit-runner` created by `tmpfiles.d` as `d /run/webkit-runner 2750
+    webkit-runner root -`, with `ReadWritePaths=/run/webkit-runner` in place of `RuntimeDirectory=`. The runner owns
+    the directory and its socket, which inherits group root; the runner sets the socket to 0660. The helper connects
+    through its gid 0. Other users cannot traverse the directory. Members of group root and full-capability root are
+    still refused by the peer check.
+
+  **Chosen: (iii).** Task units gain no capability, so the "never a subset" reasoning of managed-scripts.md §4.4 is
+  untouched, and nothing beyond ordinary DAC is involved. It needs code and unit changes:
+  - `execServer.listen` refuses any group or other bit on the directory (`managed_linux.go:76-77`) and forces the
+    socket to 0600 (`:86`). Under B it must require exactly mode 02750 with group root on the directory, and set the
+    socket to 0660.
+  - `ReadWritePaths=` fails the unit with `226/NAMESPACE` when the path is missing. It is written
+    `ReadWritePaths=-/run/webkit-runner`, and `postinst` runs `systemd-tmpfiles --create` before the first start.
+    With the `-` prefix a missing directory only makes `listen` fail, and the runner reports it.
+  - A unit test for the new mode check. A lab check on systemd 239, with SELinux enforcing, of tmpfiles ordering at
+    boot and against the socket units.
+- **Launcher socket and peer authentication.**
+  - `cronhub-task-launcher.socket` becomes `SocketMode=0660`, `SocketGroup=webkit-runner` (today 0600 root,
+    `packaging/cronhub-task-launcher.socket:8-10`).
+  - `identifyPeer` hard-codes uid 0 (`peer_linux.go:105`). It takes the expected uid as a parameter: uid 0 for the exec
+    socket (the helper, before its drop) and the runner user's uid for the launcher.
+  - The launcher resolves `webkit-runner` from `/etc/passwd` at start (system user; Go's pure `os/user` reads only
+    that file). A missing user means "launcher unavailable".
+  - During the migration window the launcher accepts **either** uid 0 **or** the runner uid, always in exactly
+    `/system.slice/webkit-runner.service`. Once catalog tasks are out of that cgroup, only the runner lives there. The
+    window is releases **N+2 and N+3**; **from N+4** the launcher accepts the runner uid only. Two releases, because:
+    - `postinst` restarts the launcher **before** the old root runner has drained (§3.3), so the new launcher must
+      serve that draining uid 0 runner's `stop`, `status` and `list`;
+    - a machine that upgrades from N+1 straight to N+3 drains an N+1 root runner against an N+3 launcher.
+    
+    A rollback reinstalls the old launcher as well, so the window is not needed for rollback. An upgrade from N+1 or
+    earlier straight to N+4 or later is not supported: it must pass through N+2 or N+3.
+  - `SO_PEERCRED` and `SO_PEERPIDFD` work for a non-root peer. The pidfd path is unchanged. The non-root runner can
+    read `/proc/<helper>/cgroup` (mode 0444) **unless** `/proc` is mounted with `hidepid=1/2/invisible`. On such hosts
+    it cannot authenticate helpers. The fix is the procfs `gid=` exemption or `ProcSubset=`/`ProtectProc=` review.
+    This must be detected at start and reported.
+  - **T26 (double read, kernels before 6.5).** On the launcher socket the residual becomes "a `webkit-runner` process
+    inside the runner's cgroup at both reads", and that is only the runner. A reused PID owned by root reports uid 0
+    and is refused once the migration window closes. For the launcher socket T26 is therefore **effectively
+    closed**. The exec-socket side is unchanged.
+- **busguard.** The self-check stays as it is: status 7 at start, 6 later. Hiding stays, so the check still passes.
+  With B the bus is refused by uid anyway. Relaxing the check is a later, separate decision.
+- **Upgrade and migration of an existing install** (drained, §3.3):
+  1. `postinst` creates the user (idempotent).
+  2. The default state directory needs no command. `StateDirectory=webkit-runner` makes systemd change the ownership
+     of `/var/lib/webkit-runner` recursively to `User=` on every start, in both directions: to `webkit-runner` under
+     the new unit, back to root under an old one. `webkit-runner migrate-state --to-user|--to-root` exists only for a
+     non-default `state_dir` (`config_linux.go:180-182`), which systemd does not touch. It must:
+     - refuse unless the runner unit is inactive, the state lock is free and no process of the runner uid is left;
+     - change ownership with `lchown` and `O_NOFOLLOW` walks;
+     - refuse any file type other than regular files and directories, and any regular file with more than one link
+       (`st_nlink > 1`).
+  3. Install the new unit and start. A runner that finds a state directory not owned by the runner user refuses with
+     the command to run.
+- **Rollback.** An older runner refuses a state directory that is not root-owned (`state_linux.go:49`). Rollback is:
+  drain, revert `runner.json` (§2.1), install the old package and unit (systemd changes the default state directory back
+  to root at start; `migrate-state --to-root` for any other), restart the launcher. The recursive change on systemd
+  239 must be proven in the VM lab, in both directions.
+- **Effort:** the common step and A, plus about 8 to 12 engineer-days: ownership checks, reserved identity, migration
+  and rollback command, socket modes, peer parameter, enrollment, README. A VM lab of migration and rollback on
+  Rocky 8 (v1, SELinux enforcing) and Ubuntu 20.04 comes on top.
+
+### 2.4 Option C: status quo plus mitigations
+
+Keep the in-process drop and its capabilities, add the interim PR, and add further filters, for example: a seccomp
+filter that allows `setuid` only to the configured catalog uids (the unit file is static, so the filter would have to be
+generated per machine, and it would still allow the fork-and-pass path towards every process of those uids);
+`ProtectProc=` (systemd ≥ 247, absent on RHEL 8 and Ubuntu 20.04, and its visibility check is the same ptrace rule
+that the fsuid change satisfies); `PrivatePIDs=` (systemd ≥ 257, not on any supported host); an LSM policy (not portable
+across AppArmor, SELinux and none).
+
+**Insufficient.** Every mitigation filters a symptom of one property: a uid 0 process that can become any user.
+The fork-and-pass path needs only the calls the catalog drop itself needs, and the targets (ordinary users' processes)
+are outside CronHub's control. C also keeps the shared-cgroup OOM and limit problems of §2.1. It is acceptable only as
+the state between the interim PR and Phase 2 below.
+
+### 2.5 Capability negotiation and mixed versions
+
+- **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
+  withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
+  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 7 with the
+  new one).
+- **The model travels as a capability name, never as a profile member.** The server decodes the profile strictly
+  (`backend/control_machine.go:71-83`, `runnerProfile`). A new member such as `catalog_exec` would make current and
+  older servers refuse the heartbeat, and the runner would step down to a heartbeat without capabilities
+  (`api_linux.go:224-247`). `profile.launcher` and the other opt-in members are refused by servers before B6
+  (`api_linux.go:254-255`), so catalog-only machines keep sending none of them. Capability names that match the
+  pattern are stored by every server that accepts capabilities (`control_machine.go:308-311`). The runner therefore
+  sends:
+  - `catalog_launcher/1` when catalog runs through the launcher **and** the launcher works;
+  - `task_launcher/1` whenever the launcher works, opted in or not (§2.1).
+  
+  A runner that has catalog entries but sends neither is in-process, or its launcher is down.
+- **A backend change is needed** (Q6, Q10), with no migration. The incident `runner_launcher_unavailable` covers
+  catalog targets: a binding that advertised `catalog_launcher/1` earlier and lost it, or that is a target of a catalog
+  revision without it. The runner page and the fleet view show the model from the capability. It is gated on server
+  version only in the sense that older servers store the name and ignore it.
+- **Runner and launcher of different versions.** The package upgrade replaces one binary, but a launcher process
+  started earlier keeps its old code; `setup` restarts it only when its unit text changed (`setup_linux.go:74-80`). A
+  new runner sends `launcher/2` and the old process answers `unsupported_version`, which means "launcher unavailable"
+  and, with the common step, **no catalog**. `postinst` must therefore `try-restart cronhub-task-launcher.service`
+  (safe: running task units do not depend on it, managed-scripts.md §4.4). There is no deb or rpm: this line goes into
+  `packaging/postinst`, and the README's manual steps say the same (Q9). The new launcher accepts `v: 1` from a runner
+  still draining.
+- **Mixed fleet.** Machines on the old runner keep in-process catalog and the three capabilities until upgraded.
+  Nothing in the center depends on which model a runner uses, beyond the advisory capability.
+
+### 2.6 Comparison
+
+| | A: uid 0, no caps | B: non-root user | C: status quo + filters |
+|---|---|---|---|
+| Closes the finding (fsuid, fork-and-pass, users' processes) | Yes | Yes | No |
+| T25(a) empty-set root services | Narrowed, open | Closed | Open |
+| T25(b) journal/resolver uid 0 methods | Open | Closed | Open |
+| T25(c) root-owned sockets (Docker, libvirt, …) | Open | Closed (unless group) | Open |
+| Reads root-owned secrets (host keys) | Yes | No | Yes |
+| Signals root processes and PID 1 (rescue, reboot, power off) | Yes | No | Yes |
+| Bus control | Hiding only | uid refusal + hiding | Hiding only |
+| State and credential migration | None | chown + rollback command | None |
+| Peer check changes | None | Expected uid parameter, socket group, `hidepid` | None |
+| Container image | Keeps in-process (Q2) | Keeps in-process (Q2) | Same |
+| Effort (code + lab, excl. reviews) | ~16–20 days incl. common step | A + ~8–12 days + VM lab | Interim PR only |
+
+## 3. Recommendation and rollout
+
+**Recommendation: B as the end state, delivered through A.** A is the common step plus a capability drop-in, installed in a checked order (§3.3). It
+closes the reported finding on every systemd host and needs no state migration, so it can ship first and be rolled back
+by reinstalling. B then removes uid 0 from the network-facing process altogether. That is the only option that also
+closes T25(b) and (c) and stops a compromised runner from reading host secrets. B's extra cost is mostly migration and
+lab work, not design risk. If B slips, A is an acceptable resting point (Q7).
+
+### 3.1 Phases
+
+**How the runner picks the model.** At start the runner resolves the model in this order:
+
+- `execution.catalog_exec` in `runner.json`, if set;
+- otherwise `launcher` when the process does **not** hold `CAP_SETUID`;
+- otherwise `in_process`.
+
+The default therefore flips with the unit's capability set, not with a new `runner.json` member, so the Phase 2 flip and
+its rollback touch only a unit drop-in.
+
+The runner also checks two inconsistent states at start:
+
+- `in_process` without `CAP_SETUID` refuses to start, with its own exit status listed in `RestartPreventExitStatus=`;
+- `launcher` while the launcher does not answer withholds the catalog, as in "Launcher unavailable".
+
+| Phase | Release | Change | Default | Rollback |
+|---|---|---|---|---|
+| 0 | now | Interim PR (bus hiding in non-root task units, `setfsuid`/`setfsgid` filter) | on | package |
+| 1 | N | Common step (§2.1): `launcher/2`, helper pinning, optional `job_id`, opt-in gates and advertisement, per-entry `read_write_paths`, `catalog_launcher/1`, backend incident and fleet view (Q10). `setup` installs the launcher whenever catalog entries exist; `postinst` runs `setup` and restarts the launcher (Q9). `execution.catalog_exec: "launcher"` is the opt-in for pilot machines. | `in_process` | **revert `runner.json` first** (remove `catalog_exec` and per-entry `read_write_paths`: an older runner and launcher refuse unknown members, `config_linux.go:255-258`), then the package |
+| 2 | N+1 | **A.** `webkit-runner setup --catalog-launcher` flips the machine in a fixed order (§3.3). The last step installs the drop-in `10-catalog-launcher.conf` with an empty `CapabilityBoundingSet=` (an empty assignment resets the list). The runner then resolves `launcher`. A machine whose checks fail keeps the three capabilities and `in_process`, and setup says why. `catalog-concurrency.conf` is no longer needed with `launcher`. | `launcher` where the checks passed (go/no-go gate: Q11) | remove the drop-in, `daemon-reload`, restart after a drain; revert `runner.json` if Phase 1 members were added |
+| 3 | N+2 | **B.** Base unit `User=webkit-runner`, `CapabilityBoundingSet=` empty, setgid runtime directory, launcher socket group, peer uid parameter, reserved identity. `in_process` refused under systemd. In-process code stays only for the container image (Q2). | non-root | revert `runner.json`, old package and unit (systemd changes the default state directory back to root at start; `migrate-state --to-root` for any other), restart the launcher |
+
+Deprecating in-runner catalog execution:
+
+- `execute`, `runAsTaskUser`, the subreaper and `checkUnitLimits` stay compiled for the container build only.
+- Under systemd, from Phase 3 the runner refuses `in_process` at start. The test is whether its own cgroup is
+  `/system.slice/webkit-runner.service`; the presence of `/run/systemd/system` cannot be used, because the unit hides
+  it.
+- The fleet view lists machines still on `in_process`: runners with catalog entries that do not advertise
+  `catalog_launcher/1` (§2.5). It does not use a profile member.
+
+### 3.2 Hosts
+
+| Host | systemd | Phase 2 (A) | Phase 3 (B) |
+|---|---|---|---|
+| Ubuntu 20.04 | 245 | Yes; hybrid cgroup limits via `MemoryLimit=` (VM proven for scripts) | Yes; VM proof of migration needed |
+| Ubuntu 22.04 / 24.04 | 249 / 255 | Yes | Yes |
+| Debian 11 / 12 | 247 / 252 | Yes (11 best effort) | Yes |
+| RHEL/Rocky/Alma 8 | 239 | Yes; `Type=simple`, no `OOMPolicy` (a catalog OOM reports `failed` from the helper as on 239 today for scripts) | Yes; VM proof with SELinux enforcing needed (non-root runner, launcher socket group, helper connect through the setgid runtime directory, recursive `StateDirectory=` ownership change both ways, whether `RestrictSUIDSGID=` is honoured (§2.3)) |
+| RHEL/Rocky/Alma 9 | 252 | Yes | Yes; SELinux VM check |
+| Container image | none | in-process kept (Q2) | in-process kept (Q2) |
+
+### 3.3 Upgrade order and who enforces it
+
+There is no deb or rpm. The shipped pieces are `packaging/postinst` (run by whatever installs the binary) and the
+README's manual steps. `postinst` today only reloads systemd, probes for a drain and restarts the runner
+(`packaging/postinst:21-54`). It never runs `setup`, and only `setup` installs the launcher (`setup_linux.go:30`).
+A default flip without the steps below would leave catalog-only machines with no catalog.
+
+**Phase 1 and every later release.** `postinst`, in this order:
+
+1. creates the `webkit-runner` user (from Phase 3; idempotent);
+2. runs `webkit-runner setup`, which installs the launcher whenever catalog entries exist;
+3. runs `systemctl try-restart cronhub-task-launcher.service` (no drain needed, managed-scripts.md §4.4);
+4. runs the existing drain probe and restart.
+
+Q9 decides whether `postinst` or an operator does steps 2 and 3. The README lists the same steps for manual installs.
+
+**Phase 2 flip** (`webkit-runner setup --catalog-launcher`, run by `postinst` under Q9, or by an operator). Each step
+must succeed before the next:
+
+1. The launcher is installed and enabled, and answers a `list` request.
+2. No `ReadWritePaths=` remains in the runner's effective unit (`systemctl show -p ReadWritePaths webkit-runner`, run as
+   root; setup has the bus). If some remain, setup prints the paths to move into the catalog entries'
+   `read_write_paths` and stops. The machine stays on `in_process` with its capabilities.
+3. Every catalog entry validates under the task-unit rules: no working directory or writable path under `/tmp`,
+   `/var/tmp` or a home directory (`execconfig_linux.go:236-245`).
+4. Setup installs `10-catalog-launcher.conf` and reloads systemd. The new capability set takes effect at the next
+   runner start, which `postinst` performs after a drain.
+
+In `postinst` the flip runs **after** the launcher restart (step 3 above) and **before** the drain probe and restart
+(step 4), so the runner restarted by step 4 comes up with the new capability set.
+
+Enforcement is split three ways:
+
+- `setup` owns the order.
+- `postinst` never flips by itself when a step fails.
+- The runner's start-time check (§3.1) makes an inconsistent state visible: it refuses to start, or withholds the
+  catalog with `launcher_unavailable`. It never runs a catalog task in a way that cannot work.
+
+**Phase 3.** The user is created by `postinst`. For the default state directory, the unit's `StateDirectory=` changes
+the ownership. For a non-default `state_dir`, `migrate-state --to-user` runs after the drain and before the start.
+
+**Rollback** (every phase):
+
+1. drain;
+2. **revert `runner.json`** to members the older release knows;
+3. remove `10-catalog-launcher.conf` (Phase 2) or reinstall the older unit (Phase 3);
+4. install the older binary;
+5. restart the launcher, then the runner.
+
+## 4. Owner decisions
+
+All twelve were **approved by the owner on 2026-12-24 with the recommended defaults below, except Q5**, which the owner changed (see its row).
+
+| # | Question | Recommended default |
+|---|---|---|
+| Q1 | Is the task launcher **required on every systemd machine that runs catalog tasks**? This changes D9/D10, under which the launcher is installed only on opt-in. Consequence: a launcher outage stops catalog work too, not only scripts and root. | **Yes** (approved). The launcher is socket-activated and has no network. Its outage is visible: `catalog_launcher/1` is withdrawn, and the incident is extended by Q6. |
+| Q2 | Hosts that cannot run the launcher (the container image, systemd < 239): keep the in-process catalog path there, or drop catalog support? | **Keep it for the container image only** (approved), selected explicitly and refused under systemd from Phase 3. Document that the container must not mount the host's `/run`, `/proc` or PID namespace. Unsupported for systemd < 239 (already outside the host table). |
+| Q3 | Is a **dedicated system user** `webkit-runner` acceptable on every machine (created by `postinst` or the README step, never added to other groups)? | **Yes** (approved), fixed name, no login shell, no home. Whether the uid is fixed is Q12. |
+| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each, **at least 30 days** between Phase 2 and Phase 3. The fleet view (§3.1) shows who is still on `in_process`. Phase 3 releases when none are left, or on a fixed date the owner sets. |
+| Q5 | Catalog tasks' writable paths and limits move from runner-unit overrides to `runner.json` (per-entry `read_write_paths`). What memory limit applies? | **Changed by the owner (2026-12-24).** Writable paths as proposed. The 1 GiB, no-swap default is rejected. For scripts and catalog, root and non-root: default `MemoryMax=` is 80 % of host RAM (computed at run time; an admin may set a fixed cap in `runner.json`), swap allowed, and a per-job `memory_max` in the revision, approved like other fields and capped by the machine. Delivered by a separate PR; Phase 2 waits for it (§2.1). |
+| Q6 | Add the capability `catalog_launcher/1` and extend `runner_launcher_unavailable` to catalog targets (backend change, no migration)? | **Yes** (approved), in Phase 1. |
+| Q7 | If Phase 3 (B) slips, is Phase 2 (A) an acceptable long-term state? | **Yes, temporarily** (approved). PID 1 signals, T25(b)(c) and host-secret reads stay documented residuals until B. |
+| Q8 | Catalog tasks keep **no bus access** in their task units (parity with today's README promise), even though a non-root uid cannot manage units? | **Yes** (approved): keep the interim PR's hiding. |
+| Q9 | Who installs and restarts the launcher on upgrade, and who runs the Phase 2 flip: `packaging/postinst` automatically, or an operator step from the README? | **Approved:** `postinst` runs `setup` and the launcher restart on every upgrade. It also runs `setup --catalog-launcher` in Phase 2, which stops without flipping when a check fails (§3.3). The README documents the same steps for manual installs. |
+| Q10 | Accept the backend change (§2.5): the extended incident and the fleet/runner view from `catalog_launcher/1`, with no migration and no profile member? Runners send the capability regardless; older servers store it and ignore it. | **Approved:** yes, shipped with Phase 1, server first as usual. |
+| Q11 | What p95 catalog start-latency budget is the go/no-go gate for Phase 2? Measured claim-to-exec, through the launcher against in-process, per distro (§6). | **Approved:** **p95 added latency ≤ 1 s on every supported distro, with 0 failed starts in 200.** Phase 2 does not ship on a distro that misses it. |
+| Q12 | Must the `webkit-runner` uid be the same on every host (a reserved number), or is any system uid fine? | **Approved: any system uid.** Nothing crosses hosts: the launcher resolves the name locally, and file ownership is per host. Fix a number only if images or backups are copied between hosts. |
+
+## 5. Effect on the threat rows of managed-scripts.md §10
+
+| Row | Today | After A (Phase 2) | After B (Phase 3) |
+|---|---|---|---|
+| **New: setuid-capable uid 0 runner** (§1.2) | Open: root on any host with a user process | **Closed** | **Closed** |
+| **T18** runner manages units itself | Control is reachability only, and the finding bypasses it. Signals to PID 1 (`SIGRTMIN+1/+2/+4/+5`: rescue, emergency, power off, reboot) need no bus. | Reachability only, with the bypass closed. Residuals are T25(a)–(c) and the PID 1 signals (same uid, no capability needed). | **Closed by authorisation**: systemd refuses the non-root uid. Hiding and self-check remain as defence in depth. |
+| **T21** confused deputy through the launcher | Runner chooses the executable of a root catalog unit (helper does not pin it); root within the opt-in | Catalog units **pinned** by the launcher and the helper (§2.1): a compromised runner runs only configured entries, as their configured uid. It still decides *when*, bypassing the center's schedule and approval. Scripts and root within the opt-in unchanged (T10). | Same as A. The runner is non-root, so the launcher is its **only** path to another identity. |
+| **T11** resource exhaustion by long or parallel runs | Catalog tasks share the runner's cgroup (drop-in 2G/512 needed); one OOM can stop the runner | Every run in its own unit. Default `MemoryMax=` is 80 % of host RAM with swap allowed, or the admin's fixed cap, or the job's `memory_max` (separate PR, Q5). One job cannot OOM the runner. Several concurrent jobs can together still exceed RAM: each is capped at 80 %, not their sum, so `max_tasks` and the per-job limit remain the controls. | Same as A |
+| **T22** request injection into unit properties | Request fields: UUID, account name, integer, op | `launcher/2` adds the four catalog key fields. They are validated names, looked up in the launcher's own `runner.json`, and passed as separate `ExecStart=` arguments of the helper, never as properties or free text. The helper looks the entry up again. | Same as A |
+| **T25** reach around the hiding | (a) subset of 3 caps, (b), (c) open | (a) narrowed to empty-set root services; (b), (c) open; host secret reads possible | (a), (b) closed; (c) closed unless the user is added to a socket's group; abstract unix sockets depend on each daemon's own peer check; no host secret reads |
+| **T26** PID reuse below Linux 6.5 | Open; residual a uid 0 process in the expected cgroup | Unchanged | Launcher side **effectively closed**: the only process with the runner uid in the runner cgroup is the runner, and a reused root PID reports uid 0 (refused after the migration window). Exec side unchanged: open below 6.5, closed by `SO_PEERPIDFD`. |
+| **T10** runner process compromise | Root-equivalent on every host | Root-equivalent where (b)/(c) or empty-set root services exist. Otherwise: host secret reads, and denial of service against root daemons and PID 1 (rescue, power off, reboot; present today) | Bounded by the opt-in: catalog entries at will; root and scripts only where `allow_root`/`managed_scripts` are set (T21). |
+
+**Residuals after B:** a launcher compromise is still root (T20). A compromised runner can still run any configured
+catalog entry, and any root or script work within the machine's opt-in, outside the center's schedule. T26 is open
+below Linux 6.5 on the exec socket only. On RHEL 8 (systemd 239) `RestrictSUIDSGID=` may be unavailable (VM lab check, §2.3). A runner credential theft (mTLS key) impersonates the runner to the center, as today. Hosts with
+`hidepid` need an exemption for the runner to authenticate helpers.
+
+## 6. Testing plan
+
+**Unit tests (CI):**
+
+- `launcher/2`:
+  - `kind: catalog` resolves uid/gid from the entry;
+  - an unknown task is refused;
+  - a uid 0 entry applies `deny-root`/`allow_root`/`job_ids`;
+  - `job_id` is optional for non-root catalog and required for root;
+  - `v: 1` and `v: 2` are both accepted;
+  - exact members.
+- Helper pinning: the runner's `path`/`args`/`dir` are ignored for catalog, and an entry whose executable fails
+  `trustedExecutable` is refused.
+- Runner routing:
+  - no catalog entry reaches `execute` in the `launcher` model;
+  - the catalog keys are withheld while the launcher is unavailable, and a Local catalog tick is then
+    `policy_denied`/`launcher_unavailable`;
+  - a catalog-only machine (not opted in) creates the exec server, passes `prepareManaged`, and advertises
+    `task_launcher/1` and `catalog_launcher/1` with **no** profile member beyond `slots` and `max_run_seconds`;
+  - model resolution from `catalog_exec` and `CAP_SETUID`, and the start-time refusal of `in_process` without the
+    capability.
+- Heartbeat compatibility: against stand-ins for an R1, a B6 and a current server, the catalog-only heartbeat is
+  accepted without stepping down.
+- Configuration: a `runner.json` with the new members is refused by the previous release's decoder. This is the
+  rollback rule, and the test pins it.
+- Head and tail capture for catalog runs above 3 600 s.
+- Unit-file tests: empty `CapabilityBoundingSet=` (A); `User=webkit-runner`, socket `0660`/`SocketGroup=` (B); the
+  legacy drop-in is the only place the three capabilities appear.
+- B:
+  - `identifyPeer` with an expected uid;
+  - `openStateStore`, `readTrustedFile` and `drain` accept files owned by the configured runner user, whether the
+    caller is root (`enroll`, `drain`) or the runner user;
+  - accounts and catalog entries with the runner uid or gid are refused, by config validation and by the launcher;
+  - `migrate-state` both ways: refusal while the unit is active or a runner-uid process exists, symlinks and other
+    special files refused, `lchown` only;
+  - start-time refusals (root-owned state under the user, `in_process` under systemd in Phase 3, `hidepid`
+    detection).
+- Setup: the launcher is installed when catalog entries exist; `--catalog-launcher` stops at the first failed step
+  (launcher not answering, a `ReadWritePaths=` override, an entry invalid for task units) and installs the drop-in only
+  after all of them pass.
+
+**Container lab** (`lab/r3r4` harness, seven distros):
+
+- **F1 reproduce the finding** on the current unit:
+  - `setfsuid` + `/proc/<user process>/root/run/dbus/system_bus_socket` → `StartTransientUnit` ALLOWED;
+  - fork-and-pass-fd variant;
+  - write through `/proc/<pid>/root` to a user-owned file and to a root-owned 0644 file.
+- **F2** the same probes from the Phase 2 unit: denied. **F3** from the Phase 3 unit: denied, plus
+  `/run/docker.sock` (where present), `io.systemd.journal.RelinquishVar` and reading `/etc/ssh/ssh_host_ed25519_key`
+  all denied.
+- **F4** signals to PID 1 from the runner unit, using a harmless handled signal or a throwaway container:
+  `kill(1, SIGRTMIN+1)` is accepted from the current and the Phase 2 unit, and refused (`EPERM`) from the Phase 3
+  unit. Never use the reboot or power-off signals on a shared host.
+- Catalog parity through the launcher:
+  - exit, signal, timeout, cancel, lease loss and OOM;
+  - output capture byte-for-byte against the in-process path for runs under the limit;
+  - escaped `setsid` descendants killed at the unit's end.
+- R12 and R13 (bus and race probes) repeated with the capless and the non-root runner.
+- Launcher restart during a catalog run; old launcher process with a new runner (`unsupported_version` → unavailable;
+  `postinst` restart recovers).
+- Latency: 200 catalog starts per distro, p50/p95 of claim-to-exec and of exec-end-to-report, against the in-process
+  baseline. The Q11 budget decides Phase 2 per distro.
+- Phase 3 exec socket: the helper of a non-root unit connects through the setgid `/run/webkit-runner` (2750, group
+  root, socket 0660); a non-root local user cannot traverse it.
+
+**VM lab** (Rocky 8 pure v1 with SELinux enforcing, Ubuntu 20.04 hybrid):
+
+- Phase 2 and Phase 3 upgrades on an enrolled runner with attempts in flight (drain), credential renewal after the
+  migration, and rollback with `runner.json` reverted first.
+- Whether RHEL 8's systemd 239 honours `RestrictSUIDSGID=` (backport) in the runner unit.
+- The setgid `/run/webkit-runner` from tmpfiles at boot, before the socket units and the runner.
+- `StateDirectory=` recursive ownership change on **systemd 239** in both directions: to `webkit-runner` under the
+  Phase 3 unit and back to root under the old unit. `migrate-state` for a non-default `state_dir`.
+- V6 PID reuse repeated with the non-root runner as the launcher's peer.
+- SELinux denials for the helper's connect through the setgid runtime directory and the runner's connect through the
+  launcher socket group.
+- `hidepid=2` host behaviour.
+- `MemoryLimit=` enforcement for catalog units on v1/hybrid.
+
+**Load:** a CH14-style run with catalog-only jobs at the pilot's highest Central and Local rates, measuring launcher
+concurrency and journal volume.
+
+## 7. Effort summary
+
+| Work | Estimate |
+|---|---|
+| Phase 1, common step (launcher/2, pinning, opt-in gates, advertisement, setup and `postinst` order, tests) | 12–15 engineer-days |
+| Backend: incident extension and fleet view from `catalog_launcher/1` (Q10) | 1–2 days |
+| Phase 2, A (drop-in, model resolution, start checks, README) + container lab F1/F2/F4 and parity | 4–5 days |
+| Phase 3, B (ownership rule, reserved identity, migration/rollback, sockets, peer, enroll, README) | 8–12 days |
+| VM lab (Phases 2 and 3, two guests, TCG is slow; includes the systemd 239 ownership checks) | 5–7 days |
+| Independent security review of each phase | about 2 days per phase |
+| **Total** | **about 30–38 engineer-days** |
+
+These are estimates from the size of the R3/R4 changes that touched the same files, not measurements.
