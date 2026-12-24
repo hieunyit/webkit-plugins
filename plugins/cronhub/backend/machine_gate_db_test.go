@@ -282,3 +282,85 @@ func TestMachineGateScriptFetchBatchedCheckAndRenewal(t *testing.T) {
 		t.Fatalf("fetch after the renewal: %d", code)
 	}
 }
+
+// afterTx runs after each transaction of the plugin ends (between the two passes of a renewal retry), so a test can
+// change the binding where a concurrent admin write would, without sleeping.
+type afterTx struct {
+	inner module.TxRunner
+	after func(n int)
+	n     int
+}
+
+func (a *afterTx) WithTx(ctx context.Context, fn func(pgx.Tx) error) error {
+	err := a.inner.WithTx(ctx, fn)
+	a.n++
+	if a.after != nil {
+		a.after(a.n)
+	}
+	return err
+}
+
+// renewalRace sets up a long-run harness with a started attempt, the gate wrapped and counted.
+func renewalRace(t *testing.T) (*longRunHarness, *longRunner, machineMessage, *gateMachines, int64) {
+	t.Helper()
+	h := newLongRunHarness(t)
+	r := h.bind("race", longRunCapability)
+	job, _ := h.job("race", ptr(10800), r.id)
+	h.run(job)
+	a, _ := r.claim()
+	if a == nil {
+		t.Fatal("not offered")
+	}
+	r.start(*a)
+	g := &gateMachines{inner: h.machines}
+	h.p.deps.Machines = g
+	var gen int64
+	h.scalar(`SELECT generation FROM cronhub.runner_bindings WHERE runner_id=$1`, &gen, r.id)
+	return h, r, *a, g, gen
+}
+
+// A re-enrollment that commits between the two passes of a renewal retry (the binding generation then exceeds the
+// renewed one) is refused with 403 and the second pass writes nothing.
+func TestMachineRenewalRetryRefusedAfterReenrollBetweenPasses(t *testing.T) {
+	h, r, a, g, gen := renewalRace(t)
+	renewed := h.machines.renewCredential(r.id)
+	tx := &afterTx{inner: h.p.deps.Tx}
+	tx.after = func(n int) {
+		if n == 1 { // after the first pass: an admin re-enrolls the runner
+			h.exec(`UPDATE cronhub.runner_bindings SET generation=$2 WHERE runner_id=$1`, r.id, renewed+10)
+		}
+	}
+	h.p.deps.Tx = tx
+	if code, c := r.renew(a); code != 403 {
+		t.Fatalf("renew across a re-enrollment: %d %s", code, c)
+	}
+	if n := g.take(); n != 1 || tx.n != 2 {
+		t.Fatalf("gate calls %d (want 1), transactions %d (want 2)", n, tx.n)
+	}
+	var claimGen, bindingGen, renewals int64
+	h.scalar(`SELECT generation FROM cronhub.online_claims WHERE attempt_id=$1`, &claimGen, a.Attempt)
+	h.scalar(`SELECT generation FROM cronhub.runner_bindings WHERE runner_id=$1`, &bindingGen, r.id)
+	h.scalar(`SELECT count(*) FROM cronhub.attempt_lease_renewals WHERE attempt_id=$1`, &renewals, a.Attempt)
+	if claimGen != gen || bindingGen != renewed+10 || renewals != 0 {
+		t.Fatalf("written after the refusal: claim generation %d (want %d), binding %d (want %d), renewals %d", claimGen, gen, bindingGen, renewed+10, renewals)
+	}
+}
+
+// A second renewal seen by the gate of the second pass is refused with 403; both passes roll back.
+func TestMachineRenewalRetryRefusedOnSecondRenewal(t *testing.T) {
+	h, r, a, g, gen := renewalRace(t)
+	g.seen = func(pgx.Tx) { h.machines.renewCredential(r.id) } // every gate sees a newer credential than the last
+	if code, c := r.renew(a); code != 403 {
+		t.Fatalf("renew with the generation moving twice: %d %s", code, c)
+	}
+	if n := g.take(); n != 2 {
+		t.Fatalf("gate calls %d, want 2", n)
+	}
+	var claimGen, bindingGen, renewals int64
+	h.scalar(`SELECT generation FROM cronhub.online_claims WHERE attempt_id=$1`, &claimGen, a.Attempt)
+	h.scalar(`SELECT generation FROM cronhub.runner_bindings WHERE runner_id=$1`, &bindingGen, r.id)
+	h.scalar(`SELECT count(*) FROM cronhub.attempt_lease_renewals WHERE attempt_id=$1`, &renewals, a.Attempt)
+	if claimGen != gen || bindingGen != gen || renewals != 0 {
+		t.Fatalf("written after the refusal: claim generation %d, binding %d (want %d), renewals %d", claimGen, bindingGen, gen, renewals)
+	}
+}

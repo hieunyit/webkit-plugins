@@ -143,8 +143,12 @@ identity check (cross-runner lock and 404/403 oracle). The renewal move above ne
 attempts are read, so a renewal is handled by a retry: when the gate returns a generation newer than the binding, the
 transaction rolls back and the request runs once more, moving the attempts and the binding first, with its own final
 gate (two gate calls for the first request after a renewal, about once per 12 h per runner). Saving: one
-`machine_require` and one proof insert/delete per request (`docs/load/db-profile-2026-12-24.md`, item 3). Tests:
-`machine_gate_db_test.go`.
+`machine_require` and one proof insert/delete per request (`docs/load/db-profile-2026-12-24.md`, item 3). Accepted
+residual: a credential revoked in the short window between the host's authentication and this transaction can still
+get its **own** runner's domain error (404, 409 or 422) instead of 403, with the transaction rolled back, and the
+refused-fetch warning of §6.5 can name its own runner in that window; the next request fails at the host. Tests:
+`machine_gate_db_test.go` (single gate per path, foreign runner, renewal retry, re-enrollment between the two passes,
+a second renewal seen by the second pass).
 
 ### 2.4 Pause and revision change during a run (fixes finding 3)
 
