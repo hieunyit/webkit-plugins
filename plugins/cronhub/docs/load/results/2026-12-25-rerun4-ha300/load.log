@@ -1,0 +1,54 @@
+Webkit ref: 3433d0d2cffce9cf8a6bcb7a66a236db3d235179 (source: WEBKIT_REF override)
+Image cronhub-webkit-load:3433d0d2cffce9cf8a6bcb7a66a236db3d235179-feb76d941974 already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-ch14r4-ha300_default Creating 
+ Network cronhub-ch14r4-ha300_default Creating 
+ Network cronhub-ch14r4-ha300_default Created 
+ Network cronhub-ch14r4-ha300_default Created 
+ Container cronhub-ch14r4-ha300-redis-1 Creating 
+ Container cronhub-ch14r4-ha300-mailpit-1 Creating 
+ Container cronhub-ch14r4-ha300-db-1 Creating 
+ Container cronhub-ch14r4-ha300-db-1 Created 
+ Container cronhub-ch14r4-ha300-mailpit-1 Created 
+ Container cronhub-ch14r4-ha300-redis-1 Created 
+ Container cronhub-ch14r4-ha300-db-1 Starting 
+ Container cronhub-ch14r4-ha300-redis-1 Starting 
+ Container cronhub-ch14r4-ha300-mailpit-1 Starting 
+ Container cronhub-ch14r4-ha300-db-1 Started 
+ Container cronhub-ch14r4-ha300-redis-1 Started 
+ Container cronhub-ch14r4-ha300-mailpit-1 Started 
+ Container cronhub-ch14r4-ha300-redis-1 Running 
+ Container cronhub-ch14r4-ha300-db-1 Running 
+ Container cronhub-ch14r4-ha300-migrate-1 Creating 
+ Container cronhub-ch14r4-ha300-migrate-1 Created 
+ Container cronhub-ch14r4-ha300-webkit-1 Creating 
+ Container cronhub-ch14r4-ha300-webkit-1 Created 
+ Container cronhub-ch14r4-ha300-db-1 Waiting 
+ Container cronhub-ch14r4-ha300-db-1 Healthy 
+ Container cronhub-ch14r4-ha300-migrate-1 Starting 
+ Container cronhub-ch14r4-ha300-migrate-1 Started 
+ Container cronhub-ch14r4-ha300-migrate-1 Waiting 
+ Container cronhub-ch14r4-ha300-db-1 Waiting 
+ Container cronhub-ch14r4-ha300-redis-1 Waiting 
+ Container cronhub-ch14r4-ha300-db-1 Healthy 
+ Container cronhub-ch14r4-ha300-redis-1 Healthy 
+ Container cronhub-ch14r4-ha300-migrate-1 Exited 
+ Container cronhub-ch14r4-ha300-webkit-1 Starting 
+ Container cronhub-ch14r4-ha300-webkit-1 Started 
+ Container cronhub-ch14r4-ha300-webkit2-1 Creating 
+ Container cronhub-ch14r4-ha300-webkit2-1 Created 
+ Container cronhub-ch14r4-ha300-webkit2-1 Starting 
+ Container cronhub-ch14r4-ha300-webkit2-1 Started 
+ Container cronhub-ch14r4-ha300-webkit-run-f8a93b92c897 Creating 
+ Container cronhub-ch14r4-ha300-webkit-run-f8a93b92c897 Created 
+ Container cronhub-ch14r4-ha300-webkit-run-8e6c10338f4b Creating 
+ Container cronhub-ch14r4-ha300-webkit-run-8e6c10338f4b Created 
+2026/12/25 04:44:45 [ha300] bootstrap: 300 hosts against 2 replica(s)
+2026/12/25 04:44:50 [ha300] bootstrap done in 5.0s (300 enrolled)
+2026/12/25 04:44:57 [ha300] 34 jobs published
+2026/12/25 04:44:58 [ha300] measured window 21:48:00 .. 22:00:00
+2026/12/25 05:00:00 [ha300] window finished: pausing 34 jobs and draining
+2026/12/25 05:01:00 [ha300] drain: settled=true after 60.1s
+2026/12/25 05:01:26 [ha300] done: 36 passed, 2 failed, 10 not measured; see /home/sysadmin/plugins/cronhub-rerun4/plugins/cronhub/docs/load/results/2026-12-25-rerun4-ha300/summary.md
+2026/12/25 05:01:26 loadgen: one or more thresholds failed

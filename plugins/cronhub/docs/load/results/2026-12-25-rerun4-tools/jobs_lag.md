@@ -1,0 +1,9 @@
+## 2026-12-25-rerun4-run100 (46 distinct core.jobs rows of cronhub.*)
+- cronhub.dispatch: 21 jobs, 21 finished, 0 unfinished at the last dump; minute->created p50 0.255 s max 0.285; created->started p50 0.012 s p95 0.019 s max 0.0 s; run time p50 0.28 s p95 0.37 s max 2.44 s; started >1 s late: 0 of 21 []; retried (attempt>1): 1
+- cronhub.incidents: 21 jobs, 21 finished, 0 unfinished at the last dump; minute->created p50 0.255 s max 0.275; created->started p50 0.013 s p95 60.028 s max 120.0 s; run time p50 0.06 s p95 0.09 s max 0.11 s; started >1 s late: 7 of 21 [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 120.0]; retried (attempt>1): 0
+## 2026-12-25-rerun4-ha300 (38 distinct core.jobs rows of cronhub.*)
+- cronhub.dispatch: 17 jobs, 17 finished, 0 unfinished at the last dump; minute->created p50 0.254 s max 0.283; created->started p50 0.010 s p95 60.022 s max 60.0 s; run time p50 0.64 s p95 0.88 s max 0.88 s; started >1 s late: 1 of 17 [60.0]; retried (attempt>1): 0
+- cronhub.incidents: 17 jobs, 17 finished, 0 unfinished at the last dump; minute->created p50 0.254 s max 0.279; created->started p50 0.013 s p95 60.514 s max 60.5 s; run time p50 0.07 s p95 0.10 s max 0.10 s; started >1 s late: 3 of 17 [60.0, 60.5, 60.5]; retried (attempt>1): 0
+## 2026-12-25-rerun4-run1000b (46 distinct core.jobs rows of cronhub.*)
+- cronhub.dispatch: 21 jobs, 21 finished, 0 unfinished at the last dump; minute->created p50 0.255 s max 0.281; created->started p50 0.012 s p95 60.013 s max 181.0 s; run time p50 1.99 s p95 2.60 s max 4.54 s; started >1 s late: 2 of 21 [60.0, 181.0]; retried (attempt>1): 0
+- cronhub.incidents: 21 jobs, 20 finished, 1 unfinished at the last dump; minute->created p50 0.255 s max 0.281; created->started p50 0.013 s p95 60.502 s max 60.5 s; run time p50 0.10 s p95 0.15 s max 0.15 s; started >1 s late: 6 of 20 [60.0, 60.0, 60.0, 60.0, 60.0, 60.5]; retried (attempt>1): 0
