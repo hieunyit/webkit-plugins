@@ -1,0 +1,56 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func must(err error) { if err != nil { panic(err) } }
+
+func main() {
+	ctx := context.Background()
+	url := "postgres://webkit:webkit@127.0.0.1:39632/webkit?sslmode=disable"
+	cc, _ := pgxpool.ParseConfig(url)
+	cc.MaxConns = 4
+	core, err := pgxpool.NewWithConfig(ctx, cc)
+	must(err)
+	pc, _ := pgxpool.ParseConfig("postgres://webkit_plugin_cronhub:<dev-derived password, see pluginiso.Password>@127.0.0.1:39632/webkit?sslmode=disable")
+	pc.MaxConns = 2
+	_ = pgx.ErrNoRows
+	plug, err := pgxpool.NewWithConfig(ctx, pc)
+	must(err)
+	n, _ := strconv.Atoi(os.Args[1])
+	var plugin, kind, env, proto string
+	var runner, sa, scope string
+	var gen int64
+	must(core.QueryRow(ctx, `SELECT plugin_id, runner_id::text, service_account_id::text, scope_kind, scope_id::text, env, protocol, generation FROM core.machine_credentials LIMIT 1`).Scan(&plugin, &runner, &sa, &kind, &scope, &env, &proto, &gen))
+	core.Exec(ctx, "select pg_stat_statements_reset()")
+	ok := 0
+	for i := 0; i < n; i++ {
+		tx, err := plug.Begin(ctx)
+		must(err)
+		var txid int64
+		var iso string
+		must(tx.QueryRow(ctx, "SELECT txid_current(), current_setting('transaction_isolation')").Scan(&txid, &iso))
+		var proof string
+		must(core.QueryRow(ctx, `INSERT INTO core.machine_tx_proofs (id,plugin_id,transaction_id,action,runner_id,service_account_id,scope_kind,scope_id,env,protocol,generation,expires_at)
+ VALUES (gen_random_uuid(),$1,$2,'require',$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '15 seconds') RETURNING id::text`, plugin, txid, runner, sa, kind, scope, env, proto, gen).Scan(&proof))
+		var r string
+		if err := tx.QueryRow(ctx, "SELECT core_api.machine_require($1)", proof).Scan(&r); err != nil {
+			if i == 0 { fmt.Println("require error:", err) }
+		} else { ok++ }
+		tx.Commit(ctx)
+	}
+	fmt.Println("ok", ok, "of", n)
+	rows, _ := core.Query(ctx, "select toplevel, calls, plans, left(query,70) from pg_stat_statements where plans>0 and calls>20 order by total_plan_time desc limit 12")
+	for rows.Next() {
+		var top bool; var calls, plans int64; var q string
+		rows.Scan(&top, &calls, &plans, &q)
+		fmt.Println(top, calls, plans, q)
+	}
+}

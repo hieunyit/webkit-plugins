@@ -1,0 +1,56 @@
+Webkit ref: 76cd01513760eda734601e9965224473f2fd9528 (source: WEBKIT_REF override)
+Image cronhub-webkit-load:76cd01513760eda734601e9965224473f2fd9528-c823af09996f already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-dbprof-genplan1000_default Creating 
+ Network cronhub-dbprof-genplan1000_default Creating 
+ Network cronhub-dbprof-genplan1000_default Created 
+ Network cronhub-dbprof-genplan1000_default Created 
+ Container cronhub-dbprof-genplan1000-redis-1 Creating 
+ Container cronhub-dbprof-genplan1000-mailpit-1 Creating 
+ Container cronhub-dbprof-genplan1000-db-1 Creating 
+ Container cronhub-dbprof-genplan1000-mailpit-1 Created 
+ Container cronhub-dbprof-genplan1000-redis-1 Created 
+ Container cronhub-dbprof-genplan1000-db-1 Created 
+ Container cronhub-dbprof-genplan1000-db-1 Starting 
+ Container cronhub-dbprof-genplan1000-redis-1 Starting 
+ Container cronhub-dbprof-genplan1000-mailpit-1 Starting 
+ Container cronhub-dbprof-genplan1000-db-1 Started 
+ Container cronhub-dbprof-genplan1000-redis-1 Started 
+ Container cronhub-dbprof-genplan1000-mailpit-1 Started 
+ Container cronhub-dbprof-genplan1000-db-1 Running 
+ Container cronhub-dbprof-genplan1000-redis-1 Running 
+ Container cronhub-dbprof-genplan1000-migrate-1 Creating 
+ Container cronhub-dbprof-genplan1000-migrate-1 Created 
+ Container cronhub-dbprof-genplan1000-webkit-1 Creating 
+ Container cronhub-dbprof-genplan1000-webkit-1 Created 
+ Container cronhub-dbprof-genplan1000-db-1 Waiting 
+ Container cronhub-dbprof-genplan1000-db-1 Healthy 
+ Container cronhub-dbprof-genplan1000-migrate-1 Starting 
+ Container cronhub-dbprof-genplan1000-migrate-1 Started 
+ Container cronhub-dbprof-genplan1000-db-1 Waiting 
+ Container cronhub-dbprof-genplan1000-redis-1 Waiting 
+ Container cronhub-dbprof-genplan1000-migrate-1 Waiting 
+ Container cronhub-dbprof-genplan1000-db-1 Healthy 
+ Container cronhub-dbprof-genplan1000-redis-1 Healthy 
+ Container cronhub-dbprof-genplan1000-migrate-1 Exited 
+ Container cronhub-dbprof-genplan1000-webkit-1 Starting 
+ Container cronhub-dbprof-genplan1000-webkit-1 Started 
+ Container cronhub-dbprof-genplan1000-webkit2-1 Creating 
+ Container cronhub-dbprof-genplan1000-webkit2-1 Created 
+ Container cronhub-dbprof-genplan1000-webkit2-1 Starting 
+ Container cronhub-dbprof-genplan1000-webkit2-1 Started 
+ Container cronhub-dbprof-genplan1000-webkit-run-1de47d77c64b Creating 
+ Container cronhub-dbprof-genplan1000-webkit-run-1de47d77c64b Created 
+ Container cronhub-dbprof-genplan1000-webkit-run-a9d0a6e9e0b0 Creating 
+ Container cronhub-dbprof-genplan1000-webkit-run-a9d0a6e9e0b0 Created 
+2026/12/24 04:09:11 chaos step 10m0s:restart:webkit2 is after the measured window and is skipped
+2026/12/24 04:09:11 chaos step 20m0s:restart:webkit is after the measured window and is skipped
+2026/12/24 04:09:11 [genplan1000] bootstrap: 1000 hosts against 2 replica(s)
+2026/12/24 04:09:37 [genplan1000] bootstrap done in 25.2s (1000 enrolled)
+2026/12/24 04:10:35 [genplan1000] 109 jobs published
+2026/12/24 04:10:35 [genplan1000] measured window 21:13:00 .. 21:21:00
+2026/12/24 04:21:00 [genplan1000] window finished: pausing 109 jobs and draining
+2026/12/24 04:22:04 [genplan1000] drain: settled=false after 60.1s
+2026/12/24 04:22:31 [genplan1000] done: 27 passed, 14 failed, 5 not measured; see /home/sysadmin/plugins/cronhub-dbprof/plugins/cronhub/docs/load/results/2026-12-24-dbprof-genplan1000/summary.md
+2026/12/24 04:22:31 loadgen: one or more thresholds failed
