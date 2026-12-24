@@ -1,0 +1,53 @@
+Webkit ref: e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b (source: WEBKIT_REF override)
+Image cronhub-webkit-load:e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b-442705f79e1f already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-ch14r2-ha_default Creating 
+ Network cronhub-ch14r2-ha_default Creating 
+ Network cronhub-ch14r2-ha_default Created 
+ Network cronhub-ch14r2-ha_default Created 
+ Container cronhub-ch14r2-ha-redis-1 Creating 
+ Container cronhub-ch14r2-ha-mailpit-1 Creating 
+ Container cronhub-ch14r2-ha-db-1 Creating 
+ Container cronhub-ch14r2-ha-mailpit-1 Created 
+ Container cronhub-ch14r2-ha-db-1 Created 
+ Container cronhub-ch14r2-ha-redis-1 Created 
+ Container cronhub-ch14r2-ha-redis-1 Starting 
+ Container cronhub-ch14r2-ha-db-1 Starting 
+ Container cronhub-ch14r2-ha-mailpit-1 Starting 
+ Container cronhub-ch14r2-ha-redis-1 Started 
+ Container cronhub-ch14r2-ha-db-1 Started 
+ Container cronhub-ch14r2-ha-mailpit-1 Started 
+ Container cronhub-ch14r2-ha-db-1 Running 
+ Container cronhub-ch14r2-ha-redis-1 Running 
+ Container cronhub-ch14r2-ha-migrate-1 Creating 
+ Container cronhub-ch14r2-ha-migrate-1 Created 
+ Container cronhub-ch14r2-ha-webkit-1 Creating 
+ Container cronhub-ch14r2-ha-webkit-1 Created 
+ Container cronhub-ch14r2-ha-db-1 Waiting 
+ Container cronhub-ch14r2-ha-db-1 Healthy 
+ Container cronhub-ch14r2-ha-migrate-1 Starting 
+ Container cronhub-ch14r2-ha-migrate-1 Started 
+ Container cronhub-ch14r2-ha-redis-1 Waiting 
+ Container cronhub-ch14r2-ha-migrate-1 Waiting 
+ Container cronhub-ch14r2-ha-db-1 Waiting 
+ Container cronhub-ch14r2-ha-db-1 Healthy 
+ Container cronhub-ch14r2-ha-redis-1 Healthy 
+ Container cronhub-ch14r2-ha-migrate-1 Exited 
+ Container cronhub-ch14r2-ha-webkit-1 Starting 
+ Container cronhub-ch14r2-ha-webkit-1 Started 
+ Container cronhub-ch14r2-ha-webkit2-1 Creating 
+ Container cronhub-ch14r2-ha-webkit2-1 Created 
+ Container cronhub-ch14r2-ha-webkit2-1 Starting 
+ Container cronhub-ch14r2-ha-webkit2-1 Started 
+ Container cronhub-ch14r2-ha-webkit-run-2f37520c7ded Creating 
+ Container cronhub-ch14r2-ha-webkit-run-2f37520c7ded Created 
+ Container cronhub-ch14r2-ha-webkit-run-c1e6240f4d85 Creating 
+ Container cronhub-ch14r2-ha-webkit-run-c1e6240f4d85 Created 
+2026/12/24 16:01:51 [ha] bootstrap: 100 hosts against 2 replica(s)
+2026/12/24 16:01:53 [ha] bootstrap done in 2.1s (100 enrolled)
+2026/12/24 16:02:00 [ha] 12 jobs published
+2026/12/24 16:02:00 [ha] measured window 09:06:00 .. 09:16:00
+2026/12/24 16:16:00 [ha] window finished: pausing 12 jobs and draining
+2026/12/24 16:16:51 [ha] drain: settled=true after 51.1s
+2026/12/24 16:17:14 [ha] done: 45 passed, 0 failed, 3 not measured; see /home/sysadmin/plugins/cronhub-rerun2/plugins/cronhub/docs/load/results/2026-12-24-rerun2-ha/summary.md
