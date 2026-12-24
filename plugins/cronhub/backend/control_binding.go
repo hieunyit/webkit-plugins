@@ -66,7 +66,7 @@ func changeRunner(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		if err != nil {
 			return changed{}, err
 		}
-		_, err = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET revoked_at=NULL,disabled_at=NULL,catalog='[]',generation=$2,version=version+1 WHERE runner_id=$1`, c.id, ref.Generation)
+		_, err = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET revoked_at=NULL,disabled_at=NULL,catalog='[]',capabilities='{}',profile='{}',generation=$2,version=version+1 WHERE runner_id=$1`, c.id, ref.Generation)
 		result.Token = ref.Token
 		result.Expires = &ref.ExpiresAt
 		return result, err

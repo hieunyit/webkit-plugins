@@ -55,11 +55,15 @@ var runAsName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 // columns may be missing entirely in a LEFT JOIN, and profile keys are optional (a heartbeat without a profile
 // clears it to {}).
 
+// scriptRunnerReadySQL is the runner half of scriptOfferedSQL: the binding b advertises managed_script/1 and, for a root
+// revision r, reports profile.root true. Not NULL-safe on its own (see scriptOfferedSQL).
+const scriptRunnerReadySQL = `b.capabilities @> ARRAY['` + managedScriptCapability + `']
+ AND (r.run_as<>'` + runAsRoot + `' OR b.profile @> '{"root":true}'::jsonb)`
+
 // scriptOfferedSQL holds when the runner binding b may run the script revision r: it advertises managed_script/1,
 // root only with profile.root true (the machine's opt-in as it reports it; the runner re-checks at start), and the
 // pinned version is not revoked (section 6.7).
-const scriptOfferedSQL = `coalesce(b.capabilities @> ARRAY['` + managedScriptCapability + `']
- AND (r.run_as<>'` + runAsRoot + `' OR b.profile @> '{"root":true}'::jsonb)
+const scriptOfferedSQL = `coalesce(` + scriptRunnerReadySQL + `
  AND NOT EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=r.script_version_id),false)`
 
 // taskOfferedSQL is the per-runner half of the eligibility of revision r for binding b: a catalog revision needs its

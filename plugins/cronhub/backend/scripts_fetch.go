@@ -12,8 +12,10 @@ import (
 // fetchScriptSQL reads the code of a script version for runner $4 of scope $2 and environment $3, and only when the
 // runner is meant to run it (managed-scripts.md 6.5, threat T8). The version must be pinned by one of:
 //
-//	(a) the active revision of a live job of the runner's scope and environment that targets the runner (what it
-//	    may claim, and what a Local runner fetches before it acknowledges the offer);
+//	(a) the active revision of a live, not paused job of the runner's scope and environment that targets the runner
+//	    and that the runner is eligible for as the claim requires it (managed_script/1, and profile.root for a root
+//	    revision; the revocation is answered separately below): what it may claim, and what a Local runner fetches
+//	    before it acknowledges the offer;
 //	(b) the revision of an attempt of the runner that is not finished (a claim in hand, a run in flight, also after
 //	    the job moved on to another revision: the run drains);
 //	(c) the revision of a Local schedule the runner still owns inside its window (stopped_at IS NULL and valid_until
@@ -31,7 +33,9 @@ const fetchScriptSQL = `SELECT v.id,encode(v.sha256,'hex'),v.interpreter,v.param
  FROM cronhub.script_versions v JOIN cronhub.scripts s ON s.id=v.script_id
  WHERE v.id=$1 AND s.scope_id=$2 AND (
    EXISTS(SELECT FROM cronhub.job_revisions r JOIN cronhub.jobs j ON j.active_revision_id=r.id
-          WHERE r.script_version_id=v.id AND j.scope_id=$2 AND j.env=$3 AND j.archived_at IS NULL AND $4=ANY(r.target_ids))
+          JOIN cronhub.runner_bindings b ON b.runner_id=$4
+          WHERE r.script_version_id=v.id AND j.scope_id=$2 AND j.env=$3 AND j.archived_at IS NULL AND j.pause_requested_at IS NULL
+            AND $4=ANY(r.target_ids) AND coalesce(` + scriptRunnerReadySQL + `,false))
    OR EXISTS(SELECT FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
              JOIN cronhub.job_revisions r ON r.id=t.revision_id
              WHERE t.runner_id=$4 AND t.scope_id=$2 AND a.finished_at IS NULL AND r.script_version_id=v.id)

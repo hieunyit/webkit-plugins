@@ -40,6 +40,8 @@ const (
 	manualResolveHold = time.Hour
 	// incidentNotifyInterval rate-limits notifications per (scope, kind): a storm is one coalesced message.
 	incidentNotifyInterval = 15 * time.Minute
+	// rootNewDigestKind is announced whatever its state and is not rate-limited (see announceableSQL).
+	rootNewDigestKind = "root_new_digest"
 	// maxIncidentRecipients bounds one notification round (members of the workspace group read for it).
 	maxIncidentRecipients = 500
 	// incidentSendsPerPass caps the notifications one pass sends, across all groups. The core refuses a plugin more than
@@ -647,10 +649,25 @@ type sendBudget struct {
 	stopped bool
 }
 
+// announceableSQL selects the incidents that still have to be announced (alias n, notified_at IS NULL is added by the
+// caller). An open incident is announced. A critical one is also announced after a user acknowledged or manually
+// resolved it before its turn: an operator action must never suppress a critical notification (the people who were not
+// looking at the page still have to hear of it). root_new_digest is announced in every state, including an automatic
+// resolution, because a new root code path is announced even when its 24 h window already ended. Warnings and the other critical
+// kinds with an auto resolution are not announced after the fact. An auto resolution is any end that was not a user
+// action on the incident: the condition cleared by itself, or an operator fixed the cause (a manual run that succeeds,
+// a reconcile), so a fast fix before the round can still pass without a message for those kinds (residual, accepted).
+const announceableSQL = `(n.status='open' OR (n.severity='critical' AND (n.kind='root_new_digest' OR n.status='acknowledged' OR n.resolution='manual')))`
+
+// coalesces reports whether (scope, kind) notifications are rate-limited to one round per incidentNotifyInterval.
+// root_new_digest is exempt: every new digest is announced in the next pass; digests opened in the same pass still
+// share one message, and a round in progress finishes before the next one starts.
+func coalesces(kind string) bool { return kind != rootNewDigestKind }
+
 // announceIncidents sends one notification per (scope, kind) for the incidents opened since the last one, at most one
-// round per incidentNotifyInterval: 1 000 runners going offline are one message with a count, not 1 000. Incidents that
-// were acknowledged or resolved before their turn are not announced. Without the notify capability, the directory or
-// the group-member read the incidents stay in-app only (list, Home) and nothing is sent.
+// round per incidentNotifyInterval: 1 000 runners going offline are one message with a count, not 1 000. Warnings
+// that were acknowledged or resolved before their turn are not announced (announceableSQL has the critical ones). Without
+// the notify capability, the directory or the group-member read the incidents stay in-app only (list, Home) and nothing is sent.
 //
 // A round (the frozen count and labels, delivered to each eligible recipient once) may take several passes when there
 // are more recipients than incidentSendsPerPass: the state table remembers the last recipient handled, so a split
@@ -665,7 +682,7 @@ func (p *Plugin) announceIncidents(ctx context.Context, now time.Time) error {
   UNION ALL
   SELECT n.scope_id, n.kind, 1, min(n.first_seen_at) FROM cronhub.incidents n
   LEFT JOIN cronhub.incident_notify_state s ON s.scope_id=n.scope_id AND s.kind=n.kind
-  WHERE n.notified_at IS NULL AND n.status='open' AND (s.scope_id IS NULL OR (s.pending_count=0 AND s.last_sent_at <= $1))
+  WHERE n.notified_at IS NULL AND `+announceableSQL+` AND (s.scope_id IS NULL OR (s.pending_count=0 AND (n.kind='root_new_digest' OR s.last_sent_at <= $1)))
   GROUP BY n.scope_id, n.kind) q ORDER BY pri, ord, scope_id, kind LIMIT 200`, now.Add(-incidentNotifyInterval))
 	if err != nil {
 		return err
@@ -739,7 +756,7 @@ func (p *Plugin) announceGroup(ctx context.Context, scope uuid.UUID, kind string
 		return err
 	}
 	if round.count == 0 {
-		if now.Sub(round.lastSent) < incidentNotifyInterval {
+		if coalesces(kind) && now.Sub(round.lastSent) < incidentNotifyInterval {
 			return nil // coalesced into the next message
 		}
 		if err := p.claimIncidents(ctx, scope, kind, now); err != nil {
@@ -774,15 +791,15 @@ func (p *Plugin) claimIncidents(ctx context.Context, scope uuid.UUID, kind strin
 		if err != nil {
 			return err
 		}
-		if r.count > 0 || now.Sub(r.lastSent) < incidentNotifyInterval {
+		if r.count > 0 || (coalesces(kind) && now.Sub(r.lastSent) < incidentNotifyInterval) {
 			return nil
 		}
 		var count int
 		var critical bool
 		var labels []string
 		if err := tx.QueryRow(ctx, `WITH c AS (
-  SELECT id, subject_label, severity, first_seen_at FROM cronhub.incidents
-  WHERE scope_id=$1 AND kind=$2 AND status='open' AND notified_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED
+  SELECT n.id, n.subject_label, n.severity, n.first_seen_at FROM cronhub.incidents n
+  WHERE n.scope_id=$1 AND n.kind=$2 AND n.notified_at IS NULL AND `+announceableSQL+` ORDER BY n.id FOR UPDATE SKIP LOCKED
 ), u AS (UPDATE cronhub.incidents n SET notified_at=$3 FROM c WHERE n.id=c.id RETURNING n.id)
 SELECT count(*), coalesce(bool_or(c.severity='critical'), false),
        coalesce((array_agg(c.subject_label ORDER BY c.first_seen_at, c.id))[1:3], '{}')
@@ -965,7 +982,11 @@ func incidentMessage(scope uuid.UUID, kind string, count int, labels []string) (
 		more = fmt.Sprintf(" +%d", count-len(labels))
 	}
 	body := module.I18n{"vi": "Gồm: " + list + more, "en": "Including: " + list + more}
-	return title, body, "/cronhub/incidents?scope=" + scopeQueryValue(scope) + "&status=open&kind=" + kind
+	link := "/cronhub/incidents?scope=" + scopeQueryValue(scope) + "&kind=" + kind
+	if kind != rootNewDigestKind { // a root_new_digest is announced in any state, so its list is not narrowed to open
+		link += "&status=open"
+	}
+	return title, body, link
 }
 
 // scopeQueryValue is the shell's scope reference for a workspace, percent-encoded for a link.
