@@ -7,6 +7,7 @@ import (
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
 	"github.com/hieunyit/webkit/go/module"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -80,6 +81,44 @@ func TestPlanCacheModeAutoInPluginTransactions(t *testing.T) {
 	}
 }
 
+// modeProbeTx records `SHOW plan_cache_mode` on the first statement the handler runs after the wrapper's SET LOCAL.
+type modeProbeTx struct {
+	inner module.TxRunner
+	mode  *string
+}
+
+func (m modeProbeTx) WithTx(ctx context.Context, fn func(pgx.Tx) error) error {
+	return m.inner.WithTx(ctx, func(tx pgx.Tx) error { return fn(&probedTx{Tx: tx, mode: m.mode}) })
+}
+
+type probedTx struct {
+	pgx.Tx
+	mode *string
+	n    int
+}
+
+func (p *probedTx) note(ctx context.Context) {
+	p.n++
+	if p.n == 2 { // 1 is SET LOCAL, 2 the first statement of the request
+		_ = p.Tx.QueryRow(ctx, "SHOW plan_cache_mode").Scan(p.mode)
+	}
+}
+
+func (p *probedTx) Exec(ctx context.Context, q string, a ...any) (pgconn.CommandTag, error) {
+	p.note(ctx)
+	return p.Tx.Exec(ctx, q, a...)
+}
+
+func (p *probedTx) QueryRow(ctx context.Context, q string, a ...any) pgx.Row {
+	p.note(ctx)
+	return p.Tx.QueryRow(ctx, q, a...)
+}
+
+func (p *probedTx) Query(ctx context.Context, q string, a ...any) (pgx.Rows, error) {
+	p.note(ctx)
+	return p.Tx.Query(ctx, q, a...)
+}
+
 func TestPlanCacheModeAutoOnMachineRequest(t *testing.T) {
 	h := newLocalHarness(t)
 	cfg := h.db.Config().Copy()
@@ -89,14 +128,37 @@ func TestPlanCacheModeAutoOnMachineRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	h.db, h.p.deps.DB, h.p.deps.Tx = pool, pool, testControlTx{pool}
-	if code, out := h.post("heartbeat", map[string]any{"tasks": []taskRef{}}); code != 204 {
-		t.Fatalf("heartbeat: %d %v", code, out)
+	var mode string
+	h.db, h.p.deps.DB, h.p.deps.Tx = pool, pool, modeProbeTx{inner: testControlTx{pool}, mode: &mode}
+	for _, op := range []string{"heartbeat", "claim"} {
+		mode = ""
+		body := map[string]any{"tasks": []taskRef{}}
+		if code, out := h.post(op, body); code != 204 {
+			t.Fatalf("%s: %d %v", op, code, out)
+		}
+		if mode != "auto" {
+			t.Fatalf("%s: the request transaction ran with plan_cache_mode=%q, want auto", op, mode)
+		}
 	}
-	// pg_stat_statements is not required: the machine path went through hostTx, whose SHOW is asserted above; here the
-	// request must still succeed on a force_custom_plan pool and leave the pool setting alone.
 	if got := showPlanMode(t, pool); got != "force_custom_plan" {
 		t.Fatalf("pool default changed: %q", got)
+	}
+}
+
+// Init wraps deps.Tx, so the transactions that do not go through hostTx (dispatch, incidents, reads, sweeps) run in auto.
+func TestPlanCacheModeAutoThroughInit(t *testing.T) {
+	pool := forcedPlanPool(t)
+	p := &Plugin{}
+	if err := p.Init(context.Background(), module.Deps{DB: pool, Tx: testControlTx{pool}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.deps.Tx.WithTx(context.Background(), func(tx pgx.Tx) error {
+		if got := showPlanMode(t, tx); got != "auto" {
+			t.Errorf("Init-wrapped Tx: plan_cache_mode = %q, want auto", got)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

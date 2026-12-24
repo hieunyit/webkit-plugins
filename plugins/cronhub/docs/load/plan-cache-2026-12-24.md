@@ -30,7 +30,8 @@ Throwaway PostgreSQL 16 (`pg_stat_statements.track=all`, `track_planning=on`), p
 
 | | before | after |
 |---|---|---|
-| DB container CPU, cgroup mean over the measured window | **1.65 cores** | **1.02 cores** (-38 %) |
+| DB container CPU, cgroup `cpu.stat` sampled every 5 s over the measured window | 1.65 cores | 1.02 cores (-38 %) |
+| DB container CPU, mean of `docker stats` in `resources.csv` over the same window (60 samples) | **1.76 cores** | **1.08 cores** (-39 %) |
 | DB CPU, harness R3-cpu mean / p95 / max | 176 % / 322 % / 569 % | 108 % / 198 % / 220 % |
 | claim p95 normal / burst (ms) | 74 / 155 | 51 / 63 |
 | claim worst, normal class (ms) | 321 | 131 |
@@ -41,6 +42,8 @@ Throwaway PostgreSQL 16 (`pg_stat_statements.track=all`, `track_planning=on`), p
 The reduction is smaller than the profile's diagnostic (-61 % at 300 hosts, all pools in `auto`) because the lookups outside the plugin transaction keep `force_custom_plan` (section 1).
 
 Gates that fail in both runs, unchanged by this change: C1 (`drained=false`, caused by the shortened `--drain 1m`, as in the profile), D1 (burst queue drain p95 42 s before, 45 s after; not analysed here, the claim latency itself is far below it in both runs) and R3-cpu (mean over 60 % in both; reported for comparison).
+
+The micro benchmark script is `results/2026-12-24-plancache-before/zz_bench_test.go.txt` (a temporary `_test.go` in package `backend`, run on the before and after trees).
 
 ## 5. Tests
 

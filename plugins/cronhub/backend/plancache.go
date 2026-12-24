@@ -13,7 +13,7 @@ import (
 // meant for the core's catch-all list filters), so every statement of this plugin, and every statement inside the
 // plpgsql functions it calls (core_api.machine_require), is planned again on each execution. The DB profile of
 // 2026-12-24 measured 74 % of statement time as planning; the claim query alone costs ~28 ms of planning per call
-// against ~0.05 ms with a reused generic plan. The plugin's statements have fixed shapes (no catch-all filters), so
+// against ~0.05 ms with a reused generic plan. The plugin's statements have fixed shapes (no unanchored catch-all filters: every one is keyed by an id), so
 // the server default (auto) is right for them. SET LOCAL is transaction-scoped: it ends with the commit or rollback,
 // never leaks into the pooled connection, and plan_cache_mode is an ordinary user-settable GUC (no privilege needed,
 // not on the plugin SQL guard's deny list). Statements outside a transaction (pool.Query/Exec) keep the pool default.

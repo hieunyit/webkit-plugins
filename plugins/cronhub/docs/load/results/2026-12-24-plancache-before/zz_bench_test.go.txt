@@ -1,0 +1,45 @@
+package backend
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestZZPlanBench(t *testing.T) {
+	h := newLocalHarness(t)
+	cfg := h.db.Config().Copy()
+	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	h.db, h.p.deps.DB, h.p.deps.Tx = pool, pool, testControlTx{pool}
+	if os.Getenv("BENCH_INIT_WRAP") != "" {
+		h.p.deps.Tx = withAutoPlan(h.p.deps.Tx)
+	}
+	ctx := context.Background()
+	h.exec(`CREATE EXTENSION IF NOT EXISTS pg_stat_statements`)
+	task := []taskRef{{"demo", "1", "policy", "1"}}
+	for i := 0; i < 20; i++ { // warm
+		h.post("heartbeat", map[string]any{"tasks": task, "capabilities": []string{"local_schedule/1"}})
+		h.post("claim", map[string]any{"tasks": task})
+	}
+	h.exec(`SELECT pg_stat_statements_reset()`)
+	const n = 500
+	for i := 0; i < n; i++ {
+		h.post("heartbeat", map[string]any{"tasks": task, "capabilities": []string{"local_schedule/1"}})
+		h.post("claim", map[string]any{"tasks": task})
+	}
+	var calls, plans int64
+	var planMs, execMs float64
+	err = pool.QueryRow(ctx, `SELECT coalesce(sum(calls),0), coalesce(sum(plans),0), coalesce(sum(total_plan_time),0), coalesce(sum(total_exec_time),0) FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) AND query NOT ILIKE '%pg_stat_statements%'`).Scan(&calls, &plans, &planMs, &execMs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("BENCH requests=%d statements: calls=%d plans=%d plan_ms=%.1f exec_ms=%.1f plan_share=%.0f%% plans/request=%.1f plan_ms/request=%.2f\n", 2*n, calls, plans, planMs, execMs, 100*planMs/(planMs+execMs), float64(plans)/(2*n), planMs/(2*n))
+}

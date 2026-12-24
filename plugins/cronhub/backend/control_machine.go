@@ -298,8 +298,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 	}
 }
 
-// claimQuery is the claim statement. Planning cost: it is planned on every call (the runner id makes the generic plan
-// lose against a custom one), so it is split by a materialized candidate list. The fence keeps the planner from joining
+// claimQuery is the claim statement. Planning cost: the 9-table join is expensive to plan. Webkit pools default to
+// force_custom_plan (re-planned on every call, ~28 ms); plugin transactions run with plan_cache_mode=auto (plancache.go),
+// where a generic plan is adopted after a few calls (~0.05 ms). It is split by a materialized candidate list so that
+// plan, custom or generic, stays small. The fence keeps the planner from joining
 // all nine tables in one search: cand is the keyed part (this runner's targets, only their queued/claimed attempts), the
 // outer query reaches every other table by primary key (docs/load/claim-plan-2026-12-24.md).
 //
