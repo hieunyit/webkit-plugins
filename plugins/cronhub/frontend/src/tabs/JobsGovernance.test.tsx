@@ -2,6 +2,7 @@
 // Governance UI of 0.6.0: the approval_kind filter and badge, the self-approval notice of the approve dialog, the
 // publish dialog copy (drain, pause cleared, Local handover) and the run maximum shown to the approver.
 import type { Job } from '../api/client';
+import { catalogJobFields } from '../testing/fixtures';
 import { click } from '../testing/harness';
 import { mountAt, settle } from '../testing/router';
 import JobsTab from './JobsTab';
@@ -17,7 +18,7 @@ vi.mock('../lib/nav', async (importOriginal) => ({ ...(await importOriginal<type
 
 const base: Job = {
   id: 'j', scope_id: 's', env: 'dev', slug: 'job-a', version: 1, active_revision_id: null, paused_at: null, latest_revision_id: 'rev-1', latest_state: 'approved',
-  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null, max_run_seconds: 21600, concurrency_policy: 'skip', max_parallel: 1,
+  catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_ids: ['x'], schedule: '0 * * * *', timezone: 'UTC', offline_ttl_seconds: null, max_run_seconds: 21600, ...catalogJobFields,
 };
 let jobs: Job[];
 let revisionAuthor: string;

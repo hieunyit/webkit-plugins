@@ -7,7 +7,8 @@ import { Alert, DataRegion, DataTable, DetailPage, DetailPageFallback, PageConta
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
-import { RunStatusBadge } from '../components/badges';
+import { RootBadge, RunStatusBadge } from '../components/badges';
+import { Digest } from '../components/Digest';
 import { ExecutionTimeline } from '../components/ExecutionTimeline';
 import { LogDownloadButton } from '../components/LogDownloadButton';
 import { ReconcileDialog, type ReconcileTarget } from '../components/ReconcileDialog';
@@ -16,7 +17,9 @@ import type { CellContext, Columns } from '../lib/columns';
 import { isNotFound } from '../lib/errors';
 import { useCronHubLabels } from '../lib/labels';
 import { canCancelAttempt, canReconcileAttempt } from '../lib/rules';
-import { TAB_PATHS, jobPath, useBackToList, useCronHubNavigate, useRouteParam } from '../lib/nav';
+import { TAB_PATHS, jobPath, scriptPath, useBackToList, useCronHubNavigate, useRouteParam } from '../lib/nav';
+import { interpreterLabel } from '../lib/scripts';
+import { isRoot } from '../lib/scriptJobs';
 import { toAttemptRows, type AttemptRow } from '../lib/rows';
 import { useScopeId } from '../lib/scope';
 
@@ -110,6 +113,32 @@ export default function ExecutionDetailPage() {
           <div><dt className="font-medium">{t('run.revision')}</dt><dd>{detail.revision_id}</dd></div>
           <div><dt className="font-medium">{t('run.job')}</dt><dd><button type="button" className="underline" onClick={() => go(jobPath(detail.job_id))}>{detail.slug}</button></dd></div>
         </dl>
+        {detail.task_kind === 'script' && detail.script && (
+          <section aria-labelledby="cronhub-run-script" className="space-y-2" data-testid="execution-script">
+            <h2 id="cronhub-run-script" className="text-base font-semibold">{t('run.script.title')}</h2>
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div><dt className="font-medium">{t('run.script.name')}</dt><dd><button type="button" className="underline" onClick={() => go(scriptPath(detail.script?.script_id ?? ''))}>{detail.script.name}</button> <span className="text-[var(--wk-muted-fg)]">({detail.script.slug})</span></dd></div>
+              <div><dt className="font-medium">{t('run.script.version')}</dt><dd>{t('run.script.versionNumber', { number: detail.script.version_number })}</dd></div>
+              <div><dt className="font-medium">{t('script.interpreter')}</dt><dd>{interpreterLabel(t, detail.script.interpreter)}</dd></div>
+              <div><dt className="font-medium">{t('run.script.runAs')}</dt><dd>{isRoot(detail.script.run_as) ? <RootBadge /> : detail.script.run_as}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-medium">{t('script.sha256')}</dt><dd><Digest value={detail.script.sha256} full /></dd></div>
+              <div className="sm:col-span-2"><dt className="font-medium">{t('run.script.effectiveDigest')}</dt><dd>{detail.effective_args_digest ? <Digest value={detail.effective_args_digest} full /> : t('common.notSet')}</dd></div>
+            </dl>
+            <h3 className="text-sm font-medium">{t('run.script.manualValues')}</h3>
+            {Object.keys(detail.arguments ?? {}).length === 0 ? <p className="text-sm">{t('run.script.noManualValues')}</p> : (
+              <table className="w-full text-left text-sm">
+                <caption className="sr-only">{t('run.script.manualValues')}</caption>
+                <thead><tr className="border-b border-[var(--wk-border)]"><th scope="col" className="p-2 font-medium">{t('run.script.argName')}</th><th scope="col" className="p-2 font-medium">{t('run.script.argValue')}</th></tr></thead>
+                <tbody>
+                  {Object.entries(detail.arguments ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => (
+                    <tr key={name} className="border-b border-[var(--wk-border)]"><th scope="row" className="p-2 font-mono font-normal">{name}</th><td className="p-2 font-mono">{String(value)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="text-sm text-[var(--wk-muted-fg)]">{t('run.script.metadataOnly')}</p>
+          </section>
+        )}
         {attempts.some((a) => canReconcileAttempt(a.status)) && (
           <Alert variant="warning" role="status">
             {t('run.unknownBanner')}{can.manage ? '' : ` ${t('run.unknownBannerNoAccess')}`}

@@ -61,7 +61,7 @@ const (
 
 var (
 	incidentKinds = []string{"attempt_failed", "attempt_unknown", "tick_missed", "runner_offline",
-		"runner_reenroll_required", "local_offline_expired", "pause_unacknowledged"}
+		"runner_reenroll_required", "local_offline_expired", "pause_unacknowledged", "root_new_digest"}
 	incidentSeverities = []string{"critical", "warning"}
 	incidentStatuses   = []string{incidentOpen, incidentAcknowledged, incidentResolved}
 )
@@ -75,6 +75,7 @@ var incidentKindLabels = map[string][2]string{
 	"runner_reenroll_required": {"Runner cần đăng ký lại", "Runners needing re-enrollment"},
 	"local_offline_expired":    {"Lịch cục bộ hết hạn offline", "Local schedules past the offline limit"},
 	"pause_unacknowledged":     {"Tạm dừng chưa được runner xác nhận", "Pauses not acknowledged by the runner"},
+	"root_new_digest":          {"Mã mới chạy với quyền root", "New code started as root"},
 }
 
 // incidentConditions turns the current database state into one row per (scope, kind, subject) and applies it to the
@@ -98,6 +99,12 @@ var incidentKindLabels = map[string][2]string{
 // manually resolved state condition does not reopen for manualResolveHold; an event kind reopens at once, and only for
 // an event newer than the resolution.
 //
+// root_new_digest (managed-scripts.md 4.3) is an event kind too: one incident per first root start of a key (runner,
+// code reference, run_as, effective arguments digest) in cronhub.root_first_starts, open (critical, notified through
+// the grouped per-(scope, kind) rounds below) for 24 h after that start, then resolved automatically. The key is the
+// subject, so a new key is a new incident and a new notification, and a repeat of a known key inserts no row and
+// changes nothing. A manual resolution is a floor like for the failures, so it is not reopened.
+//
 // last_seen_at moves only when something changed (a new event, a new label or detail, more unknown attempts): a pass
 // over an unchanged condition rewrites nothing.
 const incidentReconcileSQL = `
@@ -110,7 +117,7 @@ WITH ev AS (
   SELECT DISTINCT ON (h.scope_id, h.kind, h.subject_key) h.scope_id, h.kind, h.subject_key,
          CASE WHEN h.resolution='manual' THEN greatest(h.last_event_at, h.resolved_at) ELSE h.last_event_at END AS at
   FROM cronhub.incidents h
-  WHERE h.status='resolved' AND h.kind IN ('attempt_failed','tick_missed') AND h.resolved_at > $2
+  WHERE h.status='resolved' AND h.kind IN ('attempt_failed','tick_missed','root_new_digest') AND h.resolved_at > $2
   ORDER BY h.scope_id, h.kind, h.subject_key, h.resolved_at DESC
 ), raw AS (
   SELECT e.scope_id, e.env, e.kind, 'job' AS subject_type, e.job_id::text AS subject_key, e.job_id, NULL::uuid AS runner_id,
@@ -144,6 +151,14 @@ WITH ev AS (
   FROM cronhub.schedule_assignments sa JOIN cronhub.jobs j ON j.id=sa.job_id JOIN cronhub.runners r ON r.id=sa.runner_id
   WHERE sa.stopped_at IS NULL AND sa.valid_until > $1 AND sa.pause_acked_at IS NULL AND j.archived_at IS NULL
     AND j.pause_requested_at IS NOT NULL AND j.pause_requested_at <= $4
+  UNION ALL
+  SELECT t.scope_id, t.env, 'root_new_digest', 'assignment', rk.key, t.job_id, f.runner_id,
+         j.slug||' / '||t.runner_name, f.first_started_at, t.execution_id, f.attempt_id, t.runner_name
+  FROM cronhub.root_first_starts f JOIN cronhub.execution_attempts a ON a.id=f.attempt_id
+  JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
+  CROSS JOIN LATERAL (SELECT 'root:'||f.runner_id::text||':'||f.code_ref||':'||encode(f.effective_args_digest,'hex') AS key) rk
+  LEFT JOIN floors fl ON fl.scope_id=t.scope_id AND fl.kind='root_new_digest' AND fl.subject_key=rk.key
+  WHERE f.first_started_at > $2 AND f.first_started_at <= $1 AND (fl.at IS NULL OR f.first_started_at > fl.at)
 ), grouped AS (
   SELECT r.scope_id, r.kind, r.subject_key, i.id AS existing_id,
          (array_agg(r.subject_type))[1] AS subject_type, (array_agg(r.env))[1] AS env,
@@ -178,7 +193,7 @@ WITH ev AS (
   INSERT INTO cronhub.incidents (id, scope_id, env, kind, severity, subject_type, subject_key, job_id, runner_id, subject_label,
                                  status, first_seen_at, last_seen_at, last_event_at, occurrences, detail)
   SELECT gen_random_uuid(), c.scope_id, c.env, c.kind,
-         CASE WHEN c.kind IN ('attempt_failed','attempt_unknown','local_offline_expired') THEN 'critical' ELSE 'warning' END,
+         CASE WHEN c.kind IN ('attempt_failed','attempt_unknown','local_offline_expired','root_new_digest') THEN 'critical' ELSE 'warning' END,
          c.subject_type, c.subject_key, c.job_id, c.runner_id, c.label, 'open',
          least($1::timestamptz, coalesce(c.first_event_at, $1::timestamptz)), $1, c.last_event_at,
          CASE WHEN c.kind='attempt_unknown' THEN greatest(c.rows_n, 1) ELSE greatest(c.new_events, 1) END, c.detail
@@ -206,7 +221,7 @@ WITH fin AS MATERIALIZED (
   SELECT DISTINCT ON (h.scope_id, h.kind, h.subject_key) h.scope_id, h.kind, h.subject_key,
          CASE WHEN h.resolution='manual' THEN greatest(h.last_event_at, h.resolved_at) ELSE h.last_event_at END AS at
   FROM cronhub.incidents h
-  WHERE h.status='resolved' AND h.kind IN ('attempt_failed','tick_missed') AND h.resolved_at > $2
+  WHERE h.status='resolved' AND h.kind IN ('attempt_failed','tick_missed','root_new_digest') AND h.resolved_at > $2
   ORDER BY h.scope_id, h.kind, h.subject_key, h.resolved_at DESC
 ), raw AS (
   SELECT e.scope_id, e.env, e.kind, 'job' AS subject_type, e.job_id::text AS subject_key, e.job_id, NULL::uuid AS runner_id,
@@ -240,6 +255,14 @@ WITH fin AS MATERIALIZED (
   FROM cronhub.schedule_assignments sa JOIN cronhub.jobs j ON j.id=sa.job_id JOIN cronhub.runners r ON r.id=sa.runner_id
   WHERE sa.stopped_at IS NULL AND sa.valid_until > $1 AND sa.pause_acked_at IS NULL AND j.archived_at IS NULL
     AND j.pause_requested_at IS NOT NULL AND j.pause_requested_at <= $4
+  UNION ALL
+  SELECT t.scope_id, t.env, 'root_new_digest', 'assignment', rk.key, t.job_id, f.runner_id,
+         j.slug||' / '||t.runner_name, f.first_started_at, t.execution_id, f.attempt_id, t.runner_name
+  FROM cronhub.root_first_starts f JOIN cronhub.execution_attempts a ON a.id=f.attempt_id
+  JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
+  CROSS JOIN LATERAL (SELECT 'root:'||f.runner_id::text||':'||f.code_ref||':'||encode(f.effective_args_digest,'hex') AS key) rk
+  LEFT JOIN floors fl ON fl.scope_id=t.scope_id AND fl.kind='root_new_digest' AND fl.subject_key=rk.key
+  WHERE f.first_started_at > $2 AND f.first_started_at <= $1 AND (fl.at IS NULL OR f.first_started_at > fl.at)
 ), grouped AS (
   SELECT r.scope_id, r.kind, r.subject_key, i.id AS existing_id,
          (array_agg(r.subject_type))[1] AS subject_type, (array_agg(r.env))[1] AS env,
@@ -274,7 +297,7 @@ WITH fin AS MATERIALIZED (
   INSERT INTO cronhub.incidents (id, scope_id, env, kind, severity, subject_type, subject_key, job_id, runner_id, subject_label,
                                  status, first_seen_at, last_seen_at, last_event_at, occurrences, detail)
   SELECT gen_random_uuid(), c.scope_id, c.env, c.kind,
-         CASE WHEN c.kind IN ('attempt_failed','attempt_unknown','local_offline_expired') THEN 'critical' ELSE 'warning' END,
+         CASE WHEN c.kind IN ('attempt_failed','attempt_unknown','local_offline_expired','root_new_digest') THEN 'critical' ELSE 'warning' END,
          c.subject_type, c.subject_key, c.job_id, c.runner_id, c.label, 'open',
          least($1::timestamptz, coalesce(c.first_event_at, $1::timestamptz)), $1, c.last_event_at,
          CASE WHEN c.kind='attempt_unknown' THEN greatest(c.rows_n, 1) ELSE greatest(c.new_events, 1) END, c.detail

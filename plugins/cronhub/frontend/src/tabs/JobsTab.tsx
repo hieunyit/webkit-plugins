@@ -7,11 +7,12 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi, type Job } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { FilterProblems } from '../components/FilterProblems';
-import { RevisionStateBadge } from '../components/badges';
+import { RevisionStateBadge, RootBadge } from '../components/badges';
 import { JobEditDialog } from '../components/JobEditDialog';
 import { RowActions, type RowAction } from '../components/RowActions';
 import type { CellContext, Columns } from '../lib/columns';
-import { APPROVAL_KINDS, ENVIRONMENTS, JOB_MODES, JOB_STATES, filterProblems, searchParam } from '../lib/filters';
+import { APPROVAL_KINDS, ENVIRONMENTS, JOB_MODES, JOB_STATES, TASK_KINDS, filterProblems, searchParam } from '../lib/filters';
+import { ROOT_ACCOUNT, isRoot } from '../lib/scriptJobs';
 import { useCronHubLabels } from '../lib/labels';
 import { canRunJob } from '../lib/rules';
 import { jobPath, useCronHubNavigate } from '../lib/nav';
@@ -26,6 +27,9 @@ const URL_SPEC = {
   mode: { default: '', oneOf: ['', ...JOB_MODES] },
   env: { default: '', oneOf: ['', ...ENVIRONMENTS] },
   approval_kind: { default: '', oneOf: ['', ...APPROVAL_KINDS] },
+  task_kind: { default: '', oneOf: ['', ...TASK_KINDS] },
+  // The API takes account names; the list offers the one that needs a label (root).
+  run_as: { default: '', oneOf: ['', ROOT_ACCOUNT] },
   page_token: PAGE_TOKEN_FIELD,
   page_size: PAGE_SIZE_FIELD,
 } as const;
@@ -43,7 +47,7 @@ export default function JobsTab() {
   const [editor, setEditor] = useState<{ job: Job | null } | null>(null);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
 
-  const filterKey = [url.q, url.latest_state, url.mode, url.env, url.approval_kind].join('|');
+  const filterKey = [url.q, url.latest_state, url.mode, url.env, url.approval_kind, url.task_kind, url.run_as].join('|');
   const jobs = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'jobs', scopeId, filterKey, url.page_size, url.page_token],
     enabled: !!scopeId,
@@ -58,16 +62,20 @@ export default function JobsTab() {
         mode: url.mode ? (url.mode as (typeof JOB_MODES)[number]) : undefined,
         env: url.env || undefined,
         approval_kind: url.approval_kind ? (url.approval_kind as (typeof APPROVAL_KINDS)[number]) : undefined,
+        task_kind: url.task_kind ? (url.task_kind as (typeof TASK_KINDS)[number]) : undefined,
+        run_as: url.run_as || undefined,
       },
     }),
   });
   const problems = filterProblems(jobs.error);
-  const filterLabels = Object.fromEntries(['q', 'latest_state', 'mode', 'env', 'approval_kind'].map((k) => [k, L.filter(k)]));
+  const filterLabels = Object.fromEntries(['q', 'latest_state', 'mode', 'env', 'approval_kind', 'task_kind', 'run_as'].map((k) => [k, L.filter(k)]));
   const filters: ListFilter[] = [
     { key: 'latest_state', label: L.filter('latest_state'), value: url.latest_state, options: JOB_STATES.map((v) => ({ value: v, label: L.revisionState(v) })), onChange: (v) => setUrl({ latest_state: v }) },
     { key: 'mode', label: L.filter('mode'), value: url.mode, options: JOB_MODES.map((v) => ({ value: v, label: L.mode(v) })), onChange: (v) => setUrl({ mode: v }) },
     { key: 'env', label: L.filter('env'), value: url.env, options: ENVIRONMENTS.map((v) => ({ value: v, label: L.env(v) })), onChange: (v) => setUrl({ env: v }) },
     { key: 'approval_kind', label: L.filter('approval_kind'), value: url.approval_kind, options: APPROVAL_KINDS.map((v) => ({ value: v, label: v === 'self' ? t('job.approvalKind.self') : t('job.approvalKind.independent') })), onChange: (v) => setUrl({ approval_kind: v }) },
+    { key: 'task_kind', label: L.filter('task_kind'), value: url.task_kind, options: TASK_KINDS.map((v) => ({ value: v, label: L.taskKind(v) })), onChange: (v) => setUrl({ task_kind: v }) },
+    { key: 'run_as', label: L.filter('run_as'), value: url.run_as, options: [{ value: ROOT_ACCOUNT, label: t('job.script.rootBadge') }], onChange: (v) => setUrl({ run_as: v }) },
   ];
   const paging = useUrlPagination(url.page_token, setUrl, jobs.data?.next_page_token);
 
@@ -96,13 +104,19 @@ export default function JobsTab() {
         setEditor({ job: row });
         break;
       case 'approve':
-        setSpec({ title: t('job.dialog.approve', { slug: row.slug }), target, revision: { jobId: row.id, revisionId: row.latest_revision_id }, approving: true, confirmLabel: L.action('approve'), danger: false, confirm: true, build: (reason) => ({ kind: 'approveRevision', ...base, revisionId: row.latest_revision_id, reason }) });
+        setSpec({ title: t('job.dialog.approve', { slug: row.slug }), target, revision: { jobId: row.id, revisionId: row.latest_revision_id, activeRevisionId: row.active_revision_id }, approving: true, confirmLabel: L.action('approve'), danger: false, confirm: true, build: (reason) => ({ kind: 'approveRevision', ...base, revisionId: row.latest_revision_id, reason }) });
         break;
       case 'publish':
         setSpec({ title: t('job.dialog.publish', { slug: row.slug }), target: [...target, ...publishNotes(row)], inFlightJobId: row.id, drain: { jobId: row.id, activeRevisionId: row.active_revision_id, local: row.mode === 'local' }, revision: { jobId: row.id, revisionId: row.latest_revision_id }, confirmLabel: L.action('publish'), danger: false, confirm: true, build: (reason) => ({ kind: 'publishRevision', ...base, revisionId: row.latest_revision_id, reason }) });
         break;
       case 'run':
-        setSpec({ title: t('job.dialog.run', { slug: row.slug }), target: [...target, t('job.consequence.run')], confirmLabel: L.action('run'), danger: false, confirm: false, build: (reason) => ({ kind: 'runJob', ...base, reason }) });
+        // The job row reports the latest revision; the run uses the active one. The dialog reads the active revision
+        // when it may be a script (Manual values) and shows typed inputs for its manual parameters.
+        setSpec({
+          title: t('job.dialog.run', { slug: row.slug }), target: [...target, t('job.consequence.run')], confirmLabel: L.action('run'), danger: false, confirm: false,
+          manualRun: row.active_revision_id && (row.latest_revision_id !== row.active_revision_id || row.task_kind === 'script') ? { jobId: row.id, revisionId: row.active_revision_id } : undefined,
+          build: (reason, extra) => ({ kind: 'runJob', ...base, reason, arguments: extra?.arguments && Object.keys(extra.arguments).length > 0 ? extra.arguments : undefined }),
+        });
         break;
       case 'resume':
         setSpec({ title: t('job.dialog.resume', { slug: row.slug }), target: [...target, t('job.consequence.resume')], confirmLabel: L.action('resume'), danger: false, confirm: true, build: (reason) => ({ kind: 'resumeJob', ...base, reason }) });
@@ -123,6 +137,12 @@ export default function JobsTab() {
         {row.original.latest_approval_kind === 'self' && <Badge variant="warning">{t('job.selfApproved')}</Badge>}
       </span>
     ) },
+    { id: 'task', accessorFn: (j: Job) => j.task_kind, header: L.column('task'), enableSorting: false, cell: ({ row }: CellContext<Job>) => (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        {L.taskKind(row.original.task_kind ?? 'catalog')}
+        {row.original.task_kind === 'script' && isRoot(row.original.run_as) && <RootBadge />}
+      </span>
+    ), meta: { hideOnMobile: true } },
     { id: 'mode', accessorKey: 'mode', header: L.column('mode'), cell: ({ getValue }: CellContext<Job>) => L.mode(String(getValue())), meta: { hideOnMobile: true } },
     { id: 'schedule', accessorFn: (j: Job) => j.schedule ?? '', header: L.column('schedule'), cell: ({ row }: CellContext<Job>) => (row.original.schedule ? (row.original.timezone ? `${row.original.schedule} (${row.original.timezone})` : row.original.schedule) : t('common.notSet')), meta: { hideOnMobile: true } },
     { id: 'actions', header: t('common.actions'), enableSorting: false, cell: ({ row }: CellContext<Job>) => <RowActions actions={handlers.current.rowActions(row.original)} onAction={(a) => handlers.current.ask(row.original, a)} /> },
@@ -140,7 +160,7 @@ export default function JobsTab() {
         searchDebounceMs={300}
         searchPlaceholder={t('filters.searchJobs')}
         filters={filters}
-        onClearAllFilters={() => setUrl({ q: '', latest_state: '', mode: '', env: '', approval_kind: '' })}
+        onClearAllFilters={() => setUrl({ q: '', latest_state: '', mode: '', env: '', approval_kind: '', task_kind: '', run_as: '' })}
         primaryAction={<Button disabledReason={can.write ? undefined : t('job.requiresWrite')} onClick={() => setEditor({ job: null })}>{t('job.createAction')}</Button>}
         tableProps={{
           tableId: 'cronhub.jobs',
@@ -148,7 +168,7 @@ export default function JobsTab() {
           columns,
           isLoading: jobs.isLoading,
           error: problems.length > 0 ? null : jobs.error,
-          filtered: Boolean(searchParam(url.q) || url.latest_state || url.mode || url.env || url.approval_kind),
+          filtered: Boolean(searchParam(url.q) || url.latest_state || url.mode || url.env || url.approval_kind || url.task_kind || url.run_as),
           onRetry: () => void jobs.refetch(),
           onRowClick: (row: Job) => go(jobPath(row.id)),
           getRowLabel: (row: Job) => row.slug,

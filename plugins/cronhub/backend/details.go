@@ -27,8 +27,18 @@ func detailJobSQL() string {
 // sum of the attempt versions: every attempt version only grows and attempts are never removed, so it changes
 // whenever any attempt does. It is a change token for caching, not an If-Match target: cancel takes the
 // attempt's own version from attempts[].version.
+//
+// A script execution (B6) also carries the script it ran (version, digest, interpreter, account; metadata only, the
+// source is on the script page with its own permission), the Manual values (arguments, null for a scheduled run)
+// and the digest of the effective arguments. Both are null for a catalog execution.
 const detailExecutionSQL = `SELECT jsonb_build_object('id',e.id,'scope_id',e.scope_id,'env',e.env,'job_id',e.job_id,'slug',j.slug,
  'revision_id',e.revision_id,'trigger_kind',e.trigger_kind,'scheduled_for_utc',e.scheduled_for_utc,'parent_id',e.parent_id,
+ 'task_kind',(SELECT r.task_kind FROM cronhub.job_revisions r WHERE r.id=e.revision_id),
+ 'script',(SELECT jsonb_build_object('script_id',s.id,'slug',s.slug,'name',s.name,'script_version_id',v.id,'version_number',v.version_number,
+   'sha256',encode(r.script_digest,'hex'),'interpreter',v.interpreter,'run_as',r.run_as)
+   FROM cronhub.job_revisions r JOIN cronhub.script_versions v ON v.id=r.script_version_id JOIN cronhub.scripts s ON s.id=v.script_id
+   WHERE r.id=e.revision_id),
+ 'arguments',e.arguments,'effective_args_digest',encode(e.effective_args_digest,'hex'),
  'created_at',e.created_at,'targets',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'runner_id',t.runner_id,
    'runner_name',t.runner_name,'revision_id',t.revision_id,'attempts',coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id,
      'attempt_no',a.attempt_no,'status',a.status,'version',a.version,'started_at',a.started_at,'finished_at',a.finished_at)

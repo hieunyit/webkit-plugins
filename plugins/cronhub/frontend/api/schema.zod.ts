@@ -28,6 +28,17 @@ export const ProblemSchema = /* @__PURE__ */ (() =>
     pointer: z.string().optional(),
   }))();
 
+export const RunnerProfileSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    slots: z.int().min(1).max(16).optional(),
+    max_run_seconds: z.int().min(60).max(21600).optional(),
+    accounts: z.array(z.string().regex(new RegExp('^[a-z_][a-z0-9_-]{0,31}$'))).max(32).optional(),
+    root: z.boolean().optional(),
+    interpreters: z.array(z.enum(['bash', 'sh', 'python3'])).max(3).optional(),
+    managed_scripts: z.boolean().optional(),
+    launcher: z.boolean().optional(),
+  }))();
+
 export const RunnerSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     id: z.uuid(),
@@ -39,6 +50,8 @@ export const RunnerSchema = /* @__PURE__ */ (() =>
     revoked_at: z.iso.datetime({ offset: true }).nullable(),
     disabled_at: z.iso.datetime({ offset: true }).nullable(),
     enabled: z.boolean(),
+    capabilities: z.array(z.string()),
+    profile: RunnerProfileSchema,
   }))();
 
 export const IncidentSchema = /* @__PURE__ */ (() =>
@@ -46,7 +59,7 @@ export const IncidentSchema = /* @__PURE__ */ (() =>
     id: z.uuid(),
     scope_id: z.uuid(),
     env: z.string().nullable(),
-    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged']),
+    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged', 'root_new_digest']),
     severity: z.enum(['critical', 'warning']),
     status: z.enum(['open', 'acknowledged', 'resolved']),
     subject_type: z.enum(['job', 'runner', 'assignment']),
@@ -100,6 +113,9 @@ export const OverviewSchema = /* @__PURE__ */ (() =>
     })),
   }))();
 
+export const ArgumentValuesSchema = /* @__PURE__ */ (() =>
+  z.record(z.string(), z.union([z.string(), z.int(), z.boolean()])).refine((o) => Object.keys(o).length <= 32))();
+
 export const JobSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     id: z.uuid(),
@@ -112,8 +128,8 @@ export const JobSchema = /* @__PURE__ */ (() =>
     latest_revision_id: z.uuid(),
     latest_state: z.string(),
     latest_approval_kind: z.enum(['independent', 'self']).nullable().optional(),
-    catalog_id: z.string(),
-    catalog_version: z.string(),
+    catalog_id: z.string().nullable(),
+    catalog_version: z.string().nullable(),
     policy_id: z.string(),
     policy_version: z.string(),
     mode: z.string(),
@@ -124,6 +140,11 @@ export const JobSchema = /* @__PURE__ */ (() =>
     max_run_seconds: z.int(),
     concurrency_policy: z.enum(['skip', 'queue', 'parallel']),
     max_parallel: z.int().min(1).max(8),
+    task_kind: z.enum(['catalog', 'script']),
+    script_version_id: z.uuid().nullable(),
+    script_digest: z.string().nullable(),
+    run_as: z.string(),
+    arguments: ArgumentValuesSchema,
   }))();
 
 export const JobDetailSchema = /* @__PURE__ */ (() =>
@@ -144,6 +165,19 @@ export const ExecutionDetailSchema = /* @__PURE__ */ (() =>
     scheduled_for_utc: z.iso.datetime({ offset: true }).nullable(),
     parent_id: z.uuid().nullable(),
     created_at: z.iso.datetime({ offset: true }),
+    task_kind: z.enum(['catalog', 'script']),
+    script: z.strictObject({
+        script_id: z.uuid(),
+        slug: z.string(),
+        name: z.string(),
+        script_version_id: z.uuid(),
+        version_number: z.int(),
+        sha256: z.string(),
+        interpreter: z.enum(['bash', 'sh', 'python3']),
+        run_as: z.string(),
+      }).nullable(),
+    arguments: ArgumentValuesSchema.nullable(),
+    effective_args_digest: z.string().nullable(),
     targets: z.array(z.strictObject({
       id: z.uuid(),
       runner_id: z.uuid(),
@@ -177,6 +211,33 @@ export const RunSchema = /* @__PURE__ */ (() =>
     finished_at: z.iso.datetime({ offset: true }).nullable(),
   }))();
 
+export const ScriptParameterSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    name: z.string().regex(new RegExp('^[a-z][a-z0-9_]{0,31}$')),
+    type: z.enum(['string', 'integer', 'boolean', 'enum']),
+    required: z.boolean().optional(),
+    manual: z.boolean().optional(),
+    default: z.unknown().optional(),
+    description: z.string().max(512).optional(),
+    max_length: z.int().min(1).max(1024).optional(),
+    pattern: z.string().max(512).optional(),
+    min: z.int().optional(),
+    max: z.int().optional(),
+    values: z.array(z.string().max(128)).min(1).max(64).optional(),
+  }))();
+
+export const RevisionScriptSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    script_id: z.uuid(),
+    slug: z.string(),
+    name: z.string(),
+    version_number: z.int().min(1),
+    interpreter: z.enum(['bash', 'sh', 'python3']),
+    parameters: z.array(ScriptParameterSchema),
+    archived: z.boolean(),
+    revoked: z.boolean(),
+  }))();
+
 export const JobRevisionSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     id: z.uuid(),
@@ -205,6 +266,12 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     published_at: z.iso.datetime({ offset: true }).nullable(),
     approval_kind: z.enum(['independent', 'self']).nullable().optional(),
     script_author_approved: z.boolean().nullable().optional(),
+    task_kind: z.enum(['catalog', 'script']),
+    script_version_id: z.uuid().nullable(),
+    script_digest: z.string().nullable(),
+    run_as: z.string(),
+    arguments: ArgumentValuesSchema,
+    script: RevisionScriptSchema.nullable(),
   }))();
 
 export const JobRevisionListSchema = /* @__PURE__ */ (() =>
@@ -272,8 +339,8 @@ export const CreateJobSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     env: z.string(),
     slug: z.string(),
-    catalog_id: z.string(),
-    catalog_version: z.string(),
+    catalog_id: z.string().optional(),
+    catalog_version: z.string().optional(),
     policy_id: z.string(),
     policy_version: z.string(),
     mode: z.string(),
@@ -284,13 +351,17 @@ export const CreateJobSchema = /* @__PURE__ */ (() =>
     max_run_seconds: z.int().min(60).max(21600).optional(),
     concurrency_policy: z.enum(['skip', 'queue', 'parallel']).optional(),
     max_parallel: z.int().min(1).max(8).optional(),
+    task_kind: z.enum(['catalog', 'script']).optional(),
+    script_version_id: z.uuid().optional(),
+    run_as: z.string().regex(new RegExp('^[a-z_][a-z0-9_-]{0,31}$')).optional(),
+    arguments: z.record(z.string(), z.union([z.string(), z.int(), z.boolean()])).refine((o) => Object.keys(o).length <= 32).optional(),
     reason: z.string(),
   }))();
 
 export const CreateRevisionSchema = /* @__PURE__ */ (() =>
   z.strictObject({
-    catalog_id: z.string(),
-    catalog_version: z.string(),
+    catalog_id: z.string().optional(),
+    catalog_version: z.string().optional(),
     policy_id: z.string(),
     policy_version: z.string(),
     mode: z.string(),
@@ -299,6 +370,12 @@ export const CreateRevisionSchema = /* @__PURE__ */ (() =>
     timezone: z.string().optional(),
     offline_ttl_seconds: z.int().min(300).max(14400).optional(),
     max_run_seconds: z.int().min(60).max(21600).optional(),
+    concurrency_policy: z.enum(['skip', 'queue', 'parallel']).optional(),
+    max_parallel: z.int().min(1).max(8).optional(),
+    task_kind: z.enum(['catalog', 'script']).optional(),
+    script_version_id: z.uuid().optional(),
+    run_as: z.string().regex(new RegExp('^[a-z_][a-z0-9_-]{0,31}$')).optional(),
+    arguments: z.record(z.string(), z.union([z.string(), z.int(), z.boolean()])).refine((o) => Object.keys(o).length <= 32).optional(),
     reason: z.string(),
   }))();
 
@@ -313,6 +390,12 @@ export const CreateRunnerSchema = /* @__PURE__ */ (() =>
 export const ReasonSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     reason: z.string(),
+  }))();
+
+export const RunRequestSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    reason: z.string(),
+    arguments: z.record(z.string(), z.union([z.string(), z.int(), z.boolean()])).refine((o) => Object.keys(o).length <= 32).optional(),
   }))();
 
 export const ReconcileRequestSchema = /* @__PURE__ */ (() =>
@@ -432,6 +515,11 @@ export const HeartbeatSchema = /* @__PURE__ */ (() =>
     profile: z.strictObject({
       slots: z.int().min(1).max(16).optional(),
       max_run_seconds: z.int().min(60).max(21600).optional(),
+      accounts: z.array(z.string().regex(new RegExp('^[a-z_][a-z0-9_-]{0,31}$'))).max(32).optional(),
+      root: z.boolean().optional(),
+      interpreters: z.array(z.enum(['bash', 'sh', 'python3'])).max(3).optional(),
+      managed_scripts: z.boolean().optional(),
+      launcher: z.boolean().optional(),
     }).optional(),
   }))();
 
@@ -527,6 +615,14 @@ export const AppendLogSchema = /* @__PURE__ */ (() =>
     log: z.string(),
   }))();
 
+export const ScriptRefSchema = /* @__PURE__ */ (() =>
+  z.strictObject({
+    version_id: z.uuid(),
+    sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')),
+    interpreter: z.enum(['bash', 'sh', 'python3']),
+    size: z.int().min(1).max(262144),
+  }))();
+
 export const ClaimSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     protocol_version: z.int(),
@@ -537,13 +633,17 @@ export const ClaimSchema = /* @__PURE__ */ (() =>
     target_id: z.uuid(),
     attempt_id: z.uuid(),
     revision_id: z.uuid(),
-    task_id: z.string(),
-    task_version: z.string(),
+    task_id: z.string().optional(),
+    task_version: z.string().optional(),
     policy_id: z.string(),
     policy_version: z.string(),
     expires_at: z.iso.datetime({ offset: true }),
     max_run_seconds: z.int().optional(),
     ceiling_remaining_seconds: z.int().optional(),
+    task_kind: z.enum(['script']).optional(),
+    script: ScriptRefSchema.optional(),
+    run_as: z.string().optional(),
+    arguments: ArgumentValuesSchema.optional(),
   }))();
 
 export const RenewLeaseSchema = /* @__PURE__ */ (() =>
@@ -601,6 +701,11 @@ export const LocalGrantSchema = /* @__PURE__ */ (() =>
     policy_id: z.string().optional(),
     policy_version: z.string().optional(),
     offline_ttl_seconds: z.int().optional(),
+    task_kind: z.enum(['script']).optional(),
+    script: ScriptRefSchema.optional(),
+    run_as: z.string().optional(),
+    arguments: ArgumentValuesSchema.optional(),
+    max_run_seconds: z.int().optional(),
     effective_from: z.iso.datetime({ offset: true }).optional(),
     valid_for_seconds: z.int().optional(),
   }))();
@@ -665,19 +770,15 @@ export const LeaseSchema = /* @__PURE__ */ (() =>
     ceiling_remaining_seconds: z.int().optional(),
   }))();
 
-export const ScriptParameterSchema = /* @__PURE__ */ (() =>
+export const ScriptFetchSchema = /* @__PURE__ */ (() =>
   z.strictObject({
-    name: z.string().regex(new RegExp('^[a-z][a-z0-9_]{0,31}$')),
-    type: z.enum(['string', 'integer', 'boolean', 'enum']),
-    required: z.boolean().optional(),
-    manual: z.boolean().optional(),
-    default: z.unknown().optional(),
-    description: z.string().max(512).optional(),
-    max_length: z.int().min(1).max(1024).optional(),
-    pattern: z.string().max(512).optional(),
-    min: z.int().optional(),
-    max: z.int().optional(),
-    values: z.array(z.string().max(128)).min(1).max(64).optional(),
+    protocol_version: z.int(),
+    script_version_id: z.uuid(),
+    sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')),
+    interpreter: z.enum(['bash', 'sh', 'python3']),
+    size: z.int().min(1).max(262144),
+    parameters: z.array(ScriptParameterSchema),
+    content: z.string(),
   }))();
 
 export const ScriptCreateSchema = /* @__PURE__ */ (() =>

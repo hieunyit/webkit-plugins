@@ -5,6 +5,7 @@ export const MIN_SEARCH_LENGTH = 2;
 
 export const JOB_STATES = ['submitted', 'approved', 'rejected', 'published'] as const;
 export const APPROVAL_KINDS = ['independent', 'self'] as const;
+export const TASK_KINDS = ['catalog', 'script'] as const;
 export const JOB_MODES = ['local', 'central', 'manual'] as const;
 export const ENVIRONMENTS = ['dev', 'staging', 'prod'] as const;
 export const RUN_STATUSES = [
@@ -15,7 +16,7 @@ export const INCIDENT_STATUSES = ['open', 'acknowledged', 'resolved'] as const;
 export const INCIDENT_SEVERITIES = ['critical', 'warning'] as const;
 export const INCIDENT_KINDS = [
   'attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired',
-  'pause_unacknowledged',
+  'pause_unacknowledged', 'root_new_digest',
 ] as const;
 export const TRIGGER_KINDS = ['schedule', 'manual', 'rerun'] as const;
 export const SCRIPT_INTERPRETERS = ['bash', 'sh', 'python3'] as const;

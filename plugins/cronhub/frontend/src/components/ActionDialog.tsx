@@ -7,6 +7,9 @@ import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { reasonFormSchema, type ReasonValues } from '../lib/validation';
+import { argumentIssues, isRoot, manualParameters, scriptWriteProblems, toArguments, type ArgumentDraft, type ArgumentValues } from '../lib/scriptJobs';
+import { ScriptArguments } from './ScriptArguments';
+import { ScriptReview } from './ScriptReview';
 import { useCronHubLabels } from '../lib/labels';
 import { useScopeId } from '../lib/scope';
 import { formatDuration } from '../lib/format';
@@ -25,15 +28,17 @@ export interface ActionSpec {
   confirm: boolean;
   /** Shown instead of the generic permission message when the server answers 403 (not for a missing step-up). */
   forbiddenMessage?: string;
-  /** Revision shown in the dialog so approve/publish name the exact target revision. */
-  revision?: { jobId: string; revisionId: string };
+  /** Revision shown in the dialog so approve/publish name the exact target revision. `activeRevisionId` is the job's active revision, which a script approval compares against. */
+  revision?: { jobId: string; revisionId: string; activeRevisionId?: string | null };
+  /** Manual run: the job's active revision, whose manual parameters become typed inputs of the dialog (script jobs only). */
+  manualRun?: { jobId: string; revisionId: string };
   /** The action approves `revision`: the dialog tells its author when they are approving their own revision (ADR 5.3). */
   approving?: boolean;
   /** Publish: count the runs of this job that are still in flight (they keep running, ADR 2.4) and link to them. */
   inFlightJobId?: string;
   /** Publish: what the drain means, from the ACTIVE revision's run maximum (the one whose runs keep going). */
   drain?: { jobId: string; activeRevisionId: string | null; local: boolean };
-  build: (reason: string) => CronHubAction;
+  build: (reason: string, extra?: { arguments?: ArgumentValues }) => CronHubAction;
 }
 
 /**
@@ -46,18 +51,34 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   const [stage, setStage] = useState<'reason' | 'confirm'>('reason');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
+  const [args, setArgs] = useState<ArgumentDraft>({});
+  const [showIssues, setShowIssues] = useState(false);
   const schema = useMemo(() => reasonFormSchema((k) => t(k)), [t]);
   const form = useWebkitForm<ReasonValues>(schema, { defaultValues: { reason: '' } });
   const mutation = useCronHubMutation<CronHubAction, Mutation | null | undefined>({
     mutationFn: (api, ctx, action) => performAction(api, ctx, action),
   });
   const { reset: resetMutation } = mutation;
+  const api = useCronHubApi();
+  const scopeId = useScopeId();
+  // A script job's Manual run: the typed inputs come from the manual parameters of the published version.
+  const target = spec?.manualRun;
+  const active = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, target?.jobId ?? '', target?.revisionId ?? ''],
+    enabled: !!scopeId && !!target,
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions/{revision}', { path: { id: target?.jobId ?? '', revision: target?.revisionId ?? '' }, query: { scope_id: scopeId } }),
+  });
+  const scriptRevision = active.data?.task_kind === 'script' ? active.data : null;
+  const manual = manualParameters(scriptRevision?.script?.parameters);
+  const issues = argumentIssues(manual, args, { root: isRoot(scriptRevision?.run_as), optional: (p) => scriptRevision?.arguments?.[p.name] !== undefined });
 
   useEffect(() => {
     if (!spec) return;
     setStage('reason');
     setReason('');
     setErrors([]);
+    setArgs({});
+    setShowIssues(false);
     form.reset({ reason: '' });
     resetMutation();
   }, [spec, form, resetMutation]);
@@ -66,7 +87,7 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
     if (!spec) return;
     setErrors([]);
     try {
-      const action = spec.build(finalReason);
+      const action = spec.build(finalReason, spec.manualRun && scriptRevision ? { arguments: toArguments(manual, args) } : undefined);
       const result = await mutation.mutateAsync(action);
       toast({ title: t('common.saved'), tone: 'success' });
       onDone?.(result, action);
@@ -78,6 +99,10 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
     }
   };
   const submitReason = form.handleSubmit(async (values) => {
+    if (spec?.manualRun && issues.size > 0) {
+      setShowIssues(true);
+      return;
+    }
     setReason(values.reason);
     if (spec?.confirm) setStage('confirm');
     else await run(values.reason);
@@ -85,6 +110,7 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
 
   const deniedByOwner = spec?.forbiddenMessage && isApiError(mutation.error) && mutation.error.status === 403 && mutation.error.code !== 'reauthentication_required';
   const failure = deniedByOwner ? (spec?.forbiddenMessage ?? null) : mutation.errorMessage;
+  const serverArguments = new Map([...scriptWriteProblems(mutation.error).arguments.keys()].map((k) => [k, t('job.script.issue.server')]));
   if (!spec) return null;
   return (
     <>
@@ -96,9 +122,26 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
         isDirty={form.formState.isDirty}
         submitLabel={spec.confirm ? t('common.continue') : spec.confirmLabel}
         onSubmit={submitReason}
+        size={spec.approving || spec.manualRun ? 'lg' : undefined}
       >
         <FormErrorSummary errors={[...errors, ...(failure && stage === 'reason' ? [failure] : [])]} />
         <TargetSummary lines={spec.target} revision={spec.revision} approving={spec.approving} inFlightJobId={spec.inFlightJobId} drain={spec.drain} />
+        {spec.manualRun && scriptRevision && (
+          manual.length === 0
+            ? <p className="text-sm text-[var(--wk-muted-fg)]">{t('job.script.noManualParameters')}</p>
+            : (
+              <ScriptArguments
+                legend={t('job.script.manualArguments')}
+                hint={t('job.script.manualArgumentsHint')}
+                parameters={manual}
+                values={args}
+                onChange={setArgs}
+                issues={showIssues ? issues : undefined}
+                serverIssues={serverArguments}
+                root={isRoot(scriptRevision.run_as)}
+              />
+            )
+        )}
         <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>
           <Input autoComplete="off" {...form.register('reason')} />
         </FormField>
@@ -118,12 +161,12 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   );
 }
 
-function TargetSummary({ lines, revision, approving, inFlightJobId, drain }: { lines: string[]; revision?: { jobId: string; revisionId: string }; approving?: boolean; inFlightJobId?: string; drain?: { jobId: string; activeRevisionId: string | null; local: boolean } }) {
+function TargetSummary({ lines, revision, approving, inFlightJobId, drain }: { lines: string[]; revision?: { jobId: string; revisionId: string; activeRevisionId?: string | null }; approving?: boolean; inFlightJobId?: string; drain?: { jobId: string; activeRevisionId: string | null; local: boolean } }) {
   const { t } = useTranslation('cronhub');
   return (
     <section aria-label={t('common.target')} className="space-y-1 rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-3 text-sm">
       {lines.map((line) => <p key={line}>{line}</p>)}
-      {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} approving={approving} />}
+      {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} activeRevisionId={revision.activeRevisionId} approving={approving} />}
       {drain?.activeRevisionId && <DrainNotes jobId={drain.jobId} revisionId={drain.activeRevisionId} local={drain.local} />}
       {inFlightJobId && <InFlightRuns jobId={inFlightJobId} />}
     </section>
@@ -131,7 +174,7 @@ function TargetSummary({ lines, revision, approving, inFlightJobId, drain }: { l
 }
 
 /** Reads the exact revision an approve/publish will act on (it is immutable) and states what it contains. */
-function RevisionSummary({ jobId, revisionId, approving }: { jobId: string; revisionId: string; approving?: boolean }) {
+function RevisionSummary({ jobId, revisionId, activeRevisionId, approving }: { jobId: string; revisionId: string; activeRevisionId?: string | null; approving?: boolean }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
@@ -148,7 +191,9 @@ function RevisionSummary({ jobId, revisionId, approving }: { jobId: string; revi
   return (
     <>
       <p className="font-medium">{t('job.revisionOption', { number: r.revision_number, state: L.revisionState(r.state) })}</p>
-      <p>{t('job.catalogOption', { task: r.catalog_id, taskVersion: r.catalog_version, policy: r.policy_id, policyVersion: r.policy_version })}</p>
+      {r.task_kind === 'script'
+        ? <ScriptReview jobId={jobId} revision={r} activeRevisionId={activeRevisionId} approving={approving} />
+        : <p>{t('job.catalogOption', { task: r.catalog_id, taskVersion: r.catalog_version, policy: r.policy_id, policyVersion: r.policy_version })}</p>}
       <p>{L.mode(r.mode)}{r.schedule ? ` · ${r.schedule}${r.timezone ? ` (${r.timezone})` : ''}` : ''}</p>
       <p>{t('job.targetCount', { count: r.target_ids.length })}</p>
       <p>{t('job.maxRunLine', { duration: formatDuration(r.max_run_seconds, t) })}</p>

@@ -137,3 +137,22 @@ first, rejected form was the only user), so it was dropped from 00023 before rel
 poll, so it reads `ua`, all unfinished attempts globally (including Local siblings' reports that are still unfinished): about
 1 500 index entries and primary-key lookups, a few ms per poll at this seed. A runner with nothing queued pays nothing.
 Not measured here: a full `scripts/load.sh` run.
+
+## After B6 (managed scripts at run time)
+
+B6 replaces the catalog predicate and the settings join of the outer query with the shared fragments `taskOfferedSQL`
+(a `CASE` on `r.task_kind`: the catalog `@>` test as before, or `managed_script/1`, the root opt-in and a `NOT EXISTS` on
+`script_version_revocations` by primary key) and `settingsMatchSQL` (the policy pair always, the catalog pair only for
+catalog revisions), and selects `r.task_kind`. `cand` is unchanged. Same seed shape (1000 runners, 1000 jobs, 100 000
+executions, 333 queued), EXPLAIN ANALYZE warm, median of 10 after 5 warm-up runs, old and new interleaved twice per runner
+on a busy machine (another agent's tests were running):
+
+| runner | before B6 planning / execution | B6 planning / execution |
+|---|---|---|
+| 3 | 6.6, 4.3 / 2.9, 1.9 ms | 3.8, 7.1 / 1.7, 3.1 ms |
+| 33 | 4.8, 5.9 / 2.1, 2.4 ms | 6.0, 8.3 / 2.6, 2.9 ms |
+| 99 | 6.8, 6.2 / 2.9, 2.9 ms | 6.9, 6.6 / 3.0, 2.8 ms |
+| 600 | 8.8, 9.1 / 3.9, 4.1 ms | 6.7, 7.1 / 3.1, 3.0 ms |
+
+Measured on the B6 branch before the merge with B3 (the B3 overlap terms sit beside these fragments in the outer query). The difference is inside the run-to-run noise; the plan keeps starting from the runner's candidates (no regression to the
+monolithic shape). Not measured under the 1000-host load profile.

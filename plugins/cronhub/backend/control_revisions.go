@@ -14,6 +14,7 @@ import (
 
 var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,
  r.mode,r.target_mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.concurrency_policy,r.max_parallel,r.created_at,r.created_by,r.rollback_of_id,
+ ` + revisionScriptColumns + `,
  sub.submitted_at,a.decided_at,pub.published_at,
  ` + approvalKindExpr("a") + ` AS approval_kind,(CASE WHEN a.decision='approve' THEN a.script_author_approved END) AS script_author_approved,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,
  ` + revisionStateExpr + ` AS state`
@@ -24,7 +25,19 @@ const revisionStateExpr = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'publishe
 const jobRevisionJoins = `cronhub.job_revisions r
  LEFT JOIN cronhub.job_submissions sub ON sub.job_id=r.job_id AND sub.revision_id=r.id
  LEFT JOIN cronhub.job_approvals a ON a.job_id=r.job_id AND a.revision_id=r.id
- LEFT JOIN cronhub.job_publications pub ON pub.job_id=r.job_id AND pub.revision_id=r.id`
+ LEFT JOIN cronhub.job_publications pub ON pub.job_id=r.job_id AND pub.revision_id=r.id
+ ` + revisionScriptJoins
+
+// revisionScriptColumns are the script fields of a revision (B6): the kind, the pinned version with its script and
+// digest, the account and the revision's argument values (parameters are not secrets: the secret guard refuses
+// them, so cronhub:read sees them like the rest of the revision). Never the source: that is the script page's, with
+// its own permission (D5). script is null for a catalog revision.
+const revisionScriptColumns = `r.task_kind,r.script_version_id,encode(r.script_digest,'hex') AS script_digest,r.run_as,r.arguments,
+ CASE WHEN r.script_version_id IS NOT NULL THEN jsonb_build_object('script_id',sv_s.id,'slug',sv_s.slug,'name',sv_s.name,
+   'version_number',sv.version_number,'interpreter',sv.interpreter,'parameters',sv.parameters,
+   'archived',sv_s.archived_at IS NOT NULL,'revoked',EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=sv.id)) END AS script`
+
+const revisionScriptJoins = `LEFT JOIN cronhub.script_versions sv ON sv.id=r.script_version_id LEFT JOIN cronhub.scripts sv_s ON sv_s.id=sv.script_id`
 
 var selectJobRevision = `SELECT ` + jobRevisionColumns + ` FROM ` + jobRevisionJoins
 
