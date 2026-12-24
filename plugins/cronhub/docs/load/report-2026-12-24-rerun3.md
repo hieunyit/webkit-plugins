@@ -18,7 +18,7 @@ Webkit per-request path (about 7.4 database commits and 8 ms of database CPU per
 | D1 drain | PASS 58.7 s, 59.7 s (limit 60) | PASS 54.7 s, 56.2 s | PASS 26.2 s | **FAIL 31.7 s** (limit 30) | **FAIL 31.7 s** |
 | D2 in-minute claim | PASS 99.98 %, **FAIL 99.46 %** | PASS 99.69 %, 99.86 % | PASS 100 % | PASS 100 % | **FAIL 77.7 %** |
 | D3, D4 | PASS (150 s; 0 timeouts) | PASS | PASS | PASS | PASS |
-| **D5** 5xx + transport in normal+burst (0) | **FAIL 1 524, 3 081** (503 `plugin_unavailable`; 0 x 500, 0 x 429) | **FAIL 1 177, 1 821** | **FAIL 45** (all burst) | PASS 0 | PASS 0 |
+| **D5** 5xx + transport in normal+burst (0) | **FAIL 1 510, 3 061** (503 `plugin_unavailable`; 0 x 500, 0 x 429) | **FAIL 1 168, 1 802** | **FAIL 45** (all burst) | PASS 0 | PASS 0 |
 | **D6** 401/403 (0), UI failures (0) | **FAIL** 0 / 12 and 0 / 20 UI | **FAIL** 0 / 9 and 0 / 19 UI | PASS 0 / 0 | PASS | PASS |
 | D7 | PASS (409 `invalid_state_transition`, the designed late result) | PASS | PASS | PASS | PASS |
 | R1 Webkit CPU (150 % mean / 300 % p95 at 1000) | PASS (mean 99-104 %, p95 <= 162 %) | PASS (85-110 %) | PASS (34-38 %) | PASS (15-16 %) | PASS |
@@ -64,7 +64,7 @@ Orchestration incident: I edited `run.sh` while the `ha300` run was executing; b
 
 | Metric | jitter on (run1000 / run1000b) | jitter off (run1000nj / run1000nj-b) | Reading |
 |---|---|---|---|
-| D5 503 in normal + burst | 1 524 (195 + 1 329) / 3 081 (341 + 2 740) | 1 177 (13 + 1 164) / 1 821 (144 + 1 677) | no benefit; the spread between repeats (2x) is larger than any difference |
+| D5 503 in normal + burst (the gate counts 1 510 / 3 061 / 1 168 / 1 802; 503 split normal + burst shown) | 1 524 (195 + 1 329) / 3 081 (341 + 2 740) | 1 177 (13 + 1 164) / 1 821 (144 + 1 677) | no benefit; the spread between repeats (2x) is larger than any difference |
 | D6 UI 503 | 12 / 20 | 9 / 19 | same |
 | Plugin `concurrency` rejections, whole run (metrics, both replicas) | 6 368 / 10 481 | 5 671 / 7 018 | all `reason=concurrency`; **no `rate_limit`** series ever appeared |
 | Claim p95 normal / burst / recovery (ms) | 62 / 293 / 275 ; 126 / 259 / 273 | 61 / 329 / 272 ; 51 / 393 / 260 | indistinguishable |
@@ -75,7 +75,7 @@ Orchestration incident: I edited `run.sh` while the `ha300` run was executing; b
 | Peak in-flight (5 s scrapes) | 64 and 64 | 64 and 64 | cap reached in both |
 
 Why jitter cannot help here: the burst is not the poll phase. At a synchronized tick every one of the 1 000 hosts receives an offer in the same minute and then sends start, heartbeats, checks and result
-reports as a group; Retry-After only delays the polls that were rejected. 87-90 % of the D5 503s fall in the burst class (the ticks), and they hit every operation (claim, result, heartbeat, start, check).
+reports as a group; Retry-After only delays the polls that were rejected. 87-99 % of the D5 503s fall in the burst class (the ticks), and they hit every operation (claim, result, heartbeat, start, check).
 
 ## 4. `limits.concurrency` and where the cost is
 
@@ -83,7 +83,7 @@ Webkit documents the ceiling as `limits.concurrency` (standard tier 64, host cei
 none is `rate_limit`, and the in-flight gauge reaches the cap (64) on both replicas.
 
 **Diagnostic run `run1000-conc128`** (plugin.yaml `limits.concurrency: 128` in a scratchpad copy of the repo; worktree untouched; `plugin-yaml.diff`, `NOTE.txt` in the result directory; same build otherwise): in-flight reached 128 on both
-replicas, and the result was **worse, not better**: D5 7 121 (burst 6 954), D6 51 UI failures, 11 568 concurrency rejections, claim p95 burst 831 ms (293-393 at 64), L3/L4 burst 1 299 / 1 003 ms (**FAIL**, limit 1 000), L3/L4 normal 554 ms (FAIL),
+replicas, and the result was **worse, not better**: D5 7 121 (burst 6 954), D6 51 UI failures, 11 416 concurrency rejections, claim p95 burst 831 ms (293-393 at 64), L3/L4 burst 1 299 / 1 003 ms (**FAIL**, limit 1 000), L3/L4 normal 554 ms (FAIL),
 R3 231 % (FAIL, DB cores 2.23). Host load was higher in that run (mean 12.3; qemu about 1.6 cores), which inflates it, but the direction is the point: a larger cap only lets more requests queue inside the plugin
 (the standard tier also gives the plugin a **DB pool of 4 per replica**), so latency of the accepted ones grows and the overload moves, it does not disappear. **No `limits.concurrency` value up to the 256 ceiling is expected to clear D5/D6**:
 64 and 128 both fail, 128 is worse, and 256 was not run. The concurrency cap is a symptom (a queue in front of a saturated per-request path), not the bottleneck.
@@ -143,7 +143,7 @@ The hourly statement runs once an hour off the request path and has 15x headroom
 
 | Blocker | Status |
 |---|---|
-| D5 (HTTP 5xx = 0 at poll 5 s) at 1000 hosts | **OPEN**: 1.2-3.1 k x 503 in normal+burst in 4 runs (648 in rerun2); 45 at 300 hosts; 0 at 100 hosts and in the HA run |
+| D5 (HTTP 5xx = 0 at poll 5 s) at 1000 hosts | **OPEN**: 1.2-3.1 k failures in normal+burst in 4 runs (648 in rerun2); 45 at 300 hosts; 0 at 100 hosts and in the HA run |
 | D6 (UI requests failing for lack of a slot) at 1000 hosts | **OPEN**: 9-20 UI 503s (4 in rerun2); the UI shares the plugin's 64 slots |
 | R3 (DB CPU <= 200 % at 1000 hosts) | **OPEN**: 239-256 % here, 203 % in rerun2; cleared at 100 hosts (37 %) |
 | R3 at 300 hosts (100-host gate 60 %) | OPEN by the as-before reading: 89-90 % |
