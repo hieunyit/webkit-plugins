@@ -1,0 +1,13 @@
+--- pr21/plugins/cronhub/lab/launcher-proto/probe.go	2026-12-24 10:07:27.815955790 +0700
++++ launcher-proto/probe.go	2026-12-24 10:49:16.395830029 +0700
+@@ -84,6 +84,10 @@
+ 		fmt.Println(string(b))
+ 		return 0
+ 	}
++	if len(args) > 1 && args[0] == "path" { // bus-probe path <socket> [nohello]  (scratch extension)
++		fmt.Println(busProbeWith(dialAt(args[1], len(args) < 3)))
++		return 0
++	}
+ 	fmt.Println(busProbe())
+ 	return 0
+ }

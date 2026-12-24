@@ -1,0 +1,4 @@
+InaccessiblePaths=/run/dbus
+SystemCallFilter=~pidfd_getfd process_vm_readv process_vm_writev ptrace
+BindReadOnlyPaths=/run/systemd/journal:/run/systemd/journal:rbind -/run/systemd/userdb:/run/systemd/userdb:rbind -/run/systemd/resolve:/run/systemd/resolve:rbind
+TemporaryFileSystem=/run/systemd:ro

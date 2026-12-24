@@ -69,6 +69,65 @@ UID and GID, empty supplementary groups, a fixed environment, and no
 new privileges. Use catalog executables whose behavior and dependencies
 you trust. Heartbeats advertise IDs and versions only.
 
+The unit also hides systemd's unit-management endpoints. systemd lets any
+uid 0 process start, stop or replace units, whatever its capability set, so
+without this the root runner could manage every service on the host. The unit
+uses `InaccessiblePaths=/run/dbus` for the system bus, and
+`TemporaryFileSystem=/run/systemd:ro` for systemd's private socket and its
+varlink sockets. It then binds back read-only the directories
+`/run/systemd/journal` and, where they exist, `/run/systemd/userdb` and
+`/run/systemd/resolve`, with every socket in them. Those include the
+journal's varlink socket (`io.systemd.journal`) and resolved's
+`io.systemd.Resolve.Monitor`, which accept some calls from uid 0. The
+architecture document (`managed-scripts.md`, T25) lists this residual. It hides
+whole directories, not socket files: a mask on a socket file is lost when the
+daemon re-creates the file, for example on `systemctl daemon-reexec`.
+`SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd`
+with `SystemCallErrorNumber=EPERM` forbids ptrace-class access to other
+processes.
+
+The runner checks that it cannot connect to `/run/dbus/system_bus_socket` or
+`/run/systemd/private`, and logs the reason if it can:
+
+* **At start**, it exits with status 7. The namespace was just built, so the
+  unit does not hide the endpoints, usually because an override drops these
+  lines. The unit lists 7 in `RestartPreventExitStatus=`, so systemd does not
+  restart it; fix the unit, then start the runner.
+* **Every 30 seconds afterwards**, it exits with status 6: a hidden path came
+  back into its namespace. Running tasks end as on any other exit, and
+  `Restart=on-failure` starts it again in a freshly built namespace.
+
+Consequences:
+
+* The runner and every catalog task cannot use `systemctl`, `busctl`,
+  `loginctl`, `hostnamectl` or any other D-Bus or varlink client. This
+  includes read-only queries such as `systemctl is-active`, which fail with
+  "Failed to connect to bus" or "System has not been booted with systemd". A
+  catalog task that needs the bus is not supported.
+* `/run/systemd/system` is hidden too, so tools that test it report
+  "System has not been booted with systemd" inside the unit.
+* Catalog tasks cannot use `strace`, `gdb` or other ptrace-based tools; the
+  calls fail with `EPERM`.
+* Journal logging keeps working: standard output, `logger` and `systemd-cat`.
+  User and host lookups keep working through files and DNS, and through
+  `systemd-resolved` and `systemd-userdb` where they run. An NSS module that
+  needs the bus returns UNAVAIL, so the next source in `nsswitch.conf` is
+  used.
+* The unit does not start (`status=226/NAMESPACE`) on a host without
+  `/run/dbus`. Every supported distribution installs dbus by default; check
+  with `test -d /run/dbus` before installing.
+* Do not remove these lines in an override. They hide paths in the runner's
+  own view only. A root process that can still see the bus is a way around
+  them through `/proc/<pid>/root` when its capabilities are a subset of the
+  runner's (`SETUID`, `SETGID`, `KILL`, or none) and it has not made itself
+  non-dumpable. Root services started with an empty `CapabilityBoundingSet=`
+  are the usual case. Run such services with `User=`, or give their
+  `CapabilityBoundingSet=` one capability outside that set (for example
+  `CAP_WAKE_ALARM`).
+
+In the container deployment, do not mount the host's `/run/dbus` or
+`/run/systemd` into the runner container.
+
 ## Enroll and run
 
 Create the runner binding in Webkit and obtain a short-lived enrollment
@@ -117,8 +176,8 @@ committed it, the old pair is already retired, the retry is refused with
 401 and the heartbeat probe is refused too, which the runner reports as "probably lost" with exit status 3. Only
 then is manual recovery needed: revoke the binding credential, issue a fresh
 enrollment token, stop the service and run `enroll` again. The unit sets
-`RestartPreventExitStatus=3`, so systemd does not restart a runner that only
-re-enrollment can fix; apply the same rule to a container restart policy.
+`RestartPreventExitStatus=3 7`, so systemd does not restart a runner that only
+re-enrollment (3) or a fixed unit (7, see "Build and configure") can fix; apply the same rule to a container restart policy.
 Keep the state directory and its attempt record during recoveries. A lost
 response to the first enrollment has no old credential to retry and always
 needs a fresh token.
@@ -311,6 +370,36 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
   `drain --wait --timeout 0` exits 0 and that `<state_dir>/attempts/` is gone,
   then install the older binary. If records remain, start the new runner and let
   it report them first.
+* **Bus hidden.** The shipped unit now hides systemd's unit-management
+  endpoints and forbids ptrace-class syscalls (see "Build and configure").
+  Before you upgrade:
+  1. Check that `test -d /run/dbus` succeeds. If it does not, install the
+     distribution's dbus package first; otherwise the runner does not start.
+  2. Look for catalog executables that use the bus, and for scripts they call:
+
+     ```sh
+     grep -lE 'systemctl|busctl|dbus-send|gdbus|loginctl|hostnamectl|timedatectl|journalctl +--rotate|(^|[^a-z])service +[a-z]|invoke-rc\.d|needrestart|strace|gdb' <executables>
+     ```
+
+     A hit does not always mean a break, and a miss does not prove there is
+     none: a program can reach the bus through a library.
+  3. For a dry run, start each catalog executable once in the new sandbox as
+     its task account, and look for "Failed to connect to bus" or "not been
+     booted with systemd":
+
+     ```sh
+     systemd-run --wait --pipe \
+       -p InaccessiblePaths=/run/dbus -p TemporaryFileSystem=/run/systemd:ro \
+       -p BindReadOnlyPaths=/run/systemd/journal \
+       -p 'SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd' \
+       -p SystemCallErrorNumber=EPERM \
+       -p User=<task-user> <executable> <args>
+     ```
+
+  The package replaces the unit file, so `systemctl daemon-reload` is part of
+  the usual drain, install and start. A copied unit under
+  `/etc/systemd/system/` overrides the packaged one and needs the lines added
+  by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 

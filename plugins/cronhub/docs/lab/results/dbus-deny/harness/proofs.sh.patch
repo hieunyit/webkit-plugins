@@ -1,0 +1,13 @@
+--- pr21/plugins/cronhub/lab/in-container/proofs.sh	2026-12-24 10:45:26.806105493 +0700
++++ in-container/proofs.sh	2026-12-24 10:50:19.972770233 +0700
+@@ -496,8 +496,9 @@
+   rec P13 "$ok" "kernel $(uname -r): $($LP env); real runner accepted by the launcher: $(tail -1 $OUT/p13-peer-ok.txt)"
+ }
+ 
++. /opt/lab-proofs/p05r.sh
+ setup
+-for p in e0 p01 p02 p03 p04 p05 p05b p06 p07 p08 p09 p10 p11 p12 p13; do
++for p in e0 p01 p02 p03 p04 p05 p05b p05r p06 p07 p08 p09 p10 p11 p12 p13 p14 p15; do
+   id=$(echo $p | tr a-z A-Z)
+   if want "$id"; then cleanup_units; echo "=== $id"; $p || rec "$id" ERROR "script error"; fi
+ done

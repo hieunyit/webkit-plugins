@@ -1,0 +1,7 @@
+# LAB: the same empty-capability root service, but it marks itself non-dumpable (prctl PR_SET_DUMPABLE 0).
+[Unit]
+Description=LAB root service with no capabilities, not dumpable
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -c "import ctypes,time; assert ctypes.CDLL(None).prctl(4,0,0,0,0)==0; time.sleep(600)"
+CapabilityBoundingSet=

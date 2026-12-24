@@ -1,0 +1,7 @@
+# LAB: a root service with an empty capability set (a subset of the runner's) that can still see the bus.
+[Unit]
+Description=LAB root service with no capabilities
+[Service]
+Type=simple
+ExecStart=/bin/sleep 600
+CapabilityBoundingSet=

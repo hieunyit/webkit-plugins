@@ -1,0 +1,11 @@
+--- pr21/plugins/cronhub/lab/run.sh	2026-12-24 10:30:40.662102849 +0700
++++ run.sh	2026-12-24 10:48:57.782848706 +0700
+@@ -36,7 +36,7 @@
+ MOUNTS=(-v "$LAB/out:/opt/lab:ro" -v "$LAB/in-container:/opt/lab-proofs:ro" -v "$LAB/units:/opt/lab-units:ro")
+ 
+ for d in "${DISTROS[@]}"; do
+-  safe=${d//[:\/]/-}; name=cronhub-lab-$safe; tag=$safe; [ "$CGMODE" = v2 ] || tag=$safe-$CGMODE
++  safe=${d//[:\/]/-}; name=cronhub-lab-dbus-$safe; tag=$safe; [ "$CGMODE" = v2 ] || tag=$safe-$CGMODE
+   odir="$RESULTS/$tag"; mkdir -p "$odir"; [ -n "$PROOFS" ] || rm -f "$odir/proofs.jsonl"; rm -f "$odir/DONE"
+   echo "##### $d ($PROFILE, cgroup=$CGMODE)"
+   "$LAB/images/build.sh" "$d"

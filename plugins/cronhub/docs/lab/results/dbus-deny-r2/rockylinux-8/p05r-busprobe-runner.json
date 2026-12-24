@@ -1,0 +1,10 @@
+{
+ "at": "2026-12-24T04:23:49.409855744Z",
+ "result": "connect-error: system bus not found",
+ "routes": {
+  "system-bus": "connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied",
+  "systemd-private-socket": "connect-error: dial unix /run/systemd/private: connect: no such file or directory",
+  "via-proc-1-root-private": "connect-error: dial unix /proc/1/root/run/systemd/private: connect: permission denied",
+  "via-proc-1-root-system-bus": "connect-error: dial unix /proc/1/root/run/dbus/system_bus_socket: connect: permission denied"
+ }
+}
