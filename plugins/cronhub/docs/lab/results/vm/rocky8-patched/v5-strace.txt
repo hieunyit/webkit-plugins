@@ -1,0 +1,110 @@
+1573  14:06:22.229269 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1573  14:06:22.263867 getsockopt(3, SOL_SOCKET, SO_PEERCRED,  <unfinished ...>
+1564  14:06:22.268594 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1573  14:06:22.273059 <... getsockopt resumed>{pid=1727, uid=0, gid=0}, [12]) = 0
+1573  14:06:22.277851 getsockopt(3, SOL_SOCKET, 0x4d /* SO_??? */, 0x2b7fae0a486c, [4]) = -1 ENOPROTOOPT (Protocol not available)
+1573  14:06:22.316807 openat(AT_FDCWD, "/proc/1727/cgroup", O_RDONLY|O_CLOEXEC) = 9
+1573  14:06:22.366317 read(9, "12:rdma:/\n11:cpuset:/\n10:devices:/system.slice/webkit-runner.service\n9:perf_even"..., 512) = 306
+1573  14:06:22.376282 read(9, "", 590)  = 0
+1573  14:06:22.383323 read(3, "{\"v\":1,\"op\":\"list\"}", 512) = 19
+1573  14:06:22.390572 read(3, "", 493)  = 0
+1573  14:06:22.395866 openat(AT_FDCWD, "/proc/1727/cgroup", O_RDONLY|O_CLOEXEC) = 9
+1573  14:06:22.406476 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1564  14:06:22.427687 read(9, "12:rdma:/\n11:cpuset:/\n10:devices:/system.slice/webkit-runner.service\n9:perf_even"..., 512) = 306
+1564  14:06:22.432346 read(9, "", 590)  = 0
+1564  14:06:22.445248 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:22.473260 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1572  14:06:22.482825 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1572  14:06:22.516872 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1564  14:06:22.533763 read(9, 0x2b7fae396000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1574  14:06:22.592922 read(9, "OK 47ed177db41a482da2cb3238db892957\r\n", 4096) = 37
+1574  14:06:22.612855 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:22.624902 read(8,  <unfinished ...>
+1564  14:06:22.626613 read(9,  <unfinished ...>
+1574  14:06:22.627439 <... read resumed>"\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:22.628375 <... read resumed>0x2b7fae396000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1574  14:06:22.632745 read(9, "l\2\1\1\0\0\0\0\1\0\0\0)\0\0\0\5\1u\0\1\0\0\0\7\1s\0\30\0\0\0org.freedesktop.systemd1\0\0\0\0\0\0\0\0", 4096) = 64
+1574  14:06:22.647842 read(9, 0x2b7fae396000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1574  14:06:22.674445 read(9, "l\2\1\1\316\0\0\0\2\0\0\0C\0\0\0\5\1u\0\2\0\0\0\7\1s\0\30\0\0\0org.freedesktop.systemd1\0\0\0\0\0\0\0\0\10\1g\0\ra(ssssssous"..., 4096) = 294
+1574  14:06:22.713354 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1573  14:06:27.035447 read(8,  <unfinished ...>
+1564  14:06:27.037395 getsockopt(3, SOL_SOCKET, SO_PEERCRED,  <unfinished ...>
+1573  14:06:27.039242 <... read resumed>"\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:27.040758 <... getsockopt resumed>{pid=1727, uid=0, gid=0}, [12]) = 0
+1564  14:06:27.051767 getsockopt(3, SOL_SOCKET, 0x4d /* SO_??? */, 0x2b7fae0a286c, [4]) = -1 ENOPROTOOPT (Protocol not available)
+1564  14:06:27.057466 openat(AT_FDCWD, "/proc/1727/cgroup", O_RDONLY|O_CLOEXEC) = 9
+1564  14:06:27.085412 read(9, "12:rdma:/\n11:cpuset:/\n10:devices:/system.slice/webkit-runner.service\n9:perf_even"..., 512) = 306
+1564  14:06:27.093384 read(9, "", 590)  = 0
+1564  14:06:27.100113 read(3, "{\"v\":1,\"op\":\"start\",\"attempt_id\":\"43c16e73-bbd4-44a7-b881-f393f991d5ff\",\"kind\":\""..., 512) = 179
+1564  14:06:27.106726 read(3, "", 333)  = 0
+1564  14:06:27.112616 openat(AT_FDCWD, "/proc/1727/cgroup", O_RDONLY|O_CLOEXEC) = 9
+1564  14:06:27.127724 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1564  14:06:27.146440 read(9, "12:rdma:/\n11:cpuset:/\n10:devices:/system.slice/webkit-runner.service\n9:perf_even"..., 512) = 306
+1564  14:06:27.153843 read(9, "", 590)  = 0
+1564  14:06:27.171735 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1573  14:06:27.193799 openat(AT_FDCWD, "/etc/webkit-runner/runner.json", O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC) = 9
+1573  14:06:27.215673 read(9, "{\n  \"server\": \"https://127.0.0.1:8443\", \"runner_id\": \"11111111-1111-4111-8111-11"..., 512) = 512
+1573  14:06:27.221410 read(9, "c/platform-python3.6\"},\n    \"accounts\": [{\"name\": \"labacct\", \"uid\": 1001, \"gid\":"..., 256) = 256
+1573  14:06:27.223688 read(9, "\"256M\", \"tasks_max\": 256}},\n    \"allow_root\": {\"scope_ids\": [\"22222222-2222-4222"..., 384) = 236
+1573  14:06:27.228938 read(9, "", 148)  = 0
+1573  14:06:27.256282 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1572  14:06:27.296858 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:27.317677 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:27.355727 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1564  14:06:27.367300 read(9, 0x2b7fae2c4000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1574  14:06:27.405701 read(9, "OK 591fdd63b0c64d72a003dcb27384e2a4\r\n", 4096) = 37
+1574  14:06:27.434473 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:27.450844 read(9,  <unfinished ...>
+1564  14:06:27.452625 read(8,  <unfinished ...>
+1574  14:06:27.453521 <... read resumed>"l\2\1\1\0\0\0\0\1\0\0\0)\0\0\0\5\1u\0\1\0\0\0\7\1s\0\30\0\0\0org.freedesktop.systemd1\0\0\0\0\0\0\0\0", 4096) = 64
+1564  14:06:27.455717 <... read resumed>"\1\0\0\0\0\0\0\0", 8) = 8
+1574  14:06:27.480086 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:27.494414 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:27.521468 read(9, 0x2b7fae2c4000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1564  14:06:28.007808 read(9, "l\2\1\1(\0\0\0\2\0\0\0007\0\0\0\5\1u\0\2\0\0\0\7\1s\0\30\0\0\0org.freedesktop.systemd1\0\0\0\0\0\0\0\0\10\1g\0\1o\0\0#\0\0\0/org"..., 4096) = 1693
+1564  14:06:28.033607 read(9, 0x2b7fae2c4000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1564  14:06:28.056715 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:28.206913 read(9, "l\4\1\1u\0\0\0\t\0\0\0\242\0\0\0\1\1o\0\31\0\0\0/org/freedesktop/systemd1\0\0\0\0\0\0\0\2\1s\0 \0\0\0org.freedesktop."..., 4096) = 301
+1564  14:06:28.301844 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1573  14:06:31.094794 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:31.102912 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.114850 getsockopt(3, SOL_SOCKET, SO_PEERCRED, {pid=1727, uid=0, gid=0}, [12]) = 0
+1574  14:06:31.126237 getsockopt(3, SOL_SOCKET, 0x4d /* SO_??? */, 0x2b7fae0a286c, [4]) = -1 ENOPROTOOPT (Protocol not available)
+1574  14:06:31.129272 openat(AT_FDCWD, "/proc/1727/cgroup", O_RDONLY|O_CLOEXEC) = 9
+1574  14:06:31.143342 read(9, "12:rdma:/\n11:cpuset:/\n10:devices:/system.slice/webkit-runner.service\n9:perf_even"..., 512) = 306
+1574  14:06:31.149070 read(9, "", 590)  = 0
+1574  14:06:31.158589 read(3, "{\"v\":1,\"op\":\"stop\",\"attempt_id\":\"43c16e73-bbd4-44a7-b881-f393f991d5ff\"}", 512) = 71
+1574  14:06:31.162810 read(3, "", 441)  = 0
+1574  14:06:31.170834 openat(AT_FDCWD, "/proc/1727/cgroup", O_RDONLY|O_CLOEXEC) = 9
+1574  14:06:31.207197 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.222399 read(9, "12:rdma:/\n11:cpuset:/\n10:devices:/system.slice/webkit-runner.service\n9:perf_even"..., 512) = 306
+1574  14:06:31.238497 read(9, "", 590)  = 0
+1573  14:06:31.267275 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1574  14:06:31.303040 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.347560 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.360535 read(9, "OK 98c5425a263f473ebc20eaea883bbc30\r\n", 4096) = 37
+1574  14:06:31.381027 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1573  14:06:31.393550 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1572  14:06:31.395793 read(9, "l\2\1\1\0\0\0\0\1\0\0\0)\0\0\0\5\1u\0\1\0\0\0\7\1s\0\30\0\0\0org.freedesktop.systemd1\0\0\0\0\0\0\0\0", 4096) = 64
+1572  14:06:31.412211 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.424562 read(9, 0x2b7fae397000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1573  14:06:31.438337 read(9, "l\3\1\1O\0\0\0\2\0\0\0g\0\0\0\5\1u\0\2\0\0\0\4\1s\0#\0\0\0org.freedesktop.systemd1.NoSuchUnit\0\0\0\0\0\7\1s\0\30\0\0\0"..., 4096) = 885
+1573  14:06:31.458847 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.487266 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1573  14:06:31.533470 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:31.562376 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1572  14:06:31.648312 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.706358 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.722718 read(9, 0x2b7fae2c5000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1573  14:06:31.746385 read(9, "OK 4be99d291be84069952c91c0fb541516\r\n", 4096) = 37
+1573  14:06:31.763928 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.782682 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1574  14:06:31.790629 read(9,  <unfinished ...>
+1573  14:06:31.792803 read(8,  <unfinished ...>
+1574  14:06:31.794623 <... read resumed>"l\2\1\1\0\0\0\0\1\0\0\0)\0\0\0\5\1u\0\1\0\0\0\7\1s\0\30\0\0\0org.freedesktop.systemd1\0\0\0\0\0\0\0\0", 4096) = 64
+1573  14:06:31.796142 <... read resumed>"\1\0\0\0\0\0\0\0", 8) = 8
+1574  14:06:31.814899 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---
+1564  14:06:31.835354 read(9, 0x2b7fae2c5000, 4096) = -1 EAGAIN (Resource temporarily unavailable)
+1564  14:06:31.843826 read(8, "\1\0\0\0\0\0\0\0", 8) = 8
+1564  14:06:31.855706 read(9, "l\3\1\1O\0\0\0\2\0\0\0g\0\0\0\5\1u\0\2\0\0\0\4\1s\0#\0\0\0org.freedesktop.systemd1.NoSuchUnit\0\0\0\0\0\7\1s\0\30\0\0\0"..., 4096) = 199
+1564  14:06:31.899717 --- SIGURG {si_signo=SIGURG, si_code=SI_TKILL, si_pid=1564, si_uid=0} ---

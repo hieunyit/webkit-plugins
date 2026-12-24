@@ -1,0 +1,13 @@
+[0;1;31mFailed to start transient service unit: Unit lab-center.service already exists.[0m
+strace: Process 5947 attached with 7 threads
+strace: Process 5947 detached
+strace: Process 5963 detached
+strace: Process 5964 detached
+strace: Process 5965 detached
+strace: Process 5966 detached
+strace: Process 6107 detached
+strace: Process 324 detached
+[PASS] V5: kernel 5.4.0-216-generic; SO_PEERPIDFD -> errno ENOPROTOOPT Protocol not available; launcher strace during one start request: SO_PEERPIDFD getsockopt x2 ('5965  12:31:13.910728 getsockopt(3, SOL_SOCKET, 0x4d /* SO_??? */, 0x1a091495e86c, [4]) = -1 ENOPROTOOPT (Protocol not available)'); /proc/<pid>/cgroup opens x4 (5965  12:31:13.926105 openat(AT_FDCWD, "/proc/1216/cgroup", O_RDONLY|O_CLOEXEC) = 9|5947  12:31:13.986084 openat(AT_FDCWD, "/proc/1216/cgroup", O_RDONLY|O_CLOEXEC) = 9|5947  12:31:16.219896 openat(AT_FDCWD, "/proc/1216/cgroup", O_RDONLY|O_CLOEXEC) = 9|5947  12:31:16.254899 openat(AT_FDCWD, "/proc/1216/cgroup", O_RDONLY|O_CLOEXEC) = 9|) (peer check + recheck, then the helper's connection); the start succeeded: {"at": "2026-12-24T12:31:16.985081Z", "attempt_id": "751de341-e552-409a-9eb4-f676ff6f86b5", "environment": "lab", "event_id": "9aca36a2-ba59-4f76-89b7-c419abcb91ed", "execution_id": "4b653261-a79e-405e-8f25-b55d0d7985a6", "exit_code": 0, "log": "v5\n", "log_truncated": false, "protocol_version": 1, "revision_id": "d87b4054-b306-4acd-ae39-39f956cb2632", "runner_id": "11111111-1111-4111-8111-111111111111", "scope_id": "22222222-2222-4222-8222-222222222222", "status": "succeeded", "target_id": "e1a331d8-f446-477b-a70d-dbc0d79b0fe9"}
+[FAIL] V6: kernel 5.4.0-216-generic (no-pidfd), pid_max=1000, launcher SIGSTOPped while a foreign root peer's PID is reused by a process of the runner's cgroup: {"rounds": 16, "reused": 16, "accepted_foreign": 16, "refused": 0, "other": 0, "pid_max": 1000, "sample_reply": "{\"v\":1,\"ok\":true}\n"}
+=== done
+proofs took 348s
