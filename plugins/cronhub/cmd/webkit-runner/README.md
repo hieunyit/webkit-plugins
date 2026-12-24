@@ -69,6 +69,31 @@ UID and GID, empty supplementary groups, a fixed environment, and no
 new privileges. Use catalog executables whose behavior and dependencies
 you trust. Heartbeats advertise IDs and versions only.
 
+The unit also hides the system bus (`/run/dbus`) and systemd's private
+socket (`/run/systemd/private`) with `InaccessiblePaths=`. systemd lets any
+uid 0 process start, stop or replace units over them, whatever its capability
+set, so without this line the root runner could manage every service on the
+host. Consequences:
+
+* The runner and every catalog task cannot use `systemctl`, `busctl`,
+  `loginctl`, `hostnamectl` or any other D-Bus client, read-only queries such
+  as `systemctl is-active` included (`Failed to connect to bus: Permission
+  denied`). A catalog task that needs the bus is not supported.
+* Journal logging keeps working (standard output, `logger`, `systemd-cat`), and
+  so does name resolution through files and DNS.
+* The unit does not start (`status=226/NAMESPACE`) on a host without
+  `/run/dbus`. Install the distribution's dbus package, which every supported
+  distribution ships by default.
+* Do not remove the line in an override. It hides the paths only, so a root
+  process whose capabilities are a subset of the runner's (`SETUID`, `SETGID`,
+  `KILL`, or none) and that can still see the bus is a way around it through
+  `/proc/<pid>/root`. Root services started with an empty
+  `CapabilityBoundingSet=` are the usual case; prefer `User=` for such services
+  or give them `InaccessiblePaths=` for the same two paths.
+
+In the container deployment, do not mount the host's `/run/dbus` or
+`/run/systemd` into the runner container.
+
 ## Enroll and run
 
 Create the runner binding in Webkit and obtain a short-lived enrollment
@@ -311,6 +336,14 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
   `drain --wait --timeout 0` exits 0 and that `<state_dir>/attempts/` is gone,
   then install the older binary. If records remain, start the new runner and let
   it report them first.
+* **Bus hidden.** The shipped unit now contains
+  `InaccessiblePaths=/run/dbus /run/systemd/private` (see "Build and
+  configure"). Before upgrading, check that no catalog executable calls
+  `systemctl`, `busctl`, `dbus-send`, `gdbus` or another bus client; such a
+  task fails after the upgrade. The package replaces the unit file, so
+  `systemctl daemon-reload` is part of the usual drain, install and start.
+  A copied unit under `/etc/systemd/system/` overrides the packaged one and
+  needs the line added by hand.
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 

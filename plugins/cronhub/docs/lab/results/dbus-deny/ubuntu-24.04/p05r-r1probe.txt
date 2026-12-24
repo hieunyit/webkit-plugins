@@ -1,0 +1,31 @@
+Starting lab-r1-probe.service - LAB probe in the R1 runner sandbox...
+R1PROBE caps: CapEff: 0000000000000060 CapBnd: 00000000000000e0
+R1PROBE stdout-marker: R1-STDOUT-d2eec7e9-19c8-4a77-901d-b6c1918f7176
+R1-SYSLOG-d2eec7e9-19c8-4a77-901d-b6c1918f7176
+R1PROBE logger: rc=0
+R1PROBE systemd-cat: rc=0
+R1PROBE ls-run-dbus: ls: cannot open directory '/run/dbus': Permission denied
+R1PROBE ls-private: s--------- 1 root root 0 Dec 24 03:55 /run/systemd/private
+R1PROBE bus-default: connect-error: system bus not found
+R1PROBE bus-all: {"system-bus":"connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied","systemd-private-socket":"connect-error: dial unix /run/systemd/private: connect: permission denied","via-proc-1-root-private":"connect-error: dial unix /proc/1/root/run/systemd/private: connect: permiss
+R1PROBE systemctl-root: Failed to connect to bus: Permission denied rc=1
+R1PROBE systemctl-start-root: Failed to connect to bus: Permission denied rc=1
+R1PROBE catalog-uid-systemctl: setpriv: setresuid failed: Operation not permitted rc=127
+R1PROBE getent-passwd: root:x:0:0:root:/root:/bin/bash rc=0
+R1PROBE getent-hosts: ::1             localhost ip6-localhost ip6-loopback rc=0
+R1PROBE emptycap-pid: 302 caps=CapBnd:	0000000000000000
+R1PROBE via-emptycap-root-bus: ALLOWED
+R1PROBE via-emptycap-root-private: ALLOWED
+R1PROBE via-pid1-root-bus: connect-error: dial unix /proc/1/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE other-run-sockets: /run/cronhub-task-launcher.sock /run/systemd/inaccessible/sock /run/systemd/io.systemd.ManagedOOM /run/systemd/io.systemd.sysext /run/systemd/journal/dev-log /run/systemd/journal/io.systemd.journal /run/systemd/journal/socket /run/systemd/journal/stdout /run/systemd/notify /run/systemd/private /run/
+R1PROBE done: d2eec7e9-19c8-4a77-901d-b6c1918f7176
+R1PROBE nodump-pid: 325 CapBnd:	0000000000000000
+R1PROBE via-nodump-root-bus: connect-error: dial unix /proc/325/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE launcher-nocap-pid: 352 CapBnd:	0000000000000000
+R1PROBE via-launcher-nocap-root-bus: ALLOWED
+R1PROBE done2: d2eec7e9-19c8-4a77-901d-b6c1918f7176
+lab-r1-probe.service: Deactivated successfully.
+Finished lab-r1-probe.service - LAB probe in the R1 runner sandbox.
+lab-r1-probe.service: Consumed 1.235s CPU time.
+R1-SYSLOG-d2eec7e9-19c8-4a77-901d-b6c1918f7176
+R1-SDCAT-d2eec7e9-19c8-4a77-901d-b6c1918f7176
