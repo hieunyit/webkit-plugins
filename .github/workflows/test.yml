@@ -34,6 +34,7 @@ jobs:
       - name: Run go test
         env:
           WEBKIT_TEST_DB: postgres://webkit:webkit@localhost:5432/webkit?sslmode=disable
+          WEBKIT_TEST_ALLOW_DROP: '1' # disposable service container named webkit; Webkit refuses schema resets on non-test names
         run: go test -race -p 1 -count=1 ./backend/... ./cmd/...
         working-directory: plugins/cronhub
       - name: Run root-only runner tests as root
@@ -99,6 +100,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           WEBKIT_TEST_DB: postgres://webkit:webkit@localhost:5432/webkit?sslmode=disable
+          WEBKIT_TEST_ALLOW_DROP: '1' # disposable service container named webkit; Webkit refuses schema resets on non-test names
         run: ./scripts/test-webkit-host.sh
 
   e2e:
