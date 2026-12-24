@@ -493,7 +493,13 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	// An unknown attempt keeps its runner: nothing else is offered until a decision is recorded
 	// (docs/plans/cronhub-acceptance.md line 13).
-	queuedRun := call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 200)
+	// A Manual run follows the job's overlap policy (skip here): an unknown attempt blocks every policy, so the run is
+	// recorded skipped_overlap, never queued behind it (managed-scripts.md 3.2).
+	skippedRun := call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 200)
+	var skippedStatus string
+	if err := db.QueryRow(ctx, `SELECT a.status FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, skippedRun.ID).Scan(&skippedStatus); err != nil || skippedStatus != "skipped_overlap" {
+		t.Fatalf("manual run behind an unknown attempt = %q, %v", skippedStatus, err)
+	}
 	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
 	send("claim", 204)
 	// Reconcile: required outcome and reason, If-Match, permission, scope.
@@ -548,10 +554,11 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		t.Fatalf("late result changed the reconciled attempt to %q v%d", state, version)
 	}
 	// The runner is free again: the queued run is offered and can finish.
+	queuedRun := call("run", job.ID, uuid.Nil, uuid.New(), `"v3"`, reason, 200)
 	m = machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test"}
 	accept(send("claim", 200))
 	if m.Execution != queuedRun.ID || m.Attempt == unknownAttempt {
-		t.Fatal("the run queued behind the unknown attempt was not offered after reconcile")
+		t.Fatal("the run requested after the reconcile was not offered")
 	}
 	m.Event = uuid.New()
 	send("start", 200)

@@ -1064,6 +1064,13 @@ export interface components {
             offline_ttl_seconds: number | null;
             /** @description Run maximum of the latest revision, in seconds (60-21600). */
             max_run_seconds: number;
+            /**
+             * @description Overlap policy of the latest revision (skip, queue or parallel).
+             * @enum {string}
+             */
+            concurrency_policy: "skip" | "queue" | "parallel";
+            /** @description Simultaneous runs per machine of the latest revision (2-8 with parallel, otherwise 1). */
+            max_parallel: number;
         };
         JobDetail: components["schemas"]["Job"] & {
             /** Format: date-time */
@@ -1156,6 +1163,13 @@ export interface components {
             offline_ttl_seconds: number | null;
             /** @description Run maximum in seconds (60-21600). The lease of an attempt ends at the latest at its claim plus this value plus 120 s. Revisions written before 0.6.0 carry 3600. */
             max_run_seconds: number;
+            /**
+             * @description What a tick or Manual request does when its machine is busy with this job (ADR managed-scripts.md section 3). skip records skipped_overlap; queue keeps one pending run per machine until the predecessor ends or its deadline (max_run_seconds + 300 s) passes; parallel starts up to max_parallel at once. An unknown run blocks every policy. Revisions written before 0.6.0 carry skip.
+             * @enum {string}
+             */
+            concurrency_policy: "skip" | "queue" | "parallel";
+            /** @description Simultaneous runs per machine; 2-8 with parallel, otherwise 1. */
+            max_parallel: number;
             /** Format: uuid */
             created_by: string;
             /** Format: date-time */
@@ -1247,6 +1261,13 @@ export interface components {
             offline_ttl_seconds?: number;
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
+            /**
+             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision accepts only skip until R2.
+             * @enum {string}
+             */
+            concurrency_policy?: "skip" | "queue" | "parallel";
+            /** @description Simultaneous runs per machine. 2-8 with parallel (422 /max_parallel when missing or out of range), otherwise 1. */
+            max_parallel?: number;
             reason: string;
         };
         CreateRevision: {

@@ -152,6 +152,7 @@ function RevisionSummary({ jobId, revisionId, approving }: { jobId: string; revi
       <p>{L.mode(r.mode)}{r.schedule ? ` · ${r.schedule}${r.timezone ? ` (${r.timezone})` : ''}` : ''}</p>
       <p>{t('job.targetCount', { count: r.target_ids.length })}</p>
       <p>{t('job.maxRunLine', { duration: formatDuration(r.max_run_seconds, t) })}</p>
+      {r.mode !== 'local' && <p>{t('job.policyLine', { policy: r.concurrency_policy === 'parallel' ? t('job.policyParallelCount', { count: r.max_parallel }) : t(`job.policyName.${r.concurrency_policy}`) })}</p>}
       {approving && userId && r.created_by === userId && (
         <Alert variant="warning" data-testid="self-approval-notice">{t('job.selfApprovalNotice')}</Alert>
       )}

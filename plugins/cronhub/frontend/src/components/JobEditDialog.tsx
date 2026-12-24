@@ -17,8 +17,8 @@ import { jobFormSchema, type JobFormValues } from '../lib/validation';
 import { ChangePreview, type PreviewRow } from './ChangePreview';
 import { useScopeId } from '../lib/scope';
 
-const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'max_run_minutes', 'reason'];
-const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', max_run_minutes: '', reason: '' };
+const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'max_run_minutes', 'concurrency_policy', 'max_parallel', 'reason'];
+const EMPTY: JobFormValues = { slug: '', env: 'dev', task_policy: '', mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', max_run_minutes: '', concurrency_policy: 'skip', max_parallel: '2', reason: '' };
 
 const toValues = (job: Job): JobFormValues => ({
   slug: job.slug,
@@ -30,6 +30,8 @@ const toValues = (job: Job): JobFormValues => ({
   timezone: job.timezone || defaultTimeZone(),
   offline_minutes: job.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : '60',
   max_run_minutes: String(Math.round(job.max_run_seconds / 60)),
+  concurrency_policy: job.concurrency_policy,
+  max_parallel: job.max_parallel >= 2 ? String(job.max_parallel) : '2',
   reason: '',
 });
 
@@ -70,7 +72,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
 
   const conflict = useConflict412<JobFormValues>({
     form,
-    fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes'), max_run_minutes: t('job.maxRunMinutes') },
+    fieldLabels: { task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes'), max_run_minutes: t('job.maxRunMinutes'), concurrency_policy: t('job.concurrencyPolicy'), max_parallel: t('job.maxParallel') },
     loadLatest: async () => {
       if (!job) throw new Error('no job to reload');
       const latest = await api.GET('/cronhub/jobs/{id}', { path: { id: job.id }, query: { scope_id: scopeId } });
@@ -118,6 +120,9 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       // Revising: an empty or untouched field sends nothing, so the server keeps the latest value to the second (a
       // value that is not a whole number of minutes would otherwise be rounded here).
       max_run_seconds: v.max_run_minutes && !(job && v.max_run_minutes === toValues(job).max_run_minutes) ? Number(v.max_run_minutes) * 60 : undefined,
+      // Local jobs are not subject to the overlap policy yet (PR R2): send skip, the neutral value.
+      concurrency_policy: v.mode === 'local' ? 'skip' as const : v.concurrency_policy,
+      max_parallel: v.mode !== 'local' && v.concurrency_policy === 'parallel' ? Number(v.max_parallel) : undefined,
       reason: v.reason,
     };
     try {
@@ -147,8 +152,12 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     { label: t('job.targets'), before: job ? String(job.target_ids.length) : undefined, after: String(values.target_ids.length) },
     ...(scheduled ? [{ label: t('job.schedule'), before: job?.schedule ?? undefined, after: `${values.schedule} (${values.timezone})` }] : []),
     { label: t('job.maxRunMinutes'), before: job ? formatDuration(job.max_run_seconds, t) : undefined, after: job && (!values.max_run_minutes || values.max_run_minutes === toValues(job).max_run_minutes) ? formatDuration(job.max_run_seconds, t) : values.max_run_minutes ? formatDuration(Number(values.max_run_minutes) * 60, t) : t('job.maxRunDefault') },
+    ...(!local ? [{ label: t('job.concurrencyPolicy'), before: job ? policyLabel(job.concurrency_policy, job.max_parallel) : undefined, after: policyLabel(values.concurrency_policy, Number(values.max_parallel)) }] : []),
     ...(local ? [{ label: t('job.offlineMinutes'), before: job?.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : undefined, after: values.offline_minutes }] : []),
   ];
+  function policyLabel(policy: string, n: number) {
+    return policy === 'parallel' ? t('job.policyParallelCount', { count: n }) : t(`job.policyName.${policy}`);
+  }
   function taskLabel(x: { task_id: string; task_version: string; policy_id: string; policy_version: string }) {
     return t('job.catalogOption', { task: x.task_id, taskVersion: x.task_version, policy: x.policy_id, policyVersion: x.policy_version });
   }
@@ -228,6 +237,22 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
         <Input inputMode="numeric" autoComplete="off" placeholder={job ? t('job.maxRunKeep') : t('job.maxRunDefault')} {...form.register('max_run_minutes')} />
       </FormField>
       <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHung')}</p>
+      {!local && (
+        <>
+          <FormField label={t('job.concurrencyPolicy')} description={t('job.concurrencyPolicyHint')} error={form.formState.errors.concurrency_policy?.message}>
+            <Select {...form.register('concurrency_policy')}>
+              <option value="skip">{t('job.policyName.skip')}</option>
+              <option value="queue">{t('job.policyName.queue')}</option>
+              <option value="parallel">{t('job.policyName.parallel')}</option>
+            </Select>
+          </FormField>
+          {values.concurrency_policy === 'parallel' && (
+            <FormField label={t('job.maxParallel')} description={t('job.maxParallelHint')} error={form.formState.errors.max_parallel?.message} required>
+              <Input inputMode="numeric" autoComplete="off" {...form.register('max_parallel')} />
+            </FormField>
+          )}
+        </>
+      )}
       {local && <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHandover')}</p>}
       <FormField label={t('common.reason')} description={t('common.reasonHint')} error={form.formState.errors.reason?.message} required>
         <Input autoComplete="off" {...form.register('reason')} />

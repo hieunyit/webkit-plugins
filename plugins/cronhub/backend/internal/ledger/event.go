@@ -25,8 +25,9 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
 	var job uuid.UUID
 	var earliest time.Time
 	var localSchedule bool
+	var maxParallel int
 	err := tx.QueryRow(ctx, `SELECT e.job_id,a.id,a.attempt_no,a.version,a.status,a.lease_until,a.started_at,a.finished_at,
-            COALESCE(e.scheduled_for_utc,e.created_at),e.trigger_kind='schedule' AND r.mode='local'
+            COALESCE(e.scheduled_for_utc,e.created_at),e.trigger_kind='schedule' AND r.mode='local',r.max_parallel
         FROM cronhub.execution_attempts a
         JOIN cronhub.execution_targets t ON t.id=a.target_id
         JOIN cronhub.job_executions e ON e.id=t.execution_id
@@ -34,7 +35,7 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
         WHERE t.scope_id=$1 AND t.execution_id=$2 AND t.revision_id=$3
             AND t.runner_id=$4 AND t.id=$5 AND a.id=$6 AND t.env=$7
         FOR UPDATE OF a`, key.ScopeID, key.ExecutionID, key.RevisionID, key.RunnerID, key.TargetID, key.AttemptID, key.Environment).
-		Scan(&job, &a.ID, &a.Number, &a.Version, &a.Status, &lease, &started, &finished, &earliest, &localSchedule)
+		Scan(&job, &a.ID, &a.Number, &a.Version, &a.Status, &lease, &started, &finished, &earliest, &localSchedule, &maxParallel)
 	if err != nil {
 		return false, scopedError(err)
 	}
@@ -94,12 +95,11 @@ func Ingest(ctx context.Context, tx pgx.Tx, key Address, event Event, now time.T
 		if !localSchedule && (!enabled || !instant(now).Before(next.LeaseUntil)) {
 			return false, ErrOwner
 		}
+		// A (job, runner) holds at most max_parallel leases (1 for skip and queue; an unknown attempt keeps its lease).
 		var busy bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS (
-            SELECT FROM cronhub.job_executions e JOIN cronhub.execution_targets t ON t.execution_id=e.id
+		err = tx.QueryRow(ctx, `SELECT count(*)>=$3 FROM cronhub.job_executions e JOIN cronhub.execution_targets t ON t.execution_id=e.id
             JOIN cronhub.execution_attempts a ON a.target_id=t.id
-            WHERE e.job_id=$1 AND t.runner_id=$2 AND a.lease_until IS NOT NULL
-        )`, job, key.RunnerID).Scan(&busy)
+            WHERE e.job_id=$1 AND t.runner_id=$2 AND a.lease_until IS NOT NULL`, job, key.RunnerID, maxParallel).Scan(&busy)
 		if err != nil {
 			return false, err
 		}
