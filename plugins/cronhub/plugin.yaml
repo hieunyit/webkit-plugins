@@ -15,6 +15,7 @@ isolation: isolated
 tier: standard
 limits:
   timeout: 30s
+  job_workers: 3
 default_enabled: false
 can_disable: true
 requires: []
