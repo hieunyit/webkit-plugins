@@ -45,7 +45,8 @@ var schedulerNow = "clock_timestamp()"
 // reconcile marks it missed. 3 s covers NTP-synced hosts with a wide margin (typical skew is milliseconds) and a loaded
 // queue, and is small against the 60 s minute: the tick is recorded at most 3 s before it is due, and no runner can
 // claim it earlier (claimQuery requires scheduled_for_utc<=clock_timestamp()).
-const dispatchSkewTolerance = 3 * time.Second
+// A variable so the test suite can turn it off (TestMain) and keep every non-skew test independent of the wall-clock second.
+var dispatchSkewTolerance = 3 * time.Second
 
 func skewSQL() string {
 	return "(" + schedulerNow + "+make_interval(secs=>" + strconv.FormatFloat(dispatchSkewTolerance.Seconds(), 'f', -1, 64) + "))"
@@ -68,6 +69,10 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	cutoff := now.UTC().Truncate(time.Minute)
+	// A tick is missed only when its minute is over by the database clock. The cutoff (shifted by the tolerance) may be
+	// the next minute: the current minute's tick, not yet dispatched (a late run, a job published a moment ago), is
+	// still due and runnable, and the next minute's is the early tick.
+	current := dbNow.UTC().Truncate(time.Minute)
 	from := since.Truncate(time.Minute).Add(time.Minute)
 	if min := cutoff.Add(-10 * time.Minute); from.Before(min) {
 		from = min
@@ -133,7 +138,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		}
 		for _, s := range states {
 			status := ledger.SkippedOverlap
-			if tick.Before(cutoff) {
+			if tick.Before(current) {
 				status = ledger.Missed
 			} else if !s.ready {
 				status = ledger.PolicyDenied

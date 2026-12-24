@@ -28,7 +28,9 @@ func (h *longRunHarness) skewBoundary(job uuid.UUID) time.Time {
 
 func (h *longRunHarness) pinAt(t time.Time) {
 	h.t.Helper()
-	h.t.Cleanup(func() { schedulerNow = "clock_timestamp()" })
+	prev := dispatchSkewTolerance
+	dispatchSkewTolerance = 3 * time.Second
+	h.t.Cleanup(func() { schedulerNow, dispatchSkewTolerance = "clock_timestamp()", prev })
 	schedulerNow = "timestamptz '" + t.UTC().Format(time.RFC3339Nano) + "'"
 }
 
@@ -225,4 +227,18 @@ func TestDispatchSkewCancelEarlyTick(t *testing.T) {
 	h.scalar(`SELECT version FROM cronhub.execution_attempts WHERE id=$1`, &version, a)
 	h.call("cancel", a, uuid.Nil, `"v`+strconv.FormatInt(version, 10)+`"`, changeRequest{Reason: "early"}, 200)
 	h.wantStatuses(job, r.id, "cancelled")
+}
+
+// The cutoff moves to the next minute inside the window, but only a tick whose minute is over by the database clock is
+// missed. A job whose current minute was never dispatched (cursor behind: a late run, a job just published) still gets
+// that tick queued, plus the early one.
+func TestDispatchSkewCurrentMinuteNotMissed(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	job := h.overlapJob("current", "central", "parallel", ptr(8), r.id)
+	b := h.skewBoundary(job)
+	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, job, b.Add(-2*time.Minute))
+	h.pinAt(b.Add(-time.Second))
+	h.dispatchNow()
+	h.wantStatuses(job, r.id, "queued", "queued") // B-1 min (current) and B (early); no missed
 }
