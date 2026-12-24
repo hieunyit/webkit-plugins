@@ -1,0 +1,1 @@
+echo "bash uid=$(id -u) procowner=$(stat -L -c %U /proc/self)"

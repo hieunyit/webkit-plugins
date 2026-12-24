@@ -1,0 +1,10 @@
+# LAB: "another sandboxed root service" calling the bus directly (must stay AccessDenied).
+[Unit]
+Description=LAB other sandboxed root service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lab/launcher-proto bus-probe
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN
+NoNewPrivileges=yes
+ProtectSystem=strict

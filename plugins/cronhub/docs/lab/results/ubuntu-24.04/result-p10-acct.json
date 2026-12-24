@@ -1,0 +1,20 @@
+{
+ "name": "p10-acct",
+ "attempt": "ff151785-ff55-4e75-b95a-f3d4063f8f5e",
+ "unit": "cronhub-task-ff151785-ff55-4e75-b95a-f3d4063f8f5e.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-ff151785-ff55-4e75-b95a-f3d4063f8f5e.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1001
+ },
+ "output": "id=1001\nmkdir: cannot create directory '/sys/fs/cgroup/lab-x': Read-only file system\nmkdir: cannot create directory '/sys/fs/cgroup/systemd/lab-x': No such file or directory\n/dev/fd/3: 1: cannot create /sys/fs/cgroup/cgroup.procs: Read-only file system\n/dev/fd/3: 1: cannot create /sys/fs/cgroup/systemd/cgroup.procs: Directory nonexistent\n/sys/fs/cgroup ro,nosuid,nodev,noexec,relatime\n/sys/fs/cgroup/system.slice/cronhub-task-ff151785-ff55-4e75-b95a-f3d4063f8f5e.service/memory.pressure rw,nosuid,nodev,noexec,relatime\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:11:34.208563885Z",
+ "ended": "2026-12-24T03:11:34.482410961Z",
+ "duration_ms": 273
+}

@@ -1,0 +1,82 @@
+-- Logs begin at Thu 2026-12-24 03:43:06 UTC, end at Thu 2026-12-24 03:43:20 UTC. --
+Dec 24 03:43:06.760088 437ff2750d87 systemd-journald[24]: Journal started
+Dec 24 03:43:06.760244 437ff2750d87 systemd-journald[24]: Runtime journal (/run/log/journal/0220dc4fb55f4d0e9ac36a400c4fbc1a) is 8.0M, max 1.5G, 1.5G free.
+Dec 24 03:43:06.798648 437ff2750d87 systemd[1]: Starting Flush Journal to Persistent Storage...
+Dec 24 03:43:06.827149 437ff2750d87 systemd-journald[24]: Runtime journal (/run/log/journal/0220dc4fb55f4d0e9ac36a400c4fbc1a) is 8.0M, max 1.5G, 1.5G free.
+Dec 24 03:43:06.838659 437ff2750d87 systemd[1]: Started Flush Journal to Persistent Storage.
+Dec 24 03:43:06.857727 437ff2750d87 systemd[1]: Starting Create Volatile Files and Directories...
+Dec 24 03:43:06.908450 437ff2750d87 systemd[1]: Started Create Volatile Files and Directories.
+Dec 24 03:43:06.926668 437ff2750d87 systemd[1]: Starting Update UTMP about System Boot/Shutdown...
+Dec 24 03:43:06.960234 437ff2750d87 systemd[1]: Started Update UTMP about System Boot/Shutdown.
+Dec 24 03:43:06.960735 437ff2750d87 systemd[1]: Reached target System Initialization.
+Dec 24 03:43:06.960843 437ff2750d87 systemd[1]: Started Daily Cleanup of Temporary Directories.
+Dec 24 03:43:06.961344 437ff2750d87 systemd[1]: Listening on D-Bus System Message Bus Socket.
+Dec 24 03:43:06.961453 437ff2750d87 systemd[1]: Reached target Sockets.
+Dec 24 03:43:06.961514 437ff2750d87 systemd[1]: Reached target Basic System.
+Dec 24 03:43:06.973324 437ff2750d87 systemd[1]: Starting Permit User Sessions...
+Dec 24 03:43:06.973884 437ff2750d87 systemd[1]: Started dnf makecache --timer.
+Dec 24 03:43:06.974061 437ff2750d87 systemd[1]: Reached target Timers.
+Dec 24 03:43:06.978465 437ff2750d87 systemd[1]: Started D-Bus System Message Bus.
+Dec 24 03:43:06.997601 437ff2750d87 systemd[1]: Started Permit User Sessions.
+Dec 24 03:43:06.998042 437ff2750d87 systemd[1]: Reached target Multi-User System.
+Dec 24 03:43:07.011265 437ff2750d87 systemd[1]: Starting Update UTMP about System Runlevel Changes...
+Dec 24 03:43:07.043076 437ff2750d87 systemd[1]: systemd-update-utmp-runlevel.service: Succeeded.
+Dec 24 03:43:07.044819 437ff2750d87 systemd[1]: Started Update UTMP about System Runlevel Changes.
+Dec 24 03:43:07.045071 437ff2750d87 systemd[1]: Startup finished in 600ms.
+Dec 24 03:43:08.470583 437ff2750d87 systemd[1]: Reloading.
+Dec 24 03:43:08.651901 437ff2750d87 systemd[1]: Reloading.
+Dec 24 03:43:08.791181 437ff2750d87 systemd[1]: Starting CronHub task launcher socket (LAB).
+Dec 24 03:43:08.805676 437ff2750d87 systemd[1]: Listening on CronHub task launcher socket (LAB).
+Dec 24 03:43:08.832524 437ff2750d87 systemd[1]: /etc/systemd/system/webkit-runner.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 03:43:08.858310 437ff2750d87 systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:43:09.017798 437ff2750d87 systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:43:09.065478 437ff2750d87 systemd[1]: Started lab bus probe.
+Dec 24 03:43:09.072935 437ff2750d87 systemd[1]: lab-bus-probe-428728b7.service: Succeeded.
+Dec 24 03:43:09.107525 437ff2750d87 systemd[1]: Started lab bus probe.
+Dec 24 03:43:09.117824 437ff2750d87 systemd[1]: lab-bus-probe-03f0b2b4.service: Succeeded.
+Dec 24 03:43:09.134794 437ff2750d87 systemd[1]: Started lab bus probe.
+Dec 24 03:43:09.144390 437ff2750d87 systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:43:09.145841 437ff2750d87 systemd[1]: lab-bus-probe-9c876ba4.service: Succeeded.
+Dec 24 03:43:09.151003 437ff2750d87 systemd[88]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:43:09.330105 437ff2750d87 launcher-proto[88]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:43:09.330466 437ff2750d87 launcher-proto[88]: lab: launcher peer ok pid=78 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:43:09.342817 437ff2750d87 launcher-proto[88]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:43:09.344246 437ff2750d87 launcher-proto[78]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:43:11.354331 437ff2750d87 launcher-proto[88]: lab: launcher peer ok pid=78 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:43:11.400400 437ff2750d87 systemd[1]: Started cronhub lab task 048231e7-dade-42fb-9da1-17b422ed14d8.
+Dec 24 03:43:11.401666 437ff2750d87 launcher-proto[88]: lab: launcher op=start attempt=048231e7-dade-42fb-9da1-17b422ed14d8 kind=script job=7673e595-866d-4972-925a-aa5b17f55666 account=labacct ok=true err=""
+Dec 24 03:43:14.343781 437ff2750d87 systemd[1]: cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service: Main process exited, code=killed, status=9/KILL
+Dec 24 03:43:14.344399 437ff2750d87 systemd[1]: cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service: Failed with result 'signal'.
+Dec 24 03:43:14.345391 437ff2750d87 launcher-proto[88]: lab: launcher peer ok pid=78 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:43:14.355316 437ff2750d87 launcher-proto[88]: lab: launcher op=status attempt=048231e7-dade-42fb-9da1-17b422ed14d8 kind= job= account= ok=true err=""
+Dec 24 03:43:15.772012 437ff2750d87 launcher-proto[88]: lab: launcher peer ok pid=78 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:43:15.837469 437ff2750d87 systemd[1]: Started cronhub lab task 04069145-3b46-4d99-a7b8-d2c18c512e49.
+Dec 24 03:43:15.838870 437ff2750d87 launcher-proto[88]: lab: launcher op=start attempt=04069145-3b46-4d99-a7b8-d2c18c512e49 kind=script job=9c146421-bfd8-44d9-a2ba-986175efc716 account=labacct ok=true err=""
+Dec 24 03:43:15.843096 437ff2750d87 systemd[1]: Started cronhub lab task 2072a4f3-6b7e-4bb5-9b92-f259d54712a5.
+Dec 24 03:43:15.844581 437ff2750d87 launcher-proto[88]: lab: launcher op=start attempt=2072a4f3-6b7e-4bb5-9b92-f259d54712a5 kind=script job=7d943b0d-0447-4090-a320-882e7d9a31c8 account=labacct ok=true err=""
+Dec 24 03:43:16.297167 437ff2750d87 systemd[1]: cronhub-task-2072a4f3-6b7e-4bb5-9b92-f259d54712a5.service: Succeeded.
+Dec 24 03:43:16.604298 437ff2750d87 systemd[1]: cronhub-task-04069145-3b46-4d99-a7b8-d2c18c512e49.service: Succeeded.
+Dec 24 03:43:17.783531 437ff2750d87 launcher-proto[88]: lab: launcher peer ok pid=78 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:43:17.825572 437ff2750d87 systemd[1]: Started cronhub lab task 77ece1e4-b7fc-4698-9e2e-6a36e2d7efb0.
+Dec 24 03:43:17.827052 437ff2750d87 launcher-proto[88]: lab: launcher op=start attempt=77ece1e4-b7fc-4698-9e2e-6a36e2d7efb0 kind=script job=5f33b6fe-c56c-473d-83fc-9406d7e1b0db account=labacct ok=true err=""
+Dec 24 03:43:18.148004 437ff2750d87 systemd[1]: cronhub-task-77ece1e4-b7fc-4698-9e2e-6a36e2d7efb0.service: Succeeded.
+Dec 24 03:43:18.358640 437ff2750d87 systemd[1]: Reloading.
+Dec 24 03:43:18.475381 437ff2750d87 systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:43:18.475769 437ff2750d87 systemd[1]: /etc/systemd/system/webkit-runner.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 03:43:18.529383 437ff2750d87 systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:43:18.534747 437ff2750d87 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:43:18.536190 437ff2750d87 systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:43:18.554485 437ff2750d87 systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:43:18.559471 437ff2750d87 systemd[267]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:43:18.738292 437ff2750d87 launcher-proto[267]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:43:19.794614 437ff2750d87 launcher-proto[267]: lab: launcher peer ok pid=78 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:43:19.805736 437ff2750d87 launcher-proto[267]: lab: launcher op=start attempt=dcd6da03-553c-4cd1-9037-ce95d58fcde1 kind=script job=c93411e0-ba0c-4711-9351-5937c42e02d8 account=labacct ok=false err="start: Cannot set property OOMPolicy, or unknown property."
+Dec 24 03:43:20.107805 437ff2750d87 systemd[1]: Reloading.
+Dec 24 03:43:20.224306 437ff2750d87 systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:43:20.224731 437ff2750d87 systemd[1]: /etc/systemd/system/webkit-runner.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 03:43:20.281585 437ff2750d87 systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:43:20.286588 437ff2750d87 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:43:20.288056 437ff2750d87 systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:43:20.308289 437ff2750d87 systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:43:20.312934 437ff2750d87 systemd[291]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:43:20.496154 437ff2750d87 launcher-proto[291]: lab: launcher: socket-activated, pidfd=true

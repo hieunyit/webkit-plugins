@@ -1,0 +1,9 @@
+Started cronhub-task-launcher.service - CronHub task launcher (LAB prototype).
+cronhub-task-launcher.service: PrivateNetwork=yes is configured, but the kernel does not support or we lack privileges for network namespace, proceeding without.
+lab: launcher: socket-activated, pidfd=true
+lab: launcher peer ok pid=119 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+lab: launcher peer ok pid=119 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+lab: launcher op=start attempt=a3d14604-8bbd-4654-9283-e34945288dd9 kind=script job=67bf5d4e-b836-4caa-b75c-d258567bd4a7 account=root ok=true err=""
+lab: launcher peer ok pid=119 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+lab: launcher op=start attempt=8d84db4a-dd7d-4152-9307-d65e63d9de44 kind=script job=7ea28bef-bb16-4dd6-b00f-693790a884a3 account=labacct ok=true err=""

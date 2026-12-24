@@ -1,0 +1,20 @@
+{
+ "name": "p12-run",
+ "attempt": "c29c17be-7224-48a7-870c-d8d913711843",
+ "unit": "cronhub-task-c29c17be-7224-48a7-870c-d8d913711843.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-c29c17be-7224-48a7-870c-d8d913711843.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "started\nfinished-after-launcher-restart\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:29:06.698789971Z",
+ "ended": "2026-12-24T03:29:19.005887188Z",
+ "duration_ms": 12307
+}

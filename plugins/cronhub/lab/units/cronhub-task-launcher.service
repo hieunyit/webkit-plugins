@@ -1,0 +1,20 @@
+# LAB: hardening exactly as in managed-scripts.md section 4.4 "Units".
+[Unit]
+Description=CronHub task launcher (LAB prototype)
+Requires=cronhub-task-launcher.socket
+After=cronhub-task-launcher.socket
+
+[Service]
+Type=simple
+ExecStart=/opt/lab/launcher-proto launcher
+User=root
+CapabilityBoundingSet=CAP_SYS_ADMIN
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service

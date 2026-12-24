@@ -1,0 +1,188 @@
+{
+ "combined": [
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "combined-nonroot"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "combined-root"
+  }
+ ],
+ "properties": [
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p01-type",
+   "property": "Type",
+   "value": "exec"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p02-after",
+   "property": "After",
+   "value": "[lab-probe-anchor.service]"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p03-bindsto",
+   "property": "BindsTo",
+   "value": "[lab-probe-anchor.service]"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p04-collectmode",
+   "property": "CollectMode",
+   "value": "inactive-or-failed"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p05-runtimemaxusec",
+   "property": "RuntimeMaxUSec",
+   "value": "120000000"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p06-killmode",
+   "property": "KillMode",
+   "value": "control-group"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p07-nonewprivileges",
+   "property": "NoNewPrivileges",
+   "value": "true"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p08-protectcontrolgroups",
+   "property": "ProtectControlGroups",
+   "value": "true"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p09-capabilityboundingset",
+   "property": "CapabilityBoundingSet",
+   "value": "192"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p10-protectsystem",
+   "property": "ProtectSystem",
+   "value": "strict"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p11-protecthome",
+   "property": "ProtectHome",
+   "value": "yes"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p12-privatetmp",
+   "property": "PrivateTmp",
+   "value": "true"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p13-privatedevices",
+   "property": "PrivateDevices",
+   "value": "true"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p14-protectkerneltunables",
+   "property": "ProtectKernelTunables",
+   "value": "true"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p15-protectkernelmodules",
+   "property": "ProtectKernelModules",
+   "value": "true"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p16-readwritepaths",
+   "property": "ReadWritePaths",
+   "value": "[/srv/lab-work]"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p17-memorymax",
+   "property": "MemoryMax",
+   "value": "268435456"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p18-tasksmax",
+   "property": "TasksMax",
+   "value": "64"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p20-memorylimit",
+   "property": "MemoryLimit",
+   "value": "268435456"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p21-type",
+   "property": "Type",
+   "value": "simple"
+  },
+  {
+   "accepted": true,
+   "active": "active",
+   "job": "done",
+   "name": "p22-oompolicy",
+   "property": "OOMPolicy",
+   "value": "continue"
+  }
+ ],
+ "systemd_version": 252,
+ "version_raw": "\"252-79.el9_9.4.rocky.0.1\""
+}
