@@ -1,0 +1,266 @@
+-- Logs begin at Thu 2026-12-24 08:10:04 UTC, end at Thu 2026-12-24 08:15:27 UTC. --
+Dec 24 08:10:04.112209 66365a6b38a7 systemd-journald[24]: Journal started
+Dec 24 08:10:04.112304 66365a6b38a7 systemd-journald[24]: Runtime journal (/run/log/journal/0220dc4fb55f4d0e9ac36a400c4fbc1a) is 8.0M, max 1.5G, 1.5G free.
+Dec 24 08:10:04.131914 66365a6b38a7 systemd[1]: Starting Flush Journal to Persistent Storage...
+Dec 24 08:10:04.141555 66365a6b38a7 systemd[1]: Started Update is Completed.
+Dec 24 08:10:04.148962 66365a6b38a7 systemd-journald[24]: Runtime journal (/run/log/journal/0220dc4fb55f4d0e9ac36a400c4fbc1a) is 8.0M, max 1.5G, 1.5G free.
+Dec 24 08:10:04.152978 66365a6b38a7 systemd[1]: Started Flush Journal to Persistent Storage.
+Dec 24 08:10:04.175107 66365a6b38a7 systemd[1]: Starting Create Volatile Files and Directories...
+Dec 24 08:10:04.205959 66365a6b38a7 systemd[1]: Started Create Volatile Files and Directories.
+Dec 24 08:10:04.222424 66365a6b38a7 systemd[1]: Starting Update UTMP about System Boot/Shutdown...
+Dec 24 08:10:04.245671 66365a6b38a7 systemd[1]: Started Update UTMP about System Boot/Shutdown.
+Dec 24 08:10:04.245963 66365a6b38a7 systemd[1]: Reached target System Initialization.
+Dec 24 08:10:04.246086 66365a6b38a7 systemd[1]: Started Daily Cleanup of Temporary Directories.
+Dec 24 08:10:04.246259 66365a6b38a7 systemd[1]: Started dnf makecache --timer.
+Dec 24 08:10:04.246305 66365a6b38a7 systemd[1]: Reached target Timers.
+Dec 24 08:10:04.246588 66365a6b38a7 systemd[1]: Listening on D-Bus System Message Bus Socket.
+Dec 24 08:10:04.246641 66365a6b38a7 systemd[1]: Reached target Sockets.
+Dec 24 08:10:04.246671 66365a6b38a7 systemd[1]: Reached target Basic System.
+Dec 24 08:10:04.249878 66365a6b38a7 systemd[1]: Starting Permit User Sessions...
+Dec 24 08:10:04.252863 66365a6b38a7 systemd[1]: Started D-Bus System Message Bus.
+Dec 24 08:10:04.266405 66365a6b38a7 systemd[1]: Started Permit User Sessions.
+Dec 24 08:10:04.266671 66365a6b38a7 systemd[1]: Reached target Multi-User System.
+Dec 24 08:10:04.269838 66365a6b38a7 systemd[1]: Starting Update UTMP about System Runlevel Changes...
+Dec 24 08:10:04.291049 66365a6b38a7 systemd[1]: systemd-update-utmp-runlevel.service: Succeeded.
+Dec 24 08:10:04.292418 66365a6b38a7 systemd[1]: Started Update UTMP about System Runlevel Changes.
+Dec 24 08:10:04.292727 66365a6b38a7 systemd[1]: Startup finished in 370ms.
+Dec 24 08:10:05.787285 66365a6b38a7 systemd[1]: Started /usr/bin/python3 /opt/lab-r3r4/fakecenter.py /opt/lab-certs/server.pem /opt/lab-certs/server.key /opt/lab-certs/ca.pem.
+Dec 24 08:10:05.839996 66365a6b38a7 systemd[1]: Reloading.
+Dec 24 08:10:06.499316 66365a6b38a7 systemd[1]: Reloading.
+Dec 24 08:10:06.689270 66365a6b38a7 systemd[1]: Reloading.
+Dec 24 08:10:06.802560 66365a6b38a7 systemd[1]: Starting CronHub task launcher socket.
+Dec 24 08:10:06.821310 66365a6b38a7 systemd[1]: Listening on CronHub task launcher socket.
+Dec 24 08:10:07.046813 66365a6b38a7 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:10:07.071409 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:10:07.295163 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:10:07.335388 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:10:07.339252 66365a6b38a7 systemd[160]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:10:07.565426 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:07 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:10:07.669081 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:07 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:10:07.669733 66365a6b38a7 webkit-runner[149]: 2026/12/24 08:10:07 task launcher available: managed scripts and root tasks are offered again
+Dec 24 08:10:09.931370 66365a6b38a7 systemd[1]: Started CronHub task 6b999d85-31ef-4f07-aef5-612ffa339bef.
+Dec 24 08:10:09.932827 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:09 launcher: op=start attempt=6b999d85-31ef-4f07-aef5-612ffa339bef kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:10:10.241760 66365a6b38a7 systemd[1]: cronhub-task-6b999d85-31ef-4f07-aef5-612ffa339bef.service: Succeeded.
+Dec 24 08:10:10.351637 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:10 launcher: op=stop attempt=6b999d85-31ef-4f07-aef5-612ffa339bef kind=- job=- account=- outcome=ok
+Dec 24 08:10:14.626347 66365a6b38a7 systemd[1]: Started CronHub task 4c9320a6-654b-4a99-878a-b99ae9c83a2a.
+Dec 24 08:10:14.628051 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:14 launcher: op=start attempt=4c9320a6-654b-4a99-878a-b99ae9c83a2a kind=script job=44444444-4444-4444-8444-444444444444 account=root outcome=ok
+Dec 24 08:10:14.729819 66365a6b38a7 systemd[1]: cronhub-task-4c9320a6-654b-4a99-878a-b99ae9c83a2a.service: Succeeded.
+Dec 24 08:10:14.938775 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:14 launcher: op=stop attempt=4c9320a6-654b-4a99-878a-b99ae9c83a2a kind=- job=- account=- outcome=ok
+Dec 24 08:10:15.956357 66365a6b38a7 webkit-runner[149]: 2026/12/24 08:10:15 task e1c35c11-ae48-4231-a9cf-1d7ecd4d48ae: root is not allowed for this job on this machine
+Dec 24 08:10:18.017277 66365a6b38a7 webkit-runner[149]: 2026/12/24 08:10:18 task 07ec0af6-d314-4d5c-9648-80338e87eb63: the script cannot be verified: script version f197914a-5df5-47f1-8538-c42b0e492f49 does not match the digest it was assigned with; it is not run
+Dec 24 08:10:20.178360 66365a6b38a7 systemd[1]: Started CronHub task 67edc8e1-6d86-4a08-924b-a1ce53eaa4ec.
+Dec 24 08:10:20.181035 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:20 launcher: op=start attempt=67edc8e1-6d86-4a08-924b-a1ce53eaa4ec kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:10:20.395152 66365a6b38a7 systemd[1]: cronhub-task-67edc8e1-6d86-4a08-924b-a1ce53eaa4ec.service: Succeeded.
+Dec 24 08:10:20.606920 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:20 launcher: op=stop attempt=67edc8e1-6d86-4a08-924b-a1ce53eaa4ec kind=- job=- account=- outcome=ok
+Dec 24 08:10:21.622500 66365a6b38a7 webkit-runner[149]: 2026/12/24 08:10:21 script cache entry 78b0461830e83e26179d969d74e5fa200b46c223bdad0b3cc6e1923a7dbaa87b is damaged or was changed; removing it (it is never run)
+Dec 24 08:10:21.871415 66365a6b38a7 systemd[1]: Started CronHub task 830907e8-3e35-4740-9310-7aba7b27a2c7.
+Dec 24 08:10:21.874629 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:21 launcher: op=start attempt=830907e8-3e35-4740-9310-7aba7b27a2c7 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:10:22.030908 66365a6b38a7 systemd[1]: cronhub-task-830907e8-3e35-4740-9310-7aba7b27a2c7.service: Succeeded.
+Dec 24 08:10:22.237835 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:22 launcher: op=stop attempt=830907e8-3e35-4740-9310-7aba7b27a2c7 kind=- job=- account=- outcome=ok
+Dec 24 08:10:24.389392 66365a6b38a7 systemd[1]: Started CronHub task ded4beb4-e7eb-4eea-a8e7-bcc21d575419.
+Dec 24 08:10:24.390340 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:24 launcher: op=start attempt=ded4beb4-e7eb-4eea-a8e7-bcc21d575419 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:10:29.332517 66365a6b38a7 systemd[1]: cronhub-task-ded4beb4-e7eb-4eea-a8e7-bcc21d575419.service: Succeeded.
+Dec 24 08:10:29.542930 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:29 launcher: op=stop attempt=ded4beb4-e7eb-4eea-a8e7-bcc21d575419 kind=- job=- account=- outcome=ok
+Dec 24 08:10:32.684110 66365a6b38a7 systemd[1]: Started CronHub task fbb8a19b-8b7c-46ca-ba66-8a8cf3ec2b92.
+Dec 24 08:10:32.685004 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:32 launcher: op=start attempt=fbb8a19b-8b7c-46ca-ba66-8a8cf3ec2b92 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:10:37.673530 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:10:37 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:11:07.786154 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:07 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:11:32.669760 66365a6b38a7 systemd[1]: cronhub-task-fbb8a19b-8b7c-46ca-ba66-8a8cf3ec2b92.service: Succeeded.
+Dec 24 08:11:32.876000 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:32 launcher: op=stop attempt=fbb8a19b-8b7c-46ca-ba66-8a8cf3ec2b92 kind=- job=- account=- outcome=ok
+Dec 24 08:11:35.130214 66365a6b38a7 systemd[1]: Started CronHub task ffa13da5-4cb1-484f-8911-6860d42fa736.
+Dec 24 08:11:35.138012 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:35 launcher: op=start attempt=ffa13da5-4cb1-484f-8911-6860d42fa736 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:11:35.488525 66365a6b38a7 systemd[1]: cronhub-task-ffa13da5-4cb1-484f-8911-6860d42fa736.service: Succeeded.
+Dec 24 08:11:35.491729 66365a6b38a7 systemd[1]: Stopped CronHub task ffa13da5-4cb1-484f-8911-6860d42fa736.
+Dec 24 08:11:35.601263 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:35 launcher: op=stop attempt=ffa13da5-4cb1-484f-8911-6860d42fa736 kind=- job=- account=- outcome=ok
+Dec 24 08:11:37.893542 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:37 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:11:38.768359 66365a6b38a7 systemd[1]: Started CronHub task c4889396-3ffd-4808-b2e9-f161f2313020.
+Dec 24 08:11:38.769810 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:38 launcher: op=start attempt=c4889396-3ffd-4808-b2e9-f161f2313020 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:11:40.834135 66365a6b38a7 systemd[1]: webkit-runner.service: Main process exited, code=killed, status=9/KILL
+Dec 24 08:11:40.835027 66365a6b38a7 systemd[1]: webkit-runner.service: Failed with result 'signal'.
+Dec 24 08:11:40.836520 66365a6b38a7 webkit-runner[493]: 2026/12/24 08:11:40 task-exec: the exec connection ended; the task's process group was killed
+Dec 24 08:11:40.836520 66365a6b38a7 webkit-runner[493]: the runner went away
+Dec 24 08:11:40.838830 66365a6b38a7 systemd[1]: Stopping CronHub task c4889396-3ffd-4808-b2e9-f161f2313020...
+Dec 24 08:11:40.843880 66365a6b38a7 systemd[1]: cronhub-task-c4889396-3ffd-4808-b2e9-f161f2313020.service: Main process exited, code=exited, status=1/FAILURE
+Dec 24 08:11:40.844199 66365a6b38a7 systemd[1]: cronhub-task-c4889396-3ffd-4808-b2e9-f161f2313020.service: Failed with result 'exit-code'.
+Dec 24 08:11:40.846003 66365a6b38a7 systemd[1]: Stopped CronHub task c4889396-3ffd-4808-b2e9-f161f2313020.
+Dec 24 08:11:50.851463 66365a6b38a7 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+Dec 24 08:11:50.852221 66365a6b38a7 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 1.
+Dec 24 08:11:50.852317 66365a6b38a7 systemd[1]: Stopped Webkit CronHub runner.
+Dec 24 08:11:50.872350 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:11:51.096070 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:11:51.199388 66365a6b38a7 webkit-runner[517]: 2026/12/24 08:11:51 runner will retry: persist attempt result: rename /var/lib/webkit-runner/attempts/.runner-write-1873455885 /var/lib/webkit-runner/attempts/c4889396-3ffd-4808-b2e9-f161f2313020.json: no such file or directory
+Dec 24 08:11:51.226802 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:51 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:11:51.446670 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:51 launcher: op=stop attempt=c4889396-3ffd-4808-b2e9-f161f2313020 kind=- job=- account=- outcome=ok
+Dec 24 08:11:51.447080 66365a6b38a7 webkit-runner[517]: 2026/12/24 08:11:51 startup sweep stopped cronhub-task-c4889396-3ffd-4808-b2e9-f161f2313020.service, left by an earlier runner process (its attempt is reported unknown)
+Dec 24 08:11:51.447080 66365a6b38a7 webkit-runner[517]: 2026/12/24 08:11:51 task launcher available: managed scripts and root tasks are offered again
+Dec 24 08:11:51.563255 66365a6b38a7 systemd[1]: Stopping Webkit CronHub runner...
+Dec 24 08:11:51.573399 66365a6b38a7 systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 08:11:51.574866 66365a6b38a7 systemd[1]: Stopped Webkit CronHub runner.
+Dec 24 08:11:51.578597 66365a6b38a7 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:11:51.591750 66365a6b38a7 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:11:51.838399 66365a6b38a7 systemd[1]: Started /usr/bin/sleep 1000.
+Dec 24 08:11:51.907762 66365a6b38a7 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:11:51.929195 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:11:52.121088 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:11:52.247799 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:52 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:11:52.255108 66365a6b38a7 systemd[1]: Stopping /usr/bin/sleep 1000...
+Dec 24 08:11:52.256576 66365a6b38a7 systemd[1]: cronhub-task-ccef854e-5397-449d-9a51-123c37fbbe93.service: Succeeded.
+Dec 24 08:11:52.257746 66365a6b38a7 systemd[1]: Stopped /usr/bin/sleep 1000.
+Dec 24 08:11:52.262389 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:52 launcher: op=stop attempt=ccef854e-5397-449d-9a51-123c37fbbe93 kind=- job=- account=- outcome=ok
+Dec 24 08:11:52.263216 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:11:52 startup sweep stopped cronhub-task-ccef854e-5397-449d-9a51-123c37fbbe93.service, left by an earlier runner process (its attempt is reported unknown)
+Dec 24 08:11:52.263216 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:11:52 task launcher available: managed scripts and root tasks are offered again
+Dec 24 08:11:54.358183 66365a6b38a7 systemd[1]: Started CronHub task e6577201-2ed8-4aa7-a2f7-f6ceb0221093.
+Dec 24 08:11:54.358861 66365a6b38a7 webkit-runner[160]: 2026/12/24 08:11:54 launcher: op=start attempt=e6577201-2ed8-4aa7-a2f7-f6ceb0221093 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:11:54.448422 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:11:54.457083 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:11:54.460129 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:11:54.461298 66365a6b38a7 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 24 08:11:54.462508 66365a6b38a7 systemd[1]: Closed CronHub task launcher socket.
+Dec 24 08:12:22.265711 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:12:22 task launcher unavailable (dial unix /run/cronhub-task-launcher.sock: connect: connection refused): managed scripts and root tasks are neither offered nor started
+Dec 24 08:12:26.147278 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:12:26 unable to stop the unit of task e6577201-2ed8-4aa7-a2f7-f6ceb0221093 after it ended (dial unix /run/cronhub-task-launcher.sock: connect: connection refused )
+Dec 24 08:12:26.150499 66365a6b38a7 systemd[1]: cronhub-task-e6577201-2ed8-4aa7-a2f7-f6ceb0221093.service: Succeeded.
+Dec 24 08:12:27.165154 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:12:27 task 1d58b116-347e-4b5f-92d6-34ad57ddd1a9: the task launcher is unavailable (dial unix /run/cronhub-task-launcher.sock: connect: connection refused)
+Dec 24 08:12:27.216779 66365a6b38a7 systemd[1]: Starting CronHub task launcher socket.
+Dec 24 08:12:27.234372 66365a6b38a7 systemd[1]: Listening on CronHub task launcher socket.
+Dec 24 08:12:52.279521 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:12:52.284607 66365a6b38a7 systemd[623]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:12:52.603352 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:12:52 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:12:52.610263 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:12:52 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:12:52.610981 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:12:52 task launcher available: managed scripts and root tasks are offered again
+Dec 24 08:12:53.853234 66365a6b38a7 systemd[1]: Started CronHub task 5d212b9a-7ddd-4095-96c5-36e2ae1a01af.
+Dec 24 08:12:53.854248 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:12:53 launcher: op=start attempt=5d212b9a-7ddd-4095-96c5-36e2ae1a01af kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:12:54.059276 66365a6b38a7 systemd[1]: cronhub-task-5d212b9a-7ddd-4095-96c5-36e2ae1a01af.service: Succeeded.
+Dec 24 08:12:54.267929 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:12:54 launcher: op=stop attempt=5d212b9a-7ddd-4095-96c5-36e2ae1a01af kind=- job=- account=- outcome=ok
+Dec 24 08:12:56.366261 66365a6b38a7 systemd[1]: Started CronHub task 2f48bb10-da63-491c-8db4-58e2d4b7eeaa.
+Dec 24 08:12:56.367225 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:12:56 launcher: op=start attempt=2f48bb10-da63-491c-8db4-58e2d4b7eeaa kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:12:58.137602 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:12:58 kill switch: stopping managed task 2f48bb10-da63-491c-8db4-58e2d4b7eeaa
+Dec 24 08:12:58.137602 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:12:58 kill switches: deny-root=false deny-scripts=true
+Dec 24 08:12:58.146653 66365a6b38a7 systemd[1]: cronhub-task-2f48bb10-da63-491c-8db4-58e2d4b7eeaa.service: Succeeded.
+Dec 24 08:12:58.357601 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:12:58 launcher: op=stop attempt=2f48bb10-da63-491c-8db4-58e2d4b7eeaa kind=- job=- account=- outcome=ok
+Dec 24 08:13:00.381144 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:13:00 task 321bf5e9-faac-405e-b1ce-046db2f34ddc: refused by the machine kill switch
+Dec 24 08:13:02.137639 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:13:02 kill switches: deny-root=true deny-scripts=false
+Dec 24 08:13:02.186864 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:13:02 task cf5f689e-89a7-4538-8dc7-ec11a916e03b: refused by the machine kill switch
+Dec 24 08:13:04.138116 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:13:04 kill switches: deny-root=false deny-scripts=false
+Dec 24 08:13:06.249137 66365a6b38a7 systemd[1]: Started CronHub task 3a881486-5d2e-464d-95e6-1580376953e2.
+Dec 24 08:13:06.250288 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:13:06 launcher: op=start attempt=3a881486-5d2e-464d-95e6-1580376953e2 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:13:07.554446 66365a6b38a7 systemd[1]: /etc/systemd/system/lab-runner-probe.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:13:07.577628 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:13:07.869794 66365a6b38a7 python3[777]: PROBE {"/proc/1/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/1/root/run/systemd/private": "refused: Permission denied", "/proc/623/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/623/root/run/systemd/private": "refused: Permission denied", "/proc/759/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/759/root/run/systemd/private": "refused: Permission denied", "/run/dbus/system_bus_socket": "refused: Permission denied", "/run/systemd/private": "refused: No such file or directory", "CapBnd": "00000000000000e0", "CapEff": "00000000000000e0", "NoNewPrivs": "1", "Seccomp": "2", "Seccomp_filters": "25", "uid": 0}
+Dec 24 08:13:07.885568 66365a6b38a7 systemd[1]: lab-runner-probe.service: Succeeded.
+Dec 24 08:13:07.888093 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:13:07.981305 66365a6b38a7 systemd[1]: Reexecuting.
+Dec 24 08:13:10.247266 66365a6b38a7 systemd[1]: /etc/systemd/system/lab-runner-probe.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:13:10.271310 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:13:10.543379 66365a6b38a7 python3[798]: PROBE {"/proc/1/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/1/root/run/systemd/private": "refused: Permission denied", "/proc/623/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/623/root/run/systemd/private": "refused: Permission denied", "/proc/759/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/759/root/run/systemd/private": "refused: Permission denied", "/run/dbus/system_bus_socket": "refused: Permission denied", "/run/systemd/private": "refused: No such file or directory", "CapBnd": "00000000000000e0", "CapEff": "00000000000000e0", "NoNewPrivs": "1", "Seccomp": "2", "Seccomp_filters": "25", "uid": 0}
+Dec 24 08:13:10.552639 66365a6b38a7 systemd[1]: lab-runner-probe.service: Succeeded.
+Dec 24 08:13:10.554141 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:13:10.648536 66365a6b38a7 systemd[1]: Stopping D-Bus System Message Bus...
+Dec 24 08:13:10.654416 66365a6b38a7 systemd[1]: dbus.service: Succeeded.
+Dec 24 08:13:10.656191 66365a6b38a7 systemd[1]: Stopped D-Bus System Message Bus.
+Dec 24 08:13:10.676492 66365a6b38a7 systemd[1]: Started D-Bus System Message Bus.
+Dec 24 08:13:12.744507 66365a6b38a7 systemd[1]: /etc/systemd/system/lab-runner-probe.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:13:12.770235 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:13:13.051202 66365a6b38a7 python3[812]: PROBE {"/proc/1/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/1/root/run/systemd/private": "refused: Permission denied", "/proc/623/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/623/root/run/systemd/private": "refused: Permission denied", "/proc/759/root/run/dbus/system_bus_socket": "refused: Permission denied", "/proc/759/root/run/systemd/private": "refused: Permission denied", "/run/dbus/system_bus_socket": "refused: Permission denied", "/run/systemd/private": "refused: No such file or directory", "CapBnd": "00000000000000e0", "CapEff": "00000000000000e0", "NoNewPrivs": "1", "Seccomp": "2", "Seccomp_filters": "25", "uid": 0}
+Dec 24 08:13:13.063886 66365a6b38a7 systemd[1]: lab-runner-probe.service: Succeeded.
+Dec 24 08:13:13.065149 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:13:16.155470 66365a6b38a7 systemd[1]: cronhub-task-3a881486-5d2e-464d-95e6-1580376953e2.service: Succeeded.
+Dec 24 08:13:16.365885 66365a6b38a7 webkit-runner[623]: 2026/12/24 08:13:16 launcher: op=stop attempt=3a881486-5d2e-464d-95e6-1580376953e2 kind=- job=- account=- outcome=ok
+Dec 24 08:13:16.679252 66365a6b38a7 systemd[1]: /etc/systemd/system/lab-runner-probe.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:13:16.701286 66365a6b38a7 systemd[1]: Starting Webkit CronHub runner...
+Dec 24 08:13:17.243976 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:13:17.249572 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:13:17.251231 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:13:17.264813 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:13:17.268965 66365a6b38a7 systemd[843]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:13:17.602467 66365a6b38a7 webkit-runner[843]: 2026/12/24 08:13:17 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:13:18.517922 66365a6b38a7 systemd[1]: Started CronHub task a4067fc7-24a0-45db-becf-f1afcfcdc7ae.
+Dec 24 08:13:18.519163 66365a6b38a7 webkit-runner[843]: 2026/12/24 08:13:18 launcher: op=start attempt=a4067fc7-24a0-45db-becf-f1afcfcdc7ae kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:13:19.242774 66365a6b38a7 systemd[1]: cronhub-task-a4067fc7-24a0-45db-becf-f1afcfcdc7ae.service: Succeeded.
+Dec 24 08:13:19.442117 66365a6b38a7 webkit-runner[843]: 2026/12/24 08:13:19 launcher: op=stop attempt=a4067fc7-24a0-45db-becf-f1afcfcdc7ae kind=- job=- account=- outcome=ok
+Dec 24 08:13:19.506004 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:13:19.512962 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:13:19.514325 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:13:19.532658 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:13:19.536550 66365a6b38a7 systemd[876]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:13:19.781554 66365a6b38a7 webkit-runner[876]: 2026/12/24 08:13:19 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:13:20.647210 66365a6b38a7 systemd[1]: Started CronHub task d2616098-21f4-4b03-933a-406369b2e0c7.
+Dec 24 08:13:20.648951 66365a6b38a7 webkit-runner[876]: 2026/12/24 08:13:20 launcher: op=start attempt=d2616098-21f4-4b03-933a-406369b2e0c7 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:13:21.363404 66365a6b38a7 systemd[1]: cronhub-task-d2616098-21f4-4b03-933a-406369b2e0c7.service: Succeeded.
+Dec 24 08:13:21.574367 66365a6b38a7 webkit-runner[876]: 2026/12/24 08:13:21 launcher: op=stop attempt=d2616098-21f4-4b03-933a-406369b2e0c7 kind=- job=- account=- outcome=ok
+Dec 24 08:13:21.771055 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:13:21.776775 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:13:21.778179 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:13:21.795327 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:13:21.798941 66365a6b38a7 systemd[909]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:13:22.120958 66365a6b38a7 webkit-runner[909]: 2026/12/24 08:13:22 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:13:22.718971 66365a6b38a7 webkit-runner[909]: 2026/12/24 08:13:22 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:13:22.778537 66365a6b38a7 systemd[1]: Started CronHub task 777b865e-32a2-49a6-b554-bd22e2f6d5db.
+Dec 24 08:13:22.779867 66365a6b38a7 webkit-runner[909]: 2026/12/24 08:13:22 launcher: op=start attempt=777b865e-32a2-49a6-b554-bd22e2f6d5db kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:13:23.493078 66365a6b38a7 systemd[1]: cronhub-task-777b865e-32a2-49a6-b554-bd22e2f6d5db.service: Succeeded.
+Dec 24 08:13:23.707748 66365a6b38a7 webkit-runner[909]: 2026/12/24 08:13:23 launcher: op=stop attempt=777b865e-32a2-49a6-b554-bd22e2f6d5db kind=- job=- account=- outcome=ok
+Dec 24 08:13:24.028211 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:13:24.036205 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:13:24.037608 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:13:24.056448 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:13:24.061082 66365a6b38a7 systemd[941]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:13:24.388389 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:24 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:13:25.796063 66365a6b38a7 systemd[1]: Started CronHub task d00322b5-01d8-42ad-b8ee-e05d66fc0ab7.
+Dec 24 08:13:25.796805 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:25 launcher: op=start attempt=d00322b5-01d8-42ad-b8ee-e05d66fc0ab7 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:13:26.558612 66365a6b38a7 systemd[1]: cronhub-task-d00322b5-01d8-42ad-b8ee-e05d66fc0ab7.service: Succeeded.
+Dec 24 08:13:26.780596 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:26 launcher: op=stop attempt=d00322b5-01d8-42ad-b8ee-e05d66fc0ab7 kind=- job=- account=- outcome=ok
+Dec 24 08:13:28.892738 66365a6b38a7 python3[838]: PROBE {"CapBnd": "00000000000000e0", "CapEff": "00000000000000e0", "NoNewPrivs": "1", "Seccomp": "2", "Seccomp_filters": "25", "allowed": [], "attempts": 35946, "mode": "race", "pids_seen": ["623", "843", "861", "869", "870", "876", "895", "902", "903", "909", "927", "934", "935", "941", "958", "966", "967"], "uid": 0}
+Dec 24 08:13:28.900726 66365a6b38a7 systemd[1]: lab-runner-probe.service: Succeeded.
+Dec 24 08:13:28.902044 66365a6b38a7 systemd[1]: Started Webkit CronHub runner.
+Dec 24 08:13:28.984540 66365a6b38a7 systemd[1]: /etc/systemd/system/lab-runner-probe.service:25: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:13:30.892519 66365a6b38a7 systemd[1]: Started CronHub task 09485213-ac3a-42b1-b5ff-8861243b9b23.
+Dec 24 08:13:30.894177 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:30 launcher: op=start attempt=09485213-ac3a-42b1-b5ff-8861243b9b23 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 24 08:13:32.006447 66365a6b38a7 systemd[1]: cronhub-task-09485213-ac3a-42b1-b5ff-8861243b9b23.service: Main process exited, code=killed, status=9/KILL
+Dec 24 08:13:32.016405 66365a6b38a7 systemd[1]: cronhub-task-09485213-ac3a-42b1-b5ff-8861243b9b23.service: Failed with result 'signal'.
+Dec 24 08:13:32.120967 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:32 launcher: op=status attempt=09485213-ac3a-42b1-b5ff-8861243b9b23 kind=- job=- account=- outcome=ok
+Dec 24 08:13:32.338778 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:32 launcher: op=stop attempt=09485213-ac3a-42b1-b5ff-8861243b9b23 kind=- job=- account=- outcome=ok
+Dec 24 08:13:52.727213 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:13:52 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:14:22.833094 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:14:22 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:14:52.940047 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:14:52 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:14:53.534774 66365a6b38a7 systemd[1]: Started CronHub task 00de5b8a-bb78-42e8-aa9b-dd3f082a55f1.
+Dec 24 08:14:53.538788 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:14:53 launcher: op=start attempt=00de5b8a-bb78-42e8-aa9b-dd3f082a55f1 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 24 08:14:53.760545 66365a6b38a7 systemd[1]: Stopping CronHub task 00de5b8a-bb78-42e8-aa9b-dd3f082a55f1...
+Dec 24 08:14:53.762053 66365a6b38a7 systemd[1]: cronhub-task-00de5b8a-bb78-42e8-aa9b-dd3f082a55f1.service: Succeeded.
+Dec 24 08:14:53.764314 66365a6b38a7 systemd[1]: Stopped CronHub task 00de5b8a-bb78-42e8-aa9b-dd3f082a55f1.
+Dec 24 08:14:53.871576 66365a6b38a7 webkit-runner[941]: 2026/12/24 08:14:53 launcher: op=stop attempt=00de5b8a-bb78-42e8-aa9b-dd3f082a55f1 kind=- job=- account=- outcome=ok
+Dec 24 08:14:54.759416 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:14:54.767935 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:14:54.769300 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:14:54.771262 66365a6b38a7 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 24 08:14:54.772736 66365a6b38a7 systemd[1]: Closed CronHub task launcher socket.
+Dec 24 08:15:00.504146 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:15:00 task launcher unavailable (start failed: dial unix /run/cronhub-task-launcher.sock: connect: connection refused): managed scripts and root tasks are neither offered nor started
+Dec 24 08:15:00.504146 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:15:00 task 9e931688-9354-4165-a868-42a8bab75b47: the launcher did not start the unit: dial unix /run/cronhub-task-launcher.sock: connect: connection refused
+Dec 24 08:15:00.505707 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:15:00 unable to stop the unit of task 9e931688-9354-4165-a868-42a8bab75b47 after it ended (dial unix /run/cronhub-task-launcher.sock: connect: connection refused )
+Dec 24 08:15:02.061285 66365a6b38a7 systemd[1]: Starting CronHub task launcher socket.
+Dec 24 08:15:02.088387 66365a6b38a7 systemd[1]: Listening on CronHub task launcher socket.
+Dec 24 08:15:22.955840 66365a6b38a7 systemd[1]: Started CronHub task launcher.
+Dec 24 08:15:22.959633 66365a6b38a7 systemd[1182]: Failed to configure loopback device: Operation not permitted
+Dec 24 08:15:23.236261 66365a6b38a7 webkit-runner[1182]: 2026/12/24 08:15:23 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 24 08:15:23.343323 66365a6b38a7 webkit-runner[1182]: 2026/12/24 08:15:23 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 24 08:15:23.343475 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:15:23 task launcher available: managed scripts and root tasks are offered again
+Dec 24 08:15:25.463739 66365a6b38a7 webkit-runner[1182]: 2026/12/24 08:15:25 launcher: runner configuration refused: execution.accounts "labacct": /var/tmp/x is under /tmp or /var/tmp, which a task unit cannot write (PrivateTmp=yes)
+Dec 24 08:15:25.463739 66365a6b38a7 webkit-runner[1182]: 2026/12/24 08:15:25 launcher: op=start attempt=7954d81d-a2b3-4843-8634-bb0854b127b5 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=config_invalid
+Dec 24 08:15:25.464562 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:15:25 task 7954d81d-a2b3-4843-8634-bb0854b127b5: the launcher refused the unit: config_invalid
+Dec 24 08:15:25.691305 66365a6b38a7 webkit-runner[1182]: 2026/12/24 08:15:25 launcher: op=stop attempt=7954d81d-a2b3-4843-8634-bb0854b127b5 kind=- job=- account=- outcome=ok
+Dec 24 08:15:26.439354 66365a6b38a7 systemd[1]: Started /usr/bin/python3 -c 
+Dec 24 08:15:26.526016 66365a6b38a7 webkit-runner[1182]: 2026/12/24 08:15:26 launcher: refused a connection: outcome=peer_refused detail="peer cgroup \"/system.slice/run-u1.service\" is not \"/system.slice/webkit-runner.service\""
+Dec 24 08:15:26.536083 66365a6b38a7 systemd[1]: run-u1.service: Succeeded.
+Dec 24 08:15:26.612235 66365a6b38a7 systemd[1]: Started /usr/bin/python3 -c 
+Dec 24 08:15:26.685562 66365a6b38a7 webkit-runner[540]: 2026/12/24 08:15:26 exec socket: refused a connection: peer cgroup "/system.slice/run-u2.service" is not a task unit
+Dec 24 08:15:26.695393 66365a6b38a7 systemd[1]: run-u2.service: Succeeded.
+Dec 24 08:15:26.849330 66365a6b38a7 systemd[1]: Stopping Webkit CronHub runner...
+Dec 24 08:15:26.861242 66365a6b38a7 systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 08:15:26.863338 66365a6b38a7 systemd[1]: Stopped Webkit CronHub runner.
+Dec 24 08:15:26.865131 66365a6b38a7 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:15:26.877219 66365a6b38a7 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 24 08:15:27.048270 66365a6b38a7 systemd[1]: Reloading.
+Dec 24 08:15:27.202829 66365a6b38a7 systemd[1]: Stopping CronHub task launcher...
+Dec 24 08:15:27.210483 66365a6b38a7 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 08:15:27.212312 66365a6b38a7 systemd[1]: Stopped CronHub task launcher.
+Dec 24 08:15:27.214539 66365a6b38a7 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 24 08:15:27.216093 66365a6b38a7 systemd[1]: Closed CronHub task launcher socket.
+Dec 24 08:15:27.335058 66365a6b38a7 systemd[1]: Reloading.
