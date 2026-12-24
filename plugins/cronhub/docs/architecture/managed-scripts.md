@@ -251,8 +251,7 @@ claim replay, the batched check), so a 0.6 runner and a 0.6 server meet on the f
   that cannot be read (container, cgroup v1) is not checked. `OOMPolicy` cannot be read from the cgroup, so it is
   documented, not enforced.
 - **Deferred.** The Local `reason` field (`draining`, §2.2) needs the R3 wire field: until then the tick is reported
-  `skipped_overlap` and the reason is in the runner log. Local runs still use the catalog timeout (R2 adds the field to
-  Local grants). The `LockOSThread` fix has no deterministic test (the Go runtime offers no way to observe thread
+  `skipped_overlap` and the reason is in the runner log. Local runs use the catalog timeout until R2 (§3.6 adds the maximum to Local grants). The `LockOSThread` fix has no deterministic test (the Go runtime offers no way to observe thread
   retirement); it is documented in the code and covered only by the existing process tests.
 
 ## 3. Overlap policy (D2)
@@ -393,14 +392,66 @@ center (profile `slots`, capability `slots/1`): Local runs hold no lease at the 
 - **Claimed is not unknown.** A predecessor that is only `claimed` (the runner crashed before the start) is cancelled by
   reconcile when its lease ends, not made `unknown`. It therefore does not block: only `unknown` and a *started* attempt whose
   lease expired (not yet reconciled) do, so a pending `queue` run survives and is claimed after the cancel.
-- **Local.** The API refuses `queue` and `parallel` on a Local revision (422 `/concurrency_policy`) until R2, and resets an
-  inherited pair to `skip`.
+- **Local.** *(Superseded by §3.6, PR R2.)* B3 refused `queue` and `parallel` on a Local revision and reset an inherited
+  pair to `skip`.
 - **Mixed fleet during a rolling upgrade.** A 0.5 replica's reconcile applies the one-minute rule and marks a `queue`
   pending attempt `missed` at the end of its tick's minute, ignoring `not_after`. Upgrade every replica before using
   `queue` on Central or Manual jobs.
 - **Wording.** `missed` from an expired queue deadline feeds `tick_missed` ("Missed schedule ticks"), also for a Manual
   run: the incident says a run was never started, and its attempt shows `missed`.
-- **Deferred.** Local (R2). The Local snapshot digest does not yet include the pair.
+- **Deferred.** Local: done in R2, §3.6.
+
+### 3.6 R2 implementation notes (Local overlap)
+
+R2 is the runner side of §3.3 "Local" and the server side that feeds it. Branch `feat/cronhub-scripts-r2`.
+
+- **Runner state.** Per job: `Runs []localRun` (at most `max_parallel`, 1 for skip and queue) and `Pending *localPending
+  {tick, event_id, not_after}`; the old one-run field `running` is read at load (one `unknown` report) and never written. A
+  state file written by R2 is unreadable to an older runner (strict decoding), which then holds nothing and waits for
+  offers: downgrade only from a drained state. `webkit-runner drain` counts `runs` and `running`; a pending tick is not work
+  in flight.
+- **Policy table on the runner.** A current tick that finds fewer runs than the limit starts (a missing pool token is
+  `skipped_overlap`). At the limit: skip and a full parallel job record `skipped_overlap`; queue creates the pending
+  tick when there is none (`not_after = tick + max_run_seconds + 300 s`) and records `skipped_overlap` otherwise, so the
+  oldest pending tick is kept. A tick that is not the current minute is `missed` (no catch-up burst), as before.
+- **Pending tick.** Looked at before any new tick, every second and at the end of every run (after the predecessor has given
+  its pool token back). It starts when the job owns its schedule, the runner is not draining or suspended, the window is
+  valid at that moment (`now < valid_until - 5 s`), `not_after` has not passed, a run place and a pool token (`local_slots`,
+  `max_tasks`) are free. It waits for a token until `not_after`. It is dropped and reported `missed` (its own event id,
+  no `started_at`) in every other case: stop, pause, hold, suspension, drain, the end of the window, the deadline, an
+  unknown run, a restart. Its tick is already in `last_fired_tick`, so a release never lets the center tick it again.
+  A started pending run reports `scheduled_for` = the tick and `started_at` = the real start.
+- **Unknown blocks every policy.** A run that ends `unknown` in the process (cancelled by shutdown, or unconfirmed) puts
+  the job in `hold`, like a restart with a run in flight: nothing starts and the pending tick is dropped until the center,
+  once the attempt is resolved, answers `run`.
+- **Stop and expiry.** Unchanged for runs in flight (stop waits for them, expiry never kills them). The pending tick never
+  survives either.
+- **Run limit (Local has no lease).** The kill deadline is `start + min(task timeout_seconds, grant max_run_seconds,
+  execution.max_run_seconds)`, reported `timed_out`. There is no server ceiling to count down from for Local, so the
+  "two deadlines" of §2.1 reduce to this one; the window limits starts only. A format 1 grant has no maximum: the task
+  timeout (as before R2).
+- **Wire and digest.** Capability `local_overlap/1`, advertised with `local_schedule/1`. A catalog grant that needs the
+  policy pair, or a maximum other than 3600 s, is snapshot format `cronhub-local-snapshot/3`: the format 1 string plus
+  `max_run=<s>\nconcurrency=<policy>\nmax_parallel=<n>\n`, with members `max_run_seconds`, `concurrency_policy`, `max_parallel` in the
+  grant (all three or none; the runner refuses a partial or out-of-range grant). A script snapshot (format 2 already carries
+  `max_run`) with a policy other than skip is format `/4`: the format 2 string plus `concurrency=` and `max_parallel=`
+  lines. Everything else keeps format 1 or 2 and its old digest, so a holder is not disturbed by the upgrade. Vectors are
+  pinned on both sides (`backend/local_overlap_db_test.go`, `cmd/webkit-runner/local_overlap_linux_test.go`).
+- **Capability gate (server).** Sync: a runner without `local_overlap/1` never receives a Local grant for a revision with a
+  policy other than skip or, for a catalog revision, a maximum other than 3600 s (an owner that stops qualifying is told to
+  `stop`). Revision write: such a target is `422 /target_ids/<i>`; the default `max_run_seconds` of a new Local job is 3600 as soon as one
+  target lacks the capability. Behaviour change: a runner with only `long_run/1` no longer receives Local grants with a
+  maximum other than 3600 s (before R2 it ran them under the catalog timeout, which ignored the revision's maximum).
+- **Reports.** Unchanged semantics: `skipped_overlap` and `missed` are not-started outcomes recorded against the queued
+  attempt; a started report may start well after its tick; a replay with the same `event_id` is a duplicate, another body
+  under it is `409 local_report_refused`, and a start under a new event id does not revive a `missed` tick (an `unknown`
+  one it does). The release cursor rule is unchanged.
+- **Sibling horizon.** `reconcileQuery` declares a Local queued sibling `missed` at `tick + offline_ttl_seconds + queue_wait +
+  max_run_seconds + 300 s` (queue_wait = `max_run_seconds` under queue, else 0), the formula of §2.2.
+- **UI.** The job editor offers the policy for Local jobs too (with the Local hint); the revision review and the job detail
+  show it for every mode.
+- **Not covered / lab.** A real clock jump during a pending tick (the runner suspends and drops it; covered by the unit rule,
+  not by a lab run). Manual runs have no Local equivalent.
 
 ## 4. Root execution (D3)
 
@@ -1286,7 +1337,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | B2 | S, **A writes the lease part** | B1 | Long runs: `MaxAttemptCeiling`, per-revision ceiling + grace, `ceiling_remaining_seconds`, generation lineage (§2.3), drain semantics (§2.4), renewal sweep with time budget + **00020** index. Long revisions accepted only for `long_run/1` targets. |
 | R1 | S, A review | B2 | Runner: pools and `max_tasks` (§3.4), `attempts/` with migration of `attempt.json`, non-blocking loop, `held_attempt_ids`, batched check, ceiling handling, asynchronous drain and `drain --wait`, package post-install rule, `LockOSThread`, catalog drop-in check, capabilities `slots/1` and `long_run/1`. Server: slot predicate, claim replay, batched check route. **Status: implemented on `feat/cronhub-scripts-r1` (2026-12-24), awaiting review and merge; notes and deferred items in §2.7.** |
 | B3 | S, A review | R1 | Overlap policy Central and Manual: `not_after` (**00022**), indexes (**00023**, no-transaction, `CONCURRENTLY`), `dispatchOne`, claim, reconcile. **Status: implemented on `feat/cronhub-scripts-b3` (2026-12-24), awaiting review and merge; notes in §3.5.** |
-| R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
+| R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling. **Status: implemented on `feat/cronhub-scripts-r2` (2026-12-24), awaiting review; notes in §3.6.** |
 | B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
 | B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
 | B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke, `effective_args_digest` and `root_first_starts` writes, `root_new_digest` (critical, notified). Migrations **00024** (incident kind) and **00025** (index). **Status: implemented on `feat/cronhub-scripts-b6` (2026-12-24), awaiting review; notes and the R3 wire contract in §6.9.** |

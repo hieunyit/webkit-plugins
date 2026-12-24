@@ -176,7 +176,8 @@
     "inFlightOpen": "Mở danh sách thực thi",
     "inFlight_one": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
     "concurrencyPolicy": "Khi đến hạn chạy mà máy đang bận",
-    "concurrencyPolicyHint": "Áp dụng theo từng máy, cho cả lần chạy theo lịch và lần chạy thủ công. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả. Công việc Local chưa bị ảnh hưởng.",
+    "concurrencyPolicyHint": "Áp dụng theo từng máy, cho cả lần chạy theo lịch và lần chạy thủ công. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả.",
+    "concurrencyPolicyHintLocal": "Áp dụng theo từng máy, cho cả lần chạy theo lịch và lần chạy thủ công. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả. Với công việc Local, chính máy áp dụng chính sách, kể cả khi mất kết nối. Lần chạy đang xếp hàng mà không kịp bắt đầu trước khi hết thời hạn ngoại tuyến, hoặc khi công việc bị tạm dừng, giữ hoặc dừng, được ghi nhận là bị lỡ. Máy phải công bố local_overlap/1; thời gian chạy tối đa khác 60 phút cũng cần khả năng này.",
     "policyName": {
       "skip": "Bỏ qua",
       "queue": "Xếp hàng một lần chạy",

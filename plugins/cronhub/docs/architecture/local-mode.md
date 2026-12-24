@@ -193,4 +193,5 @@ as written.
   constants, not per-job settings.
 - **Q6 Snapshot signing.** The snapshot is integrity-checked by its digest over the authenticated mTLS channel; a signature
   by a plugin key (so a compromised Bastion cannot forge it) needs the CH05 identity decision.
+- *(Q7 for `queue` and `parallel` superseded by [managed-scripts.md](managed-scripts.md) §3.6 (PR R2); `run_latest` is still not offered.)*
 - **Q7 `run_latest` and `queue` concurrency** are not offered for Local; `forbid` is the only policy.

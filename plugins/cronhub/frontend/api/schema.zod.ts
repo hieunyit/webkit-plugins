@@ -706,6 +706,8 @@ export const LocalGrantSchema = /* @__PURE__ */ (() =>
     run_as: z.string().optional(),
     arguments: ArgumentValuesSchema.optional(),
     max_run_seconds: z.int().optional(),
+    concurrency_policy: z.enum(['skip', 'queue', 'parallel']).optional(),
+    max_parallel: z.int().min(1).max(8).optional(),
     effective_from: z.iso.datetime({ offset: true }).optional(),
     valid_for_seconds: z.int().optional(),
   }))();
