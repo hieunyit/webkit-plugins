@@ -1,0 +1,15 @@
+{
+  "server": "https://webkit.example.invalid",
+  "runner_id": "5b0d6a1e-3f7a-4c51-9a55-0b8f1d2c3e4a",
+  "scope_id": "7c2e9b14-8d3f-4a62-b1c7-2e5f6a7b8c9d",
+  "environment": "lab",
+  "state_dir": "/var/lib/webkit-runner",
+  "poll_seconds": 2,
+  "log_limit_bytes": 16384,
+  "execution": { "central_slots": 1, "local_slots": 8, "max_run_seconds": 21600 },
+  "tasks": [
+    { "id": "report.health", "version": "1.0.0", "policy_id": "report-readonly", "policy_version": "1.0.0",
+      "executable": "/usr/local/libexec/cronhub/report-v1", "working_directory": "/", "uid": 65534, "gid": 65534,
+      "timeout_seconds": 5, "capture_output": true }
+  ]
+}

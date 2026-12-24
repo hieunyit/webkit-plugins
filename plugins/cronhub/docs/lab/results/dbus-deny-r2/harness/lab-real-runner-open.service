@@ -1,0 +1,52 @@
+# GENERATED: product unit without the bus-hiding lines (an override that drops them), real binary.
+[Unit]
+Description=LAB real runner, bus lines removed
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/opt/lab/webkit-runner run --config /etc/lab-cfg/real.json
+User=root
+Group=root
+StateDirectory=webkit-runner
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL
+AmbientCapabilities=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# The runner is root, and systemd authorises unit management (StartTransientUnit, StopUnit, ...) by uid 0 alone,
+# whatever the capability set: on the system bus, on its private socket and, on newer systemd, on varlink sockets
+# under /run/systemd. Hide them all from the runner and its catalog tasks. Directories are hidden, not socket files:
+# a mask on a socket file is lost when its daemon re-creates the file (systemctl daemon-reexec). Only the journal
+# sockets and the optional user and resolver lookups are bound back; /run/systemd/system is hidden too, so tools that
+# test it report "not booted with systemd". A missing /run/dbus stops the unit from starting (status 226/NAMESPACE):
+# every supported distribution ships dbus. The runner also checks every 30 s that it cannot connect to either
+# endpoint and exits with status 6 if it can, so Restart= rebuilds the namespace.
+# No ptrace-class access to other processes (a root process with fewer capabilities may still see the bus). The
+# calls fail with EPERM instead of killing the caller.
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd
+SystemCallErrorNumber=EPERM
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+# These limits are shared by the catalog tasks. Parallel Central slots or a task longer than an hour need the drop-in
+# packaging/catalog-concurrency.conf (the runner refuses to start without it).
+TasksMax=64
+MemoryMax=256M
+KillMode=control-group
+TimeoutStopSec=15s
+# There is no ExecReload: to upgrade, drain (`webkit-runner drain --wait`), install, then start. A clean drain exits 0
+# and, with Restart=on-failure, the runner stays stopped until it is started again.
+# Exit status 3: the server refused the credential; only a new enrollment helps.
+

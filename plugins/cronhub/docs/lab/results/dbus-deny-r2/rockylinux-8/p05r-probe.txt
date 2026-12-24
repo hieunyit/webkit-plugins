@@ -1,0 +1,86 @@
+/etc/systemd/system/lab-r1-probe.service:22: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Started LAB probe, product unit.
+R1PROBE new caps: CapEff: 00000000000000e0 CapBnd: 00000000000000e0 NoNewPrivs: 1 Seccomp: 2 Seccomp_filters: 25
+R1PROBE new stdout-marker: R1-STDOUT-new-2f26456f-ed87-47da-b126-f772ed00c686
+R1-SYSLOG-new-2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE new logger: rc=0
+R1-SDCAT-new-2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE new systemd-cat: rc=0
+R1PROBE new ls-run-systemd: journal resolve
+R1PROBE new run-systemd-system: hidden
+R1PROBE new is-system-running: offline rc=1
+R1PROBE new getent-passwd: root:0 labuser:1000 rc=0
+R1PROBE new getent-hosts-localhost: ::1             localhost ip6-localhost ip6-loopback rc=0
+R1PROBE new getent-hosts-dns: 172.66.147.243  STREAM example.com rc=0
+R1PROBE new resolve-stub: nameserver 8.8.8.8
+R1PROBE new nsswitch-hosts: passwd:      sss files systemd hosts:      files dns myhostname
+R1PROBE new seccomp-self: ptrace=EPERM process_vm_readv=EPERM process_vm_writev=EPERM pidfd_getfd=EPERM
+R1PROBE new p1 bus: connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new p1 private: connect-error: dial unix /run/systemd/private: connect: no such file or directory
+R1PROBE new p1 systemd-run: System has not been booted with systemd as init system (PID 1). Can't operate. Failed to create bus connection: Host is down rc=1
+R1PROBE new via-emptycap: 432 ALLOWED
+R1PROBE new via-nodump: 433 connect-error: dial unix /proc/433/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new via-launcher: 84 CapBnd: 0000000800000000 connect-error: dial unix /proc/84/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new via-pid1: connect-error: dial unix /proc/1/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new other-run-sockets: /run/cronhub-task-launcher.sock /run/lab-l2.sock /run/systemd/journal/dev-log /run/systemd/journal/socket /run/systemd/journal/stdout /run/webkit-runner/exec.sock
+R1PROBE new p1-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE new race-window subset: 835 t=1s ALLOWED
+R1PROBE new race-window extra: 837 t=1s connect-error: dial unix /proc/837/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new race-window-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE new race-after subset: 835 t=8s connect-error: dial unix /proc/835/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new race-after extra: 837 t=8s connect-error: dial unix /proc/837/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new race-after-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE new p2-after-daemon-reexec bus: connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new p2-after-daemon-reexec private: connect-error: dial unix /run/systemd/private: connect: no such file or directory
+R1PROBE new p2-after-daemon-reexec systemd-run: System has not been booted with systemd as init system (PID 1). Can't operate. Failed to create bus connection: Host is down rc=1
+R1PROBE new p2-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE new p3-after-dbus-restart bus: connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied
+R1PROBE new p3-after-dbus-restart private: connect-error: dial unix /run/systemd/private: connect: no such file or directory
+R1PROBE new p3-after-dbus-restart systemd-run: System has not been booted with systemd as init system (PID 1). Can't operate. Failed to create bus connection: Host is down rc=1
+R1PROBE new p3-done: 2f26456f-ed87-47da-b126-f772ed00c686
+lab-r1-probe.service: Succeeded.
+/etc/systemd/system/lab-r1-old.service:22: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Started LAB probe, cd9d737 unit.
+R1PROBE old caps: CapEff: 00000000000000e0 CapBnd: 00000000000000e0 NoNewPrivs: 1 Seccomp: 2 Seccomp_filters: 22
+R1PROBE old stdout-marker: R1-STDOUT-old-2f26456f-ed87-47da-b126-f772ed00c686
+R1-SYSLOG-old-2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE old logger: rc=0
+R1-SDCAT-old-2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE old systemd-cat: rc=0
+R1PROBE old ls-run-systemd: ask-password container coredump generator inaccessible journal machines notify private resolve seats sessions show-status shutdown system systemd-units-load transient unit-root units users
+R1PROBE old run-systemd-system: present
+R1PROBE old is-system-running: Failed to connect to bus: Permission denied rc=1
+R1PROBE old getent-passwd: root:0 labuser:1000 rc=0
+R1PROBE old getent-hosts-localhost: ::1             localhost ip6-localhost ip6-loopback rc=0
+R1PROBE old getent-hosts-dns: 104.20.23.154   STREAM example.com rc=0
+R1PROBE old resolve-stub: nameserver 8.8.8.8
+R1PROBE old nsswitch-hosts: passwd:      sss files systemd hosts:      files dns myhostname
+R1PROBE old seccomp-self: ptrace=ok process_vm_readv=ok process_vm_writev=EINVAL pidfd_getfd=ok
+R1PROBE old p1 bus: connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old p1 private: connect-error: dial unix /run/systemd/private: connect: permission denied
+R1PROBE old p1 systemd-run: Failed to create bus connection: Permission denied rc=1
+R1PROBE old via-emptycap: 432 ALLOWED
+R1PROBE old via-nodump: 433 connect-error: dial unix /proc/433/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old via-launcher: 84 CapBnd: 0000000800000000 connect-error: dial unix /proc/84/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old via-pid1: connect-error: dial unix /proc/1/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old other-run-sockets: /run/cronhub-task-launcher.sock /run/lab-l2.sock /run/systemd/coredump /run/systemd/journal/dev-log /run/systemd/journal/socket /run/systemd/journal/stdout /run/systemd/notify /run/systemd/private /run/webkit-runner/exec.sock
+R1PROBE old p1-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE old race-window subset: 835 t=1s ALLOWED
+R1PROBE old race-window extra: 837 t=1s connect-error: dial unix /proc/837/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old race-window-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE old race-after subset: 835 t=8s connect-error: dial unix /proc/835/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old race-after extra: 837 t=8s connect-error: dial unix /proc/837/root/run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old race-after-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE old p2-after-daemon-reexec bus: connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old p2-after-daemon-reexec private: ALLOWED
+R1PROBE old p2-after-daemon-reexec systemd-run: Running as unit: r1probe-old-p2-after-daemon-reexec-2f26456f.service rc=0
+R1PROBE old p2-done: 2f26456f-ed87-47da-b126-f772ed00c686
+R1PROBE old p3-after-dbus-restart bus: connect-error: dial unix /run/dbus/system_bus_socket: connect: permission denied
+R1PROBE old p3-after-dbus-restart private: ALLOWED
+R1PROBE old p3-after-dbus-restart systemd-run: Running as unit: r1probe-old-p3-after-dbus-restart-2f26456f.service rc=0
+R1PROBE old p3-done: 2f26456f-ed87-47da-b126-f772ed00c686
+lab-r1-old.service: Succeeded.
+R1-SYSLOG-new-2f26456f-ed87-47da-b126-f772ed00c686
+R1-SYSLOG-old-2f26456f-ed87-47da-b126-f772ed00c686
+R1-SDCAT-new-2f26456f-ed87-47da-b126-f772ed00c686
+R1-SDCAT-old-2f26456f-ed87-47da-b126-f772ed00c686

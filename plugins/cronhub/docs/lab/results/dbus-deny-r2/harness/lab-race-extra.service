@@ -1,0 +1,7 @@
+# LAB: a root process that becomes non-dumpable only 6 s after exec (models the exec-to-prctl window), bounding set "CAP_WAKE_ALARM".
+[Unit]
+Description=LAB race target extra
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -c "import ctypes,time; time.sleep(6); assert ctypes.CDLL(None).prctl(4,0,0,0,0)==0; time.sleep(600)"
+CapabilityBoundingSet=CAP_WAKE_ALARM

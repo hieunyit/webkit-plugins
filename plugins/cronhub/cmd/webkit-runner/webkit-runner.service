@@ -22,6 +22,23 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
+# The runner is root, and systemd authorises unit management (StartTransientUnit, StopUnit, ...) by uid 0 alone,
+# whatever the capability set: on the system bus, on its private socket and, on newer systemd, on varlink sockets
+# under /run/systemd. Hide them all from the runner and its catalog tasks. Directories are hidden, not socket files:
+# a mask on a socket file is lost when its daemon re-creates the file (systemctl daemon-reexec). Only the journal
+# directory and the optional user and resolver lookup directories are bound back (with every socket in them, among
+# them the journal's and resolved's varlink sockets); /run/systemd/system is hidden too, so tools that test it report
+# "not booted with systemd". A missing /run/dbus stops the unit from starting (status 226/NAMESPACE): every supported
+# distribution ships dbus. The runner checks that it cannot connect to the bus or the private socket: at start it
+# exits with status 7 (an override drops these lines; not restarted), later every 30 s with status 6 (restarted, so
+# the namespace is rebuilt).
+InaccessiblePaths=/run/dbus
+TemporaryFileSystem=/run/systemd:ro
+BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve
+# No ptrace-class access to other processes (a root process with fewer capabilities may still see the bus). The
+# calls fail with EPERM instead of killing the caller.
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd
+SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 RestrictSUIDSGID=yes
 RestrictRealtime=yes
@@ -37,8 +54,9 @@ TimeoutStopSec=15s
 # and, with Restart=on-failure, the runner stays stopped until it is started again.
 Restart=on-failure
 RestartSec=10s
-# Exit status 3: the server refused the credential; only a new enrollment helps.
-RestartPreventExitStatus=3
+# Exit status 3: the server refused the credential; only a new enrollment helps. Exit status 7: the unit does not hide
+# the bus (see above); only fixing the unit helps.
+RestartPreventExitStatus=3 7
 
 [Install]
 WantedBy=multi-user.target
