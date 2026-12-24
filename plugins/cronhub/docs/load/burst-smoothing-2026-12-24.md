@@ -37,6 +37,7 @@ does not touch it. It lowers the peak instead.
 | A managed-script fetch (Central claim) that fails transiently (network, 408, 429, 5xx) | retried with backoff or Retry-After inside 20 s and the offer expiry; if still failing the attempt is reported `unknown`, never `policy_denied` (nothing ran and nothing is wrong with the policy; `unknown` is what an unconfirmed start already gives) |
 | Local sync / report failures | the hint raises the existing backoff |
 | In-call credential renewal | total waiting is capped at 40 s (Retry-After included); the rest is the `nextRenew` cooldown, so the main loop keeps heartbeating well inside the 90 s offline threshold |
+| Local sync | waits for the first accepted heartbeat of the process, so it inherits the start offset |
 | Start offset | taken after the credential renewal check, and ended early by a wake or a drain |
 | Invalid, negative, past or over-long header | ignored |
 

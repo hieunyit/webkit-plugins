@@ -47,6 +47,7 @@ its network"). Central and Manual are unchanged.
   sensitive tasks") and the revision carries its own `offline_ttl_seconds` between 300 s and that maximum, itself capped
   at 14 400 s (the plan's 4 hours, "for a low-risk task"). The value is part of the revision, so the approver sees it and
   it is immutable.
+- A runner process sends its first `local_sync` only after its first accepted heartbeat: the center learns the catalog and `local_schedule/1` from the heartbeat, and a sync would otherwise set `last_seen_at` before them.
 - `valid_until = last confirmation + offline_ttl_seconds`. Every successful sync of a runner that holds the exact snapshot
   is a confirmation and moves `valid_until` forward **while the assignment is still valid**. After `valid_until` the
   runner **stops accepting new ticks** (line 38: "past the limit it stops taking new runs"); it does not kill a running

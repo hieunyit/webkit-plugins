@@ -682,3 +682,24 @@ func (f *localFixture) runs() int {
 	defer f.mu.Unlock()
 	return len(f.ran)
 }
+
+// The center learns the catalog and the capabilities only from a heartbeat, and the first cycle waits a random start
+// offset before it. A sync sent in that window grants nothing, and it marks the runner as seen with an empty catalog
+// (the e2e "advertises its local catalog" flake), so the schedule does not sync before the first accepted heartbeat.
+func TestLocalDoesNotSyncBeforeTheFirstHeartbeat(t *testing.T) {
+	f := newLocalFixture(t)
+	syncs := func() int {
+		f.center.mu.Lock()
+		defer f.center.mu.Unlock()
+		return len(f.center.holdings)
+	}
+	f.s.step(t.Context())
+	if n := syncs(); n != 0 {
+		t.Fatalf("synced %d times before any heartbeat", n)
+	}
+	f.r.heartbeatSent.Store(true)
+	f.s.step(t.Context())
+	if n := syncs(); n != 1 {
+		t.Fatalf("syncs after the first heartbeat = %d, want 1", n)
+	}
+}

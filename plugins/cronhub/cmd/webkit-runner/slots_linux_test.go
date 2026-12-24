@@ -1516,3 +1516,24 @@ func TestPruneRejectedLeavesAWritersTemporaryFileAlone(t *testing.T) {
 		t.Fatalf("pruneRejected removed a temporary file that may belong to a writer: %v", err)
 	}
 }
+
+// The local schedule syncs only after a heartbeat of this process was accepted: a refused or failed one must not open it.
+func TestHeartbeatSentFlagFollowsAcceptedHeartbeats(t *testing.T) {
+	var status atomic.Int32
+	status.Store(http.StatusUnauthorized)
+	r := &runner{}
+	r.client = testHTTPS(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(status.Load())) })
+	for _, code := range []int32{http.StatusUnauthorized, http.StatusServiceUnavailable} {
+		status.Store(code)
+		if err := r.heartbeat(t.Context()); err == nil {
+			t.Fatalf("a %d heartbeat succeeded", code)
+		}
+		if r.heartbeatSent.Load() {
+			t.Fatalf("heartbeatSent set after a %d heartbeat", code)
+		}
+	}
+	status.Store(http.StatusNoContent)
+	if err := r.heartbeat(t.Context()); err != nil || !r.heartbeatSent.Load() {
+		t.Fatalf("accepted heartbeat: err=%v sent=%t", err, r.heartbeatSent.Load())
+	}
+}
