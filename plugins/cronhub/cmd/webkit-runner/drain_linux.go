@@ -122,7 +122,12 @@ func clearDrainFile(dir string) error {
 func (s *localScheduler) busy() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.running) > 0
+	for _, job := range s.st.Jobs {
+		if len(job.Runs) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // inFlight counts what a drain waits for: attempt records (current and legacy) and Local runs.
@@ -148,7 +153,8 @@ func inFlight(dir string) (attempts, local int, err error) {
 	}
 	var state struct {
 		Jobs map[string]struct {
-			Running *json.RawMessage `json:"running"`
+			Running *json.RawMessage  `json:"running"` // a state file of an earlier runner
+			Runs    []json.RawMessage `json:"runs"`
 		} `json:"jobs"`
 	}
 	if json.Unmarshal(data, &state) != nil {
@@ -158,6 +164,7 @@ func inFlight(dir string) (attempts, local int, err error) {
 		if job.Running != nil && string(*job.Running) != "null" {
 			local++
 		}
+		local += len(job.Runs)
 	}
 	return attempts, local, nil
 }

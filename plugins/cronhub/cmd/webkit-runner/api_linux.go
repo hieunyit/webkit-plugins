@@ -231,6 +231,16 @@ func newHTTPClient(roots *x509.CertPool, certificates []tls.Certificate) *http.C
 	}
 }
 
+// advertisedCapabilities is what the heartbeat tells the center this runner can do. local_overlap/1 comes with
+// local_schedule/1 only: it is the overlap state of the Local scheduler (PR R2), not a separate switch.
+func advertisedCapabilities(c config) []string {
+	caps := []string{slotsCapability, longRunCapability}
+	if c.LocalSchedule {
+		caps = append(caps, localCapability, localOverlapCapability)
+	}
+	return caps
+}
+
 func newAPIClient(c config, creds credentials) (*apiClient, error) {
 	roots, err := c.roots()
 	if err != nil {
@@ -241,10 +251,7 @@ func newAPIClient(c config, creds credentials) (*apiClient, error) {
 		return nil, err
 	}
 	client := &apiClient{origin: strings.TrimSuffix(c.Server, "/"), runner: c.binding(), http: newHTTPClient(roots, []tls.Certificate{cert}), token: creds.Token}
-	client.capabilities = []string{slotsCapability, longRunCapability}
-	if c.LocalSchedule {
-		client.capabilities = append(client.capabilities, localCapability)
-	}
+	client.capabilities = advertisedCapabilities(c)
 	client.profile = &heartbeatProfile{Slots: c.Execution.central(), MaxRunSeconds: c.Execution.maxRun()}
 	return client, nil
 }

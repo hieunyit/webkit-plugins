@@ -203,7 +203,7 @@ waits for the acknowledgment before claiming more work.
 | `execution.max_run_seconds` | The longest a run may last here (60 to 21600). Advertised in the heartbeat profile; the center refuses a revision above it. | 21600 |
 
 A task takes a token from its pool and from `max_tasks`; a Local tick that
-finds none is `skipped_overlap`, as before. With the defaults nothing changes
+finds none is `skipped_overlap` (a pending Local `queue` tick waits for a token until its deadline). With the defaults nothing changes
 from earlier releases. The claim carries `held_attempt_ids` (the runner's
 attempt records, at most one per slot) so the server never replays an attempt
 the runner already holds, and one request claims at most one attempt.
@@ -342,8 +342,20 @@ Set `"local_schedule": true` in the runner configuration to let the center grant
   refuses is kept as an audit copy in `local/rejected/`.
 - The window is the offline validity from the last contact. Past it, or within a minute of its ends, no new run starts;
   a running process is not killed. A restart never extends it. A missed minute (runner down) is reported `missed`, never
-  run later; a tick that finds the job still running is `skipped_overlap`; a run in flight at a restart is reported
-  `unknown` once.
+  run later; a run in flight at a restart is reported `unknown` once.
+- Overlap policy (capability `local_overlap/1`, advertised together with `local_schedule/1`). A grant in snapshot
+  format 3 carries the revision's `concurrency_policy`, `max_parallel` and `max_run_seconds` (covered by the digest; the
+  runner refuses a grant whose fields are out of range or whose digest does not match). `skip`: a tick that finds the
+  job running is `skipped_overlap`. `queue`: the first such tick is kept as the one pending tick until its deadline
+  (tick + `max_run_seconds` + 300 s) and starts when the previous run ends, inside the offline window only; later ticks
+  are `skipped_overlap`. `parallel`: up to `max_parallel` runs of the job at once, inside the `local_slots` and
+  `max_tasks` pools. A pending tick that cannot start (deadline, end of the window, stop, pause, hold, drain, an
+  unknown run, a restart) is reported `missed`, with its own event id, and never runs. A run that ends `unknown` puts
+  the job in hold until the center answers `run`, so nothing starts behind it, under every policy. A run is killed at
+  its start + the smallest of the task's `timeout_seconds`, the grant's `max_run_seconds` and `execution.max_run_seconds`
+  (reported `timed_out`); expiry of the window never kills it. A grant without the fields (format 1) is `skip` with
+  the task's timeout, as before. The state file keeps `runs` and `pending` per job; an older runner cannot read it, so
+  downgrade only from a drained state (`webkit-runner drain --wait`).
 - If the clock differs from the server by more than one minute, or moves backwards, scheduling is suspended until a
   sync shows a normal clock. A paused job fires nothing and is not made up on resume. At most `execution.local_slots`
   (default 8) Local runs at once, and none starts while the runner drains.

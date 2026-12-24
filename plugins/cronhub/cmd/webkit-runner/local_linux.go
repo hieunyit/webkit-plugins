@@ -21,7 +21,18 @@ import (
 // granted to it, inside a bounded window, and reports every tick afterwards. It never receives a command: a grant
 // names a catalog task and policy that must already exist in this machine's own catalog.
 const (
-	localCapability   = "local_schedule/1"
+	localCapability = "local_schedule/1"
+	// localOverlapCapability says the runner keeps the per-job overlap state (skip, queue, parallel), reads the run
+	// maximum of a grant and verifies the snapshot formats 3 (docs/architecture/managed-scripts.md 3.3, PR R2). The
+	// center never sends such a grant to a runner without it.
+	localOverlapCapability = "local_overlap/1"
+	// localQueueSlack is added to the run maximum in the deadline of a pending (queued) tick: the predecessor may use
+	// its whole maximum and still be reaped, then the pending run may start (the same 300 s as the center's queue).
+	localQueueSlack   = 300 * time.Second
+	policySkip        = "skip"
+	policyQueue       = "queue"
+	policyParallel    = "parallel"
+	maxLocalParallel  = 8
 	localSyncInterval = 30 * time.Second
 	// localSkewGuard is the clock difference tolerated against the center, both ways. Beyond it the runner suspends
 	// itself; inside it, ticks too close to the window edges are not fired so the server never refuses a run.
@@ -52,6 +63,15 @@ type localRun struct {
 	StartedAt time.Time `json:"started_at"`
 }
 
+// localPending is the one tick a queue job keeps while its predecessor runs (managed-scripts.md 3.2): it starts when
+// the previous run ends, only inside the offline window and before NotAfter (tick + max run + 300 s); otherwise it is
+// reported missed. It is on the runner clock like the rest of the state.
+type localPending struct {
+	Tick     time.Time `json:"tick"`
+	EventID  string    `json:"event_id"`
+	NotAfter time.Time `json:"not_after"`
+}
+
 // localJobState is the durable snapshot of one job plus its progress. Times are on the runner clock.
 type localJobState struct {
 	JobID         string    `json:"job_id"`
@@ -71,7 +91,43 @@ type localJobState struct {
 	// LastFired is the latest tick this runner handled (fired, skipped or reported missed), on the tick's own label.
 	// It is reported to the center so a release never lets the center tick a label this runner may have fired.
 	LastFired time.Time `json:"last_fired,omitempty"`
-	Running   *localRun `json:"running,omitempty"`
+	// Policy, MaxParallel and MaxRunSeconds come from a snapshot in format 3 (empty and 0 for format 1, which is skip with
+	// the catalog timeout).
+	Policy        string `json:"concurrency_policy,omitempty"`
+	MaxParallel   int    `json:"max_parallel,omitempty"`
+	MaxRunSeconds int    `json:"max_run_seconds,omitempty"`
+	// Runs are the runs in flight (at most maxRuns) and Pending the queued tick. Running is the one-run field of earlier
+	// state files: it is read and turned into a Runs entry at load, and never written again.
+	Runs    []localRun    `json:"runs,omitempty"`
+	Pending *localPending `json:"pending,omitempty"`
+	Running *localRun     `json:"running,omitempty"`
+}
+
+// policy is the effective overlap policy: a snapshot without one is skip.
+func (j *localJobState) policy() string {
+	if j.Policy == "" {
+		return policySkip
+	}
+	return j.Policy
+}
+
+// maxRuns is how many runs of this job may be in flight: max_parallel under parallel, otherwise one.
+func (j *localJobState) maxRuns() int {
+	if j.policy() == policyParallel && j.MaxParallel >= 2 {
+		return min(j.MaxParallel, maxLocalParallel)
+	}
+	return 1
+}
+
+// removeRun drops the run with this event id and reports whether it was there.
+func (j *localJobState) removeRun(event string) bool {
+	for i, run := range j.Runs {
+		if run.EventID == event {
+			j.Runs = append(j.Runs[:i:i], j.Runs[i+1:]...)
+			return true
+		}
+	}
+	return false
 }
 
 type localState struct {
@@ -106,22 +162,26 @@ type localHolding struct {
 }
 
 type localGrant struct {
-	JobID           string    `json:"job_id"`
-	RevisionID      string    `json:"revision_id"`
-	State           string    `json:"state"`
-	Digest          string    `json:"digest,omitempty"`
-	Schedule        string    `json:"schedule,omitempty"`
-	Timezone        string    `json:"timezone,omitempty"`
-	Dialect         string    `json:"dialect,omitempty"`
-	RulesVersion    int       `json:"rules_version,omitempty"`
-	TZDataVersion   string    `json:"tz_data_version,omitempty"`
-	TaskID          string    `json:"task_id,omitempty"`
-	TaskVersion     string    `json:"task_version,omitempty"`
-	PolicyID        string    `json:"policy_id,omitempty"`
-	PolicyVersion   string    `json:"policy_version,omitempty"`
-	OfflineTTL      int       `json:"offline_ttl_seconds,omitempty"`
-	EffectiveFrom   time.Time `json:"effective_from,omitempty"`
-	ValidForSeconds *int      `json:"valid_for_seconds,omitempty"`
+	JobID         string `json:"job_id"`
+	RevisionID    string `json:"revision_id"`
+	State         string `json:"state"`
+	Digest        string `json:"digest,omitempty"`
+	Schedule      string `json:"schedule,omitempty"`
+	Timezone      string `json:"timezone,omitempty"`
+	Dialect       string `json:"dialect,omitempty"`
+	RulesVersion  int    `json:"rules_version,omitempty"`
+	TZDataVersion string `json:"tz_data_version,omitempty"`
+	TaskID        string `json:"task_id,omitempty"`
+	TaskVersion   string `json:"task_version,omitempty"`
+	PolicyID      string `json:"policy_id,omitempty"`
+	PolicyVersion string `json:"policy_version,omitempty"`
+	OfflineTTL    int    `json:"offline_ttl_seconds,omitempty"`
+	// Format 3 (local_overlap/1): all three or none. They are covered by the digest.
+	MaxRunSeconds     *int      `json:"max_run_seconds,omitempty"`
+	ConcurrencyPolicy *string   `json:"concurrency_policy,omitempty"`
+	MaxParallel       *int      `json:"max_parallel,omitempty"`
+	EffectiveFrom     time.Time `json:"effective_from,omitempty"`
+	ValidForSeconds   *int      `json:"valid_for_seconds,omitempty"`
 }
 
 type localSyncReply struct {
@@ -138,19 +198,32 @@ type localReportReply struct {
 
 // localDigestOf mirrors the server's snapshot digest (backend localDigest); the grant is refused when it differs.
 func localDigestOf(g localGrant) string {
+	switch {
+	case g.MaxRunSeconds == nil && g.ConcurrencyPolicy == nil && g.MaxParallel == nil:
+	case g.MaxRunSeconds != nil && g.ConcurrencyPolicy != nil && g.MaxParallel != nil:
+		sum := sha256.Sum256([]byte(fmt.Sprintf("cronhub-local-snapshot/3\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\ntask=%s@%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\nconcurrency=%s\nmax_parallel=%d\n",
+			g.JobID, g.RevisionID, g.Dialect, g.RulesVersion, g.Schedule, g.Timezone, g.TaskID, g.TaskVersion, g.PolicyID, g.PolicyVersion, g.OfflineTTL, *g.MaxRunSeconds, *g.ConcurrencyPolicy, *g.MaxParallel)))
+		return hex.EncodeToString(sum[:])
+	default:
+		return "" // half a format 3 grant has no digest it can match
+	}
 	sum := sha256.Sum256([]byte(fmt.Sprintf("cronhub-local-snapshot/1\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\ntask=%s@%s\npolicy=%s@%s\nttl=%d\n",
 		g.JobID, g.RevisionID, g.Dialect, g.RulesVersion, g.Schedule, g.Timezone, g.TaskID, g.TaskVersion, g.PolicyID, g.PolicyVersion, g.OfflineTTL)))
 	return hex.EncodeToString(sum[:])
 }
 
 type localScheduler struct {
-	r        *runner
-	dir      string
-	mu       sync.Mutex
-	st       localState
-	specs    map[string]*cronSpec // by digest
-	running  map[string]bool
-	wg       sync.WaitGroup
+	r     *runner
+	dir   string
+	mu    sync.Mutex
+	st    localState
+	specs map[string]*cronSpec // by digest
+	wg    sync.WaitGroup
+	// afterFunc arms the deadline of a run (time.AfterFunc; tests record the duration instead of waiting for it).
+	afterFunc func(time.Duration, func()) *time.Timer
+	// runEnded, when set, is called after a run's goroutine has finished with the state (tests wait on it instead of
+	// sleeping; nil in production).
+	runEnded func(event string)
 	nextSync time.Time
 	syncFail int
 	nextSend time.Time
@@ -161,7 +234,7 @@ type localScheduler struct {
 }
 
 func newLocalScheduler(r *runner) *localScheduler {
-	return &localScheduler{r: r, dir: filepath.Join(r.state.dir, localDir), specs: map[string]*cronSpec{}, running: map[string]bool{}}
+	return &localScheduler{r: r, dir: filepath.Join(r.state.dir, localDir), specs: map[string]*cronSpec{}, afterFunc: time.AfterFunc}
 }
 
 func (s *localScheduler) now() time.Time { return s.r.nowFunc()() }
@@ -190,20 +263,29 @@ func (s *localScheduler) load() error {
 	}
 	now := s.now()
 	for _, job := range s.st.Jobs {
-		if job.Running == nil {
-			continue
+		runs := job.Runs
+		if job.Running != nil {
+			runs = append(runs, *job.Running) // a state file written before the overlap policy existed
 		}
-		run := job.Running
-		report := s.baseReport(job, run.Tick, run.EventID, "unknown")
-		started := run.StartedAt
-		report.StartedAt = &started
-		if err := s.spool(report); err != nil {
-			return err
+		job.Runs, job.Running = nil, nil
+		for _, run := range runs {
+			report := s.baseReport(job, run.Tick, run.EventID, "unknown")
+			started := run.StartedAt
+			report.StartedAt = &started
+			if err := s.spool(report); err != nil {
+				return err
+			}
 		}
-		job.Running = nil
-		// The unknown attempt still holds the machine at the center until it resolves (plan line 48): a tick fired
+		if p := job.Pending; p != nil {
+			// A queued tick never starts behind an unknown run (managed-scripts.md 3.2): reported missed.
+			if err := s.spool(s.baseReport(job, p.Tick, p.EventID, "missed")); err != nil {
+				return err
+			}
+			job.Pending = nil
+		}
+		// The unknown attempts still hold the machine at the center until they resolve (plan line 48): a tick fired
 		// now would be refused and lost, so the job waits for the center's "run" before it fires again.
-		if job.Phase == phaseOwned {
+		if len(runs) > 0 && job.Phase == phaseOwned {
 			job.Phase = phaseHold
 		}
 	}
@@ -292,6 +374,10 @@ func (s *localScheduler) tickLocked(ctx context.Context, now time.Time) {
 	dirty := false
 	for _, id := range ids {
 		job := s.st.Jobs[id]
+		// A pending tick starts, waits or is reported missed before any new tick is looked at.
+		if s.promoteLocked(ctx, job, now) {
+			dirty = true
+		}
 		if job.Phase == phaseOffered || job.Phase == phaseStopping || job.Phase == phaseStopped {
 			continue
 		}
@@ -351,50 +437,165 @@ func (s *localScheduler) handleTick(ctx context.Context, job *localJobState, tic
 	case !current:
 		record("missed") // no catch-up burst (plan line 47)
 		return
-	case job.Running != nil || s.running[job.JobID]:
-		record("skipped_overlap") // forbid is the only concurrency policy (plan line 48)
-		return
 	case s.r.draining.Load():
 		// Draining for an upgrade: nothing new starts (managed-scripts.md 2.2). The wire has no reason field before
 		// R3 adds it, so the tick is reported skipped_overlap and the reason is in the log.
 		log.Printf("local job %s: tick %s is skipped_overlap because the runner is draining", job.JobID, tick.Format(time.RFC3339))
 		record("skipped_overlap")
 		return
+	case len(job.Runs) >= job.maxRuns():
+		// The policy table of managed-scripts.md 3.2: skip and a full parallel job skip the tick; queue keeps the oldest
+		// pending one and skips the later ones. (An unknown run puts the job in hold, so no tick reaches this point.)
+		if job.policy() == policyQueue && job.Pending == nil && s.spoolCount() < localMaxSpool {
+			job.Pending = &localPending{Tick: tick, EventID: event, NotAfter: tick.Add(time.Duration(job.runLimitSeconds(nil)) * time.Second).Add(localQueueSlack)}
+			if err := s.saveLocked(); err != nil {
+				job.Pending = nil
+				log.Printf("unable to persist the pending local run: %v", err)
+				record("skipped_overlap")
+			}
+			return
+		}
+		record("skipped_overlap")
+		return
 	case s.spoolCount() >= localMaxSpool:
 		log.Printf("local report spool is full; job %s is not started", job.JobID)
 		return
 	}
+	if outcome := s.startLocked(ctx, job, tick, event, now); outcome != startedRun {
+		switch outcome {
+		case noCatalogTask:
+			record("policy_denied")
+		default:
+			record("skipped_overlap")
+		}
+	}
+}
+
+type startOutcome int
+
+const (
+	startedRun    startOutcome = iota
+	noCatalogTask              // the task or policy of the grant is not in this machine's catalog
+	noSlot                     // the Local pool or max_tasks has no free token
+	notPersisted               // the start could not be made durable
+)
+
+// startLocked starts one run of the job. The caller holds s.mu and has checked the policy.
+func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, tick time.Time, event string, now time.Time) startOutcome {
 	t, err := s.r.catalogTask(assignment{TaskID: job.TaskID, TaskVersion: job.TaskVersion, PolicyID: job.PolicyID, PolicyVersion: job.PolicyVersion})
 	if err != nil {
-		record("policy_denied")
-		return
+		return noCatalogTask
 	}
 	// The Local pool (default 8 runs, today's localMaxRun) and the machine-wide max_tasks limit.
 	if !s.r.pools().tryAcquire(poolLocal) {
-		record("skipped_overlap")
-		return
+		return noSlot
 	}
-	job.Running = &localRun{Tick: tick, EventID: event, StartedAt: now}
+	run := localRun{Tick: tick, EventID: event, StartedAt: now}
+	job.Runs = append(job.Runs, run)
 	if err := s.saveLocked(); err != nil {
-		job.Running = nil
+		job.removeRun(event)
 		s.r.pools().release(poolLocal)
 		log.Printf("unable to persist the start of a local run: %v", err)
-		return
+		return notPersisted
 	}
-	s.running[job.JobID] = true
 	snapshot := *job
+	snapshot.Runs, snapshot.Pending = nil, nil
 	s.wg.Add(1)
-	go s.execute(ctx, &snapshot, t, *job.Running)
+	go s.execute(ctx, &snapshot, t, run)
+	return startedRun
+}
+
+// runLimitSeconds is the longest a run of this job may last from its start: the smallest of the catalog entry's
+// timeout (when the task is known), the grant's max_run_seconds (format 3) and this machine's cap. Local has no lease
+// and so no server ceiling to count down from: the offline window limits when a run may start, never how long it
+// lasts (local-mode.md 2.3), and this limit is the only deadline.
+func (j *localJobState) runLimitSeconds(t *task) int {
+	limit := defaultMaxRunSeconds
+	if t != nil {
+		limit = t.TimeoutSeconds
+	}
+	if j.MaxRunSeconds > 0 {
+		limit = min(limit, j.MaxRunSeconds)
+	}
+	return limit
+}
+
+// promoteLocked settles the pending tick of a job: it is dropped and reported missed when the job no longer owns its
+// schedule (stop, pause, hold, suspension, drain), when the offline window is over, or at not_after; it starts when the
+// predecessor is gone and a slot is free; otherwise it keeps waiting. It reports whether the state changed.
+func (s *localScheduler) promoteLocked(ctx context.Context, job *localJobState, now time.Time) bool {
+	p := job.Pending
+	if p == nil {
+		return false
+	}
+	switch {
+	case job.Phase != phaseOwned || s.st.Suspended != "":
+		return s.dropPendingLocked(job, "the job no longer owns its schedule")
+	case s.r.draining.Load():
+		return s.dropPendingLocked(job, "the runner is draining")
+	case !now.Before(job.ValidUntil.Add(-localExpiryMargin)):
+		return s.dropPendingLocked(job, "the offline window is over")
+	case !now.Before(p.NotAfter):
+		return s.dropPendingLocked(job, "its deadline passed")
+	case len(job.Runs) >= job.maxRuns():
+		return false // the predecessor is still running
+	}
+	job.Pending = nil
+	switch s.startLocked(ctx, job, p.Tick, p.EventID, now) {
+	case startedRun:
+		return true
+	case noCatalogTask:
+		if s.spoolCount() < localMaxSpool {
+			_ = s.spool(s.baseReport(job, p.Tick, p.EventID, "policy_denied"))
+		}
+	default:
+		job.Pending = p // no free slot yet (or not persisted): wait for the next pass, not_after bounds it
+		return false
+	}
+	return true
+}
+
+// dropPendingLocked reports the pending tick missed and forgets it. The tick stays inside LastFired, so the center never
+// ticks it again after a release. The caller persists the state.
+func (s *localScheduler) dropPendingLocked(job *localJobState, reason string) bool {
+	p := job.Pending
+	if p == nil {
+		return false
+	}
+	job.Pending = nil
+	log.Printf("local job %s: the pending tick %s is reported missed: %s", job.JobID, p.Tick.Format(time.RFC3339), reason)
+	if s.spoolCount() >= localMaxSpool {
+		log.Printf("local report spool is full; the missed pending tick %s of job %s is not recorded", p.Tick.Format(time.RFC3339), job.JobID)
+		return true
+	}
+	if err := s.spool(s.baseReport(job, p.Tick, p.EventID, "missed")); err != nil {
+		log.Printf("unable to record the missed pending tick: %v", err)
+	}
+	return true
 }
 
 func (s *localScheduler) execute(ctx context.Context, job *localJobState, t task, run localRun) {
 	defer s.wg.Done()
-	defer s.r.pools().release(poolLocal)
+	defer func() {
+		if s.runEnded != nil {
+			s.runEnded(run.EventID)
+		}
+	}()
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			s.r.pools().release(poolLocal)
+		}
+	}
+	defer release()
 	runCtx, cancel := context.WithCancelCause(ctx)
-	timer := time.AfterFunc(time.Duration(t.TimeoutSeconds)*time.Second, func() { cancel(errTimedOut) })
+	limit := time.Duration(min(job.runLimitSeconds(&t), s.r.config.Execution.maxRun())) * time.Second
+	timer := s.afterFunc(limit, func() { cancel(errTimedOut) })
 	result := s.r.runTask(runCtx, t, s.r.config.LogLimitBytes, s.r.patterns)
 	timer.Stop()
 	cancel(nil)
+	release() // before the pending tick is looked at: its predecessor's token is the one it may take
 	finished := s.now()
 	status := result.status
 	switch status {
@@ -417,10 +618,15 @@ func (s *localScheduler) execute(ctx context.Context, job *localJobState, t task
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.running, job.JobID)
 	if current := s.st.Jobs[job.JobID]; current != nil {
-		current.Running = nil
-		if current.Phase == phaseStopping {
+		current.removeRun(run.EventID)
+		if status == "unknown" && current.Phase == phaseOwned {
+			// An unknown run blocks every policy (managed-scripts.md 3.2): the process may still be working, so
+			// nothing new starts, and the pending tick is dropped, until the center answers run again.
+			current.Phase = phaseHold
+		}
+		s.promoteLocked(ctx, current, finished)
+		if current.Phase == phaseStopping && len(current.Runs) == 0 {
 			current.Phase = phaseStopped // idle now: the next sync tells the center it may release
 		}
 	}
@@ -575,8 +781,10 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 		if job == nil {
 			return
 		}
-		if job.Running != nil || s.running[job.JobID] {
-			job.Phase = phaseStopping // finishes the run in flight, then reports stopped
+		// A pending tick is dropped and reported missed at stop (managed-scripts.md 3.3), before anything else.
+		s.dropPendingLocked(job, "the center asked the runner to stop")
+		if len(job.Runs) > 0 {
+			job.Phase = phaseStopping // finishes the runs in flight, then reports stopped
 			return
 		}
 		// Nothing fires from here on, before any acknowledgement. The snapshot stays until the center has seen the
@@ -595,15 +803,21 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 		if !trusted || !s.acceptSnapshot(g) {
 			return
 		}
-		if job != nil && (job.Running != nil || s.running[job.JobID]) {
+		if job != nil && len(job.Runs) > 0 {
 			return
 		}
 		if job == nil && len(s.st.Jobs) >= localMaxJobs {
 			return
 		}
 		if job == nil || job.Digest != g.Digest {
+			if job != nil {
+				s.dropPendingLocked(job, "the snapshot was replaced") // no run is in flight here, a pending tick must not vanish unreported
+			}
 			job = &localJobState{JobID: g.JobID, RevisionID: g.RevisionID, Digest: g.Digest, Schedule: g.Schedule, Timezone: g.Timezone,
 				TaskID: g.TaskID, TaskVersion: g.TaskVersion, PolicyID: g.PolicyID, PolicyVersion: g.PolicyVersion, TTLSeconds: g.OfflineTTL, Phase: phaseOffered}
+			if g.ConcurrencyPolicy != nil {
+				job.Policy, job.MaxParallel, job.MaxRunSeconds = *g.ConcurrencyPolicy, *g.MaxParallel, *g.MaxRunSeconds
+			}
 			s.st.Jobs[g.JobID] = job
 		}
 		if g.State == "offer" {
@@ -626,11 +840,13 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 		job.ValidUntil = validUntil
 	case "pause":
 		job.Phase = phasePaused
+		s.dropPendingLocked(job, "the job is paused")
 		if trusted && validUntil.After(job.ValidUntil) {
 			job.ValidUntil = validUntil
 		}
 	case "hold":
 		job.Phase = phaseHold
+		s.dropPendingLocked(job, "an unresolved attempt holds the job")
 		if trusted && validUntil.After(job.ValidUntil) {
 			job.ValidUntil = validUntil
 		}
@@ -651,6 +867,10 @@ func (s *localScheduler) acceptSnapshot(g localGrant) bool {
 		log.Printf("ignoring a local grant for job %s: the digest does not match its content", g.JobID)
 		return false
 	}
+	if g.ConcurrencyPolicy != nil && !validOverlap(g) {
+		log.Printf("ignoring a local grant for job %s: the overlap policy or the run maximum is out of range", g.JobID)
+		return false
+	}
 	if _, err := parseCron(g.Schedule, g.Timezone); err != nil {
 		log.Printf("ignoring a local grant for job %s: %v", g.JobID, err)
 		return false
@@ -660,4 +880,22 @@ func (s *localScheduler) acceptSnapshot(g localGrant) bool {
 		return false
 	}
 	return true
+}
+
+// validOverlap checks the format 3 fields of a grant (all three are present, the digest has already matched): a known
+// policy, max_parallel 2-8 exactly with parallel and 1 otherwise, and a run maximum inside the platform bounds.
+func validOverlap(g localGrant) bool {
+	if g.MaxParallel == nil || g.MaxRunSeconds == nil {
+		return false
+	}
+	if *g.MaxRunSeconds < minMaxRunSeconds || *g.MaxRunSeconds > defaultMaxRunSeconds {
+		return false
+	}
+	switch *g.ConcurrencyPolicy {
+	case policySkip, policyQueue:
+		return *g.MaxParallel == 1
+	case policyParallel:
+		return *g.MaxParallel >= 2 && *g.MaxParallel <= maxLocalParallel
+	}
+	return false
 }
