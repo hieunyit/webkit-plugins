@@ -9,7 +9,8 @@ remote script, concurrency `forbid` only, "no self-approval even for super admin
 **Revision 3 (2026-12-23):** independent review (CHANGES REQUIRED) addressed and further owner decisions applied (§0
 D4–D10); re-reviews of d13f62e and bd9d262 also addressed. **Revision 4 (2026-12-24):** the container lab of D10 (PR #21) showed
 that systemd authorises unit management by uid 0, not by `CAP_SYS_ADMIN`; D10's rationale, §4.4, T18, T25 and the R4
-tests follow the lab. See the resolution lists in §14. **Scope:** documentation only. No code, migration or OpenAPI change lands with this ADR; §12 splits the work into PRs,
+tests follow the lab. The independent review of cd9d737 replaced the socket-file mask with a directory-level one,
+added a periodic self-check and closed the exec-to-`prctl` race (§4.4, T25). See the resolution lists in §14. **Scope:** documentation only. No code, migration or OpenAPI change lands with this ADR; §12 splits the work into PRs,
 to start after CH14.
 
 The CH14 load work runs in parallel on `feat/cronhub-ch14-load`. Nothing here changes what that branch measures.
@@ -28,7 +29,7 @@ The CH14 load work runs in parallel on `feat/cronhub-ch14-load`. Nothing here ch
 | D7 | **No self-approval incident or notification.** Self-approval is visible through the `approval_kind` label, badge, filter, MCP field and the audit action `cronhub.self_approve` only. `root_new_digest` stays and is **critical with a grouped notification**. | — |
 | D8 | **No external signing key for the pilot.** The database and the TLS terminator are trusted; this is a documented residual risk (§10 T3, T4). | local-mode Q6 stays open for after the pilot |
 | D9 | Hosts that cannot run the task launcher of D10 get **no scripts and no root**; catalog tasks still work. **No fallback that widens the runner** (no extra capability, no bus access). New revisions default to `max_run_seconds` = `min(21 600, workspace max_run_cap_seconds)`. | — |
-| D10 | Task units are started by a **dedicated small root service `cronhub-task-launcher`**, installed and enabled only when the machine opts in to scripts or root. It starts, stops/kills and lists units named `cronhub-task-<attempt-uuid>` and nothing else, for a caller it authenticates as the runner. **No polkit rule is shipped.** systemd lets any uid 0 caller manage units, whatever its capabilities (lab 2026-12-24), so the root runner is **denied the bus by hiding it**: `webkit-runner.service` carries `InaccessiblePaths=/run/dbus /run/systemd/private` on every machine, opted in or not. The launcher is the only CronHub process that talks to systemd. | the polkit design of revision 4; the claim of revision 3 that the bus needs `CAP_SYS_ADMIN` |
+| D10 | Task units are started by a **dedicated small root service `cronhub-task-launcher`**, installed and enabled only when the machine opts in to scripts or root. It starts, stops/kills and lists units named `cronhub-task-<attempt-uuid>` and nothing else, for a caller it authenticates as the runner. **No polkit rule is shipped.** systemd lets any uid 0 caller manage units, whatever its capabilities (lab 2026-12-24), so the root runner is **denied the bus by hiding it**: on every machine, opted in or not, `webkit-runner.service` hides `/run/dbus` and all of `/run/systemd` except the journal sockets, forbids ptrace-class syscalls, and the runner exits (status 6) whenever it can still connect to the bus or systemd's private socket. The launcher is the only CronHub process that talks to systemd. | the polkit design of revision 4; the claim of revision 3 that the bus needs `CAP_SYS_ADMIN` |
 
 D3 and D4 together bring back the risk that CH00 and CH05 were written to close. The threat model (§10) states this
 plainly: **one owner (any holder of `cronhub:approve` and `cronhub:publish`) with an elevated session can publish a root script, alone, to every machine that opted
@@ -546,7 +547,9 @@ is limited to standard streams on older systemd, so no descriptor is handed to s
    sandbox profile chosen **by the machine** for root versus non-root (root: full capabilities, writable file system,
    but `ProtectControlGroups=yes` still applies, because a root task has no business writing cgroupfs and this closes
    T23 for task units; typical root work such as package installs, service restarts through `systemctl` over the bus and
-   file edits is unaffected; non-root: the current runner restrictions plus `CAP_SETUID CAP_SETGID` for the helper's own drop, and
+   file edits is unaffected; non-root: the current runner restrictions plus `CAP_SETUID CAP_SETGID` for the helper's own drop and
+   `CAP_WAKE_ALARM`, which keeps the helper's capability set from being a subset of the runner's (see "Not readable by
+   the runner" below), and
    `ReadWritePaths=` from the account, §4.1). Two properties depend on the manager `Version`, which the launcher reads
    once at start: `Type=exec` on systemd ≥ 240 and `Type=simple` on 239, where a failing `ExecStart` is not a start-job
    failure and the runner's 30 s wait for the helper's connection detects it instead; and `OOMPolicy=continue` on
@@ -607,40 +610,73 @@ even with `CAP_SYS_ADMIN`. (Lab 2026-12-24, P05: systemd 239 to 255, dbus-daemon
 the opposite.) A root process therefore holds the right as long as it can reach a bus endpoint, and reachability is the
 only control:
 
-- **The runner is denied the bus.** `webkit-runner.service` carries `InaccessiblePaths=/run/dbus /run/systemd/private`.
-  This ships now as hardening of the R1 unit, on every runner whether or not it opts in, because the root R1 runner can
-  otherwise manage units today.
-  - Every route then fails with `permission denied` on connect, `/proc/1/root/...` included. The launcher flow is
-    unaffected, and journal logging and name resolution keep working (lab P05B on seven distros; P05R with the product
-    unit on Ubuntu 24.04 and Rocky 8).
-  - Catalog tasks inherit the restriction and lose `systemctl` and every other bus client (runner README).
+- **The runner is denied the bus.** This ships now as hardening of the R1 unit, on every runner whether or not it opts
+  in, because the root R1 runner can otherwise manage units today. `webkit-runner.service` has:
+  - `InaccessiblePaths=/run/dbus` for the system bus;
+  - `TemporaryFileSystem=/run/systemd:ro` for systemd's private socket, the varlink sockets (`io.systemd.sysext`,
+    `io.systemd.ManagedOOM`, `io.systemd.Manager` on systemd ≥ 257) and `/run/systemd/system`;
+  - `BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve` to bind back only the journal
+    and the optional user and resolver lookups;
+  - `SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd` with `SystemCallErrorNumber=EPERM`.
+
+  **Directories, not socket files.** Revision 4 masked the socket file `/run/systemd/private`. `systemctl
+  daemon-reexec` unlinks and re-binds that socket, and a mount on an unlinked dentry is detached, so the runner could
+  manage units again after a re-exec (review of cd9d737; reproduced on Ubuntu 24.04 and Rocky 8). The directory mounts
+  survive `daemon-reexec` and `systemctl restart dbus` (lab P05R).
+  - Every route fails, `/proc/1/root/...` included. The launcher flow is unaffected.
+  - Journal logging (stdout, `logger`, `systemd-cat`) keeps working, and so do user and host lookups through files,
+    DNS, `systemd-resolved` and `systemd-userdb`. An NSS module that needs the bus returns UNAVAIL.
+  - Catalog tasks inherit the restriction:
+    - they lose `systemctl` and every other bus or varlink client;
+    - `/run/systemd/system` is hidden, so tools report "not booted with systemd";
+    - ptrace-class tools fail with `EPERM` (runner README).
   - A host without `/run/dbus` cannot start the runner (`226/NAMESPACE`), which fails closed.
-  - The line is a denylist on the runner's mount namespace. Its residual risks are T25.
-- **Self-check.** At start the runner tries to connect to both sockets. If either connects, for example because an
-  override dropped the line, it logs an error and advertises neither `managed_script/1` nor root (the gating of
-  "Launcher unavailable"). On a catalog-only machine it only logs.
+  - The hiding is a denylist on the runner's mount namespace. Its residual risks are T25.
+- **Periodic self-check (shipped with the hardening).** At start and every 30 s the runner tries to connect to
+  `/run/dbus/system_bus_socket` and `/run/systemd/private`. If either connects, it logs the cause and exits with
+  status 6:
+  - an override may have dropped the lines;
+  - or a hidden path may have come back into its namespace.
+
+  Running tasks end as on any other exit, and `Restart=on-failure` starts it again in a freshly built namespace. A
+  runner that keeps exiting with 6 does no work, so a machine never runs scripts, root or catalog tasks from a
+  runner that can reach the bus. The 30 s period bounds how long such a gap lasts; it does not prevent use within
+  it.
 - **The launcher is the only CronHub bus client.** A polkit rule cannot be scoped to the runner portably: systemd
   passes no unit name for transient units, `polkit.spawn` runs as the unprivileged `polkitd` user on RHEL 8/9 and
   Debian 12+, and polkit 0.105 on Ubuntu 20.04/22.04 and Debian 11 has no JavaScript rules. Giving the runner the bus
   back would undo the line above, so the right is exercised by a separate, minimal service:
 
 - **Units.** `cronhub-task-launcher.socket` (`ListenStream=/run/cronhub-task-launcher.sock`, `SocketMode=0600`, root)
-  activates `cronhub-task-launcher.service`, which stays running once started. The service runs as root with an
-  **empty** `CapabilityBoundingSet=`, because the bus checks the uid and the launcher needs no capability: lab P14
-  starts and kills root and account units with an empty set. Its other settings are `NoNewPrivileges=yes`, `PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`,
+  activates `cronhub-task-launcher.service`, which stays running once started. The service runs as root with
+  `CapabilityBoundingSet=CAP_WAKE_ALARM`. The bus checks the uid, and the launcher needs no capability (lab P14 starts
+  and kills root and account units with an empty set). `CAP_WAKE_ALARM` is harmless and lies outside the runner's set,
+  so it only serves to keep the launcher unreadable by the runner (next item). Its other settings are `NoNewPrivileges=yes`, `PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`,
   `ProtectSystem=strict`, `ProtectHome=yes`, `ProtectControlGroups=yes`, `ProtectKernelTunables=yes`,
   `MemoryDenyWriteExecute=yes` and a `SystemCallFilter=@system-service`. Its binary is `webkit-runner launcher` (same
   root-owned executable, separate subcommand with no network code path), so one package version ships both.
-- **Not dumpable.** The kernel lets a process read another's `/proc/<pid>/root` when both have the same uid and gid,
-  the target is dumpable, and the target's permitted capabilities are a subset of the caller's. A launcher with an
-  empty set is such a target for the runner, and its mount namespace still contains the bus. The lab shows the runner
-  starting units through `/proc/<launcher pid>/root/run/dbus/system_bus_socket`.
-  - The first action of `webkit-runner launcher` is therefore `prctl(PR_SET_DUMPABLE, 0)`. The lab shows the same
-    route denied for a non-dumpable target.
-  - `webkit-runner task-exec` does the same before it connects to the exec socket. Until its drop it is root with
-    `CAP_SETUID CAP_SETGID` in a unit that sees the bus. After the `execve` of the interpreter as the account, the uid
-    differs and the route is closed in any case.
-  - Root task units have full capabilities and are not a subset.
+- **Not readable by the runner.** The kernel lets one process read another's `/proc/<pid>/root` or `/proc/<pid>/mem`,
+  attach with `ptrace` (when Yama `ptrace_scope` is 0), or copy its descriptors with `pidfd_getfd`, under three
+  conditions:
+  - both have the same uid and gid;
+  - the target is dumpable;
+  - the target's permitted capabilities are a subset of the caller's.
+
+  The runner holds `CAP_SETUID CAP_SETGID CAP_KILL`. A launcher with an empty set meets all three, and its mount
+  namespace still contains the bus: the lab shows the runner starting units through
+  `/proc/<launcher pid>/root/run/dbus/system_bus_socket`. `prctl(PR_SET_DUMPABLE, 0)` alone is not enough, because an
+  `execve` as uid 0 makes the process dumpable again until the `prctl` runs. The review of cd9d737 pointed out this
+  window; the lab reproduces it with a target that is readable for its first 6 s. The layers are:
+  1. **Capability sets that are never a subset, from `exec` on.** The launcher unit has
+     `CapabilityBoundingSet=CAP_WAKE_ALARM`, and non-root task units add `CAP_WAKE_ALARM` to `CAP_SETUID CAP_SETGID`.
+     Their permitted sets therefore contain a capability the runner lacks from the first instruction. The lab shows
+     the runner denied inside the 6 s window for such a target and allowed for an empty-set one. Root task units have
+     full capabilities.
+  2. `prctl(PR_SET_DUMPABLE, 0)` as the first action of `webkit-runner launcher` and of `webkit-runner task-exec`.
+     After the helper's `execve` of the interpreter as the account, the uid differs in any case.
+  3. The runner's `SystemCallFilter=` forbids `ptrace`, `process_vm_readv`, `process_vm_writev` and `pidfd_getfd`.
+     Opening `/proc/<pid>/root` or `/proc/<pid>/mem` cannot be filtered this way, which is why layer 1 carries the
+     weight.
 - **Caller authentication.** The launcher accepts a connection only from a peer with `SO_PEERCRED` uid 0 whose cgroup
   is exactly `/system.slice/webkit-runner.service` (read through `SO_PEERPIDFD` where the kernel offers it, otherwise
   through `/proc/<pid>/cgroup` read twice, before and after the request, so a PID that exits and is reused in between
@@ -668,11 +704,15 @@ only control:
   `execution.managed_scripts: true` or an `allow_root` block, and disables and removes it when neither is present.
   Without the launcher the runner advertises neither `managed_script/1` nor root, so revisions that need them cannot
   target it. **No polkit rule is shipped.** A D-Bus `AccessDenied` is never the expected result: the runner cannot
-  connect at all. The R4 tests are:
-  - a unit test that the shipped `webkit-runner.service` contains `InaccessiblePaths=` with both paths;
-  - a lab test that a process in the runner unit cannot connect to either socket: directly, through `/proc/1/root`,
-    through `/proc/<launcher pid>/root`, or through `/proc/<helper pid>/root` before the drop;
-  - the self-check above.
+  connect at all. Already shipped with the hardening:
+  - a unit test that the shipped `webkit-runner.service` has the directives above, with no `-` prefix and no empty
+    assignment that resets a list (the packaged drop-in must not touch them);
+  - the self-check and its tests.
+
+  R4 adds lab tests that a process in the runner unit cannot connect to either socket:
+  - directly, through `/proc/1/root`, through `/proc/<launcher pid>/root`, and through `/proc/<helper pid>/root`,
+    each probed **while the target is starting** (the exec-to-`prctl` window) as well as later;
+  - after `systemctl daemon-reexec` and after `systemctl restart dbus`.
 - **Version and upgrade.** `v` is the `launcher/1` **schema** version, not the package version. Runner and launcher
   come from one package, but a package upgrade that keeps the schema keeps `v: 1`, so an old runner still draining keeps
   `stop`, `kill`, `status` and `list` against the new launcher. A schema change bumps `v`; the new launcher then accepts
@@ -687,7 +727,8 @@ only control:
   with `launcher: false` is a target of an active script or root revision. Kill of tasks already running does not
   depend on the launcher (step 7).
 
-**Supported hosts** (all systemd ≥ 239; no polkit needed anywhere; the runner unit hides the bus on every host). "Lab"
+**Supported hosts** (all systemd ≥ 239; no polkit needed anywhere; the runner unit hides the bus on every host;
+systemd 239 ignores the unit's `ProtectKernelLogs=`, which arrived in 244, with a warning). "Lab"
 means the container lab of 2026-12-24 (PR #21): real systemd and dbus of each distro, but the host's kernel 6.8 and
 cgroup v2, and SELinux not enforcing.
 
@@ -728,9 +769,17 @@ simulation, so the R4 report repeats the proofs with the real binaries:
 - **bus denial**:
   - the runner unit is *not* denied by uid or capability (P05 fails as designed in revision 3);
   - with `InaccessiblePaths=` every route is closed and the launcher flow still works (P05B, seven distros);
-  - with the product unit (P05R, Ubuntu 24.04 and Rocky 8), including journal and resolution checks, the
-    `/proc/<pid>/root` bypass and its non-dumpable fix (T25), a launcher with no capabilities (P14), and a host
-    without `/run/dbus` (P15).
+  - with the product unit after the review of cd9d737 (P05R, Ubuntu 24.04 and Rocky 8):
+    - every endpoint stays closed at start, after `systemctl daemon-reexec` and after `systemctl restart dbus`;
+    - a control unit with the cd9d737 file mask is reopened by the re-exec;
+    - journal, user, host and DNS lookups keep working;
+    - the seccomp filter returns `EPERM`;
+    - a launcher with `CAP_WAKE_ALARM` and a race target with `CAP_WAKE_ALARM` are not readable, even inside the
+      exec-to-`prctl` window;
+  - the real `webkit-runner` binary passes its bus check in the product unit and exits 6 with the lines removed
+    (P17);
+  - the README dry-run command works (P18);
+  - a host without `/run/dbus` fails closed (P15).
 
 *Remaining (VM or real host):*
 - cgroup v1 (RHEL 8) and hybrid (Ubuntu 20.04): `MemoryMax=`/`TasksMax=` enforcement through `MemoryLimit=`, all
@@ -738,8 +787,8 @@ simulation, so the R4 report repeats the proofs with the real binaries:
 - SELinux enforcing on RHEL 8/9: launcher, helper, memfd exec, and connect denial;
 - distribution kernels (RHEL 8's 4.18 lacks `SO_PEERPIDFD`, so the double-read path runs for real);
 - a real PID reuse (not reproducible; the pidfd path avoids it by construction);
-- with the real R4 binaries: the non-dumpable launcher and helper (connect through `/proc/<pid>/root` denied),
-  `CollectMode=inactive` with `ResetFailedUnit`, and the runner self-check.
+- with the real R4 binaries: the launcher and helper capability sets and `prctl` (connect through `/proc/<pid>/root`
+  denied while starting and later), and `CollectMode=inactive` with `ResetFailedUnit`.
 
 The container deployment supports scripts and root only with a documented host-side profile and is out of scope for the
 pilot.
@@ -1300,8 +1349,8 @@ generated clients and a diff review.
 | T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | — |
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |
 | T17 | E | A local non-root process connects to the exec or launcher socket, or impersonates the helper or the runner. | Both sockets root-only (0700 directory, 0600 socket); exec peer must be uid 0 in the exact `cronhub-task-<uuid>.service` cgroup, launcher peer uid 0 in `webkit-runner.service`; `SO_PEERPIDFD` or a double read against PID reuse; one connection per attempt. | Local root is out of scope. |
-| T18 | E | The runner manages units itself, or unit-management rights leak beyond CronHub. | systemd grants unit management to every uid 0 caller whatever its capabilities, so the control is reachability. The runner unit hides `/run/dbus` and `/run/systemd/private` (`InaccessiblePaths=`, shipped with R1 on every runner), tested by a unit-file test and by connect failure on every route (lab P05B, P05R). The runner self-checks at start and gates scripts and root on the result. The launcher is the only CronHub bus client; it holds no capability, is non-dumpable, and acts only on `cronhub-task-<uuid>` units for the authenticated runner. No polkit rule is shipped. Other root services keep the rights every root process already had. | T25 |
-| T25 | E | A compromised runner reaches the bus around `InaccessiblePaths=`. | Launcher and helper are non-dumpable. PID 1 and root processes with capabilities outside `CAP_SETUID CAP_SETGID CAP_KILL` are not readable through `/proc/<pid>/root` by the runner (lab: denied). The README tells operators not to run root services with an empty capability set that see the bus. | **Open.** (a) Any dumpable root process whose permitted capabilities are a subset of the runner's, and that sees the bus, reopens it through `/proc/<pid>/root` (lab: ALLOWED for a root service with `CapabilityBoundingSet=` empty). (b) Other root-reachable control sockets under `/run`, such as container engines, are not hidden (denylist). On a machine with root or scripts enabled this adds nothing to T10. On a catalog-only machine it is the remaining path from a runner compromise to root units. Options after the pilot: an allowlist for (b) (`TemporaryFileSystem=/run:ro` with `BindPaths=` for the journal, launcher and runtime sockets; untested); `PrivatePIDs=` for (a) (systemd ≥ 257, not on the supported hosts); or a non-root runner. A non-root runner must not hold `CAP_SETUID`, because it could `setuid(0)` and be root again, so the catalog UID drop would move into launcher-started units. |
+| T18 | E | The runner manages units itself, or unit-management rights leak beyond CronHub. | systemd grants unit management to every uid 0 caller whatever its capabilities, so the control is reachability. The runner unit hides `/run/dbus` and all of `/run/systemd` except the journal sockets, at directory level so that `daemon-reexec` and a dbus restart do not undo it. This is shipped with R1 on every runner and tested by a unit-file test and lab P05B/P05R. The runner checks at start and every 30 s and exits (status 6) if it can connect. The launcher is the only CronHub bus client; it and the non-root task units hold `CAP_WAKE_ALARM` so the runner cannot read them, and it acts only on `cronhub-task-<uuid>` units for the authenticated runner. No polkit rule is shipped. Other root services keep the rights every root process already had. | T25 |
+| T25 | E | A compromised runner reaches a unit-management plane around the hiding. | All of `/run/systemd` is hidden, which closes systemd's private socket and its uid 0 varlink planes too (`io.systemd.sysext` and `io.systemd.ManagedOOM` today, `io.systemd.Manager` on systemd ≥ 257). Launcher and non-root task units are never a capability subset of the runner and are non-dumpable. PID 1 and full-capability root processes cannot be read through `/proc/<pid>/root` (lab: denied). The runner's seccomp filter forbids ptrace-class calls. The README tells operators not to run root services with an empty capability set that see the bus. | **Open.** (a) Any dumpable root process whose permitted capabilities are a subset of the runner's, and that sees the bus, reopens it through `/proc/<pid>/root` (lab: ALLOWED for a root service with `CapabilityBoundingSet=` empty). Opening that path cannot be filtered by seccomp. (b) Other root-reachable control sockets outside `/run/dbus` and `/run/systemd` are not hidden, for example Docker (`/run/docker.sock`), Podman (`/run/podman/podman.sock`), containerd (`/run/containerd/containerd.sock`), libvirt (`/run/libvirt/libvirt-sock`) and snapd (`/run/snapd.socket`). On a machine with root or scripts enabled this adds nothing to T10. On a catalog-only machine it is the remaining path from a runner compromise to root. Options after the pilot: an allowlist for (b) (`TemporaryFileSystem=/run:ro` with `BindPaths=` for the journal, launcher and runtime sockets; untested); `PrivatePIDs=` for (a) (systemd ≥ 257, not on the supported hosts); or a non-root runner. A non-root runner must not hold `CAP_SETUID`, because it could `setuid(0)` and be root again, so the catalog UID drop would move into launcher-started units. |
 | T20 | E | Launcher compromise (memory bug, malicious request). | Tiny code path, no network (`PrivateNetwork=yes`, `AF_UNIX` only), strict JSON schema ≤ 4 KiB, syscall filter, `ProtectSystem=strict`, installed only on opted-in machines. | A launcher compromise gives uid 0 with bus access, that is full control of the machine's units (root-equivalent). |
 | T21 | E | Confused deputy: a compromised or buggy runner asks for root outside the opt-in, or for another unit. | The launcher re-checks `allow_root` (including `job_ids`), `deny-root`/`deny-scripts`, the account and the deadline from its own reading of `runner.json`, re-read per request; it resolves the UID/GID itself and the helper ignores any identity in the runner's spec. `kind` and `job_id` are runner-asserted, so the `deny-scripts` and `job_ids` checks stop runner bugs, not a compromised runner; unit names come only from a parsed UUID with the fixed prefix; no free-text property. | A compromised runner may start root units **within** the opt-in (T10). |
 | T22 | T | Request injection into unit properties. | Properties are never taken from the request; the only request fields are a UUID, an account name looked up in local config, an integer range and an op enum. | — |
@@ -1320,8 +1369,8 @@ generated clients and a diff review.
 | Long runs | A 3 h fake task (fake clock), Central and Local. The credential renews at hour 2. A runner restart at hour 1. Publish and pause during the run. | It finishes `succeeded` when undisturbed. The renewal keeps it alive. A re-enrollment kills it (`unknown`). A restart gives `unknown` within 2 min with no second start. A runner SIGKILL with auto-restart stops the transient unit (socket EOF, and the startup sweep before the first claim). Publish and pause drain. Cancel and archive kill. The lease never goes beyond claim + `max_run_seconds` + 120 s. |
 | Overlap | The same fixture under skip, queue and parallel(3), with ticks every minute and 5-minute runs, plus Manual requests and a fan-out of 3 with one slow machine. | Ledger counts match the table in §3.2 exactly. 0 duplicates per `(job, scheduled_for_utc)` and per idempotency key. At most 1 pending. Never more than N running. Nothing starts after an unknown run. Siblings are independent. Local pending is dropped at stop and expiry and reported `missed`. |
 | Slots | A runner with 2 slots and a 3 h job plus a 1-minute job. | The short job keeps its schedule while the long one runs. An unknown run holds exactly one slot. |
-| Root | A machine without `allow_root`, with it for another scope, with it and `job_ids`, and with `deny-root` present. A forged profile. | Only the allowed combination starts, as UID 0 in a transient unit. Every other combination gets `policy_denied`, with a start counter of 0. The kill switch stops a running root task (`failed`, `reason: kill_switch`) on Central and Local, offline too, and a `deny-root` with odd owner or mode still counts. `root_new_digest` (critical, notified) opens for new code, new arguments and for known code switched to root, and not for a repeat. A process in the runner unit cannot connect to the system bus or `/run/systemd/private`, directly or through `/proc/1/root`, `/proc/<launcher pid>/root` or `/proc/<helper pid>/root`. Root starts go through the launcher, which refuses root without `allow_root` or with `deny-root` even when the runner asks. |
-| Launcher | Launcher absent, stopped, version-mismatched; a startup sweep that fails; malformed, oversized and out-of-range requests; a request from another root process; a launcher restart during a 3 h run. An OOM kill, a SIGKILLed helper and a `RuntimeMaxSec` timeout on systemd 239 and ≥ 243. An account path under `/tmp`. An override that removes the bus line from the runner unit. | Absent or failing: no script or root claims, Local script ticks `policy_denied` (`launcher_unavailable`), `runner_launcher_unavailable` open, catalog work unaffected. Bad requests and foreign peers refused and logged. A launcher restart leaves running tasks untouched; kill still works through the exec socket. A runner spec carrying a foreign `uid`/`gid` still runs as the launcher-resolved account; `kind: "script"` under `deny-scripts` and a `job_id` outside `allow_root.job_ids` are refused; removing `allow_root` takes effect on the next start without a launcher restart; an old runner with `v: 1` keeps stop/status after a package upgrade. OOM reports `killed` on every version (`OOMPolicy=continue` where it exists). A helper killed without a report gives `killed`/`timed_out` from the failed unit's `Result`, and the unit is reset afterwards. A `/tmp` or `/var/tmp` account path is refused at config load and by the launcher. With the bus line removed, the runner's self-check connects, logs an error and advertises neither scripts nor root. The launcher runs with an empty capability set and is not dumpable. |
+| Root | A machine without `allow_root`, with it for another scope, with it and `job_ids`, and with `deny-root` present. A forged profile. | Only the allowed combination starts, as UID 0 in a transient unit. Every other combination gets `policy_denied`, with a start counter of 0. The kill switch stops a running root task (`failed`, `reason: kill_switch`) on Central and Local, offline too, and a `deny-root` with odd owner or mode still counts. `root_new_digest` (critical, notified) opens for new code, new arguments and for known code switched to root, and not for a repeat. A process in the runner unit cannot connect to the system bus or `/run/systemd/private`: directly, through `/proc/1/root`, `/proc/<launcher pid>/root` or `/proc/<helper pid>/root` (also while those start), or after `systemctl daemon-reexec` or `systemctl restart dbus`. Root starts go through the launcher, which refuses root without `allow_root` or with `deny-root` even when the runner asks. |
+| Launcher | Launcher absent, stopped, version-mismatched; a startup sweep that fails; malformed, oversized and out-of-range requests; a request from another root process; a launcher restart during a 3 h run. An OOM kill, a SIGKILLed helper and a `RuntimeMaxSec` timeout on systemd 239 and ≥ 243. An account path under `/tmp`. An override that removes the bus line from the runner unit. | Absent or failing: no script or root claims, Local script ticks `policy_denied` (`launcher_unavailable`), `runner_launcher_unavailable` open, catalog work unaffected. Bad requests and foreign peers refused and logged. A launcher restart leaves running tasks untouched; kill still works through the exec socket. A runner spec carrying a foreign `uid`/`gid` still runs as the launcher-resolved account; `kind: "script"` under `deny-scripts` and a `job_id` outside `allow_root.job_ids` are refused; removing `allow_root` takes effect on the next start without a launcher restart; an old runner with `v: 1` keeps stop/status after a package upgrade. OOM reports `killed` on every version (`OOMPolicy=continue` where it exists). A helper killed without a report gives `killed`/`timed_out` from the failed unit's `Result`, and the unit is reset afterwards. A `/tmp` or `/var/tmp` account path is refused at config load and by the launcher. With the bus lines removed, the runner's self-check connects, logs the cause and exits with status 6 at start, and within 30 s if a path reappears later. The launcher runs with `CapabilityBoundingSet=CAP_WAKE_ALARM` and is not dumpable. |
 | Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. **No incident and no notification** is produced by any self-approval. The DB CHECK refuses a wrong label. |
 | Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content (blocking and warning tiers). A Manual parameter out of contract, and a root string parameter outside the safe set. An old runner as target. A viewer opening a version. A revision with a half-NULL script reference. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. The viewer gets metadata without `content`, and 403 on diff. The half-NULL row is refused by the DB. Nothing is written to disk outside the cache. |
 | Drain and upgrade | `drain --wait` with a 3 h run in flight; package upgrade during a run; restart with `attempt.json` from 0.5; downgrade attempt with a non-empty `attempts/`. | No new start during drain (`skipped_overlap`, `reason: draining`). The run finishes and reports. Post-install does not restart while runs are in flight. The old `attempt.json` is moved into `attempts/` and resolved. The runbook blocks the downgrade. |
@@ -1371,14 +1420,15 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
 | B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke, `effective_args_digest` and `root_first_starts` writes, `root_new_digest` (critical, notified). Migrations **00024** (incident kind) and **00025** (index). **Status: implemented on `feat/cronhub-scripts-b6` (2026-12-24), awaiting review; notes and the R3 wire contract in §6.9.** |
 | R3 | **A writes, S tests** | B6 | Runner: `execution` config (account paths under `/tmp` and `/var/tmp` refused), accounts/run_as, interpreter allowlist, cache, memfd, env sanitising, kill-switch files on the local ticker, `reason` field, head+tail capture |
-| R4 | **A writes, S tests** | R3 | `cronhub-task-launcher` (socket + service units, `launcher/1` schema, peer check, own config validation, journal log), `task-exec` helper + exec socket with kill message (§4.4), runner-death handling (socket EOF, startup sweep through the launcher), launcher-unavailable gating + `runner_launcher_unavailable` incident, `setup` packaging. Launcher with an empty capability set and `PR_SET_DUMPABLE 0` (the helper too). Version-aware properties: `Type=exec`/`simple`, `OOMPolicy=continue` on ≥ 243, `CollectMode=inactive` plus `ResetFailedUnit`. Status from failed units. Bus-denial tests (unit-file test, connect-failure lab test, runner self-check) instead of `AccessDenied` tests. Remaining lab proofs of §4.4 on VMs (v1/hybrid, SELinux) and report, README |
+| R4 | **A writes, S tests** | R3 | `cronhub-task-launcher` (socket + service units, `launcher/1` schema, peer check, own config validation, journal log), `task-exec` helper + exec socket with kill message (§4.4), runner-death handling (socket EOF, startup sweep through the launcher), launcher-unavailable gating + `runner_launcher_unavailable` incident, `setup` packaging. Launcher with `CapabilityBoundingSet=CAP_WAKE_ALARM`, non-root task units with `CAP_WAKE_ALARM` added, and `PR_SET_DUMPABLE 0` in both launcher and helper. Version-aware properties: `Type=exec`/`simple`, `OOMPolicy=continue` on ≥ 243, `CollectMode=inactive` plus `ResetFailedUnit`. Status from failed units. Bus-denial lab tests (connect failure on every route, also while targets start, after `daemon-reexec` and after a dbus restart) instead of `AccessDenied` tests; the unit-file test and the self-check ship with the hardening. Remaining lab proofs of §4.4 on VMs (v1/hybrid, SELinux) and report, README |
 | F1 | S, A review | B5, B4 | UI: scripts tab, editor/diff (write/approve only), revision editor fields, approve dialog notices, Manual typed inputs, badges, publish-dialog copy (drain, Local ~12 h, publish clears pause) |
 | M1 | S | B5 | MCP `list_scripts`, `get_revision_summary`. B4 deliberately adds no MCP tool: a new `mcp_tools` manifest entry changes the capability approval hash and would put CronHub in `pending_approval`, so the summary (fields: task kind, script digest, `run_as`, `approval_kind`, `script_author_approved`, overlap policy) ships here with the other manifest change. |
 | L1 | S + A review | all | CH14 long-run profile re-run, acceptance rows of §11.1, lab proofs of §4.4, independent security review of B4/B6/R1/R3/R4 (a reviewer who is not the author, plan §4) |
 
-The runner-unit line `InaccessiblePaths=/run/dbus /run/systemd/private` is not part of R3 or R4. It ships first as a
-hardening change to the R1 unit (branch `sec/cronhub-runner-dbus-deny`), because the root R1 runner can manage units
-today.
+The runner-unit hiding of §4.4 is not part of R3 or R4. That covers `InaccessiblePaths=/run/dbus`,
+`TemporaryFileSystem=/run/systemd:ro` with the journal bound back, the ptrace-class `SystemCallFilter=`, the periodic
+self-check (exit status 6) and their tests. They ship first as a hardening change to R1 (branch
+`sec/cronhub-runner-dbus-deny`), because the root R1 runner can manage units today.
 
 Migration numbers follow merge order. 00017 belongs to F7 (`00017_incident_state.sql`, incremental incidents), which merges first: B1 00018–00019, B2 00020, B5 00021, B3 00022–00023. The critical path is B1 → B2 → R1 → B6 → R3 → R4. B4 and B5 can run in parallel with B2 and R1. At most three agents
 work at once (plan §4).
@@ -1458,9 +1508,9 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 
 | Finding | Resolution |
 |---|---|
-| D10 premise false: the bus authorises by uid 0, not `CAP_SYS_ADMIN` | D10 rationale rewritten. Runner unit ships `InaccessiblePaths=/run/dbus /run/systemd/private` now (R1 hardening). Runner self-check. Launcher is the only bus client (§0, §4.4) |
+| D10 premise false: the bus authorises by uid 0, not `CAP_SYS_ADMIN` | D10 rationale rewritten. Runner unit ships `InaccessiblePaths=/run/dbus /run/systemd/private` now (R1 hardening; *superseded by the directory-level hiding of the next table*). Runner self-check. Launcher is the only bus client (§0, §4.4) |
 | `AccessDenied` test would fail | R4 tests are a unit-file test, connect failure on every route, and the self-check (§4.4, §11.1, §12) |
-| Launcher capability | Empty `CapabilityBoundingSet=` (P14); non-dumpable, because an empty set would reopen the bus to the runner through `/proc/<pid>/root` (measured); helper non-dumpable too (§4.4) |
+| Launcher capability | *(Superseded by the next table: `CAP_WAKE_ALARM`.)* Empty `CapabilityBoundingSet=` (P14); non-dumpable, because an empty set would reopen the bus to the runner through `/proc/<pid>/root` (measured); helper non-dumpable too (§4.4) |
 | Denylist residual | New T25: subset-capability root processes, other `/run` sockets; future allowlist, `PrivatePIDs=` or non-root runner (§10) |
 | `BindsTo=` stopped tasks during auto-restart | Reworded to "not relied on"; EOF kill, sweep and `RuntimeMaxSec` stay (§4.4) |
 | OOM status lost on 245 to 255 | `OOMPolicy=continue` on ≥ 243 (§4.4 step 2, T11) |
@@ -1468,3 +1518,14 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | `ReadWritePaths` under `/tmp` with `PrivateTmp` | Refused at config load and by the launcher (§4.1) |
 | `Type=exec` needs ≥ 240 | `Type=simple` on 239; the helper-connect timeout detects a failed start (§4.4 step 2) |
 | v1/hybrid not reproducible in containers | Supported-host table and lab list mark VM proofs as remaining, plus SELinux enforcing; Debian 11 best effort (§4.4) |
+
+### Review of cd9d737 (bus denial)
+
+| Finding | Resolution |
+|---|---|
+| P0-1 file mask detached by `daemon-reexec` | `InaccessiblePaths=/run/dbus` + `TemporaryFileSystem=/run/systemd:ro` + `BindReadOnlyPaths=` journal (userdb, resolve optional). Lab: closed at start, after `daemon-reexec` and after `systemctl restart dbus`; the cd9d737 control reopens. Periodic self-check (30 s, exit 6) with tests. Unit test asserts the directives and rejects `-` prefixes and resetting empty assignments (§4.4) |
+| P1-1 exec-to-`prctl` race | Launcher and non-root task units hold `CAP_WAKE_ALARM` so they are never a capability subset of the runner; `PR_SET_DUMPABLE 0` stays as second layer; runner `SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd` with `SystemCallErrorNumber=EPERM`. Lab race test probes during a 6 s dumpable window (§4.4, R4) |
+| P2-1 other planes | T25 lists systemd varlink planes (closed by the directory mount) and Docker, Podman, containerd, libvirt and snapd sockets (open) |
+| P2-2 NSS wording | "files, DNS, resolved, userdb; a bus-backed NSS module returns UNAVAIL"; DNS tested in the lab (§4.4, README) |
+| P2-3/P2-4 README upgrade | `test -d /run/dbus` before installing; a grep pre-check for bus clients and wrappers, with its limits; a `systemd-run` dry run (lab P18) |
+| Nits | Lab note marks the `CAP_SYS_ADMIN` sentence historical; supported-host note on `ProtectKernelLogs=` on 239 |

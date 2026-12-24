@@ -1,0 +1,19 @@
+--- pr21/run.sh	2026-12-24 10:30:40.662102849 +0700
++++ lab-copy/run.sh	2026-12-24 11:23:16.518191554 +0700
+@@ -29,14 +29,14 @@
+ #    seccomp filters and uses mount/unshare), and tmpfs on /run, /run/lock and /tmp.
+ COMMON=(--cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp)
+ case $PROFILE in
+-  minimal)    FLAGS=("${COMMON[@]}" --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt writable-cgroups=true);;
++  minimal)    FLAGS=("${COMMON[@]}" --cap-add SYS_ADMIN --cap-add WAKE_ALARM --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt writable-cgroups=true);;
+   privileged) FLAGS=("${COMMON[@]}" --privileged);;
+   *) echo "bad profile" >&2; exit 2;;
+ esac
+ MOUNTS=(-v "$LAB/out:/opt/lab:ro" -v "$LAB/in-container:/opt/lab-proofs:ro" -v "$LAB/units:/opt/lab-units:ro")
+ 
+ for d in "${DISTROS[@]}"; do
+-  safe=${d//[:\/]/-}; name=cronhub-lab-$safe; tag=$safe; [ "$CGMODE" = v2 ] || tag=$safe-$CGMODE
++  safe=${d//[:\/]/-}; name=cronhub-lab-dbus-$safe; tag=$safe; [ "$CGMODE" = v2 ] || tag=$safe-$CGMODE
+   odir="$RESULTS/$tag"; mkdir -p "$odir"; [ -n "$PROOFS" ] || rm -f "$odir/proofs.jsonl"; rm -f "$odir/DONE"
+   echo "##### $d ($PROFILE, cgroup=$CGMODE)"
+   "$LAB/images/build.sh" "$d"

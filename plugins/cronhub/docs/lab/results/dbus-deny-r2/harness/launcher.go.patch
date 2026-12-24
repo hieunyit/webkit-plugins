@@ -1,0 +1,11 @@
+--- pr21/launcher-proto/launcher.go	2026-12-24 10:07:27.815955790 +0700
++++ lab-copy/launcher-proto/launcher.go	2026-12-24 11:14:50.499422612 +0700
+@@ -474,7 +474,7 @@
+ 	}
+ 	if !p.root {
+ 		ps = append(ps,
+-			namedProp{"CapabilityBoundingSet", uint64(1)<<capSetuid | uint64(1)<<capSetgid},
++			namedProp{"CapabilityBoundingSet", uint64(1)<<capSetuid | uint64(1)<<capSetgid | uint64(1)<<35 /* CAP_WAKE_ALARM: not a subset of the runner set */},
+ 			namedProp{"ProtectSystem", "strict"},
+ 			namedProp{"ProtectHome", "yes"},
+ 			namedProp{"PrivateTmp", true},

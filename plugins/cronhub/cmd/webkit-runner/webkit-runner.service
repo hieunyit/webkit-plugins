@@ -22,12 +22,21 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-# The runner is root, and systemd authorises unit management (StartTransientUnit, StopUnit, ...) on the system bus
-# and on its private socket by uid 0 alone, whatever the capability set. Hide both endpoints so neither the runner
-# nor its catalog tasks can manage units. Journal logging (stdout and /dev/log) does not use them. A missing path
-# stops the unit from starting (status 226/NAMESPACE): every supported distribution ships dbus, which creates
-# /run/dbus early in boot.
-InaccessiblePaths=/run/dbus /run/systemd/private
+# The runner is root, and systemd authorises unit management (StartTransientUnit, StopUnit, ...) by uid 0 alone,
+# whatever the capability set: on the system bus, on its private socket and, on newer systemd, on varlink sockets
+# under /run/systemd. Hide them all from the runner and its catalog tasks. Directories are hidden, not socket files:
+# a mask on a socket file is lost when its daemon re-creates the file (systemctl daemon-reexec). Only the journal
+# sockets and the optional user and resolver lookups are bound back; /run/systemd/system is hidden too, so tools that
+# test it report "not booted with systemd". A missing /run/dbus stops the unit from starting (status 226/NAMESPACE):
+# every supported distribution ships dbus. The runner also checks every 30 s that it cannot connect to either
+# endpoint and exits with status 6 if it can, so Restart= rebuilds the namespace.
+InaccessiblePaths=/run/dbus
+TemporaryFileSystem=/run/systemd:ro
+BindReadOnlyPaths=/run/systemd/journal -/run/systemd/userdb -/run/systemd/resolve
+# No ptrace-class access to other processes (a root process with fewer capabilities may still see the bus). The
+# calls fail with EPERM instead of killing the caller.
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd
+SystemCallErrorNumber=EPERM
 RestrictNamespaces=yes
 RestrictSUIDSGID=yes
 RestrictRealtime=yes

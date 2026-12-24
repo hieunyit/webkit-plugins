@@ -1,0 +1,44 @@
+# GENERATED: the cd9d737 unit (file mask on /run/systemd/private), probe as ExecStart. Control only.
+[Unit]
+Description=LAB probe, cd9d737 unit
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /opt/lab-proofs/r1probe.sh old
+User=root
+Group=root
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL
+AmbientCapabilities=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# The runner is root, and systemd authorises unit management (StartTransientUnit, StopUnit, ...) on the system bus
+# and on its private socket by uid 0 alone, whatever the capability set. Hide both endpoints so neither the runner
+# nor its catalog tasks can manage units. Journal logging (stdout and /dev/log) does not use them. A missing path
+# stops the unit from starting (status 226/NAMESPACE): every supported distribution ships dbus, which creates
+# /run/dbus early in boot.
+InaccessiblePaths=/run/dbus /run/systemd/private
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+# These limits are shared by the catalog tasks. Parallel Central slots or a task longer than an hour need the drop-in
+# packaging/catalog-concurrency.conf (the runner refuses to start without it).
+TasksMax=64
+MemoryMax=256M
+KillMode=control-group
+TimeoutStopSec=15s
+# There is no ExecReload: to upgrade, drain (`webkit-runner drain --wait`), install, then start. A clean drain exits 0
+# and, with Restart=on-failure, the runner stays stopped until it is started again.
+# Exit status 3: the server refused the credential; only a new enrollment helps.
+
