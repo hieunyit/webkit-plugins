@@ -1,0 +1,6 @@
+2026-12-25-rerun4-run1000: before load1=1.36 idle=95 % waited=300s | during load1 mean=8.2 max=12.4 | idle mean=61 % min=48 % | qemu max=0
+2026-12-25-rerun4-run300: before load1=2.12 idle=92 % waited=160s | during load1 mean=5.5 max=7.9 | idle mean=78 % min=67 % | qemu max=0
+2026-12-25-rerun4-run100: before load1=1.73 idle=97 % waited=160s | during load1 mean=3.0 max=6.4 | idle mean=85 % min=52 % | qemu max=0
+2026-12-25-rerun4-ha300: before load1=0.89 idle=95 % waited=60s | during load1 mean=2.9 max=5.9 | idle mean=84 % min=75 % | qemu max=0
+2026-12-25-rerun4-run1000b: before load1=0.64 idle=97 % waited=60s | during load1 mean=7.0 max=9.4 | idle mean=67 % min=55 % | qemu max=0
+2026-12-25-rerun4-incidents: before load1=0.92 idle=97 % waited=60s | during load1 mean=1.7 max=4.7 | idle mean=92 % min=80 % | qemu max=0
