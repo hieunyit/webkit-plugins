@@ -1,0 +1,20 @@
+{
+ "name": "p02-acct",
+ "attempt": "8d84db4a-dd7d-4152-9307-d65e63d9de44",
+ "unit": "cronhub-task-8d84db4a-dd7d-4152-9307-d65e63d9de44.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-8d84db4a-dd7d-4152-9307-d65e63d9de44.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1001
+ },
+ "output": "uid=1001 gid=1001 groups=1001\nrw-ok=yes\netc=touch: cannot touch '/etc/lab-x': Read-only file system\nnnp=NoNewPrivs:\t1\ncaps=CapBnd:\t00000000000000c0\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:09:24.624313214Z",
+ "ended": "2026-12-24T03:09:24.925474212Z",
+ "duration_ms": 301
+}

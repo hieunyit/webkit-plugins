@@ -1,0 +1,20 @@
+{
+ "name": "p06-sh",
+ "attempt": "1e3e20bc-415d-47c1-8959-6f0b32b7f900",
+ "unit": "cronhub-task-1e3e20bc-415d-47c1-8959-6f0b32b7f900.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-1e3e20bc-415d-47c1-8959-6f0b32b7f900.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "sh uid=1000 procowner=labuser\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:10:01.480944888Z",
+ "ended": "2026-12-24T03:10:01.762632172Z",
+ "duration_ms": 281
+}

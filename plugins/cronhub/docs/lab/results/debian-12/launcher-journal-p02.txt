@@ -1,0 +1,9 @@
+Started cronhub-task-launcher.service - CronHub task launcher (LAB prototype).
+Failed to configure loopback network device, ignoring: Operation not permitted
+lab: launcher: socket-activated, pidfd=true
+lab: launcher peer ok pid=99 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+lab: launcher peer ok pid=99 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+lab: launcher peer ok pid=99 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+lab: launcher op=start attempt=c79d2bf3-af23-40a6-a089-18ae5618b33d kind=script job=dcdafb71-8978-4c06-8252-33b453dfeae7 account=root ok=true err=""
+lab: launcher op=start attempt=6a9aadcc-3e29-4c3a-a7eb-6121014c770d kind=script job=4702bdc5-60f2-4d25-bdd2-467ff4f08ad1 account=labacct ok=true err=""

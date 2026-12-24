@@ -1,0 +1,20 @@
+{
+ "name": "p06-exit",
+ "attempt": "f51dd473-3cad-462c-abb2-304a1fba6f20",
+ "unit": "cronhub-task-f51dd473-3cad-462c-abb2-304a1fba6f20.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-f51dd473-3cad-462c-abb2-304a1fba6f20.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 3,
+  "uid": 1000
+ },
+ "output": "",
+ "outcome": "finished",
+ "started": "2026-12-24T03:24:14.969137345Z",
+ "ended": "2026-12-24T03:24:15.580316695Z",
+ "duration_ms": 611
+}

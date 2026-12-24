@@ -1,0 +1,1 @@
+./run.sh: line 61: rnalctl: command not found

@@ -1,0 +1,1 @@
+lab: runner-sim exec-sock REFUSED peer pid=605 uid=0: cgroup "/system.slice/lab-foreign.service" (unified line) is not a task unit

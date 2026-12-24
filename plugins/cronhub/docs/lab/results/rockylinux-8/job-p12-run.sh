@@ -1,0 +1,1 @@
+echo started; sleep 12; echo finished-after-launcher-restart

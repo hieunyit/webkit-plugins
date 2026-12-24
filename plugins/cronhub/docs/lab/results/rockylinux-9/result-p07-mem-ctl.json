@@ -1,0 +1,20 @@
+{
+ "name": "p07-mem-ctl",
+ "attempt": "53621b96-711d-42f8-8a5d-ca03a5bc806d",
+ "unit": "cronhub-task-53621b96-711d-42f8-8a5d-ca03a5bc806d.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-53621b96-711d-42f8-8a5d-ca03a5bc806d.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "allocated 41943040\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:24:26.221534385Z",
+ "ended": "2026-12-24T03:24:26.776028943Z",
+ "duration_ms": 554
+}

@@ -1,0 +1,20 @@
+{
+ "name": "p06-py",
+ "attempt": "f7087328-8ead-415f-b013-b4fed67e7613",
+ "unit": "cronhub-task-f7087328-8ead-415f-b013-b4fed67e7613.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-f7087328-8ead-415f-b013-b4fed67e7613.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "python uid=1000 procowner=1000\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:10:01.683371158Z",
+ "ended": "2026-12-24T03:10:02.009987041Z",
+ "duration_ms": 326
+}

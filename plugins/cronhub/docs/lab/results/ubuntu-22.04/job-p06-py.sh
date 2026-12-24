@@ -1,0 +1,1 @@
+import os; print("python uid=%d procowner=%s" % (os.getuid(), os.stat("/proc/self").st_uid))

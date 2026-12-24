@@ -1,0 +1,26 @@
+{
+ "name": "p08",
+ "attempt": "a80a6c5f-74c3-4584-ab7f-d32b7a055b66",
+ "unit": "cronhub-task-a80a6c5f-74c3-4584-ab7f-d32b7a055b66.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-a80a6c5f-74c3-4584-ab7f-d32b7a055b66.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": null,
+ "output": "started\n",
+ "outcome": "+unknown(no final status)",
+ "status_reply": {
+  "ok": true,
+  "unit": "cronhub-task-a80a6c5f-74c3-4584-ab7f-d32b7a055b66.service",
+  "active": "inactive",
+  "sub": "dead",
+  "result": "success",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "started": "2026-12-24T03:09:26.402071545Z",
+ "ended": "2026-12-24T03:09:36.878602663Z",
+ "duration_ms": 10476
+}

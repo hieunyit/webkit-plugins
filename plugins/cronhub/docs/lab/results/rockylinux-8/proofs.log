@@ -1,0 +1,3 @@
+=== P07
+[P07] PASS :: applied: MemoryMax=134217728 MemoryLimit=infinity TasksMax=32 /sys/fs/cgroup/system.slice/cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service/memory.max=134217728 /sys/fs/cgroup/system.slice/cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service/pids.max=32 ; 400MiB alloc under MemoryMax=128M (default OOMPolicy): runner sees outcome=finished output=[]; unit journal: ; 40MiB control: allocated 41943040; fork bomb under TasksMax=32: [forked 26 first failure (26, '[Errno 11] Resource temporarily unavailable')]; with OOMPolicy=continue: final_status=None outcome=start_refused (informational; needs systemd >= 243);
+

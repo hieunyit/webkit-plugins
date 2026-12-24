@@ -1,0 +1,2 @@
+cronhub-task-ba3dc6b1-72ec-4596-ae33-f46286bc80fe.service: A process of this unit has been killed by the OOM killer.
+cronhub-task-ba3dc6b1-72ec-4596-ae33-f46286bc80fe.service: Failed with result 'oom-kill'.

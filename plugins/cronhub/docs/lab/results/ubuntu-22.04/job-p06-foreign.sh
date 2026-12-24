@@ -1,0 +1,1 @@
+echo "foreign-uid-spec uid=$(id -u)"

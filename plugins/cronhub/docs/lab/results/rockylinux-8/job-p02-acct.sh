@@ -1,0 +1,1 @@
+echo "uid=$(id -u) gid=$(id -g) groups=$(id -G)"; echo "rw-ok=$(touch /srv/lab-work/x 2>&1 && echo yes)"; echo "etc=$(touch /etc/lab-x 2>&1)"; echo "nnp=$(grep NoNewPrivs /proc/self/status)"; echo "caps=$(grep CapBnd /proc/self/status)"

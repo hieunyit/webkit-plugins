@@ -1,0 +1,21 @@
+{
+ "name": "p12-kill",
+ "attempt": "c24e8c72-af04-4437-b029-6a19a79b28a9",
+ "unit": "cronhub-task-c24e8c72-af04-4437-b029-6a19a79b28a9.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-c24e8c72-af04-4437-b029-6a19a79b28a9.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": -1,
+  "signal": "killed",
+  "uid": 1000
+ },
+ "output": "started\n",
+ "outcome": "kill_sent",
+ "started": "2026-12-24T03:26:19.489381051Z",
+ "ended": "2026-12-24T03:26:25.790939243Z",
+ "duration_ms": 6301
+}
