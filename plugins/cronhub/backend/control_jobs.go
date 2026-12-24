@@ -779,10 +779,9 @@ func reconcileAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	var addr ledger.Address
 	var ver governance.Version
 	var status ledger.Status
-	var due *time.Time
-	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status,e.scheduled_for_utc
- FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.job_executions e ON e.id=t.execution_id
- WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status, &due)
+	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status)
 	if err != nil {
 		return changed{}, err
 	}
