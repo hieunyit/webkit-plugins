@@ -1,0 +1,119 @@
+Webkit ref: e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b (source: WEBKIT_REF override)
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 583 packages, and audited 590 packages in 25s
+
+142 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.25.12 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+✨ openapi-typescript 7.13.0
+🚀 /tmp/claude-1000/s/657254658350/scratchpad/rerun2-3988099/cache/e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b-442705f79e1f/webkit.partial/plugins/cronhub/api/cronhub.openapi.yaml → /tmp/wk-api-wUcESH/0.d.ts [606ms]
+✨ openapi-typescript 7.13.0
+🚀 /tmp/claude-1000/s/657254658350/scratchpad/rerun2-3988099/cache/e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b-442705f79e1f/webkit.partial/plugins/inventory/api/inventory.openapi.yaml → /tmp/wk-api-wUcESH/1.d.ts [274.3ms]
+plugins.capabilities.json:
+  cronhub: new plugin, needs approval (sha256v2:5eaa44c54…)
+      + audit_actions: cronhub.*  [L1]
+      + can_disable: true
+      + core_read: group_members_public  [L2; personal data: membership]
+      + core_read: groups_public  [L1]
+      + datasets: cronhub.execution_daily
+      + datasets: cronhub.runner_health
+      + datasets_read: cronhub.execution_daily  [sensitive] !
+      + datasets_read: cronhub.runner_health  [sensitive] !
+      + default_enabled: true
+      + dependencies: github.com/google/uuid
+      + dependencies: github.com/jackc/pgx/v5
+      + human_tx: true  [L3] !
+      + isolation: isolated
+      + jobs: cronhub.archive_reconcile  [L1]
+      + jobs: cronhub.dispatch  [L1]
+      + jobs: cronhub.incidents  [L1]
+      + limits.timeout: 30s
+      + machine_tx: true  [L3] !
+      + mcp_tools: cronhub.get_incident
+      + mcp_tools: cronhub.get_revision_summary
+      + mcp_tools: cronhub.list_failing_runs
+      + mcp_tools: cronhub.list_incidents
+      + mcp_tools: cronhub.list_offline_runners
+      + mcp_tools: cronhub.list_scripts
+      + notify: true  [L2]
+      + permissions: cronhub:approve
+      + permissions: cronhub:cancel
+      + permissions: cronhub:download
+      + permissions: cronhub:logs
+      + permissions: cronhub:manage
+      + permissions: cronhub:publish
+      + permissions: cronhub:read
+      + permissions: cronhub:run
+      + permissions: cronhub:runner
+      + permissions: cronhub:write
+      + routes: /cronhub
+      + storage: {"max_object_mb":16,"max_objects":100000,"quota_mb":1024}
+      + tier: standard
+      + webkit_compat: >=1.0.0 <2.0.0
+warning: web/package-lock.json has no workspace ../plugins/cronhub/frontend: run `npm install` in web/ and commit the lockfile
+webkit-plugin sync: 2 plugin(s) (cronhub, inventory); updated plugins/cronhub/manifest.go, cmd/server/plugins_gen.go, web/apps/demo/src/plugins_gen.ts, web/apps/demo/tailwind.config.js, web/package.json, plugins.capabilities.json, plugins.lock
+
+up to date, audited 592 packages in 3s
+
+142 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+sha256:6c4ee08cb1d64303e764424fa689d5afc3945babc36283568defa4bb8d841c4d
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-ch14r2-run100_default Creating 
+ Network cronhub-ch14r2-run100_default Creating 
+ Network cronhub-ch14r2-run100_default Created 
+ Network cronhub-ch14r2-run100_default Created 
+ Container cronhub-ch14r2-run100-redis-1 Creating 
+ Container cronhub-ch14r2-run100-db-1 Creating 
+ Container cronhub-ch14r2-run100-mailpit-1 Creating 
+ Container cronhub-ch14r2-run100-redis-1 Created 
+ Container cronhub-ch14r2-run100-mailpit-1 Created 
+ Container cronhub-ch14r2-run100-db-1 Created 
+ Container cronhub-ch14r2-run100-redis-1 Starting 
+ Container cronhub-ch14r2-run100-mailpit-1 Starting 
+ Container cronhub-ch14r2-run100-db-1 Starting 
+ Container cronhub-ch14r2-run100-redis-1 Started 
+ Container cronhub-ch14r2-run100-mailpit-1 Started 
+ Container cronhub-ch14r2-run100-db-1 Started 
+ Container cronhub-ch14r2-run100-db-1 Running 
+ Container cronhub-ch14r2-run100-redis-1 Running 
+ Container cronhub-ch14r2-run100-migrate-1 Creating 
+ Container cronhub-ch14r2-run100-migrate-1 Created 
+ Container cronhub-ch14r2-run100-webkit-1 Creating 
+ Container cronhub-ch14r2-run100-webkit-1 Created 
+ Container cronhub-ch14r2-run100-db-1 Waiting 
+ Container cronhub-ch14r2-run100-db-1 Healthy 
+ Container cronhub-ch14r2-run100-migrate-1 Starting 
+ Container cronhub-ch14r2-run100-migrate-1 Started 
+ Container cronhub-ch14r2-run100-redis-1 Waiting 
+ Container cronhub-ch14r2-run100-migrate-1 Waiting 
+ Container cronhub-ch14r2-run100-db-1 Waiting 
+ Container cronhub-ch14r2-run100-db-1 Healthy 
+ Container cronhub-ch14r2-run100-redis-1 Healthy 
+ Container cronhub-ch14r2-run100-migrate-1 Exited 
+ Container cronhub-ch14r2-run100-webkit-1 Starting 
+ Container cronhub-ch14r2-run100-webkit-1 Started 
+ Container cronhub-ch14r2-run100-webkit2-1 Creating 
+ Container cronhub-ch14r2-run100-webkit2-1 Created 
+ Container cronhub-ch14r2-run100-webkit2-1 Starting 
+ Container cronhub-ch14r2-run100-webkit2-1 Started 
+ Container cronhub-ch14r2-run100-webkit-run-d54dd8c00080 Creating 
+ Container cronhub-ch14r2-run100-webkit-run-d54dd8c00080 Created 
+ Container cronhub-ch14r2-run100-webkit-run-7f690d12387a Creating 
+ Container cronhub-ch14r2-run100-webkit-run-7f690d12387a Created 
+2026/12/24 14:15:12 [run100] bootstrap: 100 hosts against 2 replica(s)
+2026/12/24 14:15:14 [run100] bootstrap done in 2.4s (100 enrolled)
+2026/12/24 14:15:21 [run100] 12 jobs published
+2026/12/24 14:15:21 [run100] measured window 07:19:00 .. 07:34:00
+2026/12/24 14:34:00 [run100] window finished: pausing 12 jobs and draining
+2026/12/24 14:34:00 [run100] drain: settled=true after 0.0s
+2026/12/24 14:34:22 [run100] done: 43 passed, 0 failed, 3 not measured; see /home/sysadmin/plugins/cronhub-rerun2/plugins/cronhub/docs/load/results/2026-12-24-rerun2-run100/summary.md
