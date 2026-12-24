@@ -45,7 +45,8 @@ var schedulerNow = "clock_timestamp()"
 // reconcile marks it missed. 3 s covers NTP-synced hosts with a wide margin (typical skew is milliseconds) and a loaded
 // queue, and is small against the 60 s minute: the tick is recorded at most 3 s before it is due, and no runner can
 // claim it earlier (claimQuery requires scheduled_for_utc<=clock_timestamp()).
-const dispatchSkewTolerance = 3 * time.Second
+// A variable so the test suite can turn it off (TestMain) and keep every non-skew test independent of the wall-clock second.
+var dispatchSkewTolerance = 3 * time.Second
 
 func skewSQL() string {
 	return "(" + schedulerNow + "+make_interval(secs=>" + strconv.FormatFloat(dispatchSkewTolerance.Seconds(), 'f', -1, 64) + "))"
