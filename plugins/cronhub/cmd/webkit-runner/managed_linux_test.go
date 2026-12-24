@@ -1400,24 +1400,27 @@ func TestFailedStartRechecksTheLauncherAtOnce(t *testing.T) {
 	m := newManagedExec(l, newExecServer(shortSocketPath(t, "x.sock"), nil))
 	never := make(chan time.Time)
 	m.after = func(time.Duration) <-chan time.Time { return never }
-	probed := make(chan struct{}, 4)
-	l.handle("list", func(launcherRequest) (launcherReply, error) {
-		probed <- struct{}{}
-		return launcherReply{V: launcherSchema, OK: true}, nil
-	})
+	// onChange runs after the availability flag has flipped, so each value received is the state already in place.
+	changed := make(chan bool, 4)
+	m.onChange = func() { changed <- m.available.Load() }
 	l.handle("start", func(launcherRequest) (launcherReply, error) {
 		return launcherReply{}, errors.New("read: connection reset by peer")
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go m.probeLoop(ctx, time.Hour)
-	<-probed
-	if !m.available.Load() {
-		t.Fatal("not available after the first probe")
+	if up := <-changed; !up {
+		t.Fatal("the first probe did not make the launcher available")
 	}
 	out := m.runUnit(ctx, managedRequest{id: managedAttempt, jobID: execJob, account: "backup", path: "/bin/true", dir: "/", limit: time.Minute})
 	if out.status != "failed" {
 		t.Fatalf("outcome %+v", out)
 	}
-	<-probed // the second probe comes from the failed start, not from the interval (which never fires)
+	if up := <-changed; up {
+		t.Fatal("a start that failed in transport must mark the launcher unavailable")
+	}
+	// Available again: the probe that did it came from the failed start, since the 30 s interval never fires.
+	if up := <-changed; !up {
+		t.Fatal("the launcher was not checked again at once")
+	}
 }
