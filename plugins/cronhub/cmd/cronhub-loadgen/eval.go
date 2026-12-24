@@ -39,6 +39,7 @@ type summary struct {
 	Hosts          int                                  `json:"hosts"`
 	Replicas       int                                  `json:"replicas"`
 	Poll           string                               `json:"poll_seconds"`
+	RunnerJitter   bool                                 `json:"runner_jitter"`
 	Started        time.Time                            `json:"started"`
 	MeasureAt      time.Time                            `json:"measure_from"`
 	MeasureTo      time.Time                            `json:"measure_to"`
@@ -104,7 +105,7 @@ func logCount(compose []string, service string, patterns ...string) int {
 
 func buildSummary(c *cfg, w *world, rep *ledgerReport, smp *sampler, events []chaosEvent, steps []chaosStep, start, from, to, end time.Time, maxConn int64, drained bool, db *pgxpool.Pool) *summary {
 	s := &summary{Label: c.label, Version: version, WebkitRef: c.webkitRef, PluginSHA: c.pluginSHA, Hosts: c.hosts, Replicas: len(c.endpoints),
-		Poll: c.poll.String(), Started: start, MeasureAt: from, MeasureTo: to, Ended: end, Drained: drained, Events: events, Ledger: rep,
+		Poll: c.poll.String(), RunnerJitter: c.runnerJitter, Started: start, MeasureAt: from, MeasureTo: to, Ended: end, Drained: drained, Events: events, Ledger: rep,
 		Latency: map[string]map[string]latencySummary{}, Codes: map[string]map[string]map[string]int{},
 		Client: map[string]int64{}, Results: map[string]int64{}, MaxConns: maxConn, LogHits: map[string]int{}}
 	w.resultByStatus.Range(func(k, v any) bool { s.Results[k.(string)] = v.(interface{ Load() int64 }).Load(); return true })

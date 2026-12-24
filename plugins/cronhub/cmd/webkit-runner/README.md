@@ -409,7 +409,8 @@ claiming in the same second after each tick; work is never delayed by more than 
 `Retry-After` (seconds or HTTP-date) makes the next cycle, credential renewal retry and lease renewal retry wait at
 least that long, capped at 30 s and spread by up to 25 %. A lease renewal is still retried no later than half of the
 lease that is left, so a `Retry-After` can never push a renewal past the lease; the cancellation check pauses for the same
-bounded time (the lease renewal, not the check, ends a run that lost its lease).
+bounded time (the lease renewal, not the check, ends a run that lost its lease). Because a poll is shortened by 10 % on
+average, a steady fleet sends about 11 % more claims than with a fixed poll.
 
 Reporting retries only failures that can succeed later: network errors,
 401 (a credential problem, not a verdict on the attempt), 408, 429 and 5xx,

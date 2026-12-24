@@ -777,7 +777,7 @@ func (s *localScheduler) flush(ctx context.Context) {
 			continue
 		}
 		s.sendFail++
-		s.nextSend = s.now().Add(backoffDelay(time.Second, time.Minute, s.sendFail-1, s.r.jitterFunc()))
+		s.nextSend = s.now().Add(max(backoffDelay(time.Second, time.Minute, s.sendFail-1, s.r.jitterFunc()), retryAfterDelay(err, s.r.jitterFunc())))
 		return
 	}
 }
@@ -809,7 +809,7 @@ func (s *localScheduler) sync(ctx context.Context) {
 	received := s.now()
 	if err != nil {
 		s.syncFail++
-		s.nextSync = received.Add(backoffDelay(5*time.Second, time.Minute, s.syncFail-1, s.r.jitterFunc()))
+		s.nextSync = received.Add(max(backoffDelay(5*time.Second, time.Minute, s.syncFail-1, s.r.jitterFunc()), retryAfterDelay(err, s.r.jitterFunc())))
 		log.Printf("local schedule sync failed (running on the cached grant until it expires): %v", err)
 		return
 	}

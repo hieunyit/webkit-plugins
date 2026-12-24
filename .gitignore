@@ -1,1 +1,4 @@
 plugins/cronhub/docs/load/results/**/compose.log
+
+# Locally built runner binary (go build ./cmd/webkit-runner)
+/plugins/cronhub/cmd/webkit-runner/webkit-runner

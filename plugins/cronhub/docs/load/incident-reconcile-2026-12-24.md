@@ -23,7 +23,7 @@ carries.
 ## Change
 
 The two inserts skip, before inserting, the rows the snapshot already holds unchanged (`NOT EXISTS` on the pair, `NOT EXISTS` of an identical
-event row). `ON CONFLICT` stays for the rows that race with the result path, so the concurrency behaviour is the same. The counts the statement returns are
+event row). `ON CONFLICT` stays for the rows that race with the result path, so the concurrency behaviour is stricter (a row that changed meanwhile is still upserted by ON CONFLICT). The counts the statement returns are
 unchanged (rows that conflicted without change never produced a count).
 
 ## Numbers (`EXPLAIN (ANALYZE, BUFFERS)`, same data, five runs each, milliseconds)

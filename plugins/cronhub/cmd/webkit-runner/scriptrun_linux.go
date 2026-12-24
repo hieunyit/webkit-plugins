@@ -31,6 +31,8 @@ type managedPlan struct {
 	limit     time.Duration
 	// cacheOnly: never fetch (a Local tick, under the scheduler lock); a missing entry is policy_denied.
 	cacheOnly bool
+	// fetchUntil bounds the retries of a transient fetch failure (the offer expiry for a Central claim); zero: none.
+	fetchUntil time.Time
 }
 
 func (p managedPlan) root() bool { return p.runAs == runAsRoot }
@@ -99,7 +101,14 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 			err = fmt.Errorf("script %s is not in the cache; it is fetched again at the next sync", p.script.SHA256)
 		}
 	} else {
-		content, err = r.scriptContent(ctx, *p.script)
+		content, err = r.scriptContentRetrying(ctx, *p.script, p.fetchUntil)
+	}
+	if err != nil && retryable(err) {
+		// The center could not be asked or was overloaded (503 plugin_unavailable, 429, network): nothing is wrong with the
+		// script or the policy, and nothing ran. Not policy_denied, which would read as a verdict. The result is unknown,
+		// as for a start that could not be confirmed: the server owns the lease and resolves it.
+		log.Printf("task %s: the script could not be fetched, reporting unknown: %v", p.id, err)
+		return managedRequest{}, &outcome{status: "unknown"}
 	}
 	if err != nil {
 		log.Printf("task %s: the script cannot be verified: %v", p.id, err)
@@ -156,6 +165,28 @@ func (r *runner) scriptContent(ctx context.Context, ref scriptRef) ([]byte, erro
 		log.Printf("unable to cache script %s (it is fetched again next time): %v", ref.SHA256, err)
 	}
 	return content, nil
+}
+
+// scriptFetchBudget is the longest a Central claim waits for a script fetch to succeed (further bounded by the offer).
+const scriptFetchBudget = 20 * time.Second
+
+// scriptContentRetrying is scriptContent with bounded retries of a transient failure (network, 408, 429, 5xx),
+// waiting the larger of the backoff and the server's Retry-After, never past until (a zero until: no retry). A
+// definite answer (404, a digest mismatch) is returned at once.
+func (r *runner) scriptContentRetrying(ctx context.Context, ref scriptRef, until time.Time) ([]byte, error) {
+	for attempt := 0; ; attempt++ {
+		content, err := r.scriptContent(ctx, ref)
+		if err == nil || !retryable(err) || until.IsZero() || ctx.Err() != nil {
+			return content, err
+		}
+		delay := max(backoffDelay(time.Second, 8*time.Second, attempt, r.jitterFunc()), retryAfterDelay(err, r.jitterFunc()))
+		if !r.nowFunc()().Add(delay).Before(until) {
+			return nil, err
+		}
+		if serr := r.sleepFunc()(ctx, delay); serr != nil {
+			return nil, err
+		}
+	}
 }
 
 // runManagedTask runs a prepared request; tests replace runManaged.

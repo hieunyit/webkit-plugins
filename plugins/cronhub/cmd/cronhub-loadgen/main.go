@@ -28,7 +28,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const version = "ch14-1"
+const version = "ch14-2"
 
 type cfg struct {
 	endpoints      []string

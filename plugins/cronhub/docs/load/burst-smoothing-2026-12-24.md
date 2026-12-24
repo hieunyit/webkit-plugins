@@ -34,6 +34,10 @@ does not touch it. It lowers the peak instead.
 | same on credential renewal | the hint raises the retry delay |
 | same on lease renewal | the hint raises the retry delay, but the existing rule stays: never later than half of the lease that is left, so a renewal is never pushed past the lease |
 | same on the cancellation check | the checker pauses for the same bounded time |
+| A managed-script fetch (Central claim) that fails transiently (network, 408, 429, 5xx) | retried with backoff or Retry-After inside 20 s and the offer expiry; if still failing the attempt is reported `unknown`, never `policy_denied` (nothing ran and nothing is wrong with the policy; `unknown` is what an unconfirmed start already gives) |
+| Local sync / report failures | the hint raises the existing backoff |
+| In-call credential renewal | total waiting is capped at 40 s (Retry-After included); the rest is the `nextRenew` cooldown, so the main loop keeps heartbeating well inside the 90 s offline threshold |
+| Start offset | taken after the credential renewal check, and ended early by a wake or a drain |
 | Invalid, negative, past or over-long header | ignored |
 
 `cmd/cronhub-loadgen` repeats the same numbers for its simulated runners (the runner is `package main`, so the few lines are copied; see
@@ -41,3 +45,11 @@ does not touch it. It lowers the peak instead.
 
 Tests (no sleeps, injected clock and jitter): `cmd/webkit-runner/retryafter_linux_test.go`, `cmd/cronhub-loadgen/jitter_test.go`,
 `backend/unavailable_log_test.go`.
+
+## Cost of the poll jitter
+
+A poll is shortened by uniform [0, 20 %], mean 10 %, so a steady fleet sends about 1/0.9 = **11 % more claim requests** than a fixed poll
+(1000 hosts / 5 s: about 200 to 222 claims/s). That is the price of the property "work is never delayed by more than one poll
+interval"; a symmetric jitter (poll x [0.9, 1.1]) would keep the rate but can delay a claim by 10 % of a poll. The one-sided choice is kept
+because the D1 and D2 thresholds are about delay; compare R3 in the next run with `-runner-jitter=false` to see the net effect. The
+loadgen records `runner_jitter` in `summary.json` (loadgen_version `ch14-2`).

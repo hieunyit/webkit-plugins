@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -162,10 +164,27 @@ func TestCheckRoundPausesAfterRetryAfterAndResumes(t *testing.T) {
 	if !r.pauseChecks(&statusError{status: 503, retryAfter: 9 * time.Second}) {
 		t.Fatal("a 503 with Retry-After must pause the checker")
 	}
-	if got := time.Unix(0, r.checkResume.Load()); !got.Equal(now.Add(9 * time.Second)) {
-		t.Fatalf("resume at %v", got)
+	if !r.checkResume.Equal(now.Add(9 * time.Second)) {
+		t.Fatalf("resume at %v", r.checkResume)
 	}
 	r.checkRound(t.Context()) // paused: must return before touching the (nil) client
+	now = now.Add(10 * time.Second)
+	if r.checksPaused() {
+		t.Fatal("the pause must end")
+	}
+}
+
+func TestCheckPauseSurvivesAClockStepBack(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	r := &runner{jitter: func() float64 { return 1 }, now: func() time.Time { return now }}
+	r.pauseChecks(&statusError{status: 503, retryAfter: time.Hour})
+	if !r.checksPaused() {
+		t.Fatal("paused")
+	}
+	now = now.Add(-6 * time.Hour) // the wall clock stepped back: the pause would last hours
+	if r.checksPaused() {
+		t.Fatal("a pause longer than the cap must be dropped, not obeyed")
+	}
 }
 
 func TestAPIClientReadsRetryAfterOnly503And429(t *testing.T) {
@@ -185,5 +204,153 @@ func TestAPIClientReadsRetryAfterOnly503And429(t *testing.T) {
 		if !errors.As(err, &status) || status.status != c.status || status.retryAfter != c.want {
 			t.Errorf("status %d header %q: %+v (%v)", c.status, c.header, status, err)
 		}
+	}
+}
+
+func TestRenewalHonoursRetryAfterButStaysInTheInCallBudget(t *testing.T) {
+	f := newRenewalFixture(t)
+	f.respond = func(n int, w http.ResponseWriter) bool {
+		if n == 1 {
+			w.Header().Set("Retry-After", "10")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	}
+	if creds, err := f.r.renew(t.Context(), f.first); err != nil || creds.Generation != 2 {
+		t.Fatalf("renewal: %v", err)
+	}
+	if len(f.delays) != 1 || f.delays[0] != 10*time.Second {
+		t.Fatalf("Retry-After 10 must replace the 2 s backoff: %v", f.delays)
+	}
+	g := newRenewalFixture(t)
+	g.respond = func(_ int, w http.ResponseWriter) bool {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	}
+	if _, err := g.r.renew(t.Context(), g.first); !errors.Is(err, errRenewalDeferred) {
+		t.Fatalf("expected a deferral, got %v", err)
+	}
+	var total time.Duration
+	for _, d := range g.delays {
+		total += d
+	}
+	if total > renewInCallBudget || len(g.delays) != 1 {
+		t.Fatalf("in-call waiting %v (%v) exceeds the budget %v", total, g.delays, renewInCallBudget)
+	}
+}
+
+func TestRunRenewsBeforeTheStartOffsetAndEndsDuringIt(t *testing.T) {
+	f := newRenewalFixture(t)
+	renewed := make(chan struct{})
+	f.respond = func(int, http.ResponseWriter) bool { close(renewed); return false }
+	f.r.config.PollSeconds = 5
+	f.r.jitter = func() float64 { return 0.99 } // the offset is nearly a whole poll
+	f.r.spreadStart = true
+	f.r.state = &stateStore{dir: t.TempDir()}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- f.r.run(ctx, f.first) }()
+	<-renewed // a credential that is due is renewed before the offset, which starts after it
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.heartbeats != 0 {
+		t.Fatalf("no cycle may run during the offset, got %d heartbeats", f.heartbeats)
+	}
+}
+
+func TestRunStartOffsetEndsOnAWake(t *testing.T) {
+	f := newRenewalFixture(t)
+	creds := f.first
+	creds.ExpiresAt = time.Now().Add(24 * time.Hour) // no renewal is due
+	beat := make(chan struct{}, 1)
+	f.onHeartbeat = func() {
+		select {
+		case beat <- struct{}{}:
+		default:
+		}
+	}
+	f.r.config.PollSeconds = 5
+	f.r.jitter = func() float64 { return 0.99 }
+	f.r.spreadStart = true
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- f.r.run(ctx, creds) }()
+	f.r.wakeUp()
+	<-beat // the cycle ran without waiting the offset out
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScriptFetchTransientFailureIsNotAPolicyVerdict(t *testing.T) {
+	const content = "echo fetched\n"
+	for _, tc := range []struct {
+		name   string
+		reply  func(call int) (int, string)
+		status string // "" = prepared
+		delays []time.Duration
+	}{
+		{"503 with Retry-After then success", func(n int) (int, string) {
+			if n == 1 {
+				return 503, "3"
+			}
+			return 200, ""
+		}, "", []time.Duration{3 * time.Second}},
+		{"still 503 inside the window", func(int) (int, string) { return 503, "5" }, "unknown", []time.Duration{5 * time.Second, 5 * time.Second, 5 * time.Second}},
+		{"429 without a hint", func(int) (int, string) { return 429, "" }, "unknown", nil},
+		{"a definite 404 is a refusal", func(int) (int, string) { return 404, "" }, "policy_denied", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScriptRunner(t, nil)
+			p, ref := s.plan(content)
+			p.script = &ref
+			s.cache = newScriptCache(t.TempDir(), time.Now)
+			s.jitter = func() float64 { return 0 }
+			now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+			s.now = func() time.Time { return now }
+			var delays []time.Duration
+			s.sleep = func(_ context.Context, d time.Duration) error {
+				delays = append(delays, d)
+				now = now.Add(d)
+				return nil
+			}
+			var calls int
+			s.client = testHTTPS(t, func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				status, hint := tc.reply(calls)
+				if status == 200 {
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(fetched(ref, content))
+					return
+				}
+				if hint != "" {
+					w.Header().Set("Retry-After", hint)
+				}
+				w.WriteHeader(status)
+			})
+			p.fetchUntil = now.Add(12 * time.Second)
+			q, refused := s.prepareManaged(t.Context(), p)
+			switch {
+			case tc.status == "" && (refused != nil || q.id == ""):
+				t.Fatalf("expected a prepared request, got %+v %+v", q, refused)
+			case tc.status != "" && (refused == nil || refused.status != tc.status):
+				t.Fatalf("expected %s, got %+v", tc.status, refused)
+			}
+			if len(tc.delays) > 0 && fmt.Sprint(delays) != fmt.Sprint(tc.delays[:min(len(tc.delays), len(delays))]) {
+				t.Fatalf("delays %v want prefix of %v", delays, tc.delays)
+			}
+			for _, d := range delays {
+				if now.After(p.fetchUntil) || d > retryAfterCap*2 {
+					t.Fatalf("retry went past the window: %v", delays)
+				}
+			}
+		})
 	}
 }
