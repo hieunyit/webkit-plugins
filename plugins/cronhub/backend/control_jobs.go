@@ -216,10 +216,10 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 		// explicit value is checked strictly below.
 		var older bool
 		var accepted int
-		if err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(NOT b.capabilities @> ARRAY[$4::text]),false),
+		if err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(NOT b.capabilities @> ARRAY[$4::text] OR ($6::text='local' AND NOT b.capabilities @> ARRAY[$7::text])),false),
  coalesce(min(CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),$5::int)::int ELSE $5::int END),$5::int)
  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[])`,
-			c.scope, c.Env, c.TargetIDs, longRunCapability, maxRunMaxSeconds).Scan(&older, &accepted); err != nil {
+			c.scope, c.Env, c.TargetIDs, longRunCapability, maxRunMaxSeconds, string(c.Mode), localOverlapCapability).Scan(&older, &accepted); err != nil {
 			return err
 		}
 		def := max(maxRunMinSeconds, min(maxRunCap, accepted))
@@ -241,6 +241,9 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	// the interpreter or the account not advertised in its heartbeat profile (root: profile.root true), no long_run/1
 	// for a value other than exactly 3600, or an advertised machine cap (heartbeat profile max_run_seconds, when
 	// present) below the value. The profile is advisory: the runner re-checks its own opt-in at every start (4.2).
+	// A Local grant that depends on the overlap policy, or on a run maximum other than 3600 s that the catalog grant
+	// cannot carry, needs a runner that advertises local_overlap/1 (managed-scripts.md 3.3, PR R2).
+	needsOverlap := c.Mode == governance.Local && (c.ConcurrencyPolicy != policySkip || (kind == taskKindCatalog && maxRun != longRunThresholdSeconds))
 	var interpreter string
 	if c.pin != nil {
 		interpreter = c.pin.interpreter
@@ -249,6 +252,7 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
  WHEN $13='`+taskKindScript+`' AND NOT b.capabilities @> ARRAY[$16::text] THEN 'script'
  WHEN $13='`+taskKindScript+`' AND NOT coalesce(b.profile->'interpreters' ? $14,false) THEN 'interpreter'
  WHEN $13='`+taskKindScript+`' AND NOT (CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END) THEN 'run_as'
+ WHEN $17::bool AND NOT b.capabilities @> ARRAY[$18::text] THEN 'local_overlap'
  WHEN $10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
  CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
  FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
@@ -256,12 +260,12 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
  WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
  AND ($13='`+taskKindScript+`' OR b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
  AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
- WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text])
+ WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text]) OR ($17::bool AND NOT b.capabilities @> ARRAY[$18::text])
  OR ($13='`+taskKindScript+`' AND NOT (coalesce(b.capabilities @> ARRAY[$16::text],false) AND coalesce(b.profile->'interpreters' ? $14,false)
      AND CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END))
  OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
  ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
-		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability)
+		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability, needsOverlap, localOverlapCapability)
 	if err != nil {
 		return err
 	}
@@ -310,6 +314,8 @@ func (e targetErrors) validation() error {
 	for n, t := range e {
 		pointer := "/target_ids/" + strconv.Itoa(t.index)
 		switch t.reason {
+		case "local_overlap":
+			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise local_overlap/1: a Local revision may only use the skip policy and a maximum run time of exactly 3600 seconds on it")
 		case "long_run":
 			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1: its maximum run time must be exactly 3600 seconds")
 		case "script":

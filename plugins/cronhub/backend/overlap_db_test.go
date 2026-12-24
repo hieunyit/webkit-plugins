@@ -1,7 +1,11 @@
 package backend
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -703,35 +707,82 @@ func TestOverlapExpiredLeaseBlocksBeforeReconcile(t *testing.T) {
 	h.wantStatuses(job, r.id, "running", "queued", "skipped_overlap")
 }
 
-// Local jobs are not subject to the policy until R2: an explicit queue or parallel is refused, an inherited pair is reset.
+// Local jobs take the same policy fields as Central ones (PR R2): the pair is validated alike and an inherited pair stays.
 func TestResolvePolicyLocal(t *testing.T) {
 	c := change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "queue"}}
-	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/concurrency_policy" {
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 0 || c.ConcurrencyPolicy != "queue" || *c.MaxParallel != 1 {
 		t.Fatalf("explicit queue for local: %v", errs)
 	}
 	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "parallel", MaxParallel: ptr(3)}}
-	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/concurrency_policy" {
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 0 || c.ConcurrencyPolicy != "parallel" || *c.MaxParallel != 3 {
 		t.Fatalf("explicit parallel for local: %v", errs)
 	}
 	c = change{changeRequest: changeRequest{Mode: governance.Local}}
-	if errs := resolvePolicy(&c, "parallel", 4); len(errs) != 0 || c.ConcurrencyPolicy != "skip" || *c.MaxParallel != 1 {
+	if errs := resolvePolicy(&c, "parallel", 4); len(errs) != 0 || c.ConcurrencyPolicy != "parallel" || *c.MaxParallel != 4 {
 		t.Fatalf("inherited pair for local: %v %s %v", errs, c.ConcurrencyPolicy, c.MaxParallel)
 	}
-	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "skip"}}
-	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 0 {
-		t.Fatalf("explicit skip for local: %v", errs)
+	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "parallel", MaxParallel: ptr(9)}}
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/max_parallel" {
+		t.Fatalf("max_parallel is 2-8 for local too: %v", errs)
+	}
+	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "queue", MaxParallel: ptr(2)}}
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/max_parallel" {
+		t.Fatalf("only parallel has more than one: %v", errs)
+	}
+	c = change{changeRequest: changeRequest{Mode: governance.Local, ConcurrencyPolicy: "allow"}}
+	if errs := resolvePolicy(&c, "skip", 1); len(errs) != 1 || errs[0].Pointer != "/concurrency_policy" {
+		t.Fatalf("unknown policy: %v", errs)
 	}
 }
 
-// The API refuses queue and parallel on a local revision (422, nothing written).
-func TestLocalRevisionRefusesPolicy(t *testing.T) {
+// A Local revision may use queue and parallel, but only on runners that advertise local_overlap/1; so may a maximum
+// run time other than 3600 s (the catalog grant of format 1 cannot carry it). The refusal names the target.
+func TestLocalRevisionPolicyNeedsTheOverlapCapability(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("r", longRunCapability)
-	draft := h.settings
-	draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.Reason = "test", "loc", "local", []uuid.UUID{r.id}, "local"
-	draft.Schedule, draft.Timezone, draft.OfflineTTLSeconds, draft.ConcurrencyPolicy = "* * * * *", "UTC", ptr(600), "queue"
-	if _, p := h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 422); !slices.Equal(p, []string{"/concurrency_policy"}) {
-		t.Fatalf("pointers %v", p)
+	old := h.bind("old", longRunCapability, localCapability)
+	cur := h.bind("cur", longRunCapability, localCapability, localOverlapCapability)
+	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(3600) }, 200)
+	create := func(slug string, policy string, parallel, maxRun *int, targets ...uuid.UUID) (changed, []string, int) {
+		draft := h.settings
+		draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.Reason = "test", slug, "local", targets, "local"
+		draft.Schedule, draft.Timezone, draft.OfflineTTLSeconds, draft.ConcurrencyPolicy, draft.MaxParallel, draft.MaxRunSeconds = "* * * * *", "UTC", ptr(600), policy, parallel, maxRun
+		return h.callAny("create_job", draft)
+	}
+	for name, c := range map[string]struct {
+		policy           string
+		parallel, maxRun *int
+	}{"queue": {"queue", nil, nil}, "parallel": {"parallel", ptr(3), nil}, "long": {"", nil, ptr(7200)}, "short": {"", nil, ptr(1800)}} {
+		_, pointers, code := create("old-"+name, c.policy, c.parallel, c.maxRun, old.id)
+		if code != 422 || !slices.Equal(pointers, []string{"/target_ids/0"}) {
+			t.Fatalf("%s on a runner without local_overlap/1: %d %v", name, code, pointers)
+		}
+		res, _, code := create("cur-"+name, c.policy, c.parallel, c.maxRun, cur.id)
+		if code != 200 {
+			t.Fatalf("%s on a runner with local_overlap/1: %d", name, code)
+		}
+		var policy string
+		var par int
+		h.scalar(`SELECT concurrency_policy FROM cronhub.job_revisions WHERE id=$1`, &policy, *res.Revision)
+		h.scalar(`SELECT max_parallel FROM cronhub.job_revisions WHERE id=$1`, &par, *res.Revision)
+		if want := map[string]string{"queue": "queue", "parallel": "parallel", "long": "skip", "short": "skip"}[name]; policy != want {
+			t.Fatalf("%s stored %s", name, policy)
+		}
+		_ = par
+	}
+	// Skip with the old 3600 s needs nothing new: an older runner keeps taking it (nothing about Local changed for it).
+	if _, _, code := create("old-plain", "", nil, nil, old.id); code != 200 {
+		t.Fatalf("a plain Local revision for an older runner: %d", code)
+	}
+	var def int
+	res, _, _ := create("old-default", "", nil, nil, old.id, cur.id)
+	h.scalar(`SELECT max_run_seconds FROM cronhub.job_revisions WHERE id=$1`, &def, *res.Revision)
+	if def != 3600 {
+		t.Fatalf("the default maximum for a Local revision with an older target is 3600, got %d", def)
+	}
+	res, _, _ = create("cur-default", "", nil, nil, cur.id)
+	h.scalar(`SELECT max_run_seconds FROM cronhub.job_revisions WHERE id=$1`, &def, *res.Revision)
+	if def != 21600 {
+		t.Fatalf("the default maximum for a local_overlap/1 target is the workspace cap, got %d", def)
 	}
 }
 
@@ -783,4 +834,34 @@ func TestOverlapClaimedExpiredLeaseIsNotUnknownForParallel(t *testing.T) {
 	if got := r.offered(a1); got == nil || got.Attempt != h.attemptOf(job, r.id, 1) {
 		t.Fatalf("the new run was not offered beside the claimed predecessor: %v", got)
 	}
+}
+
+// callAny runs one admin write like call, but returns the status instead of expecting one.
+func (h *longRunHarness) callAny(op string, body any) (changed, []string, int) {
+	h.t.Helper()
+	var o operation
+	for _, candidate := range operations {
+		if candidate.op == op {
+			o = candidate
+		}
+	}
+	data, _ := json.Marshal(body)
+	r := httptest.NewRequest(http.MethodPost, "/?scope_id="+h.scope.String(), bytes.NewReader(data)).WithContext(module.WithActor(context.Background(), h.actor))
+	r.Header.Set("Idempotency-Key", uuid.NewString())
+	r.Header.Set("Content-Type", "application/json")
+	r.SetPathValue("id", uuid.Nil.String())
+	r.SetPathValue("revision", uuid.Nil.String())
+	r = r.WithContext(context.WithValue(r.Context(), testReplayKey, true))
+	w := httptest.NewRecorder()
+	h.p.humanChange(o)(w, r)
+	var result changed
+	switch w.Code {
+	case 200:
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			h.t.Fatal(err)
+		}
+	case 422:
+		return result, problemPointers(decodeProblem(h.t, w, 422, "validation_failed")), w.Code
+	}
+	return result, nil, w.Code
 }

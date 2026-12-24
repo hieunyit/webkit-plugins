@@ -117,13 +117,13 @@ func TestHeartbeatProfileScriptFields(t *testing.T) {
 func TestLocalScriptDigestCoversEverySnapshotField(t *testing.T) {
 	job, rev, ver := uuid.New(), uuid.New(), uuid.New()
 	base := scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "bash", RunAs: "backup", Arguments: map[string]any{"x": int64(1)}}
-	d0 := localScriptDigest(job, rev, "* * * * *", "UTC", base, "p", "1", 3600, 3600)
+	d0 := localScriptDigest(job, rev, "* * * * *", "UTC", base, "p", "1", 3600, 3600, policySkip, 1)
 	variants := []string{
-		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "ab", Interpreter: "bash", RunAs: "backup", Arguments: base.Arguments}, "p", "1", 3600, 3600),
-		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "sh", RunAs: "backup", Arguments: base.Arguments}, "p", "1", 3600, 3600),
-		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "bash", RunAs: "root", Arguments: base.Arguments}, "p", "1", 3600, 3600),
-		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "bash", RunAs: "backup", Arguments: map[string]any{"x": int64(2)}}, "p", "1", 3600, 3600),
-		localScriptDigest(job, rev, "* * * * *", "UTC", base, "p", "1", 3600, 7200),
+		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "ab", Interpreter: "bash", RunAs: "backup", Arguments: base.Arguments}, "p", "1", 3600, 3600, policySkip, 1),
+		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "sh", RunAs: "backup", Arguments: base.Arguments}, "p", "1", 3600, 3600, policySkip, 1),
+		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "bash", RunAs: "root", Arguments: base.Arguments}, "p", "1", 3600, 3600, policySkip, 1),
+		localScriptDigest(job, rev, "* * * * *", "UTC", scriptDelivery{VersionID: ver, SHA256: "aa", Interpreter: "bash", RunAs: "backup", Arguments: map[string]any{"x": int64(2)}}, "p", "1", 3600, 3600, policySkip, 1),
+		localScriptDigest(job, rev, "* * * * *", "UTC", base, "p", "1", 3600, 7200, policySkip, 1),
 	}
 	if slices.Contains(variants, d0) {
 		t.Fatal("a snapshot field is not covered by the digest")

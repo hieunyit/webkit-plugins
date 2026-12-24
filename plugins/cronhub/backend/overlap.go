@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
 	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
@@ -31,18 +30,6 @@ const (
 // inherited policy. The database CHECK keeps the pair consistent as well; this gives the 422 pointers.
 func resolvePolicy(c *change, inheritedPolicy string, inheritedParallel int) []apierr.FieldError {
 	var errs []apierr.FieldError
-	// Local jobs are not subject to the policy until R2: an inherited pair is reset to skip, an explicit other value is refused.
-	if c.Mode == governance.Local {
-		if c.ConcurrencyPolicy != "" && c.ConcurrencyPolicy != policySkip {
-			return []apierr.FieldError{apierr.Field("/concurrency_policy", apierr.FieldNotInEnum, "A local job supports only the skip policy for now")}
-		}
-		if c.MaxParallel != nil && *c.MaxParallel != 1 {
-			return []apierr.FieldError{apierr.Field("/max_parallel", apierr.FieldInvalidFormat, "Only the parallel policy has a max_parallel above 1")}
-		}
-		one := 1
-		c.ConcurrencyPolicy, c.MaxParallel = policySkip, &one
-		return nil
-	}
 	policy := inheritedPolicy
 	if c.ConcurrencyPolicy != "" {
 		policy = c.ConcurrencyPolicy
