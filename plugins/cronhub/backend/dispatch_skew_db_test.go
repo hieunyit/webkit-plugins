@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -229,10 +230,10 @@ func TestDispatchSkewCancelEarlyTick(t *testing.T) {
 	h.wantStatuses(job, r.id, "cancelled")
 }
 
-// The cutoff moves to the next minute inside the window, but only a tick whose minute is over by the database clock is
-// missed. A job whose current minute was never dispatched (cursor behind: a late run, a job just published) still gets
-// that tick queued, plus the early one.
-func TestDispatchSkewCurrentMinuteNotMissed(t *testing.T) {
+// A tick first recorded in its last dispatchSkewTolerance (a late run, a Webkit retry, a replica catch-up) is missed: the
+// cutoff is the next minute, so the current minute is "before the cutoff", as the rule that a Central tick must be claimed
+// within its minute requires. The early tick of the next minute is still recorded and runs.
+func TestDispatchSkewLateRunMissesCurrentMinute(t *testing.T) {
 	h := newLongRunHarness(t)
 	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
 	job := h.overlapJob("current", "central", "parallel", ptr(8), r.id)
@@ -240,5 +241,41 @@ func TestDispatchSkewCurrentMinuteNotMissed(t *testing.T) {
 	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, job, b.Add(-2*time.Minute))
 	h.pinAt(b.Add(-time.Second))
 	h.dispatchNow()
-	h.wantStatuses(job, r.id, "queued", "queued") // B-1 min (current) and B (early); no missed
+	got := h.statuses(job, r.id)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"missed", "queued"}) { // B-1 min missed, B (early) queued
+		t.Fatalf("statuses = %v, want [missed queued]", got)
+	}
+}
+
+// The same under skip, the default: the missed current minute must not make the early tick skipped_overlap.
+func TestDispatchSkewLateRunSkipPolicy(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	job := h.overlapJob("lateskip", "central", "skip", nil, r.id)
+	b := h.skewBoundary(job)
+	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, job, b.Add(-2*time.Minute))
+	h.pinAt(b.Add(-time.Second))
+	h.dispatchNow()
+	got := h.statuses(job, r.id)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"missed", "queued"}) {
+		t.Fatalf("statuses = %v, want [missed queued] (no skipped_overlap)", got)
+	}
+}
+
+// The production tolerance on a path that is not about skew: the overlap skip decision with the clock pinned a second
+// before the boundary. The tick is early, queued, and a later tick is skipped_overlap behind it as without the tolerance.
+func TestDispatchSkewOverlapSkipAtProductionTolerance(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	job := h.overlapJob("skipprod", "central", "skip", nil, r.id)
+	b := h.skewBoundary(job)
+	h.pinAt(b.Add(-time.Second))
+	h.dispatchNow()
+	h.wantStatuses(job, r.id, "queued")
+	h.pinAt(b.Add(time.Minute - time.Second))
+	h.dispatchNow()
+	h.wantStatuses(job, r.id, "queued", "skipped_overlap")
+	h.noDuplicates()
 }

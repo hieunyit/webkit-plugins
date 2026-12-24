@@ -69,10 +69,6 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	cutoff := now.UTC().Truncate(time.Minute)
-	// A tick is missed only when its minute is over by the database clock. The cutoff (shifted by the tolerance) may be
-	// the next minute: the current minute's tick, not yet dispatched (a late run, a job published a moment ago), is
-	// still due and runnable, and the next minute's is the early tick.
-	current := dbNow.UTC().Truncate(time.Minute)
 	from := since.Truncate(time.Minute).Add(time.Minute)
 	if min := cutoff.Add(-10 * time.Minute); from.Before(min) {
 		from = min
@@ -138,7 +134,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		}
 		for _, s := range states {
 			status := ledger.SkippedOverlap
-			if tick.Before(current) {
+			if tick.Before(cutoff) {
 				status = ledger.Missed
 			} else if !s.ready {
 				status = ledger.PolicyDenied
