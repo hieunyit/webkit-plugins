@@ -1,0 +1,30 @@
+LAB ONLY: comparison patch for finding 1 (P1) of vm-lab-2026-12-24.md; NOT product code, not applied to the tree.
+--- a/cmd/webkit-runner/taskexec_linux.go	2026-12-24 18:35:19.642853559 +0700
++++ b/cmd/webkit-runner/taskexec_linux.go
+@@ -14,6 +14,7 @@
+ 	"strconv"
+ 	"strings"
+ 	"syscall"
++	"time"
+ )
+ 
+ // The exec protocol between the runner and `webkit-runner task-exec` (managed-scripts.md 4.4 steps 3-7). The helper is
+@@ -293,5 +294,8 @@
+ 		st.Error = "wait: " + waitErr.Error()
+ 	}
+ 	sendExecStatus(h.conn, st)
++	// LAB PATCH (finding 1 / P1): stay alive until the runner has re-read this process's cgroup and closes the connection
++	_ = h.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
++	_, _ = h.conn.Read(make([]byte, 1))
+ 	return nil
+ }
+--- a/cmd/webkit-runner/managed_linux.go
++++ b/cmd/webkit-runner/managed_linux.go
+@@ -530,6 +530,7 @@
+ 			return outcome{status: "unknown"}
+ 		}
+ 	}
++	helper.conn.Close() // LAB PATCH: releases the helper
+ 	switch {
+ 	case st.Error != "":
+ 		log.Printf("task %s: the task helper could not run the task: %s", q.id, st.Error)

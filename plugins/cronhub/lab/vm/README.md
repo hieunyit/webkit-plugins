@@ -1,0 +1,26 @@
+# CronHub VM lab (QEMU, TCG)
+
+LAB ONLY. Boots official cloud images in QEMU without KVM (the lab host is itself a VM) and runs the R3/R4 proofs
+(`../r3r4/proofs.sh`, unchanged) plus the VM-only proofs V1, V2, V5, V6 (`extra-proofs.sh`) with the product
+`webkit-runner` binary. Report: `docs/lab/vm-lab-2026-12-24.md`; evidence: `docs/lab/results/vm/<vm>/`.
+
+Host prerequisites: docker, qemu-utils (`qemu-img`), cloud-image-utils (`cloud-localds`), go, openssl, ssh/scp
+(no sudo, no host qemu, no /dev/kvm). Paths below are relative to `plugins/cronhub/`.
+
+```
+docker build -t cronhub-vm-qemu lab/vm                     # ubuntu:24.04 + qemu-system-x86 (no sudo, no host qemu needed)
+export VM_WORK=<scratch dir>; mkdir -p "$VM_WORK/img"    # images below go in "$VM_WORK/img", never in git
+lab/vm/vm.sh up rocky8                                     # TCG -smp 4 -m 3G; user "lab", throwaway key; 5-7 min
+lab/vm/run.sh rocky8 R01 R02 ... R19 V1 V2 V2S V4 V5 V6       # provision, run, collect docs/lab/results/vm/rocky8/
+lab/vm/vm.sh down rocky8                                   # remove the container; then rm -rf "$VM_WORK"
+```
+
+Images (`vm.sh up` checks these SHA-256 values and fails on mismatch; not committed):
+
+| Image | URL | SHA-256 |
+|---|---|---|
+| Rocky 8 GenericCloud | https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2 | e56066c58606191e96184de9a9183a3af33c59bcbd8740d8b10ca054a7a89c14 |
+| Ubuntu 20.04 cloud | https://cloud-images.ubuntu.com/releases/focal/release/ubuntu-20.04-server-cloudimg-amd64.img | 18f2977d77dfea1b74aee14533bd21c34f789139e949c57023b7364894b7e5e9 |
+
+(`latest` and `release` move; the checksums are of the files used.) `run-proofs.sh` runs inside the guest and appends
+`extra-proofs.sh` to `proofs.sh` so both share helpers. `pidreuse.py` is the V6 PID-reuse attempt.
