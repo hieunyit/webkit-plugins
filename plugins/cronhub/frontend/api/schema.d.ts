@@ -992,7 +992,7 @@ export interface components {
             scope_id: string;
             env: string | null;
             /** @enum {string} */
-            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest";
+            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest" | "runner_launcher_unavailable";
             /** @enum {string} */
             severity: "critical" | "warning";
             /** @enum {string} */
@@ -1165,6 +1165,8 @@ export interface components {
                     version: number;
                     started_at: string | null;
                     finished_at: string | null;
+                    /** @description Why the attempt's result is what it is, as the runner reported it (kill_switch, draining, launcher_unavailable); null when it reported none. */
+                    reason: ("kill_switch" | "draining" | "launcher_unavailable") | null;
                 }[];
             }[];
         };
@@ -1694,6 +1696,11 @@ export interface components {
             exit_code?: number;
             log?: string;
             log_truncated?: boolean;
+            /**
+             * @description Optional. kill_switch goes with failed or policy_denied, launcher_unavailable with policy_denied. Any other combination is 422 /reason.
+             * @enum {string}
+             */
+            reason?: "kill_switch" | "draining" | "launcher_unavailable";
         };
         AppendLog: {
             protocol_version: number;
@@ -1742,6 +1749,16 @@ export interface components {
             max_run_seconds?: number;
             /** @description Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1. */
             ceiling_remaining_seconds?: number;
+            /**
+             * Format: uuid
+             * @description The job of the attempt. Sent only to a runner that advertises managed_script/1, for catalog and script attempts alike.
+             */
+            job_id?: string;
+            /**
+             * Format: date-time
+             * @description The tick (UTC) of a scheduled run; absent for a Manual run. Sent only to a runner that advertises managed_script/1.
+             */
+            scheduled_for?: string;
             /**
              * @description script for a script revision (only ever sent to a runner that advertises managed_script/1); absent for a catalog revision.
              * @enum {string}
@@ -1884,6 +1901,11 @@ export interface components {
             exit_code?: number;
             log?: string;
             log_truncated?: boolean;
+            /**
+             * @description Optional. kill_switch goes with failed or policy_denied, launcher_unavailable with policy_denied, draining only with skipped_overlap or missed. Any other combination is 422 /reason.
+             * @enum {string}
+             */
+            reason?: "kill_switch" | "draining" | "launcher_unavailable";
         };
         LocalReportReply: {
             /** @enum {string} */
@@ -5266,7 +5288,7 @@ export interface operations {
                 /** @description Severity; a comma list matches any */
                 severity?: "critical" | "warning";
                 /** @description Incident kind; a comma list matches any */
-                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest";
+                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest" | "runner_launcher_unavailable";
                 /** @description Environment, lowercase */
                 env?: string;
                 /** @description Job id (canonical UUIDs, comma list) */

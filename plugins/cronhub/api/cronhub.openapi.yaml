@@ -26,6 +26,7 @@ info:
         - 'Machine protocol: the heartbeat profile takes accounts (at most 32 distinct names, never root or catalog), root, interpreters (bash, sh, python3), managed_scripts and launcher. Only a runner that advertises managed_script/1 is ever offered a script revision (claim, start, Central dispatch, Local sync; an older runner''s queued attempt ends policy_denied) and only it receives the new fields: the claim reply of a script revision has no task_id or task_version and carries task_kind script, script {version_id, sha256, interpreter, size}, run_as and arguments (the effective values); a Local grant of a script revision carries the same plus max_run_seconds, and its digest is the snapshot format cronhub-local-snapshot/2, which covers the script digest, interpreter, account, arguments and run maximum (catalog grants keep format 1 and their digest). POST /cronhub/runners/{runner_id}/scripts/{script_version_id} (new, cronhub:runner, machine credentials, bare machine envelope) answers {script_version_id, sha256, interpreter, size, parameters, content} only for a version pinned by the active revision of a live job of the runner''s scope and environment that targets it, by an unfinished attempt of the runner, or by a Local schedule it still owns; anything else is 404 not_found with the same body, a revoked version is 409 script_revoked; not audited, a refused fetch is logged. Revoking a version now stops new claims, dispatch, Local grants (stop at the next sync) and fetches, and revokes running Central attempts (check canceled, renew lease_revoked). Audit: create_job, revise, rollback, approve, self_approve, publish and run gain run_as, script_version_id and script_digest (run also arguments and arguments_digest); machine_start and machine_local_report gain run_as and script_digest.'
         - 'Incidents: new kind root_new_digest (critical): one incident per first start as root of a (runner, script digest, run_as, effective_args_digest) key, recorded in cronhub.root_first_starts in the transaction of the Central start or the Local report (at the report, so a Local root run is only seen when it reports), notified through the grouped per-(scope, kind) rounds, resolved automatically 24 hours after that start; a repeat of a known key opens nothing. GET /cronhub/incidents accepts kind=root_new_digest. Migration 00024 widens the incident kind CHECKs; 00025 builds the partial index job_revisions (script_version_id) CONCURRENTLY; 00001-00023 are unchanged. No new permission and no manifest change: plugin.yaml is untouched, so the capability approval hash does not change (the new machine route is under the existing /cronhub route prefix). Plugin version 0.6.0.'
         - 'Fix (found by the B6 e2e): the CreateRevision schema of POST /cronhub/jobs/{id}/revisions now lists concurrency_policy and max_parallel (CreateJob already did); the host validates request bodies against the schema and refused them as unknown fields, so a revision could not change or restate its overlap policy.'
+        - 'Runner side of managed scripts (PRs R3 and R4, docs/architecture/managed-scripts.md sections 4.4 and 4.5). Machine protocol: the result body (POST /cronhub/runners/{runner_id}/attempts/{attempt_id}/result) and the Local report body (POST /cronhub/runners/{runner_id}/local/report) take an optional reason (enum kill_switch, draining, launcher_unavailable). Allowed combinations: kill_switch with failed or policy_denied; launcher_unavailable with policy_denied; draining only on the Local report and only with skipped_overlap or missed. Anything else, an unknown value, or a reason on any other machine route is 422 with pointer /reason. The value is stored in attempt_results.reason (NULL when absent), is part of the request fingerprint only when present (a message without reason keeps its old fingerprint, so a replay of an old body stays a duplicate, and the same event with another reason is a conflict), and is returned as reason (string or null) on each attempt of GET /cronhub/executions/{id}. Older runners never send it. The claim reply gains job_id (the job of the attempt) and, for a scheduled run, scheduled_for (the tick, RFC 3339 UTC) for a runner that advertises managed_script/1, catalog or script attempt alike; any other runner gets exactly the previous shape. Incidents: new kind runner_launcher_unavailable (warning, subject the runner, derived like runner_offline): it holds while an enabled runner binding has profile.launcher false and the runner is a target of the active revision of a non-archived job whose task_kind is script (root runs are script revisions with run_as root), and resolves when the heartbeat reports launcher true or no profile, or no active script revision targets the runner. The runner sends profile.launcher=false and stops advertising managed_script/1 while its cronhub-task-launcher is unavailable, so new script and root work is not offered to it; catalog work continues. GET /cronhub/incidents accepts kind=runner_launcher_unavailable. Migration 00026 widens the incident kind CHECKs and adds attempt_results.reason with its CHECK (NOT VALID, the column is new); 00001-00025 are unchanged. No new permission and no manifest change: plugin.yaml is untouched. Plugin version 0.6.0.'
     - version: 0.5.0
       date: '2026-12-23'
       changes:
@@ -2775,7 +2776,7 @@ paths:
         in: query
         required: false
         description: 'Incident kind; a comma list matches any'
-        schema: {type: string, enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged, root_new_digest]}
+        schema: {type: string, enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged, root_new_digest, runner_launcher_unavailable]}
       - name: env
         in: query
         required: false
@@ -5456,7 +5457,7 @@ components:
           - type: 'null'
         kind:
           type: string
-          enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged, root_new_digest]
+          enum: [attempt_failed, attempt_unknown, tick_missed, runner_offline, runner_reenroll_required, local_offline_expired, pause_unacknowledged, root_new_digest, runner_launcher_unavailable]
         severity:
           type: string
           enum: [critical, warning]
@@ -5839,7 +5840,12 @@ components:
                       anyOf:
                       - {type: string, format: date-time}
                       - {type: 'null'}
-                  required: [id, attempt_no, status, version, started_at, finished_at]
+                    reason:
+                      description: Why the attempt's result is what it is, as the runner reported it (kill_switch, draining, launcher_unavailable); null when it reported none.
+                      anyOf:
+                      - {type: string, enum: [kill_switch, draining, launcher_unavailable]}
+                      - {type: 'null'}
+                  required: [id, attempt_no, status, version, started_at, finished_at, reason]
                   additionalProperties: false
             required: [id, runner_id, runner_name, revision_id, attempts]
             additionalProperties: false
@@ -6930,6 +6936,10 @@ components:
           type: string
         log_truncated:
           type: boolean
+        reason:
+          description: 'Optional. kill_switch goes with failed or policy_denied, launcher_unavailable with policy_denied. Any other combination is 422 /reason.'
+          type: string
+          enum: [kill_switch, draining, launcher_unavailable]
       required:
       - protocol_version
       - runner_id
@@ -7031,6 +7041,14 @@ components:
         ceiling_remaining_seconds:
           description: Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1.
           type: integer
+        job_id:
+          description: The job of the attempt. Sent only to a runner that advertises managed_script/1, for catalog and script attempts alike.
+          type: string
+          format: uuid
+        scheduled_for:
+          description: The tick (UTC) of a scheduled run; absent for a Manual run. Sent only to a runner that advertises managed_script/1.
+          type: string
+          format: date-time
         task_kind:
           description: 'script for a script revision (only ever sent to a runner that advertises managed_script/1); absent for a catalog revision.'
           type: string
@@ -7246,6 +7264,10 @@ components:
         exit_code: {type: integer}
         log: {type: string, maxLength: 65536}
         log_truncated: {type: boolean}
+        reason:
+          description: 'Optional. kill_switch goes with failed or policy_denied, launcher_unavailable with policy_denied, draining only with skipped_overlap or missed. Any other combination is 422 /reason.'
+          type: string
+          enum: [kill_switch, draining, launcher_unavailable]
       required: [protocol_version, runner_id, scope_id, environment, job_id, revision_id, event_id, scheduled_for, status]
       additionalProperties: false
     LocalReportReply:

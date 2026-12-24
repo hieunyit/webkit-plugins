@@ -49,6 +49,9 @@ type machineMessage struct {
 	ExitCode  *int          `json:"exit_code,omitempty"`
 	Log       string        `json:"log,omitempty"`
 	Truncated bool          `json:"log_truncated,omitempty"`
+	// Reason says why a result or Local report is what it is (managed-scripts.md 4.4, 4.5); see reasonErrors. It is
+	// optional and omitted when empty, so a message without it keeps the fingerprint it had before the field existed.
+	Reason string `json:"reason,omitempty"`
 	// Local mode (docs/architecture/local-mode.md): sync carries holdings, report carries the tick and its instants,
 	// heartbeat carries capabilities.
 	Capabilities []string       `json:"capabilities,omitempty"`
@@ -158,6 +161,7 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 		}
 		return errs
 	}
+	errs = append(errs, reasonErrors(m, op)...)
 	if op == "heartbeat" || op == "claim" || op == "attempts_check" || op == "local_sync" || op == "local_report" {
 		return errs
 	}
@@ -173,6 +177,41 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 		}
 	}
 	return errs
+}
+
+// Reasons of a result or Local report (managed-scripts.md 4.4 and 4.5).
+const (
+	reasonKillSwitch          = "kill_switch"
+	reasonDraining            = "draining"
+	reasonLauncherUnavailable = "launcher_unavailable"
+)
+
+// reasonErrors validates the optional reason: only the ops result and local_report carry one, the value is one of the
+// three, and the combination with the status is one the runner can send: kill_switch with failed or policy_denied,
+// launcher_unavailable with policy_denied, draining only on a Local report with skipped_overlap or missed. An empty
+// reason is always fine.
+func reasonErrors(m machineMessage, op string) []apierr.FieldError {
+	if m.Reason == "" {
+		return nil
+	}
+	if op != "result" && op != "local_report" {
+		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldUnknownField, "reason is only allowed on a result or a Local report")}
+	}
+	ok := false
+	switch m.Reason {
+	case reasonKillSwitch:
+		ok = m.Status == ledger.Failed || m.Status == ledger.PolicyDenied
+	case reasonLauncherUnavailable:
+		ok = m.Status == ledger.PolicyDenied
+	case reasonDraining:
+		ok = op == "local_report" && (m.Status == ledger.SkippedOverlap || m.Status == ledger.Missed)
+	default:
+		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldNotInEnum, "reason must be one of kill_switch, draining, launcher_unavailable")}
+	}
+	if !ok {
+		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldInvalidFormat, "This reason does not go with this status or route")}
+	}
+	return nil
 }
 
 func (p *Plugin) machine(op string) http.HandlerFunc {
@@ -415,7 +454,8 @@ unf AS MATERIALIZED (
  FROM ua oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
  JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
  WHERE ot.runner_id=$1)
-SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind
+SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind,
+ c.job_id,c.scheduled_for_utc,b.capabilities @> ARRAY[$9::text]
  FROM cand c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id
  JOIN cronhub.job_revisions r ON r.id=c.revision_id
  JOIN cronhub.jobs j ON j.id=c.job_id
@@ -525,7 +565,9 @@ func heldAttemptIDs(ids []string, slots int) ([]string, error) {
 func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
 	var task, taskVersion, policy, pv, kind string
 	var maxRun int
-	var longRun bool
+	var longRun, managed bool
+	var job uuid.UUID
+	var scheduledFor *time.Time
 	var previousLease *time.Time
 	slots, err := runnerSlots(ctx, tx, m.Runner)
 	if err != nil {
@@ -541,8 +583,8 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	// slot until it is reconciled): more are refused here, whatever the runner thinks it may take. Local attempts
 	// hold no slot (managed-scripts.md 3.4): a Local report that is unknown keeps a lease but is not a Central run.
 	// The statement is claimQuery (planning cost and the outer re-check are explained there).
-	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots).
-		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease, &kind)
+	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots, managedScriptCapability).
+		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease, &kind, &job, &scheduledFor, &managed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -568,6 +610,16 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 		}
 	}
 	reply := map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}
+	if managed {
+		// The launcher checks allow_root.job_ids against the job (managed-scripts.md 4.1): a managed_script/1 runner
+		// gets job_id (and scheduled_for for a scheduled tick) on every claim, catalog or script. Any other runner keeps exactly the older shape (it decodes
+		// strictly).
+		reply["job_id"] = job
+		if scheduledFor != nil {
+			// The tick of a scheduled run (a Manual run has none); the runner exports it to the script.
+			reply["scheduled_for"] = scheduledFor.UTC()
+		}
+	}
 	if kind == taskKindScript {
 		// Only a managed_script/1 runner is offered a script revision (taskOfferedSQL), so only it sees these fields;
 		// a catalog claim keeps exactly the older shape. The script has no catalog entry.
@@ -798,6 +850,14 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 			return nil, false, err
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncated) VALUES($1,$2,$3,$4,$5,$6,$7)`, m.Attempt, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated)
+	_, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncated,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, m.Attempt, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated, nilIfEmpty(m.Reason))
 	return nil, true, err
+}
+
+// nilIfEmpty stores an absent optional text as NULL.
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

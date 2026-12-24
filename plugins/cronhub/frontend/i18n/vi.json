@@ -632,7 +632,8 @@
       "runner_reenroll_required": "Runner cần đăng ký lại",
       "local_offline_expired": "Lịch cục bộ quá giới hạn offline",
       "pause_unacknowledged": "Runner chưa xác nhận tạm dừng",
-      "root_new_digest": "Mã mới chạy với quyền root"
+      "root_new_digest": "Mã mới chạy với quyền root",
+      "runner_launcher_unavailable": "Runner thiếu trình khởi chạy tác vụ"
     },
     "fields": {
       "kind": "Loại",

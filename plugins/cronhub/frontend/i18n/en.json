@@ -632,7 +632,8 @@
       "runner_reenroll_required": "Runner needs re-enrollment",
       "local_offline_expired": "Local schedule past its offline limit",
       "pause_unacknowledged": "Pause not acknowledged by the runner",
-      "root_new_digest": "New code started as root"
+      "root_new_digest": "New code started as root",
+      "runner_launcher_unavailable": "Runner task launcher unavailable"
     },
     "fields": {
       "kind": "Kind",
