@@ -62,21 +62,37 @@ func openStateStore(dir string) (*stateStore, error) {
 		return nil, fmt.Errorf("lock runner state directory: %w", err)
 	}
 	s := &stateStore{dir, lock}
+	// Temporary files of an interrupted write are removed here, once, under the state lock and before any writer of
+	// this process exists. Nothing removes them later (not readAttempts, not pruneRejected): a concurrent writeAttempt owns its temporary file until the
+	// rename, and deleting it from a reader failed the write ("rename .runner-write-...: no such file").
+	for _, d := range []string{dir, filepath.Join(dir, attemptsDir), filepath.Join(dir, rejectedDir), filepath.Join(dir, localDir),
+		filepath.Join(dir, localDir, rejectedDir)} {
+		if err := clearWriteTemps(d); err != nil {
+			_ = lock.Close()
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// clearWriteTemps removes the temporary files an interrupted write left in dir. Only openStateStore calls it.
+func clearWriteTemps(dir string) error {
 	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
-		_ = lock.Close()
-		return nil, err
+		return err
 	}
 	for _, entry := range entries {
 		if !strings.HasPrefix(entry.Name(), ".runner-write-") {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
-			_ = lock.Close()
-			return nil, fmt.Errorf("clear interrupted state write: %w", err)
+			return fmt.Errorf("clear interrupted state write: %w", err)
 		}
 	}
-	return s, nil
+	return nil
 }
 
 // readAttempts returns the durable attempt records, oldest file name first. It first moves a legacy attempt.json
@@ -100,8 +116,7 @@ func (s *stateStore) readAttempts(identity binding, active ...map[string]bool) (
 	for _, entry := range entries {
 		name := entry.Name()
 		if strings.HasPrefix(name, ".runner-write-") {
-			_ = os.Remove(filepath.Join(s.dir, attemptsDir, name))
-			continue
+			continue // a writer's temporary file, possibly in flight: never removed here (see openStateStore)
 		}
 		path := filepath.Join(s.dir, attemptsDir, name)
 		if id, ok := strings.CutSuffix(name, ".json"); ok && busy[id] {
@@ -329,7 +344,7 @@ func (s *stateStore) pruneRejected(dir string, now time.Time) {
 	for _, entry := range entries {
 		switch name := entry.Name(); {
 		case strings.HasPrefix(name, ".runner-write-"):
-			_ = os.Remove(filepath.Join(dir, name))
+			// A writer's temporary file, possibly in flight (reject, localScheduler.reject): cleared only at start.
 		case strings.HasSuffix(name, ".json"):
 			copies = append(copies, name)
 		}
