@@ -1,0 +1,1 @@
+scripts/load.sh incidents  --label incidents  --out <results>
