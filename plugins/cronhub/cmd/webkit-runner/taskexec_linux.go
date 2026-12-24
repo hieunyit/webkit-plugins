@@ -25,6 +25,7 @@ const (
 	execSchema       = 1
 	maxExecMessage   = 256 << 10
 	maxExecEnv       = 128
+	maxExecArgs      = 64
 	scriptDescriptor = "/dev/fd/3"
 )
 
@@ -55,7 +56,7 @@ type execStatus struct {
 }
 
 func (r execRequest) validate(fds int) error {
-	if r.V != execSchema || !absPath(r.Path) || !absPath(r.Dir) || len(r.Env) > maxExecEnv || len(r.Args) > 64 {
+	if r.V != execSchema || !absPath(r.Path) || !absPath(r.Dir) || len(r.Env) > maxExecEnv || len(r.Args) > maxExecArgs {
 		return errors.New("invalid exec request")
 	}
 	switch {

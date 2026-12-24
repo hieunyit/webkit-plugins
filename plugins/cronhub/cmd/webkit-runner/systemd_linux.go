@@ -102,6 +102,14 @@ func parseSystemdVersion(s string) int {
 	return n
 }
 
+// firstValue is the first value of a reply, nil when the reply is empty (never trusted to have a body).
+func firstValue(out []any) any {
+	if len(out) == 0 {
+		return nil
+	}
+	return out[0]
+}
+
 func firstVariant(out []any) (dbusVariant, bool) {
 	if len(out) != 1 {
 		return dbusVariant{}, false
@@ -139,7 +147,7 @@ func (s *systemdBus) StartTransient(name string, props []unitProperty) error {
 	if err != nil {
 		return err
 	}
-	job, _ := out[0].(string)
+	job, _ := firstValue(out).(string)
 	result, err := waitJob(c, deadline, job)
 	if err != nil {
 		return fmt.Errorf("wait for the start job: %w", err)
@@ -169,7 +177,7 @@ func (s *systemdBus) Stop(name string) error {
 	if err != nil {
 		return err
 	}
-	job, _ := out[0].(string)
+	job, _ := firstValue(out).(string)
 	if _, err := waitJob(c, deadline, job); err != nil {
 		return fmt.Errorf("wait for the stop job: %w", err)
 	}
@@ -216,7 +224,7 @@ func (s *systemdBus) Status(name string) (unitStatus, error) {
 	if err != nil {
 		return unitStatus{}, err
 	}
-	path, _ := out[0].(string)
+	path, _ := firstValue(out).(string)
 	get := func(iface, prop string) (any, error) {
 		out, err := c.call(deadline, systemdDest, path, dbusProperties, "Get", "ss", iface, prop)
 		if err != nil {
@@ -258,7 +266,7 @@ func (s *systemdBus) List(pattern string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	units, _ := out[0].([]any)
+	units, _ := firstValue(out).([]any)
 	names := make([]string, 0, len(units))
 	for _, u := range units {
 		fields, _ := u.([]any)

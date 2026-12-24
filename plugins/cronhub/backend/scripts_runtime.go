@@ -27,6 +27,10 @@ const (
 	// managedScriptCapability is what a runner advertises when it can run managed scripts (R3 and later). A runner
 	// without it never receives a script revision: not as a target, not in a claim, not in a Local grant.
 	managedScriptCapability = "managed_script/1"
+	// taskLauncherCapability is advertised by a runner whose cronhub-task-launcher works (R4), whatever its managed
+	// script settings or kill switches: such a runner may run root catalog tasks through the launcher and needs the
+	// claim's job_id for allow_root.job_ids. Older runners never advertise it and keep the strict older claim shape.
+	taskLauncherCapability = "task_launcher/1"
 
 	taskKindCatalog = "catalog"
 	taskKindScript  = "script"

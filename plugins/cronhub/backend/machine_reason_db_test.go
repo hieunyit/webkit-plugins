@@ -348,6 +348,27 @@ func TestClaimJobIDForManagedScriptRunners(t *testing.T) {
 	}
 }
 
+// A runner whose launcher works but that does not run managed scripts (allow_root with a uid 0 catalog entry, or
+// deny-scripts on) advertises task_launcher/1 only: its catalog claims still carry job_id, which the launcher's
+// allow_root.job_ids check needs (security review of R3/R4, P1-1).
+func TestClaimJobIDForTaskLauncherOnlyRunner(t *testing.T) {
+	h := newScriptHarness(t)
+	rootOnly := h.bind("root-only", longRunCapability, slotsCapability, taskLauncherCapability)
+	job, _ := h.job("root-catalog", nil, rootOnly.id)
+	h.run(job)
+	m, body := rootOnly.claim()
+	if m == nil {
+		t.Fatal("catalog attempt not offered to the task_launcher/1 runner")
+	}
+	var id uuid.UUID
+	if raw, ok := body["job_id"]; !ok || json.Unmarshal(raw, &id) != nil || id != job {
+		t.Fatalf("job_id = %s, want %s (keys %v)", body["job_id"], job, keysOf(body))
+	}
+	if _, ok := body["task_kind"]; ok {
+		t.Fatalf("a catalog claim has no script fields: %v", keysOf(body))
+	}
+}
+
 // runner_launcher_unavailable: warning, one per runner, while launcher is false and the runner is a target of the
 // active revision of a live script job; not for launcher true, a catalog-only target or an archived job; resolved by a
 // heartbeat with launcher true.

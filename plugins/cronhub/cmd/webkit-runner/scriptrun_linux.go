@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"sort"
@@ -12,7 +13,12 @@ import (
 // 4.2, 4.4, 4.5, 6.5, 6.6). The center's claim or grant says what to run; this machine's own configuration says
 // whether and as whom. Every check here is repeated by the launcher from its own reading of runner.json.
 
-const managedScriptCapability = "managed_script/1"
+const (
+	managedScriptCapability = "managed_script/1"
+	// taskLauncherCapability says the launcher works, whatever the script settings and kill switches: the center then
+	// sends job_id in every claim, which a root catalog task needs for allow_root.job_ids (security review, P1-1).
+	taskLauncherCapability = "task_launcher/1"
+)
 
 // managedPlan is a task that must run through the launcher: a managed script, or a catalog entry with uid 0.
 type managedPlan struct {
@@ -79,7 +85,7 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 		q.dir = p.catalog.WorkingDir
 		q.env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
 		q.capture = p.catalog.CaptureOutput
-		return q, nil
+		return checkExecSize(q)
 	}
 	path, err := r.interpreterPath(p.script.Interpreter)
 	if err != nil {
@@ -102,6 +108,20 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 	q.path, q.args, q.content = path, scriptInterpreters[p.script.Interpreter], content
 	q.env = scriptEnvironment(home, p.ids, p.args)
 	q.capture = e.CaptureScriptOutput
+	return checkExecSize(q)
+}
+
+// maxExecRequest bounds the exec request sent to the helper in one SOCK_SEQPACKET message: well below the helper's
+// receive buffer (maxExecMessage) and the default socket send buffer (about 208 KiB).
+const maxExecRequest = 128 << 10
+
+// checkExecSize refuses, before anything starts, a request the helper would refuse or the socket could not carry.
+func checkExecSize(q managedRequest) (managedRequest, *outcome) {
+	data, err := json.Marshal(execRequest{V: execSchema, Kind: q.kind(), Path: q.path, Args: q.args, Dir: q.dir, Env: q.env})
+	if err != nil || len(data) > maxExecRequest || len(q.env) > maxExecEnv || len(q.args) > maxExecArgs {
+		log.Printf("task %s: the exec request is too large (%d bytes, %d environment entries, %d arguments)", q.id, len(data), len(q.env), len(q.args))
+		return managedRequest{}, denied("")
+	}
 	return q, nil
 }
 
@@ -198,6 +218,9 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	root := e.AllowRoot != nil && !denyRoot && launcher
 	profile.Accounts, profile.Interpreters = accounts, interpreters
 	profile.ManagedScripts, profile.Root, profile.Launcher = &scripts, &root, &launcher
+	if launcher {
+		caps = append(caps, taskLauncherCapability)
+	}
 	if scripts && launcher && len(interpreters) > 0 {
 		caps = append(caps, managedScriptCapability)
 	}

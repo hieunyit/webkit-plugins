@@ -432,7 +432,11 @@ func TestLauncherRefusesMalformedRequests(t *testing.T) {
 		{"v 2", `{"v":2,"op":"list"}`, launcherErrVersion},
 		{"v 0", `{"v":0,"op":"list"}`, launcherErrVersion},
 		{"v missing", `{"op":"list"}`, launcherErrVersion},
-		{"null", `null`, launcherErrVersion},
+		{"null", `null`, launcherErrMalformed},
+		{"member name in another case", `{"V":1,"op":"list"}`, launcherErrMalformed},
+		{"op in another case", `{"v":1,"OP":"list"}`, launcherErrMalformed},
+		{"duplicate member", `{"v":1,"op":"stop","op":"list"}`, launcherErrMalformed},
+		{"duplicate v", `{"v":2,"v":1,"op":"list"}`, launcherErrMalformed},
 		{"unknown op", `{"v":1,"op":"reboot"}`, launcherErrOp},
 		{"empty op", `{"v":1}`, launcherErrOp},
 		{"upper case op", `{"v":1,"op":"LIST"}`, launcherErrOp},
@@ -900,4 +904,44 @@ func mustRead(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// Non-root task units carry the runner's other restrictions, gated by the systemd version that knows them; root units do
+// not; every unit stops within seconds (security review of R3/R4, P2).
+func TestTaskUnitPropertiesHardening(t *testing.T) {
+	account := taskSpec{attempt: launcherAttempt, uid: 1901, gid: 1901, writable: []string{"/srv"}, memoryMax: 1 << 30, tasks: 64, deadline: 120 * time.Second}
+	for _, version := range []int{239, 243, 245, 255} {
+		p := propertyMap(taskUnitProperties(account, launcherHelper, version, true))
+		if p["RestrictNamespaces"] != (dbusVariant{"t", uint64(0)}) || p["LockPersonality"] != (dbusVariant{"b", true}) || p["RestrictRealtime"] != (dbusVariant{"b", true}) {
+			t.Fatalf("%d: %v %v %v", version, p["RestrictNamespaces"], p["LockPersonality"], p["RestrictRealtime"])
+		}
+		if p["SystemCallErrorNumber"] != (dbusVariant{"i", int32(1)}) || p["TimeoutStopUSec"] != (dbusVariant{"t", uint64(5_000_000)}) {
+			t.Fatalf("%d: %v %v", version, p["SystemCallErrorNumber"], p["TimeoutStopUSec"])
+		}
+		filter, _ := p["SystemCallFilter"].Value.([]any)
+		if p["SystemCallFilter"].Sig != "(bas)" || len(filter) != 2 || filter[0] != false || !reflect.DeepEqual(filter[1], []any{"ptrace", "process_vm_readv", "process_vm_writev", "pidfd_getfd"}) {
+			t.Fatalf("%d: SystemCallFilter %v", version, p["SystemCallFilter"])
+		}
+		families, _ := p["RestrictAddressFamilies"].Value.([]any)
+		if len(families) != 2 || families[0] != true || !reflect.DeepEqual(families[1], []any{"AF_UNIX", "AF_INET", "AF_INET6"}) {
+			t.Fatalf("%d: RestrictAddressFamilies %v", version, p["RestrictAddressFamilies"])
+		}
+		if _, ok := p["RestrictSUIDSGID"]; ok != (version >= 242) {
+			t.Fatalf("%d: RestrictSUIDSGID present=%t", version, ok)
+		}
+		if _, ok := p["ProtectKernelLogs"]; ok != (version >= 244) {
+			t.Fatalf("%d: ProtectKernelLogs present=%t", version, ok)
+		}
+	}
+	root := account
+	root.root, root.uid, root.gid = true, 0, 0
+	p := propertyMap(taskUnitProperties(root, launcherHelper, 255, true))
+	for _, name := range []string{"RestrictNamespaces", "SystemCallFilter", "RestrictAddressFamilies", "RestrictSUIDSGID"} {
+		if _, ok := p[name]; ok {
+			t.Fatalf("a root unit has %s", name)
+		}
+	}
+	if p["TimeoutStopUSec"] != (dbusVariant{"t", uint64(5_000_000)}) {
+		t.Fatalf("root TimeoutStopUSec %v", p["TimeoutStopUSec"])
+	}
 }

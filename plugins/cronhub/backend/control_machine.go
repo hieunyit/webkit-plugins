@@ -455,7 +455,7 @@ unf AS MATERIALIZED (
  JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
  WHERE ot.runner_id=$1)
 SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind,
- c.job_id,c.scheduled_for_utc,b.capabilities @> ARRAY[$9::text]
+ c.job_id,c.scheduled_for_utc,b.capabilities && ARRAY[$9::text,$10::text]
  FROM cand c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id
  JOIN cronhub.job_revisions r ON r.id=c.revision_id
  JOIN cronhub.jobs j ON j.id=c.job_id
@@ -583,7 +583,7 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	// slot until it is reconciled): more are refused here, whatever the runner thinks it may take. Local attempts
 	// hold no slot (managed-scripts.md 3.4): a Local report that is unknown keeps a lease but is not a Central run.
 	// The statement is claimQuery (planning cost and the outer re-check are explained there).
-	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots, managedScriptCapability).
+	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots, managedScriptCapability, taskLauncherCapability).
 		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease, &kind, &job, &scheduledFor, &managed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
@@ -611,8 +611,8 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	}
 	reply := map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}
 	if managed {
-		// The launcher checks allow_root.job_ids against the job (managed-scripts.md 4.1): a managed_script/1 runner
-		// gets job_id (and scheduled_for for a scheduled tick) on every claim, catalog or script. Any other runner keeps exactly the older shape (it decodes
+		// The launcher checks allow_root.job_ids against the job (managed-scripts.md 4.1): a managed_script/1 or
+		// task_launcher/1 runner (root catalog tasks need it without managed scripts) gets job_id (and scheduled_for for a scheduled tick) on every claim, catalog or script. Any other runner keeps exactly the older shape (it decodes
 		// strictly).
 		reply["job_id"] = job
 		if scheduledFor != nil {

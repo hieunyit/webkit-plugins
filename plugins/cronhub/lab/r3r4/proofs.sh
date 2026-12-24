@@ -304,6 +304,28 @@ import socket; s=socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); s.connect
   record R17 $? "launcher from another root unit: $f1 | exec.sock from another root unit: $f2 | runner: $jr"
 fi
 
+# ---------------------------------------------------------------- R19 root catalog task without managed scripts, deny-scripts on
+if want R19; then
+  install -d -m 0755 /usr/local/libexec/lab; printf '#!/bin/sh\nid -u; echo root-catalog\n' > /usr/local/libexec/lab/root-task; chmod 0755 /usr/local/libexec/lab/root-task
+  cp /etc/webkit-runner/runner.json /tmp/good19.json
+  python3 - <<'EOF'
+import json; p="/etc/webkit-runner/runner.json"; c=json.load(open(p))
+c["execution"]["managed_scripts"]=False
+c["tasks"]=[{"id":"root.task","version":"1","policy_id":"lab-policy","policy_version":"1","executable":"/usr/local/libexec/lab/root-task",
+  "working_directory":"/root","uid":0,"gid":0,"timeout_seconds":60,"capture_output":True}]
+json.dump(c,open(p,"w"))
+EOF
+  touch /etc/webkit-runner/deny-scripts; systemctl restart webkit-runner
+  hb=$($CTLPY wait-heartbeat "'task_launcher/1' in caps and 'managed_script/1' not in caps and p.get('root') is True" 60); h=$?
+  a=$(uuid); $CTLPY claim-catalog "$a" root.task 1; r=$($CTLPY wait-result "$a" 60)
+  touch /etc/webkit-runner/deny-root; sleep 3; b=$(uuid); $CTLPY claim-catalog "$b" root.task 1; rb=$($CTLPY wait-result "$b" 60)
+  rm -f /etc/webkit-runner/deny-root /etc/webkit-runner/deny-scripts
+  cp /tmp/good19.json /etc/webkit-runner/runner.json; chmod 0644 /etc/webkit-runner/runner.json; systemctl restart webkit-runner
+  $CTLPY wait-heartbeat "'managed_script/1' in caps" 60 >/dev/null
+  [ $h = 0 ] && [ "$(jget "$r" "d['status']")" = succeeded ] && [[ $r == *'"log": "0\nroot-catalog'* ]] && [ "$(jget "$rb" "d['status']")" = policy_denied ]
+  record R19 $? "root catalog entry, managed_scripts false, deny-scripts on: heartbeat=$hb -> $r ; with deny-root: $rb"
+fi
+
 # ---------------------------------------------------------------- R18 setup removes the launcher when not opted in
 if want R18; then
   systemctl stop webkit-runner.service

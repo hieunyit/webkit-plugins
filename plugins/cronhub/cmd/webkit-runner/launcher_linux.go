@@ -35,9 +35,11 @@ const (
 	// execSocketPath is where the runner waits for the task-exec helpers (RuntimeDirectory=webkit-runner).
 	execSocketPath = "/run/webkit-runner/exec.sock"
 	// deadline_seconds bounds: at least a minute, at most the machine cap plus a minute.
-	minTaskDeadline   = 60
-	runtimeMaxMargin  = 60
-	maxLauncherConns  = 16
+	minTaskDeadline  = 60
+	runtimeMaxMargin = 60
+	// maxLauncherConns bounds concurrent requests; more wait in the accept queue (never closed): a runner holds at
+	// most maxCentralSlots + maxLocalSlots tasks, each with at most one request in flight, plus its probe.
+	maxLauncherConns  = 128
 	launcherIOTimeout = 30 * time.Second
 
 	capSetgid    = 6
@@ -142,19 +144,15 @@ func runLauncher(args []string) error {
 	}
 	log.Printf("launcher: serving launcher/%d for %s (systemd %d)", launcherSchema, runnerCgroup, l.version)
 	for {
+		l.conns <- struct{}{} // a free place first, then accept: excess requests wait, none is dropped
 		conn, err := listener.AcceptUnix()
 		if err != nil {
 			return err
 		}
-		select {
-		case l.conns <- struct{}{}:
-			go func() {
-				defer func() { <-l.conns }()
-				l.serve(conn)
-			}()
-		default:
-			conn.Close()
-		}
+		go func() {
+			defer func() { <-l.conns }()
+			l.serve(conn)
+		}()
 	}
 }
 
@@ -255,6 +253,11 @@ func logToken(s string) string {
 
 // process decodes and runs one request. The caller has authenticated the peer.
 func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
+	// encoding/json matches member names case-insensitively and keeps the last of duplicate members; launcher/1 takes
+	// neither, so the names are checked exactly, once each, before the decode.
+	if err := exactMembers(raw, launcherMembers); err != nil {
+		return launcherReply{Error: launcherErrMalformed}
+	}
 	if err := decodeJSON(bytes.NewReader(raw), req); err != nil {
 		return launcherReply{Error: launcherErrMalformed}
 	}
@@ -307,6 +310,33 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 		return launcherReply{OK: true, Units: units}
 	}
 	return launcherReply{Error: launcherErrOp}
+}
+
+var launcherMembers = map[string]bool{"v": true, "op": true, "attempt_id": true, "kind": true, "job_id": true, "account": true, "deadline_seconds": true}
+
+// exactMembers checks that raw is one JSON object whose member names are all in allowed, spelled exactly, each once.
+func exactMembers(raw []byte, allowed map[string]bool) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return errors.New("not a JSON object")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, _ := tok.(string)
+		if !allowed[name] || seen[name] {
+			return fmt.Errorf("member %q is unknown or repeated", name)
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func statusReply(st unitStatus) launcherReply {
@@ -446,8 +476,24 @@ func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []
 			unitProperty{"ProtectKernelTunables", variant("b", true)},
 			unitProperty{"ProtectKernelModules", variant("b", true)},
 			unitProperty{"ReadWritePaths", variant("as", stringList(s.writable))},
+			// The runner unit's other restrictions (security review of R3/R4, P2). The bus hiding of the runner unit is
+			// not repeated: systemd refuses unit management to a non-root uid, which is what these tasks run as.
+			unitProperty{"RestrictNamespaces", variant("t", uint64(0))}, // the allowed namespace types: none
+			unitProperty{"LockPersonality", variant("b", true)},
+			unitProperty{"RestrictRealtime", variant("b", true)},
+			unitProperty{"RestrictAddressFamilies", variant("(bas)", []any{true, stringList([]string{"AF_UNIX", "AF_INET", "AF_INET6"})})},
+			unitProperty{"SystemCallFilter", variant("(bas)", []any{false, stringList([]string{"ptrace", "process_vm_readv", "process_vm_writev", "pidfd_getfd"})})},
+			unitProperty{"SystemCallErrorNumber", variant("i", int32(syscall.EPERM))},
 		)
+		if version >= 242 {
+			props = append(props, unitProperty{"RestrictSUIDSGID", variant("b", true)})
+		}
+		if version >= 244 {
+			props = append(props, unitProperty{"ProtectKernelLogs", variant("b", true)})
+		}
 	}
+	// A stop (kill message failed, sweep) ends the unit within seconds; then systemd sends SIGKILL to what is left.
+	props = append(props, unitProperty{"TimeoutStopUSec", variant("t", uint64(5*time.Second/time.Microsecond))})
 	if version >= 243 {
 		// The default OOMPolicy=stop would stop the helper with the script, and the runner would get no status.
 		props = append(props, unitProperty{"OOMPolicy", variant("s", "continue")})

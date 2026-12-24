@@ -911,6 +911,23 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
   `unknown_field`; the runner then reports without it.
 - **Incident `runner_launcher_unavailable`** (warning): an enabled binding whose profile has `launcher: false` and that is
   a target of the active revision of a live script job.
+- **Security review of R3/R4 (fixes).**
+  - `task_launcher/1`: advertised whenever the launcher works, whatever `managed_scripts`, the interpreters or
+    `deny-scripts` say; the center then sends `job_id` (and `scheduled_for`) in every claim. Before, only
+    `managed_script/1` did, so a machine with `allow_root` and a uid 0 catalog entry but no managed scripts (or with
+    `deny-scripts` on) could not run that entry centrally.
+  - Non-root task units also get `RestrictNamespaces=yes`, `LockPersonality=yes`, `RestrictRealtime=yes`,
+    `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, the runner's ptrace-class `SystemCallFilter=` (EPERM),
+    `RestrictSUIDSGID=yes` (systemd 242 or later) and `ProtectKernelLogs=yes` (244 or later). The bus hiding is not
+    repeated: systemd refuses unit management to their non-root uid. Every task unit has `TimeoutStopSec=5s`.
+  - The launcher serves up to 128 requests at once and lets more wait in the accept queue; it never closes one unread.
+  - Peer cgroup parsing takes the `0::` line only on v2 and hybrid hosts; on a pure v1 host (whose kernel still prints
+    `0::/`) it takes `name=systemd` (unit-tested on a RHEL 8 sample; VM proof open).
+  - `launcher/1` member names are matched exactly and once each (`encoding/json` alone is case-insensitive and keeps
+    the last duplicate); an exec request above 128 KiB, 128 environment entries or 64 arguments is `policy_denied`
+    before anything starts; the D-Bus authentication reply is bounded.
+  - Without `SO_PEERPIDFD`, the exec socket's second cgroup read happens after the final status (step 3), so the
+    descriptors are sent after one read; a reused PID would have to be a uid 0 process in the task unit's own cgroup.
 - **Deferred.** The VM proofs of 4.4 (cgroup v1 and hybrid, SELinux enforcing, a distribution kernel without
   `SO_PEERPIDFD`); the revision field `capture_output`; accepting a second schema version in the launcher (only `v: 1`
   exists).

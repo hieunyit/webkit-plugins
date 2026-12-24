@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -21,37 +22,54 @@ import (
 const soPeerPidfd = 77
 
 // cgroupOf returns the systemd cgroup path in the content of /proc/<pid>/cgroup: the "0::" line on cgroup v2 and
-// hybrid hosts, otherwise the line of the name=systemd hierarchy (pure v1). Any other line is ignored; a missing line
-// is an error. The comparison the callers make is an exact string match.
-func cgroupOf(content string) (string, error) {
-	var v1 string
-	haveV1 := false
+// hybrid hosts (v1 false), the line of the name=systemd hierarchy on pure v1 hosts (v1 true), where a kernel with
+// cgroup2 support still prints a "0::/" line that systemd does not use. Any other line is ignored; a missing line is an
+// error. The comparison the callers make is an exact string match.
+func cgroupOf(content string, v1 bool) (string, error) {
 	for _, line := range strings.Split(content, "\n") {
 		parts := strings.SplitN(line, ":", 3)
 		if len(parts) != 3 {
 			continue
 		}
-		if parts[0] == "0" && parts[1] == "" {
+		if !v1 && parts[0] == "0" && parts[1] == "" {
 			return parts[2], nil
 		}
-		for _, c := range strings.Split(parts[1], ",") {
-			if c == "name=systemd" {
-				v1, haveV1 = parts[2], true
+		if v1 {
+			for _, c := range strings.Split(parts[1], ",") {
+				if c == "name=systemd" {
+					return parts[2], nil
+				}
 			}
 		}
 	}
-	if haveV1 {
-		return v1, nil
+	if v1 {
+		return "", errors.New("no name=systemd line in the cgroup file")
 	}
-	return "", errors.New("no 0:: or name=systemd line in the cgroup file")
+	return "", errors.New("no 0:: line in the cgroup file")
 }
+
+// hostCgroupV1 reports a pure cgroup v1 host: neither the unified hierarchy at /sys/fs/cgroup (v2) nor the one at
+// /sys/fs/cgroup/unified (hybrid) is mounted.
+func hostCgroupV1() bool {
+	for _, p := range []string{"/sys/fs/cgroup/cgroup.controllers", "/sys/fs/cgroup/unified/cgroup.controllers"} {
+		if _, err := os.Stat(p); err == nil {
+			return false
+		}
+	}
+	if _, err := os.Stat("/sys/fs/cgroup/unified"); err == nil {
+		return false
+	}
+	return true
+}
+
+var cgroupV1 = sync.OnceValue(hostCgroupV1)
 
 func readCgroup(pid int) (string, error) {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup")
 	if err != nil {
 		return "", err
 	}
-	return cgroupOf(string(data))
+	return cgroupOf(string(data), cgroupV1())
 }
 
 // peerIdentify authenticates a connection's peer: it must be uid 0, and its systemd cgroup path is returned for the

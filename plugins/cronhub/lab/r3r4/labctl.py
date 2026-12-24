@@ -35,6 +35,15 @@ def main():
         tmp = os.path.join(CTL, "queue", "." + name)
         json.dump(offer, open(tmp, "w"))
         os.rename(tmp, os.path.join(CTL, "queue", name))
+    elif cmd == "claim-catalog":  # attempt task_id task_version
+        attempt, task_id, version = args
+        offer = {"execution_id": str(uuid.uuid4()), "target_id": str(uuid.uuid4()), "attempt_id": attempt, "revision_id": str(uuid.uuid4()),
+                 "policy_id": "lab-policy", "policy_version": "1", "task_id": task_id, "task_version": version, "job_id": JOB,
+                 "max_run_seconds": 600, "ceiling_remaining_seconds": 720}
+        name = "%020d-%s.json" % (int(time.time() * 1e6), attempt)
+        tmp = os.path.join(CTL, "queue", "." + name)
+        json.dump(offer, open(tmp, "w"))
+        os.rename(tmp, os.path.join(CTL, "queue", name))
     elif cmd == "cancel":
         open(os.path.join(CTL, "cancel", args[0]), "w").close()
     elif cmd == "wait-result":  # attempt timeout

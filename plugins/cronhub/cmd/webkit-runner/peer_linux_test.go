@@ -11,26 +11,31 @@ import (
 
 func TestCgroupOfPicksTheSystemdHierarchy(t *testing.T) {
 	const hybrid = "12:pids:/system.slice/webkit-runner.service\n11:name=systemd:/system.slice/hybrid-name.service\n0::/system.slice/webkit-runner.service\n"
+	// A RHEL 8 style pure v1 host: the kernel still prints "0::/" for the unused v2 hierarchy.
+	const rhel8 = "12:pids:/system.slice/webkit-runner.service\n2:memory:/system.slice/webkit-runner.service\n1:name=systemd:/system.slice/webkit-runner.service\n0::/\n"
 	for _, tc := range []struct {
 		name, content, want string
-		wantErr             bool
+		v1, wantErr         bool
 	}{
-		{"cgroup v2", "0::/system.slice/webkit-runner.service\n", "/system.slice/webkit-runner.service", false},
-		{"cgroup v2 without final newline", "0::/system.slice/webkit-runner.service", "/system.slice/webkit-runner.service", false},
-		{"hybrid takes the 0:: line, not name=systemd", hybrid, "/system.slice/webkit-runner.service", false},
-		{"hybrid with the unified line first", "0::/a.slice/u.service\n1:name=systemd:/b.slice/v.service\n", "/a.slice/u.service", false},
-		{"pure v1", "12:cpu,cpuacct:/system.slice/x.service\n1:name=systemd:/system.slice/x.service\n", "/system.slice/x.service", false},
-		{"pure v1 with the name in a list", "3:cpu,name=systemd:/system.slice/y.service\n", "/system.slice/y.service", false},
-		{"v1 controllers only", "12:cpu:/system.slice/x.service\n11:memory:/system.slice/x.service\n", "", true},
-		{"empty", "", "", true},
-		{"only garbage", "garbage\n\n:::\nnot a cgroup line\n", "", true},
-		{"garbage around the line", "garbage\n0::/user.slice/u.service\nmore garbage\n", "/user.slice/u.service", false},
-		{"0: with a controller is not the unified line", "0:cpu:/x\n", "", true},
-		{"a path with colons stays whole", "0::/system.slice/a:b.service\n", "/system.slice/a:b.service", false},
-		{"deleted cgroup suffix stays in the comparison", "0::/system.slice/x.service (deleted)\n", "/system.slice/x.service (deleted)", false},
+		{"cgroup v2", "0::/system.slice/webkit-runner.service\n", "/system.slice/webkit-runner.service", false, false},
+		{"cgroup v2 without final newline", "0::/system.slice/webkit-runner.service", "/system.slice/webkit-runner.service", false, false},
+		{"hybrid takes the 0:: line, not name=systemd", hybrid, "/system.slice/webkit-runner.service", false, false},
+		{"hybrid with the unified line first", "0::/a.slice/u.service\n1:name=systemd:/b.slice/v.service\n", "/a.slice/u.service", false, false},
+		{"pure v1", "12:cpu,cpuacct:/system.slice/x.service\n1:name=systemd:/system.slice/x.service\n", "/system.slice/x.service", true, false},
+		{"pure v1 ignores the kernel's 0::/ line", rhel8, "/system.slice/webkit-runner.service", true, false},
+		{"pure v1 with the name in a list", "3:cpu,name=systemd:/system.slice/y.service\n", "/system.slice/y.service", true, false},
+		{"v1 without name=systemd", "12:cpu:/system.slice/x.service\n0::/\n", "", true, true},
+		{"v2 without a 0:: line", "1:name=systemd:/system.slice/x.service\n", "", false, true},
+		{"v1 controllers only", "12:cpu:/system.slice/x.service\n11:memory:/system.slice/x.service\n", "", false, true},
+		{"empty", "", "", false, true},
+		{"only garbage", "garbage\n\n:::\nnot a cgroup line\n", "", false, true},
+		{"garbage around the line", "garbage\n0::/user.slice/u.service\nmore garbage\n", "/user.slice/u.service", false, false},
+		{"0: with a controller is not the unified line", "0:cpu:/x\n", "", false, true},
+		{"a path with colons stays whole", "0::/system.slice/a:b.service\n", "/system.slice/a:b.service", false, false},
+		{"deleted cgroup suffix stays in the comparison", "0::/system.slice/x.service (deleted)\n", "/system.slice/x.service (deleted)", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := cgroupOf(tc.content)
+			got, err := cgroupOf(tc.content, tc.v1)
 			if (err != nil) != tc.wantErr || got != tc.want {
 				t.Fatalf("got %q, %v; want %q, error=%t", got, err, tc.want, tc.wantErr)
 			}
@@ -43,7 +48,7 @@ func TestReadCgroupOfThisProcess(t *testing.T) {
 	if err != nil {
 		t.Skip("no /proc/self/cgroup")
 	}
-	want, wantErr := cgroupOf(string(data))
+	want, wantErr := cgroupOf(string(data), cgroupV1())
 	got, err := readCgroup(os.Getpid())
 	if (err != nil) != (wantErr != nil) || got != want {
 		t.Fatalf("readCgroup: %q %v, want %q %v", got, err, want, wantErr)

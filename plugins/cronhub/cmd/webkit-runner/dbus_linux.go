@@ -717,14 +717,26 @@ func (c *dbusConn) auth(uid int) error {
 	if _, err := c.conn.Write([]byte("\x00AUTH EXTERNAL " + id + "\r\n")); err != nil {
 		return err
 	}
-	line, err := c.reader.ReadString('\n')
-	if err != nil {
-		return err
+	// The reply is one short line ("OK <32 hex>"); a peer that sends more without a newline is refused.
+	var reply []byte
+	for len(reply) <= 256 {
+		b, err := c.reader.ReadByte()
+		if err != nil {
+			return err
+		}
+		reply = append(reply, b)
+		if b == '\n' {
+			break
+		}
+	}
+	line := string(reply)
+	if !strings.HasSuffix(line, "\n") {
+		return errors.New("D-Bus authentication reply too long")
 	}
 	if !strings.HasPrefix(line, "OK ") {
 		return fmt.Errorf("D-Bus authentication refused: %q", strings.TrimSpace(line))
 	}
-	_, err = c.conn.Write([]byte("BEGIN\r\n"))
+	_, err := c.conn.Write([]byte("BEGIN\r\n"))
 	return err
 }
 

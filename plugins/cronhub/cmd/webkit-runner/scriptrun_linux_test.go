@@ -206,6 +206,18 @@ func TestPrepareManagedRootCatalogEntry(t *testing.T) {
 	if !reflect.DeepEqual(q, want) || q.script {
 		t.Fatalf("got\n%+v\nwant\n%+v", q, want)
 	}
+	// deny-scripts does not touch root catalog tasks (4.5), and neither does a machine without managed scripts.
+	write(t, s.dir, denyScriptsFile)
+	s.config.Execution.ManagedScripts = false
+	if _, refused = s.prepareManaged(t.Context(), managedPlan{id: managedAttempt, jobID: execJob, runAs: runAsRoot, catalog: &entry, limit: time.Minute}); refused != nil {
+		t.Fatalf("root catalog refused under deny-scripts without managed scripts: %+v", refused)
+	}
+	// deny-root does.
+	write(t, s.dir, denyRootFile)
+	_, refused = s.prepareManaged(t.Context(), managedPlan{id: managedAttempt, jobID: execJob, runAs: runAsRoot, catalog: &entry, limit: time.Minute})
+	wantDenied(t, refused, reasonKillSwitch)
+	remove(t, s.dir, denyRootFile)
+	remove(t, s.dir, denyScriptsFile)
 	// The same entry without allow_root is refused, and so is a missing job id.
 	s.config.Execution.AllowRoot = nil
 	_, refused = s.prepareManaged(t.Context(), managedPlan{id: managedAttempt, jobID: execJob, runAs: runAsRoot, catalog: &entry})
@@ -506,8 +518,8 @@ func TestAdvertisementFollowsTheKillSwitchesAndTheLauncher(t *testing.T) {
 	write(t, s.dir, denyScriptsFile)
 	s.checkKillSwitches()
 	caps, profile := s.advertisement()
-	if hasCapability(caps, managedScriptCapability) || *profile.ManagedScripts || !*profile.Root || !*profile.Launcher {
-		t.Fatalf("deny-scripts: %v %+v", caps, profile)
+	if hasCapability(caps, managedScriptCapability) || !hasCapability(caps, taskLauncherCapability) || *profile.ManagedScripts || !*profile.Root || !*profile.Launcher {
+		t.Fatalf("deny-scripts (root catalog keeps task_launcher/1): %v %+v", caps, profile)
 	}
 	remove(t, s.dir, denyScriptsFile)
 	// deny-root: root false, scripts stay.
@@ -525,7 +537,7 @@ func TestAdvertisementFollowsTheKillSwitchesAndTheLauncher(t *testing.T) {
 	// The launcher goes away: launcher false, root false, no capability.
 	s.managed.setAvailable(false, "list failed")
 	caps, profile = s.advertisement()
-	if hasCapability(caps, managedScriptCapability) || *profile.Launcher || *profile.Root || !*profile.ManagedScripts {
+	if hasCapability(caps, managedScriptCapability) || hasCapability(caps, taskLauncherCapability) || *profile.Launcher || *profile.Root || !*profile.ManagedScripts {
 		t.Fatalf("launcher down: %v %+v", caps, profile)
 	}
 	// No managed executor at all (the launcher was never started).
@@ -541,8 +553,8 @@ func TestAdvertisementFollowsTheKillSwitchesAndTheLauncher(t *testing.T) {
 	// Root only (managed_scripts false) is an opt-in too, without the script capability.
 	s3 := newScriptRunner(t, func(e *executionConfig) { e.ManagedScripts = false })
 	caps, profile = s3.advertisement()
-	if hasCapability(caps, managedScriptCapability) || *profile.ManagedScripts || !*profile.Root || !*profile.Launcher {
-		t.Fatalf("root only: %v %+v", caps, profile)
+	if hasCapability(caps, managedScriptCapability) || !hasCapability(caps, taskLauncherCapability) || *profile.ManagedScripts || !*profile.Root || !*profile.Launcher {
+		t.Fatalf("root only (task_launcher/1 for the claim's job_id): %v %+v", caps, profile)
 	}
 }
 
@@ -569,7 +581,7 @@ func TestHeartbeatBodyCarriesTheAdvertisement(t *testing.T) {
 	defer mu.Unlock()
 	caps, _ := bodies[0]["capabilities"].([]any)
 	profile, _ := bodies[0]["profile"].(map[string]any)
-	if !reflect.DeepEqual(caps, []any{slotsCapability, longRunCapability, managedScriptCapability}) {
+	if !reflect.DeepEqual(caps, []any{slotsCapability, longRunCapability, taskLauncherCapability, managedScriptCapability}) {
 		t.Fatalf("capabilities %v", caps)
 	}
 	if profile["launcher"] != true || profile["root"] != true || profile["slots"] != float64(1) || profile["managed_scripts"] != true {

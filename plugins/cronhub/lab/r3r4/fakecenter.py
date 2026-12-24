@@ -70,6 +70,16 @@ class Handler(BaseHTTPRequestHandler):
                 os.remove(path)
             reply = dict(env)
             reply.update(offer)
+            # Like the server: job_id and scheduled_for only for a runner advertising managed_script/1 or task_launcher/1.
+            hbs = []
+            hp = os.path.join(OUT, "heartbeats.jsonl")
+            if os.path.exists(hp):
+                with open(hp) as f:
+                    hbs = [json.loads(l) for l in f if l.strip()]
+            caps = (hbs[-1].get("capabilities") or []) if hbs else []
+            if not ({"managed_script/1", "task_launcher/1"} & set(caps)):
+                reply.pop("job_id", None)
+                reply.pop("scheduled_for", None)
             reply["expires_at"] = iso(now() + timedelta(seconds=120))
             append("claims.jsonl", {"at": iso(now()), "attempt_id": reply.get("attempt_id")})
             return self.send(200, reply)

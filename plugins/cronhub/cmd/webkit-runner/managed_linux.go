@@ -512,7 +512,11 @@ func (m *managedExec) statusOutcome(ctx context.Context, q managedRequest, st *e
 		return unitOutcome(reply)
 	}
 	if helper.recheck != nil {
-		// No pidfd: the cgroup is read a second time now; a peer that is no longer in the unit was not the helper.
+		// No pidfd (kernels before 6.5): the cgroup is read a second time now, after the final status, as 4.4 step 3
+		// says ("re-checks the cgroup after receiving the first message"; the helper sends nothing before it). The
+		// descriptors were therefore handed over after a single read. A PID reused in between would have to be a uid 0
+		// process inside this task unit's own cgroup, which only the helper and its children are; the second read
+		// turns a peer that left the unit into an unknown outcome. The pidfd path has no such window.
 		if again, err := helper.recheck(); err != nil || again != helper.cgroup {
 			log.Printf("task %s: the exec peer left its unit before the status (%v); the outcome is unknown", q.id, err)
 			return outcome{status: "unknown"}
