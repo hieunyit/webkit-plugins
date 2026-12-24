@@ -1060,3 +1060,109 @@ func TestScriptRootEnumValues(t *testing.T) {
 	}
 	h.must("create_job", nil, "", h.scriptDraft("enum", governance.Manual, s.version, "backup", nil, r.id), 200)
 }
+
+// Fetch branch (a) (the active revision targets the runner) needs the same runner eligibility as the claim: no
+// managed_script/1, no profile.root for a root revision, or a paused job serves nothing (the same 404), while a Local
+// job's pre-fetch of an eligible runner and the revoke answer (409) are unchanged.
+func TestScriptFetchBranchAMatchesTheClaimEligibility(t *testing.T) {
+	h := newScriptHarness(t)
+	s := h.script("fx", "bash", "echo fx\n", nil)
+	r := h.scriptRunner("target", scriptCaps, scriptProfile(true, "backup"))
+	rootJob, _ := h.scriptJob("rooted", governance.Manual, s.version, "root", nil, r.id)
+	fetch := func() (int, string) {
+		t.Helper()
+		data, _ := json.Marshal(r.base())
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("runner_id", r.id.String())
+		req.SetPathValue("script_version_id", s.version.String())
+		w := httptest.NewRecorder()
+		h.p.machine("script_fetch")(w, asMachine(t, h.p, req, r.id))
+		return w.Code, w.Body.String()
+	}
+	if code, raw := fetch(); code != 200 {
+		t.Fatalf("eligible runner: %d %s", code, raw)
+	}
+	// No root opt-in any more: the claim would not offer the root revision, so the code is not served either.
+	h.beat(r, scriptProfile(false, "backup"))
+	if code, raw := fetch(); code != 404 {
+		t.Fatalf("root revision without profile.root: %d %s", code, raw)
+	}
+	h.beat(r, scriptProfile(true, "backup"))
+	if code, raw := fetch(); code != 200 {
+		t.Fatalf("root opt-in back: %d %s", code, raw)
+	}
+	// Without managed_script/1.
+	r.cap = []string{longRunCapability, slotsCapability, localCapability}
+	h.beat(r, scriptProfile(true, "backup"))
+	if code, raw := fetch(); code != 404 {
+		t.Fatalf("without managed_script/1: %d %s", code, raw)
+	}
+	r.cap = scriptCaps
+	h.beat(r, scriptProfile(true, "backup"))
+	// Paused job.
+	h.exec(`UPDATE cronhub.jobs SET pause_requested_at=now(),pause_requested_by=gen_random_uuid(),pause_reason='t' WHERE id=$1`, rootJob)
+	if code, raw := fetch(); code != 404 {
+		t.Fatalf("paused job: %d %s", code, raw)
+	}
+	h.exec(`UPDATE cronhub.jobs SET pause_requested_at=NULL,pause_requested_by=NULL,pause_reason=NULL WHERE id=$1`, rootJob)
+	if code, raw := fetch(); code != 200 {
+		t.Fatalf("resumed job: %d %s", code, raw)
+	}
+	// A Local job: an eligible runner pre-fetches before it acknowledges; the same runner without the opt-in does not.
+	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(14400) }, 200)
+	s2 := h.script("fx-local", "bash", "echo local\n", nil)
+	h.scriptJob("local-root", governance.Local, s2.version, "root", nil, r.id)
+	fetchOf := func(v uuid.UUID) int {
+		data, _ := json.Marshal(r.base())
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("runner_id", r.id.String())
+		req.SetPathValue("script_version_id", v.String())
+		w := httptest.NewRecorder()
+		h.p.machine("script_fetch")(w, asMachine(t, h.p, req, r.id))
+		return w.Code
+	}
+	if code := fetchOf(s2.version); code != 200 {
+		t.Fatalf("Local pre-fetch by an eligible runner: %d", code)
+	}
+	h.beat(r, scriptProfile(false, "backup"))
+	if code := fetchOf(s2.version); code != 404 {
+		t.Fatalf("Local root script without the opt-in: %d", code)
+	}
+	// Revoked stays 409 for an eligible runner.
+	h.beat(r, scriptProfile(true, "backup"))
+	h.revoke(s, 1)
+	if code, raw := fetch(); code != 409 {
+		t.Fatalf("revoked: %d %s", code, raw)
+	}
+}
+
+// Re-enrollment starts a new identity: what the old machine reported (capabilities, profile with root and accounts,
+// catalog) is gone until the new one heartbeats, so a root script is not offered or fetched in between.
+func TestReenrollClearsMachineCapabilitiesAndProfile(t *testing.T) {
+	h := newScriptHarness(t)
+	s := h.script("re", "bash", "echo re\n", nil)
+	r := h.scriptRunner("old-machine", scriptCaps, scriptProfile(true, "backup"))
+	h.scriptJob("re-root", governance.Manual, s.version, "root", nil, r.id)
+	var caps int
+	var profile string
+	read := func() {
+		h.scalar(`SELECT cardinality(capabilities) FROM cronhub.runner_bindings WHERE runner_id=$1`, &caps, r.id)
+		h.scalar(`SELECT profile::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &profile, r.id)
+	}
+	read()
+	if caps == 0 || profile == "{}" {
+		t.Fatalf("test setup: caps=%d profile=%s", caps, profile)
+	}
+	h.call("reenroll", r.id, uuid.Nil, h.version("runner_bindings", r.id), changeRequest{Reason: "new machine"}, 200)
+	read()
+	if caps != 0 || profile != "{}" {
+		t.Fatalf("after reenroll: caps=%d profile=%s", caps, profile)
+	}
+	var catalog string
+	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &catalog, r.id)
+	if catalog != "[]" {
+		t.Fatalf("catalog = %s", catalog)
+	}
+}

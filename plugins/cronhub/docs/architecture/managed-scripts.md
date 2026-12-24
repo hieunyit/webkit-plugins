@@ -620,7 +620,7 @@ changed after approval and a forged or stale advertisement.
   in `AuditActions()` adds these field names.
 - **Incident** `root_new_digest` (**critical**, grouped notification per D7; subject: job and runner). It holds for 24 h
   after a root start whose key **(runner, code reference, `run_as`, `effective_args_digest`)** has never started
-  before. The code reference is the script digest, or `task_id@version` for a catalog entry.
+  before. The code reference is the script digest (a catalog entry has none the server sees, see "Not covered" below).
   `effective_args_digest` is a column of `job_executions` (migration 00019, B1), **distinct from** the Manual
   idempotency `arguments_digest`: the SHA-256 of the canonical JSON of the revision `arguments` merged with the Manual
   values, computed when the execution is created (dispatch, Manual run, or the first Local report of the tick). The
@@ -630,6 +630,18 @@ changed after approval and a forged or stale advertisement.
   `first_started_at`. New code, new arguments to known code, or known code switched to root all open it. It is grouped
   and notified by the CH12 path with no new delivery code. This is the only real-time signal for T1, and for a **Local**
   root run it arrives only with the report, which can be hours after the start (end of a long run, or reconnection).
+  **Delivery.** The notification of a `root_new_digest` incident cannot be suppressed by a user action: it is announced
+  whenever `notified_at IS NULL`, whatever the status (acknowledged, manually resolved, or resolved by the 24 h window
+  before the first announcement), it is exempt from the 15 minute coalescing of the other kinds (digests opened in the
+  same pass share one message, later ones are announced in the next pass), and a failed delivery keeps the round
+  pending and is retried. Operators can still acknowledge and resolve it. The other critical kinds follow the same rule
+  for a user action (acknowledge or manual resolve) but stay coalesced; an auto resolution before the round (the condition cleared, or an operator fixed
+  the cause with a manual run that succeeds or a reconcile) is not announced for them.
+  **Not covered: root catalog entries.** The incident and the root badge exist only for script revisions. A root
+  *catalog* task (catalog revision, `run_as = catalog`, root decided by the machine's local catalog) is **not visible
+  to the server**: `recordRootStart` keeps first starts for `task_kind = 'script'` only, so a catalog task that runs as
+  root on a machine opens no `root_new_digest` and gets no root badge. Its only control is the machine's own catalog and
+  `allow_root`. Reporting it is a tracked follow-up (Deferred, §4.6).
 
 ### 4.4 How managed scripts and root tasks are launched (finding 4)
 
@@ -1022,6 +1034,10 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
 - **Deferred.** The VM proofs of 4.4 (cgroup v1 and hybrid, SELinux enforcing, a distribution kernel without
   `SO_PEERPIDFD`); the revision field `capture_output`; accepting a second schema version in the launcher (only `v: 1`
   exists).
+  **Root catalog reporting (follow-up of the authorization review).** Root catalog tasks are invisible to the server: the
+  runner would have to report that a catalog entry started as root (a wire field on start and on the Local report), and
+  `recordRootStart` and the incident derivation would have to accept `task_kind = 'catalog'` with the code reference
+  `task_id@version`. Not implemented; T1 and T13 state the gap.
 
 ### 4.7 Runner hardening of 2026-12-24 and isolation limits
 
@@ -1603,7 +1619,7 @@ generated clients and a diff review.
 
 | # | STRIDE | Threat | Mitigation in this design | Residual |
 |---|---|---|---|---|
-| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. Each step needs an elevated session. The audit action is the distinct `cronhub.self_approve`, with `approval_kind` labels, badge and filter. When the code first starts as root on a machine, the critical `root_new_digest` incident and notification fire. There are the machine kill switch and version revoke. | **Accepted by D3, D4 and D7: root on every opted-in machine until someone reacts.** There is **no real-time alert on the self-approval or the publish itself**; the first signal is `root_new_digest` at the first root start, which may already be the harmful run, and for a Local root run only when its report arrives, possibly hours later. Detection otherwise is audit review. Every owner is a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, audit forwarding to a SIEM rule on `cronhub.self_approve`, and `root_new_digest` routed to an external on-call (plan §3.3). |
+| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. Each step needs an elevated session. The audit action is the distinct `cronhub.self_approve`, with `approval_kind` labels, badge and filter. When the code first starts as root on a machine, the critical `root_new_digest` incident and notification fire. There are the machine kill switch and version revoke. | **Accepted by D3, D4 and D7: root on every opted-in machine until someone reacts.** There is **no real-time alert on the self-approval or the publish itself**; the first signal is `root_new_digest` at the first root start, which may already be the harmful run, and for a Local root run only when its report arrives, possibly hours later. Detection otherwise is audit review. **Root catalog entries are not visible to the server** (no badge, no `root_new_digest`, §4.3): this threat and its signal cover script revisions only. Every owner is a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, audit forwarding to a SIEM rule on `cronhub.self_approve`, and `root_new_digest` routed to an external on-call (plan §3.3). |
 | T2 | E | An editor (write, no approve) and an owner collude, or an owner approves a script version they wrote inside an editor's revision. | Same as T1. The script-author case is labelled `script_author_approved` (label and audit only, D7). | Inherent |
 | T3 | T | A database-write attacker or rogue DBA changes a script or revision. | `CHECK (sha256 = sha256(content))` and the `MATCH FULL` composite FK (referenced versions cannot change). No GRANT-based immutability is possible in an isolated plugin (§6.1). The audit chain is in core. | **Accepted for the pilot (D8):** an attacker with arbitrary SQL can insert a consistent row. Signatures by an external key would fix it. |
 | T4 | T | Bastion, TLS terminator or man in the middle swaps the script in transit. | mTLS end to end (CH05). Digest from the claim or grant, verified on the runner. | **Accepted for the pilot (D8)**, same as today for grants: a terminator trusted for both sides can forge both. |
@@ -1615,7 +1631,7 @@ generated clients and a diff review.
 | T10 | E | A runner process compromise. | Unchanged boundary: the runner already supervises tasks as root. With root enabled it is root-equivalent (§4.4). Hardening: no inbound ports, egress only to Webkit. | Unchanged |
 | T11 | D | Long or parallel runs exhaust machine resources. | Transient units with `MemoryMax`/`TasksMax`, their own OOM scope and `OOMPolicy=continue` (systemd ≥ 243) for every script and root task; pools and the shared `max_tasks` semaphore; run cap; the catalog drop-in with `OOMPolicy=continue` required for catalog concurrency. | Catalog tasks without the drop-in keep today's single-slot behaviour. |
 | T12 | D | Renewal and check load: 1 000 runners × slots, about 1.5 renewals per minute per run, each running `Machines.RequireInTx` (once per request since §2.3, single gate) under the binding row lock. | Batched check (one per runner, 10 s after the first 10 min), time-budgeted sweep, CH14 re-run (§11.3). | To be measured |
-| T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | — |
+| T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | **Root catalog tasks leave no root trail on the server**: `root_first_starts`, the badge and `root_new_digest` cover script revisions only (§4.3); the machine's own catalog is the record. |
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |
 | T17 | E | A local non-root process connects to the exec or launcher socket, or impersonates the helper or the runner. | Both sockets root-only (0700 directory, 0600 socket); exec peer must be uid 0 in the exact `cronhub-task-<uuid>.service` cgroup, launcher peer uid 0 in `webkit-runner.service`; `SO_PEERPIDFD` or a double read against PID reuse; one connection per attempt. | Local root is out of scope. |
 | T18 | E | The runner manages units itself, or unit-management rights leak beyond CronHub. | systemd grants unit management to every uid 0 caller whatever its capabilities, so the control is reachability. The runner unit hides `/run/dbus` and all of `/run/systemd` except the journal sockets, at directory level so that `daemon-reexec` and a dbus restart do not undo it. This is shipped with R1 on every runner and tested by a unit-file test and lab P05B/P05R. The runner checks at start and every 30 s and exits (status 6) if it can connect. The launcher is the only CronHub bus client; it and the non-root task helpers hold `CAP_WAKE_ALARM` so the runner cannot read them (the script below a helper can be read, so non-root task units hide the bus too, T25), and it acts only on `cronhub-task-<uuid>` units for the authenticated runner. No polkit rule is shipped. Other root services keep the rights every root process already had. | T25 |

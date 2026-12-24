@@ -65,7 +65,13 @@ core change is needed.
   1 000 runners going offline are one message per recipient. The plan's *recovery* notice is not implemented (a message when a
   group clears); it is a follow-up, not part of CH12.
 - Rate limit: at most one **round** per (scope, kind) per 15 minutes (`incident_notify_state`). Incidents opened inside the window
-  wait and are counted in the next round. An incident that was acknowledged or resolved before its turn is never announced.
+  wait and are counted in the next round. An open incident is announced; a warning that was acknowledged or resolved before its turn is not. A **critical**
+  incident that a user acknowledged or manually resolved before its turn is still announced (an operator action never
+  suppresses a critical notification), and `root_new_digest` is announced in every state, including an automatic
+  resolution, and is exempt from this rate limit (each new digest goes out on the next pass; digests of one pass share a
+  message). Residual: for the other critical kinds an *auto* resolution (the condition cleared, or an operator fixed the
+  cause, e.g. a manual run that succeeds or a reconcile) before the round is not announced. Migration 00028 marks the
+  historical rows that match this rule as announced, so the upgrade sends no wave of old notifications.
 - A **round** is claimed in its own short transaction: the unannounced open incidents are marked `notified_at`, and the count,
   severity and up to three labels are frozen in the state row. The message is then delivered to the eligible recipients in
   user-id order; each batch is one transaction that sends and records `delivered_through` (the last recipient handled) together.
