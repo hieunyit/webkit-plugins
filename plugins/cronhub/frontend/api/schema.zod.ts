@@ -370,6 +370,8 @@ export const CreateRevisionSchema = /* @__PURE__ */ (() =>
     timezone: z.string().optional(),
     offline_ttl_seconds: z.int().min(300).max(14400).optional(),
     max_run_seconds: z.int().min(60).max(21600).optional(),
+    concurrency_policy: z.enum(['skip', 'queue', 'parallel']).optional(),
+    max_parallel: z.int().min(1).max(8).optional(),
     task_kind: z.enum(['catalog', 'script']).optional(),
     script_version_id: z.uuid().optional(),
     run_as: z.string().regex(new RegExp('^[a-z_][a-z0-9_-]{0,31}$')).optional(),

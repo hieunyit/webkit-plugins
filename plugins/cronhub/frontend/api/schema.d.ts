@@ -1384,6 +1384,13 @@ export interface components {
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
             /**
+             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision accepts only skip until R2.
+             * @enum {string}
+             */
+            concurrency_policy?: "skip" | "queue" | "parallel";
+            /** @description Simultaneous runs per machine. 2-8 with parallel (422 /max_parallel when missing or out of range), otherwise 1. */
+            max_parallel?: number;
+            /**
              * @description catalog (default) runs a catalog entry of the runner; script runs a managed script version (B6). A script revision has no catalog_id or catalog_version (422 when given); policy_id and policy_version stay required.
              * @enum {string}
              */
