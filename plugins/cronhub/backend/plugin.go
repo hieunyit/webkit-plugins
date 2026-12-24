@@ -35,6 +35,7 @@ type Plugin struct {
 
 // Init initializes the CronHub plugin with runtime dependencies.
 func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
+	d.Tx = withAutoPlan(d.Tx)
 	p.deps = d
 	p.incidentRebuild.start(p.now())
 	p.sizeGate()
