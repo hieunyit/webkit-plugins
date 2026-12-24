@@ -16,8 +16,9 @@ import (
 //	    may claim, and what a Local runner fetches before it acknowledges the offer);
 //	(b) the revision of an attempt of the runner that is not finished (a claim in hand, a run in flight, also after
 //	    the job moved on to another revision: the run drains);
-//	(c) the revision of a Local schedule the runner still owns (stopped_at IS NULL), so a runner that lost its cache
-//	    during a handover can fetch again until it stops.
+//	(c) the revision of a Local schedule the runner still owns inside its window (stopped_at IS NULL and valid_until
+//	    in the future), so a runner that lost its cache during a handover can fetch again until it stops; an expired
+//	    window grants nothing.
 //
 // Nothing else matches: another runner's job, another scope (the script row is in the caller's scope too), a version
 // that no such revision pins (approved or drafted but not published, a newer version of the same script) and a version
@@ -35,7 +36,7 @@ const fetchScriptSQL = `SELECT v.id,encode(v.sha256,'hex'),v.interpreter,v.param
              JOIN cronhub.job_revisions r ON r.id=t.revision_id
              WHERE t.runner_id=$4 AND t.scope_id=$2 AND a.finished_at IS NULL AND r.script_version_id=v.id)
    OR EXISTS(SELECT FROM cronhub.schedule_assignments sa JOIN cronhub.job_revisions r ON r.id=sa.revision_id
-             WHERE sa.runner_id=$4 AND sa.stopped_at IS NULL AND r.script_version_id=v.id))`
+             WHERE sa.runner_id=$4 AND sa.stopped_at IS NULL AND sa.valid_until>clock_timestamp() AND r.script_version_id=v.id))`
 
 // fetchScript answers POST /cronhub/runners/{runner_id}/scripts/{script_version_id}: the version's content with its
 // digest, interpreter and parameters contract, as JSON (the content is valid UTF-8 by construction, section 6.1).
@@ -53,7 +54,9 @@ func (p *Plugin) fetchScript(ctx context.Context, tx pgx.Tx, m machineMessage, s
 	err := tx.QueryRow(ctx, fetchScriptSQL, version, scope, env, m.Runner).Scan(&id, &digest, &interp, &params, &size, &content, &revoked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if p.deps.Log != nil {
-			p.deps.Log.Warn("cronhub: script fetch refused", "runner", m.Runner.String(), "script_version", version.String())
+			// Keys from the Webkit log allowlist (anything else is logged as [FILTERED]): actor is the runner, target_id
+			// the version it asked for.
+			p.deps.Log.Warn("cronhub: script fetch refused", "reason", "not_readable", "actor", m.Runner.String(), "target_id", version.String())
 		}
 		return nil, err
 	}

@@ -214,7 +214,7 @@
       "arguments": "Giá trị tham số",
       "argumentsHint": "Cố định cho mọi lần chạy theo lịch. Để trống để dùng giá trị mặc định.",
       "argumentsHintManual": "Cố định cho các lần chạy theo lịch. Tham số mà người vận hành nhập khi chạy tay có thể để trống ở đây.",
-      "quotingReminder": "Giá trị đến script dưới dạng biến môi trường CRONHUB_PARAM_<TÊN>, không bao giờ là đối số dòng lệnh. Luôn đặt trong dấu nháy khi dùng (\"$CRONHUB_PARAM_TÊN\") và không truyền vào eval hay sh -c.",
+      "quotingReminder": "Giá trị đến script dưới dạng biến môi trường CRONHUB_PARAM_<TÊN>, không bao giờ là đối số dòng lệnh. Luôn đặt trong dấu nháy khi dùng (\"$CRONHUB_PARAM_TÊN\"), không truyền vào eval hay sh -c, và kết thúc tùy chọn của lệnh bằng -- trước giá trị (cp -- \"$CRONHUB_PARAM_SRC\" ...), vì giá trị có thể bắt đầu bằng '-'.",
       "digest": "Mã băm script (SHA-256)",
       "versionLine": "{{slug}} v{{number}}",
       "noPolicy": "Không gian làm việc chưa chọn danh mục và chính sách. Hãy chọn trong Cài đặt trước.",

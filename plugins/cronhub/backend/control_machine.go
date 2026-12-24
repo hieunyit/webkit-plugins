@@ -141,8 +141,20 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 		if id, err := uuid.Parse(r.PathValue("script_version_id")); err != nil || id == uuid.Nil || id.String() != r.PathValue("script_version_id") {
 			errs = append(errs, apierr.Field("/script_version_id", apierr.FieldInvalidFormat, "script_version_id must be a canonical lowercase UUID"))
 		}
-		if m.Attempt != uuid.Nil || m.Execution != uuid.Nil || m.Target != uuid.Nil || m.Revision != uuid.Nil || m.Job != uuid.Nil {
-			errs = append(errs, apierr.Field("/attempt_id", apierr.FieldInvalidFormat, "A fetch carries no attempt addressing"))
+		// Strict envelope: any other member of the machine message (attempt addressing, tasks, capabilities, profile,
+		// log, ...) is refused, so a fetch can never be mistaken for, or smuggle, another message.
+		var members map[string]json.RawMessage
+		data, _ := json.Marshal(m)
+		_ = json.Unmarshal(data, &members)
+		for _, k := range sortedKeys(members) {
+			switch k {
+			case "protocol_version", "runner_id", "scope_id", "environment":
+			default:
+				if string(members[k]) == `"`+uuid.Nil.String()+`"` {
+					continue // uuid.UUID is an array: omitempty keeps an absent id as the nil UUID
+				}
+				errs = append(errs, apierr.Field("/"+k, apierr.FieldUnknownField, "A fetch carries only protocol_version, runner_id, scope_id and environment"))
+			}
 		}
 		return errs
 	}
@@ -603,10 +615,10 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 	var ceiling time.Time
 	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,b.capabilities @> ARRAY[$10::text],
  lease.occurred_at+make_interval(secs=>least(r.max_run_seconds,$11::int)+$12::int),
- j.archived_at IS NULL AND c.generation=$8 AND `+settingsMatchSQL+` AND `+notRevokedSQL+`
+ coalesce(j.archived_at IS NULL AND c.generation=$8 AND `+settingsMatchSQL+` AND `+notRevokedSQL+`
  AND (a.started_at IS NOT NULL OR (j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL
   AND `+taskOfferedSQL+`
-  AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds)),
+  AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds)),false),
  r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`'
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id

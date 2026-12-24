@@ -133,3 +133,10 @@ func TestLocalScriptDigestCoversEverySnapshotField(t *testing.T) {
 		t.Fatal("catalog and script digests collide")
 	}
 }
+
+func TestRootEnumValueSafeSet(t *testing.T) {
+	p := scripts.Param{Name: "m", Type: scripts.TypeEnum, Values: []string{"ok", "a b"}}
+	if scripts.ValidateValue(p, "a b", false) != nil || scripts.ValidateValue(p, "a b", true) == nil || scripts.ValidateValue(p, "ok", true) != nil {
+		t.Fatal("enum root safe set")
+	}
+}

@@ -214,7 +214,7 @@
       "arguments": "Argument values",
       "argumentsHint": "Fixed for every scheduled run. Leave a value empty to use the default.",
       "argumentsHintManual": "Fixed for scheduled runs. A parameter that operators set on a Manual run may stay empty here.",
-      "quotingReminder": "Values reach the script as CRONHUB_PARAM_<NAME> environment variables, never as command-line arguments. Always quote them in the script (\"$CRONHUB_PARAM_NAME\") and never pass them to eval or sh -c.",
+      "quotingReminder": "Values reach the script as CRONHUB_PARAM_<NAME> environment variables, never as command-line arguments. Always quote them in the script (\"$CRONHUB_PARAM_NAME\"), never pass them to eval or sh -c, and end a command's options with -- before a value (cp -- \"$CRONHUB_PARAM_SRC\" ...), because a value may start with '-'.",
       "digest": "Script digest (SHA-256)",
       "versionLine": "{{slug}} v{{number}}",
       "noPolicy": "The workspace has no catalog and policy selected yet. Choose them in Settings first.",

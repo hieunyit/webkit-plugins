@@ -815,7 +815,9 @@ Value sources:
   `boolean`, or a `string` whose values must match **both** its own `pattern` and the fixed safe set
   `^[A-Za-z0-9._:/@+-]{1,256}$` (no whitespace, quotes, `$`, backtick, `;`, `|`, `&`, `<`, `>`, `*`, `?`). A pattern
   alone is not enough because an author can write a permissive one. Otherwise the revision is refused with `422
-  /parameters/<i>`. The UI explains why.
+  /parameters/<i>`. The UI explains why. As built (B6, §6.9), the set applies to **every string a root script can
+  receive**: revision values, defaults, Manual values, and every value of an `enum` parameter
+  (`/parameters/<i>/values/<j>`), since any of them can be chosen.
 
 **Delivery.** Values reach the script as environment variables `CRONHUB_PARAM_<NAME>`, never as argv, which other users
 can read in `/proc/*/cmdline`, and never by string interpolation. The editor shows a quoting reminder.
@@ -1001,7 +1003,8 @@ implements.
   required parameter needs a revision value or a default, except a `manual` parameter of a Manual job. **Root:** every
   string a root script can receive (revision values, the non-manual defaults it falls back to, Manual values) must also
   match `^[A-Za-z0-9._:/@+-]{1,256}$`; a Manual string default is checked by `RootErrors` (`/parameters/<i>/default`), a
-  non-manual default by `/parameters/<i>`. This is stricter than §6.3 (which names Manual values only): an approved
+  non-manual default by `/parameters/<i>`, and every value of an enum parameter by `/parameters/<i>/values/<j>` (a
+  revision or Manual enum value is checked again at `/arguments/<name>`). This is stricter than §6.3 (which names Manual values only): an approved
   value still reaches a root shell, so the same set applies.
 - **Effective arguments.** `effective = defaults ← revision values ← Manual values`, each value canonical (string,
   int64, bool). `effective_args_digest` is the SHA-256 of `json.Marshal` of that map (keys sorted, no whitespace, integers
@@ -1027,11 +1030,23 @@ implements.
 - **Fetch authorization** (`fetchScriptSQL`, one statement): the version is in the runner's scope and is pinned by (a)
   the active revision of a live job of the runner's scope and environment that lists the runner in `target_ids`, (b) the
   revision of an unfinished attempt of the runner (a run drains after the job moved on or was archived), or (c) the
-  revision of a Local assignment the runner has not stopped. Everything else, including a missing version, another
+  revision of a Local assignment the runner has not stopped and whose window has not expired (`valid_until` in the
+  future). Everything else, including a missing version, another
   runner's job, another scope and an approved-but-unpublished revision, is the same 404 body. The revoked flag is read
   after that, so 409 `script_revoked` only reaches a runner that may read the version. An archived script is served
-  (its published revisions keep running). A refused fetch is logged (`cronhub: script fetch refused`, runner and
-  version); fetches are not audited and the plugin API has no metrics registry, so there is no counter yet.
+  (its published revisions keep running). A refused fetch is logged (`cronhub: script fetch refused`, with the
+  allowlisted keys `actor` = runner and `target_id` = version; other keys would be `[FILTERED]` by the Webkit log
+  allowlist); fetches are not audited and the plugin API has no metrics registry, so there is no counter yet. The
+  body is the strict envelope: any other machine-message member is 422 `unknown_field`. **Follow-up:** no per-runner
+  rate limit on fetch yet (a fetch costs one indexed query and at most 256 KiB; the runner caches by digest). Add one
+  with the fetch counter if the load run shows abuse or cost.
+- **NULL safety.** Every eligibility fragment (`taskOfferedSQL`, `scriptOfferedSQL`, `settingsMatchSQL`) and the
+  `allowed`/`ready` columns are `coalesce(..., false)`, and the profile is tested with `@>`: profile keys are optional
+  (a heartbeat without a profile clears it to `{}`), and a NULL scanned into a Go bool would roll back a whole
+  dispatch pass (stopping Central dispatch for every job behind it) or answer 500 to check and start.
+- **Executions created elsewhere.** Every path that creates a script execution must call `stampExecution` (today:
+  dispatch, Manual run, Local report). A future rerun path must do the same; as a guard, the claim delivery fills a
+  missing `effective_args_digest` from exactly the values it delivers and never changes a stamped one.
 - **Root first starts and the incident.** `machineAttempt` inserts into `root_first_starts` (`code_ref` =
   `sha256:<hex>`, `run_as`, `effective_args_digest`, `first_started_at` = the server instant, `attempt_id`)
   `ON CONFLICT DO NOTHING` in the transaction of the first accepted start of a root script; `localReport` does the same

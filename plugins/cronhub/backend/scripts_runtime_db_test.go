@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -906,4 +907,151 @@ func TestScriptCentralDispatch(t *testing.T) {
 	if offered, claim := r.claim(); offered == nil || string(claim["arguments"]) != `{"n":2,"unit":"nginx"}` {
 		t.Fatalf("capable target claim: %v", claim)
 	}
+}
+
+// Review P0: a runner whose heartbeat carries no profile (older build, or the profile cleared) has no "root" key. The
+// eligibility must read that as "not offered", never NULL: dispatch keeps going for every other job, and check, the
+// batched check and start answer canceled instead of failing.
+func TestScriptProfileWithoutRootIsNullSafe(t *testing.T) {
+	h := newScriptHarness(t)
+	s := h.script("tick", "bash", "echo tick\n", nil)
+	root := h.scriptRunner("root", scriptCaps, scriptProfile(true, "backup"))
+	plain := h.scriptRunner("plain", scriptCaps, scriptProfile(false, "backup"))
+	bad, _ := h.scriptJob("tick", governance.Central, s.version, "root", nil, root.id)
+	good, _ := h.scriptJob("tock", governance.Central, s.version, "backup", nil, plain.id)
+	manual, _ := h.scriptJob("fix", governance.Manual, s.version, "root", nil, root.id)
+	if code, body := h.runWith(manual, nil); code != 200 {
+		t.Fatalf("run: %d %v", code, body)
+	}
+	claimed, _ := root.claim()
+	if claimed == nil {
+		t.Fatal("root attempt not offered")
+	}
+	h.beat(root, nil) // keeps managed_script/1, profile cleared to {}
+
+	// The root job is ordered first; it must not stop the pass.
+	for i, j := range []uuid.UUID{bad, good} {
+		h.exec(`UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '3 minute' WHERE job_id=$1`, j)
+		h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '1 minute'-make_interval(secs=>$2) WHERE job_id=$1`, j, 10-i)
+	}
+	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
+		t.Fatalf("dispatch with a profile without root: %v", err)
+	}
+	var goodQueued, badDenied int
+	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='queued'`, &goodQueued, good)
+	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='policy_denied'`, &badDenied, bad)
+	if goodQueued != 1 || badDenied != 1 {
+		t.Fatalf("after dispatch: healthy queued=%d, root policy_denied=%d", goodQueued, badDenied)
+	}
+
+	// Single check, batched check and start of the claimed root attempt: 200 canceled, never 500.
+	if code, body := root.send("check", *claimed); code != 200 || string(body["canceled"]) != "true" {
+		t.Fatalf("check: %d %v", code, body)
+	}
+	batch := root.base()
+	batch.Attempts = []attemptTarget{{Attempt: claimed.Attempt, Execution: claimed.Execution, Target: claimed.Target, Revision: claimed.Revision}}
+	if code, body := root.send("attempts_check", batch); code != 200 || !bytes.Contains(body["attempts"], []byte(`"canceled":true`)) {
+		t.Fatalf("batched check: %d %v", code, body)
+	}
+	start := *claimed
+	start.Event = uuid.New()
+	if code, body := root.send("start", start); code != 200 || string(body["canceled"]) != "true" {
+		t.Fatalf("start: %d %v", code, body)
+	}
+}
+
+// Review P2-5/6/7 and the log keys: an expired Local window grants no fetch, the fetch envelope is strict, the refusal
+// log uses allowlisted keys, and an execution created without the stamp is stamped from what the claim delivers.
+func TestScriptFetchWindowEnvelopeAndLog(t *testing.T) {
+	h := newScriptHarness(t)
+	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(14400) }, 200)
+	s := h.script("local", "bash", "echo local\n", nil)
+	r := h.scriptRunner("local", scriptCaps, scriptProfile(false, "backup"))
+	job, rev := h.scriptJob("local", governance.Local, s.version, "backup", nil, r.id)
+	// An assignment of an old revision that pins the version, its job now active on a catalog revision.
+	fetch := func(m machineMessage) (int, map[string]json.RawMessage) {
+		t.Helper()
+		data, _ := json.Marshal(m)
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("runner_id", r.id.String())
+		req.SetPathValue("script_version_id", s.version.String())
+		w := httptest.NewRecorder()
+		h.p.machine("script_fetch")(w, req)
+		var body map[string]json.RawMessage
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		return w.Code, body
+	}
+	// Strict envelope.
+	m := r.base()
+	m.Capabilities = []string{managedScriptCapability}
+	if code, body := fetch(m); code != 422 || !bytes.Contains(body["errors"], []byte(`"/capabilities"`)) {
+		t.Fatalf("fetch with capabilities: %d %v", code, body)
+	}
+	// Only the Local assignment authorizes now: the active revision targets another runner.
+	h.exec(`INSERT INTO cronhub.schedule_assignments(job_id,revision_id,runner_id,effective_from,valid_until) VALUES($1,$2,$3,now()-interval '2 hours',now()+interval '1 hour')`, job, rev, r.id)
+	other := h.scriptRunner("other", scriptCaps, scriptProfile(false, "backup"))
+	h.exec(`UPDATE cronhub.job_revisions SET target_ids=ARRAY[$2::uuid] WHERE id=$1`, rev, other.id)
+	if code, body := fetch(r.base()); code != 200 {
+		t.Fatalf("fetch inside the Local window: %d %v", code, body)
+	}
+	h.exec(`UPDATE cronhub.schedule_assignments SET valid_until=now()-interval '1 minute' WHERE job_id=$1`, job)
+	var logged bytes.Buffer
+	h.p.deps.Log = slog.New(slog.NewJSONHandler(&logged, nil))
+	if code, _ := fetch(r.base()); code != 404 {
+		t.Fatalf("fetch after the Local window expired: %d", code)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(logged.Bytes(), &rec); err != nil {
+		t.Fatalf("log: %v %s", err, logged.String())
+	}
+	// Keys of the Webkit default log allowlist (go/internal/platform/log/log.go); anything else is [FILTERED].
+	allowed := map[string]bool{"time": true, "level": true, "msg": true, "reason": true, "actor": true, "target_id": true}
+	for k := range rec {
+		if !allowed[k] {
+			t.Fatalf("log key %q is not allowlisted: %v", k, rec)
+		}
+	}
+	if rec["actor"] != r.id.String() || rec["target_id"] != s.version.String() {
+		t.Fatalf("log record %v", rec)
+	}
+}
+
+func TestScriptClaimStampsAnUnstampedExecution(t *testing.T) {
+	h := newScriptHarness(t)
+	s := h.script("fix", "bash", "echo fix\n", []map[string]any{{"name": "unit", "type": "string", "required": true, "manual": true}})
+	r := h.scriptRunner("r", scriptCaps, scriptProfile(true, "backup"))
+	job, _ := h.scriptJob("fix", governance.Manual, s.version, "root", nil, r.id)
+	code, out := h.runWith(job, map[string]any{"unit": "nginx"})
+	if code != 200 {
+		t.Fatalf("run: %d %v", code, out)
+	}
+	h.exec(`UPDATE cronhub.job_executions SET effective_args_digest=NULL WHERE id=$1`, out["id"])
+	offered, _ := r.claim()
+	if offered == nil {
+		t.Fatal("not offered")
+	}
+	var eff []byte
+	h.scalar(`SELECT effective_args_digest FROM cronhub.job_executions WHERE id=$1`, &eff, out["id"])
+	if want := sha256.Sum256([]byte(`{"unit":"nginx"}`)); !bytes.Equal(eff, want[:]) {
+		t.Fatalf("restamped digest %x", eff)
+	}
+	r.start(*offered)
+	var roots int
+	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts`, &roots)
+	if roots != 1 {
+		t.Fatalf("%d root first starts", roots)
+	}
+}
+
+// Review P2-4: every enum value of a root revision is inside the safe set.
+func TestScriptRootEnumValues(t *testing.T) {
+	h := newScriptHarness(t)
+	s := h.script("enum", "bash", "echo x\n", []map[string]any{{"name": "mode", "type": "enum", "required": true, "manual": true, "values": []string{"fast", "very slow"}}})
+	r := h.scriptRunner("r", scriptCaps, scriptProfile(true, "backup"))
+	body := h.must("create_job", nil, "", h.scriptDraft("enum", governance.Manual, s.version, "root", nil, r.id), 422)
+	if p := pointers(body); !slices.Equal(p, []string{"/parameters/0/values/1"}) {
+		t.Fatalf("root enum: %v", p)
+	}
+	h.must("create_job", nil, "", h.scriptDraft("enum", governance.Manual, s.version, "backup", nil, r.id), 200)
 }

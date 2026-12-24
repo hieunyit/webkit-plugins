@@ -71,10 +71,10 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT t.id,t.runner_id,t.env,a.id,
  EXISTS(SELECT FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
         WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND ot.id<>t.id AND oa.finished_at IS NULL),
- (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL AND
+ coalesce(b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL AND
   `+taskOfferedSQL+`
   AND (r.max_run_seconds=$2 OR b.capabilities @> ARRAY[$3::text])
-  AND r.max_run_seconds<=(SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=t.scope_id))
+  AND r.max_run_seconds<=(SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=t.scope_id),false)
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id LEFT JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id
  WHERE t.execution_id=$1`, id, longRunThresholdSeconds, longRunCapability)

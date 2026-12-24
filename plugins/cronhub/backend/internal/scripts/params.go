@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 
@@ -187,7 +188,7 @@ func secretField(i int, field string) apierr.FieldError {
 }
 
 // ValidateValue checks one value against its contract entry. root additionally applies the fixed safe set to a
-// string, as a Manual parameter of a root revision requires. The message never repeats the value.
+// string or enum value: every string a root script receives must be inside it. The message never repeats the value.
 func ValidateValue(p Param, v any, root bool) error {
 	switch p.Type {
 	case TypeString:
@@ -228,12 +229,13 @@ func ValidateValue(p Param, v any, root bool) error {
 		if !ok {
 			return fmt.Errorf("must be one of the enum values")
 		}
-		for _, e := range p.Values {
-			if e == s {
-				return nil
-			}
+		if !slices.Contains(p.Values, s) {
+			return fmt.Errorf("must be one of the enum values")
 		}
-		return fmt.Errorf("must be one of the enum values")
+		// An enum value reaches a root script as a string like any other (section 6.3).
+		if root && !RootSafeString.MatchString(s) {
+			return fmt.Errorf("must match ^[A-Za-z0-9._:/@+-]{1,256}$")
+		}
 	default:
 		return fmt.Errorf("unknown type")
 	}

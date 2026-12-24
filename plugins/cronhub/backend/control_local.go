@@ -239,7 +239,7 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 	var offlineMax, maxRunCap int
 	var rootOffered bool
 	if err := tx.QueryRow(ctx, `SELECT b.capabilities,b.catalog,coalesce((SELECT s.offline_max_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),
- coalesce((SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),coalesce(b.profile->'root'='true'::jsonb,false)
+ coalesce((SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=$2),0),coalesce(b.profile @> '{"root":true}'::jsonb,false)
  FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax, &maxRunCap, &rootOffered); err != nil {
 		return nil, nil, err
 	}

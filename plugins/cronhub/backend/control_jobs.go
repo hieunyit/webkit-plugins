@@ -248,7 +248,7 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	rows, err := tx.Query(ctx, `SELECT t.i-1,CASE WHEN b.runner_id IS NULL THEN 'target'
  WHEN $13='`+taskKindScript+`' AND NOT b.capabilities @> ARRAY[$16::text] THEN 'script'
  WHEN $13='`+taskKindScript+`' AND NOT coalesce(b.profile->'interpreters' ? $14,false) THEN 'interpreter'
- WHEN $13='`+taskKindScript+`' AND NOT (CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile->'root'='true'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END) THEN 'run_as'
+ WHEN $13='`+taskKindScript+`' AND NOT (CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END) THEN 'run_as'
  WHEN $10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
  CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
  FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
@@ -257,8 +257,8 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
  AND ($13='`+taskKindScript+`' OR b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
  AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
  WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text])
- OR ($13='`+taskKindScript+`' AND NOT (b.capabilities @> ARRAY[$16::text] AND coalesce(b.profile->'interpreters' ? $14,false)
-     AND CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile->'root'='true'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END))
+ OR ($13='`+taskKindScript+`' AND NOT (coalesce(b.capabilities @> ARRAY[$16::text],false) AND coalesce(b.profile->'interpreters' ? $14,false)
+     AND CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END))
  OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
  ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
 		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability)

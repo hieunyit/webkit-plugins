@@ -45,25 +45,32 @@ const (
 // runAsName is the shape of an account name a revision may name: a POSIX-style user name.
 var runAsName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
+// The eligibility fragments below are used as booleans in WHERE clauses, in join conditions and in selected columns
+// that Go scans into bool. Each one is NULL-safe (coalesce(..., false) or IS NULL tests): a NULL there would be
+// scanned as an error (a rolled-back dispatch pass or a 500 on check) instead of "not eligible". runner_bindings
+// columns may be missing entirely in a LEFT JOIN, and profile keys are optional (a heartbeat without a profile
+// clears it to {}).
+
 // scriptOfferedSQL holds when the runner binding b may run the script revision r: it advertises managed_script/1,
 // root only with profile.root true (the machine's opt-in as it reports it; the runner re-checks at start), and the
 // pinned version is not revoked (section 6.7).
-const scriptOfferedSQL = `(b.capabilities @> ARRAY['` + managedScriptCapability + `'] AND (r.run_as<>'` + runAsRoot + `' OR b.profile->'root'='true'::jsonb)
- AND NOT EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=r.script_version_id))`
+const scriptOfferedSQL = `coalesce(b.capabilities @> ARRAY['` + managedScriptCapability + `']
+ AND (r.run_as<>'` + runAsRoot + `' OR b.profile @> '{"root":true}'::jsonb)
+ AND NOT EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=r.script_version_id),false)`
 
 // taskOfferedSQL is the per-runner half of the eligibility of revision r for binding b: a catalog revision needs its
 // (task, policy) entry in the runner's advertised catalog, a script revision needs scriptOfferedSQL. A script
 // revision has no catalog entry (catalog_id is NULL), so the catalog half alone would never match it.
-const taskOfferedSQL = `(CASE WHEN r.task_kind='` + taskKindScript + `' THEN ` + scriptOfferedSQL + `
- ELSE b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version)) END)`
+const taskOfferedSQL = `coalesce(CASE WHEN r.task_kind='` + taskKindScript + `' THEN ` + scriptOfferedSQL + `
+ ELSE b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version)) END,false)`
 
 // settingsMatchSQL is the workspace half (section 6.8): the settings s still name the revision's policy, and its
 // catalog entry for a catalog revision. A script revision has no catalog half.
-const settingsMatchSQL = `((s.policy_id,s.policy_version)=(r.policy_id,r.policy_version)
- AND (r.task_kind='` + taskKindScript + `' OR (s.catalog_id,s.catalog_version)=(r.catalog_id,r.catalog_version)))`
+const settingsMatchSQL = `coalesce((s.policy_id,s.policy_version)=(r.policy_id,r.policy_version)
+ AND (r.task_kind='` + taskKindScript + `' OR (s.catalog_id,s.catalog_version)=(r.catalog_id,r.catalog_version)),false)`
 
 // notRevokedSQL holds unless revision r pins a revoked version. Unlike taskOfferedSQL it also applies to an attempt
-// that already started: a revoke kills a running Central attempt (lease_revoked), section 6.7.
+// that already started: a revoke kills a running Central attempt (lease_revoked), section 6.7. Never NULL.
 const notRevokedSQL = `(r.script_version_id IS NULL OR NOT EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=r.script_version_id))`
 
 // scriptPin is the script version a revision pins, as the server read it.
@@ -263,6 +270,19 @@ func revisionArgumentErrors(pin scriptPin, raw map[string]json.RawMessage, runAs
 	}
 	if root {
 		errs = append(errs, scripts.RootErrors(pin.contract)...)
+		// Every enum value can reach the script (as the revision value, the default or a Manual choice), so a root
+		// revision needs all of them inside the safe set.
+		for i, p := range pin.contract {
+			if p.Type != scripts.TypeEnum {
+				continue
+			}
+			for j, v := range p.Values {
+				if !scripts.RootSafeString.MatchString(v) {
+					errs = append(errs, apierr.Field(fmt.Sprintf("/parameters/%d/values/%d", i, j), apierr.FieldInvalidFormat,
+						"A script that runs as root only receives strings matching ^[A-Za-z0-9._:/@+-]{1,256}$; this enum value does not"))
+				}
+			}
+		}
 	}
 	return values, errs
 }
@@ -388,6 +408,19 @@ func loadScriptDelivery(ctx context.Context, tx pgx.Tx, revision, execution uuid
 		return d, err
 	}
 	d.Arguments = effectiveArguments(contract, rev, manual)
+	if execution != uuid.Nil {
+		// Guard for execution paths that do not stamp (a future rerun, a row written by older code): what is delivered
+		// must be what effective_args_digest says, and the root first start needs the digest. Every path that creates
+		// a script execution should call stampExecution itself (ADR 6.9); this only fills a missing digest, from the
+		// same values it delivers, and never changes a stamped one.
+		digest, err := argumentsDigest(d.Arguments)
+		if err != nil {
+			return d, err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE cronhub.job_executions SET effective_args_digest=$2 WHERE id=$1 AND effective_args_digest IS NULL`, execution, digest); err != nil {
+			return d, err
+		}
+	}
 	return d, nil
 }
 
