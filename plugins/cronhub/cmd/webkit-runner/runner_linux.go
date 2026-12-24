@@ -47,7 +47,10 @@ const (
 
 	// Renewal retries: a short in-call burst, then a longer cooldown between
 	// bursts while the old credential (24 h, renewed with 12 h left) is valid.
-	renewAttempts     = 5
+	renewAttempts = 5
+	// renewInCallBudget bounds the waiting of one in-call renewal burst, Retry-After included: the main loop must keep
+	// heartbeating well inside the server's offline threshold (90 s); the rest is the nextRenew cooldown.
+	renewInCallBudget = 40 * time.Second
 	renewBackoffBase  = 2 * time.Second
 	renewBackoffMax   = 30 * time.Second
 	renewCooldownBase = time.Minute
@@ -97,6 +100,13 @@ type runner struct {
 	// sleep and jitter are replaced in tests; nil selects real time.
 	sleep  func(context.Context, time.Duration) error
 	jitter func() float64
+	// spreadStart: the first cycle waits a random part of the poll interval (see startOffset). Set by main only, so
+	// tests that drive run() keep their timing.
+	spreadStart bool
+	// checkResume is when the checker may ask again after a 429/503 with Retry-After (runner clock; a time.Time, so a
+	// monotonic reading is kept, and it is clamped when read, so a clock step cannot park the checker).
+	checkMu     sync.Mutex
+	checkResume time.Time
 	// onFirstRenewal is called, when set, after the lease of an attempt was renewed for the first time. The runner
 	// itself persists that fact in the attempt record (see unknownRetryDeadline); this is only a test hook.
 	onFirstRenewal func()
@@ -153,10 +163,19 @@ func (r *runner) run(parent context.Context, creds credentials) error {
 	checking := make(chan struct{})
 	go func() { defer close(checking); r.checkLoop(ctx) }()
 	defer func() { cancel(); <-checking; r.workers.Wait() }()
+	offset := r.spreadStart
 	for ctx.Err() == nil {
 		var err error
 		if creds, err = r.maybeRenew(ctx, creds); err != nil {
 			return err
+		}
+		if offset {
+			// After the renewal check, so a credential that is due is not kept waiting; a wake (a finished run) or a
+			// drain ends the wait.
+			offset = false
+			if r.waitStart(ctx) {
+				continue
+			}
 		}
 		retry, fatal := r.cycle(ctx)
 		if fatal != nil {
@@ -182,13 +201,35 @@ func (r *runner) run(parent context.Context, creds credentials) error {
 // nextDelay is the poll interval, extended with capped exponential backoff
 // while consecutive cycles keep failing (network, 5xx, 429).
 func (r *runner) nextDelay(retry error) time.Duration {
-	delay := time.Duration(r.config.PollSeconds) * time.Second
+	poll := time.Duration(r.config.PollSeconds) * time.Second
 	if retry == nil {
 		r.cycleFailures = 0
-		return delay
+		return pollDelay(poll, r.jitterFunc())
 	}
 	r.cycleFailures++
-	return delay + backoffDelay(cycleBackoffBase, cycleBackoffMax, r.cycleFailures-1, r.jitterFunc())
+	delay := poll + backoffDelay(cycleBackoffBase, cycleBackoffMax, r.cycleFailures-1, r.jitterFunc())
+	// A server that says when to come back (Retry-After on 429/503) is obeyed when that is later than the backoff.
+	return max(delay, retryAfterDelay(retry, r.jitterFunc()))
+}
+
+// waitStart waits the random start offset, ending early on a wake or a drain request. It reports whether the loop must
+// look at its state again (context ended or drain begun).
+func (r *runner) waitStart(ctx context.Context) bool {
+	timer := time.NewTimer(r.startOffset())
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return true
+	case <-timer.C:
+	case <-r.wakeChannel():
+	}
+	return ctx.Err() != nil
+}
+
+// startOffset is the random phase of the first cycle, uniform in [0, poll), so a fleet that was started together (a
+// deployment, a reboot, a server restart that dropped every connection) does not claim in lockstep.
+func (r *runner) startOffset() time.Duration {
+	return time.Duration(float64(time.Duration(r.config.PollSeconds)*time.Second) * r.jitterFunc()())
 }
 
 // renew exchanges the current credential for a fresh generation. The old pair
@@ -207,6 +248,7 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 	// response, may hide a renewal the server committed.
 	mayBeLost := r.lostSuspect || wasPending && !r.renewTried
 	r.renewTried = true
+	began, waited := r.nowFunc()(), time.Duration(0)
 	for attempt := 0; ; attempt++ {
 		creds, err := exchangeCredentials(ctx, r.state, r.client, "/api/v1/auth/machine-renewals", old.Generation)
 		if err == nil {
@@ -241,10 +283,11 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			}
 			return credentials{}, r.requireReenroll(old, err, mayBeLost)
 		}
-		if attempt+1 >= renewAttempts {
+		delay := max(backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc()), retryAfterDelay(err, r.jitterFunc()))
+		if attempt+1 >= renewAttempts || max(waited, r.nowFunc()().Sub(began))+delay > renewInCallBudget {
 			return credentials{}, fmt.Errorf("%w: %v", errRenewalDeferred, err)
 		}
-		delay := backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc())
+		waited += delay
 		log.Printf("credential renewal failed (%v); retrying in %s", err, delay)
 		if err := r.sleepFunc()(ctx, delay); err != nil {
 			return credentials{}, err

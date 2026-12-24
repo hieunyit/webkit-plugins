@@ -2,7 +2,10 @@ package backend
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
+	"sync/atomic"
+	"time"
 
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
@@ -52,7 +55,39 @@ var errIdempotencyReused = errors.New("idempotency key reused with a different r
 // version, 422 field validation or idempotency_key_reused, 428 If-Match missing, 503 dependency unavailable, 500 anything else
 // (the cause is logged by the host and never put in the body).
 func controlError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errUnavailable) {
+		logUnavailable(r, err)
+	}
 	httpx.Fail(w, r, toProblem(err))
+}
+
+// unavailableLog is the plugin logger, set by Init. A 503 `unavailable` is the plugin's own answer (a dependency
+// missing or a wait ended); the 503 `plugin_unavailable` of the Webkit host (concurrency or rate ceiling of the
+// plugin, with Retry-After) never reaches the plugin and is not logged here.
+var (
+	unavailableLog     atomic.Pointer[slog.Logger]
+	unavailableLastLog atomic.Int64 // unix nanoseconds of the last record
+	unavailableSkipped atomic.Int64 // records suppressed since then
+)
+
+// unavailableLogEvery bounds the log under a storm: one record a second per process, with the number skipped.
+const unavailableLogEvery = time.Second
+
+// logUnavailable records why the plugin answered 503, with keys of the Webkit log allowlist only (never the path,
+// which carries identifiers).
+func logUnavailable(r *http.Request, err error) {
+	log := unavailableLog.Load()
+	if log == nil {
+		return
+	}
+	now := time.Now().UnixNano()
+	last := unavailableLastLog.Load()
+	if now-last < int64(unavailableLogEvery) || !unavailableLastLog.CompareAndSwap(last, now) {
+		unavailableSkipped.Add(1)
+		return
+	}
+	log.Warn("cronhub: request answered 503", "reason", "dependency_unavailable", "method", r.Method,
+		"err", err.Error(), "count", unavailableSkipped.Swap(0)+1)
 }
 
 func toProblem(err error) error {
@@ -64,7 +99,7 @@ func toProblem(err error) error {
 	case errors.Is(err, errInput), errors.Is(err, ledger.ErrInvalid), errors.Is(err, governance.ErrInvalid):
 		return apierr.InvalidRequest("Invalid request").WithCause(err)
 	case errors.Is(err, errUnavailable):
-		return apierr.Unavailable(0).WithCause(err)
+		return apierr.Unavailable(1).WithCause(err)
 	case errors.Is(err, module.ErrReauthenticationRequired), errors.Is(err, module.ErrPermissionDenied):
 		return apierr.From(err)
 	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ledger.ErrNotFound), errors.Is(err, governance.ErrNotFound):

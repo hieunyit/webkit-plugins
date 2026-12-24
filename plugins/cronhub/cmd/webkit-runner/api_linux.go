@@ -655,7 +655,11 @@ func (a *apiClient) postLimit(ctx context.Context, path string, payload, respons
 	for _, e := range problem.Errors {
 		unknown = unknown || e.Code == "unknown_field"
 	}
-	return 0, &statusError{status: resp.StatusCode, code: problem.Code, unknownField: unknown}
+	failure := &statusError{status: resp.StatusCode, code: problem.Code, unknownField: unknown}
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		failure.retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), a.now())
+	}
+	return 0, failure
 }
 
 func newEventID() (string, error) {

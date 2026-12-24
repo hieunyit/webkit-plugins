@@ -358,7 +358,8 @@ func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *at
 		}
 		limit = r.scriptLimit(offer)
 		q, refused := r.prepareManaged(ctx, managedPlan{id: offer.AttemptID, jobID: offer.JobID, script: offer.Script, runAs: offer.RunAs,
-			args: args, ids: scriptIDs(offer), limit: limit})
+			args: args, ids: scriptIDs(offer), limit: limit,
+			fetchUntil: earliest(offer.ExpiresAt, r.nowFunc()().Add(scriptFetchBudget))})
 		if refused != nil {
 			return *refused
 		}
@@ -570,6 +571,9 @@ func (r *runner) dueChecks(now time.Time, slow bool) []*attemptWorker {
 // the route, one request per attempt otherwise. A failure that says nothing about an attempt (network, 5xx, 429, a
 // credential problem) changes nothing: the lease is the authority and its renewal ends a run that has lost it.
 func (r *runner) checkRound(ctx context.Context) {
+	if r.checksPaused() {
+		return // the server asked (Retry-After) to be left alone for a moment; the lease renewal is the authority
+	}
 	client := r.api()
 	batched := client.slotsAccepted() && !client.noBatchCheck.Load()
 	sentAt := r.nowFunc()()
@@ -597,6 +601,7 @@ func (r *runner) checkRound(ctx context.Context) {
 			client.noBatchCheck.Store(true)
 			log.Printf("the server has no batched check route; checking attempts one at a time")
 		case retryable(err):
+			r.pauseChecks(err)
 			return
 		default:
 			// A refusal of the batch says nothing about one attempt: ask one by one this round.
@@ -612,9 +617,38 @@ func (r *runner) checkRound(ctx context.Context) {
 		default:
 			if _, definitive := rejected(err); definitive {
 				w.post(checkVerdict{lost: true})
+			} else if r.pauseChecks(err) {
+				return
 			}
 		}
 	}
+}
+
+// pauseChecks honours a Retry-After on a refused check: no round starts before it ends. It is bounded by
+// retryAfterCap and only delays the cancellation check; renewals are scheduled by the lease renewer, which keeps its
+// own deadline. It reports whether it paused.
+func (r *runner) pauseChecks(err error) bool {
+	d := retryAfterDelay(err, r.jitterFunc())
+	if d <= 0 {
+		return false
+	}
+	r.checkMu.Lock()
+	r.checkResume = r.nowFunc()().Add(d)
+	r.checkMu.Unlock()
+	return true
+}
+
+// checksPaused: a pause longer than the longest one pauseChecks sets (the clock stepped back) is dropped.
+func (r *runner) checksPaused() bool {
+	now := r.nowFunc()()
+	r.checkMu.Lock()
+	defer r.checkMu.Unlock()
+	left := r.checkResume.Sub(now)
+	if left > time.Duration(float64(retryAfterCap)*(1+retryAfterSpread)) {
+		r.checkResume = time.Time{}
+		return false
+	}
+	return left > 0
 }
 
 func verdictOf(canceled *bool, missing bool, ceilingRemaining *int, sent time.Time) checkVerdict {

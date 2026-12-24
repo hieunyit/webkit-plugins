@@ -30,6 +30,7 @@ type renewalFixture struct {
 	heartbeats      int
 	delays          []time.Duration
 	onSleep         func()
+	onHeartbeat     func()
 }
 
 func newRenewalFixture(t *testing.T) *renewalFixture {
@@ -49,6 +50,9 @@ func newRenewalFixture(t *testing.T) *renewalFixture {
 			f.heartbeats++
 			status := f.heartbeatStatus
 			f.mu.Unlock()
+			if f.onHeartbeat != nil {
+				f.onHeartbeat()
+			}
 			w.WriteHeader(status)
 			return
 		}

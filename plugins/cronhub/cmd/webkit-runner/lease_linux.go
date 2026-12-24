@@ -102,8 +102,9 @@ func (l *leaseRenewer) step(ctx context.Context, call func(eventID string, numbe
 	// Network error, 5xx, 429 or a credential problem: not a verdict on the
 	// attempt. Retry inside the remaining lease; if it runs out first the
 	// next step ends the attempt.
-	delay := backoffDelay(renewRetryBase, renewRetryMax, l.failures, l.r.jitterFunc())
+	delay := max(backoffDelay(renewRetryBase, renewRetryMax, l.failures, l.r.jitterFunc()), retryAfterDelay(err, l.r.jitterFunc()))
 	l.failures++
+	// The cap below is what keeps a Retry-After from ever pushing a renewal past the lease.
 	if left := l.deadline.Sub(now); delay > left/2 {
 		delay = left / 2
 	}

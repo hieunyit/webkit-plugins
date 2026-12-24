@@ -403,6 +403,15 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 
+Burst smoothing. The first cycle of a process waits a random part of `poll_seconds` (uniform in [0, poll)), and every
+regular poll waits `poll_seconds` shortened by up to 20 %, so a fleet that started together drifts apart instead of
+claiming in the same second after each tick; work is never delayed by more than one poll interval. A 429 or 503 with
+`Retry-After` (seconds or HTTP-date) makes the next cycle, credential renewal retry and lease renewal retry wait at
+least that long, capped at 30 s and spread by up to 25 %. A lease renewal is still retried no later than half of the
+lease that is left, so a `Retry-After` can never push a renewal past the lease; the cancellation check pauses for the same
+bounded time (the lease renewal, not the check, ends a run that lost its lease). Because a poll is shortened by 10 % on
+average, a steady fleet sends about 11 % more claims than with a fixed poll.
+
 Reporting retries only failures that can succeed later: network errors,
 401 (a credential problem, not a verdict on the attempt), 408, 429 and 5xx,
 with growing backoff between cycles (capped at two minutes). A 409 for an

@@ -158,7 +158,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		return err
 	}
 	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser,
-		switches: newKillSwitches(*path), cache: newScriptCache(cfg.StateDir, time.Now)}
+		switches: newKillSwitches(*path), cache: newScriptCache(cfg.StateDir, time.Now), spreadStart: true}
 	defer func() { service.client.http.CloseIdleConnections() }()
 	client.advertise = service.advertisement
 	go service.killSwitchLoop(ctx, killSwitchInterval)
