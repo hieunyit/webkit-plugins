@@ -93,6 +93,8 @@ missed, unknown, skipped), seeded as it would accumulate from the job mix above.
 | I3 | EXPLAIN ANALYZE of its heaviest statement: no sequential scan over `execution_attempts`; execution time <= 1 s |
 | I4 | Dispatch pass (`cronhub.dispatch`) duration at the same volume: p95 <= 10 s |
 
+**I3 scope (owner decision, 2026-12-24):** I3 applies only to the per-minute incident pass (the statement that runs every minute inside `cronhub.incidents`). The hourly state reconciliation is not gated by I3; its timing is reported for information only. The I3 numbers above are unchanged.
+
 ## 8. Rollback drill (0.4.x schema to 0.5.0 and back)
 
 | ID | Threshold |

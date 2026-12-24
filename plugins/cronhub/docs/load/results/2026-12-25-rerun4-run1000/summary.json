@@ -1,0 +1,1583 @@
+{
+  "label": "run1000",
+  "loadgen_version": "ch14-2",
+  "webkit_ref": "3433d0d2cffce9cf8a6bcb7a66a236db3d235179",
+  "plugin_sha": "9d71e23d9a38",
+  "hosts": 1000,
+  "replicas": 2,
+  "poll_seconds": "5s",
+  "runner_jitter": true,
+  "started": "2026-12-25T03:41:23.114622055+07:00",
+  "measure_from": "2026-12-25T03:45:00+07:00",
+  "measure_to": "2026-12-25T04:00:00+07:00",
+  "ended": "2026-12-25T04:00:21.834738434+07:00",
+  "drained": true,
+  "chaos_events": [
+    {
+      "at": "2026-12-25T03:50:00.000275885+07:00",
+      "offset": "5m0s",
+      "action": "restart",
+      "service": "webkit2",
+      "done": "2026-12-25T03:50:02.013102368+07:00"
+    },
+    {
+      "at": "2026-12-25T03:55:00.000464154+07:00",
+      "offset": "10m0s",
+      "action": "restart",
+      "service": "webkit",
+      "done": "2026-12-25T03:55:02.281229979+07:00"
+    }
+  ],
+  "client_counters": {
+    "cycle_backoffs": 3378,
+    "dropped_connections": 15,
+    "enrolled": 1000,
+    "offers_claimed": 3362,
+    "probes": 18,
+    "probes_accepted": 0,
+    "probes_refused": 18,
+    "replica_failovers": 844,
+    "requests_sent": 326107,
+    "results_accepted": 3174,
+    "results_rejected_by_server": 188,
+    "simulated_executions": 3174
+  },
+  "results_reported_by_status": {
+    "failed": 290,
+    "succeeded": 2869,
+    "unknown": 15
+  },
+  "latency_by_op_and_class": {
+    "check": {
+      "burst": {
+        "n": 395,
+        "p50_ms": 15.121999740600586,
+        "p95_ms": 64.14900207519531,
+        "p99_ms": 192.73599243164062,
+        "p999_ms": 237.0229949951172,
+        "max_ms": 237.0229949951172,
+        "errors": 0
+      },
+      "normal": {
+        "n": 1317,
+        "p50_ms": 15.142000198364258,
+        "p95_ms": 176.63900756835938,
+        "p99_ms": 307.99200439453125,
+        "p999_ms": 353.2659912109375,
+        "max_ms": 432.4960021972656,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 4299,
+        "p50_ms": 17.884000778198242,
+        "p95_ms": 331.7909851074219,
+        "p99_ms": 430.62298583984375,
+        "p999_ms": 526.8250122070312,
+        "max_ms": 571.5590209960938,
+        "errors": 3
+      }
+    },
+    "claim": {
+      "burst": {
+        "n": 25954,
+        "p50_ms": 15.234000205993652,
+        "p95_ms": 46.952999114990234,
+        "p99_ms": 375.9150085449219,
+        "p999_ms": 1241.8060302734375,
+        "max_ms": 1767.220947265625,
+        "errors": 0
+      },
+      "normal": {
+        "n": 90831,
+        "p50_ms": 14.833999633789062,
+        "p95_ms": 35.19599914550781,
+        "p99_ms": 174.6719970703125,
+        "p999_ms": 347.2860107421875,
+        "max_ms": 478.5469970703125,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 74727,
+        "p50_ms": 15.784000396728516,
+        "p95_ms": 160.2790069580078,
+        "p99_ms": 382.4570007324219,
+        "p999_ms": 661.4860229492188,
+        "max_ms": 1007.1320190429688,
+        "errors": 626
+      }
+    },
+    "enroll": {
+      "burst": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "normal": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 0,
+        "p50_ms": 0,
+        "p95_ms": 0,
+        "p99_ms": 0,
+        "p999_ms": 0,
+        "max_ms": 0,
+        "errors": 0
+      }
+    },
+    "heartbeat": {
+      "burst": {
+        "n": 6797,
+        "p50_ms": 14.776000022888184,
+        "p95_ms": 213.83999633789062,
+        "p99_ms": 856.2429809570312,
+        "p999_ms": 1696.634033203125,
+        "max_ms": 1879.449951171875,
+        "errors": 0
+      },
+      "normal": {
+        "n": 22935,
+        "p50_ms": 14.20199966430664,
+        "p95_ms": 32.369998931884766,
+        "p99_ms": 156.3209991455078,
+        "p999_ms": 343.197998046875,
+        "max_ms": 447.1470031738281,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 20677,
+        "p50_ms": 15.409000396728516,
+        "p95_ms": 249.03399658203125,
+        "p99_ms": 409.9549865722656,
+        "p999_ms": 716.739990234375,
+        "max_ms": 1052.7860107421875,
+        "errors": 215
+      }
+    },
+    "probe": {
+      "burst": {
+        "n": 2,
+        "p50_ms": 5.169000148773193,
+        "p95_ms": 8.029999732971191,
+        "p99_ms": 8.029999732971191,
+        "p999_ms": 8.029999732971191,
+        "max_ms": 8.029999732971191,
+        "errors": 0
+      },
+      "normal": {
+        "n": 10,
+        "p50_ms": 7.920000076293945,
+        "p95_ms": 82.46399688720703,
+        "p99_ms": 82.46399688720703,
+        "p999_ms": 82.46399688720703,
+        "max_ms": 82.46399688720703,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 2,
+        "p50_ms": 8.710000038146973,
+        "p95_ms": 24.143999099731445,
+        "p99_ms": 24.143999099731445,
+        "p999_ms": 24.143999099731445,
+        "max_ms": 24.143999099731445,
+        "errors": 0
+      }
+    },
+    "renew": {
+      "burst": {
+        "n": 11,
+        "p50_ms": 22.69099998474121,
+        "p95_ms": 31.19499969482422,
+        "p99_ms": 37.27399826049805,
+        "p999_ms": 37.27399826049805,
+        "max_ms": 37.27399826049805,
+        "errors": 0
+      },
+      "normal": {
+        "n": 36,
+        "p50_ms": 20.656999588012695,
+        "p95_ms": 31.67799949645996,
+        "p99_ms": 33.02299880981445,
+        "p999_ms": 33.02299880981445,
+        "max_ms": 33.02299880981445,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 140,
+        "p50_ms": 24.268999099731445,
+        "p95_ms": 266.81298828125,
+        "p99_ms": 340.0329895019531,
+        "p999_ms": 345.96600341796875,
+        "max_ms": 345.96600341796875,
+        "errors": 0
+      }
+    },
+    "result": {
+      "burst": {
+        "n": 208,
+        "p50_ms": 37.47999954223633,
+        "p95_ms": 251.3179931640625,
+        "p99_ms": 367.54998779296875,
+        "p999_ms": 387.4679870605469,
+        "max_ms": 387.4679870605469,
+        "errors": 0
+      },
+      "normal": {
+        "n": 921,
+        "p50_ms": 43.65999984741211,
+        "p95_ms": 307.07598876953125,
+        "p99_ms": 361.3299865722656,
+        "p999_ms": 450.15399169921875,
+        "max_ms": 463.239990234375,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 2077,
+        "p50_ms": 51.70500183105469,
+        "p95_ms": 411.00201416015625,
+        "p99_ms": 467.6709899902344,
+        "p999_ms": 566.6890258789062,
+        "max_ms": 571.6270141601562,
+        "errors": 0
+      }
+    },
+    "start": {
+      "burst": {
+        "n": 205,
+        "p50_ms": 140.39100646972656,
+        "p95_ms": 387.32000732421875,
+        "p99_ms": 604.5369873046875,
+        "p999_ms": 624.3350219726562,
+        "max_ms": 624.3350219726562,
+        "errors": 0
+      },
+      "normal": {
+        "n": 840,
+        "p50_ms": 48.48500061035156,
+        "p95_ms": 317.52899169921875,
+        "p99_ms": 441.8420104980469,
+        "p999_ms": 459.47601318359375,
+        "max_ms": 464.58599853515625,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 1818,
+        "p50_ms": 136.9320068359375,
+        "p95_ms": 456.1650085449219,
+        "p99_ms": 643.2529907226562,
+        "p999_ms": 784.9959716796875,
+        "max_ms": 802.4829711914062,
+        "errors": 0
+      }
+    },
+    "ui_jobs": {
+      "burst": {
+        "n": 120,
+        "p50_ms": 18.55900001525879,
+        "p95_ms": 32.257999420166016,
+        "p99_ms": 36.97100067138672,
+        "p999_ms": 36.99800109863281,
+        "max_ms": 36.99800109863281,
+        "errors": 0
+      },
+      "normal": {
+        "n": 415,
+        "p50_ms": 16.985000610351562,
+        "p95_ms": 26.613000869750977,
+        "p99_ms": 31.863000869750977,
+        "p999_ms": 40.928001403808594,
+        "max_ms": 40.928001403808594,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 365,
+        "p50_ms": 17.920000076293945,
+        "p95_ms": 27.226999282836914,
+        "p99_ms": 32.67499923706055,
+        "p999_ms": 43.297000885009766,
+        "max_ms": 43.297000885009766,
+        "errors": 3
+      }
+    },
+    "ui_overview": {
+      "burst": {
+        "n": 120,
+        "p50_ms": 11.13599967956543,
+        "p95_ms": 18.51099967956543,
+        "p99_ms": 29.052000045776367,
+        "p999_ms": 30.957000732421875,
+        "max_ms": 30.957000732421875,
+        "errors": 0
+      },
+      "normal": {
+        "n": 415,
+        "p50_ms": 15.491000175476074,
+        "p95_ms": 26.929000854492188,
+        "p99_ms": 39.05699920654297,
+        "p999_ms": 44.06399917602539,
+        "max_ms": 44.06399917602539,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 365,
+        "p50_ms": 17.194000244140625,
+        "p95_ms": 27.224000930786133,
+        "p99_ms": 35.1609992980957,
+        "p999_ms": 56.15299987792969,
+        "max_ms": 56.15299987792969,
+        "errors": 3
+      }
+    },
+    "ui_runs": {
+      "burst": {
+        "n": 120,
+        "p50_ms": 12.277000427246094,
+        "p95_ms": 19.569000244140625,
+        "p99_ms": 22.340999603271484,
+        "p999_ms": 23.426000595092773,
+        "max_ms": 23.426000595092773,
+        "errors": 0
+      },
+      "normal": {
+        "n": 415,
+        "p50_ms": 11.720000267028809,
+        "p95_ms": 18.408000946044922,
+        "p99_ms": 21.97100067138672,
+        "p999_ms": 41.72600173950195,
+        "max_ms": 41.72600173950195,
+        "errors": 0
+      },
+      "recovery": {
+        "n": 365,
+        "p50_ms": 11.984999656677246,
+        "p95_ms": 21.35700035095215,
+        "p99_ms": 26.405000686645508,
+        "p999_ms": 31.788999557495117,
+        "max_ms": 31.788999557495117,
+        "errors": 3
+      }
+    }
+  },
+  "responses_by_op_class_code": {
+    "check": {
+      "burst": {
+        "2xx": 395
+      },
+      "normal": {
+        "2xx": 1313,
+        "503 plugin_unavailable": 4
+      },
+      "recovery": {
+        "2xx": 4089,
+        "503 plugin_unavailable": 207,
+        "transport": 3
+      }
+    },
+    "claim": {
+      "burst": {
+        "2xx": 25804,
+        "503 plugin_unavailable": 150
+      },
+      "normal": {
+        "2xx": 90753,
+        "503 plugin_unavailable": 78
+      },
+      "recovery": {
+        "2xx": 73075,
+        "503 plugin_unavailable": 1026,
+        "transport": 626
+      }
+    },
+    "enroll": {
+      "burst": {},
+      "normal": {},
+      "recovery": {}
+    },
+    "heartbeat": {
+      "burst": {
+        "2xx": 6619,
+        "503 plugin_unavailable": 178
+      },
+      "normal": {
+        "2xx": 22898,
+        "503 plugin_unavailable": 37
+      },
+      "recovery": {
+        "2xx": 19729,
+        "503 plugin_unavailable": 733,
+        "transport": 215
+      }
+    },
+    "probe": {
+      "burst": {
+        "404 not_found": 1,
+        "422 validation_failed": 1
+      },
+      "normal": {
+        "404 not_found": 5,
+        "422 validation_failed": 5
+      },
+      "recovery": {
+        "404 not_found": 1,
+        "422 validation_failed": 1
+      }
+    },
+    "renew": {
+      "burst": {
+        "2xx": 11
+      },
+      "normal": {
+        "2xx": 36
+      },
+      "recovery": {
+        "2xx": 140
+      }
+    },
+    "result": {
+      "burst": {
+        "2xx": 197,
+        "409 invalid_state_transition": 6,
+        "503 plugin_unavailable": 5
+      },
+      "normal": {
+        "2xx": 897,
+        "409 invalid_state_transition": 7,
+        "503 plugin_unavailable": 17
+      },
+      "recovery": {
+        "2xx": 1586,
+        "409 invalid_state_transition": 175,
+        "503 plugin_unavailable": 316
+      }
+    },
+    "start": {
+      "burst": {
+        "2xx": 199,
+        "503 plugin_unavailable": 6
+      },
+      "normal": {
+        "2xx": 833,
+        "503 plugin_unavailable": 7
+      },
+      "recovery": {
+        "2xx": 1643,
+        "503 plugin_unavailable": 175
+      }
+    },
+    "ui_jobs": {
+      "burst": {
+        "2xx": 118,
+        "503 plugin_unavailable": 2
+      },
+      "normal": {
+        "2xx": 415
+      },
+      "recovery": {
+        "2xx": 359,
+        "503 plugin_unavailable": 3,
+        "transport": 3
+      }
+    },
+    "ui_overview": {
+      "burst": {
+        "2xx": 118,
+        "503 plugin_unavailable": 2
+      },
+      "normal": {
+        "2xx": 415
+      },
+      "recovery": {
+        "2xx": 360,
+        "503 plugin_unavailable": 2,
+        "transport": 3
+      }
+    },
+    "ui_runs": {
+      "burst": {
+        "2xx": 118,
+        "503 plugin_unavailable": 2
+      },
+      "normal": {
+        "2xx": 415
+      },
+      "recovery": {
+        "2xx": 359,
+        "503 plugin_unavailable": 3,
+        "transport": 3
+      }
+    }
+  },
+  "ledger": {
+    "executions": 1733,
+    "requested_targets": 5600,
+    "attempts": 5600,
+    "attempts_by_status": {
+      "failed": 290,
+      "missed": 2407,
+      "skipped_overlap": 19,
+      "succeeded": 2869,
+      "unknown": 15
+    },
+    "non_final_attempts": 0,
+    "targets_with_more_than_one_attempt": 0,
+    "duplicate_ticks": 0,
+    "duplicate_targets": 0,
+    "attempts_with_multiple_running_events": 0,
+    "attempts_claimed_more_than_once": 0,
+    "jobs_with_two_unreleased_assignments": 0,
+    "overlapping_assignments": 0,
+    "tick_gaps": [
+      {
+        "job": "steady-0000",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0001",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0002",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0003",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0004",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0005",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0006",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0007",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0008",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0009",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0010",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0011",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0012",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0013",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0014",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0015",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0016",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0017",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0018",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0019",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0020",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0021",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0022",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0023",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0024",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0025",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0026",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0027",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0028",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0029",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0030",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0031",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0032",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0033",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0034",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0035",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0036",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0037",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0038",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0039",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0040",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0041",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0042",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0043",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0044",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0045",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0046",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0047",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0048",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0049",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0050",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0051",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0052",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0053",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0054",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0055",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0056",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0057",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0058",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0059",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0060",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0061",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0062",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0063",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0064",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0065",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0066",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0067",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0068",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0069",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0070",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0071",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0072",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0073",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0074",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0075",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0076",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0077",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0078",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0079",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0080",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0081",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0082",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0083",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0084",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0085",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0086",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0087",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0088",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0089",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0090",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0091",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0092",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0093",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0094",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0095",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0096",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0097",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0098",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      },
+      {
+        "job": "steady-0099",
+        "missing": 1,
+        "first_missing": "2026-12-24T20:59:00Z"
+      }
+    ],
+    "dropped_attempts_checked": 15,
+    "dropped_attempts_not_unknown": 0,
+    "unknown_after_start_seconds": {
+      "n": 15,
+      "p50": 150.043532,
+      "p95": 150.0590451,
+      "max": 150.065168
+    },
+    "claim_delay_after_tick_seconds": {
+      "burst": {
+        "n": 850,
+        "p50": 10.480713000000002,
+        "p95": 35.2767984,
+        "max": 55.711815
+      },
+      "fanout": {
+        "n": 680,
+        "p50": 5.03369,
+        "p95": 13.79894175,
+        "max": 19.716434
+      },
+      "steady": {
+        "n": 1400,
+        "p50": 4.4278075,
+        "p95": 13.652998599999991,
+        "max": 57.769405
+      }
+    },
+    "last_claim_after_tick_seconds_by_job_kind": {
+      "burst": {
+        "n": 8,
+        "p50": 52.3270175,
+        "p95": 55.473346,
+        "max": 55.711815
+      },
+      "fanout": {
+        "n": 8,
+        "p50": 15.940566,
+        "p95": 19.59706825,
+        "max": 19.716434
+      },
+      "steady": {
+        "n": 1400,
+        "p50": 4.4278075,
+        "p95": 13.652998599999991,
+        "max": 57.769405
+      }
+    },
+    "tick_to_execution_created_seconds": {
+      "n": 1733,
+      "p50": 1.804338,
+      "p95": 122.1308378,
+      "max": 123.569867
+    },
+    "claimed_inside_own_minute": {
+      "attempts_of_fast_hosts": 5015,
+      "claimed_or_run": 2930
+    },
+    "incidents_by_kind": {
+      "attempt_failed": 112,
+      "attempt_unknown": 7,
+      "tick_missed": 28
+    },
+    "core_jobs": [
+      {
+        "name": "cronhub.archive_reconcile",
+        "status": "succeeded",
+        "n": 4,
+        "p95_seconds": 0.05603594999999999,
+        "max_seconds": 0.062085,
+        "max_attempt": 1
+      },
+      {
+        "name": "cronhub.dispatch",
+        "status": "queued",
+        "n": 2,
+        "p95_seconds": 0,
+        "max_seconds": 0,
+        "max_attempt": 0
+      },
+      {
+        "name": "cronhub.dispatch",
+        "status": "succeeded",
+        "n": 17,
+        "p95_seconds": 4.3552678,
+        "max_seconds": 4.771459,
+        "max_attempt": 1
+      },
+      {
+        "name": "cronhub.incidents",
+        "status": "succeeded",
+        "n": 19,
+        "p95_seconds": 0.23191409999999976,
+        "max_seconds": 0.326271,
+        "max_attempt": 1
+      }
+    ],
+    "core_jobs_duplicate_minutes": 0,
+    "pg_deadlocks": 0,
+    "max_runners_with_two_live_leases_sampled": 0,
+    "top_statements": [
+      {
+        "query": "SELECT core_api.machine_require($1)",
+        "calls": 256304,
+        "mean_ms": 1.1374000757147573,
+        "max_ms": 22.621568
+      },
+      {
+        "query": "WITH g AS MATERIALIZED (SELECT id,name FROM core_api.groups_public WHERE id=$1) SELECT id,name FROM (SELECT id,name FROM g UNION ALL SELECT scope_id AS id,scope",
+        "calls": 259474,
+        "mean_ms": 0.3350893560202589,
+        "max_ms": 16.524634
+      },
+      {
+        "query": "SELECT c.plugin_id,c.runner_id,c.service_account_id,c.scope_kind,c.scope_id,c.env,c.protocol,c.generation FROM core.machine_credentials c WHERE c.token_hash=$1 ",
+        "calls": 259452,
+        "mean_ms": 0.21611410953856636,
+        "max_ms": 12.114672
+      },
+      {
+        "query": "WITH cand AS MATERIALIZED ( SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc FROM c",
+        "calls": 194464,
+        "mean_ms": 0.28022949927492863,
+        "max_ms": 21.578381
+      },
+      {
+        "query": "(SELECT coalesce(CASE WHEN g.plugin_id IS NULL THEN session_user::text NOT LIKE 'webkit\\_plugin\\_%' -- a core role WHEN p.id IS NULL THEN false -- A2: no core.p",
+        "calls": 259488,
+        "mean_ms": 0.17821165241167317,
+        "max_ms": 9.304348000000001
+      },
+      {
+        "query": "INSERT INTO core.machine_tx_proofs (id,plugin_id,transaction_id,action,runner_id,service_account_id,scope_kind,scope_id,env,protocol,generation,human_proof,toke",
+        "calls": 256305,
+        "mean_ms": 0.1201356220089363,
+        "max_ms": 7.536873
+      },
+      {
+        "query": "UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1",
+        "calls": 50503,
+        "mean_ms": 0.5150778178128048,
+        "max_ms": 624.235856
+      },
+      {
+        "query": "SELECT least(cred_expiry, rb.expires_at, p.expires_at) FROM core.role_bindings rb JOIN core.role_permissions rp ON rp.role_id = rb.role_id AND rp.permission_cod",
+        "calls": 256305,
+        "mean_ms": 0.08715777807299803,
+        "max_ms": 7.205425
+      }
+    ]
+  },
+  "resources_measured_window": [
+    {
+      "container": "cronhub-ch14r4-run1000-db-1",
+      "samples": 180,
+      "cpu_mean_pct": 206.34677777777767,
+      "cpu_p95_pct": 298.52,
+      "cpu_max_pct": 418.36,
+      "rss_start_mib": 489.1,
+      "rss_max_mib": 518.3,
+      "rss_end_mib": 370.7,
+      "rss_growth_pct": -24.20772848088326
+    },
+    {
+      "container": "cronhub-ch14r4-run1000-mailpit-1",
+      "samples": 180,
+      "cpu_mean_pct": 1.1064999999999998,
+      "cpu_p95_pct": 14.62,
+      "cpu_max_pct": 18.18,
+      "rss_start_mib": 7.516,
+      "rss_max_mib": 11.95,
+      "rss_end_mib": 7.82,
+      "rss_growth_pct": 4.044704630122409
+    },
+    {
+      "container": "cronhub-ch14r4-run1000-redis-1",
+      "samples": 180,
+      "cpu_mean_pct": 5.100777777777778,
+      "cpu_p95_pct": 16.03,
+      "cpu_max_pct": 17.82,
+      "rss_start_mib": 7.684,
+      "rss_max_mib": 11.57,
+      "rss_end_mib": 7.707,
+      "rss_growth_pct": 0.29932326913065704
+    },
+    {
+      "container": "cronhub-ch14r4-run1000-webkit-1",
+      "samples": 180,
+      "cpu_mean_pct": 88.72905555555558,
+      "cpu_p95_pct": 144.68,
+      "cpu_max_pct": 165.59,
+      "rss_start_mib": 88.29,
+      "rss_max_mib": 105.5,
+      "rss_end_mib": 63.65,
+      "rss_growth_pct": -27.908030354513542
+    },
+    {
+      "container": "cronhub-ch14r4-run1000-webkit2-1",
+      "samples": 180,
+      "cpu_mean_pct": 90.13433333333333,
+      "cpu_p95_pct": 158.22,
+      "cpu_max_pct": 170.38,
+      "rss_start_mib": 82.87,
+      "rss_max_mib": 103,
+      "rss_end_mib": 102.2,
+      "rss_growth_pct": 23.325690841076383
+    }
+  ],
+  "client_violations": null,
+  "checks": [
+    {
+      "id": "C1",
+      "what": "processed == requested (every attempt of every tick is final or unknown)",
+      "limit": "0 non-final; attempts == targets",
+      "observed": "targets=5600 attempts=5600 non-final=0 extra-attempts=0 drained=true by-status=map[failed:290 missed:2407 skipped_overlap:19 succeeded:2869 unknown:15]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C2",
+      "what": "no duplicate execution (ticks, targets, running events, client starts)",
+      "limit": "0",
+      "observed": "dup-ticks=0 dup-targets=0 multi-running=0 client-violations=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C3",
+      "what": "no lease double owner",
+      "limit": "0",
+      "observed": "multi-claim=0 unreleased-assignments\u003e1=0 overlapping-assignments=0 max-hosts-with-2-live-leases(sampled/5s)=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C4",
+      "what": "no wrong target: cross-host probes always refused",
+      "limit": "0 accepted, probes \u003e 0",
+      "observed": "probes=18 refused=18 accepted=0 inconclusive(5xx, timeout)=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C5",
+      "what": "tick coverage: every scheduled (job, minute) has an execution",
+      "limit": "\u003c= 1 absent minute per job (replica stop)",
+      "observed": "jobs-with-gaps=100 total-missing=100 worst-per-job=1 gaps=[{steady-0000 1 2026-12-24T20:59:00Z} {steady-0001 1 2026-12-24T20:59:00Z} {steady-0002 1 2026-12-24T20:59:00Z} {steady-0003 1 2026-12-24T20:59:00Z} {steady-0004 1 2026-12-24T20:59:00Z}]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "C6",
+      "what": "dropped attempts end unknown, no retry",
+      "limit": "all unknown, 0 extra attempts",
+      "observed": "dropped=15 not-unknown=0 extra-attempts=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L1-normal",
+      "what": "claim p95 normal",
+      "limit": "\u003c= 250 ms",
+      "observed": "p95=35 ms p99.9=347 max=479 n=90831 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L1-burst",
+      "what": "claim p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=47 ms p99.9=1242 max=1767 n=25954 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L1-recovery",
+      "what": "claim p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=160 ms p99.9=661 max=1007 n=74727 errors=626",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L1-max",
+      "what": "claim worst request in normal class below the 8 s timeout",
+      "limit": "\u003c 8000 ms",
+      "observed": "max=479 ms",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L2-normal",
+      "what": "heartbeat p95 normal",
+      "limit": "\u003c= 250 ms",
+      "observed": "p95=32 ms p99.9=343 max=447 n=22935 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L2-burst",
+      "what": "heartbeat p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=214 ms p99.9=1697 max=1879 n=6797 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L2-recovery",
+      "what": "heartbeat p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=249 ms p99.9=717 max=1053 n=20677 errors=215",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L2-max",
+      "what": "heartbeat worst request in normal class below the 8 s timeout",
+      "limit": "\u003c 8000 ms",
+      "observed": "max=447 ms",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L3-normal",
+      "what": "start/renew/check p95 normal",
+      "limit": "\u003c= 300 ms",
+      "observed": "p95=318 ms p99.9=459 max=465 n=2193 errors=0",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "L3-burst",
+      "what": "start/renew/check p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=387 ms p99.9=624 max=624 n=611 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L3-recovery",
+      "what": "start/renew/check p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=456 ms p99.9=785 max=802 n=6257 errors=3",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L3-max",
+      "what": "start/renew/check worst request in normal class below the 8 s timeout",
+      "limit": "\u003c 8000 ms",
+      "observed": "max=465 ms",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L4-normal",
+      "what": "result p95 normal",
+      "limit": "\u003c= 300 ms",
+      "observed": "p95=307 ms p99.9=450 max=463 n=921 errors=0",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "L4-burst",
+      "what": "result p95 burst",
+      "limit": "\u003c= 1000 ms",
+      "observed": "p95=251 ms p99.9=387 max=387 n=208 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L4-recovery",
+      "what": "result p95 recovery",
+      "limit": "\u003c= 2000 ms",
+      "observed": "p95=411 ms p99.9=567 max=572 n=2077 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "L4-max",
+      "what": "result worst request in normal class below the 8 s timeout",
+      "limit": "\u003c 8000 ms",
+      "observed": "max=463 ms",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U1-normal",
+      "what": "ui_jobs p95 normal",
+      "limit": "\u003c= 200 ms",
+      "observed": "p95=27 ms max=41 n=415 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U1-burst",
+      "what": "ui_jobs p95 burst",
+      "limit": "\u003c= 200 ms",
+      "observed": "p95=32 ms max=37 n=120 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U2-normal",
+      "what": "ui_runs p95 normal",
+      "limit": "\u003c= 300 ms",
+      "observed": "p95=18 ms max=42 n=415 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U2-burst",
+      "what": "ui_runs p95 burst",
+      "limit": "\u003c= 300 ms",
+      "observed": "p95=20 ms max=23 n=120 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U3-normal",
+      "what": "ui_overview p95 normal",
+      "limit": "\u003c= 500 ms",
+      "observed": "p95=27 ms max=44 n=415 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "U3-burst",
+      "what": "ui_overview p95 burst",
+      "limit": "\u003c= 500 ms",
+      "observed": "p95=19 ms max=31 n=120 errors=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D1",
+      "what": "burst queue drain (last claim of a synchronized tick, fast hosts)",
+      "limit": "\u003c= 60 s",
+      "observed": "ticks=8 p50=52.3s p95=55.5s max=55.7s (claim delay p95=35.3s; tick to execution created p95=122.1s)",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D2",
+      "what": "Central attempts of fast hosts claimed inside their minute",
+      "limit": "\u003e= 99.5 %",
+      "observed": "58.42 % (2930 of 5015; the rest are missed/skipped_overlap, overlap is expected for hosts that also run a slow job)",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "D3",
+      "what": "dropped attempt reads unknown within lease + 90 s",
+      "limit": "\u003c= 210 s after start",
+      "observed": "n=15 p50=150s p95=150s max=150s",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D4",
+      "what": "client timeouts (8 s) in normal and burst classes",
+      "limit": "\u003c= 0.1 % of requests",
+      "observed": "0 of 150450 requests",
+      "verdict": "PASS"
+    },
+    {
+      "id": "D5",
+      "what": "5xx and transport failures, and 429 (plugin rate limit), in normal and burst classes",
+      "limit": "0 / 0",
+      "observed": "5xx+transport=482 429=0",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "D6",
+      "what": "401/403 outside the designed probe, and failing admin (UI) requests",
+      "limit": "0 / 0",
+      "observed": "401/403=0 ui-errors=6",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "D7",
+      "what": "rejections by code are explained (409/404 with a stable code)",
+      "limit": "no other code",
+      "observed": "[result 409 invalid_state_transition x13]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R3-cpu",
+      "what": "cronhub-ch14r4-run1000-db-1 CPU mean",
+      "limit": "\u003c= 200 %",
+      "observed": "mean=206% p95=299% max=418% n=180 rss-max=518 MiB",
+      "verdict": "FAIL"
+    },
+    {
+      "id": "R1-cronhub-ch14r4-run1000-webkit-1",
+      "what": "cronhub-ch14r4-run1000-webkit-1 CPU",
+      "limit": "mean \u003c= 150 %, p95 \u003c= 300 %",
+      "observed": "mean=89% p95=145% max=166% n=180",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R2-cronhub-ch14r4-run1000-webkit-1",
+      "what": "cronhub-ch14r4-run1000-webkit-1 RSS",
+      "limit": "\u003c= 1024 MiB",
+      "observed": "max=106 MiB",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R1-cronhub-ch14r4-run1000-webkit2-1",
+      "what": "cronhub-ch14r4-run1000-webkit2-1 CPU",
+      "limit": "mean \u003c= 150 %, p95 \u003c= 300 %",
+      "observed": "mean=90% p95=158% max=170% n=180",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R2-cronhub-ch14r4-run1000-webkit2-1",
+      "what": "cronhub-ch14r4-run1000-webkit2-1 RSS",
+      "limit": "\u003c= 1024 MiB",
+      "observed": "max=103 MiB",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R2-growth",
+      "what": "Webkit RSS growth after the last restart",
+      "limit": "\u003c= 25 %",
+      "observed": "observation window shorter than 10 minutes",
+      "verdict": "NOT MEASURED"
+    },
+    {
+      "id": "R3-conns",
+      "what": "PostgreSQL connections",
+      "limit": "\u003c= 80 % of max_connections",
+      "observed": "max=35 of 200",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R4",
+      "what": "no panic in Webkit logs, no deadlock and no lock timeout in PostgreSQL",
+      "limit": "0",
+      "observed": "panics=0 deadlock-log=0 pg_stat_database-deadlocks=0 lock-timeouts=0",
+      "verdict": "PASS"
+    },
+    {
+      "id": "R5",
+      "what": "mean time of the heaviest statements (top 8 by total time)",
+      "limit": "\u003c= 50 ms",
+      "observed": "worst mean=1.1 ms over 8 statements",
+      "verdict": "PASS"
+    },
+    {
+      "id": "H3",
+      "what": "scheduler and incident pass single-owner: no minute with two runs of one cronhub job",
+      "limit": "0",
+      "observed": "duplicate (job, minute) pairs=0; core job runs=[{cronhub.archive_reconcile succeeded 4 0.05603594999999999 0.062085 1} {cronhub.dispatch queued 2 0 0 0} {cronhub.dispatch succeeded 17 4.3552678 4.771459 1} {cronhub.incidents succeeded 19 0.23191409999999976 0.326271 1}]",
+      "verdict": "PASS"
+    },
+    {
+      "id": "H4",
+      "what": "lease renewals through either replica are accepted (no lease_revoked for a live task)",
+      "limit": "0 renewal 4xx",
+      "observed": "renew 4xx=0",
+      "verdict": "PASS"
+    }
+  ],
+  "max_pg_connections": 35,
+  "pg_max_connections": 200,
+  "log_hits": {
+    "deadlock:db": 0,
+    "lock_timeout:db": 0,
+    "panic:db": 0,
+    "panic:webkit": 0,
+    "panic:webkit2": 0
+  }
+}
