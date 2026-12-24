@@ -79,28 +79,39 @@ func (s *cronhubGroupScopeProvider) groupsSQL() string {
 		WHERE NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=historic.id)`
 }
 
+// scopeGetSQL is the keyed lookup behind Get ($1 = scope id; at most one row). The filter is inside each branch: the
+// list query in groupsSQL builds DISTINCT scope_id over every runner first, which the load run measured at 4 ms per
+// call at 100 runners.
+//
+// With groups_public the group wins; a scope id that is no group (a historic id whose group was deleted, or one only
+// the runners ever knew) resolves from cronhub.runners with the id as its name. The runners branch is guarded by
+// NOT EXISTS over the group lookup. That lookup is the CTE g, evaluated once and shared by both branches: the
+// groups_public view runs core.plugin_may_read() on every reference, so spelling the guard as a second
+// "SELECT FROM core_api.groups_public WHERE id=$1" doubled that work (and the key probe) on every miss, i.e. every
+// historic or unknown scope. The two branches stay mutually exclusive, so the row does not depend on Append order.
+func scopeGetSQL(withGroupsPublic bool) string {
+	if withGroupsPublic {
+		return scopeGetWithGroupsSQL
+	}
+	return scopeGetRunnersOnlySQL
+}
+
+const (
+	scopeGetRunnersSQL     = `SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE scope_id=$1`
+	scopeGetRunnersOnlySQL = `SELECT id,name FROM (` + scopeGetRunnersSQL + `) groups LIMIT 1`
+	scopeGetWithGroupsSQL  = `WITH g AS MATERIALIZED (SELECT id,name FROM core_api.groups_public WHERE id=$1)
+		SELECT id,name FROM (SELECT id,name FROM g UNION ALL ` + scopeGetRunnersSQL + ` AND NOT EXISTS (SELECT FROM g)) groups LIMIT 1`
+)
+
 func (s *cronhubGroupScopeProvider) Get(ctx context.Context, id uuid.UUID) (*module.ScopeInfo, error) {
 	if s.p == nil || s.p.deps.DB == nil {
 		return nil, errDBNotConfigured
 	}
 
 	// The host resolves the scope of every authorization check (every runner request, every admin write) through
-	// this method, so it is a keyed lookup: the filter is inside each branch (the list query in groupsSQL builds
-	// DISTINCT scope_id over every runner first, which the load run measured at 4 ms per call at 100 runners).
-	groups := `SELECT id,name FROM core_api.groups_public WHERE id=$1 UNION ALL `
-	if !s.p.deps.Capabilities.Has(module.CapGroupsPublic) {
-		groups = ""
-	}
-	guard := ""
-	if groups != "" {
-		guard = ` AND NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=$1)`
-	}
+	// this method, so it is a keyed lookup (see scopeGetSQL).
 	var info module.ScopeInfo
-	err := s.p.deps.DB.QueryRow(
-		ctx,
-		`SELECT id,name FROM (`+groups+`SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE scope_id=$1`+guard+`) groups LIMIT 1`,
-		id,
-	).Scan(&info.ID, &info.Name)
+	err := s.p.deps.DB.QueryRow(ctx, scopeGetSQL(s.p.deps.Capabilities.Has(module.CapGroupsPublic)), id).Scan(&info.ID, &info.Name)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, module.ErrNotFound
