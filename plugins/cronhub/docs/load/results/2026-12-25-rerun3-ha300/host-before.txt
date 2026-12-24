@@ -1,0 +1,14 @@
+start 2026-12-24T13:45:19Z waited 60s
+ 20:45:19 up 72 days,  6:48,  7 users,  load average: 4.06, 4.42, 6.42
+gifted_leakey Up 14 seconds
+cronhub-vm-rocky8 Up About an hour
+webkit-redis-1 Up 10 days (healthy)
+webkit-mailpit-1 Up 13 days (healthy)
+webkit-db-1 Up 13 days (healthy)
+gifted_leakey cpu=116.82%
+cronhub-vm-rocky8 cpu=168.40%
+webkit-redis-1 cpu=0.34%
+webkit-mailpit-1 cpu=14.87%
+webkit-db-1 cpu=14.90%
+end 2026-12-24T14:02:33Z rc=127
+ 21:02:33 up 72 days,  7:06,  7 users,  load average: 5.39, 6.77, 7.02

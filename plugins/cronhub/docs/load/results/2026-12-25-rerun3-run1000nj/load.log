@@ -1,0 +1,54 @@
+Webkit ref: e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b (source: WEBKIT_REF override)
+Image cronhub-webkit-load:e13b58b0fc4db7b8dadb90cb9d22958f27ed1b5b-71392194c897 already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-ch14r3-run1000nj_default Creating 
+ Network cronhub-ch14r3-run1000nj_default Creating 
+ Network cronhub-ch14r3-run1000nj_default Created 
+ Network cronhub-ch14r3-run1000nj_default Created 
+ Container cronhub-ch14r3-run1000nj-redis-1 Creating 
+ Container cronhub-ch14r3-run1000nj-mailpit-1 Creating 
+ Container cronhub-ch14r3-run1000nj-db-1 Creating 
+ Container cronhub-ch14r3-run1000nj-redis-1 Created 
+ Container cronhub-ch14r3-run1000nj-mailpit-1 Created 
+ Container cronhub-ch14r3-run1000nj-db-1 Created 
+ Container cronhub-ch14r3-run1000nj-db-1 Starting 
+ Container cronhub-ch14r3-run1000nj-mailpit-1 Starting 
+ Container cronhub-ch14r3-run1000nj-redis-1 Starting 
+ Container cronhub-ch14r3-run1000nj-db-1 Started 
+ Container cronhub-ch14r3-run1000nj-mailpit-1 Started 
+ Container cronhub-ch14r3-run1000nj-redis-1 Started 
+ Container cronhub-ch14r3-run1000nj-db-1 Running 
+ Container cronhub-ch14r3-run1000nj-redis-1 Running 
+ Container cronhub-ch14r3-run1000nj-migrate-1 Creating 
+ Container cronhub-ch14r3-run1000nj-migrate-1 Created 
+ Container cronhub-ch14r3-run1000nj-webkit-1 Creating 
+ Container cronhub-ch14r3-run1000nj-webkit-1 Created 
+ Container cronhub-ch14r3-run1000nj-db-1 Waiting 
+ Container cronhub-ch14r3-run1000nj-db-1 Healthy 
+ Container cronhub-ch14r3-run1000nj-migrate-1 Starting 
+ Container cronhub-ch14r3-run1000nj-migrate-1 Started 
+ Container cronhub-ch14r3-run1000nj-db-1 Waiting 
+ Container cronhub-ch14r3-run1000nj-redis-1 Waiting 
+ Container cronhub-ch14r3-run1000nj-migrate-1 Waiting 
+ Container cronhub-ch14r3-run1000nj-db-1 Healthy 
+ Container cronhub-ch14r3-run1000nj-redis-1 Healthy 
+ Container cronhub-ch14r3-run1000nj-migrate-1 Exited 
+ Container cronhub-ch14r3-run1000nj-webkit-1 Starting 
+ Container cronhub-ch14r3-run1000nj-webkit-1 Started 
+ Container cronhub-ch14r3-run1000nj-webkit2-1 Creating 
+ Container cronhub-ch14r3-run1000nj-webkit2-1 Created 
+ Container cronhub-ch14r3-run1000nj-webkit2-1 Starting 
+ Container cronhub-ch14r3-run1000nj-webkit2-1 Started 
+ Container cronhub-ch14r3-run1000nj-webkit-run-f2458f116f20 Creating 
+ Container cronhub-ch14r3-run1000nj-webkit-run-f2458f116f20 Created 
+ Container cronhub-ch14r3-run1000nj-webkit-run-586e1cf58062 Creating 
+ Container cronhub-ch14r3-run1000nj-webkit-run-586e1cf58062 Created 
+2026/12/24 19:36:23 [run1000nj] bootstrap: 1000 hosts against 2 replica(s)
+2026/12/24 19:36:36 [run1000nj] bootstrap done in 12.8s (1000 enrolled)
+2026/12/24 19:36:48 [run1000nj] 109 jobs published
+2026/12/24 19:36:48 [run1000nj] measured window 12:40:00 .. 12:55:00
+2026/12/24 19:55:00 [run1000nj] window finished: pausing 109 jobs and draining
+2026/12/24 19:55:41 [run1000nj] drain: settled=true after 39.0s
+2026/12/24 19:56:12 [run1000nj] done: 42 passed, 3 failed, 1 not measured; see /home/sysadmin/plugins/cronhub-rerun3/plugins/cronhub/docs/load/results/2026-12-25-rerun3-run1000nj/summary.md
+2026/12/24 19:56:12 loadgen: one or more thresholds failed

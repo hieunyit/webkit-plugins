@@ -1,0 +1,1 @@
+DIAGNOSTIC ONLY: run from a scratchpad copy of the repo (LOAD_REPO) whose plugins/cronhub/plugin.yaml has limits.concurrency: 128 (see plugin-yaml.diff). The worktree and the product code were not changed. The plugin sha in summary.md is the scratch copy.

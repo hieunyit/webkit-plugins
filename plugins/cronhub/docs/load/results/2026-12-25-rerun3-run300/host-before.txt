@@ -1,0 +1,12 @@
+start 2026-12-24T12:58:12Z waited 100s
+ 19:58:12 up 72 days,  6:01,  7 users,  load average: 4.23, 8.89, 9.77
+cronhub-vm-rocky8 Up 21 minutes
+webkit-redis-1 Up 10 days (healthy)
+webkit-mailpit-1 Up 13 days (healthy)
+webkit-db-1 Up 13 days (healthy)
+cronhub-vm-rocky8 cpu=228.87%
+webkit-redis-1 cpu=0.32%
+webkit-mailpit-1 cpu=0.00%
+webkit-db-1 cpu=2.31%
+end 2026-12-24T13:13:16Z rc=1
+ 20:13:16 up 72 days,  6:16,  7 users,  load average: 6.20, 6.21, 7.63
