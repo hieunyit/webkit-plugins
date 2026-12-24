@@ -758,9 +758,10 @@ func cancelAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	var addr ledger.Address
 	var ver governance.Version
 	var status ledger.Status
-	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status
- FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
- WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status)
+	var due *time.Time
+	err := tx.QueryRow(ctx, `SELECT t.execution_id,t.revision_id,t.runner_id,t.id,t.env,a.version,a.status,e.scheduled_for_utc
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.job_executions e ON e.id=t.execution_id
+ WHERE a.id=$1 AND t.scope_id=$2 FOR UPDATE OF a`, c.id, c.scope).Scan(&addr.ExecutionID, &addr.RevisionID, &addr.RunnerID, &addr.TargetID, &addr.Environment, &ver, &status, &due)
 	if err != nil {
 		return changed{}, err
 	}
@@ -773,7 +774,12 @@ func cancelAttempt(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if status == ledger.Queued || status == ledger.Claimed {
 		next = ledger.Cancelled
 	}
-	_, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: next, At: c.now, SourceID: c.key}, c.now)
+	// A tick recorded up to dispatchSkewTolerance early is cancelled at its tick: an event may not precede its execution.
+	at := c.now
+	if due != nil && due.After(at) {
+		at = *due
+	}
+	_, err = ledger.Ingest(ctx, tx, addr, ledger.Event{Status: next, At: at, SourceID: c.key}, at)
 	return changed{ID: c.id, Version: ver + 1}, err
 }
 

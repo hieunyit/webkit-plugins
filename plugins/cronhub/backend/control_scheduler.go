@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,19 +38,33 @@ func (p *Plugin) dispatch(ctx context.Context, _ module.Job) error {
 // tick setup independent of the wall-clock minute; production never changes it.
 var schedulerNow = "clock_timestamp()"
 
+// dispatchSkewTolerance is how far before a minute boundary (by the database clock) dispatch already records that
+// minute's tick. Webkit runs the dispatch job at each minute boundary plus 250 ms by the application server's clock; a
+// server whose clock is ahead of PostgreSQL by more than the 250 ms and the queue-to-run delay would otherwise see the
+// database still in the previous minute, record nothing, and record the tick one run later, after its minute, where
+// reconcile marks it missed. 3 s covers NTP-synced hosts with a wide margin (typical skew is milliseconds) and a loaded
+// queue, and is small against the 60 s minute: the tick is recorded at most 3 s before it is due, and no runner can
+// claim it earlier (claimQuery requires scheduled_for_utc<=clock_timestamp()).
+// A variable so the test suite can turn it off (TestMain) and keep every non-skew test independent of the wall-clock second.
+var dispatchSkewTolerance = 3 * time.Second
+
+func skewSQL() string {
+	return "(" + schedulerNow + "+make_interval(secs=>" + strconv.FormatFloat(dispatchSkewTolerance.Seconds(), 'f', -1, 64) + "))"
+}
+
 func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 	var ref ledger.Revision
-	var since, now time.Time
+	var since, now, dbNow time.Time
 	var kind string
 	var maxRun int
 	var policy string
-	err := tx.QueryRow(ctx, `SELECT j.scope_id,j.id,r.id,r.mode,greatest(c.checked_at,p.published_at),`+schedulerNow+`,r.max_run_seconds,r.concurrency_policy,r.task_kind
+	err := tx.QueryRow(ctx, `SELECT j.scope_id,j.id,r.id,r.mode,greatest(c.checked_at,p.published_at),`+skewSQL()+`,`+schedulerNow+`,r.max_run_seconds,r.concurrency_policy,r.task_kind
  FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.id=j.active_revision_id JOIN cronhub.schedule_cursors c ON c.job_id=j.id
  JOIN cronhub.job_publications p ON p.job_id=j.id AND p.revision_id=r.id
  JOIN cronhub.scope_settings s ON s.scope_id=j.scope_id AND `+settingsMatchSQL+`
- WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',`+schedulerNow+`)
+ WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',`+skewSQL()+`)
  AND NOT EXISTS(SELECT FROM cronhub.schedule_assignments owner WHERE owner.job_id=j.id AND owner.stopped_at IS NULL)
- ORDER BY c.checked_at,j.id LIMIT 1 FOR UPDATE OF j,c SKIP LOCKED FOR SHARE OF s SKIP LOCKED`).Scan(&ref.ScopeID, &ref.JobID, &ref.RevisionID, &ref.Mode, &since, &now, &maxRun, &policy, &kind)
+ ORDER BY c.checked_at,j.id LIMIT 1 FOR UPDATE OF j,c SKIP LOCKED FOR SHARE OF s SKIP LOCKED`).Scan(&ref.ScopeID, &ref.JobID, &ref.RevisionID, &ref.Mode, &since, &now, &dbNow, &maxRun, &policy, &kind)
 	if err != nil {
 		return err
 	}
@@ -63,7 +78,14 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	for _, tick := range ticks {
-		id, created, err := ledger.RecordOnlineTick(ctx, tx, ledger.Request{Revision: ref, ScheduledFor: tick, NotAfter: queueNotAfter(policy, tick, maxRun)}, now)
+		// The shifted now only selects the job and sets the cutoff and the cursor. Every row and event of a tick is stamped
+		// at max(database now, tick): the real instant, and the tick itself for one recorded up to the tolerance early, so
+		// nothing is ever dated in the future of its tick and a tick without skew keeps its pre-tolerance timestamps.
+		at := dbNow
+		if tick.After(at) {
+			at = tick
+		}
+		id, created, err := ledger.RecordOnlineTick(ctx, tx, ledger.Request{Revision: ref, ScheduledFor: tick, NotAfter: queueNotAfter(policy, tick, maxRun)}, at)
 		if err != nil {
 			return err
 		}
@@ -120,7 +142,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
 				continue
 			}
 			addr := ledger.Address{ScopeID: ref.ScopeID, ExecutionID: id, RevisionID: ref.RevisionID, RunnerID: s.runner, TargetID: s.target, AttemptID: s.attempt, Environment: s.env}
-			if _, err = ledger.Ingest(ctx, tx, addr, ledger.Event{SourceID: uuid.New(), Status: status, At: now}, now); err != nil {
+			if _, err = ledger.Ingest(ctx, tx, addr, ledger.Event{SourceID: uuid.New(), Status: status, At: at}, at); err != nil {
 				return err
 			}
 		}
@@ -158,10 +180,12 @@ const reconcileQuery = `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_
       THEN e.scheduled_for_utc+make_interval(secs=>coalesce(r.offline_ttl_seconds,0)+CASE WHEN r.concurrency_policy='queue' THEN r.max_run_seconds ELSE 0 END+r.max_run_seconds+300)<clock_timestamp()
       -- A queued attempt ends at its not_after (overlap policy queue); without one, at the end of the tick's minute
       -- (Manual: never). One behind an unknown attempt of its (job, runner) is never started (ADR 3.2).
-      ELSE disallowed OR unavailable
+      -- Not before the tick: an early tick (dispatchSkewTolerance) is not resolved until its minute, an outcome stamped
+      -- before scheduled_for would be refused by Ingest and abort the whole run.
+      ELSE (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc<=clock_timestamp()) AND (disallowed OR unavailable
         OR coalesce(CASE WHEN a.not_after IS NOT NULL THEN a.not_after<clock_timestamp() ELSE e.scheduled_for_utc<date_trunc('minute',clock_timestamp()) END,false)
         OR EXISTS(SELECT FROM cronhub.execution_targets ot JOIN cronhub.execution_attempts oa ON oa.target_id=ot.id
-                  WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND oa.finished_at IS NULL AND (oa.status='unknown' OR (oa.status<>'claimed' AND oa.lease_until IS NOT NULL AND oa.lease_until<=clock_timestamp())) AND oa.id<>a.id) END)
+                  WHERE ot.job_id=t.job_id AND ot.runner_id=t.runner_id AND oa.finished_at IS NULL AND (oa.status='unknown' OR (oa.status<>'claimed' AND oa.lease_until IS NOT NULL AND oa.lease_until<=clock_timestamp())) AND oa.id<>a.id)) END)
  ORDER BY a.lease_until NULLS LAST,e.created_at,a.id LIMIT 500 FOR UPDATE OF a SKIP LOCKED`
 
 func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
