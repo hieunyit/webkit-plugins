@@ -48,9 +48,13 @@ test('acknowledging needs the reason, sends the incident version and keeps it li
   const before = await adminApi().ok('GET', `/cronhub/incidents/${incidentId}?scope_id=${scope}`);
   await openTab(admin, 'incidents');
   await admin.getByRole('button', { name: `Acknowledge: ${SLUG}` }).click();
-  const sent = admin.waitForRequest((r) => /\/incidents\/[^/]+\/acknowledge\?/.test(r.url()) && r.method() === 'POST');
+  // Wait for the answer, not just the request: navigating away right after the click aborts the in-flight request and
+  // the server rolls the acknowledgement back (the cause of an intermittently empty "acknowledged" list).
+  const done = admin.waitForResponse((r) => /\/incidents\/[^/]+\/acknowledge\?/.test(r.url()) && r.request().method() === 'POST');
   await actAndConfirm(admin, 'E2E: looking into the failed run', { confirmLabel: 'Acknowledge' });
-  expect((await sent).headers()['if-match']).toBe(`"v${before.version}"`);
+  const response = await done;
+  expect(response.request().headers()['if-match']).toBe(`"v${before.version}"`);
+  expect(response.status()).toBe(200);
   // The default list shows open incidents only; the acknowledged one is under its own filter.
   await admin.goto(`/cronhub/incidents?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}&status=acknowledged`);
   await expect(row(admin, SLUG)).toContainText('Acknowledged');
