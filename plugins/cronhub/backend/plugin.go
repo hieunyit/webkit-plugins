@@ -37,6 +37,9 @@ type Plugin struct {
 func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	d.Tx = withAutoPlan(d.Tx)
 	p.deps = d
+	if d.Log != nil {
+		unavailableLog.Store(d.Log)
+	}
 	p.incidentRebuild.start(p.now())
 	p.sizeGate()
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {

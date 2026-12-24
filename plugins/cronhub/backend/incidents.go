@@ -313,7 +313,10 @@ SELECT (SELECT count(*) FROM opened), (SELECT count(*) FROM refreshed), (SELECT 
 // inserts what is missing, fixes what differs, removes what no attempt
 // backs) and removes whatever is older than $1 (the pruning of every pass). Rows written concurrently by the result
 // path are never lost: the statement works on one snapshot, an event commits together with its attempt, and a pair row
-// is only changed when it still holds the value the snapshot saw. It returns six counts: events inserted, fixed,
+// is only changed when it still holds the value the snapshot saw. The two inserts skip, before the insert, the rows the
+// snapshot already holds unchanged (an ON CONFLICT that finds a conflict for every row costs about 60 microseconds a
+// row, which was most of the hourly pass at 109 000 pairs); ON CONFLICT stays for the rows that race with the result
+// path. It returns six counts: events inserted, fixed,
 // removed from the window, and the same for pair rows; their sum is the drift that was repaired.
 //
 //	$1 state horizon (now - incidentStateHorizon)
@@ -335,7 +338,10 @@ WITH wins AS (
   RETURNING e.finished_at
 ), ev_up AS (
   INSERT INTO cronhub.incident_events AS e (attempt_id, scope_id, env, job_id, runner_id, kind, execution_id, runner_name, finished_at)
-  SELECT attempt_id, scope_id, env, job_id, runner_id, kind, execution_id, runner_name, finished_at FROM fails
+  SELECT f.attempt_id, f.scope_id, f.env, f.job_id, f.runner_id, f.kind, f.execution_id, f.runner_name, f.finished_at FROM fails f
+  WHERE NOT EXISTS (SELECT FROM cronhub.incident_events x WHERE x.attempt_id=f.attempt_id AND
+        (x.scope_id, x.env, x.job_id, x.runner_id, x.kind, x.execution_id, x.runner_name, x.finished_at)
+        IS NOT DISTINCT FROM (f.scope_id, f.env, f.job_id, f.runner_id, f.kind, f.execution_id, f.runner_name, f.finished_at))
   ON CONFLICT (attempt_id) DO UPDATE SET scope_id=excluded.scope_id, env=excluded.env, job_id=excluded.job_id,
          runner_id=excluded.runner_id, kind=excluded.kind, execution_id=excluded.execution_id,
          runner_name=excluded.runner_name, finished_at=excluded.finished_at
@@ -344,7 +350,8 @@ WITH wins AS (
                           excluded.execution_id, excluded.runner_name, excluded.finished_at)
   RETURNING (xmax = 0) AS inserted
 ), pr_new AS (
-  INSERT INTO cronhub.incident_pair_state (job_id, runner_id, last_success_at) SELECT job_id, runner_id, at FROM wins
+  INSERT INTO cronhub.incident_pair_state (job_id, runner_id, last_success_at) SELECT w.job_id, w.runner_id, w.at FROM wins w
+  WHERE NOT EXISTS (SELECT FROM cronhub.incident_pair_state x WHERE x.job_id=w.job_id AND x.runner_id=w.runner_id)
   ON CONFLICT (job_id, runner_id) DO NOTHING RETURNING 1
 ), pr_fix AS (
   UPDATE cronhub.incident_pair_state p SET last_success_at=w.at FROM wins w, pc

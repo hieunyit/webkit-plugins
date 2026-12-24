@@ -53,6 +53,7 @@ type cfg struct {
 	webkitRef      string
 	pluginSHA      string
 	skipBurst      bool
+	runnerJitter   bool
 }
 
 func main() {
@@ -76,6 +77,7 @@ func main() {
 	flag.DurationVar(&c.duration, "duration", 30*time.Minute, "measured window")
 	flag.DurationVar(&c.drain, "drain", 6*time.Minute, "longest wait for the ledger to settle after the jobs are paused")
 	flag.DurationVar(&c.poll, "poll", 5*time.Second, "runner poll_seconds")
+	flag.BoolVar(&c.runnerJitter, "runner-jitter", true, "model the runner's burst smoothing: poll jitter and Retry-After on 429/503 (false: fixed poll, as before)")
 	flag.Float64Var(&c.slowFrac, "slow", 0.10, "fraction of slow hosts")
 	flag.Float64Var(&c.dropFrac, "drop", 0.05, "fraction of hosts that drop the connection mid-run")
 	flag.StringVar(&c.out, "out", "", "output directory")
@@ -144,7 +146,7 @@ func run(ctx context.Context, c *cfg) error {
 	if _, err = db.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS pg_stat_statements`); err != nil {
 		log.Printf("pg_stat_statements unavailable: %v", err)
 	}
-	w := &world{rec: newRecorder(), endpoints: c.endpoints, caFile: c.ca, poll: c.poll, dropFor: 150 * time.Second,
+	w := &world{rec: newRecorder(), endpoints: c.endpoints, caFile: c.ca, poll: c.poll, runnerJitter: c.runnerJitter, dropFor: 150 * time.Second,
 		slowMin: 35 * time.Second, slowMax: 100 * time.Second,
 		owner: map[string]string{}, started: map[string]int{}, targets: map[string]int{}, dropIDs: map[string]bool{}}
 	prof := profileOf(c)

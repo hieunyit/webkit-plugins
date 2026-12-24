@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,8 @@ type statusError struct {
 	// unknownField: the answer names a field the server does not know (errors[].code unknown_field), which is how a
 	// server that predates a request field refuses it.
 	unknownField bool
+	// retryAfter is the server's Retry-After (seconds or HTTP-date) on a 429 or 503, zero when absent or invalid.
+	retryAfter time.Duration
 }
 
 func (e *statusError) Error() string {
@@ -95,4 +98,49 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+const (
+	// pollJitterFraction: a regular poll waits poll*(1-f*jitter), so it is never longer than the poll interval and
+	// runners that started together drift apart instead of claiming in the same second after every tick.
+	pollJitterFraction = 0.2
+	// retryAfterCap bounds what a Retry-After can ask of the runner; retryAfterSpread is the share added on top as jitter,
+	// so runners refused together do not come back together.
+	retryAfterCap    = 30 * time.Second
+	retryAfterSpread = 0.25
+	// retryAfterMaxHeader bounds the header read (a longer value is not a delay).
+	retryAfterMaxHeader = 64
+)
+
+// parseRetryAfter reads a Retry-After header: whole seconds or an HTTP-date, relative to now. An absent, invalid,
+// negative or past value is zero (no hint). The result is not capped here.
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > retryAfterMaxHeader {
+		return 0
+	}
+	if secs, err := strconv.ParseUint(value, 10, 31); err == nil {
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil && at.After(now) {
+		return at.Sub(now)
+	}
+	return 0
+}
+
+// retryAfterDelay is the wait a 429 or 503 with Retry-After asks for, capped at retryAfterCap and spread by up to
+// retryAfterSpread of itself; zero when err carries no such hint. At most retryAfterCap*(1+retryAfterSpread).
+func retryAfterDelay(err error, jitter func() float64) time.Duration {
+	var status *statusError
+	if !errors.As(err, &status) || status.retryAfter <= 0 ||
+		status.status != http.StatusTooManyRequests && status.status != http.StatusServiceUnavailable {
+		return 0
+	}
+	d := min(status.retryAfter, retryAfterCap)
+	return d + time.Duration(float64(d)*retryAfterSpread*jitter())
+}
+
+// pollDelay is one regular poll interval with its jitter: in [poll*(1-pollJitterFraction), poll].
+func pollDelay(poll time.Duration, jitter func() float64) time.Duration {
+	return poll - time.Duration(float64(poll)*pollJitterFraction*jitter())
 }

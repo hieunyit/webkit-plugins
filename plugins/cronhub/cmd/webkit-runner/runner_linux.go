@@ -97,6 +97,11 @@ type runner struct {
 	// sleep and jitter are replaced in tests; nil selects real time.
 	sleep  func(context.Context, time.Duration) error
 	jitter func() float64
+	// spreadStart: the first cycle waits a random part of the poll interval (see startOffset). Set by main only, so
+	// tests that drive run() keep their timing.
+	spreadStart bool
+	// checkResume (unix nanoseconds, runner clock) is when the checker may ask again after a 429/503 with Retry-After.
+	checkResume atomic.Int64
 	// onFirstRenewal is called, when set, after the lease of an attempt was renewed for the first time. The runner
 	// itself persists that fact in the attempt record (see unknownRetryDeadline); this is only a test hook.
 	onFirstRenewal func()
@@ -145,6 +150,11 @@ func (r *runner) run(parent context.Context, creds credentials) error {
 	checking := make(chan struct{})
 	go func() { defer close(checking); r.checkLoop(ctx) }()
 	defer func() { cancel(); <-checking; r.workers.Wait() }()
+	if r.spreadStart {
+		if err := r.sleepFunc()(ctx, r.startOffset()); err != nil {
+			return nil
+		}
+	}
 	for ctx.Err() == nil {
 		var err error
 		if creds, err = r.maybeRenew(ctx, creds); err != nil {
@@ -174,13 +184,21 @@ func (r *runner) run(parent context.Context, creds credentials) error {
 // nextDelay is the poll interval, extended with capped exponential backoff
 // while consecutive cycles keep failing (network, 5xx, 429).
 func (r *runner) nextDelay(retry error) time.Duration {
-	delay := time.Duration(r.config.PollSeconds) * time.Second
+	poll := time.Duration(r.config.PollSeconds) * time.Second
 	if retry == nil {
 		r.cycleFailures = 0
-		return delay
+		return pollDelay(poll, r.jitterFunc())
 	}
 	r.cycleFailures++
-	return delay + backoffDelay(cycleBackoffBase, cycleBackoffMax, r.cycleFailures-1, r.jitterFunc())
+	delay := poll + backoffDelay(cycleBackoffBase, cycleBackoffMax, r.cycleFailures-1, r.jitterFunc())
+	// A server that says when to come back (Retry-After on 429/503) is obeyed when that is later than the backoff.
+	return max(delay, retryAfterDelay(retry, r.jitterFunc()))
+}
+
+// startOffset is the random phase of the first cycle, uniform in [0, poll), so a fleet that was started together (a
+// deployment, a reboot, a server restart that dropped every connection) does not claim in lockstep.
+func (r *runner) startOffset() time.Duration {
+	return time.Duration(float64(time.Duration(r.config.PollSeconds)*time.Second) * r.jitterFunc()())
 }
 
 // renew exchanges the current credential for a fresh generation. The old pair
@@ -235,7 +253,7 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 		if attempt+1 >= renewAttempts {
 			return credentials{}, fmt.Errorf("%w: %v", errRenewalDeferred, err)
 		}
-		delay := backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc())
+		delay := max(backoffDelay(renewBackoffBase, renewBackoffMax, attempt, r.jitterFunc()), retryAfterDelay(err, r.jitterFunc()))
 		log.Printf("credential renewal failed (%v); retrying in %s", err, delay)
 		if err := r.sleepFunc()(ctx, delay); err != nil {
 			return credentials{}, err

@@ -514,6 +514,9 @@ func (r *runner) dueChecks(now time.Time, slow bool) []*attemptWorker {
 // the route, one request per attempt otherwise. A failure that says nothing about an attempt (network, 5xx, 429, a
 // credential problem) changes nothing: the lease is the authority and its renewal ends a run that has lost it.
 func (r *runner) checkRound(ctx context.Context) {
+	if r.nowFunc()().UnixNano() < r.checkResume.Load() {
+		return // the server asked (Retry-After) to be left alone for a moment; the lease renewal is the authority
+	}
 	client := r.api()
 	batched := client.slotsAccepted() && !client.noBatchCheck.Load()
 	sentAt := r.nowFunc()()
@@ -541,6 +544,7 @@ func (r *runner) checkRound(ctx context.Context) {
 			client.noBatchCheck.Store(true)
 			log.Printf("the server has no batched check route; checking attempts one at a time")
 		case retryable(err):
+			r.pauseChecks(err)
 			return
 		default:
 			// A refusal of the batch says nothing about one attempt: ask one by one this round.
@@ -556,9 +560,23 @@ func (r *runner) checkRound(ctx context.Context) {
 		default:
 			if _, definitive := rejected(err); definitive {
 				w.post(checkVerdict{lost: true})
+			} else if r.pauseChecks(err) {
+				return
 			}
 		}
 	}
+}
+
+// pauseChecks honours a Retry-After on a refused check: no round starts before it ends. It is bounded by
+// retryAfterCap and only delays the cancellation check; renewals are scheduled by the lease renewer, which keeps its
+// own deadline. It reports whether it paused.
+func (r *runner) pauseChecks(err error) bool {
+	d := retryAfterDelay(err, r.jitterFunc())
+	if d <= 0 {
+		return false
+	}
+	r.checkResume.Store(r.nowFunc()().Add(d).UnixNano())
+	return true
 }
 
 func verdictOf(canceled *bool, missing bool, ceilingRemaining *int, sent time.Time) checkVerdict {

@@ -17,6 +17,8 @@ import (
 	mrand "math/rand/v2"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -94,9 +96,11 @@ type world struct {
 	endpoints []string
 	caFile    string
 	poll      time.Duration
-	dropFor   time.Duration
-	slowMin   time.Duration
-	slowMax   time.Duration
+	// runnerJitter: poll jitter and Retry-After, as the real runner does (flag -runner-jitter).
+	runnerJitter bool
+	dropFor      time.Duration
+	slowMin      time.Duration
+	slowMax      time.Duration
 
 	mu        sync.Mutex
 	owner     map[string]string // attempt id -> runner that first received it
@@ -172,6 +176,8 @@ type callError struct {
 	status int
 	code   string
 	err    error
+	// retryAfter is the Retry-After of a 429 or 503 (seconds or HTTP-date), zero when absent.
+	retryAfter time.Duration
 }
 
 func (e *callError) Error() string {
@@ -253,7 +259,50 @@ func (r *fakeRunner) postWith(ctx context.Context, client *http.Client, op, path
 			return a, nil
 		}
 	}
-	return resp.StatusCode, &callError{status: resp.StatusCode, code: code}
+	failure := &callError{status: resp.StatusCode, code: code}
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		failure.retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+	}
+	return resp.StatusCode, failure
+}
+
+// The three functions below are the burst smoothing of cmd/webkit-runner (retry_linux.go) in the same numbers; the
+// runner is package main, so they are repeated here. With -runner-jitter=false the fleet polls on a fixed interval and
+// ignores Retry-After, which is what the runner did before, for a like-for-like comparison.
+const (
+	runnerPollJitter   = 0.2
+	retryAfterCap      = 30 * time.Second
+	retryAfterSpread   = 0.25
+	retryAfterMaxBytes = 64
+)
+
+// runnerPollDelay is one poll interval shortened by up to runnerPollJitter, never longer than the interval.
+func runnerPollDelay(poll time.Duration, u float64) time.Duration {
+	return poll - time.Duration(float64(poll)*runnerPollJitter*u)
+}
+
+// parseRetryAfter reads whole seconds or an HTTP-date relative to now; invalid, negative or past is zero.
+func parseRetryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" || len(v) > retryAfterMaxBytes {
+		return 0
+	}
+	if secs, err := strconv.ParseUint(v, 10, 31); err == nil {
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil && at.After(now) {
+		return at.Sub(now)
+	}
+	return 0
+}
+
+// retryAfterWait caps the hint at retryAfterCap and spreads it by up to retryAfterSpread.
+func retryAfterWait(hint time.Duration, u float64) time.Duration {
+	if hint <= 0 {
+		return 0
+	}
+	d := min(hint, retryAfterCap)
+	return d + time.Duration(float64(d)*retryAfterSpread*u)
 }
 
 func (r *fakeRunner) runnerPath() string { return "/api/v1/cronhub/runners/" + r.id }
@@ -349,7 +398,11 @@ func (r *fakeRunner) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		err := r.cycle(ctx)
 		delay := r.w.poll
+		if r.w.runnerJitter {
+			delay = runnerPollDelay(delay, r.rng.Float64())
+		}
 		if err != nil && err.retryable() {
+			delay = r.w.poll
 			r.failures++
 			r.w.backoffs.Add(1)
 			d := backoffMax
@@ -357,6 +410,9 @@ func (r *fakeRunner) run(ctx context.Context) {
 				d = backoffBase << (r.failures - 1)
 			}
 			delay += d - time.Duration(float64(d/2)*r.rng.Float64())
+			if r.w.runnerJitter {
+				delay = max(delay, retryAfterWait(err.retryAfter, r.rng.Float64()))
+			}
 		} else {
 			r.failures = 0
 		}

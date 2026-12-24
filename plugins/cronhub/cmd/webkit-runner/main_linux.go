@@ -141,7 +141,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
-	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser}
+	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser, spreadStart: true}
 	defer func() { service.client.http.CloseIdleConnections() }()
 	go func() {
 		for {
