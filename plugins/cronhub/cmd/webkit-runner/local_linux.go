@@ -231,6 +231,8 @@ type localScheduler struct {
 	// stoppedSent names the jobs whose "stopped" holding went out in the sync being applied: only a stop answered
 	// to that holding may drop the snapshot, because the center has then seen the last tick fired.
 	stoppedSent map[string]bool
+	// unknownSpooled names the jobs with an undelivered unknown report, read once per sync.
+	unknownSpooled map[string]bool
 }
 
 func newLocalScheduler(r *runner) *localScheduler {
@@ -727,6 +729,7 @@ func (s *localScheduler) sync(ctx context.Context) {
 	}
 	s.syncFail = 0
 	s.nextSync = received.Add(localSyncInterval)
+	unknown := s.unknownJobs() // one pass over the spool per sync, outside the lock
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	midpoint := sent.Add(received.Sub(sent) / 2)
@@ -746,11 +749,11 @@ func (s *localScheduler) sync(ctx context.Context) {
 			job.LastTick = received.UTC().Truncate(time.Minute)
 		}
 	}
-	s.stoppedSent = stopped
+	s.stoppedSent, s.unknownSpooled = stopped, unknown
 	for _, g := range reply.Grants {
 		s.applyLocked(g, sent, reply.ServerTime, trusted)
 	}
-	s.stoppedSent = nil
+	s.stoppedSent, s.unknownSpooled = nil, nil
 	if err := s.saveLocked(); err != nil {
 		log.Printf("unable to persist local schedule state: %v", err)
 	}
@@ -847,7 +850,7 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 		if !trusted {
 			return
 		}
-		if s.unknownSpooled(job.JobID) {
+		if s.unknownSpooled[job.JobID] {
 			// An unknown report of this job is still waiting for delivery: the center has not seen the unresolved
 			// attempt yet, so it can answer run. Nothing may start until the report is delivered and the center holds.
 			job.Phase = phaseHold
@@ -921,12 +924,13 @@ func validOverlap(g localGrant) bool {
 	return false
 }
 
-// unknownSpooled reports whether a report of this job with status unknown still waits for delivery in the spool.
-func (s *localScheduler) unknownSpooled(jobID string) bool {
+// unknownJobs lists the jobs that have a report with status unknown still waiting for delivery in the spool.
+func (s *localScheduler) unknownJobs() map[string]bool {
+	out := map[string]bool{}
 	dir := filepath.Join(s.dir, localSpoolDir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return false
+		return out
 	}
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".json") {
@@ -939,9 +943,9 @@ func (s *localScheduler) unknownSpooled(jobID string) bool {
 		data, rerr := readBounded(file, maxSpoolBytes)
 		file.Close()
 		var report localReport
-		if rerr == nil && decodeJSON(bytes.NewReader(data), &report) == nil && report.JobID == jobID && report.Status == "unknown" {
-			return true
+		if rerr == nil && decodeJSON(bytes.NewReader(data), &report) == nil && report.Status == "unknown" {
+			out[report.JobID] = true
 		}
 	}
-	return false
+	return out
 }
