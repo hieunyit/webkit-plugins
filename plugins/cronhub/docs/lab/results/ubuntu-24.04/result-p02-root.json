@@ -1,0 +1,20 @@
+{
+ "name": "p02-root",
+ "attempt": "a3d14604-8bbd-4654-9283-e34945288dd9",
+ "unit": "cronhub-task-a3d14604-8bbd-4654-9283-e34945288dd9.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-a3d14604-8bbd-4654-9283-e34945288dd9.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 7,
+  "uid": 0
+ },
+ "output": "uid=0 gid=0 cg=0::/system.slice/cronhub-task-a3d14604-8bbd-4654-9283-e34945288dd9.service\ncaps=CapEff:\t00000000a82425fb\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:09:24.423413217Z",
+ "ended": "2026-12-24T03:09:24.605714739Z",
+ "duration_ms": 182
+}

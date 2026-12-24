@@ -1,0 +1,10 @@
+[Unit]
+Description=CronHub task launcher socket (LAB)
+
+[Socket]
+ListenStream=/run/cronhub-task-launcher.sock
+SocketMode=0600
+SocketUser=root
+
+[Install]
+WantedBy=sockets.target

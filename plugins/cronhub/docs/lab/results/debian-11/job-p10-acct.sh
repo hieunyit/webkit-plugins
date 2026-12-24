@@ -1,0 +1,1 @@
+echo "id=$(id -u)"; mkdir /sys/fs/cgroup/lab-x 2>&1 && echo MKDIR-OK; mkdir /sys/fs/cgroup/systemd/lab-x 2>&1 && echo MKDIR-V1-OK; echo $$ > /sys/fs/cgroup/cgroup.procs 2>&1 && echo MOVE-OK; echo $$ > /sys/fs/cgroup/systemd/cgroup.procs 2>&1 && echo MOVE-V1-OK; grep -E " /sys/fs/cgroup" /proc/self/mountinfo | cut -d" " -f5,6 | head -3

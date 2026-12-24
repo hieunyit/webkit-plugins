@@ -1,0 +1,20 @@
+{
+ "name": "p07-forks",
+ "attempt": "5302e320-ece3-4fd5-abbf-b3ef390173e1",
+ "unit": "cronhub-task-5302e320-ece3-4fd5-abbf-b3ef390173e1.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-5302e320-ece3-4fd5-abbf-b3ef390173e1.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "forked 26 first failure (26, '[Errno 11] Resource temporarily unavailable')\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:24:27.833877185Z",
+ "ended": "2026-12-24T03:24:28.217960597Z",
+ "duration_ms": 384
+}

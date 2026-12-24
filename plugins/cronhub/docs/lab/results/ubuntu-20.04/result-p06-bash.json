@@ -1,0 +1,20 @@
+{
+ "name": "p06-bash",
+ "attempt": "fec95888-389a-4c76-9ab2-510e958a8eba",
+ "unit": "cronhub-task-fec95888-389a-4c76-9ab2-510e958a8eba.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-fec95888-389a-4c76-9ab2-510e958a8eba.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "bash uid=1000 procowner=labuser\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:10:01.681779799Z",
+ "ended": "2026-12-24T03:10:01.985867305Z",
+ "duration_ms": 304
+}

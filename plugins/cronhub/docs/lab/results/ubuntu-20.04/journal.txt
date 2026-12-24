@@ -1,0 +1,818 @@
+-- Logs begin at Thu 2026-12-24 03:09:18 UTC, end at Thu 2026-12-24 03:12:21 UTC. --
+Dec 24 03:09:18.984810 b6876a51db0c systemd-journald[28]: Journal started
+Dec 24 03:09:18.985025 b6876a51db0c systemd-journald[28]: Runtime Journal (/run/log/journal/06b10b4464574196aa5c9e1ac99da39e) is 8.0M, max 1.5G, 1.5G free.
+Dec 24 03:09:18.985725 b6876a51db0c systemd-sysusers[30]: Creating group systemd-coredump with gid 999.
+Dec 24 03:09:18.986705 b6876a51db0c systemd-sysusers[30]: Creating user systemd-coredump (systemd Core Dumper) with uid 999 and gid 999.
+Dec 24 03:09:18.999315 b6876a51db0c systemd[1]: Starting Flush Journal to Persistent Storage...
+Dec 24 03:09:19.002799 b6876a51db0c systemd[1]: Finished Create Static Device Nodes in /dev.
+Dec 24 03:09:19.003791 b6876a51db0c systemd[1]: Reached target Local File Systems (Pre).
+Dec 24 03:09:19.003886 b6876a51db0c systemd[1]: Reached target Local File Systems.
+Dec 24 03:09:19.004009 b6876a51db0c systemd[1]: Condition check resulted in Store a System Token in an EFI Variable being skipped.
+Dec 24 03:09:19.023661 b6876a51db0c systemd-journald[28]: Time spent on flushing to /var/log/journal/06b10b4464574196aa5c9e1ac99da39e is 9.220ms for 9 entries.
+Dec 24 03:09:19.023661 b6876a51db0c systemd-journald[28]: System Journal (/var/log/journal/06b10b4464574196aa5c9e1ac99da39e) is 8.0M, max 4.0G, 3.9G free.
+Dec 24 03:09:19.077271 b6876a51db0c systemd[1]: Finished Flush Journal to Persistent Storage.
+Dec 24 03:09:19.101611 b6876a51db0c systemd[1]: Starting Create Volatile Files and Directories...
+Dec 24 03:09:19.139229 b6876a51db0c systemd[1]: Finished Create Volatile Files and Directories.
+Dec 24 03:09:19.162631 b6876a51db0c systemd[1]: Starting Network Name Resolution...
+Dec 24 03:09:19.162792 b6876a51db0c systemd[1]: Condition check resulted in Network Time Synchronization being skipped.
+Dec 24 03:09:19.162883 b6876a51db0c systemd[1]: Reached target System Time Set.
+Dec 24 03:09:19.162928 b6876a51db0c systemd[1]: Reached target System Time Synchronized.
+Dec 24 03:09:19.167834 b6876a51db0c systemd[1]: Starting Update UTMP about System Boot/Shutdown...
+Dec 24 03:09:19.207323 b6876a51db0c systemd[1]: Finished Update UTMP about System Boot/Shutdown.
+Dec 24 03:09:19.207965 b6876a51db0c systemd[1]: Reached target System Initialization.
+Dec 24 03:09:19.211424 b6876a51db0c systemd[1]: Started Daily apt download activities.
+Dec 24 03:09:19.211856 b6876a51db0c systemd[1]: Started Daily apt upgrade and clean activities.
+Dec 24 03:09:19.212469 b6876a51db0c systemd[1]: Started Periodic ext4 Online Metadata Check for All Filesystems.
+Dec 24 03:09:19.212553 b6876a51db0c systemd[1]: Condition check resulted in Discard unused blocks once a week being skipped.
+Dec 24 03:09:19.213014 b6876a51db0c systemd[1]: Started Message of the Day.
+Dec 24 03:09:19.213086 b6876a51db0c systemd[1]: Started Daily Cleanup of Temporary Directories.
+Dec 24 03:09:19.213134 b6876a51db0c systemd[1]: Reached target Timers.
+Dec 24 03:09:19.213423 b6876a51db0c systemd[1]: Listening on D-Bus System Message Bus Socket.
+Dec 24 03:09:19.213463 b6876a51db0c systemd[1]: Reached target Sockets.
+Dec 24 03:09:19.213497 b6876a51db0c systemd[1]: Reached target Basic System.
+Dec 24 03:09:19.219833 b6876a51db0c systemd[1]: Started D-Bus System Message Bus.
+Dec 24 03:09:19.226163 b6876a51db0c systemd[1]: Condition check resulted in Remove Stale Online ext4 Metadata Check Snapshots being skipped.
+Dec 24 03:09:19.226463 b6876a51db0c systemd[1]: Condition check resulted in Set the CPU Frequency Scaling governor being skipped.
+Dec 24 03:09:19.231726 b6876a51db0c systemd[1]: Starting Permit User Sessions...
+Dec 24 03:09:19.259093 b6876a51db0c systemd[1]: Finished Permit User Sessions.
+Dec 24 03:09:19.259795 b6876a51db0c systemd[1]: Reached target Multi-User System.
+Dec 24 03:09:19.260050 b6876a51db0c systemd[1]: Reached target Graphical Interface.
+Dec 24 03:09:19.264973 b6876a51db0c systemd[1]: Starting Update UTMP about System Runlevel Changes...
+Dec 24 03:09:19.299649 b6876a51db0c systemd[1]: systemd-update-utmp-runlevel.service: Succeeded.
+Dec 24 03:09:19.301109 b6876a51db0c systemd[1]: Finished Update UTMP about System Runlevel Changes.
+Dec 24 03:09:19.416140 b6876a51db0c systemd-resolved[35]: Positive Trust Anchors:
+Dec 24 03:09:19.416246 b6876a51db0c systemd-resolved[35]: . IN DS 20326 8 2 e06d44b80b8f1d39a95c0b0d7c65d08458e880409bbc683457104237c7f8ec8d
+Dec 24 03:09:19.416354 b6876a51db0c systemd-resolved[35]: Negative trust anchors: 10.in-addr.arpa 16.172.in-addr.arpa 17.172.in-addr.arpa 18.172.in-addr.arpa 19.172.in-addr.arpa 20.172.in-addr.arpa 21.172.in-addr.arpa 22.172.in-addr.arpa 23.172.in-addr.arpa 24.172.in-addr.arpa 25.172.in-addr.arpa 26.172.in-addr.arpa 27.172.in-addr.arpa 28.172.in-addr.arpa 29.172.in-addr.arpa 30.172.in-addr.arpa 31.172.in-addr.arpa 168.192.in-addr.arpa d.f.ip6.arpa corp home internal intranet lan local private test
+Dec 24 03:09:19.449956 b6876a51db0c systemd-resolved[35]: Using system hostname 'b6876a51db0c'.
+Dec 24 03:09:19.454960 b6876a51db0c systemd[1]: Started Network Name Resolution.
+Dec 24 03:09:19.455172 b6876a51db0c systemd[1]: Reached target Host and Network Name Lookups.
+Dec 24 03:09:19.455419 b6876a51db0c systemd[1]: Startup finished in 868ms.
+Dec 24 03:09:20.494435 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:09:20.746433 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:09:20.781318 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:09:21.067232 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:09:21.083466 b6876a51db0c systemd[1]: Starting CronHub task launcher socket (LAB).
+Dec 24 03:09:21.094949 b6876a51db0c systemd[1]: Listening on CronHub task launcher socket (LAB).
+Dec 24 03:09:21.132420 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:09:21.277911 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:09:21.313427 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:09:21.319994 b6876a51db0c systemd[1]: lab-bus-probe-65576a4f.service: Succeeded.
+Dec 24 03:09:21.327358 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:09:21.335726 b6876a51db0c systemd[1]: lab-bus-probe-b0ba2b93.service: Succeeded.
+Dec 24 03:09:21.350044 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:09:21.356915 b6876a51db0c systemd[1]: lab-bus-probe-65c11bf5.service: Succeeded.
+Dec 24 03:09:21.372407 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:09:21.378068 b6876a51db0c systemd[104]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:09:21.559615 b6876a51db0c launcher-proto[104]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:09:21.560052 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:21.577643 b6876a51db0c launcher-proto[104]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:21.579001 b6876a51db0c launcher-proto[95]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:09:23.297864 b6876a51db0c systemd[1]: Started /usr/bin/cat /proc/self/cgroup.
+Dec 24 03:09:23.305154 b6876a51db0c systemd[1]: run-u8.service: Succeeded.
+Dec 24 03:09:24.097804 b6876a51db0c systemd[1]: Started lab-probe-anchor.service.
+Dec 24 03:09:24.109603 b6876a51db0c systemd[1]: Starting lab probe...
+Dec 24 03:09:24.118756 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:24.327643 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:24.329802 b6876a51db0c systemd[1]: lab-probe-p01-type.service: Succeeded.
+Dec 24 03:09:24.332111 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:24.351738 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:24.560799 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:24.562262 b6876a51db0c systemd[1]: lab-probe-p02-after.service: Succeeded.
+Dec 24 03:09:24.564140 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:24.595560 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:24.804580 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:24.805675 b6876a51db0c systemd[1]: lab-probe-p03-bindsto.service: Succeeded.
+Dec 24 03:09:24.806923 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:24.828706 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:25.038871 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:25.039912 b6876a51db0c systemd[1]: lab-probe-p04-collectmode.service: Succeeded.
+Dec 24 03:09:25.041067 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:25.062533 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:25.272041 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:25.273241 b6876a51db0c systemd[1]: lab-probe-p05-runtimemaxusec.service: Succeeded.
+Dec 24 03:09:25.274982 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:25.290777 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:25.501432 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:25.503120 b6876a51db0c systemd[1]: lab-probe-p06-killmode.service: Succeeded.
+Dec 24 03:09:25.504974 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:25.530458 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:25.739548 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:25.740976 b6876a51db0c systemd[1]: lab-probe-p07-nonewprivileges.service: Succeeded.
+Dec 24 03:09:25.742604 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:25.757516 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:25.967912 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:25.971188 b6876a51db0c systemd[1]: lab-probe-p08-protectcontrolgroups.service: Succeeded.
+Dec 24 03:09:25.972845 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:25.997757 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:26.209010 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:26.210144 b6876a51db0c systemd[1]: lab-probe-p09-capabilityboundingset.service: Succeeded.
+Dec 24 03:09:26.212000 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:26.236912 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:26.446374 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:26.449251 b6876a51db0c systemd[1]: lab-probe-p10-protectsystem.service: Succeeded.
+Dec 24 03:09:26.451350 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:26.477297 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:26.688492 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:26.692150 b6876a51db0c systemd[1]: lab-probe-p11-protecthome.service: Succeeded.
+Dec 24 03:09:26.694058 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:26.714556 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:26.924117 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:26.926188 b6876a51db0c systemd[1]: lab-probe-p12-privatetmp.service: Succeeded.
+Dec 24 03:09:26.927408 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:26.946235 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:27.155002 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:27.157627 b6876a51db0c systemd[1]: lab-probe-p13-privatedevices.service: Succeeded.
+Dec 24 03:09:27.159854 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:27.186676 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:27.396658 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:27.400802 b6876a51db0c systemd[1]: lab-probe-p14-protectkerneltunables.service: Succeeded.
+Dec 24 03:09:27.402573 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:27.426291 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:27.642548 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:27.645675 b6876a51db0c systemd[1]: lab-probe-p15-protectkernelmodules.service: Succeeded.
+Dec 24 03:09:27.647913 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:27.668937 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:27.879653 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:27.882088 b6876a51db0c systemd[1]: lab-probe-p16-readwritepaths.service: Succeeded.
+Dec 24 03:09:27.883806 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:27.900093 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:28.109328 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:28.110967 b6876a51db0c systemd[1]: lab-probe-p17-memorymax.service: Succeeded.
+Dec 24 03:09:28.112545 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:28.135106 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:28.343310 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:28.344469 b6876a51db0c systemd[1]: lab-probe-p18-tasksmax.service: Succeeded.
+Dec 24 03:09:28.345598 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:28.350867 b6876a51db0c systemd[1]: cgroup compatibility translation between legacy and unified hierarchy settings activated. See cgroup-compat debug messages for details.
+Dec 24 03:09:28.368533 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:28.578320 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:28.579543 b6876a51db0c systemd[1]: lab-probe-p20-memorylimit.service: Succeeded.
+Dec 24 03:09:28.580807 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:28.600876 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:28.812432 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:28.814106 b6876a51db0c systemd[1]: lab-probe-p21-type.service: Succeeded.
+Dec 24 03:09:28.816016 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:28.841562 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:29.052843 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:29.053984 b6876a51db0c systemd[1]: lab-probe-p22-oompolicy.service: Succeeded.
+Dec 24 03:09:29.055553 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:29.086136 b6876a51db0c systemd[1]: Starting lab probe...
+Dec 24 03:09:29.239902 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:29.447980 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:29.451367 b6876a51db0c systemd[1]: lab-probe-combined-nonroot.service: Succeeded.
+Dec 24 03:09:29.452986 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:29.474381 b6876a51db0c systemd[1]: Starting lab probe...
+Dec 24 03:09:29.481959 b6876a51db0c systemd[1]: Started lab probe.
+Dec 24 03:09:29.689263 b6876a51db0c systemd[1]: Stopping lab probe...
+Dec 24 03:09:29.692083 b6876a51db0c systemd[1]: lab-probe-combined-root.service: Succeeded.
+Dec 24 03:09:29.693095 b6876a51db0c systemd[1]: Stopped lab probe.
+Dec 24 03:09:29.694955 b6876a51db0c systemd[1]: Stopping lab-probe-anchor.service...
+Dec 24 03:09:29.695926 b6876a51db0c systemd[1]: lab-probe-anchor.service: Succeeded.
+Dec 24 03:09:29.697016 b6876a51db0c systemd[1]: Stopped lab-probe-anchor.service.
+Dec 24 03:09:30.622511 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:30.624071 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:30.651839 b6876a51db0c systemd[1]: Starting cronhub lab task 1669baac-bf25-4f8e-bfe0-b10a4c9ac969...
+Dec 24 03:09:30.659430 b6876a51db0c systemd[1]: Starting cronhub lab task 2c46af34-bacb-4233-8b54-dca773878b52...
+Dec 24 03:09:30.666320 b6876a51db0c systemd[1]: Started cronhub lab task 1669baac-bf25-4f8e-bfe0-b10a4c9ac969.
+Dec 24 03:09:30.667755 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=1669baac-bf25-4f8e-bfe0-b10a4c9ac969 kind=script job=91ca25c3-75b7-4141-b10b-0bda0cb880e4 account=root ok=true err=""
+Dec 24 03:09:30.760536 b6876a51db0c systemd[1]: cronhub-task-1669baac-bf25-4f8e-bfe0-b10a4c9ac969.service: Succeeded.
+Dec 24 03:09:30.817828 b6876a51db0c systemd[1]: Started cronhub lab task 2c46af34-bacb-4233-8b54-dca773878b52.
+Dec 24 03:09:30.819145 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=2c46af34-bacb-4233-8b54-dca773878b52 kind=script job=40e4ceda-d5fc-4d23-9bca-657ad9a97845 account=labacct ok=true err=""
+Dec 24 03:09:30.937709 b6876a51db0c systemd[1]: cronhub-task-2c46af34-bacb-4233-8b54-dca773878b52.service: Succeeded.
+Dec 24 03:09:32.280114 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:09:32.290979 b6876a51db0c launcher-proto[289]: lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-op.service
+Dec 24 03:09:32.631755 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:32.670805 b6876a51db0c systemd[1]: Starting cronhub lab task 81ab8f85-1c18-4a2a-805d-2a43f97a84cd...
+Dec 24 03:09:32.820159 b6876a51db0c systemd[1]: Started cronhub lab task 81ab8f85-1c18-4a2a-805d-2a43f97a84cd.
+Dec 24 03:09:32.822488 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=81ab8f85-1c18-4a2a-805d-2a43f97a84cd kind=script job=c788cb15-49a2-4ec0-b0fd-edfd93fce1ac account=labacct ok=true err=""
+Dec 24 03:09:35.645149 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:35.653996 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=307 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:35.664871 b6876a51db0c launcher-proto[289]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:35.667710 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:35.801069 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"status","attempt_id":"81ab8f85-1c18-4a2a-805d-2a43f97a84cd"}.
+Dec 24 03:09:35.812748 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=318 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:35.824095 b6876a51db0c launcher-proto[289]: lab: launcher op=status attempt=81ab8f85-1c18-4a2a-805d-2a43f97a84cd kind= job= account= ok=true err=""
+Dec 24 03:09:35.826869 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:35.879771 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"kill","attempt_id":"81ab8f85-1c18-4a2a-805d-2a43f97a84cd"}.
+Dec 24 03:09:35.889805 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=325 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:35.896551 b6876a51db0c launcher-proto[289]: lab: launcher op=kill attempt=81ab8f85-1c18-4a2a-805d-2a43f97a84cd kind= job= account= ok=true err=""
+Dec 24 03:09:35.900357 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:35.905555 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:35.905565 b6876a51db0c systemd[1]: cronhub-task-81ab8f85-1c18-4a2a-805d-2a43f97a84cd.service: Main process exited, code=killed, status=9/KILL
+Dec 24 03:09:35.906466 b6876a51db0c systemd[1]: cronhub-task-81ab8f85-1c18-4a2a-805d-2a43f97a84cd.service: Failed with result 'signal'.
+Dec 24 03:09:35.920934 b6876a51db0c launcher-proto[104]: lab: launcher op=status attempt=81ab8f85-1c18-4a2a-805d-2a43f97a84cd kind= job= account= ok=true err=""
+Dec 24 03:09:37.195073 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"status","attempt_id":"81ab8f85-1c18-4a2a-805d-2a43f97a84cd"}.
+Dec 24 03:09:37.210050 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=337 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:37.236762 b6876a51db0c launcher-proto[289]: lab: launcher op=status attempt=81ab8f85-1c18-4a2a-805d-2a43f97a84cd kind= job= account= ok=true err=""
+Dec 24 03:09:37.240131 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:37.454065 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:37.482439 b6876a51db0c systemd[1]: Starting cronhub lab task 697ee2c7-3260-4c45-aed0-8c0a29d13278...
+Dec 24 03:09:37.634294 b6876a51db0c systemd[1]: Started cronhub lab task 697ee2c7-3260-4c45-aed0-8c0a29d13278.
+Dec 24 03:09:37.637113 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=697ee2c7-3260-4c45-aed0-8c0a29d13278 kind=script job=ae59fdd3-a1cb-415d-a284-105d8073af26 account=labacct ok=true err=""
+Dec 24 03:09:40.413133 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:40.421054 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=357 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:40.432144 b6876a51db0c launcher-proto[289]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:40.435842 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:40.497531 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"stop","attempt_id":"697ee2c7-3260-4c45-aed0-8c0a29d13278"}.
+Dec 24 03:09:40.508837 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=365 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:40.517603 b6876a51db0c systemd[1]: Stopping cronhub lab task 697ee2c7-3260-4c45-aed0-8c0a29d13278...
+Dec 24 03:09:40.521329 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=95 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:40.521616 b6876a51db0c systemd[1]: cronhub-task-697ee2c7-3260-4c45-aed0-8c0a29d13278.service: Succeeded.
+Dec 24 03:09:40.523298 b6876a51db0c systemd[1]: Stopped cronhub lab task 697ee2c7-3260-4c45-aed0-8c0a29d13278.
+Dec 24 03:09:40.532005 b6876a51db0c launcher-proto[289]: lab: launcher op=stop attempt=697ee2c7-3260-4c45-aed0-8c0a29d13278 kind= job= account= ok=true err=""
+Dec 24 03:09:40.536461 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:40.537247 b6876a51db0c launcher-proto[104]: lab: launcher op=status attempt=697ee2c7-3260-4c45-aed0-8c0a29d13278 kind= job= account= ok=true err=""
+Dec 24 03:09:40.593152 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:40.607807 b6876a51db0c launcher-proto[289]: lab: launcher peer ok pid=381 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:09:40.623983 b6876a51db0c launcher-proto[289]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:40.627749 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:09:41.244394 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg...
+Dec 24 03:09:41.249950 b6876a51db0c systemd[1]: lab-l2.service: Succeeded.
+Dec 24 03:09:41.252381 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:09:41.887049 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:09:41.907545 b6876a51db0c launcher-proto[423]: lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-peer.service
+Dec 24 03:09:42.177506 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:42.196739 b6876a51db0c launcher-proto[423]: lab: launcher peer ok pid=431 uid=0 cgroup=/system.slice/lab-peer.service line=unified via_pidfd=true
+Dec 24 03:09:42.217867 b6876a51db0c launcher-proto[423]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:42.243808 b6876a51db0c systemd[1]: lab-peer.service: Succeeded.
+Dec 24 03:09:42.290102 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:42.310728 b6876a51db0c launcher-proto[423]: lab: launcher REFUSED peer pid=439 uid=0: peer cgroup "/system.slice/lab-other.service" (unified line) is not "/system.slice/lab-peer.service"
+Dec 24 03:09:42.312868 b6876a51db0c systemd[1]: lab-other.service: Succeeded.
+Dec 24 03:09:42.444847 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l3.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer-nr.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:09:42.474468 b6876a51db0c launcher-proto[462]: lab: launcher: listening on /run/lab-l3.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-peer-nr.service
+Dec 24 03:09:42.689893 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l3.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:42.698269 b6876a51db0c launcher-proto[462]: lab: launcher REFUSED peer pid=470 uid=1000: peer uid 1000 is not 0
+Dec 24 03:09:42.703562 b6876a51db0c systemd[1]: lab-peer-nr.service: Succeeded.
+Dec 24 03:09:42.805475 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l4.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --lab-delay 2s.
+Dec 24 03:09:42.815281 b6876a51db0c launcher-proto[488]: lab: launcher: listening on /run/lab-l4.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-peer.service
+Dec 24 03:09:43.047587 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l4.sock --raw {"v":1,"op":"list"} --exit-early.
+Dec 24 03:09:43.058756 b6876a51db0c systemd[1]: lab-peer.service: Succeeded.
+Dec 24 03:09:45.060297 b6876a51db0c launcher-proto[488]: lab: launcher REFUSED peer pid=495 uid=0: open /proc/495/cgroup: no such file or directory
+Dec 24 03:09:46.609257 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg...
+Dec 24 03:09:46.610189 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l3.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer-nr.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg...
+Dec 24 03:09:46.611183 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l4.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --lab-delay 2s...
+Dec 24 03:09:46.612473 b6876a51db0c systemd[1]: lab-l2.service: Succeeded.
+Dec 24 03:09:46.614719 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:09:46.615882 b6876a51db0c systemd[1]: lab-l3.service: Succeeded.
+Dec 24 03:09:46.616973 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l3.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer-nr.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:09:46.617941 b6876a51db0c systemd[1]: lab-l4.service: Succeeded.
+Dec 24 03:09:46.619042 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l4.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --lab-delay 2s.
+Dec 24 03:09:46.673475 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd.
+Dec 24 03:09:46.680758 b6876a51db0c launcher-proto[515]: lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=false runner-cgroup=/system.slice/lab-peer.service
+Dec 24 03:09:46.922840 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:46.928235 b6876a51db0c launcher-proto[515]: lab: launcher peer ok pid=523 uid=0 cgroup=/system.slice/lab-peer.service line=unified via_pidfd=false
+Dec 24 03:09:46.951850 b6876a51db0c launcher-proto[515]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:46.954545 b6876a51db0c systemd[1]: lab-peer.service: Succeeded.
+Dec 24 03:09:47.007763 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:47.019055 b6876a51db0c launcher-proto[515]: lab: launcher REFUSED peer pid=530 uid=0: peer cgroup "/system.slice/lab-other.service" (unified line) is not "/system.slice/lab-peer.service"
+Dec 24 03:09:47.022180 b6876a51db0c systemd[1]: lab-other.service: Succeeded.
+Dec 24 03:09:47.157632 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l3.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer-nr.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd.
+Dec 24 03:09:47.169163 b6876a51db0c launcher-proto[552]: lab: launcher: listening on /run/lab-l3.sock mode -rw-rw-rw- pidfd=false runner-cgroup=/system.slice/lab-peer-nr.service
+Dec 24 03:09:47.408547 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l3.sock --raw {"v":1,"op":"list"}.
+Dec 24 03:09:47.416584 b6876a51db0c launcher-proto[552]: lab: launcher REFUSED peer pid=560 uid=1000: peer uid 1000 is not 0
+Dec 24 03:09:47.419083 b6876a51db0c systemd[1]: lab-peer-nr.service: Succeeded.
+Dec 24 03:09:47.518536 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l4.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --lab-delay 2s --no-pidfd.
+Dec 24 03:09:47.530218 b6876a51db0c launcher-proto[578]: lab: launcher: listening on /run/lab-l4.sock mode -rw-rw-rw- pidfd=false runner-cgroup=/system.slice/lab-peer.service
+Dec 24 03:09:47.763651 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l4.sock --raw {"v":1,"op":"list"} --exit-early.
+Dec 24 03:09:47.785623 b6876a51db0c systemd[1]: lab-peer.service: Succeeded.
+Dec 24 03:09:49.783005 b6876a51db0c launcher-proto[578]: lab: launcher REFUSED peer pid=587 uid=0: open /proc/587/cgroup: no such file or directory
+Dec 24 03:09:51.353168 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd...
+Dec 24 03:09:51.354572 b6876a51db0c systemd[1]: lab-l2.service: Succeeded.
+Dec 24 03:09:51.355320 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd.
+Dec 24 03:09:51.356386 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l3.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer-nr.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd...
+Dec 24 03:09:51.357459 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l4.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --lab-delay 2s --no-pidfd...
+Dec 24 03:09:51.359069 b6876a51db0c systemd[1]: lab-l3.service: Succeeded.
+Dec 24 03:09:51.361836 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l3.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer-nr.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd.
+Dec 24 03:09:51.362583 b6876a51db0c systemd[1]: lab-l4.service: Succeeded.
+Dec 24 03:09:51.363401 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l4.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --lab-delay 2s --no-pidfd.
+Dec 24 03:09:51.395334 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto exec-connect.
+Dec 24 03:09:51.408082 b6876a51db0c launcher-proto[95]: lab: runner-sim exec-sock REFUSED peer pid=605 uid=0: cgroup "/system.slice/lab-foreign.service" (unified line) is not a task unit
+Dec 24 03:09:51.409994 b6876a51db0c systemd[1]: lab-foreign.service: Succeeded.
+Dec 24 03:09:52.696505 b6876a51db0c systemd[1]: Starting LAB other sandboxed root service...
+Dec 24 03:09:52.738778 b6876a51db0c launcher-proto[636]: ALLOWED
+Dec 24 03:09:52.735499 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:09:52.740183 b6876a51db0c systemd[1]: lab-hardened-root.service: Succeeded.
+Dec 24 03:09:52.741446 b6876a51db0c systemd[1]: Finished LAB other sandboxed root service.
+Dec 24 03:09:52.743063 b6876a51db0c systemd[1]: lab-bus-probe-5672a564.service: Succeeded.
+Dec 24 03:09:53.818605 b6876a51db0c systemd[1]: Starting LAB ordinary root service...
+Dec 24 03:09:53.840943 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:09:53.844144 b6876a51db0c launcher-proto[651]: ALLOWED
+Dec 24 03:09:53.845823 b6876a51db0c systemd[1]: lab-bus-probe-29f84923.service: Succeeded.
+Dec 24 03:09:53.848945 b6876a51db0c systemd[1]: lab-fullcap-root.service: Succeeded.
+Dec 24 03:09:53.849791 b6876a51db0c systemd[1]: Finished LAB ordinary root service.
+Dec 24 03:09:54.905659 b6876a51db0c runuser[664]: pam_unix(runuser:session): session opened for user labuser by (uid=0)
+Dec 24 03:09:54.930486 b6876a51db0c runuser[664]: pam_unix(runuser:session): session closed for user labuser
+Dec 24 03:09:55.595759 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:09:55.855620 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:09:55.882820 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:09:55.889174 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:09:55.890577 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:09:55.918251 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:09:56.090880 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:09:56.101958 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=708 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:56.117980 b6876a51db0c launcher-proto[104]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:09:56.120909 b6876a51db0c launcher-proto[708]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:09:59.135742 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=708 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:09:59.165421 b6876a51db0c systemd[1]: Starting cronhub lab task bafba02a-a7aa-4519-914d-629340883111...
+Dec 24 03:09:59.301084 b6876a51db0c systemd[1]: Started cronhub lab task bafba02a-a7aa-4519-914d-629340883111.
+Dec 24 03:09:59.302088 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=bafba02a-a7aa-4519-914d-629340883111 kind=script job=d57b938e-6119-42f0-924b-3318884300a7 account=labacct ok=true err=""
+Dec 24 03:09:59.378360 b6876a51db0c systemd[1]: cronhub-task-bafba02a-a7aa-4519-914d-629340883111.service: Succeeded.
+Dec 24 03:09:59.565019 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:09:59.889496 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:09:59.938780 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:09:59.948733 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:09:59.950409 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:09:59.989515 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:10:00.098469 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:00.142420 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:00.153918 b6876a51db0c systemd[1]: lab-bus-probe-685ceb2d.service: Succeeded.
+Dec 24 03:10:00.181514 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:00.194379 b6876a51db0c systemd[1]: lab-bus-probe-fe838d32.service: Succeeded.
+Dec 24 03:10:00.239031 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:00.245610 b6876a51db0c systemd[1]: lab-bus-probe-e52ed620.service: Succeeded.
+Dec 24 03:10:00.248000 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:00.275330 b6876a51db0c launcher-proto[104]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:10:00.276668 b6876a51db0c launcher-proto[763]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:10:01.481764 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:01.507449 b6876a51db0c systemd[1]: Starting cronhub lab task 1e3e20bc-415d-47c1-8959-6f0b32b7f900...
+Dec 24 03:10:01.684154 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:01.684945 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:01.685057 b6876a51db0c systemd[1]: Started cronhub lab task 1e3e20bc-415d-47c1-8959-6f0b32b7f900.
+Dec 24 03:10:01.685795 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=1e3e20bc-415d-47c1-8959-6f0b32b7f900 kind=script job=ce43b3b0-6162-4477-b3c0-30b39f5becc1 account=labacct ok=true err=""
+Dec 24 03:10:01.686045 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:01.718845 b6876a51db0c systemd[1]: Starting cronhub lab task fec95888-389a-4c76-9ab2-510e958a8eba...
+Dec 24 03:10:01.735255 b6876a51db0c systemd[1]: Starting cronhub lab task 1fce1b0a-3c37-4006-8930-89902efc676d...
+Dec 24 03:10:01.744802 b6876a51db0c systemd[1]: Starting cronhub lab task f7087328-8ead-415f-b013-b4fed67e7613...
+Dec 24 03:10:01.770984 b6876a51db0c systemd[1]: cronhub-task-1e3e20bc-415d-47c1-8959-6f0b32b7f900.service: Succeeded.
+Dec 24 03:10:01.886105 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:01.886993 b6876a51db0c systemd[1]: Started cronhub lab task 1fce1b0a-3c37-4006-8930-89902efc676d.
+Dec 24 03:10:01.887822 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:01.890971 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=1fce1b0a-3c37-4006-8930-89902efc676d kind=script job=43c039ad-40df-4809-b929-915c1fe459d0 account=labacct ok=true err=""
+Dec 24 03:10:01.896831 b6876a51db0c systemd[1]: Started cronhub lab task fec95888-389a-4c76-9ab2-510e958a8eba.
+Dec 24 03:10:01.898038 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=fec95888-389a-4c76-9ab2-510e958a8eba kind=script job=1d2ba862-a83c-461d-9808-08e1e709367a account=labacct ok=true err=""
+Dec 24 03:10:01.899489 b6876a51db0c systemd[1]: Started cronhub lab task f7087328-8ead-415f-b013-b4fed67e7613.
+Dec 24 03:10:01.904290 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=f7087328-8ead-415f-b013-b4fed67e7613 kind=script job=7ebffe15-06f2-4965-b8ad-52029fada014 account=labacct ok=true err=""
+Dec 24 03:10:01.939331 b6876a51db0c systemd[1]: Starting cronhub lab task 0ad8f65f-b879-477d-bb1e-e7ee3b9ae27c...
+Dec 24 03:10:01.947333 b6876a51db0c systemd[1]: Starting cronhub lab task 8d751aca-4fdf-41fe-9769-e2a148828699...
+Dec 24 03:10:01.961898 b6876a51db0c systemd[1]: cronhub-task-1fce1b0a-3c37-4006-8930-89902efc676d.service: Succeeded.
+Dec 24 03:10:01.991468 b6876a51db0c systemd[1]: cronhub-task-fec95888-389a-4c76-9ab2-510e958a8eba.service: Succeeded.
+Dec 24 03:10:02.016052 b6876a51db0c systemd[1]: cronhub-task-f7087328-8ead-415f-b013-b4fed67e7613.service: Succeeded.
+Dec 24 03:10:02.087003 b6876a51db0c systemd[1]: Started cronhub lab task 8d751aca-4fdf-41fe-9769-e2a148828699.
+Dec 24 03:10:02.088673 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:02.088673 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:02.088673 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=8d751aca-4fdf-41fe-9769-e2a148828699 kind=script job=c2c1689c-3df7-40c1-9279-05fdac488739 account=labacct ok=true err=""
+Dec 24 03:10:02.094648 b6876a51db0c systemd[1]: Started cronhub lab task 0ad8f65f-b879-477d-bb1e-e7ee3b9ae27c.
+Dec 24 03:10:02.095931 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=0ad8f65f-b879-477d-bb1e-e7ee3b9ae27c kind=script job=4e74d758-3356-411f-82dc-4c4f5668e07e account=labacct ok=true err=""
+Dec 24 03:10:02.139440 b6876a51db0c systemd[1]: Starting cronhub lab task 23e8f948-e85f-4a9a-8e53-108f8dc32c0f...
+Dec 24 03:10:02.148472 b6876a51db0c systemd[1]: Starting cronhub lab task 87897758-f0cc-45cc-9b64-a5a0bc8151db...
+Dec 24 03:10:02.160776 b6876a51db0c systemd[1]: cronhub-task-8d751aca-4fdf-41fe-9769-e2a148828699.service: Succeeded.
+Dec 24 03:10:02.167456 b6876a51db0c systemd[1]: cronhub-task-0ad8f65f-b879-477d-bb1e-e7ee3b9ae27c.service: Succeeded.
+Dec 24 03:10:02.285187 b6876a51db0c systemd[1]: Started cronhub lab task 87897758-f0cc-45cc-9b64-a5a0bc8151db.
+Dec 24 03:10:02.286174 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=87897758-f0cc-45cc-9b64-a5a0bc8151db kind=script job=51c7a483-199b-4680-9102-b9e5f493cb4c account=labacct ok=true err=""
+Dec 24 03:10:02.286840 b6876a51db0c systemd[1]: Started cronhub lab task 23e8f948-e85f-4a9a-8e53-108f8dc32c0f.
+Dec 24 03:10:02.287474 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=23e8f948-e85f-4a9a-8e53-108f8dc32c0f kind=script job=9f9c9931-01f2-47dc-af61-a55105e4c6d3 account=labacct ok=true err=""
+Dec 24 03:10:02.359009 b6876a51db0c systemd[1]: cronhub-task-23e8f948-e85f-4a9a-8e53-108f8dc32c0f.service: Succeeded.
+Dec 24 03:10:05.297126 b6876a51db0c launcher-proto[856]: lab: task-exec: kill message, SIGKILL to pgroup 873
+Dec 24 03:10:05.354836 b6876a51db0c systemd[1]: cronhub-task-87897758-f0cc-45cc-9b64-a5a0bc8151db.service: Succeeded.
+Dec 24 03:10:08.321085 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:08.360553 b6876a51db0c systemd[1]: Starting cronhub lab task b87cfbf8-152d-4842-94ef-c1ba62569631...
+Dec 24 03:10:08.518866 b6876a51db0c systemd[1]: Started cronhub lab task b87cfbf8-152d-4842-94ef-c1ba62569631.
+Dec 24 03:10:08.520188 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=b87cfbf8-152d-4842-94ef-c1ba62569631 kind=script job=0bd54e32-6b94-4536-bf2c-c86d9e5b7a80 account=labacct ok=true err=""
+Dec 24 03:10:11.237847 b6876a51db0c systemd[1]: cronhub-task-b87cfbf8-152d-4842-94ef-c1ba62569631.service: Main process exited, code=killed, status=9/KILL
+Dec 24 03:10:11.239981 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:11.238539 b6876a51db0c systemd[1]: cronhub-task-b87cfbf8-152d-4842-94ef-c1ba62569631.service: Failed with result 'signal'.
+Dec 24 03:10:11.253314 b6876a51db0c launcher-proto[104]: lab: launcher op=status attempt=b87cfbf8-152d-4842-94ef-c1ba62569631 kind= job= account= ok=true err=""
+Dec 24 03:10:12.539601 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:12.584305 b6876a51db0c systemd[1]: Starting cronhub lab task 541492c6-e888-4c56-8cbf-30f5c6c98fa3...
+Dec 24 03:10:12.731087 b6876a51db0c systemd[1]: Started cronhub lab task 541492c6-e888-4c56-8cbf-30f5c6c98fa3.
+Dec 24 03:10:12.734714 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=541492c6-e888-4c56-8cbf-30f5c6c98fa3 kind=script job=3eba75e8-7909-4812-967f-eb3b5e9884ad account=labacct ok=true err=""
+Dec 24 03:10:12.742666 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:12.791868 b6876a51db0c systemd[1]: Starting cronhub lab task fda77390-8318-4f9d-9fea-7a504a7de89c...
+Dec 24 03:10:12.947416 b6876a51db0c systemd[1]: Started cronhub lab task fda77390-8318-4f9d-9fea-7a504a7de89c.
+Dec 24 03:10:12.948653 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=fda77390-8318-4f9d-9fea-7a504a7de89c kind=script job=441cc76a-2c06-4116-802a-d012b7fe3407 account=labacct ok=true err=""
+Dec 24 03:10:13.243064 b6876a51db0c systemd[1]: cronhub-task-fda77390-8318-4f9d-9fea-7a504a7de89c.service: Succeeded.
+Dec 24 03:10:13.287908 b6876a51db0c systemd[1]: cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service: A process of this unit has been killed by the OOM killer.
+Dec 24 03:10:13.370318 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:13.371374 b6876a51db0c systemd[1]: cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service: Failed with result 'oom-kill'.
+Dec 24 03:10:13.374620 b6876a51db0c systemd[1]: system.slice: A process of this unit has been killed by the OOM killer.
+Dec 24 03:10:13.385489 b6876a51db0c launcher-proto[104]: lab: launcher op=status attempt=541492c6-e888-4c56-8cbf-30f5c6c98fa3 kind= job= account= ok=true err=""
+Dec 24 03:10:14.148819 b6876a51db0c launcher-proto[104]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:14.181809 b6876a51db0c systemd[1]: Starting cronhub lab task 5ec6b116-9027-4447-82c3-a081cbbf8117...
+Dec 24 03:10:14.323611 b6876a51db0c systemd[1]: Started cronhub lab task 5ec6b116-9027-4447-82c3-a081cbbf8117.
+Dec 24 03:10:14.324996 b6876a51db0c launcher-proto[104]: lab: launcher op=start attempt=5ec6b116-9027-4447-82c3-a081cbbf8117 kind=script job=365cc99a-3b15-49d6-84ea-98cb7e197cf8 account=labacct ok=true err=""
+Dec 24 03:10:14.477988 b6876a51db0c systemd[1]: cronhub-task-5ec6b116-9027-4447-82c3-a081cbbf8117.service: Succeeded.
+Dec 24 03:10:14.704906 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:10:14.937200 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:10:15.000012 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:10:15.009931 b6876a51db0c systemd[1]: -.slice: A process of this unit has been killed by the OOM killer.
+Dec 24 03:10:15.020907 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:10:15.031222 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:10:15.032886 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:10:15.056278 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:10:15.060346 b6876a51db0c systemd[1103]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:10:15.260252 b6876a51db0c launcher-proto[1103]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:10:16.159432 b6876a51db0c launcher-proto[1103]: lab: launcher peer ok pid=763 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:16.179784 b6876a51db0c systemd[1]: Starting cronhub lab task 6ce1760b-4e46-435d-abab-81a971c78191...
+Dec 24 03:10:16.343057 b6876a51db0c systemd[1]: Started cronhub lab task 6ce1760b-4e46-435d-abab-81a971c78191.
+Dec 24 03:10:16.344311 b6876a51db0c launcher-proto[1103]: lab: launcher op=start attempt=6ce1760b-4e46-435d-abab-81a971c78191 kind=script job=31693efe-9df8-40fb-ac29-e84bf7fab9f6 account=labacct ok=true err=""
+Dec 24 03:10:16.902080 b6876a51db0c systemd[1]: cronhub-task-6ce1760b-4e46-435d-abab-81a971c78191.service: A process of this unit has been killed by the OOM killer.
+Dec 24 03:10:17.041649 b6876a51db0c systemd[1]: cronhub-task-6ce1760b-4e46-435d-abab-81a971c78191.service: Succeeded.
+Dec 24 03:10:17.371012 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:10:17.576455 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:10:17.641977 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:10:17.650610 b6876a51db0c systemd[1]: -.slice: A process of this unit has been killed by the OOM killer.
+Dec 24 03:10:17.650946 b6876a51db0c systemd[1]: system.slice: A process of this unit has been killed by the OOM killer.
+Dec 24 03:10:17.664513 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:10:17.672141 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:10:17.674238 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:10:17.695193 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:10:17.701374 b6876a51db0c systemd[1145]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:10:17.889724 b6876a51db0c launcher-proto[1145]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:10:19.370421 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:10:19.578083 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:10:19.636409 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:10:19.661468 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:10:19.666412 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:10:19.667944 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:10:19.683507 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:10:19.689461 b6876a51db0c systemd[1179]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:10:19.874929 b6876a51db0c launcher-proto[1179]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:10:20.710898 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:10:20.722278 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:10:20.724298 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:20.745133 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:10:20.905173 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:20.949468 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:20.956478 b6876a51db0c systemd[1]: lab-bus-probe-e474e46a.service: Succeeded.
+Dec 24 03:10:20.966115 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:20.975268 b6876a51db0c systemd[1]: lab-bus-probe-26d76c26.service: Succeeded.
+Dec 24 03:10:20.989976 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:20.995193 b6876a51db0c launcher-proto[1179]: lab: launcher peer ok pid=1189 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:21.002284 b6876a51db0c systemd[1]: lab-bus-probe-0656fdc3.service: Succeeded.
+Dec 24 03:10:21.017276 b6876a51db0c launcher-proto[1179]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:10:21.020459 b6876a51db0c launcher-proto[1189]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:10:21.826736 b6876a51db0c launcher-proto[1179]: lab: launcher peer ok pid=1189 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:21.858455 b6876a51db0c systemd[1]: Starting cronhub lab task 7ce01e6c-fec7-4d22-84e7-0990f5111f66...
+Dec 24 03:10:21.946837 b6876a51db0c systemd[1]: Started cronhub lab task 7ce01e6c-fec7-4d22-84e7-0990f5111f66.
+Dec 24 03:10:21.947776 b6876a51db0c launcher-proto[1179]: lab: launcher op=start attempt=7ce01e6c-fec7-4d22-84e7-0990f5111f66 kind=script job=3aaf6c09-4ebd-4599-832d-d3d2554f2357 account=labacct ok=true err=""
+Dec 24 03:10:32.101528 b6876a51db0c systemd[1]: cronhub-task-7ce01e6c-fec7-4d22-84e7-0990f5111f66.service: Service reached runtime time limit. Stopping.
+Dec 24 03:10:32.107295 b6876a51db0c launcher-proto[1179]: lab: launcher peer ok pid=1189 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:32.107350 b6876a51db0c systemd[1]: cronhub-task-7ce01e6c-fec7-4d22-84e7-0990f5111f66.service: Failed with result 'timeout'.
+Dec 24 03:10:32.125468 b6876a51db0c launcher-proto[1179]: lab: launcher op=status attempt=7ce01e6c-fec7-4d22-84e7-0990f5111f66 kind= job= account= ok=true err=""
+Dec 24 03:10:32.498328 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:10:32.735963 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:10:32.793859 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:10:32.812560 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:10:32.818855 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:10:32.821234 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:10:32.841175 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:10:32.849153 b6876a51db0c systemd[1296]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:10:33.015547 b6876a51db0c launcher-proto[1296]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:10:34.402022 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:10:34.651216 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:10:34.675273 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:10:34.682125 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:10:34.684134 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:10:34.701519 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:10:34.706211 b6876a51db0c systemd[1327]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:10:34.894766 b6876a51db0c launcher-proto[1327]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:10:35.725112 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:10:35.729838 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:10:35.731610 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:35.754980 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:10:35.960855 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:36.007021 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:36.013032 b6876a51db0c systemd[1]: lab-bus-probe-1b3fbe44.service: Succeeded.
+Dec 24 03:10:36.021623 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:36.030450 b6876a51db0c systemd[1]: lab-bus-probe-f88c4a0d.service: Succeeded.
+Dec 24 03:10:36.067936 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:36.072997 b6876a51db0c launcher-proto[1327]: lab: launcher peer ok pid=1337 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:36.073821 b6876a51db0c systemd[1]: lab-bus-probe-5581592c.service: Succeeded.
+Dec 24 03:10:36.088018 b6876a51db0c launcher-proto[1327]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:10:36.090708 b6876a51db0c launcher-proto[1337]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:10:36.897300 b6876a51db0c launcher-proto[1327]: lab: launcher peer ok pid=1337 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:36.923386 b6876a51db0c systemd[1]: Starting cronhub lab task d017a747-7753-47bf-8cf1-c5731e8f3270...
+Dec 24 03:10:37.065277 b6876a51db0c systemd[1]: Started cronhub lab task d017a747-7753-47bf-8cf1-c5731e8f3270.
+Dec 24 03:10:37.066998 b6876a51db0c launcher-proto[1327]: lab: launcher op=start attempt=d017a747-7753-47bf-8cf1-c5731e8f3270 kind=script job=db3b2e1f-9e93-4c58-bbdc-0d81810186c4 account=labacct ok=true err=""
+Dec 24 03:10:39.819659 b6876a51db0c launcher-proto[1350]: lab: task-exec: EOF on exec socket (runner gone), SIGKILL to pgroup 1356
+Dec 24 03:10:39.820238 b6876a51db0c systemd[1]: webkit-runner.service: Main process exited, code=killed, status=9/KILL
+Dec 24 03:10:39.820966 b6876a51db0c systemd[1]: webkit-runner.service: Failed with result 'signal'.
+Dec 24 03:10:39.824489 b6876a51db0c systemd[1]: Stopping cronhub lab task d017a747-7753-47bf-8cf1-c5731e8f3270...
+Dec 24 03:10:39.832053 b6876a51db0c systemd[1]: cronhub-task-d017a747-7753-47bf-8cf1-c5731e8f3270.service: Main process exited, code=exited, status=1/FAILURE
+Dec 24 03:10:39.832531 b6876a51db0c systemd[1]: cronhub-task-d017a747-7753-47bf-8cf1-c5731e8f3270.service: Failed with result 'exit-code'.
+Dec 24 03:10:39.834530 b6876a51db0c systemd[1]: Stopped cronhub lab task d017a747-7753-47bf-8cf1-c5731e8f3270.
+Dec 24 03:10:49.852463 b6876a51db0c systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 1.
+Dec 24 03:10:49.852585 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:49.882525 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:10:50.089617 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:10:50.137136 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:50.145162 b6876a51db0c systemd[1]: lab-bus-probe-16e443d1.service: Succeeded.
+Dec 24 03:10:50.158799 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:50.175536 b6876a51db0c systemd[1]: lab-bus-probe-2d19de6c.service: Succeeded.
+Dec 24 03:10:50.196653 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:10:50.200261 b6876a51db0c systemd[1]: lab-bus-probe-6f1caa0b.service: Succeeded.
+Dec 24 03:10:50.202243 b6876a51db0c launcher-proto[1327]: lab: launcher peer ok pid=1419 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:10:50.215828 b6876a51db0c launcher-proto[1327]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:10:50.219656 b6876a51db0c launcher-proto[1419]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:11:00.808005 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:11:01.017477 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:11:01.074497 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:11:01.101326 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:11:01.107014 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:11:01.108600 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:11:01.127079 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:11:01.132492 b6876a51db0c systemd[1470]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:11:01.311540 b6876a51db0c launcher-proto[1470]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:11:02.149771 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:02.156303 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:11:02.158159 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:02.185441 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:02.335090 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:02.379457 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:02.388590 b6876a51db0c systemd[1]: lab-bus-probe-b95de83d.service: Succeeded.
+Dec 24 03:11:02.400252 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:02.408593 b6876a51db0c systemd[1]: lab-bus-probe-d51e53ea.service: Succeeded.
+Dec 24 03:11:02.418822 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:02.426385 b6876a51db0c launcher-proto[1470]: lab: launcher peer ok pid=1480 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:02.427506 b6876a51db0c systemd[1]: lab-bus-probe-597e8d89.service: Succeeded.
+Dec 24 03:11:02.443543 b6876a51db0c launcher-proto[1470]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:11:02.447042 b6876a51db0c launcher-proto[1480]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:11:03.252200 b6876a51db0c launcher-proto[1470]: lab: launcher peer ok pid=1480 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:03.282304 b6876a51db0c systemd[1]: Starting cronhub lab task ccc9cdd5-adba-4747-b59c-3085302525de...
+Dec 24 03:11:03.401637 b6876a51db0c systemd[1]: Started cronhub lab task ccc9cdd5-adba-4747-b59c-3085302525de.
+Dec 24 03:11:03.402669 b6876a51db0c launcher-proto[1470]: lab: launcher op=start attempt=ccc9cdd5-adba-4747-b59c-3085302525de kind=script job=45a3b4d2-d17b-41c1-b1f2-739f0e7f8f2e account=labacct ok=true err=""
+Dec 24 03:11:06.206852 b6876a51db0c launcher-proto[1493]: lab: task-exec: EOF on exec socket, LAB: eof-kill disabled
+Dec 24 03:11:06.207547 b6876a51db0c systemd[1]: webkit-runner.service: Main process exited, code=killed, status=9/KILL
+Dec 24 03:11:06.208385 b6876a51db0c systemd[1]: webkit-runner.service: Failed with result 'signal'.
+Dec 24 03:11:06.213495 b6876a51db0c systemd[1]: Stopping cronhub lab task ccc9cdd5-adba-4747-b59c-3085302525de...
+Dec 24 03:11:06.225414 b6876a51db0c systemd[1]: cronhub-task-ccc9cdd5-adba-4747-b59c-3085302525de.service: Succeeded.
+Dec 24 03:11:06.228231 b6876a51db0c systemd[1]: Stopped cronhub lab task ccc9cdd5-adba-4747-b59c-3085302525de.
+Dec 24 03:11:16.351983 b6876a51db0c systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 1.
+Dec 24 03:11:16.352193 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:16.372507 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:16.540405 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:16.572500 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:16.583954 b6876a51db0c systemd[1]: lab-bus-probe-6003d98a.service: Succeeded.
+Dec 24 03:11:16.595191 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:16.608975 b6876a51db0c systemd[1]: lab-bus-probe-ea629f2e.service: Succeeded.
+Dec 24 03:11:16.633282 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:16.639556 b6876a51db0c systemd[1]: lab-bus-probe-fca3be43.service: Succeeded.
+Dec 24 03:11:16.640581 b6876a51db0c launcher-proto[1470]: lab: launcher peer ok pid=1564 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:16.654352 b6876a51db0c launcher-proto[1470]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:11:16.656138 b6876a51db0c launcher-proto[1564]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:11:18.928261 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:11:19.096290 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:11:19.142068 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:11:19.159566 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:11:19.172988 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:11:19.174512 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:11:19.195832 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:11:19.200641 b6876a51db0c systemd[1597]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:11:19.398849 b6876a51db0c launcher-proto[1597]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:11:20.219895 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:20.224118 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:11:20.225301 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:20.245848 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:20.343444 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:20.379377 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:20.385484 b6876a51db0c systemd[1]: lab-bus-probe-7e1635ed.service: Succeeded.
+Dec 24 03:11:20.393471 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:20.405170 b6876a51db0c systemd[1]: lab-bus-probe-bfcc8289.service: Succeeded.
+Dec 24 03:11:20.415059 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:20.423089 b6876a51db0c launcher-proto[1597]: lab: launcher peer ok pid=1607 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:20.424805 b6876a51db0c systemd[1]: lab-bus-probe-1d1792f7.service: Succeeded.
+Dec 24 03:11:20.434595 b6876a51db0c launcher-proto[1597]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:11:20.436020 b6876a51db0c launcher-proto[1607]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:11:21.243097 b6876a51db0c launcher-proto[1597]: lab: launcher peer ok pid=1607 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:21.275756 b6876a51db0c systemd[1]: Starting cronhub lab task 1cd3752a-be48-4e8f-9240-c5e7a1f86cad...
+Dec 24 03:11:21.426818 b6876a51db0c systemd[1]: Started cronhub lab task 1cd3752a-be48-4e8f-9240-c5e7a1f86cad.
+Dec 24 03:11:21.428051 b6876a51db0c launcher-proto[1597]: lab: launcher op=start attempt=1cd3752a-be48-4e8f-9240-c5e7a1f86cad kind=script job=76e75f39-3e74-4cd6-ac75-36a519f0530a account=labacct ok=true err=""
+Dec 24 03:11:24.262860 b6876a51db0c launcher-proto[1620]: lab: task-exec: EOF on exec socket, LAB: eof-kill disabled
+Dec 24 03:11:24.263130 b6876a51db0c systemd[1]: webkit-runner.service: Main process exited, code=killed, status=9/KILL
+Dec 24 03:11:24.263505 b6876a51db0c systemd[1]: webkit-runner.service: Failed with result 'signal'.
+Dec 24 03:11:34.351738 b6876a51db0c systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 1.
+Dec 24 03:11:34.351795 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:34.367350 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:34.463818 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:34.490857 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:34.496530 b6876a51db0c systemd[1]: lab-bus-probe-0efd4217.service: Succeeded.
+Dec 24 03:11:34.502772 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:34.507939 b6876a51db0c systemd[1]: lab-bus-probe-3733d770.service: Succeeded.
+Dec 24 03:11:34.522537 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:34.525132 b6876a51db0c launcher-proto[1597]: lab: launcher peer ok pid=1688 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:34.528484 b6876a51db0c systemd[1]: lab-bus-probe-8f1e5224.service: Succeeded.
+Dec 24 03:11:34.535162 b6876a51db0c launcher-proto[1597]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:11:34.538246 b6876a51db0c launcher-proto[1597]: lab: launcher peer ok pid=1688 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:34.542457 b6876a51db0c systemd[1]: Stopping cronhub lab task 1cd3752a-be48-4e8f-9240-c5e7a1f86cad...
+Dec 24 03:11:34.547542 b6876a51db0c systemd[1]: cronhub-task-1cd3752a-be48-4e8f-9240-c5e7a1f86cad.service: Succeeded.
+Dec 24 03:11:34.548608 b6876a51db0c systemd[1]: Stopped cronhub lab task 1cd3752a-be48-4e8f-9240-c5e7a1f86cad.
+Dec 24 03:11:34.550861 b6876a51db0c launcher-proto[1597]: lab: launcher op=stop attempt=1cd3752a-be48-4e8f-9240-c5e7a1f86cad kind= job= account= ok=true err=""
+Dec 24 03:11:34.551796 b6876a51db0c launcher-proto[1688]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:11:34.553355 b6876a51db0c launcher-proto[1597]: lab: launcher peer ok pid=1688 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:34.581215 b6876a51db0c systemd[1]: Starting cronhub lab task cae7ae69-4b09-416c-bcbc-d522223a9159...
+Dec 24 03:11:34.754805 b6876a51db0c systemd[1]: Started cronhub lab task cae7ae69-4b09-416c-bcbc-d522223a9159.
+Dec 24 03:11:34.755605 b6876a51db0c launcher-proto[1597]: lab: launcher op=start attempt=cae7ae69-4b09-416c-bcbc-d522223a9159 kind=script job=df1af86c-a4b6-4af0-9760-1d8d55b524f7 account=labacct ok=true err=""
+Dec 24 03:11:34.818879 b6876a51db0c systemd[1]: cronhub-task-cae7ae69-4b09-416c-bcbc-d522223a9159.service: Succeeded.
+Dec 24 03:11:36.024798 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:11:36.201222 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Current command vanished from the unit file, execution of the command list won't be resumed.
+Dec 24 03:11:36.234581 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:11:36.247154 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:11:36.251293 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:11:36.252183 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:11:36.267849 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:11:36.273774 b6876a51db0c systemd[1739]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:11:36.415544 b6876a51db0c launcher-proto[1739]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:11:37.972942 b6876a51db0c launcher-proto[1739]: lab: launcher peer ok pid=1688 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:37.973582 b6876a51db0c launcher-proto[1739]: lab: launcher peer ok pid=1688 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:38.005119 b6876a51db0c systemd[1]: Starting cronhub lab task 0846edc0-1ad5-4b03-8db5-fcb9fb04e051...
+Dec 24 03:11:38.011042 b6876a51db0c systemd[1]: Starting cronhub lab task 7c6b8f73-b2bf-40c8-8eda-66fb96caf197...
+Dec 24 03:11:38.020107 b6876a51db0c systemd[1]: Started cronhub lab task 7c6b8f73-b2bf-40c8-8eda-66fb96caf197.
+Dec 24 03:11:38.024447 b6876a51db0c launcher-proto[1739]: lab: launcher op=start attempt=7c6b8f73-b2bf-40c8-8eda-66fb96caf197 kind=script job=fc8e558f-c6b2-4898-97c2-4771b36c67a4 account=root ok=true err=""
+Dec 24 03:11:38.121629 b6876a51db0c systemd[1]: cronhub-task-7c6b8f73-b2bf-40c8-8eda-66fb96caf197.service: Succeeded.
+Dec 24 03:11:38.139790 b6876a51db0c systemd[1]: Started cronhub lab task 0846edc0-1ad5-4b03-8db5-fcb9fb04e051.
+Dec 24 03:11:38.141239 b6876a51db0c launcher-proto[1739]: lab: launcher op=start attempt=0846edc0-1ad5-4b03-8db5-fcb9fb04e051 kind=script job=d5bb678e-afa6-4b89-b4e1-1a83e713f3fd account=labacct ok=true err=""
+Dec 24 03:11:38.239487 b6876a51db0c systemd[1]: cronhub-task-0846edc0-1ad5-4b03-8db5-fcb9fb04e051.service: Succeeded.
+Dec 24 03:11:38.579100 b6876a51db0c systemd[1]: Started /usr/bin/sh -c mkdir /sys/fs/cgroup/lab-x 2>&1 && echo MKDIR-OK && rmdir /sys/fs/cgroup/lab-x; ls -d /sys/fs/cgroup/systemd 2>/dev/null && mkdir /sys/fs/cgroup/systemd/lab-x 2>&1 && echo MKDIR-V1-OK && rmdir /sys/fs/cgroup/systemd/lab-x.
+Dec 24 03:11:38.599199 b6876a51db0c systemd[1]: run-u165.service: Main process exited, code=exited, status=2/INVALIDARGUMENT
+Dec 24 03:11:38.599634 b6876a51db0c systemd[1]: run-u165.service: Failed with result 'exit-code'.
+Dec 24 03:11:39.282656 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:11:39.290986 b6876a51db0c launcher-proto[1838]: lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-op.service
+Dec 24 03:11:39.668047 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"d5b44b5c-2f87-4d47-a695-7d9c238adb91","kind":"script","job_id":"14f409c8-6e28-4e45-9c9a-0df97002c2d8","account":"labacct","deadline_seconds":120}.
+Dec 24 03:11:39.676880 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1855 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:39.702623 b6876a51db0c systemd[1]: Starting cronhub lab task d5b44b5c-2f87-4d47-a695-7d9c238adb91...
+Dec 24 03:11:39.807827 b6876a51db0c systemd[1]: Started cronhub lab task d5b44b5c-2f87-4d47-a695-7d9c238adb91.
+Dec 24 03:11:39.809839 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=d5b44b5c-2f87-4d47-a695-7d9c238adb91 kind=script job=14f409c8-6e28-4e45-9c9a-0df97002c2d8 account=labacct ok=true err=""
+Dec 24 03:11:39.811818 b6876a51db0c launcher-proto[1688]: lab: runner-sim exec-sock REFUSED peer pid=1859 uid=0: no pending attempt d5b44b5c-2f87-4d47-a695-7d9c238adb91 (or already used)
+Dec 24 03:11:39.812709 b6876a51db0c launcher-proto[1859]: lab: task-exec: request: read unix @->/run/webkit-runner/exec.sock: EOF fds=0
+Dec 24 03:11:39.818586 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:39.820180 b6876a51db0c systemd[1]: cronhub-task-d5b44b5c-2f87-4d47-a695-7d9c238adb91.service: Main process exited, code=exited, status=1/FAILURE
+Dec 24 03:11:39.820563 b6876a51db0c systemd[1]: cronhub-task-d5b44b5c-2f87-4d47-a695-7d9c238adb91.service: Failed with result 'exit-code'.
+Dec 24 03:11:40.657263 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"dc406b5d-afb0-41d4-ae34-ce22e0164930","kind":"script","job_id":"93cc0859-5270-4a17-973e-0c82a2d77187","account":"root","deadline_seconds":120}.
+Dec 24 03:11:40.668212 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1887 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:40.668962 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=dc406b5d-afb0-41d4-ae34-ce22e0164930 kind=script job=93cc0859-5270-4a17-973e-0c82a2d77187 account=root ok=false err="root_not_allowed"
+Dec 24 03:11:40.670212 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:40.908832 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"fb7b24c1-5f21-475e-ad58-ae3500468629","kind":"script","job_id":"1ec80fc6-b20e-49a4-bb67-b16a110ba0e2","account":"root","deadline_seconds":120}.
+Dec 24 03:11:40.919917 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1907 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:40.945129 b6876a51db0c systemd[1]: Starting cronhub lab task fb7b24c1-5f21-475e-ad58-ae3500468629...
+Dec 24 03:11:40.965770 b6876a51db0c systemd[1]: Started cronhub lab task fb7b24c1-5f21-475e-ad58-ae3500468629.
+Dec 24 03:11:40.966429 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=fb7b24c1-5f21-475e-ad58-ae3500468629 kind=script job=1ec80fc6-b20e-49a4-bb67-b16a110ba0e2 account=root ok=true err=""
+Dec 24 03:11:40.968343 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:40.971033 b6876a51db0c launcher-proto[1688]: lab: runner-sim exec-sock REFUSED peer pid=1912 uid=0: no pending attempt fb7b24c1-5f21-475e-ad58-ae3500468629 (or already used)
+Dec 24 03:11:40.971793 b6876a51db0c launcher-proto[1912]: lab: task-exec: request: read unix @->/run/webkit-runner/exec.sock: EOF fds=0
+Dec 24 03:11:40.975873 b6876a51db0c systemd[1]: cronhub-task-fb7b24c1-5f21-475e-ad58-ae3500468629.service: Main process exited, code=exited, status=1/FAILURE
+Dec 24 03:11:40.976428 b6876a51db0c systemd[1]: cronhub-task-fb7b24c1-5f21-475e-ad58-ae3500468629.service: Failed with result 'exit-code'.
+Dec 24 03:11:41.668857 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"4001bc66-6599-47e2-87d4-b6293fda8dfc","kind":"script","job_id":"aa21f756-1d3d-408b-8c9e-1b27f5d3219a","account":"root","deadline_seconds":120}.
+Dec 24 03:11:41.675934 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1938 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:41.676555 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=4001bc66-6599-47e2-87d4-b6293fda8dfc kind=script job=aa21f756-1d3d-408b-8c9e-1b27f5d3219a account=root ok=false err="deny_root"
+Dec 24 03:11:41.678403 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:41.915173 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"db8a70e8-90d3-4de5-b661-5af7eb4cd5be","kind":"script","job_id":"f07b548e-ff64-4d5d-b1c6-8180fc89ff56","account":"root","deadline_seconds":120}.
+Dec 24 03:11:41.923412 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1959 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:41.923584 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=db8a70e8-90d3-4de5-b661-5af7eb4cd5be kind=script job=f07b548e-ff64-4d5d-b1c6-8180fc89ff56 account=root ok=false err="job_not_in_allow_root"
+Dec 24 03:11:41.925504 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:42.176899 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"0ef5abac-982d-4a75-aa80-3cd6a70dbe65","kind":"script","job_id":"3d367daf-0823-464b-9632-f29fda26ea8a","account":"labacct","deadline_seconds":120}.
+Dec 24 03:11:42.186293 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1980 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:42.186896 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=0ef5abac-982d-4a75-aa80-3cd6a70dbe65 kind=script job=3d367daf-0823-464b-9632-f29fda26ea8a account=labacct ok=false err="deny_scripts"
+Dec 24 03:11:42.192345 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:42.406141 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"73baba47-1d67-41b2-8aa5-281cbd8096c2","kind":"catalog","job_id":"deae8727-b0d6-4399-bb58-14e606184e60","account":"labacct","deadline_seconds":120}.
+Dec 24 03:11:42.414610 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=1998 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:42.448367 b6876a51db0c systemd[1]: Starting cronhub lab task 73baba47-1d67-41b2-8aa5-281cbd8096c2...
+Dec 24 03:11:42.524938 b6876a51db0c systemd[1]: Started cronhub lab task 73baba47-1d67-41b2-8aa5-281cbd8096c2.
+Dec 24 03:11:42.526006 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=73baba47-1d67-41b2-8aa5-281cbd8096c2 kind=catalog job=deae8727-b0d6-4399-bb58-14e606184e60 account=labacct ok=true err=""
+Dec 24 03:11:42.530716 b6876a51db0c launcher-proto[1688]: lab: runner-sim exec-sock REFUSED peer pid=2003 uid=0: no pending attempt 73baba47-1d67-41b2-8aa5-281cbd8096c2 (or already used)
+Dec 24 03:11:42.531705 b6876a51db0c launcher-proto[2003]: lab: task-exec: request: read unix @->/run/webkit-runner/exec.sock: EOF fds=0
+Dec 24 03:11:42.535420 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:42.537649 b6876a51db0c systemd[1]: cronhub-task-73baba47-1d67-41b2-8aa5-281cbd8096c2.service: Main process exited, code=exited, status=1/FAILURE
+Dec 24 03:11:42.539486 b6876a51db0c systemd[1]: cronhub-task-73baba47-1d67-41b2-8aa5-281cbd8096c2.service: Failed with result 'exit-code'.
+Dec 24 03:11:43.364771 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"85dc570e-fcf9-40e9-b68e-f342f0928412","kind":"script","job_id":"4490bd7e-9553-41a0-9e9e-c8c64d5c8d8d","account":"labacct","deadline_seconds":120}.
+Dec 24 03:11:43.378648 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2032 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:43.381039 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=85dc570e-fcf9-40e9-b68e-f342f0928412 kind=script job=4490bd7e-9553-41a0-9e9e-c8c64d5c8d8d account=labacct ok=false err="managed_scripts_disabled"
+Dec 24 03:11:43.382329 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:43.640870 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"7495cf3c-5953-4cef-9cb9-82682edbe7db","kind":"script","job_id":"264a4ab6-9d55-49d8-af57-1490a95a92a1","account":"nosuch","deadline_seconds":120}.
+Dec 24 03:11:43.647441 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2052 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:43.647441 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=7495cf3c-5953-4cef-9cb9-82682edbe7db kind=script job=264a4ab6-9d55-49d8-af57-1490a95a92a1 account=nosuch ok=false err="unknown_account"
+Dec 24 03:11:43.654355 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:43.972016 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"12b3f7d8-fa10-4ee4-bb45-009b97550a4e","kind":"script","job_id":"f4bd8e58-01d2-43a6-9fcf-4afb10e5ca9e","account":"labacct","deadline_seconds":59}.
+Dec 24 03:11:43.984098 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2072 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:43.984098 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=12b3f7d8-fa10-4ee4-bb45-009b97550a4e kind=script job=f4bd8e58-01d2-43a6-9fcf-4afb10e5ca9e account=labacct ok=false err="deadline_out_of_range"
+Dec 24 03:11:43.985796 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:44.259912 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"3062f018-4421-4341-b1be-bcd964a777a3","kind":"script","job_id":"5373c69c-3f31-495c-8094-c1644fd2f0d2","account":"labacct","deadline_seconds":361}.
+Dec 24 03:11:44.266614 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2090 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:44.267545 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=3062f018-4421-4341-b1be-bcd964a777a3 kind=script job=5373c69c-3f31-495c-8094-c1644fd2f0d2 account=labacct ok=false err="deadline_out_of_range"
+Dec 24 03:11:44.271875 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:44.582742 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"c43ce269-3681-478a-bc1c-33db3a8eb980","kind":"script","job_id":"5231dab9-a252-4ba0-9401-7fd4ed0fd76b","account":"labacct","deadline_seconds":360}.
+Dec 24 03:11:44.592111 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2108 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:44.619099 b6876a51db0c systemd[1]: Starting cronhub lab task c43ce269-3681-478a-bc1c-33db3a8eb980...
+Dec 24 03:11:44.721892 b6876a51db0c systemd[1]: Started cronhub lab task c43ce269-3681-478a-bc1c-33db3a8eb980.
+Dec 24 03:11:44.725205 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=c43ce269-3681-478a-bc1c-33db3a8eb980 kind=script job=5231dab9-a252-4ba0-9401-7fd4ed0fd76b account=labacct ok=true err=""
+Dec 24 03:11:44.727135 b6876a51db0c launcher-proto[1688]: lab: runner-sim exec-sock REFUSED peer pid=2113 uid=0: no pending attempt c43ce269-3681-478a-bc1c-33db3a8eb980 (or already used)
+Dec 24 03:11:44.727813 b6876a51db0c launcher-proto[2113]: lab: task-exec: request: read unix @->/run/webkit-runner/exec.sock: EOF fds=0
+Dec 24 03:11:44.727614 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:44.743625 b6876a51db0c systemd[1]: cronhub-task-c43ce269-3681-478a-bc1c-33db3a8eb980.service: Main process exited, code=exited, status=1/FAILURE
+Dec 24 03:11:44.744026 b6876a51db0c systemd[1]: cronhub-task-c43ce269-3681-478a-bc1c-33db3a8eb980.service: Failed with result 'exit-code'.
+Dec 24 03:11:45.305781 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":.
+Dec 24 03:11:45.313113 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2132 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.313309 b6876a51db0c launcher-proto[1838]: lab: launcher REFUSED malformed request: unexpected EOF
+Dec 24 03:11:45.343426 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:45.406984 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list","extra":1}.
+Dec 24 03:11:45.414599 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2144 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.414830 b6876a51db0c launcher-proto[1838]: lab: launcher REFUSED malformed request: json: unknown field "extra"
+Dec 24 03:11:45.418160 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:45.465868 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"list"}{"v":1,"op":"list"}.
+Dec 24 03:11:45.474889 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2155 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.475055 b6876a51db0c launcher-proto[1838]: lab: launcher REFUSED malformed request: <nil>
+Dec 24 03:11:45.477193 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:45.530359 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":2,"op":"list"}.
+Dec 24 03:11:45.541442 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2165 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.541616 b6876a51db0c launcher-proto[1838]: lab: launcher REFUSED version 2
+Dec 24 03:11:45.544590 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:45.594739 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"reboot"}.
+Dec 24 03:11:45.616544 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2176 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.616544 b6876a51db0c launcher-proto[1838]: lab: launcher op=reboot attempt= kind= job= account= ok=false err="unknown_op"
+Dec 24 03:11:45.607864 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:45.680588 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"stop","attempt_id":"../../x"}.
+Dec 24 03:11:45.691926 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2187 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.692114 b6876a51db0c launcher-proto[1838]: lab: launcher op=stop attempt=../../x kind= job= account= ok=false err="bad_attempt_id"
+Dec 24 03:11:45.701430 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:45.822365 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw-file /results/oversized.json.
+Dec 24 03:11:45.834719 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2198 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:45.834719 b6876a51db0c launcher-proto[1838]: lab: launcher REFUSED request: oversized or unreadable (4097 bytes)
+Dec 24 03:11:45.833941 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:46.049916 b6876a51db0c systemd[1]: Started /opt/lab/launcher-proto client --sock /run/lab-l2.sock --raw {"v":1,"op":"start","attempt_id":"2c03c528-19da-43da-96ef-7b8bf24a7838","kind":"script","job_id":"e1eedad9-62f8-40d3-b2e2-36d39aaf9a9d","account":"labacct","deadline_seconds":120}.
+Dec 24 03:11:46.058542 b6876a51db0c launcher-proto[1838]: lab: launcher peer ok pid=2217 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+Dec 24 03:11:46.058542 b6876a51db0c launcher-proto[1838]: lab: launcher op=start attempt=2c03c528-19da-43da-96ef-7b8bf24a7838 kind=script job=e1eedad9-62f8-40d3-b2e2-36d39aaf9a9d account=labacct ok=false err="config: /etc/lab-cfg/runner.json fails the trusted-file rules"
+Dec 24 03:11:46.061590 b6876a51db0c systemd[1]: lab-op.service: Succeeded.
+Dec 24 03:11:46.679437 b6876a51db0c systemd[1]: Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg...
+Dec 24 03:11:46.684086 b6876a51db0c systemd[1]: lab-l2.service: Succeeded.
+Dec 24 03:11:46.685215 b6876a51db0c systemd[1]: Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Dec 24 03:11:47.236673 b6876a51db0c systemd[1]: Reloading.
+Dec 24 03:11:47.397133 b6876a51db0c systemd[1]: systemd-journald.service: Attaching egress BPF program to cgroup /sys/fs/cgroup/system.slice/systemd-journald.service failed: Invalid argument
+Dec 24 03:11:47.413089 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:11:47.419786 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:11:47.420840 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:11:47.434657 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:11:47.439083 b6876a51db0c systemd[2259]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:11:47.541247 b6876a51db0c launcher-proto[2259]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:11:48.472414 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:48.480691 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:11:48.481934 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:48.505025 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:11:48.620363 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:11:48.646216 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:48.651968 b6876a51db0c systemd[1]: lab-bus-probe-545b5af0.service: Succeeded.
+Dec 24 03:11:48.668338 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:48.674531 b6876a51db0c systemd[1]: lab-bus-probe-470fcd33.service: Succeeded.
+Dec 24 03:11:48.704492 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:11:48.708067 b6876a51db0c launcher-proto[2259]: lab: launcher peer ok pid=2269 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:48.708153 b6876a51db0c systemd[1]: lab-bus-probe-28eb3b40.service: Succeeded.
+Dec 24 03:11:48.715711 b6876a51db0c launcher-proto[2259]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:11:48.716791 b6876a51db0c launcher-proto[2269]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:11:49.520646 b6876a51db0c launcher-proto[2259]: lab: launcher peer ok pid=2269 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:11:49.546141 b6876a51db0c systemd[1]: Starting cronhub lab task 399ac268-14a2-4ad1-af8f-6c5d73366021...
+Dec 24 03:11:49.660132 b6876a51db0c systemd[1]: Started cronhub lab task 399ac268-14a2-4ad1-af8f-6c5d73366021.
+Dec 24 03:11:49.660786 b6876a51db0c launcher-proto[2259]: lab: launcher op=start attempt=399ac268-14a2-4ad1-af8f-6c5d73366021 kind=script job=b0ad9482-9001-4d7c-8190-b279ad8691ae account=labacct ok=true err=""
+Dec 24 03:11:52.440509 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:11:52.445282 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:11:52.446302 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:11:52.460837 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:11:52.470641 b6876a51db0c systemd[2297]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:11:52.585496 b6876a51db0c launcher-proto[2297]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:12:01.733600 b6876a51db0c systemd[1]: cronhub-task-399ac268-14a2-4ad1-af8f-6c5d73366021.service: Succeeded.
+Dec 24 03:12:02.182783 b6876a51db0c launcher-proto[2297]: lab: launcher peer ok pid=2269 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:12:02.215254 b6876a51db0c systemd[1]: Starting cronhub lab task 9b8a0f61-d162-48bb-939a-f5d2a52eae8c...
+Dec 24 03:12:02.350138 b6876a51db0c systemd[1]: Started cronhub lab task 9b8a0f61-d162-48bb-939a-f5d2a52eae8c.
+Dec 24 03:12:02.352116 b6876a51db0c launcher-proto[2297]: lab: launcher op=start attempt=9b8a0f61-d162-48bb-939a-f5d2a52eae8c kind=script job=e884c19e-805a-49a6-bbd6-f3013d5289ef account=labacct ok=true err=""
+Dec 24 03:12:05.115892 b6876a51db0c systemd[1]: Stopping CronHub task launcher (LAB prototype)...
+Dec 24 03:12:05.119097 b6876a51db0c systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 24 03:12:05.120384 b6876a51db0c systemd[1]: Stopped CronHub task launcher (LAB prototype).
+Dec 24 03:12:05.121636 b6876a51db0c systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 24 03:12:05.123215 b6876a51db0c systemd[1]: Closed CronHub task launcher socket (LAB).
+Dec 24 03:12:08.359779 b6876a51db0c launcher-proto[2358]: lab: task-exec: kill message, SIGKILL to pgroup 2364
+Dec 24 03:12:08.417996 b6876a51db0c systemd[1]: cronhub-task-9b8a0f61-d162-48bb-939a-f5d2a52eae8c.service: Succeeded.
+Dec 24 03:12:08.920599 b6876a51db0c systemd[1]: Stopping Webkit CronHub runner (LAB simulation)...
+Dec 24 03:12:08.926459 b6876a51db0c systemd[1]: webkit-runner.service: Succeeded.
+Dec 24 03:12:08.929167 b6876a51db0c systemd[1]: Stopped Webkit CronHub runner (LAB simulation).
+Dec 24 03:12:08.951254 b6876a51db0c systemd[1]: Starting Webkit CronHub runner (LAB simulation)...
+Dec 24 03:12:09.106859 b6876a51db0c systemd[1]: Started Webkit CronHub runner (LAB simulation).
+Dec 24 03:12:09.140388 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:12:09.147223 b6876a51db0c systemd[1]: lab-bus-probe-9140b542.service: Succeeded.
+Dec 24 03:12:09.173175 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:12:09.181606 b6876a51db0c systemd[1]: lab-bus-probe-b2995a99.service: Succeeded.
+Dec 24 03:12:09.215382 b6876a51db0c systemd[1]: Started lab bus probe.
+Dec 24 03:12:09.222115 b6876a51db0c launcher-proto[2397]: lab: runner-sim: sweep failed, launcher unavailable: dial unix /run/cronhub-task-launcher.sock: connect: connection refused
+Dec 24 03:12:09.224158 b6876a51db0c systemd[1]: lab-bus-probe-7bc2d1e7.service: Succeeded.
+Dec 24 03:12:12.226804 b6876a51db0c launcher-proto[2397]: lab: runner-sim: sweep failed, launcher unavailable: dial unix /run/cronhub-task-launcher.sock: connect: connection refused
+Dec 24 03:12:15.231398 b6876a51db0c launcher-proto[2397]: lab: runner-sim: sweep failed, launcher unavailable: dial unix /run/cronhub-task-launcher.sock: connect: connection refused
+Dec 24 03:12:18.233995 b6876a51db0c launcher-proto[2397]: lab: runner-sim: sweep failed, launcher unavailable: dial unix /run/cronhub-task-launcher.sock: connect: connection refused
+Dec 24 03:12:19.317809 b6876a51db0c systemd[1]: Starting CronHub task launcher socket (LAB).
+Dec 24 03:12:19.333317 b6876a51db0c systemd[1]: Listening on CronHub task launcher socket (LAB).
+Dec 24 03:12:21.257395 b6876a51db0c systemd[1]: Started CronHub task launcher (LAB prototype).
+Dec 24 03:12:21.267194 b6876a51db0c systemd[2424]: Failed to configure loopback device: Operation not permitted
+Dec 24 03:12:21.420138 b6876a51db0c launcher-proto[2424]: lab: launcher: socket-activated, pidfd=true
+Dec 24 03:12:21.420783 b6876a51db0c launcher-proto[2424]: lab: launcher peer ok pid=2397 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:12:21.439751 b6876a51db0c launcher-proto[2424]: lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Dec 24 03:12:21.439751 b6876a51db0c launcher-proto[2424]: lab: launcher peer ok pid=2397 uid=0 cgroup=/system.slice/webkit-runner.service line=unified via_pidfd=true
+Dec 24 03:12:21.440017 b6876a51db0c launcher-proto[2397]: lab: runner-sim: sweep ok, claiming allowed
+Dec 24 03:12:21.460916 b6876a51db0c systemd[1]: Starting cronhub lab task 8c61e76c-b63a-4039-b7b9-783884708c67...
+Dec 24 03:12:21.582809 b6876a51db0c systemd[1]: Started cronhub lab task 8c61e76c-b63a-4039-b7b9-783884708c67.
+Dec 24 03:12:21.584013 b6876a51db0c launcher-proto[2424]: lab: launcher op=start attempt=8c61e76c-b63a-4039-b7b9-783884708c67 kind=script job=184d1495-24ed-49c9-9f5b-73b364197302 account=labacct ok=true err=""
+Dec 24 03:12:21.657600 b6876a51db0c systemd[1]: cronhub-task-8c61e76c-b63a-4039-b7b9-783884708c67.service: Succeeded.

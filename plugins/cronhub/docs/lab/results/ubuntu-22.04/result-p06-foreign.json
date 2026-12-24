@@ -1,0 +1,20 @@
+{
+ "name": "p06-foreign",
+ "attempt": "44367438-10b9-433d-b25b-62f962566a16",
+ "unit": "cronhub-task-44367438-10b9-433d-b25b-62f962566a16.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-44367438-10b9-433d-b25b-62f962566a16.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "foreign-uid-spec uid=1000\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:09:05.536644835Z",
+ "ended": "2026-12-24T03:09:06.123789608Z",
+ "duration_ms": 587
+}

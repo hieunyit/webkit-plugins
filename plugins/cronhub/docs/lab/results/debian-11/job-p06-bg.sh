@@ -1,0 +1,1 @@
+sleep 200 & echo $! > /srv/lab-work/bgpid; echo bg-started; exit 0

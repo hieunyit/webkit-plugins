@@ -1,0 +1,21 @@
+{
+ "name": "p06-sig",
+ "attempt": "c2acc619-ef6b-4a41-9542-1289a843bd21",
+ "unit": "cronhub-task-c2acc619-ef6b-4a41-9542-1289a843bd21.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-c2acc619-ef6b-4a41-9542-1289a843bd21.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": -1,
+  "signal": "killed",
+  "uid": 1000
+ },
+ "output": "",
+ "outcome": "finished",
+ "started": "2026-12-24T03:13:06.031897809Z",
+ "ended": "2026-12-24T03:13:06.420087383Z",
+ "duration_ms": 388
+}
