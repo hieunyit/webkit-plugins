@@ -25,6 +25,8 @@ type outcome struct {
 	exitCode     *int
 	log          string
 	logTruncated bool
+	// reason is the optional reason of a result or Local report (kill_switch, draining, launcher_unavailable).
+	reason string
 }
 
 func execute(ctx context.Context, t task, credential *syscall.Credential, logLimit int, patterns []*regexp.Regexp) outcome {
@@ -111,6 +113,9 @@ func canceledOutcome(ctx context.Context) outcome {
 		return outcome{status: "cancelled"}
 	case errTimedOut:
 		return outcome{status: "timed_out"}
+	case errKillSwitch:
+		// Not cancelled: that means a controller cancel and is not a Local outcome (managed-scripts.md 4.5).
+		return outcome{status: "failed", reason: reasonKillSwitch}
 	default:
 		return outcome{status: "unknown"}
 	}
@@ -143,17 +148,48 @@ type logCapture struct {
 	line      []byte
 	output    strings.Builder
 	truncated bool
+	// headTail keeps the first and the last half of the limit, with a marker between them, instead of only the first
+	// part (managed-scripts.md 6.6): the end of a long run is where a failure is explained. Used for runs that may last
+	// more than an hour.
+	headTail bool
+	tail     []string
+	tailSize int
+	skipLine bool
+	headFull bool
+	dropped  bool // head and tail: lines between them were dropped (the marker goes there)
 }
+
+// truncationMarker separates the head and the tail of a head+tail capture.
+const truncationMarker = "[\u2026 truncated \u2026]\n"
 
 func (l *logCapture) Write(data []byte) (int, error) {
 	const maxLineBytes = 16 << 10
 	size := len(data)
-	for len(data) > 0 && !l.truncated {
+	for len(data) > 0 && (!l.truncated || l.headTail) {
 		line, rest, complete := bytes.Cut(data, []byte{'\n'})
+		if l.skipLine {
+			// The rest of a line that was already cut (head and tail only).
+			if !complete {
+				break
+			}
+			l.skipLine, data = false, rest
+			continue
+		}
 		if len(l.line)+len(line) > maxLineBytes {
 			l.truncated = true
-			l.line = nil
-			break
+			if !l.headTail {
+				l.line = nil
+				break
+			}
+			// Head and tail: the over-long line is cut, and the capture goes on with the next line.
+			l.line = append(l.line, line[:maxLineBytes-len(l.line)]...)
+			l.flushLine(true)
+			if !complete {
+				l.skipLine = true
+				break
+			}
+			data = rest
+			continue
 		}
 		l.line = append(l.line, line...)
 		if !complete {
@@ -166,8 +202,17 @@ func (l *logCapture) Write(data []byte) (int, error) {
 }
 
 func (l *logCapture) flush() {
-	if !l.truncated && len(l.line) != 0 {
+	if (!l.truncated || l.headTail) && len(l.line) != 0 && !l.skipLine {
 		l.flushLine(false)
+	}
+	if l.headTail && (len(l.tail) > 0 || l.dropped) {
+		if l.dropped {
+			l.output.WriteString(truncationMarker)
+		}
+		for _, line := range l.tail {
+			l.output.WriteString(line)
+		}
+		l.tail, l.tailSize = nil, 0
 	}
 }
 
@@ -184,10 +229,41 @@ func (l *logCapture) flushLine(newline bool) {
 	if newline {
 		line += "\n"
 	}
-	if l.output.Len()+len(line) > l.limit {
+	switch {
+	case l.headTail:
+		l.keepHeadTail(line)
+	case l.output.Len()+len(line) > l.limit:
 		l.truncated = true
-	} else {
+	default:
 		l.output.WriteString(line)
 	}
 	l.line = l.line[:0]
+}
+
+// keepHeadTail fills the head (half the limit), then keeps the latest lines in the tail. Nothing is dropped while the
+// whole output fits the limit; once it does not, the marker takes its place between head and tail and the oldest tail
+// lines go. A line that does not fit the tail room on its own is dropped.
+func (l *logCapture) keepHeadTail(line string) {
+	if !l.headFull && l.output.Len()+len(line) <= l.limit/2 {
+		l.output.WriteString(line)
+		return
+	}
+	l.headFull = true
+	l.tail = append(l.tail, line)
+	l.tailSize += len(line)
+	for {
+		room := l.limit - l.output.Len()
+		if l.dropped {
+			room -= len(truncationMarker)
+		}
+		if l.tailSize <= room {
+			return
+		}
+		if !l.dropped {
+			l.truncated, l.dropped = true, true
+			continue
+		}
+		l.tailSize -= len(l.tail[0])
+		l.tail = l.tail[1:]
+	}
 }

@@ -154,7 +154,7 @@ func (r *runner) saveOutcome(record *attemptRecord, result outcome) error {
 	}
 	record.Result = &resultReport{
 		attemptRef: record.Offer.attemptRef, EventID: id, Status: result.status,
-		ExitCode: result.exitCode, Log: result.log, LogTruncated: result.logTruncated,
+		ExitCode: result.exitCode, Log: result.log, LogTruncated: result.logTruncated, Reason: result.reason,
 	}
 	if err := r.state.writeAttempt(record); err != nil {
 		return fmt.Errorf("persist attempt result: %w", err)
@@ -314,6 +314,26 @@ func (r *runner) work(ctx context.Context, record *attemptRecord, w *attemptWork
 // runLimit is the longest this attempt may run from its start: the smallest of the catalog entry, the revision's
 // maximum (sent by a server that knows long_run/1) and this machine's cap. A server that sends no maximum has the
 // older lease ceiling of one hour from the claim, so the limit stays at one hour there.
+// startedOutcome adapts a managed outcome to an attempt the center already counts as started: policy_denied (the
+// launcher could not be reached) is no longer possible there, so it ends failed, without the reason.
+func startedOutcome(o outcome) outcome {
+	if o.status == "policy_denied" {
+		return outcome{status: "failed"}
+	}
+	return o
+}
+
+// scriptLimit is runLimit for a script: the revision's maximum and the machine cap (a script has no catalog timeout).
+func (r *runner) scriptLimit(offer assignment) time.Duration {
+	limit := r.config.Execution.maxRun()
+	if offer.MaxRunSeconds > 0 {
+		limit = min(limit, offer.MaxRunSeconds)
+	} else {
+		limit = min(limit, legacyMaxRunSeconds)
+	}
+	return time.Duration(limit) * time.Second
+}
+
 func (r *runner) runLimit(t task, offer assignment) time.Duration {
 	limit := min(t.TimeoutSeconds, r.config.Execution.maxRun())
 	if offer.MaxRunSeconds > 0 {
@@ -326,9 +346,37 @@ func (r *runner) runLimit(t task, offer assignment) time.Duration {
 
 func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *attemptWorker) outcome {
 	offer := record.Offer
-	catalogTask, err := r.catalogTask(offer)
-	if err != nil {
-		return outcome{status: "policy_denied"}
+	var catalogTask task
+	var limit time.Duration
+	var run func(context.Context) outcome
+	if offer.script() {
+		// A managed script (managed-scripts.md 6.5, 6.6): checked, fetched and verified before the start, so a refusal is
+		// policy_denied and nothing ran.
+		args, err := parseArguments(offer.Arguments)
+		if err != nil {
+			return outcome{status: "policy_denied"}
+		}
+		limit = r.scriptLimit(offer)
+		q, refused := r.prepareManaged(ctx, managedPlan{id: offer.AttemptID, jobID: offer.JobID, script: offer.Script, runAs: offer.RunAs,
+			args: args, ids: scriptIDs(offer), limit: limit})
+		if refused != nil {
+			return *refused
+		}
+		run = func(ctx context.Context) outcome { return startedOutcome(r.runManagedTask(ctx, q)) }
+	} else {
+		t, err := r.catalogTask(offer)
+		if err != nil {
+			return outcome{status: "policy_denied"}
+		}
+		catalogTask, limit = t, r.runLimit(t, offer)
+		if r.rootCatalog(t) {
+			// A root catalog entry runs through the launcher like a script (4.4), under the same opt-in and kill switch.
+			q, refused := r.prepareManaged(ctx, managedPlan{id: offer.AttemptID, jobID: offer.JobID, runAs: runAsRoot, catalog: &t, limit: limit})
+			if refused != nil {
+				return *refused
+			}
+			run = func(ctx context.Context) outcome { return startedOutcome(r.runManagedTask(ctx, q)) }
+		}
 	}
 	if ctx.Err() != nil || !r.nowFunc()().Before(offer.ExpiresAt) {
 		return outcome{status: "unknown"}
@@ -349,7 +397,7 @@ func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *at
 	if !now.Before(leaseExpires) {
 		return outcome{status: "unknown"}
 	}
-	plan := monitorPlan{leaseExpires: leaseExpires, limit: r.runLimit(catalogTask, offer)}
+	plan := monitorPlan{leaseExpires: leaseExpires, limit: limit, run: run}
 	if active.CeilingRemainingSeconds != nil {
 		// The ceiling counts from the claim and the timer from the start: kill at the earlier of the two
 		// (docs/architecture/managed-scripts.md 2.1), a minute before the ceiling so the result still fits the grace.
@@ -382,6 +430,8 @@ type monitorPlan struct {
 	ceiling time.Time
 	// onRenewed is called once, after the first successful lease renewal.
 	onRenewed func()
+	// run runs the task instead of runTask (managed scripts and root tasks, through the launcher).
+	run func(context.Context) outcome
 }
 
 func (r *runner) monitorInterval() time.Duration {
@@ -429,7 +479,13 @@ func (r *runner) monitor(ctx context.Context, t task, w *attemptWorker, plan mon
 	results := make(chan outcome, 1)
 	w.setStarted(r.nowFunc()())
 	defer w.setStopped()
-	go func() { results <- r.runTask(processCtx, t, r.config.LogLimitBytes, r.patterns) }()
+	go func() {
+		if plan.run != nil {
+			results <- plan.run(processCtx)
+			return
+		}
+		results <- r.runTask(processCtx, t, r.config.LogLimitBytes, r.patterns)
+	}()
 	poll := time.NewTicker(r.monitorInterval())
 	defer poll.Stop()
 	renewed := false

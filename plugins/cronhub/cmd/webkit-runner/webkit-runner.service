@@ -10,6 +10,10 @@ User=root
 Group=root
 StateDirectory=webkit-runner
 StateDirectoryMode=0700
+# /run/webkit-runner/exec.sock: the task-exec helpers of managed scripts and root tasks connect here (managed-scripts.md
+# 4.4). Root only.
+RuntimeDirectory=webkit-runner
+RuntimeDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL

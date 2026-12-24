@@ -1,0 +1,533 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+// Runner side of managed scripts and root tasks (docs/architecture/managed-scripts.md 4.4): every script and every
+// root task runs in a transient unit cronhub-task-<id> that the task launcher starts, with the task-exec helper as its
+// main process. The runner waits for the helper on its exec socket, hands it the sealed script and the output pipe,
+// and reads the final status. Kill is a message on that socket; the launcher's stop is the backup.
+
+const (
+	// helperConnectTimeout: on systemd 239 (Type=simple) a failing ExecStart is not a start-job failure, so this wait
+	// is what detects it.
+	helperConnectTimeout = 30 * time.Second
+	// killGrace: how long a kill message may take before the launcher is asked to stop the unit.
+	killGrace = 10 * time.Second
+	// outputGrace: how long the output may keep flowing after the final status.
+	outputGrace = 5 * time.Second
+	// launcherProbeInterval: the launcher check (and, until it succeeded once, the startup sweep) is retried this often.
+	launcherProbeInterval = 30 * time.Second
+	maxLauncherReply      = 64 << 10
+	launcherCallTimeout   = 90 * time.Second
+)
+
+var (
+	execUnitCgroup     = regexp.MustCompile(`^/system\.slice/cronhub-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$`)
+	errLauncherVersion = errors.New("the task launcher answered another launcher schema version")
+)
+
+// --- exec socket ---------------------------------------------------------------------------------------------------
+
+type execConn struct {
+	conn    *net.UnixConn
+	recheck func() (string, error)
+	cgroup  string
+}
+
+// execServer accepts the helpers' connections: uid 0 in exactly the cgroup of a task unit this runner is waiting for,
+// once per attempt. Everything else is closed.
+type execServer struct {
+	path     string
+	identify peerIdentify
+	mu       sync.Mutex
+	waiting  map[string]chan execConn
+	ln       *net.UnixListener
+}
+
+func newExecServer(path string, identify peerIdentify) *execServer {
+	return &execServer{path: path, identify: identify, waiting: map[string]chan execConn{}}
+}
+
+func (s *execServer) listen() error {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%s must be a directory with mode 0700", dir)
+	}
+	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	ln, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: s.path, Net: "unixpacket"})
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(s.path, 0o600); err != nil {
+		ln.Close()
+		return err
+	}
+	s.ln = ln
+	return nil
+}
+
+func (s *execServer) serve(ctx context.Context) {
+	go func() { <-ctx.Done(); s.ln.Close() }()
+	for {
+		conn, err := s.ln.AcceptUnix()
+		if err != nil {
+			return
+		}
+		go s.route(conn)
+	}
+}
+
+func (s *execServer) route(conn *net.UnixConn) {
+	cgroup, recheck, err := s.identify(conn)
+	var id string
+	if err == nil {
+		if m := execUnitCgroup.FindStringSubmatch(cgroup); m != nil {
+			id = m[1]
+		} else {
+			err = fmt.Errorf("peer cgroup %q is not a task unit", cgroup)
+		}
+	}
+	if err == nil {
+		s.mu.Lock()
+		ch := s.waiting[id]
+		delete(s.waiting, id) // once per attempt
+		if ch != nil {
+			ch <- execConn{conn: conn, recheck: recheck, cgroup: cgroup} // buffered, never blocks
+		}
+		s.mu.Unlock()
+		if ch != nil {
+			return
+		}
+		err = fmt.Errorf("no task %s is waiting for its helper", id)
+	}
+	log.Printf("exec socket: refused a connection: %v", err)
+	conn.Close()
+}
+
+// expect registers the wait for the helper of id. The returned function ends the wait and closes a connection that
+// arrived too late.
+func (s *execServer) expect(id string) (<-chan execConn, func()) {
+	ch := make(chan execConn, 1)
+	s.mu.Lock()
+	s.waiting[id] = ch
+	s.mu.Unlock()
+	return ch, func() {
+		s.mu.Lock()
+		if s.waiting[id] == ch {
+			delete(s.waiting, id)
+		}
+		s.mu.Unlock()
+		select {
+		case c := <-ch:
+			c.conn.Close()
+		default:
+		}
+	}
+}
+
+// --- launcher client -----------------------------------------------------------------------------------------------
+
+type launcherClient interface {
+	call(ctx context.Context, req launcherRequest) (launcherReply, error)
+}
+
+type socketLauncher struct{ path string }
+
+func (l socketLauncher) call(ctx context.Context, req launcherRequest) (launcherReply, error) {
+	var reply launcherReply
+	req.V = launcherSchema
+	ctx, cancel := context.WithTimeout(ctx, launcherCallTimeout)
+	defer cancel()
+	var dialer net.Dialer
+	c, err := dialer.DialContext(ctx, "unix", l.path)
+	if err != nil {
+		return reply, err
+	}
+	conn := c.(*net.UnixConn)
+	defer conn.Close()
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetDeadline(deadline)
+	data, err := json.Marshal(req)
+	if err != nil {
+		return reply, err
+	}
+	if _, err := conn.Write(data); err != nil {
+		return reply, err
+	}
+	if err := conn.CloseWrite(); err != nil {
+		return reply, err
+	}
+	raw, err := readBounded(conn, maxLauncherReply)
+	if err != nil {
+		return reply, err
+	}
+	if err := decodeJSON(bytes.NewReader(raw), &reply); err != nil {
+		return reply, fmt.Errorf("invalid launcher reply: %w", err)
+	}
+	if reply.V != launcherSchema {
+		return reply, errLauncherVersion
+	}
+	return reply, nil
+}
+
+// --- managed execution ---------------------------------------------------------------------------------------------
+
+// managedExec is the runner's handle on the launcher and the exec socket.
+type managedExec struct {
+	launcher launcherClient
+	exec     *execServer
+	// available: the launcher answered and the startup sweep is done. Without it the runner neither advertises nor
+	// starts scripts or root tasks (4.4, "Launcher unavailable").
+	available atomic.Bool
+	swept     atomic.Bool
+	cause     atomic.Value // string: why the launcher is unavailable
+	// onChange is called when availability changes (the runner sends a heartbeat at once).
+	onChange func()
+
+	connectTimeout, killGrace, outputGrace time.Duration
+	after                                  func(time.Duration) <-chan time.Time
+
+	mu      sync.Mutex
+	running map[string]*managedTask
+}
+
+// managedTask is a running managed task, for the kill switch.
+type managedTask struct {
+	script, root bool
+	cancel       context.CancelCauseFunc
+}
+
+func newManagedExec(l launcherClient, s *execServer) *managedExec {
+	return &managedExec{launcher: l, exec: s, connectTimeout: helperConnectTimeout, killGrace: killGrace,
+		outputGrace: outputGrace, after: time.After, running: map[string]*managedTask{}}
+}
+
+func (m *managedExec) setAvailable(ok bool, cause string) {
+	if !ok {
+		m.cause.Store(cause)
+	}
+	if m.available.Swap(ok) != ok {
+		if ok {
+			log.Printf("task launcher available: managed scripts and root tasks are offered again")
+		} else {
+			log.Printf("task launcher unavailable (%s): managed scripts and root tasks are neither offered nor started", cause)
+		}
+		if m.onChange != nil {
+			m.onChange()
+		}
+	}
+}
+
+// unavailableCause is the last recorded reason.
+func (m *managedExec) unavailableCause() string {
+	s, _ := m.cause.Load().(string)
+	return s
+}
+
+// probe asks the launcher for its list. Until it has succeeded once, it also sweeps: every cronhub-task unit left by a
+// previous runner process is stopped before any script or root work is claimed or fired (4.4, "Runner death").
+func (m *managedExec) probe(ctx context.Context) {
+	reply, err := m.launcher.call(ctx, launcherRequest{Op: "list"})
+	switch {
+	case ctx.Err() != nil:
+		return
+	case err != nil:
+		m.setAvailable(false, err.Error())
+		return
+	case !reply.OK:
+		m.setAvailable(false, "list refused: "+reply.Error)
+		return
+	}
+	// The first successful probe stops every task unit (all are left by an earlier process). Later probes stop the
+	// orphans only: units of no task of this process, for example one whose start the launcher completed after the
+	// runner had given up on it (the launcher stopped in the middle of the request).
+	first := !m.swept.Load()
+	for _, unit := range reply.Units {
+		match := taskUnitPattern.FindStringSubmatch(unit)
+		if match == nil {
+			continue
+		}
+		m.mu.Lock()
+		_, mine := m.running[match[1]]
+		m.mu.Unlock()
+		if mine {
+			continue
+		}
+		stopped, err := m.launcher.call(ctx, launcherRequest{Op: "stop", AttemptID: match[1]})
+		if err != nil || !stopped.OK {
+			cause := fmt.Sprintf("startup sweep could not stop %s", unit)
+			if err != nil {
+				cause += ": " + err.Error()
+			}
+			m.setAvailable(false, cause)
+			return
+		}
+		if first {
+			log.Printf("startup sweep stopped %s, left by an earlier runner process (its attempt is reported unknown)", unit)
+		} else {
+			log.Printf("sweep stopped %s, a task unit of no running task", unit)
+		}
+	}
+	m.swept.Store(true)
+	m.setAvailable(true, "")
+}
+
+func (m *managedExec) probeLoop(ctx context.Context, interval time.Duration) {
+	for {
+		m.probe(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.after(interval):
+		}
+	}
+}
+
+// enforce cancels the running tasks that a kill switch now covers.
+func (m *managedExec) enforce(denyRoot, denyScripts bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, t := range m.running {
+		if (t.root && denyRoot) || (t.script && denyScripts) {
+			log.Printf("kill switch: stopping managed task %s", id)
+			t.cancel(errKillSwitch)
+		}
+	}
+}
+
+// managedRequest is one task to run through the launcher.
+type managedRequest struct {
+	// id names the unit (the Central attempt id, or the event id of a Local run).
+	id, jobID string
+	script    bool
+	account   string // an account name, or root
+	content   []byte // the verified script (script only)
+	path      string // interpreter (script) or executable (catalog)
+	args      []string
+	dir       string
+	env       []string
+	limit     time.Duration
+	capture   bool
+	logLimit  int
+	patterns  []*regexp.Regexp
+}
+
+func (q managedRequest) kind() string {
+	if q.script {
+		return "script"
+	}
+	return "catalog"
+}
+
+// deadlineSeconds is the request's deadline_seconds: the run limit rounded up, at least the launcher's minimum.
+func (q managedRequest) deadlineSeconds() int {
+	s := int((q.limit + time.Second - 1) / time.Second)
+	return max(s, minTaskDeadline)
+}
+
+// run starts the task and waits for its outcome. ctx carries the kill: its cause decides the outcome of a killed task
+// (canceledOutcome).
+func (m *managedExec) run(ctx context.Context, q managedRequest) outcome {
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	m.mu.Lock()
+	m.running[q.id] = &managedTask{script: q.script, root: q.account == runAsRoot, cancel: cancel}
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.running, q.id)
+		m.mu.Unlock()
+	}()
+	result := m.runUnit(runCtx, q)
+	// Whatever happened, the unit is stopped and a failed one reset (CollectMode=inactive keeps it loaded otherwise).
+	stopCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), launcherCallTimeout)
+	defer stop()
+	if reply, err := m.launcher.call(stopCtx, launcherRequest{Op: "stop", AttemptID: q.id}); err != nil || !reply.OK {
+		log.Printf("unable to stop the unit of task %s after it ended (%v %s)", q.id, err, reply.Error)
+	}
+	return result
+}
+
+// unitOutcome reads the outcome of a unit whose helper reported nothing (4.4 step 7): killed for an OOM kill or a
+// signal (reported failed), timed_out when RuntimeMaxSec stopped it, unknown otherwise.
+func unitOutcome(reply launcherReply) outcome {
+	switch reply.Result {
+	case "oom-kill", "signal":
+		return outcome{status: "failed"}
+	case "timeout":
+		return outcome{status: "timed_out"}
+	}
+	return outcome{status: "unknown"}
+}
+
+func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
+	var memfd *os.File
+	if q.script {
+		f, err := sealedMemfd("cronhub-script", q.content)
+		if err != nil {
+			log.Printf("task %s: cannot seal the script in memory: %v", q.id, err)
+			return outcome{status: "failed"}
+		}
+		memfd = f
+		defer memfd.Close()
+	}
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return outcome{status: "failed"}
+	}
+	defer pr.Close()
+	defer pw.Close()
+
+	arrived, stopWaiting := m.exec.expect(q.id)
+	defer stopWaiting()
+	reply, err := m.launcher.call(ctx, launcherRequest{Op: "start", AttemptID: q.id, Kind: q.kind(), JobID: q.jobID,
+		Account: q.account, DeadlineSeconds: q.deadlineSeconds()})
+	switch {
+	case err != nil:
+		if ctx.Err() == nil {
+			m.setAvailable(false, "start failed: "+err.Error())
+		}
+		log.Printf("task %s: the launcher did not start the unit: %v", q.id, err)
+		var dial *net.OpError
+		if errors.As(err, &dial) && dial.Op == "dial" {
+			// The launcher was never reached, so nothing started: the caller reports it as not started where it can
+			// (a Local tick); a Central attempt already started at the center ends failed (see runAssignment).
+			return outcome{status: "policy_denied", reason: reasonLauncherUnavailable}
+		}
+		return outcome{status: "failed"}
+	case reply.Error == launcherErrDenyRoot || reply.Error == launcherErrDenyScripts:
+		return outcome{status: "failed", reason: reasonKillSwitch}
+	case !reply.OK:
+		log.Printf("task %s: the launcher refused the unit: %s", q.id, reply.Error)
+		return outcome{status: "failed"}
+	}
+
+	var helper execConn
+	select {
+	case helper = <-arrived:
+	case <-ctx.Done():
+		return canceledOutcome(ctx)
+	case <-m.after(m.connectTimeout):
+		log.Printf("task %s: the task helper did not connect within %s; stopping its unit", q.id, m.connectTimeout)
+		return outcome{status: "failed"}
+	}
+	defer helper.conn.Close()
+
+	spec := execRequest{V: execSchema, Kind: q.kind(), Path: q.path, Args: q.args, Dir: q.dir, Env: q.env}
+	data, _ := json.Marshal(spec)
+	fds := []int{int(pw.Fd())}
+	if memfd != nil {
+		fds = []int{int(memfd.Fd()), int(pw.Fd())}
+	}
+	if _, _, err := helper.conn.WriteMsgUnix(data, syscall.UnixRights(fds...), nil); err != nil {
+		log.Printf("task %s: cannot hand the task to its helper: %v", q.id, err)
+		return outcome{status: "failed"}
+	}
+	pw.Close() // the helper and the task hold the write end now
+
+	var logs *logCapture
+	sink := io.Discard
+	if q.capture {
+		logs = &logCapture{limit: q.logLimit, patterns: q.patterns, headTail: q.limit > legacyMaxRunSeconds*time.Second}
+		sink = logs
+	}
+	copied := make(chan struct{})
+	go func() {
+		defer close(copied)
+		_, _ = io.Copy(sink, pr)
+	}()
+	statuses := make(chan *execStatus, 1)
+	go func() {
+		buf := make([]byte, 4096)
+		n, err := helper.conn.Read(buf)
+		var st execStatus
+		if err != nil || n == 0 || json.Unmarshal(buf[:n], &st) != nil {
+			statuses <- nil // the helper vanished without a status
+			return
+		}
+		statuses <- &st
+	}()
+
+	var result outcome
+	var status *execStatus
+	select {
+	case status = <-statuses:
+		result = m.statusOutcome(ctx, q, status, helper)
+	case <-ctx.Done():
+		// One kill message; the helper kills the task's process group and still reports.
+		kill, _ := json.Marshal(execControl{Kill: true})
+		_, _ = helper.conn.Write(kill)
+		select {
+		case <-statuses:
+		case <-m.after(m.killGrace):
+			log.Printf("task %s: no status %s after the kill message; asking the launcher to stop the unit", q.id, m.killGrace)
+		}
+		result = canceledOutcome(ctx)
+	}
+	select {
+	case <-copied:
+	case <-m.after(m.outputGrace):
+		pr.Close()
+		<-copied
+	}
+	if logs != nil {
+		logs.flush()
+		result.log, result.logTruncated = logs.output.String(), logs.truncated
+	}
+	return result
+}
+
+// statusOutcome maps the helper's final status, or its absence, to an outcome.
+func (m *managedExec) statusOutcome(ctx context.Context, q managedRequest, st *execStatus, helper execConn) outcome {
+	if st == nil {
+		reply, err := m.launcher.call(context.WithoutCancel(ctx), launcherRequest{Op: "status", AttemptID: q.id})
+		if err != nil || !reply.OK {
+			return outcome{status: "unknown"}
+		}
+		return unitOutcome(reply)
+	}
+	if helper.recheck != nil {
+		// No pidfd: the cgroup is read a second time now; a peer that is no longer in the unit was not the helper.
+		if again, err := helper.recheck(); err != nil || again != helper.cgroup {
+			log.Printf("task %s: the exec peer left its unit before the status (%v); the outcome is unknown", q.id, err)
+			return outcome{status: "unknown"}
+		}
+	}
+	switch {
+	case st.Error != "":
+		log.Printf("task %s: the task helper could not run the task: %s", q.id, st.Error)
+		return outcome{status: "failed"}
+	case st.ExitCode != nil:
+		code := *st.ExitCode
+		if code == 0 {
+			return outcome{status: "succeeded", exitCode: &code}
+		}
+		return outcome{status: "failed", exitCode: &code}
+	}
+	return outcome{status: "failed"} // ended by a signal
+}

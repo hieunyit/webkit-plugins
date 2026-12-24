@@ -1,0 +1,903 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+const (
+	launcherAttempt = "10000000-0000-4000-8000-0000000000b1"
+	launcherHelper  = "/usr/local/bin/webkit-runner"
+	otherJob        = "10000000-0000-4000-8000-0000000000a9"
+)
+
+// fakeUnits is the systemd manager the launcher drives in tests: it records every call and never starts anything.
+type fakeUnits struct {
+	mu       sync.Mutex
+	calls    []string
+	started  map[string][]unitProperty
+	version  int
+	startErr error
+	stopErr  error
+	killErr  error
+	resetErr error
+	listErr  error
+	statErr  error
+	statuses []unitStatus // answered in order; the last one repeats
+	next     int
+	names    []string
+}
+
+func (f *fakeUnits) record(format string, args ...any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf(format, args...))
+}
+
+func (f *fakeUnits) Version() (int, error) { f.record("Version"); return f.version, nil }
+func (f *fakeUnits) StartTransient(name string, props []unitProperty) error {
+	f.record("StartTransient %s", name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.started == nil {
+		f.started = map[string][]unitProperty{}
+	}
+	f.started[name] = props
+	return f.startErr
+}
+func (f *fakeUnits) Stop(name string) error { f.record("Stop %s", name); return f.stopErr }
+func (f *fakeUnits) Kill(name string, s syscall.Signal) error {
+	f.record("Kill %s %d", name, int(s))
+	return f.killErr
+}
+func (f *fakeUnits) ResetFailed(name string) error {
+	f.record("ResetFailed %s", name)
+	return f.resetErr
+}
+func (f *fakeUnits) Status(name string) (unitStatus, error) {
+	f.record("Status %s", name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.statErr != nil {
+		return unitStatus{}, f.statErr
+	}
+	if len(f.statuses) == 0 {
+		return unitStatus{ActiveState: "inactive"}, nil
+	}
+	st := f.statuses[min(f.next, len(f.statuses)-1)]
+	f.next++
+	return st, nil
+}
+func (f *fakeUnits) List(pattern string) ([]string, error) {
+	f.record("List %s", pattern)
+	return f.names, f.listErr
+}
+
+func (f *fakeUnits) recorded() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
+}
+
+func (f *fakeUnits) properties(t *testing.T, id string) map[string]dbusVariant {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	props, ok := f.started[taskUnitName(id)]
+	if !ok {
+		t.Fatalf("unit %s was not started", taskUnitName(id))
+	}
+	return propertyMap(props)
+}
+
+func propertyMap(props []unitProperty) map[string]dbusVariant {
+	m := map[string]dbusVariant{}
+	for _, p := range props {
+		m[p.Name] = p.Value
+	}
+	return m
+}
+
+type launcherFixture struct {
+	t       *testing.T
+	l       *launcher
+	units   *fakeUnits
+	dir     string
+	ln      *net.UnixListener
+	mu      sync.Mutex
+	cfg     config
+	loadErr error
+	cgroup  string
+	peerErr error
+	recheck func() (string, error)
+	loads   int
+}
+
+// newLauncherFixture builds a launcher over fakes. The configuration returned by load is validated like the real one.
+func newLauncherFixture(t *testing.T, e executionConfig) *launcherFixture {
+	t.Helper()
+	f := &launcherFixture{t: t, units: &fakeUnits{version: 255}, dir: t.TempDir(), cgroup: runnerCgroup}
+	f.cfg = *execBase(e)
+	f.l = &launcher{
+		configPath: filepath.Join(f.dir, "runner.json"),
+		load: func(string) (config, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.loads++
+			if f.loadErr != nil {
+				return config{}, f.loadErr
+			}
+			cfg := f.cfg
+			return cfg, cfg.validate()
+		},
+		manager: f.units, helper: launcherHelper, version: 255, unified: func() bool { return true },
+		peer: func(*net.UnixConn) (string, func() (string, error), error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return f.cgroup, f.recheck, f.peerErr
+		},
+		conns: make(chan struct{}, maxLauncherConns),
+	}
+	sock := shortSocketPath(t, "l.sock")
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	f.ln = ln
+	return f
+}
+
+func (f *launcherFixture) setConfig(edit func(c *config)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	edit(&f.cfg)
+}
+
+// do sends one raw request and returns the decoded reply. Every reply must carry v=1.
+func (f *launcherFixture) do(raw string) launcherReply {
+	f.t.Helper()
+	client, err := net.DialUnix("unix", nil, f.ln.Addr().(*net.UnixAddr))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer client.Close()
+	server, err := f.ln.AcceptUnix()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); f.l.serve(server) }()
+	_ = client.SetDeadline(time.Now().Add(testWait))
+	// The launcher may answer (and close) before it has read everything; a refused write does not matter then.
+	_, _ = client.Write([]byte(raw))
+	_ = client.CloseWrite()
+	line, err := bufio.NewReader(client).ReadBytes('\n')
+	if err != nil {
+		f.t.Fatalf("no reply line: %v", err)
+	}
+	<-done
+	var reply launcherReply
+	if err := decodeJSON(strings.NewReader(string(line)), &reply); err != nil {
+		f.t.Fatalf("invalid reply %q: %v", line, err)
+	}
+	if reply.V != 1 {
+		f.t.Fatalf("reply without v=1: %q", line)
+	}
+	return reply
+}
+
+func lstart(kind, account string, deadline int) string {
+	return fmt.Sprintf(`{"v":1,"op":"start","attempt_id":%q,"kind":%q,"job_id":%q,"account":%q,"deadline_seconds":%d}`,
+		launcherAttempt, kind, execJob, account, deadline)
+}
+
+func lop(op string) string {
+	return fmt.Sprintf(`{"v":1,"op":%q,"attempt_id":%q}`, op, launcherAttempt)
+}
+
+func (f *launcherFixture) wantRefused(raw, code string) {
+	f.t.Helper()
+	before := len(f.units.recorded())
+	reply := f.do(raw)
+	if reply.OK || reply.Error != code {
+		f.t.Fatalf("%s: got ok=%t error=%q, want %q", raw, reply.OK, reply.Error, code)
+	}
+	if after := f.units.recorded(); len(after) != before {
+		f.t.Fatalf("%s: a refusal reached systemd: %v", raw, after[before:])
+	}
+}
+
+func (f *launcherFixture) wantStarted(raw string) {
+	f.t.Helper()
+	reply := f.do(raw)
+	if !reply.OK || reply.Error != "" {
+		f.t.Fatalf("%s: refused with %q", raw, reply.Error)
+	}
+}
+
+func rootExecution() executionConfig {
+	e := fullExecution()
+	e.AllowRoot.JobIDs = nil
+	return e
+}
+
+func requireNonRoot(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("file permissions do not bind root")
+	}
+}
+
+func TestLauncherStartsAccountAndRootUnitsAndAnswersV1(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	f.wantStarted(lstart("script", "backup", 3600))
+	f.wantStarted(`{"v":1,"op":"start","attempt_id":"10000000-0000-4000-8000-0000000000b2","kind":"catalog","job_id":"` + execJob + `","account":"root","deadline_seconds":60}`)
+	want := []string{"StartTransient " + taskUnitName(launcherAttempt), "StartTransient " + taskUnitName("10000000-0000-4000-8000-0000000000b2")}
+	if got := f.units.recorded(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls %v", got)
+	}
+}
+
+func TestLauncherRefusesWhatTheMachineDoesNotAllow(t *testing.T) {
+	denyFile := func(name string, mode os.FileMode) func(f *launcherFixture) {
+		return func(f *launcherFixture) {
+			p := filepath.Join(f.dir, name)
+			if err := os.WriteFile(p, nil, 0o600); err != nil {
+				f.t.Fatal(err)
+			}
+			if err := os.Chmod(p, mode); err != nil {
+				f.t.Fatal(err)
+			}
+		}
+	}
+	cases := []struct {
+		name  string
+		setup func(f *launcherFixture)
+		req   string
+		code  string
+	}{
+		{"root without allow_root", func(f *launcherFixture) { f.setConfig(func(c *config) { c.Execution.AllowRoot = nil }) },
+			lstart("script", "root", 3600), launcherErrRootOff},
+		{"deny-root 0644", denyFile(denyRootFile, 0o644), lstart("script", "root", 3600), launcherErrDenyRoot},
+		{"deny-root 0777", denyFile(denyRootFile, 0o777), lstart("script", "root", 3600), launcherErrDenyRoot},
+		{"deny-root 0000 (unreadable)", denyFile(denyRootFile, 0), lstart("script", "root", 3600), launcherErrDenyRoot},
+		{"deny-root as a dangling symlink", func(f *launcherFixture) {
+			if err := os.Symlink("/nonexistent/target", filepath.Join(f.dir, denyRootFile)); err != nil {
+				f.t.Fatal(err)
+			}
+		}, lstart("catalog", "root", 3600), launcherErrDenyRoot},
+		{"deny-root as a directory", func(f *launcherFixture) {
+			if err := os.Mkdir(filepath.Join(f.dir, denyRootFile), 0o700); err != nil {
+				f.t.Fatal(err)
+			}
+		}, lstart("catalog", "root", 3600), launcherErrDenyRoot},
+		{"job outside allow_root.job_ids", func(f *launcherFixture) {
+			f.setConfig(func(c *config) { c.Execution.AllowRoot.JobIDs = []string{otherJob} })
+		}, lstart("script", "root", 3600), launcherErrJob},
+		{"deny-scripts refuses a script", denyFile(denyScriptsFile, 0o644), lstart("script", "backup", 3600), launcherErrDenyScripts},
+		{"deny-scripts 0000 refuses a script", denyFile(denyScriptsFile, 0), lstart("script", "root", 3600), launcherErrDenyScripts},
+		{"managed_scripts false", func(f *launcherFixture) { f.setConfig(func(c *config) { c.Execution.ManagedScripts = false }) },
+			lstart("script", "backup", 3600), launcherErrScriptsOff},
+		{"unknown account", nil, lstart("script", "nobody", 3600), launcherErrAccount},
+		{"account named like a uid", nil, lstart("script", "0", 3600), launcherErrAccount},
+		{"account catalog", nil, lstart("script", "catalog", 3600), launcherErrAccount},
+		{"deadline 59", nil, lstart("script", "backup", 59), launcherErrDeadline},
+		{"deadline 0", nil, lstart("script", "backup", 0), launcherErrDeadline},
+		{"deadline negative", nil, lstart("script", "backup", -5), launcherErrDeadline},
+		{"deadline above max_run+60", nil, lstart("script", "backup", defaultMaxRunSeconds+61), launcherErrDeadline},
+		{"configuration load error", func(f *launcherFixture) { f.loadErr = errors.New("not root-owned") }, lstart("script", "backup", 3600), launcherErrConfig},
+		{"configuration that fails validation", func(f *launcherFixture) {
+			f.setConfig(func(c *config) { c.Execution.Accounts[0].WorkingDir = "/tmp/work" })
+		}, lstart("script", "backup", 3600), launcherErrConfig},
+		{"allow_root of another scope", func(f *launcherFixture) {
+			f.setConfig(func(c *config) { c.Execution.AllowRoot.ScopeIDs = []string{otherJob} })
+		}, lstart("script", "root", 3600), launcherErrConfig},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLauncherFixture(t, rootExecution())
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			f.wantRefused(tc.req, tc.code)
+		})
+	}
+}
+
+func TestLauncherDenyFilesCountWhenTheyCannotBeStatted(t *testing.T) {
+	requireNonRoot(t)
+	for _, tc := range []struct{ name, req, code string }{
+		{"deny-root", lstart("catalog", "root", 3600), launcherErrDenyRoot},
+		{"deny-scripts", lstart("script", "backup", 3600), launcherErrDenyScripts},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLauncherFixture(t, rootExecution())
+			// A directory nobody can search: lstat answers EACCES, which is not "not found".
+			if err := os.Chmod(f.dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(f.dir, 0o700) })
+			f.wantRefused(tc.req, tc.code)
+		})
+	}
+}
+
+func TestLauncherDenyScriptsLeavesCatalogTasksAlone(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	if err := os.WriteFile(filepath.Join(f.dir, denyScriptsFile), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.wantRefused(lstart("script", "backup", 3600), launcherErrDenyScripts)
+	f.wantStarted(lstart("catalog", "backup", 3600))
+	f.wantStarted(lstart("catalog", "root", 3600)) // deny-root is absent
+	// managed_scripts false does not touch catalog root tasks either.
+	g := newLauncherFixture(t, rootExecution())
+	g.setConfig(func(c *config) { c.Execution.ManagedScripts = false })
+	g.wantStarted(lstart("catalog", "root", 3600))
+}
+
+func TestLauncherReadsTheConfigurationAndSwitchesOnEveryRequest(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	f.setConfig(func(c *config) { c.Execution.AllowRoot = nil })
+	f.wantRefused(lstart("script", "root", 3600), launcherErrRootOff)
+	// allow_root appears in the next answer of load: no restart, no cache.
+	f.setConfig(func(c *config) {
+		c.Execution.AllowRoot = &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}
+	})
+	f.wantStarted(lstart("script", "root", 3600))
+	if props := f.units.properties(t, launcherAttempt); props["ProtectControlGroups"].Value != true {
+		t.Fatal("root unit not started as expected")
+	}
+	// deny-root appears and goes again.
+	deny := filepath.Join(f.dir, denyRootFile)
+	if err := os.WriteFile(deny, []byte("stop"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.wantRefused(lstart("script", "root", 3600), launcherErrDenyRoot)
+	if err := os.Remove(deny); err != nil {
+		t.Fatal(err)
+	}
+	f.wantStarted(lstart("script", "root", 3600))
+	// A changed account takes effect at once as well.
+	f.setConfig(func(c *config) { c.Execution.Accounts[0].UID, c.Execution.Accounts[0].GID = 1999, 1999 })
+	f.wantStarted(lstart("script", "backup", 3600))
+	args := execArgs(t, f.units.properties(t, launcherAttempt))
+	if args[len(args)-3] != "1999" || args[len(args)-1] != "1999" {
+		t.Fatalf("the new uid is not used: %v", args)
+	}
+	if f.loads < 5 {
+		t.Fatalf("the configuration was loaded %d times for 5 starts", f.loads)
+	}
+	// Only start loads it: stop, kill, status and list do not need it and keep working with a broken file.
+	f.loadErr = errors.New("broken")
+	f.wantRefused(lstart("script", "backup", 3600), launcherErrConfig)
+	for _, op := range []string{"stop", "kill", "status"} {
+		if reply := f.do(lop(op)); !reply.OK {
+			t.Fatalf("%s refused with a broken configuration: %q", op, reply.Error)
+		}
+	}
+	if reply := f.do(`{"v":1,"op":"list"}`); !reply.OK {
+		t.Fatalf("list: %q", reply.Error)
+	}
+}
+
+func TestLauncherDeadlineBounds(t *testing.T) {
+	for _, tc := range []struct {
+		deadline int
+		ok       bool
+	}{{59, false}, {60, true}, {61, true}, {defaultMaxRunSeconds + 60, true}, {defaultMaxRunSeconds + 61, false}} {
+		f := newLauncherFixture(t, rootExecution())
+		reply := f.do(lstart("script", "backup", tc.deadline))
+		if reply.OK != tc.ok || (!tc.ok && reply.Error != launcherErrDeadline) {
+			t.Fatalf("deadline %d: %+v", tc.deadline, reply)
+		}
+		if tc.ok {
+			if got := f.units.properties(t, launcherAttempt)["RuntimeMaxUSec"]; got.Value != uint64(tc.deadline+60)*1_000_000 {
+				t.Fatalf("deadline %d: RuntimeMaxUSec %v, want deadline+60 seconds", tc.deadline, got.Value)
+			}
+		}
+	}
+	// The machine's own maximum moves the upper bound.
+	e := rootExecution()
+	e.MaxRunSeconds = 600
+	f := newLauncherFixture(t, e)
+	f.wantRefused(lstart("script", "backup", 661), launcherErrDeadline)
+	f.wantStarted(lstart("script", "backup", 660))
+}
+
+func TestLauncherRefusesMalformedRequests(t *testing.T) {
+	big := `{"v":1,"op":"list","pad":"` + strings.Repeat("x", 5000) + `"}`
+	exactly := func(n int) string { s := `{"v":1,"op":"list"}`; return s + strings.Repeat(" ", n-len(s)) }
+	cases := []struct{ name, raw, code string }{
+		{"empty", "", launcherErrMalformed},
+		{"truncated JSON", `{"v":1,"op":`, launcherErrMalformed},
+		{"not JSON", `hello`, launcherErrMalformed},
+		{"array", `[1]`, launcherErrMalformed},
+		{"unknown field", `{"v":1,"op":"list","uid":0}`, launcherErrMalformed},
+		{"unknown field on start", `{"v":1,"op":"start","attempt_id":"` + launcherAttempt + `","kind":"script","job_id":"` + execJob + `","account":"backup","deadline_seconds":60,"uid":0}`, launcherErrMalformed},
+		{"trailing second object", `{"v":1,"op":"list"}{"v":1,"op":"list"}`, launcherErrMalformed},
+		{"trailing garbage", `{"v":1,"op":"list"} x`, launcherErrMalformed},
+		{"wrong type", `{"v":"1","op":"list"}`, launcherErrMalformed},
+		{"v 2", `{"v":2,"op":"list"}`, launcherErrVersion},
+		{"v 0", `{"v":0,"op":"list"}`, launcherErrVersion},
+		{"v missing", `{"op":"list"}`, launcherErrVersion},
+		{"null", `null`, launcherErrVersion},
+		{"unknown op", `{"v":1,"op":"reboot"}`, launcherErrOp},
+		{"empty op", `{"v":1}`, launcherErrOp},
+		{"upper case op", `{"v":1,"op":"LIST"}`, launcherErrOp},
+		{"start with a non-UUID attempt", `{"v":1,"op":"start","attempt_id":"nope","kind":"script","job_id":"` + execJob + `","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start with an upper case attempt", `{"v":1,"op":"start","attempt_id":"` + strings.ToUpper(launcherAttempt) + `","kind":"script","job_id":"` + execJob + `","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start with a unit name as attempt", `{"v":1,"op":"start","attempt_id":"x.service","kind":"script","job_id":"` + execJob + `","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start with a nil UUID", `{"v":1,"op":"start","attempt_id":"00000000-0000-0000-0000-000000000000","kind":"script","job_id":"` + execJob + `","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start without a job", `{"v":1,"op":"start","attempt_id":"` + launcherAttempt + `","kind":"script","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start with a bad job", `{"v":1,"op":"start","attempt_id":"` + launcherAttempt + `","kind":"script","job_id":"x","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start without an account", `{"v":1,"op":"start","attempt_id":"` + launcherAttempt + `","kind":"script","job_id":"` + execJob + `","deadline_seconds":60}`, launcherErrBadRequest},
+		{"start with another kind", lstart("shell", "backup", 60), launcherErrBadRequest},
+		{"start without a kind", `{"v":1,"op":"start","attempt_id":"` + launcherAttempt + `","job_id":"` + execJob + `","account":"backup","deadline_seconds":60}`, launcherErrBadRequest},
+		{"stop with a non-UUID", `{"v":1,"op":"stop","attempt_id":"nope"}`, launcherErrBadRequest},
+		{"stop without an attempt", `{"v":1,"op":"stop"}`, launcherErrBadRequest},
+		{"kill with a non-UUID", `{"v":1,"op":"kill","attempt_id":"../../x"}`, launcherErrBadRequest},
+		{"status with a non-UUID", `{"v":1,"op":"status","attempt_id":""}`, launcherErrBadRequest},
+		{"stop with a kind", `{"v":1,"op":"stop","attempt_id":"` + launcherAttempt + `","kind":"script"}`, launcherErrBadRequest},
+		{"stop with a job", `{"v":1,"op":"stop","attempt_id":"` + launcherAttempt + `","job_id":"` + execJob + `"}`, launcherErrBadRequest},
+		{"kill with an account", `{"v":1,"op":"kill","attempt_id":"` + launcherAttempt + `","account":"root"}`, launcherErrBadRequest},
+		{"status with a deadline", `{"v":1,"op":"status","attempt_id":"` + launcherAttempt + `","deadline_seconds":60}`, launcherErrBadRequest},
+		{"list with an attempt", `{"v":1,"op":"list","attempt_id":"` + launcherAttempt + `"}`, launcherErrBadRequest},
+		{"list with an account", `{"v":1,"op":"list","account":"root"}`, launcherErrBadRequest},
+		{"list with a deadline", `{"v":1,"op":"list","deadline_seconds":60}`, launcherErrBadRequest},
+		{"request of 5000 bytes", big, launcherErrTooLarge},
+		{"4097 bytes", exactly(maxLauncherReq + 1), launcherErrTooLarge},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLauncherFixture(t, rootExecution())
+			f.wantRefused(tc.raw, tc.code)
+		})
+	}
+	// A request of exactly 4 KiB is still read.
+	f := newLauncherFixture(t, rootExecution())
+	if reply := f.do(exactly(maxLauncherReq)); !reply.OK {
+		t.Fatalf("a request of 4096 bytes: %q", reply.Error)
+	}
+}
+
+func TestLauncherPeerChecks(t *testing.T) {
+	requestsOf := map[string]string{"start": lstart("script", "backup", 3600), "stop": lop("stop"), "kill": lop("kill"),
+		"status": lop("status"), "list": `{"v":1,"op":"list"}`}
+	for op, raw := range requestsOf {
+		t.Run("other cgroup/"+op, func(t *testing.T) {
+			f := newLauncherFixture(t, rootExecution())
+			f.cgroup = "/system.slice/cron.service"
+			f.wantRefused(raw, launcherErrPeer)
+		})
+	}
+	for name, edit := range map[string]func(f *launcherFixture){
+		"identify error":        func(f *launcherFixture) { f.peerErr = errors.New("peer uid 1000 is not 0") },
+		"empty cgroup":          func(f *launcherFixture) { f.cgroup = "" },
+		"prefix of the cgroup":  func(f *launcherFixture) { f.cgroup = runnerCgroup + "/sub" },
+		"substring of the unit": func(f *launcherFixture) { f.cgroup = "/system.slice/webkit-runner.service.d" },
+		"trailing slash":        func(f *launcherFixture) { f.cgroup = runnerCgroup + "/" },
+		"user slice":            func(f *launcherFixture) { f.cgroup = "/user.slice/user-0.slice/session-1.scope" },
+		"recheck returns another": func(f *launcherFixture) {
+			f.recheck = func() (string, error) { return "/system.slice/reused.service", nil }
+		},
+		"recheck fails":         func(f *launcherFixture) { f.recheck = func() (string, error) { return "", errors.New("gone") } },
+		"recheck returns empty": func(f *launcherFixture) { f.recheck = func() (string, error) { return "", nil } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLauncherFixture(t, rootExecution())
+			edit(f)
+			f.wantRefused(lstart("script", "backup", 3600), launcherErrPeer)
+			if f.loads != 0 {
+				t.Fatal("a refused peer's request must not even load the configuration")
+			}
+		})
+	}
+	// The second read that matches is accepted, and is made after the request was read.
+	f := newLauncherFixture(t, rootExecution())
+	var rechecks int
+	f.recheck = func() (string, error) { rechecks++; return runnerCgroup, nil }
+	f.wantStarted(lstart("script", "backup", 3600))
+	if rechecks != 1 {
+		t.Fatalf("the cgroup must be read a second time exactly once, got %d", rechecks)
+	}
+}
+
+func execArgs(t *testing.T, props map[string]dbusVariant) []string {
+	t.Helper()
+	execs, ok := props["ExecStart"].Value.([]any)
+	if !ok || len(execs) != 1 {
+		t.Fatalf("ExecStart: %#v", props["ExecStart"])
+	}
+	entry := execs[0].([]any)
+	var args []string
+	for _, a := range entry[1].([]any) {
+		args = append(args, a.(string))
+	}
+	return args
+}
+
+func TestTaskUnitPropertiesByVersion(t *testing.T) {
+	spec := taskSpec{attempt: launcherAttempt, uid: 1901, gid: 1901, writable: []string{"/var/lib/backup", "/var/backups/db"},
+		memoryMax: 1 << 30, tasks: 256, deadline: 3660 * time.Second}
+	for _, tc := range []struct {
+		version int
+		typ     string
+		oom     bool
+	}{{0, "simple", false}, {239, "simple", false}, {240, "exec", false}, {242, "exec", false}, {243, "exec", true}, {255, "exec", true}} {
+		props := propertyMap(taskUnitProperties(spec, launcherHelper, tc.version, true))
+		if props["Type"].Value != tc.typ {
+			t.Errorf("version %d: Type=%v, want %s", tc.version, props["Type"].Value, tc.typ)
+		}
+		oom, has := props["OOMPolicy"]
+		if has != tc.oom || (has && oom.Value != "continue") {
+			t.Errorf("version %d: OOMPolicy=%v present=%t, want present=%t and continue", tc.version, oom.Value, has, tc.oom)
+		}
+	}
+}
+
+func TestTaskUnitPropertiesNonUnifiedHierarchyAddsMemoryLimit(t *testing.T) {
+	spec := taskSpec{attempt: launcherAttempt, uid: 1901, gid: 1901, writable: []string{"/srv"}, memoryMax: 512 << 20, tasks: 32, deadline: 120 * time.Second}
+	unified := propertyMap(taskUnitProperties(spec, launcherHelper, 245, true))
+	hybrid := propertyMap(taskUnitProperties(spec, launcherHelper, 245, false))
+	if unified["MemorySwapMax"] != (dbusVariant{"t", uint64(0)}) {
+		t.Fatalf("a cgroup v2 task unit gets MemorySwapMax=0, got %v", unified["MemorySwapMax"])
+	}
+	if _, ok := hybrid["MemorySwapMax"]; ok {
+		t.Fatal("MemorySwapMax= is set on cgroup v2 hosts only")
+	}
+	if _, ok := unified["MemoryLimit"]; ok {
+		t.Fatal("a pure cgroup v2 host has no MemoryLimit=")
+	}
+	if hybrid["MemoryLimit"] != (dbusVariant{"t", uint64(512 << 20)}) || hybrid["MemoryMax"] != (dbusVariant{"t", uint64(512 << 20)}) {
+		t.Fatalf("hybrid: MemoryLimit=%v MemoryMax=%v", hybrid["MemoryLimit"], hybrid["MemoryMax"])
+	}
+	if unified["TasksMax"] != (dbusVariant{"t", uint64(32)}) || hybrid["TasksMax"] != (dbusVariant{"t", uint64(32)}) {
+		t.Fatal("TasksMax comes from the limits")
+	}
+}
+
+func TestTaskUnitPropertiesOfAnAccountAndOfRoot(t *testing.T) {
+	account := propertyMap(taskUnitProperties(taskSpec{attempt: launcherAttempt, uid: 1901, gid: 1902, writable: []string{"/var/lib/backup", "/var/backups/db"},
+		memoryMax: 1 << 30, tasks: 256, deadline: 3660 * time.Second}, launcherHelper, 255, true))
+	root := propertyMap(taskUnitProperties(taskSpec{attempt: launcherAttempt, root: true, memoryMax: 4 << 30, tasks: 1024, deadline: 3660 * time.Second},
+		launcherHelper, 255, true))
+
+	if got := account["CapabilityBoundingSet"]; got != (dbusVariant{"t", uint64(1<<6 | 1<<7 | 1<<35)}) {
+		t.Fatalf("CapabilityBoundingSet=%v, want CAP_SETGID|CAP_SETUID|CAP_WAKE_ALARM exactly", got)
+	}
+	for name, want := range map[string]dbusVariant{
+		"ProtectSystem": {"s", "strict"}, "ProtectHome": {"s", "yes"}, "PrivateTmp": {"b", true}, "PrivateDevices": {"b", true},
+		"NoNewPrivileges": {"b", true}, "ProtectControlGroups": {"b", true}, "KillMode": {"s", "control-group"}, "CollectMode": {"s", "inactive"},
+		"ReadWritePaths": {"as", []any{"/var/lib/backup", "/var/backups/db"}},
+		"MemoryMax":      {"t", uint64(1 << 30)}, "TasksMax": {"t", uint64(256)}, "RuntimeMaxUSec": {"t", uint64(3660 * 1_000_000)},
+		"After": {"as", []any{runnerUnit}}, "BindsTo": {"as", []any{runnerUnit}}, "Type": {"s", "exec"}, "OOMPolicy": {"s", "continue"},
+	} {
+		if got := account[name]; !reflect.DeepEqual(got, want) {
+			t.Errorf("account %s=%#v, want %#v", name, got, want)
+		}
+	}
+	for _, name := range []string{"CapabilityBoundingSet", "ProtectSystem", "ProtectHome", "PrivateTmp", "PrivateDevices", "ReadWritePaths", "ProtectKernelTunables"} {
+		if _, ok := root[name]; ok {
+			t.Errorf("a root unit must not set %s (full capabilities, writable file system)", name)
+		}
+	}
+	for name, want := range map[string]dbusVariant{
+		"NoNewPrivileges": {"b", true}, "ProtectControlGroups": {"b", true}, "CollectMode": {"s", "inactive"}, "KillMode": {"s", "control-group"},
+		"MemoryMax": {"t", uint64(4 << 30)}, "TasksMax": {"t", uint64(1024)},
+	} {
+		if got := root[name]; !reflect.DeepEqual(got, want) {
+			t.Errorf("root %s=%#v, want %#v", name, got, want)
+		}
+	}
+	if got := execArgs(t, account); !reflect.DeepEqual(got, []string{launcherHelper, "task-exec", "--attempt", launcherAttempt, "--uid", "1901", "--gid", "1902"}) {
+		t.Fatalf("account ExecStart args %v", got)
+	}
+	if got := execArgs(t, root); !reflect.DeepEqual(got, []string{launcherHelper, "task-exec", "--attempt", launcherAttempt, "--uid", "0", "--gid", "0"}) {
+		t.Fatalf("root ExecStart args %v", got)
+	}
+	exec := account["ExecStart"]
+	if exec.Sig != "a(sasb)" {
+		t.Fatalf("ExecStart signature %q", exec.Sig)
+	}
+	if entry := exec.Value.([]any)[0].([]any); entry[0] != launcherHelper || entry[2] != false {
+		t.Fatalf("ExecStart path %v ignore-failure %v", entry[0], entry[2])
+	}
+	if d := account["Description"]; d.Value != "CronHub task "+launcherAttempt {
+		t.Fatalf("Description %v", d)
+	}
+	// Every property that reaches the encoder must be a supported D-Bus value.
+	for _, spec := range []taskSpec{{attempt: launcherAttempt, writable: []string{"/a"}}, {attempt: launcherAttempt, root: true}} {
+		list := []any{}
+		for _, p := range taskUnitProperties(spec, launcherHelper, 255, false) {
+			list = append(list, []any{p.Name, p.Value})
+		}
+		if err := newDBusEncoder(0).encode("a(sv)", list, 0); err != nil {
+			t.Fatalf("a property cannot be encoded: %v", err)
+		}
+	}
+}
+
+func TestLauncherPropertiesComeFromTheMachineNotTheRequest(t *testing.T) {
+	e := rootExecution()
+	e.Accounts = append(e.Accounts, account{Name: "etl", UID: 1950, GID: 1951, WorkingDir: "/srv/etl", ReadWritePaths: []string{"/srv/out"}})
+	e.Limits.NonRoot = unitLimit{MemoryMax: "512M", TasksMax: 40}
+	f := newLauncherFixture(t, e)
+	f.l.version = 239
+	f.l.unified = func() bool { return false }
+	f.wantStarted(lstart("script", "etl", 7200))
+	props := f.units.properties(t, launcherAttempt)
+	if got := execArgs(t, props); !reflect.DeepEqual(got[len(got)-4:], []string{"--uid", "1950", "--gid", "1951"}) {
+		t.Fatalf("uid and gid come from the account list: %v", got)
+	}
+	if !reflect.DeepEqual(props["ReadWritePaths"].Value, []any{"/srv/etl", "/srv/out"}) || props["Type"].Value != "simple" {
+		t.Fatalf("properties: %#v", props)
+	}
+	if _, ok := props["OOMPolicy"]; ok {
+		t.Fatal("systemd 239 has no OOMPolicy")
+	}
+	if props["MemoryMax"].Value != uint64(512<<20) || props["MemoryLimit"].Value != uint64(512<<20) || props["TasksMax"].Value != uint64(40) {
+		t.Fatalf("limits: %v %v %v", props["MemoryMax"], props["MemoryLimit"], props["TasksMax"])
+	}
+	if props["RuntimeMaxUSec"].Value != uint64(7260)*1_000_000 {
+		t.Fatalf("RuntimeMaxUSec %v", props["RuntimeMaxUSec"])
+	}
+	// The request carries no identity: a uid or gid member is refused, and an account never resolves through its number.
+	f.wantRefused(`{"v":1,"op":"start","attempt_id":"`+launcherAttempt+`","kind":"script","job_id":"`+execJob+`","account":"etl","deadline_seconds":60,"gid":0}`, launcherErrMalformed)
+	f.wantRefused(lstart("script", "1950", 60), launcherErrAccount)
+	// A root request gets 0:0 whatever else the configuration lists.
+	g := newLauncherFixture(t, e)
+	g.wantStarted(lstart("script", "root", 3600))
+	if got := execArgs(t, g.units.properties(t, launcherAttempt)); !reflect.DeepEqual(got[len(got)-4:], []string{"--uid", "0", "--gid", "0"}) {
+		t.Fatalf("root args %v", got)
+	}
+	if mem := g.units.properties(t, launcherAttempt)["MemoryMax"].Value; mem != uint64(4<<30) {
+		t.Fatalf("root MemoryMax %v", mem)
+	}
+}
+
+func TestLauncherStartFailureIsASystemdError(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	f.units.startErr = errors.New("start job failed")
+	if reply := f.do(lstart("script", "backup", 3600)); reply.OK || reply.Error != launcherErrSystemd {
+		t.Fatalf("got %+v", reply)
+	}
+}
+
+func TestLauncherStopEscalatesToKill(t *testing.T) {
+	unit := taskUnitName(launcherAttempt)
+	// Still active after the first stop: SIGKILL and a second stop.
+	f := newLauncherFixture(t, rootExecution())
+	f.units.statuses = []unitStatus{{Loaded: true, ActiveState: "active"}, {Loaded: true, ActiveState: "inactive", Result: "success"}}
+	reply := f.do(lop("stop"))
+	if !reply.OK || reply.ActiveState != "inactive" || reply.Result != "success" {
+		t.Fatalf("reply %+v", reply)
+	}
+	want := []string{"Stop " + unit, "Status " + unit, "Kill " + unit + " 9", "Stop " + unit, "Status " + unit}
+	if got := f.units.recorded(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls %v, want %v", got, want)
+	}
+	// deactivating and activating count as still running too.
+	for _, state := range []string{"deactivating", "activating"} {
+		g := newLauncherFixture(t, rootExecution())
+		g.units.statuses = []unitStatus{{Loaded: true, ActiveState: state}, {ActiveState: "inactive"}}
+		if reply := g.do(lop("stop")); !reply.OK {
+			t.Fatalf("%s: %+v", state, reply)
+		}
+		if got := g.units.recorded(); len(got) != 5 || got[2] != "Kill "+unit+" 9" {
+			t.Fatalf("%s: %v", state, got)
+		}
+	}
+	// A unit that survives both is an error that still says what it is doing.
+	h := newLauncherFixture(t, rootExecution())
+	h.units.statuses = []unitStatus{{Loaded: true, ActiveState: "active"}}
+	reply = h.do(lop("stop"))
+	if reply.OK || reply.Error != launcherErrSystemd || reply.ActiveState != "active" {
+		t.Fatalf("stuck unit: %+v", reply)
+	}
+}
+
+func TestLauncherStopResetsAFailedUnitAndReportsItsResult(t *testing.T) {
+	unit := taskUnitName(launcherAttempt)
+	f := newLauncherFixture(t, rootExecution())
+	f.units.statuses = []unitStatus{{Loaded: true, ActiveState: "failed", Result: "oom-kill", ExecMainCode: 2, ExecMainStatus: 9}}
+	reply := f.do(lop("stop"))
+	if !reply.OK || reply.Result != "oom-kill" || reply.ActiveState != "failed" || !reply.Loaded || reply.ExecMainCode != 2 || reply.ExecMainStatus != 9 {
+		t.Fatalf("reply %+v", reply)
+	}
+	want := []string{"Stop " + unit, "Status " + unit, "ResetFailed " + unit}
+	if got := f.units.recorded(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls %v, want %v", got, want)
+	}
+	// A stop job that errors but leaves the unit inactive is a success; a status error is not.
+	g := newLauncherFixture(t, rootExecution())
+	g.units.stopErr = errors.New("job canceled")
+	if reply := g.do(lop("stop")); !reply.OK {
+		t.Fatalf("stop error with an inactive unit: %+v", reply)
+	}
+	if got := g.units.recorded(); len(got) != 2 {
+		t.Fatalf("no ResetFailed for an inactive unit: %v", got)
+	}
+	h := newLauncherFixture(t, rootExecution())
+	h.units.statErr = errors.New("bus gone")
+	if reply := h.do(lop("stop")); reply.OK || reply.Error != launcherErrSystemd {
+		t.Fatalf("status error: %+v", reply)
+	}
+	// A failed ResetFailed is logged, not fatal.
+	k := newLauncherFixture(t, rootExecution())
+	k.units.statuses = []unitStatus{{Loaded: true, ActiveState: "failed", Result: "timeout"}}
+	k.units.resetErr = errors.New("nope")
+	if reply := k.do(lop("stop")); !reply.OK || reply.Result != "timeout" {
+		t.Fatalf("reset error: %+v", reply)
+	}
+}
+
+func TestLauncherKillAndStatus(t *testing.T) {
+	unit := taskUnitName(launcherAttempt)
+	f := newLauncherFixture(t, rootExecution())
+	if reply := f.do(lop("kill")); !reply.OK {
+		t.Fatalf("kill: %+v", reply)
+	}
+	f.units.killErr = errors.New("bus")
+	if reply := f.do(lop("kill")); reply.OK || reply.Error != launcherErrSystemd {
+		t.Fatalf("kill error: %+v", reply)
+	}
+	if got := f.units.recorded(); !reflect.DeepEqual(got, []string{"Kill " + unit + " 9", "Kill " + unit + " 9"}) {
+		t.Fatalf("calls %v", got)
+	}
+	g := newLauncherFixture(t, rootExecution())
+	g.units.statuses = []unitStatus{{Loaded: true, ActiveState: "failed", Result: "timeout", ExecMainCode: 1, ExecMainStatus: 143}}
+	reply := g.do(lop("status"))
+	if !reply.OK || !reply.Loaded || reply.ActiveState != "failed" || reply.Result != "timeout" || reply.ExecMainCode != 1 || reply.ExecMainStatus != 143 {
+		t.Fatalf("status: %+v", reply)
+	}
+	if got := g.units.recorded(); len(got) != 1 {
+		t.Fatalf("status must not stop or reset: %v", got)
+	}
+	g.units.statErr = errors.New("bus")
+	if reply := g.do(lop("status")); reply.OK || reply.Error != launcherErrSystemd {
+		t.Fatalf("status error: %+v", reply)
+	}
+}
+
+func TestLauncherListKeepsOnlyTaskUnits(t *testing.T) {
+	good := taskUnitName(launcherAttempt)
+	good2 := taskUnitName("10000000-0000-4000-8000-0000000000b2")
+	f := newLauncherFixture(t, rootExecution())
+	f.units.names = []string{good, "cronhub-task-bad.service", "webkit-runner.service", good + ".bak", "x" + good, strings.ToUpper(good),
+		"cronhub-task-launcher.service", "cronhub-task-" + launcherAttempt + ".scope", good2}
+	reply := f.do(`{"v":1,"op":"list"}`)
+	if !reply.OK || !reflect.DeepEqual(reply.Units, []string{good, good2}) {
+		t.Fatalf("units %v (%+v)", reply.Units, reply)
+	}
+	if got := f.units.recorded(); !reflect.DeepEqual(got, []string{"List cronhub-task-*.service"}) {
+		t.Fatalf("calls %v", got)
+	}
+	f.units.names = nil
+	if reply := f.do(`{"v":1,"op":"list"}`); !reply.OK || len(reply.Units) != 0 {
+		t.Fatalf("empty list: %+v", reply)
+	}
+	f.units.listErr = errors.New("bus")
+	if reply := f.do(`{"v":1,"op":"list"}`); reply.OK || reply.Error != launcherErrSystemd {
+		t.Fatalf("list error: %+v", reply)
+	}
+}
+
+func TestLauncherNeverTouchesAnotherUnit(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	for _, raw := range []string{lstart("script", "backup", 3600), lop("stop"), lop("kill"), lop("status")} {
+		f.do(raw)
+	}
+	for _, c := range f.units.recorded() {
+		if !strings.Contains(c, "cronhub-task-"+launcherAttempt+".service") {
+			t.Fatalf("a call names another unit: %q", c)
+		}
+	}
+}
+
+func TestLauncherNeedsTheSocketActivationEnvironment(t *testing.T) {
+	t.Setenv("LISTEN_PID", "")
+	t.Setenv("LISTEN_FDS", "")
+	if _, err := activatedListener(); err == nil || !strings.Contains(err.Error(), "cronhub-task-launcher.socket") {
+		t.Fatalf("got %v", err)
+	}
+	if got := logToken(""); got != "-" {
+		t.Fatalf("empty token: %q", got)
+	}
+	if got := logToken("a\nb"); got != "(invalid)" {
+		t.Fatalf("a request value with a newline must not reach the journal verbatim: %q", got)
+	}
+	if got := logToken(strings.Repeat("a", 65)); got != "(invalid)" {
+		t.Fatalf("long token: %q", got)
+	}
+}
+
+// --- unit files ----------------------------------------------------------------------------------------------------
+
+func unitSection(t *testing.T, content, section string) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	in := false
+	for _, raw := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(raw)
+		switch {
+		case line == "" || strings.HasPrefix(line, "#"):
+		case strings.HasPrefix(line, "["):
+			in = line == "["+section+"]"
+		case in:
+			k, v, _ := strings.Cut(line, "=")
+			out[k] = append(out[k], v)
+		}
+	}
+	return out
+}
+
+func TestLauncherUnitTextsMatchPackaging(t *testing.T) {
+	for name, text := range map[string]string{"cronhub-task-launcher.socket": launcherSocketText, "cronhub-task-launcher.service": launcherServiceText} {
+		data, err := os.ReadFile(filepath.Join("packaging", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != text {
+			t.Errorf("%s differs from the text installed by setup", name)
+		}
+	}
+}
+
+func TestLauncherUnitsCarryTheirHardening(t *testing.T) {
+	service := unitSection(t, launcherServiceText, "Service")
+	for key, want := range map[string]string{
+		"CapabilityBoundingSet": "CAP_WAKE_ALARM", "NoNewPrivileges": "yes", "PrivateNetwork": "yes", "RestrictAddressFamilies": "AF_UNIX",
+		"ProtectSystem": "strict", "ProtectHome": "yes", "ProtectControlGroups": "yes", "ProtectKernelTunables": "yes",
+		"MemoryDenyWriteExecute": "yes", "SystemCallFilter": "@system-service", "User": "root", "Type": "simple",
+	} {
+		if got := service[key]; len(got) != 1 || got[0] != want {
+			t.Errorf("service %s=%v, want %s", key, got, want)
+		}
+	}
+	if got := service["ExecStart"]; len(got) != 1 || got[0] != "/usr/local/bin/webkit-runner launcher --config /etc/webkit-runner/runner.json" {
+		t.Errorf("ExecStart=%v", got)
+	}
+	socket := unitSection(t, launcherSocketText, "Socket")
+	for key, want := range map[string]string{"ListenStream": launcherSocket, "SocketMode": "0600", "SocketUser": "root", "Accept": "no"} {
+		if got := socket[key]; len(got) != 1 || got[0] != want {
+			t.Errorf("socket %s=%v, want %s", key, got, want)
+		}
+	}
+	if launcherSocket != "/run/cronhub-task-launcher.sock" {
+		t.Fatalf("launcherSocket %s", launcherSocket)
+	}
+	runnerService := unitSection(t, mustRead(t, "webkit-runner.service"), "Service")
+	if got := runnerService["RuntimeDirectory"]; len(got) != 1 || got[0] != "webkit-runner" {
+		t.Errorf("RuntimeDirectory=%v", got)
+	}
+	if got := runnerService["RuntimeDirectoryMode"]; len(got) != 1 || got[0] != "0700" {
+		t.Errorf("RuntimeDirectoryMode=%v", got)
+	}
+	if filepath.Dir(execSocketPath) != "/run/webkit-runner" {
+		t.Errorf("the exec socket is not in the runtime directory: %s", execSocketPath)
+	}
+	if runnerCgroup != "/system.slice/webkit-runner.service" {
+		t.Errorf("runnerCgroup %s", runnerCgroup)
+	}
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
