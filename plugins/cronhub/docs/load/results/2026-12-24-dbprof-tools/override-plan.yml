@@ -1,0 +1,7 @@
+services:
+  webkit:
+    environment:
+      WEBKIT_DB_URL: postgres://webkit:webkit@db:5432/webkit?sslmode=disable&plan_cache_mode=auto
+  webkit2:
+    environment:
+      WEBKIT_DB_URL: postgres://webkit:webkit@db:5432/webkit?sslmode=disable&plan_cache_mode=auto

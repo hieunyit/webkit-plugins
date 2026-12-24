@@ -1,0 +1,56 @@
+Webkit ref: 76cd01513760eda734601e9965224473f2fd9528 (source: WEBKIT_REF override)
+Image cronhub-webkit-load:76cd01513760eda734601e9965224473f2fd9528-c823af09996f already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-dbprof-autoplan1000_default Creating 
+ Network cronhub-dbprof-autoplan1000_default Creating 
+ Network cronhub-dbprof-autoplan1000_default Created 
+ Network cronhub-dbprof-autoplan1000_default Created 
+ Container cronhub-dbprof-autoplan1000-redis-1 Creating 
+ Container cronhub-dbprof-autoplan1000-mailpit-1 Creating 
+ Container cronhub-dbprof-autoplan1000-db-1 Creating 
+ Container cronhub-dbprof-autoplan1000-redis-1 Created 
+ Container cronhub-dbprof-autoplan1000-mailpit-1 Created 
+ Container cronhub-dbprof-autoplan1000-db-1 Created 
+ Container cronhub-dbprof-autoplan1000-redis-1 Starting 
+ Container cronhub-dbprof-autoplan1000-mailpit-1 Starting 
+ Container cronhub-dbprof-autoplan1000-db-1 Starting 
+ Container cronhub-dbprof-autoplan1000-redis-1 Started 
+ Container cronhub-dbprof-autoplan1000-mailpit-1 Started 
+ Container cronhub-dbprof-autoplan1000-db-1 Started 
+ Container cronhub-dbprof-autoplan1000-db-1 Running 
+ Container cronhub-dbprof-autoplan1000-redis-1 Running 
+ Container cronhub-dbprof-autoplan1000-migrate-1 Creating 
+ Container cronhub-dbprof-autoplan1000-migrate-1 Created 
+ Container cronhub-dbprof-autoplan1000-webkit-1 Creating 
+ Container cronhub-dbprof-autoplan1000-webkit-1 Created 
+ Container cronhub-dbprof-autoplan1000-db-1 Waiting 
+ Container cronhub-dbprof-autoplan1000-db-1 Healthy 
+ Container cronhub-dbprof-autoplan1000-migrate-1 Starting 
+ Container cronhub-dbprof-autoplan1000-migrate-1 Started 
+ Container cronhub-dbprof-autoplan1000-redis-1 Waiting 
+ Container cronhub-dbprof-autoplan1000-migrate-1 Waiting 
+ Container cronhub-dbprof-autoplan1000-db-1 Waiting 
+ Container cronhub-dbprof-autoplan1000-db-1 Healthy 
+ Container cronhub-dbprof-autoplan1000-redis-1 Healthy 
+ Container cronhub-dbprof-autoplan1000-migrate-1 Exited 
+ Container cronhub-dbprof-autoplan1000-webkit-1 Starting 
+ Container cronhub-dbprof-autoplan1000-webkit-1 Started 
+ Container cronhub-dbprof-autoplan1000-webkit2-1 Creating 
+ Container cronhub-dbprof-autoplan1000-webkit2-1 Created 
+ Container cronhub-dbprof-autoplan1000-webkit2-1 Starting 
+ Container cronhub-dbprof-autoplan1000-webkit2-1 Started 
+ Container cronhub-dbprof-autoplan1000-webkit-run-ed4d78770945 Creating 
+ Container cronhub-dbprof-autoplan1000-webkit-run-ed4d78770945 Created 
+ Container cronhub-dbprof-autoplan1000-webkit-run-888de5e8ddb5 Creating 
+ Container cronhub-dbprof-autoplan1000-webkit-run-888de5e8ddb5 Created 
+2026/12/24 05:30:20 chaos step 10m0s:restart:webkit2 is after the measured window and is skipped
+2026/12/24 05:30:20 chaos step 20m0s:restart:webkit is after the measured window and is skipped
+2026/12/24 05:30:20 [autoplan1000] bootstrap: 1000 hosts against 2 replica(s)
+2026/12/24 05:30:35 [autoplan1000] bootstrap done in 15.1s (1000 enrolled)
+2026/12/24 05:30:57 [autoplan1000] 109 jobs published
+2026/12/24 05:30:57 [autoplan1000] measured window 22:33:00 .. 22:41:00
+2026/12/24 05:41:00 [autoplan1000] window finished: pausing 109 jobs and draining
+2026/12/24 05:42:02 [autoplan1000] drain: settled=false after 60.2s
+2026/12/24 05:42:27 [autoplan1000] done: 36 passed, 5 failed, 5 not measured; see /home/sysadmin/plugins/cronhub-dbprof/plugins/cronhub/docs/load/results/2026-12-24-dbprof-autoplan1000/summary.md
+2026/12/24 05:42:27 loadgen: one or more thresholds failed
