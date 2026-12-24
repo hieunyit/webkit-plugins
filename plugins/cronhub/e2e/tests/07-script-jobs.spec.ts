@@ -77,7 +77,7 @@ test('admin creates a script job in the revision editor: script, version, root a
   await dialog.getByLabel('Task type').selectOption('script');
   // Catalog fields are gone for a script.
   await expect(dialog.getByLabel('Approved task and policy')).toHaveCount(0);
-  await dialog.getByLabel('Script', { exact: true }).selectOption({ label: `E2E job script (${SCRIPT})` });
+  await dialog.getByRole('combobox', { name: /^Script( \*)?$/ }).selectOption({ label: `E2E job script (${SCRIPT})` });
   await expect(dialog.getByLabel('Script version')).toHaveValue(/.+/);
   // The runner without managed scripts (the enrolled catalog runner) is listed but cannot be picked.
   const targets = dialog.getByLabel('Target runners');
