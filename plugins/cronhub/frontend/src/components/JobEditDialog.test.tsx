@@ -15,7 +15,7 @@ const catalog = { items: [{ runner_id: 'r1', task_id: 'backup', task_version: '1
 const runners = { items: [{ id: 'r1', scope_id: 's', env: 'dev', name: 'run-1', last_seen_at: null, version: 1, revoked_at: null, disabled_at: null, enabled: true }] };
 const job: Job = {
   id: 'j1', scope_id: 's', env: 'dev', slug: 'nightly', version: 3, active_revision_id: null, paused_at: null, latest_revision_id: 'rev', latest_state: 'published',
-  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null, offline_ttl_seconds: null, max_run_seconds: 3600, concurrency_policy: 'skip', max_parallel: 1, ...catalogJobFields,
+  catalog_id: 'backup', catalog_version: '1', policy_id: 'std', policy_version: '1', mode: 'manual', target_ids: ['r1'], schedule: null, timezone: null, offline_ttl_seconds: null, max_run_seconds: 3600, ...catalogJobFields,
 };
 const problem = (status: number, errors?: unknown[], code = 'x') => new ApiError({ status, problem: { type: 'about:blank', title: 't', status, code, errors } as never });
 
