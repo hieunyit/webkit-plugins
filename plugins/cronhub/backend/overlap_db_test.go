@@ -764,10 +764,12 @@ func TestLocalRevisionPolicyNeedsTheOverlapCapability(t *testing.T) {
 		var par int
 		h.scalar(`SELECT concurrency_policy FROM cronhub.job_revisions WHERE id=$1`, &policy, *res.Revision)
 		h.scalar(`SELECT max_parallel FROM cronhub.job_revisions WHERE id=$1`, &par, *res.Revision)
+		if name == "parallel" && par != 3 {
+			t.Fatalf("parallel stored max_parallel %d", par)
+		}
 		if want := map[string]string{"queue": "queue", "parallel": "parallel", "long": "skip", "short": "skip"}[name]; policy != want {
 			t.Fatalf("%s stored %s", name, policy)
 		}
-		_ = par
 	}
 	// Skip with the old 3600 s needs nothing new: an older runner keeps taking it (nothing about Local changed for it).
 	if _, _, code := create("old-plain", "", nil, nil, old.id); code != 200 {

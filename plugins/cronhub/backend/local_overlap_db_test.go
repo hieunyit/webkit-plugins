@@ -299,3 +299,49 @@ func TestHeartbeatStoresTheOverlapCapability(t *testing.T) {
 		t.Fatal("the capability is stored")
 	}
 }
+
+// A revision already owned in format 1 whose digest changes format (a long-run revision written before R2: its maximum
+// is not 3600 s, so the R2 server computes format 3) is handed over like a new revision: stop, release on the stopped
+// holding, then a fresh offer of the new digest. It must not loop on offer while the old assignment stays open.
+func TestLocalOwnedSnapshotChangingFormatIsHandedOver(t *testing.T) {
+	h := newLocalHarness(t)
+	jobKey := h.job.String()
+	const caps = "{local_schedule/1,long_run/1,local_overlap/1}"
+	h.setOverlap("skip", 1, 3600, caps)
+	h.sync()
+	if g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]; g["state"] != "run" {
+		t.Fatalf("owned in format 1: %v", g)
+	}
+	// The same revision, as the R2 server now sees it: a maximum of 7200 s.
+	h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=7200 WHERE id=$1`, h.local)
+	newDigest := h.overlapSnapshot("skip", 1, 7200)
+	if newDigest == h.snapshot {
+		t.Fatal("the format changed")
+	}
+	g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]
+	if g["state"] != "stop" {
+		t.Fatalf("an owner whose snapshot changed is stopped, not offered the new one: %v", g)
+	}
+	open := func() int {
+		return h.count(`SELECT count(*) FROM cronhub.schedule_assignments WHERE job_id=$1 AND stopped_at IS NULL`, h.job)
+	}
+	if open() != 1 {
+		t.Fatal("still owned until the runner acknowledges the stop")
+	}
+	// The runner stops and acknowledges; the assignment is released, then the new snapshot is offered.
+	if g := h.sync(h.holding(h.local, h.snapshot, "stopped"))[jobKey]; g["state"] != "stop" || open() != 0 {
+		t.Fatalf("release on the stopped holding: %v open=%d", g, open())
+	}
+	g = h.sync()[jobKey]
+	if g["state"] != "offer" || g["digest"] != newDigest || g["max_run_seconds"].(float64) != 7200 {
+		t.Fatalf("a fresh offer of the new snapshot: %v", g)
+	}
+	if g := h.sync(h.holding(h.local, newDigest, "active"))[jobKey]; g["state"] != "run" || open() != 1 {
+		t.Fatalf("owned again in format 3: %v open=%d", g, open())
+	}
+	// An R1 runner (no local_overlap/1) holding format 1 is stopped and never re-offered the revision.
+	h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,long_run/1}'`)
+	if g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]; g["state"] != "stop" {
+		t.Fatalf("R1 holder: %v", g)
+	}
+}

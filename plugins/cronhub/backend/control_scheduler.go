@@ -47,7 +47,7 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
  FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.id=j.active_revision_id JOIN cronhub.schedule_cursors c ON c.job_id=j.id
  JOIN cronhub.job_publications p ON p.job_id=j.id AND p.revision_id=r.id
  JOIN cronhub.scope_settings s ON s.scope_id=j.scope_id AND `+settingsMatchSQL+`
- WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',now())
+ WHERE r.mode='central' AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND c.checked_at<date_trunc('minute',`+schedulerNow+`)
  AND NOT EXISTS(SELECT FROM cronhub.schedule_assignments owner WHERE owner.job_id=j.id AND owner.stopped_at IS NULL)
  ORDER BY c.checked_at,j.id LIMIT 1 FOR UPDATE OF j,c SKIP LOCKED FOR SHARE OF s SKIP LOCKED`).Scan(&ref.ScopeID, &ref.JobID, &ref.RevisionID, &ref.Mode, &since, &now, &maxRun, &policy, &kind)
 	if err != nil {

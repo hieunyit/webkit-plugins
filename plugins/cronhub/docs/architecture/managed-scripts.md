@@ -428,8 +428,7 @@ R2 is the runner side of §3.3 "Local" and the server side that feeds it. Branch
   survives either.
 - **Run limit (Local has no lease).** The kill deadline is `start + min(task timeout_seconds, grant max_run_seconds,
   execution.max_run_seconds)`, reported `timed_out`. There is no server ceiling to count down from for Local, so the
-  "two deadlines" of §2.1 reduce to this one; the window limits starts only. A format 1 grant has no maximum: the task
-  timeout (as before R2).
+  "two deadlines" of §2.1 reduce to this one; the window limits starts only. A format 1 grant has no maximum: it is capped at 3600 s (and the task timeout).
 - **Wire and digest.** Capability `local_overlap/1`, advertised with `local_schedule/1`. A catalog grant that needs the
   policy pair, or a maximum other than 3600 s, is snapshot format `cronhub-local-snapshot/3`: the format 1 string plus
   `max_run=<s>\nconcurrency=<policy>\nmax_parallel=<n>\n`, with members `max_run_seconds`, `concurrency_policy`, `max_parallel` in the
@@ -446,6 +445,13 @@ R2 is the runner side of §3.3 "Local" and the server side that feeds it. Branch
   attempt; a started report may start well after its tick; a replay with the same `event_id` is a duplicate, another body
   under it is `409 local_report_refused`, and a start under a new event id does not revive a `missed` tick (an `unknown`
   one it does). The release cursor rule is unchanged.
+- **Format change of an owned revision.** When the digest the center computes for the owner's revision differs from the stored one
+  (a revision written before R2 with a maximum other than 3600 s moves from format 1 to 3), `decideLocal` answers `stop` and releases
+  on the `stopped` holding, then offers the new snapshot: the two-phase handover, never an `offer` to a runner that still owns the old
+  digest (that looped forever). A running process finishes first.
+- **Format 1 cap.** A grant without `max_run_seconds` is capped at 3600 s on the runner, the value the sibling horizon assumes.
+- **Shutdown and undelivered unknown.** A pending tick is dropped as `missed` when the scheduler context is cancelled; a `run` grant does
+  not lift the hold while an `unknown` report of the job is still in the spool.
 - **Sibling horizon.** `reconcileQuery` declares a Local queued sibling `missed` at `tick + offline_ttl_seconds + queue_wait +
   max_run_seconds + 300 s` (queue_wait = `max_run_seconds` under queue, else 0), the formula of §2.2.
 - **UI.** The job editor offers the policy for Local jobs too (with the Local hint); the revision review and the job detail

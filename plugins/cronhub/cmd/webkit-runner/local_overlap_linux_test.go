@@ -579,7 +579,7 @@ func readFile(t *testing.T, path string) string {
 }
 
 // The deadline of a Local run: the smallest of the catalog timeout, the grant's maximum and the machine cap, counted
-// from the start. A grant without the field (format 1) keeps the catalog timeout.
+// from the start. A grant without the field (format 1) is capped at 3600 s.
 func TestLocalRunDeadline(t *testing.T) {
 	cases := []struct {
 		name             string
@@ -591,7 +591,9 @@ func TestLocalRunDeadline(t *testing.T) {
 		{"catalog below grant", &overlapFields{"skip", 1, 7200}, 600, 21600, 600 * time.Second},
 		{"long grant", &overlapFields{"queue", 1, 10800}, 21600, 21600, 3 * time.Hour},
 		{"machine cap below grant", &overlapFields{"skip", 1, 7200}, 7200, 1800, 1800 * time.Second},
-		{"format 1 keeps the catalog timeout", nil, 7200, 21600, 2 * time.Hour},
+		// No maximum in the grant: capped at 3600 s, the value the center assumes for format 1 in its sibling horizon.
+		{"format 1 is capped at 3600 s", nil, 7200, 21600, time.Hour},
+		{"format 1 below the cap keeps the catalog timeout", nil, 600, 21600, 600 * time.Second},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -782,5 +784,80 @@ func TestLocalGrantDecodingIsStrictAndTakesTheOverlapMembers(t *testing.T) {
 	}
 	if err := decodeJSON(strings.NewReader(reply(``)), &localSyncReply{}); err != nil {
 		t.Fatalf("a format 1 grant: %v", err)
+	}
+}
+
+// Shutdown: the predecessor of a pending tick ends on its own as the scheduler context is cancelled. The pending tick
+// never started, so it is reported missed, not promoted into an unknown run.
+func TestLocalShutdownDoesNotPromoteThePendingTick(t *testing.T) {
+	f := newLocalFixture(t)
+	f.center.overlap = &overlapFields{policy: "queue", parallel: 1, maxRun: 3600}
+	f.own()
+	ctx, cancel := context.WithCancel(context.Background())
+	release := make(chan struct{})
+	started := make(chan struct{}, 4)
+	var mu sync.Mutex
+	calls := 0
+	f.r.runTask = func(c context.Context, _ task, _ int, _ []*regexp.Regexp) outcome {
+		mu.Lock()
+		calls++
+		n := calls
+		mu.Unlock()
+		started <- struct{}{}
+		if n == 1 {
+			<-release
+			return ok()
+		}
+		if c.Err() != nil {
+			return outcome{status: "unknown"}
+		}
+		return ok()
+	}
+	at := func(m, sec int) {
+		f.advance(time.Date(2026, 3, 2, 10, m, sec, 0, time.UTC).Sub(f.nowT()))
+		f.s.mu.Lock()
+		f.s.tickLocked(ctx, f.nowT())
+		f.s.mu.Unlock()
+	}
+	at(2, 20)
+	<-started
+	at(3, 20)
+	if f.s.st.Jobs[testJob].Pending == nil {
+		t.Fatal("no pending tick")
+	}
+	cancel()
+	close(release)
+	f.settle()
+	mu.Lock()
+	defer mu.Unlock()
+	if got := strings.Join(f.statuses(), ","); got != "10:02:succeeded,10:03:missed" || calls != 1 {
+		t.Fatalf("reports %s, runs started %d", got, calls)
+	}
+	if f.s.st.Jobs[testJob].Phase != phaseOwned {
+		t.Fatalf("no unknown run, so no hold: %s", f.s.st.Jobs[testJob].Phase)
+	}
+}
+
+// The center may answer run (it has not seen the unknown attempt yet) while the unknown report still waits in the
+// spool: the hold stays until the report is delivered.
+func TestLocalHoldStaysWhileAnUnknownReportIsUndelivered(t *testing.T) {
+	f := newLocalFixture(t)
+	f.release = make(chan struct{})
+	f.own()
+	f.at(2, 20)
+	f.crash() // the run in flight becomes an unknown report in the spool and the job is held
+	f.center.state = "run"
+	f.sync()
+	if got := f.s.st.Jobs[testJob].Phase; got != phaseHold {
+		t.Fatalf("an undelivered unknown report keeps the hold: %s", got)
+	}
+	f.at(5, 20)
+	if f.runs() != 1 {
+		t.Fatalf("nothing starts: %d runs", f.runs())
+	}
+	f.s.flush(t.Context()) // delivered: the center now holds the job until it is resolved
+	f.sync()
+	if got := f.s.st.Jobs[testJob].Phase; got != phaseOwned {
+		t.Fatalf("after delivery run is honoured: %s", got)
 	}
 }

@@ -509,6 +509,13 @@ func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, ti
 // timeout (when the task is known), the grant's max_run_seconds (format 3) and this machine's cap. Local has no lease
 // and so no server ceiling to count down from: the offline window limits when a run may start, never how long it
 // lasts (local-mode.md 2.3), and this limit is the only deadline.
+//
+// A snapshot without the field (format 1) is capped at legacyMaxRunSeconds, the 3600 s the center assumes for it in the
+// sibling horizon (managed-scripts.md 2.2): the center sends format 1 only for a revision of exactly that maximum, and
+// a run that outlived the horizon would let a fan-out sibling be declared missed while it is still valid.
+//
+// With t == nil (the deadline of a pending tick, computed before any task is looked up) only the grant counts; a queue
+// grant always carries max_run_seconds, so the 6 h fallback is never used in practice.
 func (j *localJobState) runLimitSeconds(t *task) int {
 	limit := defaultMaxRunSeconds
 	if t != nil {
@@ -516,6 +523,8 @@ func (j *localJobState) runLimitSeconds(t *task) int {
 	}
 	if j.MaxRunSeconds > 0 {
 		limit = min(limit, j.MaxRunSeconds)
+	} else {
+		limit = min(limit, legacyMaxRunSeconds)
 	}
 	return limit
 }
@@ -529,6 +538,9 @@ func (s *localScheduler) promoteLocked(ctx context.Context, job *localJobState, 
 		return false
 	}
 	switch {
+	case ctx.Err() != nil:
+		// The runner is shutting down: the tick was never started, so it is a missed tick, not an unknown run.
+		return s.dropPendingLocked(job, "the runner is shutting down")
 	case job.Phase != phaseOwned || s.st.Suspended != "":
 		return s.dropPendingLocked(job, "the job no longer owns its schedule")
 	case s.r.draining.Load():
@@ -835,6 +847,15 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 		if !trusted {
 			return
 		}
+		if s.unknownSpooled(job.JobID) {
+			// An unknown report of this job is still waiting for delivery: the center has not seen the unresolved
+			// attempt yet, so it can answer run. Nothing may start until the report is delivered and the center holds.
+			job.Phase = phaseHold
+			if validUntil.After(job.ValidUntil) {
+				job.ValidUntil = validUntil
+			}
+			break
+		}
 		job.Phase = phaseOwned
 		job.OwnedFrom = sent.Add(g.EffectiveFrom.Sub(server))
 		job.ValidUntil = validUntil
@@ -896,6 +917,31 @@ func validOverlap(g localGrant) bool {
 		return *g.MaxParallel == 1
 	case policyParallel:
 		return *g.MaxParallel >= 2 && *g.MaxParallel <= maxLocalParallel
+	}
+	return false
+}
+
+// unknownSpooled reports whether a report of this job with status unknown still waits for delivery in the spool.
+func (s *localScheduler) unknownSpooled(jobID string) bool {
+	dir := filepath.Join(s.dir, localSpoolDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		file, err := os.Open(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		data, rerr := readBounded(file, maxSpoolBytes)
+		file.Close()
+		var report localReport
+		if rerr == nil && decodeJSON(bytes.NewReader(data), &report) == nil && report.JobID == jobID && report.Status == "unknown" {
+			return true
+		}
 	}
 	return false
 }

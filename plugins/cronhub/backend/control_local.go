@@ -156,7 +156,10 @@ func decideLocal(in localInput) localDecision {
 		return in.Held != nil && in.Held.Revision == rev && in.Held.Digest == digest
 	}
 	if o := in.Owned; o != nil {
-		if !in.Eligible || o.Revision != in.Active {
+		// A change of snapshot format (or of any digest input) for the same revision is a handover like a new revision:
+		// the runner stops, the assignment is released on its "stopped" holding, and a fresh offer follows. Offering it
+		// the new digest while it still owns the old one would loop forever (it never holds the stored digest).
+		if !in.Eligible || o.Revision != in.Active || o.Digest != in.Digest {
 			d.State = "stop"
 			if (in.Held == nil || in.Held.Status == "stopped") && !in.Unresolved {
 				d.Release = true

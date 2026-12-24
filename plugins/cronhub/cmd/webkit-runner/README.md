@@ -354,7 +354,7 @@ Set `"local_schedule": true` in the runner configuration to let the center grant
   the job in hold until the center answers `run`, so nothing starts behind it, under every policy. A run is killed at
   its start + the smallest of the task's `timeout_seconds`, the grant's `max_run_seconds` and `execution.max_run_seconds`
   (reported `timed_out`); expiry of the window never kills it. A grant without the fields (format 1) is `skip` with
-  the task's timeout, as before. The state file keeps `runs` and `pending` per job; an older runner cannot read it, so
+  the task's timeout capped at 3600 s. The state file keeps `runs` and `pending` per job; an older runner cannot read it, so
   downgrade only from a drained state (`webkit-runner drain --wait`).
 - If the clock differs from the server by more than one minute, or moves backwards, scheduling is suspended until a
   sync shows a normal clock. A paused job fires nothing and is not made up on resume. At most `execution.local_slots`

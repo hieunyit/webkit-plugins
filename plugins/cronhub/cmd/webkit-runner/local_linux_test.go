@@ -666,6 +666,7 @@ func TestLocalRestartWithARunInFlightHoldsUntilTheCenterSaysRun(t *testing.T) {
 	if f.runs() != ran {
 		t.Fatal("still held while the center says hold")
 	}
+	f.s.flush(t.Context()) // the unknown report is delivered: the center holds the job and later answers run
 	f.center.state = "run"
 	f.sync()
 	f.advance(2 * time.Minute) // the fake center restarts the window at every run grant
