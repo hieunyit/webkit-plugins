@@ -1,0 +1,21 @@
+{
+ "name": "p07-oom",
+ "attempt": "04069145-3b46-4d99-a7b8-d2c18c512e49",
+ "unit": "cronhub-task-04069145-3b46-4d99-a7b8-d2c18c512e49.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-04069145-3b46-4d99-a7b8-d2c18c512e49.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": -1,
+  "signal": "killed",
+  "uid": 1000
+ },
+ "output": "",
+ "outcome": "finished",
+ "started": "2026-12-24T03:43:15.771091389Z",
+ "ended": "2026-12-24T03:43:16.599646254Z",
+ "duration_ms": 828
+}

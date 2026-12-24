@@ -1,0 +1,8 @@
+lab: launcher REFUSED peer pid=412 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=503 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=457 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=548 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=461 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=551 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=463 uid=1000: peer uid 1000 is not 0
+lab: launcher REFUSED peer pid=554 uid=1000: peer uid 1000 is not 0

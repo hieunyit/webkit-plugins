@@ -1,0 +1,26 @@
+{
+ "name": "p07-prop",
+ "attempt": "048231e7-dade-42fb-9da1-17b422ed14d8",
+ "unit": "cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": null,
+ "output": "",
+ "outcome": "+unknown(no final status)",
+ "status_reply": {
+  "ok": true,
+  "unit": "cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service",
+  "active": "inactive",
+  "sub": "dead",
+  "result": "success",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "started": "2026-12-24T03:43:11.353354476Z",
+ "ended": "2026-12-24T03:43:14.355450097Z",
+ "duration_ms": 3002
+}

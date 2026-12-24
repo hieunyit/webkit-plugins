@@ -1,0 +1,10 @@
+{
+ "at": "2026-12-24T03:26:36.854199739Z",
+ "result": "ALLOWED",
+ "routes": {
+  "system-bus": "ALLOWED",
+  "systemd-private-socket": "ALLOWED",
+  "via-proc-1-root-private": "connect-error: dial unix /proc/1/root/run/systemd/private: connect: permission denied",
+  "via-proc-1-root-system-bus": "connect-error: dial unix /proc/1/root/run/dbus/system_bus_socket: connect: permission denied"
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "name": "p07-oom2",
+ "attempt": "dcd6da03-553c-4cd1-9037-ce95d58fcde1",
+ "unit": "cronhub-task-dcd6da03-553c-4cd1-9037-ce95d58fcde1.service",
+ "start_reply": {
+  "ok": false,
+  "error": "start: Cannot set property OOMPolicy, or unknown property.",
+  "unit": "cronhub-task-dcd6da03-553c-4cd1-9037-ce95d58fcde1.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": null,
+ "output": "",
+ "outcome": "start_refused",
+ "started": "2026-12-24T03:43:19.793528141Z",
+ "ended": "2026-12-24T03:43:19.806048793Z",
+ "duration_ms": 12
+}

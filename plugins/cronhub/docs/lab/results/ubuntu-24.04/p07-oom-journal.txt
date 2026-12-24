@@ -1,0 +1,2 @@
+cronhub-task-ccf0247d-4ac7-40c4-97de-9e2f6dd21d75.service: A process of this unit has been killed by the OOM killer.
+cronhub-task-ccf0247d-4ac7-40c4-97de-9e2f6dd21d75.service: Failed with result 'oom-kill'.

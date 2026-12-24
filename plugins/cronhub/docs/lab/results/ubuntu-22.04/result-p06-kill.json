@@ -1,0 +1,21 @@
+{
+ "name": "p06-kill",
+ "attempt": "11c2bfcf-391a-485f-9590-8776e0d2fa2f",
+ "unit": "cronhub-task-11c2bfcf-391a-485f-9590-8776e0d2fa2f.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-11c2bfcf-391a-485f-9590-8776e0d2fa2f.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": -1,
+  "signal": "killed",
+  "uid": 1000
+ },
+ "output": "before\n",
+ "outcome": "kill_sent",
+ "started": "2026-12-24T03:09:05.737708218Z",
+ "ended": "2026-12-24T03:09:09.283118966Z",
+ "duration_ms": 3545
+}

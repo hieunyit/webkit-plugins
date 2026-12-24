@@ -1,0 +1,8 @@
+# LAB: baseline, an ordinary root service with default capabilities. Already able to start units before the
+# launcher existed; shown only to demonstrate the launcher does not change it either way.
+[Unit]
+Description=LAB ordinary root service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lab/launcher-proto bus-probe

@@ -1,0 +1,20 @@
+{
+ "name": "p05b-flow",
+ "attempt": "bc887df3-0482-417a-bfc2-95e78c6826a0",
+ "unit": "cronhub-task-bc887df3-0482-417a-bfc2-95e78c6826a0.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-bc887df3-0482-417a-bfc2-95e78c6826a0.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "flow-ok\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:09:02.767982717Z",
+ "ended": "2026-12-24T03:09:03.051933703Z",
+ "duration_ms": 283
+}

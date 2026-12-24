@@ -1,0 +1,20 @@
+{
+ "name": "p06-bg",
+ "attempt": "848cda7e-cf0f-410f-b638-2eb87332e393",
+ "unit": "cronhub-task-848cda7e-cf0f-410f-b638-2eb87332e393.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-848cda7e-cf0f-410f-b638-2eb87332e393.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "bg-started\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:13:06.233772479Z",
+ "ended": "2026-12-24T03:13:06.595649757Z",
+ "duration_ms": 361
+}

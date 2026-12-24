@@ -1,0 +1,2 @@
+cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service: A process of this unit has been killed by the OOM killer.
+cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service: Failed with result 'oom-kill'.

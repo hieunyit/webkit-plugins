@@ -1,0 +1,19 @@
+Type=simple
+RuntimeMaxUSec=2min
+MemoryMax=134217728
+MemoryLimit=infinity
+TasksMax=32
+CapabilityBoundingSet=cap_setgid cap_setuid
+ReadWritePaths=/srv/lab-work
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+KillMode=control-group
+BindsTo=webkit-runner.service
+After=tmp.mount -.mount webkit-runner.service system.slice systemd-journald.socket sysinit.target systemd-tmpfiles-setup.service basic.target
+CollectMode=inactive-or-failed
+-- cgroupfs:
+/sys/fs/cgroup/system.slice/cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service/memory.max=134217728
+/sys/fs/cgroup/system.slice/cronhub-task-048231e7-dade-42fb-9da1-17b422ed14d8.service/pids.max=32

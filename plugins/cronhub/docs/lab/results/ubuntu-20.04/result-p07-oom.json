@@ -1,0 +1,26 @@
+{
+ "name": "p07-oom",
+ "attempt": "541492c6-e888-4c56-8cbf-30f5c6c98fa3",
+ "unit": "cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": null,
+ "output": "",
+ "outcome": "+unknown(no final status)",
+ "status_reply": {
+  "ok": true,
+  "unit": "cronhub-task-541492c6-e888-4c56-8cbf-30f5c6c98fa3.service",
+  "active": "inactive",
+  "sub": "dead",
+  "result": "success",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "started": "2026-12-24T03:10:12.538045417Z",
+ "ended": "2026-12-24T03:10:13.385736634Z",
+ "duration_ms": 847
+}

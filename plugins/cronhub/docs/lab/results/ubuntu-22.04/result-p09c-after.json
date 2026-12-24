@@ -1,0 +1,20 @@
+{
+ "name": "p09c-after",
+ "attempt": "73cb04be-3f81-4826-8834-abb56757a01b",
+ "unit": "cronhub-task-73cb04be-3f81-4826-8834-abb56757a01b.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-73cb04be-3f81-4826-8834-abb56757a01b.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "claimed-after-sweep\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:10:40.405933971Z",
+ "ended": "2026-12-24T03:10:40.854349138Z",
+ "duration_ms": 448
+}

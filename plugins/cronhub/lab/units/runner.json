@@ -1,0 +1,11 @@
+{
+  "execution": {
+    "managed_scripts": true,
+    "max_run_seconds": 300,
+    "limits": { "memory_max_bytes": 134217728, "tasks_max": 32 }
+  },
+  "accounts": {
+    "labacct": { "user": "labuser", "read_write_paths": ["/srv/lab-work"] }
+  },
+  "allow_root": { "job_ids": [] }
+}

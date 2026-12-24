@@ -1,0 +1,1 @@
+echo "uid=$(id -u) gid=$(id -g) cg=$(tail -1 /proc/self/cgroup)"; echo "caps=$(grep CapEff /proc/self/status)"; exit 7

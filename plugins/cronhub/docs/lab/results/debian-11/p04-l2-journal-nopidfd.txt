@@ -1,0 +1,32 @@
+Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-op.service
+lab: launcher peer ok pid=305 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+lab: launcher peer ok pid=316 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=status attempt=488395df-531c-41ab-a2fc-9421bf911a7b kind= job= account= ok=true err=""
+lab: launcher peer ok pid=323 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=kill attempt=488395df-531c-41ab-a2fc-9421bf911a7b kind= job= account= ok=true err=""
+lab: launcher peer ok pid=336 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=status attempt=488395df-531c-41ab-a2fc-9421bf911a7b kind= job= account= ok=true err=""
+lab: launcher peer ok pid=356 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+lab: launcher peer ok pid=364 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=stop attempt=1e526d9e-f639-46d7-9dc7-636e79879aae kind= job= account= ok=true err=""
+lab: launcher peer ok pid=376 uid=0 cgroup=/system.slice/lab-op.service line=unified via_pidfd=true
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg...
+lab-l2.service: Succeeded.
+Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-op.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=true runner-cgroup=/system.slice/lab-peer.service
+lab: launcher peer ok pid=426 uid=0 cgroup=/system.slice/lab-peer.service line=unified via_pidfd=true
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+lab: launcher REFUSED peer pid=433 uid=0: peer cgroup "/system.slice/lab-other.service" (unified line) is not "/system.slice/lab-peer.service"
+Stopping /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg...
+lab-l2.service: Succeeded.
+Stopped /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg.
+Started /opt/lab/launcher-proto launcher --sock /run/lab-l2.sock --sock-mode 0666 --runner-cgroup /system.slice/lab-peer.service --config /etc/lab-cfg/runner.json --deny-dir /etc/lab-cfg --no-pidfd.
+lab: launcher: listening on /run/lab-l2.sock mode -rw-rw-rw- pidfd=false runner-cgroup=/system.slice/lab-peer.service
+lab: launcher peer ok pid=517 uid=0 cgroup=/system.slice/lab-peer.service line=unified via_pidfd=false
+lab: launcher op=list attempt= kind= job= account= ok=true err=""
+lab: launcher REFUSED peer pid=524 uid=0: peer cgroup "/system.slice/lab-other.service" (unified line) is not "/system.slice/lab-peer.service"

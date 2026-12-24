@@ -1,0 +1,20 @@
+{
+ "name": "p12-denied",
+ "attempt": "a52a1f3b-a47a-4f24-a152-294e45367026",
+ "unit": "cronhub-task-a52a1f3b-a47a-4f24-a152-294e45367026.service",
+ "start_reply": {
+  "ok": true,
+  "unit": "cronhub-task-a52a1f3b-a47a-4f24-a152-294e45367026.service",
+  "exec_main_status": 0,
+  "exec_main_code": 0
+ },
+ "final_status": {
+  "exit_code": 0,
+  "uid": 1000
+ },
+ "output": "should-not-run\n",
+ "outcome": "finished",
+ "started": "2026-12-24T03:15:29.067843072Z",
+ "ended": "2026-12-24T03:15:29.36186719Z",
+ "duration_ms": 294
+}
