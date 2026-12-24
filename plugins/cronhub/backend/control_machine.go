@@ -191,148 +191,174 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
+		// Only a service account reaches a MachineOnly route: the host promoted the verified credential to its account
+		// (one active credential per account). The binding lookup is keyed by it, so before the gate a credential never
+		// locks, reads or writes another runner's rows, and another runner's ids answer exactly like unknown ones (the
+		// 404 of the lookup, no oracle).
+		actor, ok := module.ActorFrom(ctx)
+		if !ok || actor.SubjectType != "service_account" || actor.ID == uuid.Nil {
+			controlError(w, r, module.ErrPermissionDenied)
+			return
+		}
 		var reply any
-		err := p.hostTx(ctx, func(tx pgx.Tx) error {
-			var scope, sa uuid.UUID
-			var env string
-			var generation int64
-			err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
- WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env).Scan(&scope, &env, &sa, &generation)
-			if err != nil {
-				return err
-			}
-			intent := module.MachineIntent{Permission: "cronhub:runner", RunnerID: m.Runner, Scope: module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: scope}, Env: env, Protocol: "1"}
-			verify := func() (int64, error) {
-				ref, e := p.deps.Machines.RequireInTx(ctx, tx, intent)
-				if e != nil {
-					return 0, e
-				}
-				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.ServiceAccountID != sa || ref.Env != env || ref.Generation < generation {
-					return 0, module.ErrPermissionDenied
-				}
-				return ref.Generation, nil
-			}
-			verified, err := verify()
-			if err != nil {
-				return err
-			}
-			if verified != generation {
-				// Credential renewal (verify refuses an older generation, so verified > generation here). The authority of
-				// an attempt follows the lineage of the credential (managed-scripts.md 2.3): the runner's attempts in flight
-				// under the generation the binding knew move to the renewed one in the same transaction, so a renewal in
-				// the middle of a long run keeps the run. Re-enroll, revoke and disable go through changeRunner instead,
-				// which never takes this path, so their stale attempts stay stale and are revoked.
-				if _, err = tx.Exec(ctx, `UPDATE cronhub.online_claims c SET generation=$3
- FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
- WHERE c.attempt_id=a.id AND t.runner_id=$1 AND c.generation=$2 AND a.lease_until IS NOT NULL
- AND a.status IN ('claimed','running','cancel_requested')`, m.Runner, generation, verified); err != nil {
-					return err
-				}
-				if _, err = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET generation=$2 WHERE runner_id=$1`, m.Runner, verified); err != nil {
-					return err
-				}
-				generation = verified
-			}
-			var evidence bool
-			var notes []auditNote
-			switch op {
-			case "heartbeat":
-				if len(m.Tasks) > 128 {
-					return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
-				}
-				seen := make(map[taskRef]bool, len(m.Tasks))
-				for i, task := range m.Tasks {
-					if seen[task] {
-						return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task")
-					}
-					if !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
-						return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
-					}
-					seen[task] = true
-				}
-				catalog, e := json.Marshal(m.Tasks)
-				if e != nil {
-					return e
-				}
-				if m.Tasks == nil {
-					catalog = []byte("[]")
-				}
-				if len(m.Capabilities) > 16 {
-					return invalidField("/capabilities", apierr.FieldTooLong, "At most 16 capabilities")
-				}
-				for i, c := range m.Capabilities {
-					if !capabilityName.MatchString(c) {
-						return invalidField("/capabilities/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid capability")
-					}
-				}
-				caps := m.Capabilities
-				if caps == nil {
-					caps = []string{}
-				}
-				profile, e := heartbeatProfile(m.Profile)
-				if e != nil {
-					return e
-				}
-				// One statement for the three binding columns, and only when one of them differs (the common heartbeat
-				// changes none: the statement then matches no row). A heartbeat without a profile (an older runner)
-				// clears it, so a downgrade never leaves a stale slot count.
-				if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2, capabilities=$3, profile=$4
- WHERE runner_id=$1 AND (catalog IS DISTINCT FROM $2 OR capabilities IS DISTINCT FROM $3 OR profile IS DISTINCT FROM $4)`, m.Runner, catalog, caps, profile); e != nil {
-					return e
-				}
-				_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
-			case "local_sync", "local_report":
-				var now time.Time
-				if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
-					return err
-				}
-				if op == "local_sync" {
-					reply, notes, err = localSync(ctx, tx, m, scope, env, generation, now)
-				} else {
-					reply, notes, err = localReport(ctx, tx, m, scope, env, now)
-				}
-				if err == nil && op == "local_sync" {
-					_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
-				}
-			case "claim":
-				reply, evidence, err = claimAttempt(ctx, tx, &m, generation)
-			case "attempts_check":
-				reply, err = checkAttempts(ctx, tx, m, generation)
-			case "script_fetch":
-				reply, err = p.fetchScript(ctx, tx, m, scope, env, uuid.MustParse(r.PathValue("script_version_id")))
-			default:
-				reply, evidence, err = machineAttempt(ctx, tx, m, op, generation)
-			}
-			if err != nil {
-				return err
-			}
-			if evidence {
-				changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}
-				if op == "start" {
-					extra, e := machineScriptAudit(ctx, tx, m.Revision)
-					if e != nil {
-						return e
-					}
-					maps.Copy(changes, extra)
-				}
-				err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub.machine_" + op, TargetType: "attempt", TargetID: m.Attempt, Scope: &intent.Scope, Changes: changes})
+		// renewed is the credential generation a first transaction learned from the gate when it differed from the
+		// binding (a credential renewal): the request then runs once more and moves the attempts first.
+		var renewed int64
+		var err error
+		for try := 0; try < 2; try++ {
+			reply = nil
+			m := m // claimAttempt fills the attempt ids of its copy
+			err = p.hostTx(ctx, func(tx pgx.Tx) error {
+				var scope, sa uuid.UUID
+				var env string
+				var generation int64
+				err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND b.service_account_id=$4 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env, actor.ID).Scan(&scope, &env, &sa, &generation)
 				if err != nil {
 					return err
 				}
-			}
-			for _, n := range notes {
-				changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String(), "attempt_id": n.target.String()}
-				maps.Copy(changes, n.extra)
-				if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: n.action, TargetType: "job", TargetID: n.job, Scope: &intent.Scope, Changes: changes}); err != nil {
+				intent := module.MachineIntent{Permission: "cronhub:runner", RunnerID: m.Runner, Scope: module.ScopeRef{Module: "cronhub", Kind: cronhubScopeKind, ID: scope}, Env: env, Protocol: "1"}
+				if renewed != 0 && renewed != generation {
+					if renewed < generation {
+						return module.ErrPermissionDenied
+					}
+					// Credential renewal (the gate refuses an older generation, so renewed > generation here). The
+					// authority of an attempt follows the lineage of the credential (managed-scripts.md 2.3): the
+					// runner's attempts in flight under the generation the binding knew move to the renewed one in the
+					// same transaction, so a renewal in the middle of a long run keeps the run. Re-enroll, revoke and
+					// disable go through changeRunner instead, which never takes this path, so their stale attempts
+					// stay stale and are revoked. These writes are behind the gate at the end of this transaction.
+					if _, err = tx.Exec(ctx, `UPDATE cronhub.online_claims c SET generation=$3
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ WHERE c.attempt_id=a.id AND t.runner_id=$1 AND c.generation=$2 AND a.lease_until IS NOT NULL
+ AND a.status IN ('claimed','running','cancel_requested')`, m.Runner, generation, renewed); err != nil {
+						return err
+					}
+					if _, err = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET generation=$2 WHERE runner_id=$1`, m.Runner, renewed); err != nil {
+						return err
+					}
+					generation = renewed
+				}
+				var evidence bool
+				var notes []auditNote
+				switch op {
+				case "heartbeat":
+					if len(m.Tasks) > 128 {
+						return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
+					}
+					seen := make(map[taskRef]bool, len(m.Tasks))
+					for i, task := range m.Tasks {
+						if seen[task] {
+							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task")
+						}
+						if !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
+							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
+						}
+						seen[task] = true
+					}
+					catalog, e := json.Marshal(m.Tasks)
+					if e != nil {
+						return e
+					}
+					if m.Tasks == nil {
+						catalog = []byte("[]")
+					}
+					if len(m.Capabilities) > 16 {
+						return invalidField("/capabilities", apierr.FieldTooLong, "At most 16 capabilities")
+					}
+					for i, c := range m.Capabilities {
+						if !capabilityName.MatchString(c) {
+							return invalidField("/capabilities/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid capability")
+						}
+					}
+					caps := m.Capabilities
+					if caps == nil {
+						caps = []string{}
+					}
+					profile, e := heartbeatProfile(m.Profile)
+					if e != nil {
+						return e
+					}
+					// One statement for the three binding columns, and only when one of them differs (the common heartbeat
+					// changes none: the statement then matches no row). A heartbeat without a profile (an older runner)
+					// clears it, so a downgrade never leaves a stale slot count.
+					if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2, capabilities=$3, profile=$4
+ WHERE runner_id=$1 AND (catalog IS DISTINCT FROM $2 OR capabilities IS DISTINCT FROM $3 OR profile IS DISTINCT FROM $4)`, m.Runner, catalog, caps, profile); e != nil {
+						return e
+					}
+					_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
+				case "local_sync", "local_report":
+					var now time.Time
+					if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+						return err
+					}
+					if op == "local_sync" {
+						reply, notes, err = localSync(ctx, tx, m, scope, env, generation, now)
+					} else {
+						reply, notes, err = localReport(ctx, tx, m, scope, env, now)
+					}
+					if err == nil && op == "local_sync" {
+						_, err = tx.Exec(ctx, `UPDATE cronhub.runners SET last_seen_at=clock_timestamp() WHERE id=$1`, m.Runner)
+					}
+				case "claim":
+					reply, evidence, err = claimAttempt(ctx, tx, &m, generation)
+				case "attempts_check":
+					reply, err = checkAttempts(ctx, tx, m, generation)
+				case "script_fetch":
+					reply, err = p.fetchScript(ctx, tx, m, scope, env, uuid.MustParse(r.PathValue("script_version_id")))
+				default:
+					reply, evidence, err = machineAttempt(ctx, tx, m, op, generation)
+				}
+				if err != nil {
 					return err
 				}
+				if evidence {
+					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}
+					if op == "start" {
+						extra, e := machineScriptAudit(ctx, tx, m.Revision)
+						if e != nil {
+							return e
+						}
+						maps.Copy(changes, extra)
+					}
+					err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub.machine_" + op, TargetType: "attempt", TargetID: m.Attempt, Scope: &intent.Scope, Changes: changes})
+					if err != nil {
+						return err
+					}
+				}
+				for _, n := range notes {
+					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String(), "attempt_id": n.target.String()}
+					maps.Copy(changes, n.extra)
+					if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: n.action, TargetType: "job", TargetID: n.job, Scope: &intent.Scope, Changes: changes}); err != nil {
+						return err
+					}
+				}
+				// The final and only authorization gate (module.Machines: after every domain and audit write, right
+				// before commit). Its row locks hold until commit, so a revocation cannot slip between check and
+				// commit, and a refusal rolls back every write above. The host authenticated this credential for this
+				// request and the binding lookup is keyed by its account, so what ran before is the caller's own runner.
+				ref, e := p.deps.Machines.RequireInTx(ctx, tx, intent)
+				if e != nil {
+					return e
+				}
+				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.ServiceAccountID != sa || ref.Env != env || ref.Generation < generation {
+					return module.ErrPermissionDenied
+				}
+				if ref.Generation != generation {
+					return errCredentialRenewed{generation: ref.Generation}
+				}
+				return nil
+			})
+			var rn errCredentialRenewed
+			if !errors.As(err, &rn) {
+				break
 			}
-			verified, err = verify()
-			if err == nil && verified != generation {
-				return module.ErrPermissionDenied
+			if try == 0 {
+				renewed = rn.generation
+				continue
 			}
-			return err
-		})
+			err = module.ErrPermissionDenied // the generation moved again during the second transaction
+		}
 		if err != nil {
 			controlError(w, r, err)
 			return
@@ -347,6 +373,12 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 		writeJSON(w, 200, reply)
 	}
 }
+
+// errCredentialRenewed: the gate verified a newer credential generation than the binding knew (a renewal). The
+// transaction rolls back and machine runs the request once more with that generation.
+type errCredentialRenewed struct{ generation int64 }
+
+func (errCredentialRenewed) Error() string { return "cronhub: machine credential renewed" }
 
 // claimQuery is the claim statement. Planning cost: the 9-table join is expensive to plan. Webkit pools default to
 // force_custom_plan (re-planned on every call, ~28 ms); plugin transactions run with plan_cache_mode=auto (plancache.go),

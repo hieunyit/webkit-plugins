@@ -248,7 +248,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		r.SetPathValue("runner_id", m.Runner.String())
 		r.SetPathValue("attempt_id", m.Attempt.String())
 		w := httptest.NewRecorder()
-		p.machine(op)(w, r)
+		p.machine(op)(w, asMachine(t, p, r, m.Runner))
 		if w.Code != expected {
 			t.Fatalf("%s %d %s", op, w.Code, w.Body.String())
 		}
@@ -389,7 +389,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 		r.SetPathValue("runner_id", m.Runner.String())
 		r.SetPathValue("attempt_id", m.Attempt.String())
 		w := httptest.NewRecorder()
-		p.machine("renew")(w, r)
+		p.machine("renew")(w, asMachine(t, p, r, m.Runner))
 		if w.Code != expected {
 			t.Fatalf("renew %d: %d %s", number, w.Code, w.Body.String())
 		}
@@ -434,7 +434,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	missing.Header.Set("Content-Type", "application/json")
 	missing.SetPathValue("runner_id", m.Runner.String())
 	missing.SetPathValue("attempt_id", m.Attempt.String())
-	if w := httptest.NewRecorder(); func() int { p.machine("renew")(w, missing); return w.Code }() != 400 {
+	if w := httptest.NewRecorder(); func() int { p.machine("renew")(w, asMachine(t, p, missing, m.Runner)); return w.Code }() != 400 {
 		t.Fatalf("renewal without a number: %d", w.Code)
 	}
 	if len(audit.entries) != auditBeforeRenew {

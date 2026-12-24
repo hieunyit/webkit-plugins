@@ -55,7 +55,7 @@ func TestUnknownHeartbeatFieldIsAnUnknownFieldRefusal(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.SetPathValue("runner_id", r.id.String())
 	w := httptest.NewRecorder()
-	h.p.machine("heartbeat")(w, req)
+	h.p.machine("heartbeat")(w, asMachine(t, h.p, req, r.id))
 	var problem struct {
 		Errors []struct {
 			Code string `json:"code"`
