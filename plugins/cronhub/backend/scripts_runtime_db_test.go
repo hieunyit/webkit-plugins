@@ -439,7 +439,7 @@ func TestScriptFetchAuthorization(t *testing.T) {
 		req.SetPathValue("runner_id", runner.id.String())
 		req.SetPathValue("script_version_id", version.String())
 		w := httptest.NewRecorder()
-		h.p.machine("script_fetch")(w, req)
+		h.p.machine("script_fetch")(w, asMachine(t, h.p, req, runner.id))
 		var body map[string]json.RawMessage
 		_ = json.Unmarshal(w.Body.Bytes(), &body)
 		return w.Code, body, w.Body.String()
@@ -982,7 +982,7 @@ func TestScriptFetchWindowEnvelopeAndLog(t *testing.T) {
 		req.SetPathValue("runner_id", r.id.String())
 		req.SetPathValue("script_version_id", s.version.String())
 		w := httptest.NewRecorder()
-		h.p.machine("script_fetch")(w, req)
+		h.p.machine("script_fetch")(w, asMachine(t, h.p, req, m.Runner))
 		var body map[string]json.RawMessage
 		_ = json.Unmarshal(w.Body.Bytes(), &body)
 		return w.Code, body

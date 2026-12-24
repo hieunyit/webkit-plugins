@@ -130,6 +130,22 @@ now limited to real identity changes.
 A test must show that a renewal at hour 2 of a 3 h run keeps the run alive, and that a re-enrollment at the same moment
 kills it.
 
+**Single machine gate (2026-12-24).** Every machine request (heartbeat, claim, start, check, renew, result, log, the
+batched check, Local sync and report, script fetch) calls `Machines.RequireInTx` exactly once, as the final gate after
+every domain and audit write, as the Webkit contract asks. The earlier call at the top of the transaction is gone:
+the host middleware has already authenticated the credential for the request, the final call's row locks cover
+revocation and expiry until commit, and a refusal rolls back everything before it. The binding lookup that opens the
+transaction is keyed by the caller's service account (`b.service_account_id` = the host-set actor, one active credential
+per account), so before the gate a credential only reads, locks or writes its own runner's rows; another runner's ids
+answer the same 404 as unknown ones, and the refused-fetch log of §6.5 names the caller's own runner. This also fixes an
+older hole: a valid credential sending another runner's ids took `FOR UPDATE` on that runner's binding before any
+identity check (cross-runner lock and 404/403 oracle). The renewal move above needs the verified generation before the
+attempts are read, so a renewal is handled by a retry: when the gate returns a generation newer than the binding, the
+transaction rolls back and the request runs once more, moving the attempts and the binding first, with its own final
+gate (two gate calls for the first request after a renewal, about once per 12 h per runner). Saving: one
+`machine_require` and one proof insert/delete per request (`docs/load/db-profile-2026-12-24.md`, item 3). Tests:
+`machine_gate_db_test.go`.
+
 ### 2.4 Pause and revision change during a run (fixes finding 3)
 
 **Decision: drain, do not kill.** A running attempt stays authorized after a pause or after the publication of another
@@ -1218,7 +1234,7 @@ generated clients and a diff review.
 | T9 | E | A forged heartbeat profile makes the center believe root is allowed. | The profile is advisory. The runner re-checks its local opt-in at each start (`policy_denied`). | — |
 | T10 | E | A runner process compromise. | Unchanged boundary: the runner already supervises tasks as root. With root enabled it is root-equivalent (§4.4). Hardening: no inbound ports, egress only to Webkit. | Unchanged |
 | T11 | D | Long or parallel runs exhaust machine resources. | Transient units with `MemoryMax`/`TasksMax` and their own OOM scope for every script and root task; pools and the shared `max_tasks` semaphore; run cap; the catalog drop-in with `OOMPolicy=continue` required for catalog concurrency. | Catalog tasks without the drop-in keep today's single-slot behaviour. |
-| T12 | D | Renewal and check load: 1 000 runners × slots, about 1.5 renewals per minute per run, each running `Machines.RequireInTx` under the binding row lock. | Batched check (one per runner, 10 s after the first 10 min), time-budgeted sweep, CH14 re-run (§11.3). | To be measured |
+| T12 | D | Renewal and check load: 1 000 runners × slots, about 1.5 renewals per minute per run, each running `Machines.RequireInTx` (once per request since §2.3, single gate) under the binding row lock. | Batched check (one per runner, 10 s after the first 10 min), time-budgeted sweep, CH14 re-run (§11.3). | To be measured |
 | T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | — |
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |
 | T17 | E | A local non-root process connects to the exec or launcher socket, or impersonates the helper or the runner. | Both sockets root-only (0700 directory, 0600 socket); exec peer must be uid 0 in the exact `cronhub-task-<uuid>.service` cgroup, launcher peer uid 0 in `webkit-runner.service`; `SO_PEERPIDFD` or a double read against PID reuse; one connection per attempt. | Local root is out of scope. |
@@ -1228,6 +1244,7 @@ generated clients and a diff review.
 | T22 | T | Request injection into unit properties. | Properties are never taken from the request; the only request fields are a UUID, an account name looked up in local config, an integer range and an op enum. | — |
 | T23 | S | A root process moves itself into `webkit-runner.service`'s cgroup to pass the peer check. | Writing to another unit's `cgroup.procs` needs write access to cgroupfs, which `ProtectControlGroups=yes` removes for the runner, the launcher and every task unit, root units included (§4.4 step 2); the README recommends it for other services. | An unsandboxed root process can do it, but it could already call the bus itself, so it gains nothing. |
 | T19 | D | A hung job under the 6 h default holds its slot and skips its own ticks. | Editor copy recommends a lower `max_run_seconds` for short jobs; `skipped_overlap` and `timed_out` are visible; cancel releases it. | Up to 6 h of skipped ticks per (job, runner) with the default (D9). |
+| T24 | S/D | A runner credential sends another runner's ids to lock that runner's binding (stalling its claims and renewals), to probe which bindings exist, or to have a refused script fetch logged in the other runner's name. | The binding lookup is keyed by the caller's service account, so a foreign or unknown runner, scope or environment is the same 404 without any lock or work; `Machines.RequireInTx` stays the single final gate (§2.3). | — |
 | T15 | E | `owner` (or a custom role with approve + publish) granted broadly, so many people can publish alone. | IAM binding changes are audited by core. The CronHub settings page shows "N people can approve and publish alone here". | Organizational |
 | T16 | D | A queued or parallel policy amplifies a misbehaving job. | Pending ≤ 1, parallel ≤ 8, an unknown run blocks everything, retry is 0. | — |
 
