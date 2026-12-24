@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -157,10 +158,8 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
-	// Host checks (L2): an account or catalog entry the host makes unsafe is disabled, the rest runs.
-	cfg = prepareRunConfig(cfg)
-	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser,
-		switches: newKillSwitches(*path), cache: newScriptCache(cfg.StateDir, time.Now), spreadStart: true}
+	service := newServiceRunner(cfg, client, state, patterns, *path)
+	cfg = service.config
 	defer func() { service.client.http.CloseIdleConnections() }()
 	client.advertise = service.advertisement
 	go service.killSwitchLoop(ctx, killSwitchInterval)
@@ -191,6 +190,14 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		return cause
 	}
 	return err
+}
+
+// newServiceRunner builds the runner of `webkit-runner run`. Host checks (L2): an account or catalog entry the host
+// makes unsafe is disabled, the rest runs. A function of its own so that a test can prove `run` applies them.
+func newServiceRunner(cfg config, client *apiClient, state *stateStore, patterns []*regexp.Regexp, configPath string) *runner {
+	cfg = prepareRunConfig(cfg)
+	return &runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser,
+		switches: newKillSwitches(configPath), cache: newScriptCache(cfg.StateDir, time.Now), spreadStart: true}
 }
 
 func readEnrollmentToken(token, file string, input io.Reader) (string, error) {

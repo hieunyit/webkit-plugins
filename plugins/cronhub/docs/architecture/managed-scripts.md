@@ -571,9 +571,12 @@ Rules:
       resolved and the configuration check above is applied again to the target, together with the `/tmp`, `/var/tmp`
       and home refusals. A path that does not exist is left to the unit, which then fails to start.
     - **Root working directories** (`allow_root.working_directory` and the working directory of a root catalog entry):
-      the configured path and the path it resolves to are both walked up to `/`, and every directory on either walk
-      must be owned by uid 0 and not group- or world-writable. Walking the configured path catches a link inside a
-      user-owned directory, which the user can repoint even when its current target is safe. A missing directory is
+      the path is resolved one component at a time (reading each link, as the kernel does), and every directory
+      entered on the way must be owned by uid 0 and not group- or world-writable. That includes the directory that
+      holds each link, however many links are chained, so a link in a user-owned directory is refused even when its
+      target is safe. The runner checks at start and again before every start of a root catalog entry; the launcher
+      checks a root script's directory at every start. A change in the instant between check and exec is not
+      prevented. A missing directory is
       refused. Paths under `/home` and `/run/user` are refused outright; paths under `/root` are accepted without the
       check, because `ProtectHome=yes` hides `/root` from the runner and the launcher.
 
@@ -1808,7 +1811,7 @@ None. The last one (hosts without polkit) is decided by D9 and D10: no polkit is
 | L4 OOM policy | `OOMPolicy=continue` in `webkit-runner.service`; the drop-in no longer repeats it (§3.4) |
 | M1 same-account isolation, I2 deny-root | Documented as limits; one account per trust domain (§4.7) |
 | Opus review of 24bb9ca: one host-check failure stopped everything | Host checks split from validation. At runner start they disable only the account, catalog entry or root scripts concerned (not advertised, refused before start with a `config_refused` log line); the launcher checks only the requested account or root directory per start request (`config_refused`); `drain`, `enroll` and `setup` never run them. The reason value is runner-only until the server accepts it (§4.1) |
-| Root directory link gap | The configured path and its resolved path are both walked (§4.1, unit test with a link in a user-owned directory) |
+| Root directory link gap | The path is resolved one component at a time and every directory entered, including each link's holder, is checked; re-checked before each root catalog start (§4.1, unit tests with chained links) |
 | Low-risk groups and paths | `staff` and `admin` refused only where they give root on the host; `/run/<app>` a warning; writable paths checked where they resolve (§4.1) |
 | Children of root task units | Documented as a T25 residual (§4.4 layer 4) |
 

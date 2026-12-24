@@ -294,10 +294,11 @@ type hostView struct {
 	readFile func(path string) ([]byte, error)
 	lstat    func(path string) (fs.FileInfo, error)
 	resolve  func(path string) (string, error)
+	readlink func(path string) (string, error)
 }
 
 // systemHost is the real host. A variable so that tests can prove the runner and the launcher go through it.
-var systemHost = hostView{readFile: os.ReadFile, lstat: os.Lstat, resolve: filepath.EvalSymlinks}
+var systemHost = hostView{readFile: os.ReadFile, lstat: os.Lstat, resolve: filepath.EvalSymlinks, readlink: os.Readlink}
 
 // Groups an account must not hold (L2). A task gets only its primary group (setgroups to none, NoNewPrivileges), but
 // every process of the same uid elsewhere on the host holds the uid's other groups, and a task can reach those
@@ -446,35 +447,86 @@ func (f hostFacts) checkGroups(name string, uid, gid uint32) (warnings []string,
 	return warnings, nil
 }
 
+// maxPathLinks bounds the links followed by pathProblem (the kernel's own limit is 40).
+const maxPathLinks = 40
+
 // pathProblem reports why a directory, or a directory above it, can be written by a non-root user, who could then plant
-// files there or replace it. Both the configured path and the path it resolves to are walked: a link inside a
-// user-owned directory can be repointed even when its current target is safe.
+// files there or replace it. The path is resolved one component at a time, as the kernel does: every directory that is
+// entered, whether through the configured path or through the target of a link, must be owned by root and closed to
+// group and others. A link lives in a directory that was entered before it was read, so every directory that holds a
+// link is checked too, however many links are chained (a link whose target contains another link, and so on).
 func pathProblem(h hostView, dir string) error {
-	real, err := h.resolve(dir)
+	if !filepath.IsAbs(dir) || h.readlink == nil {
+		return fmt.Errorf("cannot be checked: %q is not an absolute path", dir)
+	}
+	cur := "/"
+	if err := enteredDirProblem(h, cur); err != nil {
+		return err
+	}
+	rest := pathParts(dir)
+	for links := 0; len(rest) > 0; {
+		part := rest[0]
+		rest = rest[1:]
+		if part == ".." {
+			cur = filepath.Dir(cur) // cur is physical and was checked when it was entered
+			continue
+		}
+		next := filepath.Join(cur, part)
+		info, err := h.lstat(next)
+		if err != nil {
+			return fmt.Errorf("cannot be checked: %w", err)
+		}
+		if info.Mode()&fs.ModeSymlink == 0 {
+			if err := dirInfoProblem(next, info); err != nil {
+				return err
+			}
+			cur = next
+			continue
+		}
+		// cur holds this link and has been checked: only root can repoint it.
+		if links++; links > maxPathLinks {
+			return fmt.Errorf("cannot be checked: too many links in the path to %s", dir)
+		}
+		target, err := h.readlink(next)
+		if err != nil {
+			return fmt.Errorf("cannot be checked: %w", err)
+		}
+		if filepath.IsAbs(target) {
+			cur = "/"
+		}
+		rest = append(pathParts(target), rest...)
+	}
+	return nil
+}
+
+// pathParts splits a path into its components, without empty and "." ones.
+func pathParts(p string) []string {
+	var out []string
+	for _, part := range strings.Split(p, "/") {
+		if part != "" && part != "." {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func enteredDirProblem(h hostView, p string) error {
+	info, err := h.lstat(p)
 	if err != nil {
 		return fmt.Errorf("cannot be checked: %w", err)
 	}
-	for _, start := range []string{dir, real} {
-		for p := start; ; p = filepath.Dir(p) {
-			info, err := h.lstat(p)
-			if err != nil {
-				return fmt.Errorf("cannot be checked: %w", err)
-			}
-			st, ok := info.Sys().(*syscall.Stat_t)
-			switch {
-			case !ok:
-				return fmt.Errorf("cannot be checked: no owner for %s", p)
-			case info.Mode()&fs.ModeSymlink != 0:
-				// A link's own mode means nothing; the directory holding it is checked next.
-			case !info.IsDir():
-				return fmt.Errorf("cannot be checked: %s is not a directory", p)
-			case st.Uid != 0 || info.Mode().Perm()&0o022 != 0:
-				return fmt.Errorf("is writable by a non-root user through %s (owner uid %d, mode %04o)", p, st.Uid, info.Mode().Perm())
-			}
-			if p == "/" {
-				break
-			}
-		}
+	return dirInfoProblem(p, info)
+}
+
+func dirInfoProblem(p string, info fs.FileInfo) error {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	switch {
+	case !ok:
+		return fmt.Errorf("cannot be checked: no owner for %s", p)
+	case !info.IsDir():
+		return fmt.Errorf("cannot be checked: %s is not a directory", p)
+	case st.Uid != 0 || info.Mode().Perm()&0o022 != 0:
+		return fmt.Errorf("is writable by a non-root user through %s (owner uid %d, mode %04o)", p, st.Uid, info.Mode().Perm())
 	}
 	return nil
 }

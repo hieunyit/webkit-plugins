@@ -508,19 +508,32 @@ func fakeHostOS(osRelease string, dirs map[string]fakeDir, links map[string]stri
 			}
 			return dir(0, 0o755), nil
 		},
+		readlink: func(path string) (string, error) {
+			if to, ok := links[path]; ok {
+				return to, nil
+			}
+			return "", fs.ErrInvalid
+		},
+		// Like filepath.EvalSymlinks: links are followed until the path no longer changes.
 		resolve: func(path string) (string, error) {
-			for from, to := range links {
-				if path == from {
-					return to, nil
+			for range 40 {
+				if d, ok := dirs[path]; ok && d == missing {
+					return "", fs.ErrNotExist
 				}
-				if rest, ok := strings.CutPrefix(path, from+"/"); ok {
-					return to + "/" + rest, nil
+				next := path
+				for from, to := range links {
+					if path == from {
+						next = to
+					} else if rest, ok := strings.CutPrefix(path, from+"/"); ok {
+						next = to + "/" + rest
+					}
 				}
+				if next == path {
+					return path, nil
+				}
+				path = next
 			}
-			if d, ok := dirs[path]; ok && d == missing {
-				return "", fs.ErrNotExist
-			}
-			return path, nil
+			return "", fs.ErrInvalid
 		},
 	}
 }
