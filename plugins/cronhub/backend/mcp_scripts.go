@@ -109,7 +109,7 @@ func (p *Plugin) revisionSummaryTool() module.MCPTool {
 			err = p.deps.DB.QueryRow(ctx, `SELECT jsonb_build_object('revision_id',r.id,'job_id',r.job_id,'revision_number',r.revision_number,
  'state',`+revisionStateExpr+`,'task_kind',r.task_kind,'script_digest',encode(r.script_digest,'hex'),'run_as',r.run_as,
  'approval_kind',`+approvalKindExpr("a")+`,'script_author_approved',(CASE WHEN a.decision='approve' THEN a.script_author_approved END),
- 'concurrency_policy',r.concurrency_policy,'max_parallel',r.max_parallel,'max_run_seconds',r.max_run_seconds)
+ 'concurrency_policy',r.concurrency_policy,'max_parallel',r.max_parallel,'max_run_seconds',r.max_run_seconds,'memory_max',r.memory_max)
  FROM `+jobRevisionJoins+` JOIN cronhub.jobs j ON j.id=r.job_id WHERE j.scope_id=$1 AND r.id=$2`, scope, id).Scan(&out)
 			if err != nil {
 				return nil, toProblem(err)

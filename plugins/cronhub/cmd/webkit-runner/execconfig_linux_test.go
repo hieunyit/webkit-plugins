@@ -228,27 +228,119 @@ func TestMemoryAndTaskLimitValues(t *testing.T) {
 }
 
 func TestLimitDefaultsAndOverrides(t *testing.T) {
+	const ram = 16 << 30
+	lim := func(e executionConfig, root bool, total uint64) (uint64, uint64) {
+		t.Helper()
+		mem, tasks, err := e.limit(root, total)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mem, tasks
+	}
 	var e executionConfig
-	if mem, tasks := e.limit(false); mem != 1<<30 || tasks != 256 {
+	// The default memory cap is 80 % of the RAM for both kinds (owner decision, Q5); tasks keep their defaults.
+	want := percentOf(ram, 80)
+	if mem, tasks := lim(e, false, ram); mem != want || tasks != 256 {
 		t.Fatalf("non-root defaults: %d %d", mem, tasks)
 	}
-	if mem, tasks := e.limit(true); mem != 4<<30 || tasks != 1024 {
+	if mem, tasks := lim(e, true, ram); mem != want || tasks != 1024 {
 		t.Fatalf("root defaults: %d %d", mem, tasks)
 	}
 	e = executionConfig{Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "512M", TasksMax: 32}, Root: unitLimit{MemoryMax: "8G", TasksMax: 2048}}}
-	if mem, tasks := e.limit(false); mem != 512<<20 || tasks != 32 {
+	if mem, tasks := lim(e, false, ram); mem != 512<<20 || tasks != 32 {
 		t.Fatalf("non-root override: %d %d", mem, tasks)
 	}
-	if mem, tasks := e.limit(true); mem != 8<<30 || tasks != 2048 {
+	if mem, tasks := lim(e, true, ram); mem != 8<<30 || tasks != 2048 {
 		t.Fatalf("root override: %d %d", mem, tasks)
 	}
 	// One field overridden keeps the default of the other.
 	e = executionConfig{Limits: unitLimits{NonRoot: unitLimit{TasksMax: 10}, Root: unitLimit{MemoryMax: "2G"}}}
-	if mem, tasks := e.limit(false); mem != 1<<30 || tasks != 10 {
+	if mem, tasks := lim(e, false, ram); mem != want || tasks != 10 {
 		t.Fatalf("partial non-root: %d %d", mem, tasks)
 	}
-	if mem, tasks := e.limit(true); mem != 2<<30 || tasks != 1024 {
+	if mem, tasks := lim(e, true, ram); mem != 2<<30 || tasks != 1024 {
 		t.Fatalf("partial root: %d %d", mem, tasks)
+	}
+}
+
+// With an unknown RAM there is no silent 1 GiB: a fixed byte value still works, everything that needs the RAM is refused.
+func TestLimitWithUnknownHostMemory(t *testing.T) {
+	fixed := executionConfig{Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "2G"}}}
+	if mem, _, err := fixed.limit(false, 0); err != nil || mem != 2<<30 {
+		t.Fatalf("fixed value: %d %v", mem, err)
+	}
+	for name, e := range map[string]executionConfig{
+		"the default":       {},
+		"a percentage":      {Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "50%"}}},
+		"root has no value": {Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "2G"}}},
+	} {
+		if _, _, err := e.limit(name == "root has no value", 0); err == nil {
+			t.Errorf("%s: accepted with an unknown host memory", name)
+		}
+	}
+}
+
+func TestMachineMemoryFloor(t *testing.T) {
+	// A percentage or the default that comes out under 64 MiB is refused; a fixed value is the administrator's.
+	tiny := executionConfig{Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "10%"}}}
+	if _, _, err := tiny.limit(false, 500<<20); err == nil {
+		t.Error("10% of 500 MiB (50 MiB) accepted")
+	}
+	if mem, _, err := tiny.limit(false, 700<<20); err != nil || mem != percentOf(700<<20, 10) {
+		t.Errorf("10%% of 700 MiB: %d %v", mem, err)
+	}
+	if _, _, err := (executionConfig{}).limit(false, 64<<20); err == nil {
+		t.Error("80% of 64 MiB accepted")
+	}
+	small := executionConfig{Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "32M"}}}
+	if mem, _, err := small.limit(false, 16<<30); err != nil || mem != 32<<20 {
+		t.Errorf("a fixed 32M must keep working: %d %v", mem, err)
+	}
+	cfg := execBase(small)
+	_, warnings := cfg.checkHost(fakeHost(nil, nil))
+	found := false
+	for _, w := range warnings {
+		found = found || strings.Contains(w, "memory_max") && strings.Contains(w, "64 MiB")
+	}
+	if !found {
+		t.Errorf("no warning for a cap below 64 MiB: %v", warnings)
+	}
+}
+
+func TestMemoryLimitPercentage(t *testing.T) {
+	for in, want := range map[string]uint64{"50%": 8 << 30, "100%": 16 << 30, "1%": uint64(16<<30) / 100, "80%": percentOf(16<<30, 80), "2G": 2 << 30} {
+		got, err := parseMemoryLimit(in, 16<<30)
+		if err != nil || got != want {
+			t.Errorf("%q: got %d, %v, want %d", in, got, err, want)
+		}
+		if err := execBase(executionConfig{ManagedScripts: true, Limits: unitLimits{Root: unitLimit{MemoryMax: in}}}).validate(); err != nil {
+			t.Errorf("%q refused by the configuration: %v", in, err)
+		}
+	}
+	for _, in := range []string{"%", "0%", "101%", "1000%", "-5%", "5.5%", "5 %", "5%%", "+5%", "050%x"} {
+		if _, err := parseMemoryLimit(in, 16<<30); err == nil {
+			t.Errorf("%q accepted", in)
+		}
+		if err := execBase(executionConfig{ManagedScripts: true, Limits: unitLimits{Root: unitLimit{MemoryMax: in}}}).validate(); err == nil {
+			t.Errorf("%q accepted by the configuration", in)
+		}
+	}
+	if _, err := parseMemoryLimit("50%", 0); err == nil {
+		t.Error("a percentage needs the host memory")
+	}
+	// An existing runner.json keeps parsing: the member name is unchanged and the byte forms are as before.
+	if mem, _, _ := (executionConfig{Limits: unitLimits{NonRoot: unitLimit{MemoryMax: "50%"}}}).limit(false, 8<<30); mem != 4<<30 {
+		t.Fatalf("limit with a percentage: %d", mem)
+	}
+}
+
+func TestJobMemoryLowersTheCapOnly(t *testing.T) {
+	for _, tc := range []struct{ machine, job, want uint64 }{
+		{4 << 30, 0, 4 << 30}, {4 << 30, 1 << 30, 1 << 30}, {4 << 30, 4 << 30, 4 << 30}, {4 << 30, 8 << 30, 4 << 30},
+	} {
+		if got := jobMemory(tc.machine, tc.job); got != tc.want {
+			t.Errorf("jobMemory(%d, %d) = %d, want %d", tc.machine, tc.job, got, tc.want)
+		}
 	}
 }
 

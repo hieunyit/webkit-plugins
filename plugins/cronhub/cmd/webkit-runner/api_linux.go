@@ -64,6 +64,9 @@ type assignment struct {
 	Arguments    json.RawMessage `json:"arguments,omitempty"`
 	JobID        string          `json:"job_id,omitempty"`
 	ScheduledFor *time.Time      `json:"scheduled_for,omitempty"`
+	// MemoryMax is the job's own memory limit in bytes (script revisions only). A server sends it only to a runner that
+	// advertises memory_max/1; the launcher applies min(MemoryMax, the machine cap).
+	MemoryMax *int64 `json:"memory_max,omitempty"`
 }
 
 // scriptRef pins a script version: its id, the SHA-256 of its content (hex), its interpreter and size.
@@ -93,6 +96,14 @@ func (s *scriptRef) validate() error {
 
 func (a assignment) script() bool { return a.TaskKind == taskKindScript }
 
+// memoryMax is the job's memory limit in bytes, 0 when the revision has none.
+func (a assignment) memoryMax() uint64 {
+	if a.MemoryMax == nil {
+		return 0
+	}
+	return uint64(*a.MemoryMax)
+}
+
 func (a assignment) validate(expected binding) error {
 	if a.binding != expected || !validUUID(a.ExecutionID) || !validUUID(a.TargetID) ||
 		!validUUID(a.AttemptID) || !validUUID(a.RevisionID) || a.ExpiresAt.IsZero() {
@@ -118,6 +129,9 @@ func (a assignment) validate(expected binding) error {
 		}
 	default:
 		return errors.New("assignment has an unknown task kind")
+	}
+	if a.MemoryMax != nil && (!a.script() || *a.MemoryMax < minJobMemory || *a.MemoryMax > maxJobMemory) {
+		return errors.New("assignment carries an invalid memory limit")
 	}
 	if a.MaxRunSeconds != 0 && (a.MaxRunSeconds < minMaxRunSeconds || a.MaxRunSeconds > defaultMaxRunSeconds) ||
 		a.CeilingRemainingSeconds != nil && *a.CeilingRemainingSeconds < 0 {

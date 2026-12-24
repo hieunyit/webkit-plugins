@@ -19,6 +19,16 @@ binary=/usr/local/bin/webkit-runner
 config=/etc/webkit-runner/runner.json
 
 systemctl daemon-reload || true
+
+# The task launcher is a separate long-running process that keeps the old binary until it is restarted, and a release
+# can change what it accepts (0.6.x: the per-job memory limit of a start request, and the 80 %-of-RAM default). Restart
+# it whatever the runner does below: it needs no drain. It holds no run: task units are separate transient units that
+# survive its restart, and the runner looks the launcher up again by itself (a start that races the restart may end
+# failed or launcher_unavailable; running tasks are unaffected). try-restart does nothing when it is not running (a machine without managed scripts or root).
+# The runner advertises memory_max/1 only after it has asked the launcher, so an old launcher is never sent the member.
+if ! systemctl try-restart cronhub-task-launcher.service; then
+	echo "webkit-runner: could not restart cronhub-task-launcher.service; the old launcher keeps running (per-job memory limits are not offered until it is restarted: systemctl restart cronhub-task-launcher.service)" >&2
+fi
 if ! systemctl is-active --quiet "$unit"; then
 	exit 0
 fi

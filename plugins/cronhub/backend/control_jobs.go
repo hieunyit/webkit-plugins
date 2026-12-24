@@ -140,6 +140,14 @@ func requestErrors(c change) []apierr.FieldError {
 	if m := c.MaxRunSeconds; m != nil && (*m < maxRunMinSeconds || *m > maxRunMaxSeconds) {
 		errs = append(errs, apierr.Field("/max_run_seconds", apierr.FieldOutOfRange, "Maximum run time must be between 60 and 21600 seconds"))
 	}
+	if m := c.MemoryMax.Bytes; m != nil {
+		switch {
+		case !memoryMaxInRange(*m):
+			errs = append(errs, apierr.Field("/memory_max", apierr.FieldOutOfRange, "Memory limit must be between 64 MiB and 1 TiB (67108864 to 1099511627776 bytes)"))
+		case c.taskKind() != taskKindScript:
+			errs = append(errs, apierr.Field("/memory_max", apierr.FieldInvalidFormat, "Only a script revision (task_kind script) takes a memory limit"))
+		}
+	}
 	if c.op == "create_job" {
 		if !ident.MatchString(c.Slug) {
 			errs = append(errs, apierr.Field("/slug", apierr.FieldInvalidFormat, "Invalid slug"))
@@ -253,6 +261,7 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
  WHEN $13='`+taskKindScript+`' AND NOT coalesce(b.profile->'interpreters' ? $14,false) THEN 'interpreter'
  WHEN $13='`+taskKindScript+`' AND NOT (CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END) THEN 'run_as'
  WHEN $17::bool AND NOT b.capabilities @> ARRAY[$18::text] THEN 'local_overlap'
+ WHEN $19::bool AND NOT b.capabilities @> ARRAY[$20::text] THEN 'memory'
  WHEN $10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
  CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
  FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
@@ -261,11 +270,12 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
  AND ($13='`+taskKindScript+`' OR b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
  AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
  WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text]) OR ($17::bool AND NOT b.capabilities @> ARRAY[$18::text])
+ OR ($19::bool AND NOT b.capabilities @> ARRAY[$20::text])
  OR ($13='`+taskKindScript+`' AND NOT (coalesce(b.capabilities @> ARRAY[$16::text],false) AND coalesce(b.profile->'interpreters' ? $14,false)
      AND CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END))
  OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
  ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
-		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability, needsOverlap, localOverlapCapability)
+		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability, needsOverlap, localOverlapCapability, c.memory != nil, memoryMaxCapability)
 	if err != nil {
 		return err
 	}
@@ -316,6 +326,8 @@ func (e targetErrors) validation() error {
 		switch t.reason {
 		case "local_overlap":
 			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise local_overlap/1: a Local revision may only use the skip policy and a maximum run time of exactly 3600 seconds on it")
+		case "memory":
+			errs[n] = apierr.Field("/memory_max", apierr.FieldInvalidFormat, fmt.Sprintf("Target %d does not advertise memory_max/1: it cannot apply a per-job memory limit (update the runner, or send memory_max null to clear a limit this revision inherited)", t.index))
 		case "long_run":
 			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1: its maximum run time must be exactly 3600 seconds")
 		case "script":
@@ -364,6 +376,9 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		return changed{}, apierr.Validation(errs...)
 	}
 	inheritedPolicy, inheritedParallel := policySkip, 1
+	if c.MemoryMax.Set {
+		c.memory = c.MemoryMax.Bytes
+	}
 	if c.op == "create_job" {
 		c.id = uuid.New()
 		_, err := tx.Exec(ctx, `INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,$3,$4,$5,$6,$7)`, c.id, c.scope, c.Env, c.Slug, c.actor, c.now, c.Reason)
@@ -382,6 +397,15 @@ func writeRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 				return changed{}, err
 			}
 			c.MaxRunSeconds = &inherited
+		}
+		// The same for memory_max (absent: keep the latest revision's value, null: back to the machine default). A
+		// catalog revision has none, so a value inherited from an older script revision is not carried over to it.
+		if !c.MemoryMax.Set && c.taskKind() == taskKindScript {
+			var inherited *int64
+			if err := tx.QueryRow(ctx, `SELECT memory_max FROM cronhub.job_revisions WHERE job_id=$1 ORDER BY revision_number DESC LIMIT 1`, c.id).Scan(&inherited); err != nil {
+				return changed{}, err
+			}
+			c.memory = inherited
 		}
 		// The same for the overlap policy: a client that does not know it keeps the latest revision's pair.
 		if err := tx.QueryRow(ctx, `SELECT concurrency_policy,max_parallel FROM cronhub.job_revisions WHERE job_id=$1 ORDER BY revision_number DESC LIMIT 1`, c.id).Scan(&inheritedPolicy, &inheritedParallel); err != nil {
@@ -474,10 +498,10 @@ func rollbackRevision(ctx context.Context, tx pgx.Tx, c change) (changed, error)
 	var published bool
 	var targetMode governance.TargetMode
 	err := tx.QueryRow(ctx, `SELECT coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.mode,r.target_mode,r.target_ids,
- coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds,r.max_run_seconds,r.concurrency_policy,r.max_parallel
+ coalesce(r.schedule,''),coalesce(r.timezone,''),p.revision_id IS NOT NULL,r.offline_ttl_seconds,r.max_run_seconds,r.concurrency_policy,r.max_parallel,r.memory_max
  FROM cronhub.job_revisions r LEFT JOIN cronhub.job_publications p ON p.job_id=r.job_id AND p.revision_id=r.id
  WHERE r.job_id=$1 AND r.id=$2`, c.id, c.revision).
-		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds, &c.MaxRunSeconds, &c.ConcurrencyPolicy, &c.MaxParallel)
+		Scan(&c.CatalogID, &c.CatalogVersion, &c.Mode, &targetMode, &c.TargetIDs, &c.Schedule, &c.Timezone, &published, &c.OfflineTTLSeconds, &c.MaxRunSeconds, &c.ConcurrencyPolicy, &c.MaxParallel, &c.memory)
 	if err != nil {
 		return changed{}, err
 	}
@@ -523,11 +547,11 @@ func insertSubmittedRevision(ctx context.Context, tx pgx.Tx, c change, targetMod
 		kind, runAs, args, version, digest = taskKindScript, c.RunAs, canonicalJSON(arguments), &c.pin.versionID, c.pin.digest
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,schedule,timezone,mode,target_mode,target_ids,created_by,created_at,create_reason,rollback_of_id,offline_ttl_seconds,max_run_seconds,concurrency_policy,max_parallel,
- task_kind,script_version_id,script_digest,run_as,arguments)
+ task_kind,script_version_id,script_digest,run_as,arguments,memory_max)
  VALUES($1,$2,(SELECT coalesce(max(revision_number),0)+1 FROM cronhub.job_revisions WHERE job_id=$2),nullif($3,''),nullif($4,''),$5,$6,nullif($7,''),nullif($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,
- $18,$19,$20,$21,$22,$23,$24::jsonb)`,
+ $18,$19,$20,$21,$22,$23,$24::jsonb,$25)`,
 		rid, c.id, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.Schedule, c.Timezone, c.Mode, targetMode, c.TargetIDs, c.actor, c.now, c.Reason, source, c.OfflineTTLSeconds, *c.MaxRunSeconds, c.ConcurrencyPolicy, *c.MaxParallel,
-		kind, version, digest, runAs, args)
+		kind, version, digest, runAs, args, c.memory)
 	if err != nil {
 		return changed{}, err
 	}
@@ -566,7 +590,7 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	var author uuid.UUID
 	var kind string
 	var authored *bool
-	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds,max_run_seconds,concurrency_policy,max_parallel FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds, &c.MaxRunSeconds, &c.ConcurrencyPolicy, &c.MaxParallel)
+	err = tx.QueryRow(ctx, `SELECT created_by,coalesce(catalog_id,''),coalesce(catalog_version,''),policy_id,policy_version,target_ids,mode,offline_ttl_seconds,max_run_seconds,concurrency_policy,max_parallel,memory_max FROM cronhub.job_revisions WHERE id=$1 AND job_id=$2`, c.revision, c.id).Scan(&author, &c.CatalogID, &c.CatalogVersion, &c.PolicyID, &c.PolicyVersion, &c.TargetIDs, &c.Mode, &c.OfflineTTLSeconds, &c.MaxRunSeconds, &c.ConcurrencyPolicy, &c.MaxParallel, &c.memory)
 	if err != nil {
 		return changed{}, err
 	}

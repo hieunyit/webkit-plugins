@@ -19,6 +19,16 @@ describe('diffRevisions', () => {
   it('shows a changed maximum run time to the approver', () => {
     expect(diffRevisions(rev({}), rev({ max_run_seconds: 10800 }))).toEqual([{ field: 'max_run_seconds', from: '3600', to: '10800' }]);
   });
+  it('shows a changed memory limit as a size, and a removed one as not set', () => {
+    expect(diffRevisions(rev({}), rev({ memory_max: 4 * 1024 ** 3 }))).toEqual([{ field: 'memory_max', from: '', to: '4 GiB' }]);
+    expect(diffRevisions(rev({ memory_max: 512 * 1024 ** 2 }), rev({ memory_max: null }))).toEqual([{ field: 'memory_max', from: '512 MiB', to: '' }]);
+    expect(diffRevisions(rev({ memory_max: 1024 ** 3 }), rev({ memory_max: 2 * 1024 ** 3 }))).toEqual([{ field: 'memory_max', from: '1 GiB', to: '2 GiB' }]);
+  });
+  it('treats a revision from a server before memory_max as having no limit', () => {
+    const old = rev({});
+    delete (old as Partial<JobRevision>).memory_max;
+    expect(diffRevisions(old, rev({}))).toEqual([]);
+  });
   it('is empty for identical revisions', () => {
     expect(diffRevisions(rev({}), rev({ id: 'other' }))).toEqual([]);
   });

@@ -515,8 +515,8 @@ New block in `runner.json`, root-owned like the rest of the file (`readTrustedFi
       "read_write_paths": ["/var/backups/db"] }
   ],
   "limits": {
-    "non_root": { "memory_max": "1G", "tasks_max": 256 },
-    "root": { "memory_max": "4G", "tasks_max": 1024 }
+    "non_root": { "tasks_max": 256 },
+    "root": { "memory_max": "50%", "tasks_max": 1024 }
   },
   "allow_root": {
     "scope_ids": ["<cronhub-group-uuid>"],
@@ -542,8 +542,9 @@ Rules:
   `read_write_paths` (absolute, clean, at most 16), passed as `ReadWritePaths=`; everything else stays read-only under
   `ProtectSystem=strict`. Paths under `/tmp` or `/var/tmp` are refused, by the runner at config load and by the
   launcher per request: non-root units have `PrivateTmp=yes`, where such a path does not exist and the unit fails to
-  spawn (`status=226/NAMESPACE`, lab finding 5). Root units get a writable file system (§4.4). `limits` sets `MemoryMax=`/`TasksMax=` per kind
-  (defaults 1 GiB/256 non-root, 4 GiB/1 024 root).
+  spawn (`status=226/NAMESPACE`, lab finding 5). Root units get a writable file system (§4.4). `limits` sets `MemoryMax=`/`TasksMax=` per kind.
+  `memory_max` there is a fixed machine cap (a size such as `4G`, or a percentage such as `50%`); without it the cap is
+  80 % of the host's RAM, read at every start (§4.8). `tasks_max` defaults to 256 non-root and 1 024 root.
 - **Account checks (runner hardening L2, 2026-12-24).** Two kinds:
   - **Configuration checks**, part of validation (runner start, launcher start requests, `drain`, `enroll`, `setup`):
     a writable path of an account (working directory or `read_write_paths`) may not be at, under or above a path
@@ -676,7 +677,7 @@ is limited to standard streams on older systemd, so no descriptor is handed to s
 2. It asks the launcher (below) to start `cronhub-task-<attempt_uuid>.service`. The launcher builds the unit with `ExecStart=/usr/local/bin/webkit-runner task-exec
    --attempt <attempt_uuid>`, `User=root`, `BindsTo=` and `After=webkit-runner.service`, `CollectMode=inactive` (see step 7),
    `RuntimeMaxSec=<deadline + 60 s>` (a second deadline enforced by systemd if the runner dies), `KillMode=control-group`,
-   `MemoryMax=`/`TasksMax=` from the machine's `execution.limits` (per account kind), `NoNewPrivileges=yes` and a
+   `MemoryMax=`/`TasksMax=` from the machine's `execution.limits` (per account kind; `MemoryMax=` defaults to 80 % of the host's RAM and is lowered to the job's `memory_max`, §4.8), `NoNewPrivileges=yes` and a
    sandbox profile chosen **by the machine** for root versus non-root (root: full capabilities, writable file system,
    but `ProtectControlGroups=yes` still applies, because a root task has no business writing cgroupfs and this closes
    T23 for task units; typical root work such as package installs, service restarts through `systemctl` over the bus and
@@ -999,9 +1000,10 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
   `Peer.Ping`, repeated every 100 ms until one is answered.
 - **Exec socket.** `SOCK_SEQPACKET`, so the request, the kill message and the status keep their boundaries and the
   descriptors travel with the request. The helper decodes the spec without identity members.
-- **Swap.** On cgroup v2 hosts the task units also get `MemorySwapMax=0`: on a host with swap, `MemoryMax=` alone only
-  pushed the excess to swap (lab: a 300 MiB allocation under `MemoryMax=64M` completed). On v1 and hybrid hosts
-  `MemoryLimit=` is set as before (VM proof open).
+- **Swap.** Superseded by §4.8 (owner decision 2026-12-24, Q5). The lab finding stands (a 300 MiB allocation under
+  `MemoryMax=64M` completed on a host with swap), but the owner chose to allow swap: task units no longer get
+  `MemorySwapMax=0`, so a task over `MemoryMax=` is pushed to swap before it is killed. On v1 and hybrid hosts
+  `MemoryLimit=` is set as before and never limited swap.
 - **Not started.** When the launcher cannot be reached at all (connection refused), nothing started: a Local tick is
   reported `policy_denied` with reason `launcher_unavailable`; a Central attempt, already started at the center, ends
   `failed`. A launcher that stops in the middle of a start request can still create the unit; such an orphan (a task unit
@@ -1110,6 +1112,54 @@ lost is mostly read-only status queries.
   modified binary) before the kill, and the switch cannot undo that. The kill switch limits the blast radius in time;
   it is not containment. The controls against a malicious root script are those before it starts (§4.1 `job_ids`, the
   approval flow, T1).
+
+### 4.8 Memory policy of task units (owner decision 2026-12-24, Q5 of runner-privilege.md)
+
+The 1 GiB/4 GiB defaults and `MemorySwapMax=0` of §4.4 are replaced, for every managed script and root task (and for
+catalog tasks once they run through the launcher):
+
+- **Machine cap.** `MemoryMax=` is 80 % of the host's RAM, computed by the launcher at every start from `MemTotal` of
+  `/proc/meminfo` (a resized VM is followed without a restart). `execution.limits.non_root.memory_max` and
+  `execution.limits.root.memory_max` in `runner.json` replace it with a fixed value: a size as before (`1073741824`,
+  `512M`, `4G`, `2T`, powers of 1024) or, new and backward compatible (no new member), a percentage of the RAM such as
+  `50%` (1 to 100). If `MemTotal` cannot be read (it always can with `/proc` mounted) the launcher logs it and uses the
+  sysinfo(2) is used; if both fail, a fixed byte value in `runner.json` still applies and anything that needs the RAM
+  (the default, a percentage) refuses the start with the launcher error `memory_cap_unknown` and a log line: there is no
+  silent fixed fallback. A default or percentage cap below 64 MiB is refused the same way; a fixed byte value below
+  64 MiB is kept (refusing it would stop a runner that works today) and the runner logs a warning at start.
+- **Swap is allowed.** `MemorySwapMax=` is not set on any host, so a task over `MemoryMax=` is pushed to swap before it
+  is killed. On cgroup v1 and hybrid hosts (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set to the same value next to
+  `MemoryMax=`; it bounds resident memory only and never limited swap, so nothing changes there.
+- **Per-job limit.** A revision may carry `memory_max` (bytes, 64 MiB to 1 TiB, script revisions only; null is the machine
+  default). It is optional, approved with the revision like every other field, inherited by a revise that does not name
+  it (null clears it; a rollback keeps the source value) and shown in the approve dialog, the job page, the revision
+  history diff and the job editor (which takes `4G`, `512M`). The unit gets `min(memory_max, machine cap)`: the
+  launcher decides, from its own configuration and the value in the start request, so a runner (or a request) can lower
+  its cap and never raise it. A request outside 64 MiB to 1 TiB, or for a catalog task, is `bad_request`.
+- **No cap check at the center.** The ADR said the center checks the value against the advertised cap, but a server
+  refuses a heartbeat profile member it does not know (runner-privilege.md §2.5), so no `memory_cap` member is added.
+  The center validates only the absolute bounds (422 `/memory_max`); a job that asks for more than a machine allows
+  runs at that machine's cap. The runner log shows the clamp only through the unit's `MemoryMax`.
+- **Wire and old runners.** Claims and Local grants are decoded strictly by the runners, so a runner that does not know
+  `memory_max` would refuse the claim (or, if it ignored it, run without the limit). A new capability `memory_max/1`,
+  advertised by every runner that has this change, gates the field: a revision with a limit is never offered (claim,
+  start, Central dispatch, script fetch, Local sync) to a runner without it, naming such a runner as a target is 422
+  `/memory_max`, and a runner that drops the capability later gets the same treatment as one that drops
+  `managed_script/1` (a started attempt drains).
+  The runner advertises `memory_max/1` only after the launcher confirmed it: at every probe it sends the launcher op
+  `features`, and an older launcher (one that the upgrade did not restart; the package's postinst now runs
+  `systemctl try-restart cronhub-task-launcher.service`, which needs no drain because task units outlive the launcher)
+  answers `unknown_op`, so the capability is withdrawn (and the heartbeat sent) until it is restarted. Only the reply to
+  `features` carries the new reply member, so a runner that does not ask never meets a reply shape it cannot decode. A revision without a limit keeps exactly the older claim and grant shape.
+- **Local grants.** The grant of a script snapshot carries `memory_max` and the snapshot digest covers it: a line
+  `memory_max=<bytes>` after `max_run=` in format 2 and after the policy pair in format 4, present only when a limit is set, so the
+  digest of every other snapshot is unchanged. `effective_args_digest` is about argument values only (like
+  `max_run_seconds`) and does not change.
+- **Storage.** Migration 00029: `job_revisions.memory_max BIGINT NULL`, CHECK between 64 MiB and 1 TiB and CHECK
+  `task_kind = 'script'` when set (both `NOT VALID`: every old row is NULL).
+- **Not covered.** Catalog tasks that do not run through the launcher keep sharing the runner's cgroup; a per-job limit
+  on a catalog revision is refused until they do. Several concurrent jobs can together exceed RAM: each is capped at
+  80 %, not their sum.
 
 ## 5. Self-approval by approvers (D4, revised 2026-12-23)
 
@@ -1642,7 +1692,7 @@ generated clients and a diff review.
 | T8 | S | A runner fetches another job's script. | Fetch is authorized by a referencing claimed or targeted revision of that runner and scope, otherwise 404. | — |
 | T9 | E | A forged heartbeat profile makes the center believe root is allowed. | The profile is advisory. The runner re-checks its local opt-in at each start (`policy_denied`). | — |
 | T10 | E | A runner process compromise. | Unchanged boundary: the runner already supervises tasks as root. With root enabled it is root-equivalent (§4.4). Hardening: no inbound ports, egress only to Webkit. | Unchanged |
-| T11 | D | Long or parallel runs exhaust machine resources. | Transient units with `MemoryMax`/`TasksMax`, their own OOM scope and `OOMPolicy=continue` (systemd ≥ 243) for every script and root task; pools and the shared `max_tasks` semaphore; run cap; the catalog drop-in with `OOMPolicy=continue` required for catalog concurrency. | Catalog tasks without the drop-in keep today's single-slot behaviour. |
+| T11 | D | Long or parallel runs exhaust machine resources. | Transient units with `MemoryMax`/`TasksMax`, their own OOM scope and `OOMPolicy=continue` (systemd ≥ 243) for every script and root task; `MemoryMax` is 80 % of the host's RAM by default, or the administrator's fixed cap, lowered by the job's `memory_max` and never raised (§4.8); swap is allowed; pools and the shared `max_tasks` semaphore; run cap; the catalog drop-in with `OOMPolicy=continue` required for catalog concurrency. One unit is capped at 80 %, not the sum of several: `max_tasks` and the per-job limit stay the controls for concurrent jobs. | Catalog tasks without the drop-in keep today's single-slot behaviour. |
 | T12 | D | Renewal and check load: 1 000 runners × slots, about 1.5 renewals per minute per run, each running `Machines.RequireInTx` (once per request since §2.3, single gate) under the binding row lock. | Batched check (one per runner, 10 s after the first 10 min), time-budgeted sweep, CH14 re-run (§11.3). | To be measured |
 | T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | **Root catalog tasks leave no root trail on the server**: `root_first_starts`, the badge and `root_new_digest` cover script revisions only (§4.3); the machine's own catalog is the record. |
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |

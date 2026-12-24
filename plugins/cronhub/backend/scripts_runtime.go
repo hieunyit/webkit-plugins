@@ -56,9 +56,11 @@ var runAsName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 // clears it to {}).
 
 // scriptRunnerReadySQL is the runner half of scriptOfferedSQL: the binding b advertises managed_script/1 and, for a root
-// revision r, reports profile.root true. Not NULL-safe on its own (see scriptOfferedSQL).
+// revision r, reports profile.root true and, for a revision with a memory_max, advertises memory_max/1 (an older runner
+// decodes a claim strictly and would refuse the field, or ignore the limit). Not NULL-safe on its own (see scriptOfferedSQL).
 const scriptRunnerReadySQL = `b.capabilities @> ARRAY['` + managedScriptCapability + `']
- AND (r.run_as<>'` + runAsRoot + `' OR b.profile @> '{"root":true}'::jsonb)`
+ AND (r.run_as<>'` + runAsRoot + `' OR b.profile @> '{"root":true}'::jsonb)
+ AND (r.memory_max IS NULL OR b.capabilities @> ARRAY['` + memoryMaxCapability + `'])`
 
 // scriptOfferedSQL holds when the runner binding b may run the script revision r: it advertises managed_script/1,
 // root only with profile.root true (the machine's opt-in as it reports it; the runner re-checks at start), and the
@@ -378,6 +380,9 @@ type scriptDelivery struct {
 	Size        int
 	RunAs       string
 	Arguments   map[string]any
+	// MemoryMax is the revision's memory limit in bytes (nil: the machine default). Sent only when set, and only to a
+	// runner that advertises memory_max/1; covered by the Local snapshot digest.
+	MemoryMax *int64
 }
 
 func (d scriptDelivery) fields() map[string]any {
@@ -385,21 +390,25 @@ func (d scriptDelivery) fields() map[string]any {
 	if args == nil {
 		args = map[string]any{}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"task_kind": taskKindScript,
 		"script":    map[string]any{"version_id": d.VersionID, "sha256": d.SHA256, "interpreter": d.Interpreter, "size": d.Size},
 		"run_as":    d.RunAs,
 		"arguments": args,
 	}
+	if d.MemoryMax != nil {
+		out["memory_max"] = *d.MemoryMax
+	}
+	return out
 }
 
 func loadScriptDelivery(ctx context.Context, tx pgx.Tx, revision, execution uuid.UUID) (scriptDelivery, error) {
 	var d scriptDelivery
 	var revArgs, params, manualArgs []byte
 	err := tx.QueryRow(ctx, `SELECT r.script_version_id,encode(r.script_digest,'hex'),v.interpreter,octet_length(v.content),r.run_as,r.arguments,v.parameters,
- (SELECT e.arguments FROM cronhub.job_executions e WHERE e.id=$2)
+ (SELECT e.arguments FROM cronhub.job_executions e WHERE e.id=$2),r.memory_max
  FROM cronhub.job_revisions r JOIN cronhub.script_versions v ON v.id=r.script_version_id WHERE r.id=$1`, revision, execution).
-		Scan(&d.VersionID, &d.SHA256, &d.Interpreter, &d.Size, &d.RunAs, &revArgs, &params, &manualArgs)
+		Scan(&d.VersionID, &d.SHA256, &d.Interpreter, &d.Size, &d.RunAs, &revArgs, &params, &manualArgs, &d.MemoryMax)
 	if err != nil {
 		return d, err
 	}

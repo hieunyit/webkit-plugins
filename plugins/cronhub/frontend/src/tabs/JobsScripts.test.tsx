@@ -25,7 +25,7 @@ const base: Job = {
 const param = (name: string, type: string, over: Record<string, unknown> = {}) => ({ name, type, ...over });
 const scriptOf = (n: number, parameters: unknown[], over: Record<string, unknown> = {}) => ({ script_id: 's1', slug: 'cleanup', name: 'Cleanup', version_number: n, interpreter: 'bash', parameters, archived: false, revoked: false, ...over });
 const revision = (id: string, over: Record<string, unknown>) => ({
-  id, job_id: 'j', revision_number: 2, state: 'submitted', active: false, created_by: 'someone', created_at: '2026-12-01T00:00:00Z', mode: 'manual', target_ids: ['x'], max_run_seconds: 3600,
+  id, job_id: 'j', revision_number: 2, state: 'submitted', active: false, created_by: 'someone', created_at: '2026-12-01T00:00:00Z', mode: 'manual', target_ids: ['x'], max_run_seconds: 3600, memory_max: null,
   policy_id: 'p', policy_version: '1', catalog_id: null, catalog_version: null, task_kind: 'script', script_version_id: 'v2', script_digest: 'b'.repeat(64), run_as: 'root', arguments: { level: 'high' }, ...over,
 });
 const NEW_PARAMS = [param('level', 'enum', { values: ['low', 'high'] }), param('count', 'integer', { min: 1, max: 5, manual: true }), param('mode', 'enum', { values: ['a', 'b'], manual: true })];
@@ -109,6 +109,15 @@ describe('approve dialog of a script revision', () => {
     expect(dialog.textContent).toContain('job.script.paramChanged');
     // values: level low -> high
     expect(dialog.textContent).toContain('job.diffChange');
+  });
+
+  it('shows the memory limit of the revision to the approver', async () => {
+    revisions['new-rev'] = revision('new-rev', { memory_max: 2 * 1024 ** 3, script: scriptOf(2, NEW_PARAMS) });
+    await render(['cronhub:approve']);
+    await click(rowButton('actions.approve'));
+    await settle();
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('[data-testid="memory-line"]')?.textContent).toContain('job.memoryLine');
   });
 
   it('keeps the self-approval notice for the author', async () => {
