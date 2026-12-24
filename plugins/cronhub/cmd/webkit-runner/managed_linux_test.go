@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -659,6 +660,147 @@ func TestManagedExecRecheckAfterTheStatus(t *testing.T) {
 	}
 }
 
+// cgroupWhileAlive models /proc/<pid>/cgroup of the helper on a kernel without SO_PEERPIDFD: the unit's cgroup while
+// the helper process is alive, the cgroup of the runner's own unit (what a reused or exited PID reads as) afterwards.
+func (fx *managedFixture) cgroupWhileAlive(alive *atomic.Bool) {
+	unit := "/system.slice/cronhub-task-" + managedAttempt + ".service"
+	fx.setIdentify(func(*net.UnixConn) (string, func() (string, error), error) {
+		return unit, func() (string, error) {
+			if alive.Load() {
+				return unit, nil
+			}
+			return "/", nil // an exited process has no unit
+		}, nil
+	})
+	fx.launcher.handle("start", func(launcherRequest) (launcherReply, error) {
+		alive.Store(true)
+		fx.spawnHelper(func(conn *net.UnixConn) {
+			// The real helper; the "process" ends when run returns.
+			fx.helperDone <- taskHelper{conn: conn, uid: 0, gid: 0, drop: fx.drop}.run()
+			alive.Store(false)
+		})
+		return launcherReply{V: launcherSchema, OK: true}, nil
+	})
+}
+
+func TestManagedExecRecheckSeesTheHelperStillInItsUnit(t *testing.T) {
+	// The v1/4.18 ordering (lab finding V-1): the cgroup is read again after the final status. If the helper exited
+	// right after sending it, the read would name another cgroup and every task would be unknown; the helper waits for the
+	// runner to close the connection, so the outcome is the task's own.
+	for _, script := range []string{"exit 0", "exit 3"} {
+		fx := newManagedFixture(t)
+		var alive atomic.Bool
+		fx.cgroupWhileAlive(&alive)
+		want := map[string]string{"exit 0": "succeeded", "exit 3": "failed"}[script]
+		if got := fx.m.run(t.Context(), fx.request(script)); got.status != want {
+			t.Fatalf("%s: status %q, want %q", script, got.status, want)
+		}
+		// The helper was released by the runner, not by its bound: it is done now.
+		select {
+		case <-fx.helperDone:
+		case <-time.After(testWait):
+			t.Fatal("the helper did not exit after the runner closed the connection")
+		}
+	}
+}
+
+// A daemonized descendant (own session, so the helper's group kill misses it) keeps the output pipe open: runUnit then
+// waits for outputGrace. The helper must be released long before that, not when runUnit returns.
+//
+// daemonizedHolder starts it and reports through fifo once it is in its own session (before that, the helper's group kill
+// could still reach it).
+func daemonizedHolder(fifo string) string {
+	return fmt.Sprintf("setsid sh -c 'echo $$ > %s; exec sleep 10' &\n", fifo)
+}
+
+func (fx *managedFixture) wantHelperReleasedBeforeOutputGrace() {
+	fx.t.Helper()
+	fx.waitArmed(testOutputWait) // runUnit is now waiting for the output to end; the grace has not fired
+	select {
+	case <-fx.helperDone:
+	case <-time.After(execStatusWait / 2): // well before the helper's own bound, which would hide a missing close
+		fx.t.Fatal("the helper was still held while the run waited for the output")
+	}
+}
+
+func TestManagedReleasesTheHelperBeforeTheOutputGraceAfterAStatus(t *testing.T) {
+	fx := newManagedFixture(t)
+	fifo, _ := pidFifo(t)
+	// The script ends only after the holder reported from its own session.
+	done := fx.start(t.Context(), fx.request(daemonizedHolder(fifo)+"read pid < "+fifo+"\nexit 0"))
+	fx.wantHelperReleasedBeforeOutputGrace()
+	select {
+	case o := <-done:
+		t.Fatalf("the run finished before its output grace: %+v", o)
+	default:
+	}
+	fx.fire(testOutputWait)
+	if got := waitOutcome(t, done); got.status != "succeeded" {
+		t.Fatalf("outcome %+v", got)
+	}
+}
+
+func TestManagedReleasesTheHelperBeforeTheOutputGraceOnTheKillPath(t *testing.T) {
+	fx := newManagedFixture(t)
+	fifo, readPid := pidFifo(t)
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	done := fx.start(ctx, fx.request(daemonizedHolder(fifo)+"sleep 1000\n"))
+	readPid(done)
+	cancel(errCancelled)
+	fx.wantHelperReleasedBeforeOutputGrace()
+	fx.fire(testOutputWait)
+	if got := waitOutcome(t, done); got.status != "cancelled" {
+		t.Fatalf("outcome %+v", got)
+	}
+}
+
+func TestHelperWaitsForTheRunnerToCloseAfterItsStatus(t *testing.T) {
+	h := startHelper(t)
+	h.send(scriptRequest(t.TempDir(), ""), "exit 0")
+	if st := h.status(); st.ExitCode == nil || *st.ExitCode != 0 {
+		t.Fatalf("status %+v", st)
+	}
+	select {
+	case err := <-h.done:
+		t.Fatalf("the helper exited (%v) before the runner closed the connection", err)
+	case <-time.After(200 * time.Millisecond): // the helper must still be there; the runner has not closed
+	}
+	h.runner.Close()
+	if err := h.result(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHelperExitsAfterItsBoundWhenTheRunnerNeverCloses(t *testing.T) {
+	rc, hc := seqPair(t)
+	done := make(chan error, 1)
+	go func() {
+		done <- taskHelper{conn: hc, uid: 1, gid: 1, statusWait: 100 * time.Millisecond,
+			drop: func(int, int) error { return errors.New("setuid: operation not permitted") }}.run()
+	}()
+	pr, pw, _ := os.Pipe()
+	defer pr.Close()
+	defer pw.Close()
+	if _, _, err := rc.WriteMsgUnix(scriptRequest(t.TempDir(), ""), syscall.UnixRights(int(pw.Fd())), nil); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 512)
+	_ = rc.SetReadDeadline(time.Now().Add(testWait))
+	if _, err := rc.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	// rc stays open: only the bound can end the helper.
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a failed drop is an error")
+		}
+	case <-time.After(testWait):
+		t.Fatal("the helper outlived its bound")
+	}
+}
+
 func TestManagedKillMessageWithoutAStatusFallsBackToTheLauncherStop(t *testing.T) {
 	fx := newManagedFixture(t)
 	release := make(chan struct{})
@@ -916,8 +1058,11 @@ func (h *helperRun) status() execStatus {
 	return st
 }
 
+// result closes the runner's side, as the runner does once it has checked the final status (the helper waits for that),
+// then returns what the helper returned.
 func (h *helperRun) result() error {
 	h.t.Helper()
+	h.runner.Close()
 	select {
 	case err := <-h.done:
 		return err
@@ -1094,6 +1239,7 @@ func TestHelperRefusesWhatItCannotRun(t *testing.T) {
 	if !strings.Contains(st.Error, "setuid") {
 		t.Fatalf("status %+v", st)
 	}
+	rc.Close()
 	if err := <-done; err == nil {
 		t.Fatal("a failed drop is an error")
 	}

@@ -496,6 +496,9 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 			log.Printf("task %s: no status %s after the kill message; asking the launcher to stop the unit", q.id, m.killGrace)
 		}
 		result = canceledOutcome(ctx)
+		// Release the helper now: it waits for this close after its status, and the kill path never reaches
+		// statusOutcome. Without it the helper (and the unit) would stay up until runUnit returns, up to outputGrace.
+		helper.conn.Close()
 	}
 	select {
 	case <-copied:
@@ -512,6 +515,9 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 
 // statusOutcome maps the helper's final status, or its absence, to an outcome.
 func (m *managedExec) statusOutcome(ctx context.Context, q managedRequest, st *execStatus, helper execConn) outcome {
+	// The helper stays alive after its final status until this connection closes (taskexec_linux.go, awaitRelease), so
+	// that the second cgroup read below still sees it inside its unit. Closing releases it, whatever the verdict.
+	defer helper.conn.Close() // the caller's own defer closes again: the first close wins and ends the helper's wait
 	if st == nil {
 		reply, err := m.launcher.call(context.WithoutCancel(ctx), launcherRequest{Op: "status", AttemptID: q.id})
 		if err != nil || !reply.OK {

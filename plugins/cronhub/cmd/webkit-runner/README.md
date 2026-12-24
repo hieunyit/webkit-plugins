@@ -552,3 +552,19 @@ it at once).
 systemd 239 or later. Proven in containers on Ubuntu 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 with cgroup v2
 (`docs/lab/r3r4-lab-2026-12-24.md`); cgroup v1 or hybrid hosts (Rocky 8 default, Ubuntu 20.04 default) and SELinux
 enforcing still need a VM proof. A host without systemd (containers) runs catalog tasks only.
+
+### Known limits on cgroup v1 and older kernels
+
+* **Memory limit and swap (cgroup v1 and hybrid).** `MemoryLimit=` of a task unit bounds resident memory, not swap: on
+  Rocky 8 and Ubuntu 20.04 a 300 MiB allocation under a 64M limit survived when swap was on (VM lab 2026-12-24).
+  `MemorySwapMax=` exists only on cgroup v2, and the launcher does not write `memory.memsw.limit_in_bytes`. On such a
+  host, disable swap (`swapoff -a`, and remove it from `/etc/fstab`) or accept that the limit is soft for tasks that
+  can be swapped out; the runner does not report this to the center (the heartbeat's capabilities and profile are
+  validated by the server, so a new field would be an API change).
+* **PID reuse on kernels without `SO_PEERPIDFD`** (before Linux 6.5: every supported host except Ubuntu 24.04, that is
+  RHEL, Rocky and Alma 8 and 9, Ubuntu 20.04 and 22.04, Debian 11 and 12). The peer's cgroup is read twice instead of
+  through a pidfd, which leaves a residual window; see T26 in `docs/architecture/managed-scripts.md`. A kernel 6.5 or
+  later closes it.
+* **Status recheck on those kernels.** The task helper stays up for a moment after its final status so the runner's
+  second cgroup read sees it in its unit. This is covered by unit tests only; it has not been re-verified on a real
+  4.18 kernel (VM re-verification pending).

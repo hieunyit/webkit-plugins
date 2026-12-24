@@ -1431,3 +1431,88 @@ func TestRunnerRequestBodiesHaveTheAgreedKeys(t *testing.T) {
 	gate.finish(2, outcome{status: "succeeded"})
 	r.wait()
 }
+
+func TestReadAttemptsLeavesAWritersTemporaryFileAlone(t *testing.T) {
+	// A concurrent writeAttempt owns its .runner-write-* file until the rename. Removing it from a reader failed the write
+	// ("rename .runner-write-...: no such file or directory"); only openStateStore clears temporary files, at start.
+	state := &stateStore{dir: t.TempDir()}
+	if err := os.MkdirAll(filepath.Join(state.dir, attemptsDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(state.dir, attemptsDir, ".runner-write-123")
+	if err := os.WriteFile(tmp, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.readAttempts(testBinding()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tmp); err != nil {
+		t.Fatalf("readAttempts removed a temporary file that may belong to a writer: %v", err)
+	}
+}
+
+func TestWritesSurviveConcurrentReadAttempts(t *testing.T) {
+	state := &stateStore{dir: t.TempDir()}
+	stop := make(chan struct{})
+	readerDone := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				readerDone <- nil
+				return
+			default:
+			}
+			if _, err := state.readAttempts(testBinding()); err != nil {
+				readerDone <- err
+				return
+			}
+		}
+	}()
+	for i := 1; i <= 200; i++ {
+		record := attemptRecord{Offer: offerN(i)}
+		if err := state.writeAttempt(&record); err != nil {
+			close(stop)
+			t.Fatalf("write %d failed while attempts were being read: %v", i, err)
+		}
+	}
+	close(stop)
+	if err := <-readerDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClearWriteTempsRemovesOnlyInterruptedWrites(t *testing.T) {
+	dir := t.TempDir()
+	if err := clearWriteTemps(filepath.Join(dir, "missing")); err != nil {
+		t.Fatalf("a missing directory is fine: %v", err)
+	}
+	for _, name := range []string{".runner-write-1", ".runner-write-2", "keep.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := clearWriteTemps(dir); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "keep.json" {
+		t.Fatalf("left %v, want only keep.json", entries)
+	}
+}
+
+func TestPruneRejectedLeavesAWritersTemporaryFileAlone(t *testing.T) {
+	state := &stateStore{dir: t.TempDir()}
+	dir := filepath.Join(state.dir, rejectedDir)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(dir, ".runner-write-9")
+	if err := os.WriteFile(tmp, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state.pruneRejected(dir, time.Now())
+	if _, err := os.Stat(tmp); err != nil {
+		t.Fatalf("pruneRejected removed a temporary file that may belong to a writer: %v", err)
+	}
+}

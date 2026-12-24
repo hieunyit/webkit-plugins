@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // The exec protocol between the runner and `webkit-runner task-exec` (managed-scripts.md 4.4 steps 3-7). The helper is
@@ -155,6 +156,51 @@ type taskHelper struct {
 	conn     *net.UnixConn
 	uid, gid int
 	drop     func(uid, gid int) error
+	// statusWait bounds how long the helper stays alive after its final status (0: execStatusWait).
+	statusWait time.Duration
+}
+
+// execStatusWait is how long the helper waits, after sending its final status, for the runner to close the exec
+// connection. On kernels without SO_PEERPIDFD (before 6.5) the runner reads the helper's cgroup a second time after the
+// status, and /proc/<pid>/cgroup of an exited process names the root cgroup, not the unit. The runner closes the
+// connection as soon as that read is done (milliseconds), so the wait is not noticeable; if the runner never closes, the
+// wait ends here and the helper exits anyway (the runner then reads an unknown outcome, never a wrong one).
+const execStatusWait = 5 * time.Second
+
+func (h taskHelper) waitFor() time.Duration {
+	if h.statusWait > 0 {
+		return h.statusWait
+	}
+	return execStatusWait
+}
+
+// awaitRelease holds the helper after its final status until the runner closes the connection or the bound passes.
+// Anything the runner still sends is ignored. control, when not nil, is the channel the connection reader reports on
+// (it owns the reads; true means the connection ended).
+func (h taskHelper) awaitRelease(control <-chan bool) {
+	if control == nil {
+		_ = h.conn.SetReadDeadline(time.Now().Add(h.waitFor()))
+		buf := make([]byte, 64)
+		for {
+			if n, err := h.conn.Read(buf); err != nil || n == 0 {
+				return
+			}
+		}
+	}
+	timer := time.NewTimer(h.waitFor())
+	defer timer.Stop()
+	// When the timer fires the connection reader goroutine stays blocked in Read; the process exits right after, which
+	// ends it.
+	for {
+		select {
+		case gone := <-control:
+			if gone {
+				return
+			}
+		case <-timer.C:
+			return
+		}
+	}
 }
 
 func dropIdentity(uid, gid int) error {
@@ -175,6 +221,7 @@ func dropIdentity(uid, gid int) error {
 
 func (h taskHelper) fail(msg string) error {
 	sendExecStatus(h.conn, execStatus{Error: msg})
+	h.awaitRelease(nil)
 	return errors.New(msg)
 }
 
@@ -293,5 +340,6 @@ func (h taskHelper) run() error {
 		st.Error = "wait: " + waitErr.Error()
 	}
 	sendExecStatus(h.conn, st)
+	h.awaitRelease(control)
 	return nil
 }
