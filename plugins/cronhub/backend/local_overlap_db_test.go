@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -62,6 +63,9 @@ func TestLocalScriptDigestFormats(t *testing.T) {
 	}
 }
 
+var legacyGrantMembers = []string{"job_id", "revision_id", "state", "digest", "schedule", "timezone", "dialect", "rules_version", "tz_data_version",
+	"task_id", "task_version", "policy_id", "policy_version", "offline_ttl_seconds", "effective_from", "valid_for_seconds"}
+
 func (h *localHarness) setOverlap(policy string, parallel, maxRun int, caps string) {
 	h.t.Helper()
 	h.exec(`UPDATE cronhub.job_revisions SET concurrency_policy=$2,max_parallel=$3,max_run_seconds=$4 WHERE id=$1`, h.local, policy, parallel, maxRun)
@@ -94,6 +98,12 @@ func TestLocalGrantFormatsAndCapabilityGate(t *testing.T) {
 		for _, f := range fields {
 			if _, ok := g[f]; ok {
 				t.Fatalf("caps %s: a format 1 grant must not carry %s: %v", caps, f, g)
+			}
+		}
+		// An older runner decodes grants strictly into exactly these members (cmd/webkit-runner localGrant before R2).
+		for k := range g {
+			if !slices.Contains(legacyGrantMembers, k) {
+				t.Fatalf("caps %s: member %q is unknown to an older runner: %v", caps, k, g)
 			}
 		}
 	}

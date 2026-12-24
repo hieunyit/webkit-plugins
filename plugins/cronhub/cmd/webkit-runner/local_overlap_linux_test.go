@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -723,5 +724,63 @@ func TestInFlightCountsLocalRunsOfBothStateShapes(t *testing.T) {
 	write(`{"version":1,"jobs":{"a":{"pending":{}}}}`)
 	if _, local, err := inFlight(dir); err != nil || local != 0 {
 		t.Fatalf("a pending tick is not work in flight: %d %v", local, err)
+	}
+}
+
+// Wire compatibility. New runner, old server: the requests carry no member an older server would refuse (its bodies are
+// decoded strictly), and a grant in format 1 (no overlap members) is accepted as before. Old runner, new server: the
+// grant decoder here is strict, which is why the center never sends the new members without the capability.
+func TestLocalRequestsKeepTheirShapeForOlderServers(t *testing.T) {
+	now := time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
+	keys := func(v any) map[string]bool {
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for k := range m {
+			out[k] = true
+		}
+		return out
+	}
+	allowed := func(got map[string]bool, names ...string) {
+		t.Helper()
+		ok := map[string]bool{}
+		for _, n := range names {
+			ok[n] = true
+		}
+		for k := range got {
+			if !ok[k] {
+				t.Errorf("a member an older server refuses: %s", k)
+			}
+		}
+	}
+	exit := 0
+	report := localReport{JobID: testJob, RevisionID: testRevision, EventID: "e", ScheduledFor: now, StartedAt: &now, FinishedAt: &now, Status: "succeeded", ExitCode: &exit, Log: "x", LogTruncated: true}
+	allowed(keys(report), "protocol_version", "runner_id", "scope_id", "environment", "job_id", "revision_id", "event_id", "scheduled_for", "started_at", "finished_at", "status", "exit_code", "log", "log_truncated")
+	last := now
+	allowed(keys(localHolding{JobID: testJob, RevisionID: testRevision, Digest: "d", Status: "active", LastFiredTick: &last}), "job_id", "revision_id", "digest", "status", "last_fired_tick")
+}
+
+func TestLocalGrantDecodingIsStrictAndTakesTheOverlapMembers(t *testing.T) {
+	reply := func(member string) string {
+		return `{"protocol_version":1,"server_time":"2026-03-02T10:00:00Z","grants":[{"job_id":"` + testJob + `","state":"offer"` + member + `}]}`
+	}
+	var out localSyncReply
+	if err := decodeJSON(strings.NewReader(reply(`,"max_run_seconds":3600,"concurrency_policy":"queue","max_parallel":1`)), &out); err != nil {
+		t.Fatalf("the overlap members are part of the grant: %v", err)
+	}
+	if g := out.Grants[0]; *g.MaxRunSeconds != 3600 || *g.ConcurrencyPolicy != "queue" || *g.MaxParallel != 1 {
+		t.Fatalf("decoded: %+v", g)
+	}
+	if err := decodeJSON(strings.NewReader(reply(`,"concurrency_mode":"queue"`)), &localSyncReply{}); err == nil {
+		t.Fatal("an unknown member of a grant must be refused")
+	}
+	if err := decodeJSON(strings.NewReader(reply(``)), &localSyncReply{}); err != nil {
+		t.Fatalf("a format 1 grant: %v", err)
 	}
 }
