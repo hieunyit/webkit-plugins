@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -64,12 +65,22 @@ type machineMessage struct {
 	Attempts     []attemptTarget `json:"attempts,omitempty"`
 }
 
-// runnerProfile is the heartbeat profile. R1 knows slots and max_run_seconds; the managed-script and root fields of
-// the ADR (accounts, interpreters) join it with R3 and R4.
+// runnerProfile is the heartbeat profile (managed-scripts.md 4.2). R1 sends slots and max_run_seconds; the
+// managed-script and root fields (B6 accepts them, R3 and R4 send them) tell what the machine offers: the account
+// names a revision may run_as, whether root is opted in, the interpreters, and the state of the launcher. All of it
+// is advisory: the runner re-checks its own configuration at every start.
 type runnerProfile struct {
-	Slots         *int `json:"slots,omitempty"`
-	MaxRunSeconds *int `json:"max_run_seconds,omitempty"`
+	Slots          *int     `json:"slots,omitempty"`
+	MaxRunSeconds  *int     `json:"max_run_seconds,omitempty"`
+	Accounts       []string `json:"accounts,omitempty"`
+	Root           *bool    `json:"root,omitempty"`
+	Interpreters   []string `json:"interpreters,omitempty"`
+	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
+	Launcher       *bool    `json:"launcher,omitempty"`
 }
+
+// maxProfileAccounts bounds profile.accounts.
+const maxProfileAccounts = 32
 
 // attemptTarget addresses one attempt in a batched check (the same ids as the path and body of a single check).
 type attemptTarget struct {
@@ -106,6 +117,8 @@ func (p *Plugin) machineRoutes(router module.Router) {
 	for _, op := range []string{"sync", "report"} {
 		router.POST("/cronhub/runners/{runner_id}/local/"+op, p.machine("local_"+op), module.MachineOnly("cronhub:runner"), module.Summary("Runner local "+op))
 	}
+	// The code of a script version the runner is meant to run (managed-scripts.md 6.5), docs in scripts_fetch.go.
+	router.POST("/cronhub/runners/{runner_id}/scripts/{script_version_id}", p.machine("script_fetch"), module.MachineOnly("cronhub:runner"), module.Summary("Runner script fetch"))
 }
 
 // machineErrors checks the envelope of a runner message against the route (protocol 1, ids, addressing).
@@ -122,6 +135,28 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 	}
 	if m.Env == "" {
 		errs = append(errs, apierr.Field("/environment", apierr.FieldRequired, "environment is required"))
+	}
+	if op == "script_fetch" {
+		// The version is addressed by the path only; the body is the bare envelope.
+		if id, err := uuid.Parse(r.PathValue("script_version_id")); err != nil || id == uuid.Nil || id.String() != r.PathValue("script_version_id") {
+			errs = append(errs, apierr.Field("/script_version_id", apierr.FieldInvalidFormat, "script_version_id must be a canonical lowercase UUID"))
+		}
+		// Strict envelope: any other member of the machine message (attempt addressing, tasks, capabilities, profile,
+		// log, ...) is refused, so a fetch can never be mistaken for, or smuggle, another message.
+		var members map[string]json.RawMessage
+		data, _ := json.Marshal(m)
+		_ = json.Unmarshal(data, &members)
+		for _, k := range sortedKeys(members) {
+			switch k {
+			case "protocol_version", "runner_id", "scope_id", "environment":
+			default:
+				if string(members[k]) == `"`+uuid.Nil.String()+`"` {
+					continue // uuid.UUID is an array: omitempty keeps an absent id as the nil UUID
+				}
+				errs = append(errs, apierr.Field("/"+k, apierr.FieldUnknownField, "A fetch carries only protocol_version, runner_id, scope_id and environment"))
+			}
+		}
+		return errs
 	}
 	if op == "heartbeat" || op == "claim" || op == "attempts_check" || op == "local_sync" || op == "local_report" {
 		return errs
@@ -263,6 +298,8 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				reply, evidence, err = claimAttempt(ctx, tx, &m, generation)
 			case "attempts_check":
 				reply, err = checkAttempts(ctx, tx, m, generation)
+			case "script_fetch":
+				reply, err = p.fetchScript(ctx, tx, m, scope, env, uuid.MustParse(r.PathValue("script_version_id")))
 			default:
 				reply, evidence, err = machineAttempt(ctx, tx, m, op, generation)
 			}
@@ -270,13 +307,23 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				return err
 			}
 			if evidence {
-				err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub.machine_" + op, TargetType: "attempt", TargetID: m.Attempt, Scope: &intent.Scope, Changes: map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}})
+				changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}
+				if op == "start" {
+					extra, e := machineScriptAudit(ctx, tx, m.Revision)
+					if e != nil {
+						return e
+					}
+					maps.Copy(changes, extra)
+				}
+				err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: "cronhub.machine_" + op, TargetType: "attempt", TargetID: m.Attempt, Scope: &intent.Scope, Changes: changes})
 				if err != nil {
 					return err
 				}
 			}
 			for _, n := range notes {
-				if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: n.action, TargetType: "job", TargetID: n.job, Scope: &intent.Scope, Changes: map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String(), "attempt_id": n.target.String()}}); err != nil {
+				changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String(), "attempt_id": n.target.String()}
+				maps.Copy(changes, n.extra)
+				if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: n.action, TargetType: "job", TargetID: n.job, Scope: &intent.Scope, Changes: changes}); err != nil {
 					return err
 				}
 			}
@@ -293,6 +340,9 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 		if reply == nil {
 			w.WriteHeader(204)
 			return
+		}
+		if op == "script_fetch" {
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		writeJSON(w, 200, reply)
 	}
@@ -333,18 +383,18 @@ unf AS MATERIALIZED (
  FROM ua oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
  JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
  WHERE ot.runner_id=$1)
-SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until
+SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind
  FROM cand c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id
  JOIN cronhub.job_revisions r ON r.id=c.revision_id
  JOIN cronhub.jobs j ON j.id=c.job_id
  JOIN cronhub.runner_bindings b ON b.runner_id=$1
- JOIN cronhub.scope_settings s ON s.scope_id=c.scope_id AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
+ JOIN cronhub.scope_settings s ON s.scope_id=c.scope_id AND ` + settingsMatchSQL + `
  LEFT JOIN cronhub.online_claims oc ON oc.attempt_id=a.id
  WHERE ((a.status='queued' AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
                                   ELSE (c.scheduled_for_utc IS NULL OR c.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
       OR (a.status='claimed' AND oc.generation=$4 AND a.lease_until>clock_timestamp()))
  AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
- AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
+ AND ` + taskOfferedSQL + `
  AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
  AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
  AND (a.status<>'queued' OR (
@@ -364,7 +414,7 @@ func heartbeatProfile(p *runnerProfile) ([]byte, error) {
 		return []byte("{}"), nil
 	}
 	var errs []apierr.FieldError
-	out := map[string]int{}
+	out := map[string]any{}
 	if p.Slots != nil {
 		if *p.Slots < 1 || *p.Slots > maxRunnerSlots {
 			errs = append(errs, apierr.Field("/profile/slots", apierr.FieldOutOfRange, "slots must be between 1 and "+strconv.Itoa(maxRunnerSlots)))
@@ -376,6 +426,35 @@ func heartbeatProfile(p *runnerProfile) ([]byte, error) {
 			errs = append(errs, apierr.Field("/profile/max_run_seconds", apierr.FieldOutOfRange, "max_run_seconds must be between 60 and "+strconv.Itoa(maxMachineRunSeconds)))
 		}
 		out["max_run_seconds"] = *p.MaxRunSeconds
+	}
+	if p.Accounts != nil {
+		if len(p.Accounts) > maxProfileAccounts {
+			errs = append(errs, apierr.Field("/profile/accounts", apierr.FieldTooLong, "At most 32 accounts"))
+		}
+		seen := map[string]bool{}
+		for i, a := range p.Accounts {
+			// root is offered by profile.root, never by the list; catalog is the reserved run_as of catalog revisions.
+			if !runAsName.MatchString(a) || a == runAsCatalog || a == runAsRoot || seen[a] {
+				errs = append(errs, apierr.Field("/profile/accounts/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Each account is a distinct non-root account name"))
+			}
+			seen[a] = true
+		}
+		out["accounts"] = p.Accounts
+	}
+	if p.Interpreters != nil {
+		seen := map[string]bool{}
+		for i, name := range p.Interpreters {
+			if !slices.Contains(scriptInterpreters(), name) || seen[name] {
+				errs = append(errs, apierr.Field("/profile/interpreters/"+strconv.Itoa(i), apierr.FieldNotInEnum, "Each interpreter is a distinct one of bash, sh, python3"))
+			}
+			seen[name] = true
+		}
+		out["interpreters"] = p.Interpreters
+	}
+	for name, v := range map[string]*bool{"root": p.Root, "managed_scripts": p.ManagedScripts, "launcher": p.Launcher} {
+		if v != nil {
+			out[name] = *v
+		}
 	}
 	if len(errs) > 0 {
 		return nil, apierr.Validation(errs...)
@@ -412,7 +491,7 @@ func heldAttemptIDs(ids []string, slots int) ([]string, error) {
 }
 
 func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
-	var task, taskVersion, policy, pv string
+	var task, taskVersion, policy, pv, kind string
 	var maxRun int
 	var longRun bool
 	var previousLease *time.Time
@@ -431,7 +510,7 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	// hold no slot (managed-scripts.md 3.4): a Local report that is unknown keeps a lease but is not a Central run.
 	// The statement is claimQuery (planning cost and the outer re-check are explained there).
 	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots).
-		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease)
+		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -457,6 +536,17 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 		}
 	}
 	reply := map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}
+	if kind == taskKindScript {
+		// Only a managed_script/1 runner is offered a script revision (taskOfferedSQL), so only it sees these fields;
+		// a catalog claim keeps exactly the older shape. The script has no catalog entry.
+		d, err := loadScriptDelivery(ctx, tx, m.Revision, m.Execution)
+		if err != nil {
+			return nil, false, err
+		}
+		delete(reply, "task_id")
+		delete(reply, "task_version")
+		maps.Copy(reply, d.fields())
+	}
 	if longRun {
 		if err = addCeiling(ctx, tx, reply, m.Attempt, now); err != nil {
 			return nil, false, err
@@ -532,7 +622,7 @@ func remainingSeconds(at, now time.Time) int {
 func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string, generation int64) (any, bool, error) {
 	var st ledger.Status
 	var until time.Time
-	var started, allowed, longRun bool
+	var started, allowed, longRun, rootScript bool
 	// The current lease is the attempt's own; the claim event keeps only the original grant (renewals move it).
 	//
 	// Drain, not kill (managed-scripts.md 2.4): once an attempt has started, a pause, the publication of another
@@ -545,18 +635,18 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 	var ceiling time.Time
 	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,b.capabilities @> ARRAY[$10::text],
  lease.occurred_at+make_interval(secs=>least(r.max_run_seconds,$11::int)+$12::int),
- j.archived_at IS NULL AND c.generation=$8
- AND (s.catalog_id,s.catalog_version,s.policy_id,s.policy_version)=(r.catalog_id,r.catalog_version,r.policy_id,r.policy_version)
+ coalesce(j.archived_at IS NULL AND c.generation=$8 AND `+settingsMatchSQL+` AND `+notRevokedSQL+`
  AND (a.started_at IS NOT NULL OR (j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL
-  AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version))
-  AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds))
+  AND `+taskOfferedSQL+`
+  AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds)),false),
+ r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`'
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
  JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id JOIN cronhub.online_claims c ON c.attempt_id=a.id
  JOIN cronhub.execution_events lease ON lease.attempt_id=a.id AND lease.status='claimed'
  WHERE (a.id,t.id,t.runner_id,t.execution_id,t.revision_id,t.scope_id,t.env)=($1,$2,$3,$4,$5,$6,$7)
  FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability,
-		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second)).Scan(&st, &until, &started, &longRun, &ceiling, &allowed)
+		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second)).Scan(&st, &until, &started, &longRun, &ceiling, &allowed, &rootScript)
 	if err != nil {
 		return nil, false, err
 	}
@@ -630,6 +720,10 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 			return reply, false, err
 		}
 		ok, err := ledger.Ingest(ctx, tx, m.address(), ledger.Event{SourceID: m.Event, Status: ledger.Running, At: now}, now)
+		if err == nil && ok && rootScript {
+			// The first start of this code, account and arguments as root on this runner opens root_new_digest (4.3).
+			err = recordRootStart(ctx, tx, m.Runner, m.Attempt, m.Execution, now)
+		}
 		return reply, ok, err
 	}
 	if m.Event == uuid.Nil || len(m.Log) > 65536 || (m.ExitCode != nil && (*m.ExitCode < math.MinInt32 || *m.ExitCode > math.MaxInt32)) {

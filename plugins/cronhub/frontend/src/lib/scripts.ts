@@ -5,6 +5,16 @@ import { isApiError } from '@hieunyit/webkit-core';
 export const INTERPRETERS = ['bash', 'sh', 'python3'] as const;
 export type Interpreter = (typeof INTERPRETERS)[number];
 
+/** Display name of an interpreter (an unknown one falls back to its raw text). */
+export function interpreterLabel(t: (k: string) => string, i: string): string {
+  switch (i) {
+    case 'bash': return t('script.interpreters.bash');
+    case 'sh': return t('script.interpreters.sh');
+    case 'python3': return t('script.interpreters.python3');
+    default: return i;
+  }
+}
+
 export const PARAMETER_TYPES = ['string', 'integer', 'boolean', 'enum'] as const;
 export type ParameterType = (typeof PARAMETER_TYPES)[number];
 

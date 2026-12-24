@@ -1,9 +1,11 @@
 package scripts
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 
@@ -186,7 +188,7 @@ func secretField(i int, field string) apierr.FieldError {
 }
 
 // ValidateValue checks one value against its contract entry. root additionally applies the fixed safe set to a
-// string, as a Manual parameter of a root revision requires. The message never repeats the value.
+// string or enum value: every string a root script receives must be inside it. The message never repeats the value.
 func ValidateValue(p Param, v any, root bool) error {
 	switch p.Type {
 	case TypeString:
@@ -227,12 +229,13 @@ func ValidateValue(p Param, v any, root bool) error {
 		if !ok {
 			return fmt.Errorf("must be one of the enum values")
 		}
-		for _, e := range p.Values {
-			if e == s {
-				return nil
-			}
+		if !slices.Contains(p.Values, s) {
+			return fmt.Errorf("must be one of the enum values")
 		}
-		return fmt.Errorf("must be one of the enum values")
+		// An enum value reaches a root script as a string like any other (section 6.3).
+		if root && !RootSafeString.MatchString(s) {
+			return fmt.Errorf("must match ^[A-Za-z0-9._:/@+-]{1,256}$")
+		}
 	default:
 		return fmt.Errorf("unknown type")
 	}
@@ -257,8 +260,24 @@ func integerOf(v any) (int64, bool) {
 		if n == math.Trunc(n) && math.Abs(n) <= 1<<53 {
 			return int64(n), true
 		}
+	case json.Number:
+		// A value decoded with UseNumber keeps all 64 bits; "1.0" or "1e3" is not an integer here.
+		if i, err := strconv.ParseInt(n.String(), 10, 64); err == nil {
+			return i, true
+		}
 	}
 	return 0, false
+}
+
+// Canonical returns a valid value in the one form the server stores, digests and delivers: a string, an int64 or a
+// bool. It is applied after ValidateValue, so an integer is whole whatever JSON form it arrived in.
+func Canonical(p Param, v any) any {
+	if p.Type == TypeInteger {
+		if n, ok := integerOf(v); ok {
+			return n
+		}
+	}
+	return v
 }
 
 // RootErrors applies the static part of the root restriction of section 6.3 to a stored contract: a Manual string

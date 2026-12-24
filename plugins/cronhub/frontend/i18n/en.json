@@ -187,7 +187,83 @@
     "policyLine": "Overlap: {{policy}}",
     "policyParallelCount": "Run in parallel (up to {{count}})",
     "maxRunKeep": "Keep current",
-    "maxRunHintRevise": "1 to 360 minutes. Leave it unchanged (or empty) to keep the current value of this job exactly. The workspace limit is {{cap}}, and a target runner may have a lower limit of its own. A runner without long-run support only accepts 1 h."
+    "maxRunHintRevise": "1 to 360 minutes. Leave it unchanged (or empty) to keep the current value of this job exactly. The workspace limit is {{cap}}, and a target runner may have a lower limit of its own. A runner without long-run support only accepts 1 h.",
+    "taskKind": "Task type",
+    "taskKindHint": "A catalog task is one the runner advertises. A managed script is a script version that the runner fetches and runs.",
+    "script": {
+      "rootBadge": "Runs as root",
+      "noParameters": "This version has no parameters.",
+      "rootSafeHint": "Running as root: only letters, digits and . _ : / @ + - are accepted, up to 256 characters.",
+      "useDefault": "Default: {{value}}",
+      "integerRange": "{{min}} to {{max}}",
+      "issue": {
+        "required": "A value is required.",
+        "integer": "Enter a whole number.",
+        "range": "Enter a number from {{min}} to {{max}}.",
+        "enum": "Pick one of the allowed values.",
+        "maxLength": "At most {{max}} characters.",
+        "rootCharset": "A root revision accepts only letters, digits and . _ : / @ + - (up to 256 characters).",
+        "server": "The server refused this value."
+      },
+      "script": "Script",
+      "pickScript": "Pick a script",
+      "scriptOption": "{{name}} ({{slug}})",
+      "archivedOption": "{{name}} (archived)",
+      "version": "Script version",
+      "pickVersion": "Pick a version",
+      "versionRevoked": "Version {{number}} (revoked, cannot be used)",
+      "versionOption": "Version {{number}} · {{digest}}",
+      "versionInfo": "Interpreter: {{interpreter}}. Digest:",
+      "runAs": "Run as",
+      "runAsPickTargets": "Pick the target runners first: only accounts that every target offers are listed.",
+      "runAsNone": "No account is offered by all targets",
+      "pickRunAs": "Pick an account",
+      "runAsRootOption": "root (full system privileges)",
+      "runAsNoneHint": "The selected runners share no account. Pick other targets, or ask the owner of the machines to offer an account in the runner configuration.",
+      "rootWarning": "This script will run as root on every target. Anyone who can change the script or its values can run commands as root. Read the code and the values before you submit.",
+      "rootManualStrings": "Manual text parameters ({{names}}) accept only safe characters on a root revision; the server refuses the revision if the contract cannot guarantee that.",
+      "arguments": "Argument values",
+      "argumentsHint": "Fixed for every scheduled run. Leave a value empty to use the default.",
+      "argumentsHintManual": "Fixed for scheduled runs. A parameter that operators set on a Manual run may stay empty here.",
+      "quotingReminder": "Values reach the script as CRONHUB_PARAM_<NAME> environment variables, never as command-line arguments. Always quote them in the script (\"$CRONHUB_PARAM_NAME\"), never pass them to eval or sh -c, and end a command's options with -- before a value (cp -- \"$CRONHUB_PARAM_SRC\" ...), because a value may start with '-'.",
+      "digest": "Script digest (SHA-256)",
+      "versionLine": "{{slug}} v{{number}}",
+      "noPolicy": "The workspace has no catalog and policy selected yet. Choose them in Settings first.",
+      "versionRevokedError": "This version is revoked and cannot be pinned. Pick another one.",
+      "parameterRefused": "The parameter {{name}} is refused for this revision (a Manual text parameter of a root revision must only allow safe characters).",
+      "targetRefused": "A selected runner does not offer managed scripts or the interpreter of this version.",
+      "argumentsRefused": "The server refused the values of: {{names}}.",
+      "runAsNotOffered": "A target runner does not offer this account.",
+      "runAsRefused": "The server refused this account.",
+      "versionRefused": "The server refused this version for the selected targets.",
+      "targetUnsupported": "{{name}} · {{env}} (no managed scripts or interpreter)",
+      "targetsHint": "Runners that do not advertise managed scripts (managed_script/1) or the interpreter of the version cannot be selected.",
+      "reviewUnavailable": "The script details of this revision are not available.",
+      "reviewTitle": "Script of this revision",
+      "reviewInterpreter": "Interpreter: {{interpreter}}",
+      "reviewRunAs": "Runs as",
+      "rootApproveWarning": "This revision runs the script as root. Read the code and the values as if you were typing them into a root shell.",
+      "reviewRevoked": "This version has been revoked.",
+      "reviewArchived": "This script is archived.",
+      "reviewCode": "Code compared with the active revision",
+      "reviewNoActive": "This job has no active revision yet: the version is shown in full.",
+      "reviewWasCatalog": "The active revision runs a catalog task: this script is new for the job and is shown in full.",
+      "reviewOtherScript": "The active revision runs another script ({{slug}}): this is a new script for the job and is shown in full.",
+      "reviewSameVersion": "Same script version ({{number}}) as the active revision: the code does not change.",
+      "reviewInterpreterChanged": "Interpreter: {{from}} → {{to}}",
+      "reviewRunAsChanged": "Runs as: {{from}} → {{to}}",
+      "reviewContract": "Parameters contract",
+      "reviewContractSame": "The parameters contract is unchanged.",
+      "paramAdded": "Added {{name}}: {{after}}",
+      "paramRemoved": "Removed {{name}} ({{before}})",
+      "paramChanged": "Changed {{name}}: {{before}} → {{after}}",
+      "reviewArguments": "Argument values",
+      "reviewNoArguments": "The revision sets no argument values.",
+      "reviewArgumentsSame": "The argument values are unchanged.",
+      "noManualParameters": "This script has no parameter that operators may set on a Manual run.",
+      "manualArguments": "Values for this run",
+      "manualArgumentsHint": "Only parameters that the script author marked as Manual can be set here. An empty value keeps the default or the value of the revision."
+    }
   },
   "settings": {
     "current": "Active catalog and policy",
@@ -262,6 +338,19 @@
       "created": "Execution created",
       "attempt_started": "{{runner}}, attempt {{number}} started",
       "attempt_finished": "{{runner}}, attempt {{number}} finished"
+    },
+    "script": {
+      "title": "Script",
+      "name": "Script",
+      "version": "Version",
+      "versionNumber": "Version {{number}}",
+      "runAs": "Ran as",
+      "effectiveDigest": "Effective arguments digest (SHA-256)",
+      "manualValues": "Values set on this Manual run",
+      "noManualValues": "No value was set by hand: the defaults and the values of the revision applied.",
+      "argName": "Parameter",
+      "argValue": "Value",
+      "metadataOnly": "Only metadata is shown here. The code is on the script page, for people with the write or approve permission."
     }
   },
   "columns": {
@@ -293,7 +382,9 @@
     "size": "Size",
     "version_number": "Version",
     "author": "Author",
-    "archived": "Archived"
+    "archived": "Archived",
+    "task": "Task",
+    "run_as": "Runs as"
   },
   "actions": {
     "history": "History",
@@ -390,7 +481,12 @@
     "offline_ttl_seconds": "Offline validity (seconds)",
     "max_run_seconds": "Maximum run time (seconds)",
     "concurrency_policy": "Overlap policy",
-    "max_parallel": "Runs at once on one machine"
+    "max_parallel": "Runs at once on one machine",
+    "task_kind": "Task type",
+    "script_version_id": "Script version",
+    "script_digest": "Script digest",
+    "run_as": "Runs as",
+    "arguments": "Argument values"
   },
   "validation": {
     "reasonRequired": "Enter a reason for the audit log.",
@@ -407,7 +503,11 @@
     "contentRequired": "Enter the script source.",
     "contentTooLarge": "The source is larger than 256 KiB.",
     "maxRunInvalid": "Enter whole minutes between 1 and 360, or leave it empty for the default.",
-    "maxParallelInvalid": "Enter a whole number between 2 and 8."
+    "maxParallelInvalid": "Enter a whole number between 2 and 8.",
+    "scriptRequired": "Pick a script.",
+    "scriptVersionRequired": "Pick a version of the script.",
+    "runAsRequired": "Pick the account the script runs as.",
+    "runAsInvalid": "Use a lowercase account name of up to 32 characters: letters, digits, underscore and hyphen."
   },
   "filters": {
     "latest_state": "Revision state",
@@ -436,7 +536,9 @@
     "approval_kind": "Approval",
     "interpreter": "Interpreter",
     "archived": "Archived",
-    "searchScripts": "Search by script name or slug (2+ characters)"
+    "searchScripts": "Search by script name or slug (2+ characters)",
+    "task_kind": "Task type",
+    "run_as": "Runs as"
   },
   "calendar": {
     "start": "From",
@@ -528,7 +630,8 @@
       "runner_offline": "Runner offline",
       "runner_reenroll_required": "Runner needs re-enrollment",
       "local_offline_expired": "Local schedule past its offline limit",
-      "pause_unacknowledged": "Pause not acknowledged by the runner"
+      "pause_unacknowledged": "Pause not acknowledged by the runner",
+      "root_new_digest": "New code started as root"
     },
     "fields": {
       "kind": "Kind",
@@ -677,11 +780,23 @@
         "enumDefault": "The default must be one of the allowed values.",
         "integerDefault": "The default must be a whole number within the range.",
         "maxLength": "The longest value must be a whole number between 1 and 1024."
-      }
+      },
+      "manualShort": "Manual"
     },
     "hiddenMarker": "Hidden character {{code}}",
     "conflictLatest": "Latest version",
     "loadFailed": "The current version of this script could not be loaded, so nothing can be saved. Close the dialog and try again.",
-    "paramPointer": "parameter {{name}} ({{field}})"
+    "paramPointer": "parameter {{name}} ({{field}})",
+    "review": {
+      "defaultIs": "default {{value}}",
+      "maxLengthIs": "at most {{value}} characters",
+      "patternIs": "pattern {{value}}",
+      "rangeIs": "from {{min}} to {{max}}",
+      "valuesAre": "one of: {{values}}"
+    }
+  },
+  "taskKind": {
+    "catalog": "Catalog task",
+    "script": "Managed script"
   }
 }

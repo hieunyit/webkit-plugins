@@ -855,7 +855,9 @@ Value sources:
   `boolean`, or a `string` whose values must match **both** its own `pattern` and the fixed safe set
   `^[A-Za-z0-9._:/@+-]{1,256}$` (no whitespace, quotes, `$`, backtick, `;`, `|`, `&`, `<`, `>`, `*`, `?`). A pattern
   alone is not enough because an author can write a permissive one. Otherwise the revision is refused with `422
-  /parameters/<i>`. The UI explains why.
+  /parameters/<i>`. The UI explains why. As built (B6, §6.9), the set applies to **every string a root script can
+  receive**: revision values, defaults, Manual values, and every value of an `enum` parameter
+  (`/parameters/<i>/values/<j>`), since any of them can be chosen.
 
 **Delivery.** Values reach the script as environment variables `CRONHUB_PARAM_<NAME>`, never as argv, which other users
 can read in `/proc/*/cmdline`, and never by string interpolation. The editor shows a quoting reminder.
@@ -890,9 +892,11 @@ Rollback re-pins the old version and digest and goes through approval again, as 
   interpreter, size}`, plus `run_as`, `arguments` and `max_run_seconds`. For Local, these fields are part of the
   canonical snapshot that `localDigest` and `localDigestOf` hash, so **the grant digest covers the script digest**.
   Changing one byte of the script changes the grant.
-- **Fetch.** `POST /cronhub/runners/{runner_id}/scripts/fetch` is a new route with `MachineOnly("cronhub:runner")` and
-  `MachineIntent` like the other machine routes. Body: binding, `script_version_id`, `sha256`. The answer is
-  `application/octet-stream` with `X-Content-SHA256`, at most 256 KiB.
+- **Fetch.** `POST /cronhub/runners/{runner_id}/scripts/{script_version_id}` is a new route with
+  `MachineOnly("cronhub:runner")` and `MachineIntent` like the other machine routes. Body: the bare machine envelope
+  (`protocol_version`, `runner_id`, `scope_id`, `environment`). The answer is JSON with the content as a string (valid
+  UTF-8 by construction), `sha256`, `interpreter`, `size` and `parameters` (as built in B6, §6.9; the octet-stream
+  form first sketched here was dropped so the reply stays a strict JSON machine message).
 - **Fetch authorization.** The version must be referenced by a revision that has a target attempt claimed by this runner
   and still unfinished, or that is the job's active revision with this runner in `target_ids`. Anything else is `404
   not_found`, so a runner cannot enumerate or read another job's scripts. A revoked version is `409 script_revoked`.
@@ -1016,6 +1020,125 @@ script revision; B5 must record that in the OpenAPI `x-changelog`. There is no i
 B1 deliberately keeps the schema default `max_run_seconds = 3600` (existing and 0.5-written revisions keep the one-hour
 limit). The `min(21600, max_run_cap_seconds)` default for a **new** revision is applied by the application in B2. The
 per-scope script quota counter (`script_bytes`, §6.1) is part of B5, not B1.
+
+### 6.9 Implementation notes (PR B6)
+
+B6 builds the server side of §4.3 and §6.3-6.7. The runner side (R3) is not part of it; the wire below is what R3
+implements.
+
+- **Revision write.** `POST /cronhub/jobs` and `POST /cronhub/jobs/{id}/revisions` take `task_kind` (`catalog` default,
+  `script`), `script_version_id`, `run_as` and `arguments`. A script revision has no `catalog_id`/`catalog_version`
+  (422 when given) and keeps the policy reference. The version must be of the caller's scope (422
+  `/script_version_id` otherwise), not revoked (409 `script_revoked`) and its script not archived (409
+  `script_archived`, the script row is share-locked against a concurrent archive). The digest is the server's. `run_as`
+  is a POSIX-style name (`^[a-z_][a-z0-9_-]{0,31}$`, never `catalog`); `run_as` on a catalog revision is refused, the
+  catalog account stays the machine's (catalog `run_as` and the `task_id@version` code reference of §4.3 are not built).
+  Per target: no `managed_script/1` is 422 `/target_ids/<i>`, an interpreter missing from `profile.interpreters` is 422
+  `/script_version_id`, an account missing from `profile.accounts` (root: `profile.root` not true) is 422 `/run_as` with
+  field code `run_as_not_offered`. A stored revision whose targets no longer qualify is 409 at approve, publish, run
+  and rollback, like the other target rules. Rollback re-pins the source revision's version, digest, account and
+  arguments, refused for a revoked version or an archived script.
+- **Arguments.** Each value matches its parameter (`/arguments/<name>`), integers keep 64 bits (decoded with
+  `UseNumber`), unknown names and `null` are refused, strings pass the text rules and the blocking secret tier. A
+  required parameter needs a revision value or a default, except a `manual` parameter of a Manual job. **Root:** every
+  string a root script can receive (revision values, the non-manual defaults it falls back to, Manual values) must also
+  match `^[A-Za-z0-9._:/@+-]{1,256}$`; a Manual string default is checked by `RootErrors` (`/parameters/<i>/default`), a
+  non-manual default by `/parameters/<i>`, and every value of an enum parameter by `/parameters/<i>/values/<j>` (a
+  revision or Manual enum value is checked again at `/arguments/<name>`). This is stricter than §6.3 (which names Manual values only): an approved
+  value still reaches a root shell, so the same set applies.
+- **Effective arguments.** `effective = defaults ← revision values ← Manual values`, each value canonical (string,
+  int64, bool). `effective_args_digest` is the SHA-256 of `json.Marshal` of that map (keys sorted, no whitespace, integers
+  in base 10), set when the execution is created: the Central tick (`dispatchOne`), the Manual run, the first Local
+  report of a tick. A Manual run also stores `arguments` (the Manual values) and `arguments_digest` (same rule). Catalog
+  executions keep all three NULL (no extra write on the catalog hot path).
+- **Manual run.** `POST /cronhub/jobs/{id}/runs` takes `arguments` (Manual values, `manual: true` parameters only). The
+  values are part of the receipt fingerprint, so the same Idempotency-Key with other values is 422
+  `idempotency_key_reused`; a replay that reaches the ledger compares `arguments_digest` too. The audit entry of `run`
+  carries `arguments`, `arguments_digest`, `run_as`, `script_version_id` and `script_digest`.
+- **Gate for older runners.** `managed_script/1` is the capability (not `scripts/1`). The eligibility SQL used by
+  `claimAttempt`, `machineAttempt`, `dispatchOne` and `reconcileAttempts` is one fragment, `taskOfferedSQL`: a catalog
+  revision needs its catalog entry, a script revision needs `managed_script/1`, `profile.root` for root and a version that
+  is not revoked. The settings half (`settingsMatchSQL`) drops the catalog pair for script revisions. A runner that
+  stops advertising the capability is never offered the revision again; its queued attempts end `policy_denied`.
+- **Heartbeat profile.** Accepts `accounts` (at most 32 distinct names, `root` and `catalog` refused: root is
+  `root: true` only), `root`, `interpreters` (distinct, of `bash`, `sh`, `python3`), `managed_scripts` and `launcher`,
+  stored in `runner_bindings.profile`. A 0.6 runner from before R3 sends none of them and is unaffected.
+- **Revoke effects (§6.7).** Claims, dispatch, Local eligibility and the fetch refuse a revoked version; `machineAttempt`
+  treats it as not allowed even after the start (`notRevokedSQL`), so check answers `canceled` and renew
+  `lease_revoked`; approve, publish, run and rollback answer 409 `script_revoked`; a held Local grant gets `stop` at the
+  next sync. Offline Local runners keep running until their window ends (UI copy states it).
+- **Fetch authorization** (`fetchScriptSQL`, one statement): the version is in the runner's scope and is pinned by (a)
+  the active revision of a live job of the runner's scope and environment that lists the runner in `target_ids`, (b) the
+  revision of an unfinished attempt of the runner (a run drains after the job moved on or was archived), or (c) the
+  revision of a Local assignment the runner has not stopped and whose window has not expired (`valid_until` in the
+  future). Everything else, including a missing version, another
+  runner's job, another scope and an approved-but-unpublished revision, is the same 404 body. The revoked flag is read
+  after that, so 409 `script_revoked` only reaches a runner that may read the version. An archived script is served
+  (its published revisions keep running). A refused fetch is logged (`cronhub: script fetch refused`, with the
+  allowlisted keys `actor` = runner and `target_id` = version; other keys would be `[FILTERED]` by the Webkit log
+  allowlist); fetches are not audited and the plugin API has no metrics registry, so there is no counter yet. The
+  body is the strict envelope: any other machine-message member is 422 `unknown_field`. **Follow-up:** no per-runner
+  rate limit on fetch yet (a fetch costs one indexed query and at most 256 KiB; the runner caches by digest). Add one
+  with the fetch counter if the load run shows abuse or cost.
+- **NULL safety.** Every eligibility fragment (`taskOfferedSQL`, `scriptOfferedSQL`, `settingsMatchSQL`) and the
+  `allowed`/`ready` columns are `coalesce(..., false)`, and the profile is tested with `@>`: profile keys are optional
+  (a heartbeat without a profile clears it to `{}`), and a NULL scanned into a Go bool would roll back a whole
+  dispatch pass (stopping Central dispatch for every job behind it) or answer 500 to check and start.
+- **Executions created elsewhere.** Every path that creates a script execution must call `stampExecution` (today:
+  dispatch, Manual run, Local report). A future rerun path must do the same; as a guard, the claim delivery fills a
+  missing `effective_args_digest` from exactly the values it delivers and never changes a stamped one.
+- **Root first starts and the incident.** `machineAttempt` inserts into `root_first_starts` (`code_ref` =
+  `sha256:<hex>`, `run_as`, `effective_args_digest`, `first_started_at` = the server instant, `attempt_id`)
+  `ON CONFLICT DO NOTHING` in the transaction of the first accepted start of a root script; `localReport` does the same
+  for a started Local tick, at the report instant (the incident window counts from when the center learned of it).
+  `root_new_digest` is derived in the incident pass from rows of the last 24 h: one incident per key (subject
+  `root:<runner>:<code_ref>:<args digest>`, type `assignment`, label `job / runner`), critical, notified by the CH12
+  grouped rounds, resolved automatically 24 h after the start; a manual resolution is a floor, like the failure kinds.
+  Migration **00024** widens the incident kind CHECKs; **00025** builds `job_revisions (script_version_id)` (partial,
+  `CONCURRENTLY`, no transaction).
+- **Audit.** `create_job`, `revise`, `rollback`, `approve` (and `self_approve`), `publish` and `run` gain `run_as`,
+  `script_version_id` and `script_digest` for script revisions; `machine_start` and `machine_local_report` gain `run_as`
+  and `script_digest`.
+- **Reads.** Revisions gain `task_kind`, `script_version_id`, `script_digest`, `run_as`, `arguments` and `script`
+  (script id, slug, name, version number, interpreter, parameters, archived, revoked; never content). Jobs gain the same
+  flat fields and the filters `task_kind` and `run_as`. Runners gain `capabilities` and `profile`. The execution detail
+  gains `task_kind`, `script` (metadata), `arguments` (Manual values) and `effective_args_digest`. Arguments are visible
+  with `cronhub:read`: they are not secrets (the guard refuses secret-shaped values) and §8 lists them on the execution
+  detail; MCP still never returns them.
+
+**Wire contract for R3** (all fields below are sent only to a runner that advertises `managed_script/1`; a catalog
+claim or grant keeps exactly its older shape, so absence of `task_kind` means catalog):
+
+```text
+claim reply (script revision): the usual fields without task_id/task_version, plus
+  "task_kind": "script",
+  "script": {"version_id": <uuid>, "sha256": <64 hex>, "interpreter": "bash"|"sh"|"python3", "size": <bytes>},
+  "run_as": <account name or "root">,
+  "arguments": {<name>: <string|integer|boolean>, ...}      // effective values of this execution
+  (+ max_run_seconds and ceiling_remaining_seconds for long_run/1 runners, as before)
+
+Local grant (offer|run|pause|hold of a script revision): the usual snapshot without task_id/task_version, plus
+  task_kind, script, run_as, arguments (effective values of a scheduled run: defaults ← revision values) and
+  "max_run_seconds": <int>.
+  digest = hex(SHA-256(
+    "cronhub-local-snapshot/2\njob=<job>\nrevision=<revision>\ndialect=<dialect>\nrules=<rules_version>\n" +
+    "schedule=<schedule>\ntimezone=<timezone>\nscript=<version_id>@sha256:<sha256>\ninterpreter=<interpreter>\n" +
+    "run_as=<run_as>\narguments=<canonical JSON of arguments>\npolicy=<policy_id>@<policy_version>\n" +
+    "ttl=<offline_ttl_seconds>\nmax_run=<max_run_seconds>\n"))
+  canonical JSON = keys sorted, no whitespace, integers in base 10 (Go encoding/json of map[string]any)
+  catalog grants keep "cronhub-local-snapshot/1" and their digest unchanged.
+
+fetch: POST /cronhub/runners/{runner_id}/scripts/{version_id}, body {protocol_version:1, runner_id, scope_id,
+  environment}; 200 {protocol_version, script_version_id, sha256, interpreter, size, parameters, content}, 404 not_found
+  (not readable or missing), 409 script_revoked. Verify SHA-256(content) == the claim/grant sha256 before caching or
+  running; a mismatch is policy_denied for the attempt.
+
+environment of the script: CRONHUB_PARAM_<NAME in upper case> per argument; string as is, integer in base 10,
+  boolean "true"/"false"; never argv, never interpolated. A parameter without any value has no variable.
+
+heartbeat profile (new optional fields): accounts [names, never root], root bool, interpreters [bash|sh|python3],
+  managed_scripts bool, launcher bool. Advertise managed_script/1 (and root: true) only while the launcher works.
+```
 
 ## 7. API and OpenAPI
 
@@ -1166,7 +1289,7 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | R2 | S, A review | B3 | Overlap policy Local: `Runs`/`Pending` state, sibling horizon formula, stop/expiry handling |
 | B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
 | B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
-| B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke, `effective_args_digest` and `root_first_starts` writes, `root_new_digest` (critical, notified) |
+| B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke, `effective_args_digest` and `root_first_starts` writes, `root_new_digest` (critical, notified). Migrations **00024** (incident kind) and **00025** (index). **Status: implemented on `feat/cronhub-scripts-b6` (2026-12-24), awaiting review; notes and the R3 wire contract in §6.9.** |
 | R3 | **A writes, S tests** | B6 | Runner: `execution` config, accounts/run_as, interpreter allowlist, cache, memfd, env sanitising, kill-switch files on the local ticker, `reason` field, head+tail capture |
 | R4 | **A writes, S tests** | R3 | `cronhub-task-launcher` (socket + service units, `launcher/1` schema, peer check, own config validation, journal log), `task-exec` helper + exec socket with kill message (§4.4), runner-death handling (socket EOF, startup sweep through the launcher), launcher-unavailable gating + `runner_launcher_unavailable` incident, `setup` packaging, `AccessDenied` tests, supported-host lab proofs and report, README |
 | F1 | S, A review | B5, B4 | UI: scripts tab, editor/diff (write/approve only), revision editor fields, approve dialog notices, Manual typed inputs, badges, publish-dialog copy (drain, Local ~12 h, publish clears pause) |

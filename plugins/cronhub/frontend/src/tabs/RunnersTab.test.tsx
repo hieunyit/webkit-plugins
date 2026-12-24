@@ -1,6 +1,7 @@
 /// <reference types="vitest/globals" />
 import { ApiError } from '@hieunyit/webkit-core';
 import type { Runner } from '../api/client';
+import { noScriptRunner } from '../testing/fixtures';
 import { click, typeInto } from '../testing/harness';
 import { mountAt, settle } from '../testing/router';
 import RunnersTab from './RunnersTab';
@@ -33,7 +34,7 @@ describe('RunnersTab filters', () => {
 });
 
 const runner = (name: string, extra: Partial<Runner> = {}): Runner => ({
-  id: `id-${name}`, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 3, revoked_at: null, disabled_at: null, enabled: true, ...extra,
+  id: `id-${name}`, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 3, revoked_at: null, disabled_at: null, enabled: true, ...noScriptRunner, ...extra,
 });
 const RUNNERS = [
   runner('healthy'),

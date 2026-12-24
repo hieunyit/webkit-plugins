@@ -8,7 +8,7 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client'
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { describeCronHubError } from '../lib/errors';
 import { draftProblems, fromParameter, toParameter, type ParameterDraft } from '../lib/scriptParams';
-import { INTERPRETERS, MAX_SCRIPT_BYTES, byteLength, excerpt, secretProblem, scriptFieldProblems, spaceLikeLines, type SecretBlock, type SecretWarning } from '../lib/scripts';
+import { INTERPRETERS, MAX_SCRIPT_BYTES, byteLength, interpreterLabel, excerpt, secretProblem, scriptFieldProblems, spaceLikeLines, type SecretBlock, type SecretWarning } from '../lib/scripts';
 import { useScopeId } from '../lib/scope';
 import { scriptFormSchema, type ScriptFormValues } from '../lib/validation';
 import { ParametersEditor } from './ParametersEditor';
@@ -318,11 +318,4 @@ function ScriptEditorBody({ open, scriptId, onClose, onSaved }: EditorProps) {
   );
 }
 
-export function interpreterLabel(t: (k: string) => string, i: string): string {
-  switch (i) {
-    case 'bash': return t('script.interpreters.bash');
-    case 'sh': return t('script.interpreters.sh');
-    case 'python3': return t('script.interpreters.python3');
-    default: return i;
-  }
-}
+export { interpreterLabel } from '../lib/scripts';

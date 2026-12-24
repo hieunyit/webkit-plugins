@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -71,7 +72,7 @@ func TestDetailHandlersWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	for k, v := range jobItem {
-		if k != "target_ids" && job[k] != v {
+		if k != "target_ids" && !reflect.DeepEqual(job[k], v) { // arguments is an object (B6)
 			t.Errorf("detail %s = %v, list says %v", k, job[k], v)
 		}
 	}

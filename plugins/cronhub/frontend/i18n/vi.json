@@ -187,7 +187,83 @@
     "policyLine": "Chồng lấp: {{policy}}",
     "policyParallelCount": "Chạy song song (tối đa {{count}})",
     "maxRunKeep": "Giữ giá trị hiện tại",
-    "maxRunHintRevise": "Từ 1 đến 360 phút. Để nguyên (hoặc để trống) để giữ đúng giá trị hiện tại của công việc. Giới hạn của workspace là {{cap}}, và runner đích có thể có giới hạn thấp hơn. Runner không hỗ trợ chạy dài chỉ nhận 1 giờ."
+    "maxRunHintRevise": "Từ 1 đến 360 phút. Để nguyên (hoặc để trống) để giữ đúng giá trị hiện tại của công việc. Giới hạn của workspace là {{cap}}, và runner đích có thể có giới hạn thấp hơn. Runner không hỗ trợ chạy dài chỉ nhận 1 giờ.",
+    "taskKind": "Loại tác vụ",
+    "taskKindHint": "Tác vụ danh mục là tác vụ runner đã quảng bá. Script quản lý là một phiên bản script mà runner tải về rồi chạy.",
+    "script": {
+      "rootBadge": "Chạy với quyền root",
+      "noParameters": "Phiên bản này không có tham số.",
+      "rootSafeHint": "Chạy với quyền root: chỉ nhận chữ cái, chữ số và . _ : / @ + - , tối đa 256 ký tự.",
+      "useDefault": "Mặc định: {{value}}",
+      "integerRange": "{{min}} đến {{max}}",
+      "issue": {
+        "required": "Cần nhập giá trị.",
+        "integer": "Nhập một số nguyên.",
+        "range": "Nhập số từ {{min}} đến {{max}}.",
+        "enum": "Chọn một trong các giá trị cho phép.",
+        "maxLength": "Tối đa {{max}} ký tự.",
+        "rootCharset": "Phiên bản chạy với quyền root chỉ nhận chữ cái, chữ số và . _ : / @ + - (tối đa 256 ký tự).",
+        "server": "Máy chủ từ chối giá trị này."
+      },
+      "script": "Script",
+      "pickScript": "Chọn một script",
+      "scriptOption": "{{name}} ({{slug}})",
+      "archivedOption": "{{name}} (đã lưu trữ)",
+      "version": "Phiên bản script",
+      "pickVersion": "Chọn một phiên bản",
+      "versionRevoked": "Phiên bản {{number}} (đã thu hồi, không dùng được)",
+      "versionOption": "Phiên bản {{number}} · {{digest}}",
+      "versionInfo": "Trình thông dịch: {{interpreter}}. Mã băm:",
+      "runAs": "Chạy với tài khoản",
+      "runAsPickTargets": "Hãy chọn runner đích trước: chỉ liệt kê các tài khoản mà mọi runner đích đều cung cấp.",
+      "runAsNone": "Không có tài khoản nào chung cho mọi runner đích",
+      "pickRunAs": "Chọn một tài khoản",
+      "runAsRootOption": "root (toàn quyền hệ thống)",
+      "runAsNoneHint": "Các runner đã chọn không có tài khoản chung. Hãy chọn runner đích khác, hoặc nhờ chủ máy cấp một tài khoản trong cấu hình runner.",
+      "rootWarning": "Script này sẽ chạy với quyền root trên mọi runner đích. Ai sửa được script hoặc các giá trị của nó đều chạy được lệnh với quyền root. Hãy đọc mã và các giá trị trước khi gửi.",
+      "rootManualStrings": "Với phiên bản chạy root, các tham số chuỗi cho phép nhập tay ({{names}}) chỉ nhận ký tự an toàn; máy chủ từ chối phiên bản nếu hợp đồng tham số không bảo đảm điều đó.",
+      "arguments": "Giá trị tham số",
+      "argumentsHint": "Cố định cho mọi lần chạy theo lịch. Để trống để dùng giá trị mặc định.",
+      "argumentsHintManual": "Cố định cho các lần chạy theo lịch. Tham số mà người vận hành nhập khi chạy tay có thể để trống ở đây.",
+      "quotingReminder": "Giá trị đến script dưới dạng biến môi trường CRONHUB_PARAM_<TÊN>, không bao giờ là đối số dòng lệnh. Luôn đặt trong dấu nháy khi dùng (\"$CRONHUB_PARAM_TÊN\"), không truyền vào eval hay sh -c, và kết thúc tùy chọn của lệnh bằng -- trước giá trị (cp -- \"$CRONHUB_PARAM_SRC\" ...), vì giá trị có thể bắt đầu bằng '-'.",
+      "digest": "Mã băm script (SHA-256)",
+      "versionLine": "{{slug}} v{{number}}",
+      "noPolicy": "Không gian làm việc chưa chọn danh mục và chính sách. Hãy chọn trong Cài đặt trước.",
+      "versionRevokedError": "Phiên bản này đã bị thu hồi nên không ghim được. Hãy chọn phiên bản khác.",
+      "parameterRefused": "Tham số {{name}} bị từ chối cho phiên bản này (tham số chuỗi nhập tay của phiên bản chạy root chỉ được phép nhận ký tự an toàn).",
+      "targetRefused": "Một runner đã chọn không hỗ trợ script quản lý hoặc trình thông dịch của phiên bản này.",
+      "argumentsRefused": "Máy chủ từ chối giá trị của: {{names}}.",
+      "runAsNotOffered": "Một runner đích không cung cấp tài khoản này.",
+      "runAsRefused": "Máy chủ từ chối tài khoản này.",
+      "versionRefused": "Máy chủ từ chối phiên bản này với các runner đã chọn.",
+      "targetUnsupported": "{{name}} · {{env}} (không hỗ trợ script quản lý hoặc trình thông dịch)",
+      "targetsHint": "Runner không quảng bá script quản lý (managed_script/1) hoặc trình thông dịch của phiên bản thì không chọn được.",
+      "reviewUnavailable": "Không có thông tin script của phiên bản job này.",
+      "reviewTitle": "Script của phiên bản này",
+      "reviewInterpreter": "Trình thông dịch: {{interpreter}}",
+      "reviewRunAs": "Chạy với tài khoản",
+      "rootApproveWarning": "Phiên bản này chạy script với quyền root. Hãy đọc mã và các giá trị như thể bạn gõ chúng vào một shell root.",
+      "reviewRevoked": "Phiên bản script này đã bị thu hồi.",
+      "reviewArchived": "Script này đã được lưu trữ.",
+      "reviewCode": "Mã so với phiên bản đang chạy",
+      "reviewNoActive": "Job chưa có phiên bản đang chạy: hiển thị toàn bộ mã của phiên bản.",
+      "reviewWasCatalog": "Phiên bản đang chạy dùng tác vụ danh mục: script này là mới với job và được hiển thị toàn bộ.",
+      "reviewOtherScript": "Phiên bản đang chạy dùng script khác ({{slug}}): đây là script mới với job và được hiển thị toàn bộ.",
+      "reviewSameVersion": "Cùng phiên bản script ({{number}}) với phiên bản đang chạy: mã không thay đổi.",
+      "reviewInterpreterChanged": "Trình thông dịch: {{from}} → {{to}}",
+      "reviewRunAsChanged": "Chạy với tài khoản: {{from}} → {{to}}",
+      "reviewContract": "Hợp đồng tham số",
+      "reviewContractSame": "Hợp đồng tham số không đổi.",
+      "paramAdded": "Thêm {{name}}: {{after}}",
+      "paramRemoved": "Bỏ {{name}} ({{before}})",
+      "paramChanged": "Đổi {{name}}: {{before}} → {{after}}",
+      "reviewArguments": "Giá trị tham số",
+      "reviewNoArguments": "Phiên bản này không đặt giá trị tham số nào.",
+      "reviewArgumentsSame": "Các giá trị tham số không đổi.",
+      "noManualParameters": "Script này không có tham số nào cho phép người vận hành nhập khi chạy tay.",
+      "manualArguments": "Giá trị cho lần chạy này",
+      "manualArgumentsHint": "Chỉ đặt được các tham số mà tác giả script đã đánh dấu cho chạy tay. Để trống thì giữ giá trị mặc định hoặc giá trị của phiên bản job."
+    }
   },
   "settings": {
     "current": "Catalog và chính sách đang dùng",
@@ -262,6 +338,19 @@
       "created": "Tạo lượt thực thi",
       "attempt_started": "{{runner}}, lần thử {{number}} bắt đầu",
       "attempt_finished": "{{runner}}, lần thử {{number}} kết thúc"
+    },
+    "script": {
+      "title": "Script",
+      "name": "Script",
+      "version": "Phiên bản",
+      "versionNumber": "Phiên bản {{number}}",
+      "runAs": "Đã chạy với tài khoản",
+      "effectiveDigest": "Mã băm tham số hiệu lực (SHA-256)",
+      "manualValues": "Giá trị nhập tay ở lần chạy này",
+      "noManualValues": "Không có giá trị nào được nhập tay: áp dụng giá trị mặc định và giá trị của phiên bản job.",
+      "argName": "Tham số",
+      "argValue": "Giá trị",
+      "metadataOnly": "Ở đây chỉ hiển thị thông tin mô tả. Mã nguồn nằm ở trang script, dành cho người có quyền ghi hoặc duyệt."
     }
   },
   "columns": {
@@ -293,7 +382,9 @@
     "size": "Kích thước",
     "version_number": "Phiên bản",
     "author": "Người tạo",
-    "archived": "Lưu trữ"
+    "archived": "Lưu trữ",
+    "task": "Tác vụ",
+    "run_as": "Chạy với tài khoản"
   },
   "actions": {
     "history": "Lịch sử",
@@ -390,7 +481,12 @@
     "offline_ttl_seconds": "Thời hạn ngoại tuyến (giây)",
     "max_run_seconds": "Thời gian chạy tối đa (giây)",
     "concurrency_policy": "Chính sách chồng lấp",
-    "max_parallel": "Số lần chạy cùng lúc trên một máy"
+    "max_parallel": "Số lần chạy cùng lúc trên một máy",
+    "task_kind": "Loại tác vụ",
+    "script_version_id": "Phiên bản script",
+    "script_digest": "Mã băm script",
+    "run_as": "Chạy với tài khoản",
+    "arguments": "Giá trị tham số"
   },
   "validation": {
     "reasonRequired": "Nhập lý do để ghi vào nhật ký kiểm toán.",
@@ -407,7 +503,11 @@
     "contentRequired": "Nhập mã nguồn script.",
     "contentTooLarge": "Mã nguồn lớn hơn 256 KiB.",
     "maxRunInvalid": "Nhập số phút nguyên từ 1 đến 360, hoặc để trống để dùng mặc định.",
-    "maxParallelInvalid": "Nhập một số nguyên từ 2 đến 8."
+    "maxParallelInvalid": "Nhập một số nguyên từ 2 đến 8.",
+    "scriptRequired": "Chọn một script.",
+    "scriptVersionRequired": "Chọn một phiên bản của script.",
+    "runAsRequired": "Chọn tài khoản mà script chạy với.",
+    "runAsInvalid": "Dùng tên tài khoản viết thường, tối đa 32 ký tự: chữ cái, chữ số, dấu gạch dưới và gạch ngang."
   },
   "filters": {
     "latest_state": "Trạng thái phiên bản",
@@ -436,7 +536,9 @@
     "approval_kind": "Cách duyệt",
     "interpreter": "Trình thông dịch",
     "archived": "Lưu trữ",
-    "searchScripts": "Tìm theo tên hoặc slug script (từ 2 ký tự)"
+    "searchScripts": "Tìm theo tên hoặc slug script (từ 2 ký tự)",
+    "task_kind": "Loại tác vụ",
+    "run_as": "Chạy với quyền"
   },
   "calendar": {
     "start": "Từ",
@@ -528,7 +630,8 @@
       "runner_offline": "Runner mất kết nối",
       "runner_reenroll_required": "Runner cần đăng ký lại",
       "local_offline_expired": "Lịch cục bộ quá giới hạn offline",
-      "pause_unacknowledged": "Runner chưa xác nhận tạm dừng"
+      "pause_unacknowledged": "Runner chưa xác nhận tạm dừng",
+      "root_new_digest": "Mã mới chạy với quyền root"
     },
     "fields": {
       "kind": "Loại",
@@ -675,13 +778,25 @@
         "enumDefault": "Giá trị mặc định phải thuộc danh sách cho phép.",
         "integerDefault": "Giá trị mặc định phải là số nguyên trong khoảng.",
         "maxLength": "Độ dài tối đa phải là số nguyên từ 1 đến 1024."
-      }
+      },
+      "manualShort": "Nhập khi chạy tay"
     },
     "bytes_one": "{{count}} byte",
     "spaceLikeNotice_one": "{{count}} dòng có ký tự giống khoảng trắng nhưng không phải dấu cách thường (ví dụ dấu cách không ngắt). Trình xem và so sánh hiển thị nó bằng dấu đánh dấu:",
     "hiddenMarker": "Ký tự ẩn {{code}}",
     "conflictLatest": "Phiên bản mới nhất",
     "loadFailed": "Không tải được phiên bản hiện tại của script nên chưa thể lưu. Hãy đóng hộp thoại và thử lại.",
-    "paramPointer": "tham số {{name}} ({{field}})"
+    "paramPointer": "tham số {{name}} ({{field}})",
+    "review": {
+      "defaultIs": "mặc định {{value}}",
+      "maxLengthIs": "tối đa {{value}} ký tự",
+      "patternIs": "mẫu {{value}}",
+      "rangeIs": "từ {{min}} đến {{max}}",
+      "valuesAre": "một trong: {{values}}"
+    }
+  },
+  "taskKind": {
+    "catalog": "Tác vụ danh mục",
+    "script": "Script quản lý"
   }
 }

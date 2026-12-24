@@ -66,3 +66,11 @@ export function runnerLog(): string {
     return String(e);
   }
 }
+
+/**
+ * A second runner that is bound but never started (no container, so no heartbeat that could overwrite what it
+ * advertises). The real webkit-runner cannot advertise managed_script/1 yet, so the revision checks of script jobs are
+ * exercised against a binding whose capabilities and profile are written directly. Creating, approving and publishing
+ * a revision do not need the runner to be online.
+ */
+export const SCRIPT_PROFILE = { accounts: ['backup'], root: true, interpreters: ['bash', 'sh'], managed_scripts: true, launcher: true } as const;

@@ -706,6 +706,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/runners/{runner_id}/scripts/{script_version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Runner script fetch
+         * @description The code of a script version the runner is meant to run: one pinned by the active revision of a live job of its scope and environment that targets it, by the revision of one of its unfinished attempts, or by the revision of a Local schedule it still owns. Anything else (another runner or scope, a version nothing it runs pins, a version that does not exist) is 404 not_found with the same body. A revoked version is 409 script_revoked, answered only to a runner that may read it. Not audited (heartbeat class); a refused fetch is logged. The runner checks the SHA-256 of content against the digest of its claim or grant before it runs anything.
+         */
+        post: operations["runnerScriptFetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/runners/{runner_id}/local/report": {
         parameters: {
             query?: never;
@@ -961,6 +981,9 @@ export interface components {
             revoked_at: string | null;
             disabled_at: string | null;
             enabled: boolean;
+            /** @description Capabilities the runner advertised in its last heartbeat (name/version). */
+            capabilities: string[];
+            profile: components["schemas"]["RunnerProfile"];
         };
         Incident: {
             /** Format: uuid */
@@ -969,7 +992,7 @@ export interface components {
             scope_id: string;
             env: string | null;
             /** @enum {string} */
-            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged";
+            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest";
             /** @enum {string} */
             severity: "critical" | "warning";
             /** @enum {string} */
@@ -1053,8 +1076,10 @@ export interface components {
             latest_state: string;
             /** @description Approval label of the latest revision once approved (self = approved by its own author); null before. */
             latest_approval_kind?: ("independent" | "self") | null;
-            catalog_id: string;
-            catalog_version: string;
+            /** @description null for a script job (task_kind script) */
+            catalog_id: string | null;
+            /** @description null for a script job (task_kind script) */
+            catalog_version: string | null;
             policy_id: string;
             policy_version: string;
             mode: string;
@@ -1071,6 +1096,15 @@ export interface components {
             concurrency_policy: "skip" | "queue" | "parallel";
             /** @description Simultaneous runs per machine of the latest revision (2-8 with parallel, otherwise 1). */
             max_parallel: number;
+            /**
+             * @description Task kind of the latest revision.
+             * @enum {string}
+             */
+            task_kind: "catalog" | "script";
+            script_version_id: string | null;
+            script_digest: string | null;
+            run_as: string;
+            arguments: components["schemas"]["ArgumentValues"];
         };
         JobDetail: components["schemas"]["Job"] & {
             /** Format: date-time */
@@ -1095,6 +1129,26 @@ export interface components {
             parent_id: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @enum {string} */
+            task_kind: "catalog" | "script";
+            /** @description The script a script execution ran (metadata; the source is on the script version route with its own permission); null for a catalog execution. */
+            script: {
+                /** Format: uuid */
+                script_id: string;
+                slug: string;
+                name: string;
+                /** Format: uuid */
+                script_version_id: string;
+                version_number: number;
+                sha256: string;
+                /** @enum {string} */
+                interpreter: "bash" | "sh" | "python3";
+                run_as: string;
+            } | null;
+            /** @description The Manual values of a Manual run of a script job; null otherwise. */
+            arguments: components["schemas"]["ArgumentValues"] | null;
+            /** @description SHA-256 (hex) of the canonical JSON of the effective arguments (defaults, revision values, Manual values); null for a catalog execution. */
+            effective_args_digest: string | null;
             targets: {
                 /** Format: uuid */
                 id: string;
@@ -1187,6 +1241,36 @@ export interface components {
             approval_kind?: "independent" | "self" | null;
             /** @description True when the approver authored a script version this revision introduces; null until approved. */
             script_author_approved?: boolean | null;
+            /** @enum {string} */
+            task_kind: "catalog" | "script";
+            /**
+             * Format: uuid
+             * @description The pinned script version; null for a catalog revision.
+             */
+            script_version_id: string | null;
+            /** @description SHA-256 (hex) of the pinned version, fixed when the revision was written; null for a catalog revision. */
+            script_digest: string | null;
+            /** @description The account of a script revision (root is labelled in the UI); catalog for a catalog revision. */
+            run_as: string;
+            arguments: components["schemas"]["ArgumentValues"];
+            script: components["schemas"]["RevisionScript"] | null;
+        };
+        /** @description The script version a script revision pins (metadata only; the source is on the script version route with its own permission). */
+        RevisionScript: {
+            /** Format: uuid */
+            script_id: string;
+            slug: string;
+            name: string;
+            version_number: number;
+            /** @enum {string} */
+            interpreter: "bash" | "sh" | "python3";
+            parameters: components["schemas"]["ScriptParameter"][];
+            archived: boolean;
+            revoked: boolean;
+        };
+        /** @description Parameter values by name: string, integer or boolean. */
+        ArgumentValues: {
+            [key: string]: string | number | boolean;
         };
         JobRevisionList: {
             items: components["schemas"]["JobRevision"][];
@@ -1249,8 +1333,8 @@ export interface components {
         CreateJob: {
             env: string;
             slug: string;
-            catalog_id: string;
-            catalog_version: string;
+            catalog_id?: string;
+            catalog_version?: string;
             policy_id: string;
             policy_version: string;
             mode: string;
@@ -1268,11 +1352,27 @@ export interface components {
             concurrency_policy?: "skip" | "queue" | "parallel";
             /** @description Simultaneous runs per machine. 2-8 with parallel (422 /max_parallel when missing or out of range), otherwise 1. */
             max_parallel?: number;
+            /**
+             * @description catalog (default) runs a catalog entry of the runner; script runs a managed script version (B6). A script revision has no catalog_id or catalog_version (422 when given); policy_id and policy_version stay required.
+             * @enum {string}
+             */
+            task_kind?: "catalog" | "script";
+            /**
+             * Format: uuid
+             * @description Script revisions only: the version to pin, of a script of this workspace (422 /script_version_id otherwise). The server pins its digest; a revoked version is 409 script_revoked, an archived script 409 script_archived. Every target must advertise managed_script/1 (422 /target_ids/<i>) and the interpreter (422 /script_version_id).
+             */
+            script_version_id?: string;
+            /** @description Script revisions only: the account the script runs as. Every target must advertise it in its heartbeat profile (accounts, or root true for root), otherwise 422 /run_as with field code run_as_not_offered. */
+            run_as?: string;
+            /** @description Script revisions only: parameter values fixed for every run, validated against the version's parameters contract (422 /arguments/<name>). Every required parameter needs a value or a default, except a manual parameter of a manual job. When run_as is root every string a script receives (values and defaults) must also match ^[A-Za-z0-9._:/@+-]{1,256}$ (422 /arguments/<name> or /parameters/<i>). Values matching the secret guard are refused. */
+            arguments?: {
+                [key: string]: string | number | boolean;
+            };
             reason: string;
         };
         CreateRevision: {
-            catalog_id: string;
-            catalog_version: string;
+            catalog_id?: string;
+            catalog_version?: string;
             policy_id: string;
             policy_version: string;
             mode: string;
@@ -1283,6 +1383,29 @@ export interface components {
             offline_ttl_seconds?: number;
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
+            /**
+             * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision accepts only skip until R2.
+             * @enum {string}
+             */
+            concurrency_policy?: "skip" | "queue" | "parallel";
+            /** @description Simultaneous runs per machine. 2-8 with parallel (422 /max_parallel when missing or out of range), otherwise 1. */
+            max_parallel?: number;
+            /**
+             * @description catalog (default) runs a catalog entry of the runner; script runs a managed script version (B6). A script revision has no catalog_id or catalog_version (422 when given); policy_id and policy_version stay required.
+             * @enum {string}
+             */
+            task_kind?: "catalog" | "script";
+            /**
+             * Format: uuid
+             * @description Script revisions only: the version to pin, of a script of this workspace (422 /script_version_id otherwise). The server pins its digest; a revoked version is 409 script_revoked, an archived script 409 script_archived. Every target must advertise managed_script/1 (422 /target_ids/<i>) and the interpreter (422 /script_version_id).
+             */
+            script_version_id?: string;
+            /** @description Script revisions only: the account the script runs as. Every target must advertise it in its heartbeat profile (accounts, or root true for root), otherwise 422 /run_as with field code run_as_not_offered. */
+            run_as?: string;
+            /** @description Script revisions only: parameter values fixed for every run, validated against the version's parameters contract (422 /arguments/<name>). Every required parameter needs a value or a default, except a manual parameter of a manual job. When run_as is root every string a script receives (values and defaults) must also match ^[A-Za-z0-9._:/@+-]{1,256}$ (422 /arguments/<name> or /parameters/<i>). Values matching the secret guard are refused. */
+            arguments?: {
+                [key: string]: string | number | boolean;
+            };
             reason: string;
         };
         CreateRunner: {
@@ -1294,6 +1417,13 @@ export interface components {
         };
         Reason: {
             reason: string;
+        };
+        RunRequest: {
+            reason: string;
+            /** @description Manual values of a script job (B6): only parameters marked manual, validated against the published script version (422 /arguments/<name>; a string of a root revision must also match ^[A-Za-z0-9._:/@+-]{1,256}$). After merging defaults, revision values and these, every required parameter needs a value. Stored on the execution with their digest (arguments_digest) and audited; part of the Idempotency-Key fingerprint, so the same key with other values is 422 idempotency_key_reused. A catalog job refuses arguments (422 /arguments). */
+            arguments?: {
+                [key: string]: string | number | boolean;
+            };
         };
         ReconcileRequest: {
             /**
@@ -1420,6 +1550,20 @@ export interface components {
             exit_code: number | null;
             chunks: components["schemas"]["LogChunk"][];
         };
+        /** @description The heartbeat profile as stored ({} when the runner sent none). */
+        RunnerProfile: {
+            slots?: number;
+            max_run_seconds?: number;
+            /** @description Account names a script revision may run_as on this machine (distinct, never root or catalog, at most 32). */
+            accounts?: string[];
+            /** @description true when the machine opted in to root for this scope and environment (allow_root) and the launcher is available. */
+            root?: boolean;
+            /** @description Interpreters the machine has (bash, sh, python3), distinct. */
+            interpreters?: ("bash" | "sh" | "python3")[];
+            managed_scripts?: boolean;
+            /** @description false when the task launcher is unavailable (the runner then advertises neither managed_script/1 nor root). */
+            launcher?: boolean;
+        };
         MachineIdentity: {
             protocol_version: number;
             /** Format: uuid */
@@ -1438,10 +1582,19 @@ export interface components {
             tasks?: components["schemas"]["TaskRef"][];
             /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
-            /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. Omitting it clears the stored profile. */
+            /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
             profile?: {
                 slots?: number;
                 max_run_seconds?: number;
+                /** @description Account names a script revision may run_as on this machine (distinct, never root or catalog, at most 32). */
+                accounts?: string[];
+                /** @description true when the machine opted in to root for this scope and environment (allow_root) and the launcher is available. */
+                root?: boolean;
+                /** @description Interpreters the machine has (bash, sh, python3), distinct. */
+                interpreters?: ("bash" | "sh" | "python3")[];
+                managed_scripts?: boolean;
+                /** @description false when the task launcher is unavailable (the runner then advertises neither managed_script/1 nor root). */
+                launcher?: boolean;
             };
         };
         ClaimRequest: {
@@ -1577,8 +1730,10 @@ export interface components {
             attempt_id: string;
             /** Format: uuid */
             revision_id: string;
-            task_id: string;
-            task_version: string;
+            /** @description Catalog entry; absent for a script revision. */
+            task_id?: string;
+            /** @description Catalog entry; absent for a script revision. */
+            task_version?: string;
             policy_id: string;
             policy_version: string;
             /** Format: date-time */
@@ -1587,6 +1742,16 @@ export interface components {
             max_run_seconds?: number;
             /** @description Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1. */
             ceiling_remaining_seconds?: number;
+            /**
+             * @description script for a script revision (only ever sent to a runner that advertises managed_script/1); absent for a catalog revision.
+             * @enum {string}
+             */
+            task_kind?: "script";
+            script?: components["schemas"]["ScriptRef"];
+            /** @description Account to run as (root only through the machine opt-in; the runner re-checks and answers policy_denied otherwise). */
+            run_as?: string;
+            /** @description Effective parameter values (defaults, then revision values, then Manual values). Delivered to the script as environment variables CRONHUB_PARAM_<NAME upper-cased>; a string as is, an integer in base 10, a boolean as true or false; never as argv. */
+            arguments?: components["schemas"]["ArgumentValues"];
         };
         RenewLease: {
             protocol_version: number;
@@ -1662,6 +1827,18 @@ export interface components {
             policy_id?: string;
             policy_version?: string;
             offline_ttl_seconds?: number;
+            /**
+             * @description script for a script revision (only ever sent to a runner that advertises managed_script/1); absent for a catalog revision.
+             * @enum {string}
+             */
+            task_kind?: "script";
+            script?: components["schemas"]["ScriptRef"];
+            /** @description Account to run as (root only through the machine opt-in; the runner re-checks and answers policy_denied otherwise). */
+            run_as?: string;
+            /** @description Effective parameter values (defaults, then revision values, then Manual values). Delivered to the script as environment variables CRONHUB_PARAM_<NAME upper-cased>; a string as is, an integer in base 10, a boolean as true or false; never as argv. */
+            arguments?: components["schemas"]["ArgumentValues"];
+            /** @description Script snapshots only: the run maximum, covered by the digest. */
+            max_run_seconds?: number;
             /** Format: date-time */
             effective_from?: string;
             /** @description The window left on the server clock when it answered; the runner measures it from before it sent the request. */
@@ -1741,6 +1918,27 @@ export interface components {
             expires_at: string;
             /** @description Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock. Sent only to a runner that advertises long_run/1. */
             ceiling_remaining_seconds?: number;
+        };
+        /** @description The pinned script version of a claim or grant. The runner fetches the content (POST /cronhub/runners/{runner_id}/scripts/{version_id}) when its cache has no entry for sha256, and runs it only when the SHA-256 of the bytes equals sha256. */
+        ScriptRef: {
+            /** Format: uuid */
+            version_id: string;
+            sha256: string;
+            /** @enum {string} */
+            interpreter: "bash" | "sh" | "python3";
+            size: number;
+        };
+        ScriptFetch: {
+            protocol_version: number;
+            /** Format: uuid */
+            script_version_id: string;
+            sha256: string;
+            /** @enum {string} */
+            interpreter: "bash" | "sh" | "python3";
+            size: number;
+            parameters: components["schemas"]["ScriptParameter"][];
+            /** @description The script, valid UTF-8 with LF line ends (exactly the bytes the digest covers). */
+            content: string;
         };
         /** @description One entry of the parameters contract of a script version. Values reach the script as CRONHUB_PARAM_<NAME> environment variables. */
         ScriptParameter: {
@@ -2172,6 +2370,10 @@ export interface operations {
                 approval_kind?: "independent" | "self";
                 /** @description Environment, lowercase */
                 env?: string;
+                /** @description Task kind of the latest revision; a comma list matches any */
+                task_kind?: "catalog" | "script";
+                /** @description Account of the latest revision (root lists the jobs that run as root); a comma list matches any */
+                run_as?: string;
                 /** @description Case-insensitive substring of the job slug, 2 to 128 characters */
                 q?: string;
             };
@@ -3779,7 +3981,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Reason"];
+                "application/json": components["schemas"]["RunRequest"];
             };
         };
         responses: {
@@ -5057,7 +5259,7 @@ export interface operations {
                 /** @description Severity; a comma list matches any */
                 severity?: "critical" | "warning";
                 /** @description Incident kind; a comma list matches any */
-                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged";
+                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest";
                 /** @description Environment, lowercase */
                 env?: string;
                 /** @description Job id (canonical UUIDs, comma list) */
@@ -6769,6 +6971,123 @@ export interface operations {
                 };
             };
             /** @description Conflicting state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (errors[] carries pointer or parameter) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runnerScriptFetch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                script_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineIdentity"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptFetch"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine credential required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Machine authorization denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Runner binding outside scope or missing, or a script version the runner may not read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description script_revoked */
             409: {
                 headers: {
                     [name: string]: unknown;

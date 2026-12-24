@@ -59,16 +59,25 @@ type changeRequest struct {
 	Content                  string          `json:"content,omitempty"`
 	Parameters               []scripts.Param `json:"parameters,omitempty"`
 	AcknowledgeSecretWarning bool            `json:"acknowledge_secret_warning,omitempty"`
-	Reason                   string          `json:"reason" validate:"trim,required,runes=..512"`
+	// Script revisions (create_job and revise, B6): task_kind script pins script_version_id (the digest is the server's),
+	// run_as names an account every target advertises, arguments fix parameter values. arguments is also the Manual
+	// values of a run.
+	TaskKind        string                     `json:"task_kind,omitempty"`
+	ScriptVersionID *uuid.UUID                 `json:"script_version_id,omitempty"`
+	RunAs           string                     `json:"run_as,omitempty"`
+	Arguments       map[string]json.RawMessage `json:"arguments,omitempty"`
+	Reason          string                     `json:"reason" validate:"trim,required,runes=..512"`
 }
 type change struct {
 	changeRequest
 	scope, actor, key, id, revision uuid.UUID
 	version                         governance.Version
 	number                          int // script version number of the path ({version})
-	now                             time.Time
-	op                              string
-	machines                        module.Machines
+	// pin is the script version a script revision pins, read by the revision write (nil for a catalog revision).
+	pin      *scriptPin
+	now      time.Time
+	op       string
+	machines module.Machines
 }
 type changed struct {
 	ID       uuid.UUID          `json:"id"`
@@ -150,6 +159,9 @@ var auditLabels = map[string][2]string{
 	"revoke_script_version": {"Thu hồi phiên bản script", "Revoke script version"},
 }
 
+// revisionScriptAuditFields are the audit fields of a script revision (managed-scripts.md section 4.3).
+var revisionScriptAuditFields = []string{"run_as", "script_version_id", "script_digest"}
+
 // scriptAuditFields are the allowlisted audit fields of the script writes. Content is never one of them.
 var scriptAuditFields = map[string][]string{
 	"create_script":         {"script_version_id", "version_number", "sha256", "interpreter", "size_bytes", "secret_warning_acknowledged", "secret_warning_lines"},
@@ -176,15 +188,31 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		if o.op == "publish" {
 			fields = append(fields, "approval_kind", "script_author_approved")
 		}
+		// Script revisions (section 4.3): the account and the pinned version ride on every revision write and
+		// transition; a Manual run also records its values.
+		switch o.op {
+		case "create_job", "revise", "rollback", "approve", "publish":
+			fields = append(fields, revisionScriptAuditFields...)
+		case "run":
+			fields = append(append(fields, revisionScriptAuditFields...), "arguments", "arguments_digest")
+		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
-	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields("version", "revision_id", "approval_kind", "script_author_approved"))
+	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields(append([]string{"version", "revision_id", "approval_kind", "script_author_approved"}, revisionScriptAuditFields...)...))
 	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
-		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id"))
+		fields := []string{"runner_id", "generation", "revision_id"}
+		if op == "start" {
+			fields = append(fields, "run_as", "script_digest")
+		}
+		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}
 	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report"} {
-		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields("runner_id", "generation", "revision_id", "job_id", "attempt_id"))
+		fields := []string{"runner_id", "generation", "revision_id", "job_id", "attempt_id"}
+		if op == "local_report" {
+			fields = append(fields, "run_as", "script_digest")
+		}
+		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}
 	return out
 }

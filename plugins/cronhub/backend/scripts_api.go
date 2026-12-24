@@ -66,6 +66,20 @@ func refuseForeignScriptFields(op string, c changeRequest) error {
 		}
 	}
 	if field == "" {
+		// The script revision fields belong to the revision writes; arguments also to a Manual run.
+		revision := op == "create_job" || op == "revise"
+		switch {
+		case !revision && c.TaskKind != "":
+			field = "/task_kind"
+		case !revision && c.ScriptVersionID != nil:
+			field = "/script_version_id"
+		case !revision && c.RunAs != "":
+			field = "/run_as"
+		case !revision && op != "run" && c.Arguments != nil:
+			field = "/arguments"
+		}
+	}
+	if field == "" {
 		return nil
 	}
 	return invalidField(field, apierr.FieldUnknownField, "This field does not apply to this operation")
