@@ -41,7 +41,8 @@ const detailExecutionSQL = `SELECT jsonb_build_object('id',e.id,'scope_id',e.sco
  'arguments',e.arguments,'effective_args_digest',encode(e.effective_args_digest,'hex'),
  'created_at',e.created_at,'targets',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'runner_id',t.runner_id,
    'runner_name',t.runner_name,'revision_id',t.revision_id,'attempts',coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id,
-     'attempt_no',a.attempt_no,'status',a.status,'version',a.version,'started_at',a.started_at,'finished_at',a.finished_at)
+     'attempt_no',a.attempt_no,'status',a.status,'version',a.version,'started_at',a.started_at,'finished_at',a.finished_at,
+     'reason',(SELECT ar.reason FROM cronhub.attempt_results ar WHERE ar.attempt_id=a.id ORDER BY (ar.status='unknown') LIMIT 1))
      ORDER BY a.attempt_no) FROM cronhub.execution_attempts a WHERE a.target_id=t.id),'[]'::jsonb)) ORDER BY t.runner_name,t.id)
    FROM cronhub.execution_targets t WHERE t.execution_id=e.id),'[]'::jsonb)),
  coalesce((SELECT sum(a.version) FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id WHERE t.execution_id=e.id),0)::bigint

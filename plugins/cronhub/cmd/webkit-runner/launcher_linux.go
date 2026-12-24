@@ -1,0 +1,516 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+// cronhub-task-launcher (managed-scripts.md 4.4, D10): a small root service, started by its socket, that starts, stops,
+// kills and lists cronhub-task-<uuid> transient units for the runner and nothing else. It is the only CronHub process
+// that talks to systemd; the runner's unit cannot reach the bus. It authenticates its caller (uid 0 in
+// webkit-runner.service's cgroup), re-reads and re-validates runner.json and the kill-switch files on every request, and
+// builds every unit property from that configuration and the parsed attempt UUID, never from free text.
+
+const (
+	// launcherSchema is the launcher/1 request schema version ("v"). A package upgrade that keeps the schema keeps 1,
+	// so a runner still draining keeps stop, kill, status and list against a newer launcher.
+	launcherSchema = 1
+	launcherSocket = "/run/cronhub-task-launcher.sock"
+	maxLauncherReq = 4096
+	// runnerUnit and runnerCgroup identify the only caller the launcher serves.
+	runnerUnit   = "webkit-runner.service"
+	runnerCgroup = "/system.slice/" + runnerUnit
+	taskPrefix   = "cronhub-task-"
+	// execSocketPath is where the runner waits for the task-exec helpers (RuntimeDirectory=webkit-runner).
+	execSocketPath = "/run/webkit-runner/exec.sock"
+	// deadline_seconds bounds: at least a minute, at most the machine cap plus a minute.
+	minTaskDeadline  = 60
+	runtimeMaxMargin = 60
+	// maxLauncherConns bounds concurrent requests; more wait in the accept queue (never closed): a runner holds at
+	// most maxCentralSlots + maxLocalSlots tasks, each with at most one request in flight, plus its probe.
+	maxLauncherConns  = 128
+	launcherIOTimeout = 30 * time.Second
+
+	capSetgid    = 6
+	capSetuid    = 7
+	capWakeAlarm = 35
+)
+
+// Stable error codes of a launcher reply.
+const (
+	launcherErrPeer        = "peer_refused"
+	launcherErrTooLarge    = "request_too_large"
+	launcherErrMalformed   = "malformed"
+	launcherErrVersion     = "unsupported_version"
+	launcherErrOp          = "unknown_op"
+	launcherErrBadRequest  = "bad_request"
+	launcherErrConfig      = "config_invalid"
+	launcherErrDenyScripts = "deny_scripts"
+	launcherErrScriptsOff  = "managed_scripts_disabled"
+	launcherErrDenyRoot    = "deny_root"
+	launcherErrRootOff     = "root_not_allowed"
+	launcherErrJob         = "job_not_allowed"
+	launcherErrAccount     = "unknown_account"
+	launcherErrDeadline    = "deadline_out_of_range"
+	launcherErrSystemd     = "systemd_error"
+)
+
+var taskUnitPattern = regexp.MustCompile(`^cronhub-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$`)
+
+func taskUnitName(id string) string { return taskPrefix + id + ".service" }
+
+// launcherRequest is the launcher/1 schema: one JSON object per connection, at most 4 KiB, unknown fields refused.
+type launcherRequest struct {
+	V               int    `json:"v"`
+	Op              string `json:"op"`
+	AttemptID       string `json:"attempt_id,omitempty"`
+	Kind            string `json:"kind,omitempty"`
+	JobID           string `json:"job_id,omitempty"`
+	Account         string `json:"account,omitempty"`
+	DeadlineSeconds int    `json:"deadline_seconds,omitempty"`
+}
+
+type launcherReply struct {
+	V              int      `json:"v"`
+	OK             bool     `json:"ok"`
+	Error          string   `json:"error,omitempty"`
+	Units          []string `json:"units,omitempty"`
+	Loaded         bool     `json:"loaded,omitempty"`
+	ActiveState    string   `json:"active_state,omitempty"`
+	Result         string   `json:"result,omitempty"`
+	ExecMainCode   int32    `json:"exec_main_code,omitempty"`
+	ExecMainStatus int32    `json:"exec_main_status,omitempty"`
+}
+
+type launcher struct {
+	configPath string
+	// load reads and validates runner.json on every request (loadConfig; tests replace it, they do not run as root).
+	load    func(path string) (config, error)
+	manager unitManager
+	helper  string
+	peer    peerIdentify
+	// version is the systemd major version, read once at start; 0 if it could not be read (then the properties of
+	// the oldest supported version, 239, are used: Type=simple and no OOMPolicy).
+	version int
+	// unified reports a pure cgroup v2 host; elsewhere MemoryLimit= is set next to MemoryMax=.
+	unified func() bool
+	conns   chan struct{}
+}
+
+func (l *launcher) denyFile(name string) string {
+	return filepath.Join(filepath.Dir(l.configPath), name)
+}
+
+// runLauncher is `webkit-runner launcher`. It never opens a network socket.
+func runLauncher(args []string) error {
+	if err := setNonDumpable(); err != nil {
+		return err
+	}
+	if len(args) != 2 || args[0] != "--config" || !cleanAbs(args[1]) {
+		return errors.New("usage: webkit-runner launcher --config PATH")
+	}
+	if os.Geteuid() != 0 {
+		return errors.New("the task launcher must run as root")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	helper, err := trustedExecutable(self)
+	if err != nil {
+		return fmt.Errorf("the launcher binary is not a protected root-owned executable: %w", err)
+	}
+	listener, err := activatedListener()
+	if err != nil {
+		return err
+	}
+	l := &launcher{configPath: args[1], load: loadConfig, manager: newSystemdBus(), helper: helper, peer: identifyPeer, unified: cgroupUnified,
+		conns: make(chan struct{}, maxLauncherConns)}
+	if v, err := l.manager.Version(); err != nil {
+		log.Printf("launcher: cannot read the systemd version (%v); using the systemd 239 property set", err)
+	} else {
+		l.version = v
+	}
+	log.Printf("launcher: serving launcher/%d for %s (systemd %d)", launcherSchema, runnerCgroup, l.version)
+	for {
+		l.conns <- struct{}{} // a free place first, then accept: excess requests wait, none is dropped
+		conn, err := listener.AcceptUnix()
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer func() { <-l.conns }()
+			l.serve(conn)
+		}()
+	}
+}
+
+// activatedListener takes the socket systemd passes (LISTEN_FDS=1, fd 3). The launcher is only started by its socket
+// unit, which owns the path and its mode (0600, root).
+func activatedListener() (*net.UnixListener, error) {
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
+		return nil, errors.New("start the launcher through cronhub-task-launcher.socket")
+	}
+	_ = os.Unsetenv("LISTEN_PID")
+	_ = os.Unsetenv("LISTEN_FDS")
+	_ = os.Unsetenv("LISTEN_FDNAMES")
+	syscall.CloseOnExec(3)
+	file := os.NewFile(3, "cronhub-task-launcher.socket")
+	ln, err := net.FileListener(file)
+	file.Close()
+	if err != nil {
+		return nil, err
+	}
+	unix, ok := ln.(*net.UnixListener)
+	if !ok {
+		ln.Close()
+		return nil, errors.New("the activation socket is not a unix stream socket")
+	}
+	return unix, nil
+}
+
+func cgroupUnified() bool {
+	_, err := os.Stat("/sys/fs/cgroup/cgroup.controllers")
+	return err == nil
+}
+
+// setNonDumpable is the first action of the launcher and of task-exec (4.4, "Not readable by the runner").
+func setNonDumpable() error {
+	const prSetDumpable = 4
+	if _, _, errno := syscall.RawSyscall6(syscall.SYS_PRCTL, prSetDumpable, 0, 0, 0, 0, 0); errno != 0 {
+		return fmt.Errorf("prctl(PR_SET_DUMPABLE, 0): %w", errno)
+	}
+	return nil
+}
+
+// serve handles one connection: peer check, one request, one reply.
+func (l *launcher) serve(conn *net.UnixConn) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(launcherIOTimeout))
+	reply, _ := l.handle(conn)
+	reply.V = launcherSchema
+	data, _ := encodeJSONLine(reply)
+	_ = conn.SetDeadline(time.Now().Add(launcherIOTimeout))
+	_, _ = conn.Write(data)
+}
+
+func (l *launcher) handle(conn *net.UnixConn) (launcherReply, launcherRequest) {
+	var req launcherRequest
+	cgroup, recheck, err := l.peer(conn)
+	if err == nil && cgroup != runnerCgroup {
+		err = fmt.Errorf("peer cgroup %q is not %q", cgroup, runnerCgroup)
+	}
+	if err != nil {
+		log.Printf("launcher: refused a connection: outcome=%s detail=%q", launcherErrPeer, err.Error())
+		return launcherReply{Error: launcherErrPeer}, req
+	}
+	raw, err := io.ReadAll(io.LimitReader(conn, maxLauncherReq+1))
+	if err != nil || len(raw) > maxLauncherReq {
+		log.Printf("launcher: refused a request: outcome=%s", launcherErrTooLarge)
+		return launcherReply{Error: launcherErrTooLarge}, req
+	}
+	if recheck != nil {
+		again, err := recheck()
+		if err == nil && again != runnerCgroup {
+			err = fmt.Errorf("peer cgroup changed to %q", again)
+		}
+		if err != nil {
+			log.Printf("launcher: refused a connection on the second read: outcome=%s detail=%q", launcherErrPeer, err.Error())
+			return launcherReply{Error: launcherErrPeer}, req
+		}
+	}
+	reply := l.process(raw, &req)
+	outcome := "ok"
+	if !reply.OK {
+		outcome = reply.Error
+	}
+	log.Printf("launcher: op=%s attempt=%s kind=%s job=%s account=%s outcome=%s", logToken(req.Op), logToken(req.AttemptID),
+		logToken(req.Kind), logToken(req.JobID), logToken(req.Account), outcome)
+	return reply, req
+}
+
+// logToken keeps a request value printable in the journal: only the shapes the schema accepts are shown verbatim.
+func logToken(s string) string {
+	if s == "" {
+		return "-"
+	}
+	if len(s) > 64 || !namePattern.MatchString(s) {
+		return "(invalid)"
+	}
+	return s
+}
+
+// process decodes and runs one request. The caller has authenticated the peer.
+func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
+	// encoding/json matches member names case-insensitively and keeps the last of duplicate members; launcher/1 takes
+	// neither, so the names are checked exactly, once each, before the decode.
+	if err := exactMembers(raw, launcherMembers); err != nil {
+		return launcherReply{Error: launcherErrMalformed}
+	}
+	if err := decodeJSON(bytes.NewReader(raw), req); err != nil {
+		return launcherReply{Error: launcherErrMalformed}
+	}
+	if req.V != launcherSchema {
+		return launcherReply{Error: launcherErrVersion}
+	}
+	switch req.Op {
+	case "start":
+		if !validUUID(req.AttemptID) || !validUUID(req.JobID) || (req.Kind != "script" && req.Kind != "catalog") || req.Account == "" {
+			return launcherReply{Error: launcherErrBadRequest}
+		}
+		return l.start(req)
+	case "stop", "kill", "status":
+		if !validUUID(req.AttemptID) || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 {
+			return launcherReply{Error: launcherErrBadRequest}
+		}
+		unit := taskUnitName(req.AttemptID)
+		switch req.Op {
+		case "stop":
+			return l.stop(unit)
+		case "kill":
+			if err := l.manager.Kill(unit, syscall.SIGKILL); err != nil {
+				log.Printf("launcher: kill %s: %v", unit, err)
+				return launcherReply{Error: launcherErrSystemd}
+			}
+			return launcherReply{OK: true}
+		default:
+			st, err := l.manager.Status(unit)
+			if err != nil {
+				log.Printf("launcher: status %s: %v", unit, err)
+				return launcherReply{Error: launcherErrSystemd}
+			}
+			return statusReply(st)
+		}
+	case "list":
+		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 {
+			return launcherReply{Error: launcherErrBadRequest}
+		}
+		names, err := l.manager.List(taskPrefix + "*.service")
+		if err != nil {
+			log.Printf("launcher: list: %v", err)
+			return launcherReply{Error: launcherErrSystemd}
+		}
+		units := []string{}
+		for _, n := range names {
+			if taskUnitPattern.MatchString(n) {
+				units = append(units, n)
+			}
+		}
+		return launcherReply{OK: true, Units: units}
+	}
+	return launcherReply{Error: launcherErrOp}
+}
+
+var launcherMembers = map[string]bool{"v": true, "op": true, "attempt_id": true, "kind": true, "job_id": true, "account": true, "deadline_seconds": true}
+
+// exactMembers checks that raw is one JSON object whose member names are all in allowed, spelled exactly, each once.
+func exactMembers(raw []byte, allowed map[string]bool) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return errors.New("not a JSON object")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, _ := tok.(string)
+		if !allowed[name] || seen[name] {
+			return fmt.Errorf("member %q is unknown or repeated", name)
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func statusReply(st unitStatus) launcherReply {
+	return launcherReply{OK: true, Loaded: st.Loaded, ActiveState: st.ActiveState, Result: st.Result, ExecMainCode: st.ExecMainCode, ExecMainStatus: st.ExecMainStatus}
+}
+
+// stop stops the unit and waits for it; a unit that does not stop gets SIGKILL and a second stop. The answer is the
+// status seen before the failed state is reset, so a runner that asks for stop still learns the Result.
+func (l *launcher) stop(unit string) launcherReply {
+	if err := l.manager.Stop(unit); err != nil {
+		log.Printf("launcher: stop %s: %v", unit, err)
+	}
+	st, err := l.manager.Status(unit)
+	if err == nil && (st.ActiveState == "active" || st.ActiveState == "deactivating" || st.ActiveState == "activating") {
+		_ = l.manager.Kill(unit, syscall.SIGKILL)
+		if err := l.manager.Stop(unit); err != nil {
+			log.Printf("launcher: second stop %s: %v", unit, err)
+		}
+		st, err = l.manager.Status(unit)
+	}
+	if err != nil {
+		log.Printf("launcher: status %s: %v", unit, err)
+		return launcherReply{Error: launcherErrSystemd}
+	}
+	if st.ActiveState != "inactive" && st.ActiveState != "failed" {
+		return launcherReply{Error: launcherErrSystemd, Loaded: st.Loaded, ActiveState: st.ActiveState}
+	}
+	if st.ActiveState == "failed" {
+		if err := l.manager.ResetFailed(unit); err != nil {
+			log.Printf("launcher: reset-failed %s: %v", unit, err)
+		}
+	}
+	return statusReply(st)
+}
+
+// switchOn is the kill-switch rule (4.5): on when the file exists, whatever its owner or mode, and also when stat fails
+// with anything but "not found" (fail closed).
+func switchOn(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil || !errors.Is(err, os.ErrNotExist)
+}
+
+// taskSpec is what the launcher decided for a task unit, from its own reading of the configuration.
+type taskSpec struct {
+	attempt          string
+	root             bool
+	uid, gid         uint32
+	writable         []string
+	memoryMax, tasks uint64
+	deadline         time.Duration
+}
+
+func (l *launcher) start(req *launcherRequest) launcherReply {
+	cfg, err := l.load(l.configPath)
+	if err != nil {
+		log.Printf("launcher: runner configuration refused: %v", err)
+		return launcherReply{Error: launcherErrConfig}
+	}
+	e := cfg.Execution
+	if req.Kind == "script" {
+		if switchOn(l.denyFile(denyScriptsFile)) {
+			return launcherReply{Error: launcherErrDenyScripts}
+		}
+		if !e.ManagedScripts {
+			return launcherReply{Error: launcherErrScriptsOff}
+		}
+	}
+	if req.DeadlineSeconds < minTaskDeadline || req.DeadlineSeconds > e.maxRun()+runtimeMaxMargin {
+		return launcherReply{Error: launcherErrDeadline}
+	}
+	spec := taskSpec{attempt: req.AttemptID, deadline: time.Duration(req.DeadlineSeconds+runtimeMaxMargin) * time.Second}
+	if req.Account == runAsRoot {
+		switch {
+		case switchOn(l.denyFile(denyRootFile)):
+			return launcherReply{Error: launcherErrDenyRoot}
+		case e.AllowRoot == nil:
+			return launcherReply{Error: launcherErrRootOff}
+		case !e.AllowRoot.jobAllowed(req.JobID):
+			return launcherReply{Error: launcherErrJob}
+		}
+		spec.root = true
+	} else {
+		a, ok := e.account(req.Account)
+		if !ok {
+			return launcherReply{Error: launcherErrAccount}
+		}
+		spec.uid, spec.gid, spec.writable = a.UID, a.GID, a.writablePaths()
+	}
+	spec.memoryMax, spec.tasks = e.limit(spec.root)
+	props := taskUnitProperties(spec, l.helper, l.version, l.unified())
+	if err := l.manager.StartTransient(taskUnitName(spec.attempt), props); err != nil {
+		log.Printf("launcher: start %s: %v", taskUnitName(spec.attempt), err)
+		return launcherReply{Error: launcherErrSystemd}
+	}
+	return launcherReply{OK: true}
+}
+
+func variant(sig string, v any) dbusVariant { return dbusVariant{Sig: sig, Value: v} }
+
+func stringList(list []string) []any {
+	out := make([]any, len(list))
+	for i, s := range list {
+		out[i] = s
+	}
+	return out
+}
+
+// taskUnitProperties is the property set of a cronhub-task unit (4.4 step 2). Everything comes from the launcher's
+// configuration and the parsed attempt UUID.
+func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []unitProperty {
+	unitType := "simple" // systemd 239: a failing ExecStart is caught by the runner's wait for the helper instead
+	if version >= 240 {
+		unitType = "exec"
+	}
+	args := []string{helper, "task-exec", "--attempt", s.attempt, "--uid", strconv.FormatUint(uint64(s.uid), 10),
+		"--gid", strconv.FormatUint(uint64(s.gid), 10)}
+	props := []unitProperty{
+		{"Description", variant("s", "CronHub task "+s.attempt)},
+		{"Type", variant("s", unitType)},
+		{"After", variant("as", stringList([]string{runnerUnit}))},
+		{"BindsTo", variant("as", stringList([]string{runnerUnit}))},
+		// inactive, not inactive-or-failed: a failed unit stays loaded so its Result can be read, then stop resets it.
+		{"CollectMode", variant("s", "inactive")},
+		{"RuntimeMaxUSec", variant("t", uint64(s.deadline/time.Microsecond))},
+		{"KillMode", variant("s", "control-group")},
+		{"NoNewPrivileges", variant("b", true)},
+		{"ProtectControlGroups", variant("b", true)},
+	}
+	if !s.root {
+		props = append(props,
+			// CAP_WAKE_ALARM keeps the helper's set from being a subset of the runner's (4.4, "Not readable by the runner").
+			unitProperty{"CapabilityBoundingSet", variant("t", uint64(1)<<capSetuid|uint64(1)<<capSetgid|uint64(1)<<capWakeAlarm)},
+			unitProperty{"ProtectSystem", variant("s", "strict")},
+			unitProperty{"ProtectHome", variant("s", "yes")},
+			unitProperty{"PrivateTmp", variant("b", true)},
+			unitProperty{"PrivateDevices", variant("b", true)},
+			unitProperty{"ProtectKernelTunables", variant("b", true)},
+			unitProperty{"ProtectKernelModules", variant("b", true)},
+			unitProperty{"ReadWritePaths", variant("as", stringList(s.writable))},
+			// The runner unit's other restrictions (security review of R3/R4, P2). The bus hiding of the runner unit is
+			// not repeated: systemd refuses unit management to a non-root uid, which is what these tasks run as.
+			unitProperty{"RestrictNamespaces", variant("t", uint64(0))}, // the allowed namespace types: none
+			unitProperty{"LockPersonality", variant("b", true)},
+			unitProperty{"RestrictRealtime", variant("b", true)},
+			unitProperty{"RestrictAddressFamilies", variant("(bas)", []any{true, stringList([]string{"AF_UNIX", "AF_INET", "AF_INET6"})})},
+			unitProperty{"SystemCallFilter", variant("(bas)", []any{false, stringList([]string{"ptrace", "process_vm_readv", "process_vm_writev", "pidfd_getfd"})})},
+			unitProperty{"SystemCallErrorNumber", variant("i", int32(syscall.EPERM))},
+		)
+		if version >= 242 {
+			props = append(props, unitProperty{"RestrictSUIDSGID", variant("b", true)})
+		}
+		if version >= 244 {
+			props = append(props, unitProperty{"ProtectKernelLogs", variant("b", true)})
+		}
+	}
+	// A stop (kill message failed, sweep) ends the unit within seconds; then systemd sends SIGKILL to what is left.
+	props = append(props, unitProperty{"TimeoutStopUSec", variant("t", uint64(5*time.Second/time.Microsecond))})
+	if version >= 243 {
+		// The default OOMPolicy=stop would stop the helper with the script, and the runner would get no status.
+		props = append(props, unitProperty{"OOMPolicy", variant("s", "continue")})
+	}
+	props = append(props, unitProperty{"MemoryMax", variant("t", s.memoryMax)})
+	if unified {
+		// Without it the limit only moves memory to swap (lab: a 300 MiB allocation under MemoryMax=64M survived).
+		props = append(props, unitProperty{"MemorySwapMax", variant("t", uint64(0))})
+	} else {
+		props = append(props, unitProperty{"MemoryLimit", variant("t", s.memoryMax)})
+	}
+	props = append(props, unitProperty{"TasksMax", variant("t", s.tasks)})
+	props = append(props, unitProperty{"ExecStart", variant("a(sasb)", []any{[]any{helper, stringList(args), false}})})
+	return props
+}
+
+func encodeJSONLine(v any) ([]byte, error) {
+	data, err := json.Marshal(v)
+	return append(data, '\n'), err
+}

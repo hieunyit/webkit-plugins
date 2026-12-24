@@ -14,6 +14,18 @@ import (
 )
 
 func main() {
+	// The launcher and the task helper make themselves non-dumpable before anything else (managed-scripts.md 4.4).
+	if len(os.Args) > 1 && (os.Args[1] == "launcher" || os.Args[1] == "task-exec") {
+		run := runLauncher
+		if os.Args[1] == "task-exec" {
+			run = runTaskExec
+		}
+		if err := run(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := runCLI(ctx, os.Args[1:], os.Stdin); err != nil {
@@ -38,8 +50,9 @@ func main() {
 }
 
 func runCLI(ctx context.Context, args []string, input io.Reader) error {
-	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain") {
-		return errors.New("usage: webkit-runner {run|enroll|drain} --config PATH (drain: [--wait] [--timeout D])")
+	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup") {
+		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]); " +
+			"webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	path := flags.String("config", "/etc/webkit-runner/runner.json", "absolute path to local runner configuration")
@@ -69,6 +82,9 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	cfg, err := loadConfig(*path)
 	if err != nil {
 		return err
+	}
+	if args[0] == "setup" {
+		return runSetup(cfg, *path, defaultUnitDir, execSystemctl, os.Stdout)
 	}
 	if args[0] == "drain" {
 		if err := trustedDirectories(cfg.StateDir); err != nil {
@@ -141,8 +157,23 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
-	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser, spreadStart: true}
+	service := runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser,
+		switches: newKillSwitches(*path), cache: newScriptCache(cfg.StateDir, time.Now), spreadStart: true}
 	defer func() { service.client.http.CloseIdleConnections() }()
+	client.advertise = service.advertisement
+	go service.killSwitchLoop(ctx, killSwitchInterval)
+	if cfg.Execution.optedIn() {
+		// Scripts and root tasks run through the task launcher (managed-scripts.md 4.4). Until the launcher answers and
+		// the startup sweep has stopped every task unit left by an earlier process, none is advertised or started.
+		server := newExecServer(execSocketPath, identifyPeer)
+		if err := server.listen(); err != nil {
+			return fmt.Errorf("open the exec socket %s: %w", execSocketPath, err)
+		}
+		go server.serve(ctx)
+		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
+		service.managed.onChange = service.heartbeatSoon
+		go service.managed.probeLoop(ctx, launcherProbeInterval)
+	}
 	go func() {
 		for {
 			select {

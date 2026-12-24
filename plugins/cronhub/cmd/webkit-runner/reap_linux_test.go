@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -19,8 +20,20 @@ func TestSubreaperReapsOrphanWithoutStealingTrackedChild(t *testing.T) {
 	if _, err := os.Stat("/proc/self/stat"); err != nil {
 		t.Skip("procfs is required to find zombie children")
 	}
-	reaped := make(chan int, 8)
-	group := &reaper{tracked: map[int]struct{}{}, onReap: func(pid int) { reaped <- pid }}
+	// The subreaper attribute is process-wide: while it is set, orphans of other tests (killed task grandchildren) are
+	// adopted by this test process. It is cleared at the end so later tests leave their orphans to init, and the hook
+	// below never blocks the sweep (it runs under the reaper's lock): only the grandchild of this test is reported.
+	t.Cleanup(func() { _, _, _ = syscall.Syscall6(syscall.SYS_PRCTL, prSetChildSubreaper, 0, 0, 0, 0, 0) })
+	reaped := make(chan int, 1)
+	var want atomic.Int64
+	group := &reaper{tracked: map[int]struct{}{}, onReap: func(pid int) {
+		if int64(pid) == want.Load() {
+			select {
+			case reaped <- pid:
+			default:
+			}
+		}
+	}}
 	go group.run(t.Context())
 
 	fifo := filepath.Join(t.TempDir(), "gate")
@@ -58,21 +71,17 @@ func TestSubreaperReapsOrphanWithoutStealingTrackedChild(t *testing.T) {
 		t.Fatalf("reaper stole or corrupted the tracked child's status: %v", err)
 	}
 
+	want.Store(int64(grandchild))
 	gate, err := os.OpenFile(fifo, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = gate.Close() // releases the grandchild
-	// The subreaper attribute is process-wide, so orphans left by other tests
-	// (killed task children) may be reaped here first; they are not ours.
 	timeout := time.After(10 * time.Second)
-	for done := false; !done; {
-		select {
-		case pid := <-reaped:
-			done = pid == grandchild
-		case <-timeout:
-			t.Fatal("orphaned grandchild was never reaped")
-		}
+	select {
+	case <-reaped:
+	case <-timeout:
+		t.Fatal("orphaned grandchild was never reaped")
 	}
 	if _, err := os.Stat("/proc/" + strconv.Itoa(grandchild)); !os.IsNotExist(err) {
 		t.Fatalf("orphan %d is still present as a zombie", grandchild)

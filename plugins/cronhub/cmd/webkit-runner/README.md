@@ -456,3 +456,98 @@ Set `"local_schedule": true` in the runner configuration to let the center grant
 - If the clock differs from the server by more than one minute, or moves backwards, scheduling is suspended until a
   sync shows a normal clock. A paused job fires nothing and is not made up on resume. At most `execution.local_slots`
   (default 8) Local runs at once, and none starts while the runner drains.
+
+## Managed scripts and root tasks
+
+Managed scripts and root tasks are off unless this machine opts in. The architecture document
+(`docs/architecture/managed-scripts.md`, sections 4 and 6) explains the design; this section is the operator's view.
+
+### Opt in
+
+Add to the `execution` block of `runner.json`. Only the machine sets these; the center can choose only among them:
+
+```json
+"execution": {
+  "max_run_seconds": 21600,
+  "managed_scripts": true,
+  "interpreters": { "bash": "/usr/bin/bash", "sh": "/usr/bin/dash", "python3": "/usr/bin/python3.12" },
+  "accounts": [
+    { "name": "backup", "uid": 1901, "gid": 1901, "working_directory": "/var/lib/backup",
+      "home": "/var/lib/backup", "read_write_paths": ["/var/backups/db"] }
+  ],
+  "limits": { "non_root": { "memory_max": "1G", "tasks_max": 256 }, "root": { "memory_max": "4G", "tasks_max": 1024 } },
+  "allow_root": { "scope_ids": ["<cronhub-group-uuid>"], "environments": ["prod"], "job_ids": [], "working_directory": "/root" },
+  "capture_script_output": false
+}
+```
+
+* Interpreter paths must be canonical (`readlink -f`), root-owned, not writable by others and not setuid; one that is
+  not is neither advertised nor used. Fixed flags: bash `--noprofile --norc`, sh none, python3 `-I -B`.
+* Accounts are never root. A script's writable paths are exactly the account's `working_directory` and
+  `read_write_paths` (at most 16). Paths under `/tmp` or `/var/tmp` (the task unit has a private `/tmp`) and under
+  `/home`, `/root` or `/run/user` (hidden by `ProtectHome=yes`) are refused when the configuration is loaded.
+* Root needs `allow_root`, and its `scope_ids` and `environments` must name this runner's own scope and environment:
+  otherwise the runner refuses to start, so a copied file never grants root. A non-empty `job_ids` allows root for those
+  jobs only. A catalog entry may have `uid: 0` and `gid: 0` only with `allow_root`; it then runs through the launcher.
+* `limits` sets `MemoryMax=` and `TasksMax=` of each task unit (defaults 1G/256 non-root, 4G/1024 root).
+* `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
+  that may last more than an hour the log keeps the first and the last half of the limit, with a
+  `[… truncated …]` marker between them.
+
+Then install the launcher:
+
+```sh
+webkit-runner setup --config /etc/webkit-runner/runner.json
+systemctl restart webkit-runner
+```
+
+`setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file opts in to managed
+scripts or root, and disables and removes them when it no longer does. Run it again after every change of those
+settings. The units are shipped in `packaging/`.
+
+### How tasks run
+
+Every managed script and every root task runs in its own transient unit `cronhub-task-<attempt or event id>.service`,
+started by `cronhub-task-launcher`, the only CronHub process that talks to systemd (the runner unit cannot reach the
+bus). The launcher authenticates the runner (uid 0 in `webkit-runner.service`'s cgroup), re-reads `runner.json` and the
+kill-switch files on every request, and builds every unit property from them: account uid and gid, `ReadWritePaths=`,
+limits, `RuntimeMaxSec=` (the run limit plus 60 s), `OOMPolicy=continue` on systemd 243 or later, `Type=exec` on 240 or
+later (`simple` on 239). The unit's process is `webkit-runner task-exec`, which connects to the runner's exec socket
+`/run/webkit-runner/exec.sock`, receives the script in a sealed memory file and the output pipe, drops to the account
+and runs the interpreter on `/dev/fd/3`. The script's environment is only `PATH`, `LANG`, `HOME`, `CRONHUB_JOB_ID`,
+`CRONHUB_EXECUTION_ID`, `CRONHUB_ATTEMPT_ID`, `CRONHUB_SCHEDULED_FOR` (those known for the run) and one
+`CRONHUB_PARAM_<NAME>` per argument; arguments never reach argv.
+
+Scripts are fetched from the center and checked against the SHA-256 of the claim or grant before they are cached in
+`<state_dir>/scripts/` (root, 0600, at most 64 MiB, least recently used and 30-day-old entries evicted) and re-hashed
+before every run; a mismatch is never run and the attempt is `policy_denied`. A Local job is held only after its script
+is cached and verified.
+
+Stopping a task (cancel, timeout, lease loss, kill switch) is a message on the exec socket; the launcher's stop is the
+backup after 10 s. If the runner dies, the helper sees the socket close and kills the task; at the next start the runner
+asks the launcher to stop every `cronhub-task-*` unit before it takes any script or root work, and later it also stops
+any task unit that belongs to no running task.
+
+### Launcher unavailable
+
+When the launcher does not answer (socket missing, stopped, another schema version, a failed sweep), the runner
+advertises `launcher: false`, stops offering `managed_script/1` and root, reports Local script and root ticks
+`policy_denied` with reason `launcher_unavailable`, and checks again every 30 s. Catalog tasks are not affected, and a
+running task can still be stopped through the exec socket. The center shows the incident `runner_launcher_unavailable`
+while such a runner is the target of an active script revision. The launcher can be restarted or upgraded without a
+drain: running task units are separate units held by the runner.
+
+### Kill switch
+
+Create `/etc/webkit-runner/deny-scripts` or `/etc/webkit-runner/deny-root` (any content, owner or mode; a file that
+cannot be checked counts as present). Within two seconds, without the network: running scripts (or root tasks) are
+killed and reported `failed` with reason `kill_switch`, nothing matching starts (`policy_denied`, reason
+`kill_switch`), the heartbeat reports `managed_scripts: false` or `root: false`, and the launcher refuses such starts
+too. Remove the file to switch back. Removing `allow_root` from `runner.json` needs a runner restart (the launcher sees
+it at once).
+
+### Hosts
+
+systemd 239 or later. Proven in containers on Ubuntu 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 with cgroup v2
+(`docs/lab/r3r4-lab-2026-12-24.md`); cgroup v1 or hybrid hosts (Rocky 8 default, Ubuntu 20.04 default) and SELinux
+enforcing still need a VM proof. A host without systemd (containers) runs catalog tasks only.

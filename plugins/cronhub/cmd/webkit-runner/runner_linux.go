@@ -119,6 +119,14 @@ type runner struct {
 	draining atomic.Bool
 	// monitorTick replaces checkInterval as the renewal cadence of a worker in tests; zero selects checkInterval.
 	monitorTick time.Duration
+
+	// Managed scripts and root tasks (managed-scripts.md 4.4, 4.5, 6.6): the launcher and exec socket (nil on a
+	// machine that did not opt in), the script cache and the kill switches. runManaged replaces managed.run in tests.
+	managed      *managedExec
+	cache        *scriptCache
+	switches     *killSwitches
+	runManaged   func(context.Context, managedRequest) outcome
+	heartbeatNow atomic.Bool
 }
 
 // api is the current client; use it from any goroutine other than the main loop.
@@ -229,6 +237,7 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			// A new client starts at the full protocol level and learns the server again with the next heartbeat, which
 			// is sent at once: a renewal is also a moment to notice a server that was upgraded meanwhile.
 			client.clock = previous.clock
+			client.advertise = previous.advertise
 			r.nextHeartbeat = time.Time{}
 			r.clientMu.Lock()
 			r.client = client
@@ -370,6 +379,9 @@ func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials
 func (r *runner) catalogKeys() []taskKey {
 	tasks := make([]taskKey, 0, len(r.config.Tasks))
 	for _, entry := range r.config.Tasks {
+		if !r.catalogUsable(entry) {
+			continue // a root entry is offered only while the launcher works and deny-root is off
+		}
 		if _, err := trustedExecutable(entry.Executable); err == nil {
 			tasks = append(tasks, entry.key())
 		}
@@ -401,7 +413,7 @@ func (r *runner) unknownRetryDeadline(record attemptRecord) time.Time {
 }
 
 func (r *runner) heartbeat(ctx context.Context) error {
-	if time.Now().Before(r.nextHeartbeat) {
+	if time.Now().Before(r.nextHeartbeat) && !r.heartbeatNow.Swap(false) {
 		return nil
 	}
 	if err := r.client.heartbeat(ctx, r.catalogKeys()); err != nil {

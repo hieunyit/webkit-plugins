@@ -61,21 +61,23 @@ const (
 
 var (
 	incidentKinds = []string{"attempt_failed", "attempt_unknown", "tick_missed", "runner_offline",
-		"runner_reenroll_required", "local_offline_expired", "pause_unacknowledged", "root_new_digest"}
+		"runner_reenroll_required", "local_offline_expired", "pause_unacknowledged", "root_new_digest",
+		"runner_launcher_unavailable"}
 	incidentSeverities = []string{"critical", "warning"}
 	incidentStatuses   = []string{incidentOpen, incidentAcknowledged, incidentResolved}
 )
 
 // incidentKindLabels are the vi/en names used in notifications.
 var incidentKindLabels = map[string][2]string{
-	"attempt_failed":           {"Lần chạy lỗi", "Failed runs"},
-	"attempt_unknown":          {"Lần chạy chưa xác định", "Runs with unknown outcome"},
-	"tick_missed":              {"Lỡ lịch", "Missed schedule ticks"},
-	"runner_offline":           {"Runner mất kết nối", "Runners offline"},
-	"runner_reenroll_required": {"Runner cần đăng ký lại", "Runners needing re-enrollment"},
-	"local_offline_expired":    {"Lịch cục bộ hết hạn offline", "Local schedules past the offline limit"},
-	"pause_unacknowledged":     {"Tạm dừng chưa được runner xác nhận", "Pauses not acknowledged by the runner"},
-	"root_new_digest":          {"Mã mới chạy với quyền root", "New code started as root"},
+	"attempt_failed":              {"Lần chạy lỗi", "Failed runs"},
+	"attempt_unknown":             {"Lần chạy chưa xác định", "Runs with unknown outcome"},
+	"tick_missed":                 {"Lỡ lịch", "Missed schedule ticks"},
+	"runner_offline":              {"Runner mất kết nối", "Runners offline"},
+	"runner_reenroll_required":    {"Runner cần đăng ký lại", "Runners needing re-enrollment"},
+	"local_offline_expired":       {"Lịch cục bộ hết hạn offline", "Local schedules past the offline limit"},
+	"pause_unacknowledged":        {"Tạm dừng chưa được runner xác nhận", "Pauses not acknowledged by the runner"},
+	"root_new_digest":             {"Mã mới chạy với quyền root", "New code started as root"},
+	"runner_launcher_unavailable": {"Runner thiếu trình khởi chạy tác vụ", "Runner task launcher unavailable"},
 }
 
 // incidentConditions turns the current database state into one row per (scope, kind, subject) and applies it to the
@@ -140,6 +142,12 @@ WITH ev AS (
   WHERE b.revoked_at IS NOT NULL AND EXISTS (
     SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
     WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND r.id = ANY(v.target_ids))
+  UNION ALL
+  SELECT r.scope_id, r.env, 'runner_launcher_unavailable', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb AND EXISTS (
+    SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+    WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='script' AND r.id = ANY(v.target_ids))
   UNION ALL
   SELECT j.scope_id, j.env, 'local_offline_expired', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
          j.slug||' / '||r.name, NULL, NULL, NULL, r.name
@@ -244,6 +252,12 @@ WITH fin AS MATERIALIZED (
   WHERE b.revoked_at IS NOT NULL AND EXISTS (
     SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
     WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND r.id = ANY(v.target_ids))
+  UNION ALL
+  SELECT r.scope_id, r.env, 'runner_launcher_unavailable', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
+  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb AND EXISTS (
+    SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+    WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='script' AND r.id = ANY(v.target_ids))
   UNION ALL
   SELECT j.scope_id, j.env, 'local_offline_expired', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
          j.slug||' / '||r.name, NULL, NULL, NULL, r.name
