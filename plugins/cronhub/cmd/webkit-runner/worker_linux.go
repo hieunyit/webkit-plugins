@@ -359,7 +359,7 @@ func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *at
 		}
 		limit = r.scriptLimit(offer)
 		q, refused := r.prepareManaged(ctx, managedPlan{id: offer.AttemptID, jobID: offer.JobID, script: offer.Script, runAs: offer.RunAs,
-			args: args, ids: scriptIDs(offer), limit: limit,
+			args: args, ids: scriptIDs(offer), limit: limit, memory: offer.memoryMax(),
 			fetchUntil: earliest(offer.ExpiresAt, r.nowFunc()().Add(scriptFetchBudget))})
 		if refused != nil {
 			return *refused

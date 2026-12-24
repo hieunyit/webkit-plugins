@@ -318,6 +318,14 @@ is gone. An older server without the route gets one check per attempt, every
 ## Drain and upgrade runbook
 
 A restart turns every run in flight into `unknown`, so upgrade through a drain.
+
+The task launcher (`cronhub-task-launcher.service`) is a separate process and keeps the old binary until it is
+restarted. The package's postinst runs `systemctl try-restart cronhub-task-launcher.service` on every upgrade, with no
+drain: the launcher holds no run (task units are their own transient units and survive its restart; a start that races the
+restart may end `failed` or `launcher_unavailable`, running tasks are unaffected). If you upgrade by hand, run it yourself. Until the launcher runs the
+new binary it neither applies the 80%-of-RAM default and swap policy nor accepts a per-job memory limit, and the runner
+does not advertise `memory_max/1` (it asks the launcher, `features`, at every probe), so the center sends it no limited
+revision.
 `SIGUSR1`, or the file `<state_dir>/drain`, puts the runner in drain: it stops
 claiming Central work and starting Local ticks (they are reported
 `skipped_overlap`; the log says why), keeps renewing and reporting what is in
@@ -503,7 +511,7 @@ Add to the `execution` block of `runner.json`. Only the machine sets these; the 
     { "name": "backup", "uid": 1901, "gid": 1901, "working_directory": "/var/lib/backup",
       "home": "/var/lib/backup", "read_write_paths": ["/var/backups/db"] }
   ],
-  "limits": { "non_root": { "memory_max": "1G", "tasks_max": 256 }, "root": { "memory_max": "4G", "tasks_max": 1024 } },
+  "limits": { "non_root": { "tasks_max": 256 }, "root": { "tasks_max": 1024 } },
   "allow_root": { "scope_ids": ["<cronhub-group-uuid>"], "environments": ["prod"], "job_ids": [], "working_directory": "/root" },
   "capture_script_output": false
 }
@@ -552,7 +560,12 @@ log line `not started: … (config_refused): <why>`.
 * Root needs `allow_root`, and its `scope_ids` and `environments` must name this runner's own scope and environment:
   otherwise the runner refuses to start, so a copied file never grants root. A non-empty `job_ids` allows root for those
   jobs only. A catalog entry may have `uid: 0` and `gid: 0` only with `allow_root`; it then runs through the launcher.
-* `limits` sets `MemoryMax=` and `TasksMax=` of each task unit (defaults 1G/256 non-root, 4G/1024 root).
+* `limits` sets `MemoryMax=` and `TasksMax=` of each task unit. `memory_max` is a size (`512M`, `4G`) or a percentage of
+  the host's RAM (`50%`). Without it a unit gets **80 % of the host's RAM**, read at every start; swap is allowed
+  (`MemorySwapMax=` is not set). A job's own `memory_max` (set in its revision and approved with it) can lower the
+  limit of its unit and never raise it: the unit gets the smaller of the two. `tasks_max` defaults to 256 non-root and
+  1024 root. Leave `memory_max` out to follow the RAM, as the example above does.
+  A runner advertises `memory_max/1`, so the center sends a per-job limit to it and to no older runner.
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.
@@ -630,11 +643,11 @@ enforcing still need a VM proof. A host without systemd (containers) runs catalo
 
 ### Known limits on cgroup v1 and older kernels
 
-* **Memory limit and swap (cgroup v1 and hybrid).** `MemoryLimit=` of a task unit bounds resident memory, not swap: on
-  Rocky 8 and Ubuntu 20.04 a 300 MiB allocation under a 64M limit survived when swap was on (VM lab 2026-12-24).
-  `MemorySwapMax=` exists only on cgroup v2, and the launcher does not write `memory.memsw.limit_in_bytes`. On such a
-  host, disable swap (`swapoff -a`, and remove it from `/etc/fstab`) or accept that the limit is soft for tasks that
-  can be swapped out; the runner does not report this to the center (the heartbeat's capabilities and profile are
+* **Memory limit and swap.** Swap is allowed by default on every host (owner decision 2026-12-24): a task over its
+  `MemoryMax=` is pushed to swap before it is killed, so the limit bounds resident memory. On cgroup v1 and hybrid hosts
+  (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set next to it and never limited swap anyway (VM lab 2026-12-24: a 300 MiB
+  allocation under a 64M limit survived with swap on); the launcher does not write `memory.memsw.limit_in_bytes`. To
+  make a limit hard on a host, disable swap (`swapoff -a`, and remove it from `/etc/fstab`) or set a lower cap; the runner does not report this to the center (the heartbeat's capabilities and profile are
   validated by the server, so a new field would be an API change).
 * **PID reuse on kernels without `SO_PEERPIDFD`** (before Linux 6.5: every supported host except Ubuntu 24.04, that is
   RHEL, Rocky and Alma 8 and 9, Ubuntu 20.04 and 22.04, Debian 11 and 12). The peer's cgroup is read twice instead of

@@ -109,6 +109,11 @@ func localScriptDigest(job, revision uuid.UUID, schedule, timezone string, d scr
 	if policy != policySkip {
 		version, tail = localScriptOverlapSnapshotVersion, fmt.Sprintf("concurrency=%s\nmax_parallel=%d\n", policy, parallel)
 	}
+	if d.MemoryMax != nil {
+		// Only a snapshot that carries a limit has the line, so the digest of every other snapshot is unchanged. A
+		// runner receives such a snapshot only when it advertises memory_max/1, and then verifies the line.
+		tail += fmt.Sprintf("memory_max=%d\n", *d.MemoryMax)
+	}
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\nscript=%s@sha256:%s\ninterpreter=%s\nrun_as=%s\narguments=%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\n%s",
 		version, job, revision, calendar.Dialect, calendar.RulesVersion, schedule, timezone, d.VersionID, d.SHA256, d.Interpreter, d.RunAs,
 		canonicalJSON(d.Arguments), policyID, policyVersion, ttl, maxRun, tail)))
@@ -333,7 +338,8 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 		if job.script == nil {
 			taskOK = taskOK && settings.TaskID == job.ref.TaskID && settings.TaskVersion == job.ref.TaskVersion && containsRef(catalog, job.ref)
 		} else {
-			taskOK = taskOK && contains(caps, managedScriptCapability) && !job.revoked && (job.script.RunAs != runAsRoot || rootOffered)
+			taskOK = taskOK && contains(caps, managedScriptCapability) && !job.revoked && (job.script.RunAs != runAsRoot || rootOffered) &&
+				(job.script.MemoryMax == nil || contains(caps, memoryMaxCapability))
 		}
 		in.Eligible = job.found && !job.archived && job.hasRevision && job.mode == governance.Local && capable &&
 			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax && taskOK &&

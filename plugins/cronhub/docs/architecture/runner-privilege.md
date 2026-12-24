@@ -130,11 +130,13 @@ catalog entries:
     The admin can set a fixed value in `runner.json` (`execution.limits`), which then becomes the machine cap.
   - **Swap is allowed by default**: `MemorySwapMax=0` is no longer set.
   - A new per-job **`memory_max`** field in the revision, approved like any other field, may lower the limit for that
-    job. It must not exceed the machine cap. The center checks it against the advertised cap, and the launcher
-    enforces it again.
+    job. It must not exceed the machine cap. **Implemented (0.6.x, migration 00029, managed-scripts.md §4.8):** the
+    launcher enforces `min(memory_max, machine cap)`; the center validates only the absolute bounds (64 MiB to 1 TiB),
+    because current servers refuse a new heartbeat profile member (§2.5), and the field is sent only to runners that
+    advertise the capability `memory_max/1`. Script revisions only until catalog tasks run through the launcher.
 
   `TasksMax=` keeps the `execution.limits` defaults. **This policy is delivered by a separate PR, not by this ADR's
-  phases.** Catalog tasks today share the runner's cgroup: 256 MiB in total, or 2 GiB in total with
+  phases (script and root part merged; the catalog part follows Phase 2).** Catalog tasks today share the runner's cgroup: 256 MiB in total, or 2 GiB in total with
   `catalog-concurrency.conf`, so one heavy task on a drop-in machine can use up to about 2 GiB, more than the old 1 GiB
   per-unit default. Phase 2 therefore does not ship before that PR is merged. The machine cap has to reach the center
   as a capability or a server-first profile member (see §2.5: current servers refuse new profile members). On cgroup
@@ -540,7 +542,7 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | **New: setuid-capable uid 0 runner** (§1.2) | Open: root on any host with a user process | **Closed** | **Closed** |
 | **T18** runner manages units itself | Control is reachability only, and the finding bypasses it. Signals to PID 1 (`SIGRTMIN+1/+2/+4/+5`: rescue, emergency, power off, reboot) need no bus. | Reachability only, with the bypass closed. Residuals are T25(a)–(c) and the PID 1 signals (same uid, no capability needed). | **Closed by authorisation**: systemd refuses the non-root uid. Hiding and self-check remain as defence in depth. |
 | **T21** confused deputy through the launcher | Runner chooses the executable of a root catalog unit (helper does not pin it); root within the opt-in | Catalog units **pinned** by the launcher and the helper (§2.1): a compromised runner runs only configured entries, as their configured uid. It still decides *when*, bypassing the center's schedule and approval. Scripts and root within the opt-in unchanged (T10). | Same as A. The runner is non-root, so the launcher is its **only** path to another identity. |
-| **T11** resource exhaustion by long or parallel runs | Catalog tasks share the runner's cgroup (drop-in 2G/512 needed); one OOM can stop the runner | Every run in its own unit. Default `MemoryMax=` is 80 % of host RAM with swap allowed, or the admin's fixed cap, or the job's `memory_max` (separate PR, Q5). One job cannot OOM the runner. Several concurrent jobs can together still exceed RAM: each is capped at 80 %, not their sum, so `max_tasks` and the per-job limit remain the controls. | Same as A |
+| **T11** resource exhaustion by long or parallel runs | Catalog tasks share the runner's cgroup (drop-in 2G/512 needed); one OOM can stop the runner | Every run in its own unit. Default `MemoryMax=` is 80 % of host RAM with swap allowed, or the admin's fixed cap, or the job's `memory_max` (implemented, managed-scripts.md §4.8; Q5). One job cannot OOM the runner. Several concurrent jobs can together still exceed RAM: each is capped at 80 %, not their sum, so `max_tasks` and the per-job limit remain the controls. | Same as A |
 | **T22** request injection into unit properties | Request fields: UUID, account name, integer, op | `launcher/2` adds the four catalog key fields. They are validated names, looked up in the launcher's own `runner.json`, and passed as separate `ExecStart=` arguments of the helper, never as properties or free text. The helper looks the entry up again. | Same as A |
 | **T25** reach around the hiding | (a) subset of 3 caps, (b), (c) open | (a) narrowed to empty-set root services; (b), (c) open; host secret reads possible | (a), (b) closed; (c) closed unless the user is added to a socket's group; abstract unix sockets depend on each daemon's own peer check; no host secret reads |
 | **T26** PID reuse below Linux 6.5 | Open; residual a uid 0 process in the expected cgroup | Unchanged | Launcher side **effectively closed**: the only process with the runner uid in the runner cgroup is the runner, and a reused root PID reports uid 0 (refused after the migration window). Exec side unchanged: open below 6.5, closed by `SO_PEERPIDFD`. |

@@ -96,6 +96,8 @@ type localJobState struct {
 	Policy        string `json:"concurrency_policy,omitempty"`
 	MaxParallel   int    `json:"max_parallel,omitempty"`
 	MaxRunSeconds int    `json:"max_run_seconds,omitempty"`
+	// MemoryMax is the job's memory limit in bytes from a script snapshot that carries one (0: the machine default).
+	MemoryMax int64 `json:"memory_max,omitempty"`
 	// Runs are the runs in flight (at most maxRuns) and Pending the queued tick. Running is the one-run field of earlier
 	// state files: it is read and turned into a Runs entry at load, and never written again.
 	Runs    []localRun    `json:"runs,omitempty"`
@@ -193,6 +195,7 @@ type localGrant struct {
 	Script          *scriptRef      `json:"script,omitempty"`
 	RunAs           string          `json:"run_as,omitempty"`
 	Arguments       json.RawMessage `json:"arguments,omitempty"`
+	MemoryMax       *int64          `json:"memory_max,omitempty"` // script grants only, covered by the digest
 	EffectiveFrom   time.Time       `json:"effective_from,omitempty"`
 	ValidForSeconds *int            `json:"valid_for_seconds,omitempty"`
 }
@@ -214,7 +217,7 @@ func localDigestOf(g localGrant) string {
 	if g.TaskKind == taskKindScript {
 		return localScriptDigestOf(g)
 	}
-	if g.TaskKind != "" || g.Script != nil || g.RunAs != "" || g.Arguments != nil {
+	if g.TaskKind != "" || g.Script != nil || g.RunAs != "" || g.Arguments != nil || g.MemoryMax != nil {
 		return ""
 	}
 	switch {
@@ -244,6 +247,9 @@ func localScriptDigestOf(g localGrant) string {
 		version, tail = "cronhub-local-snapshot/4", fmt.Sprintf("concurrency=%s\nmax_parallel=%d\n", *g.ConcurrencyPolicy, *g.MaxParallel)
 	default:
 		return ""
+	}
+	if g.MemoryMax != nil {
+		tail += fmt.Sprintf("memory_max=%d\n", *g.MemoryMax)
 	}
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\nscript=%s@sha256:%s\ninterpreter=%s\nrun_as=%s\narguments=%s\npolicy=%s@%s\nttl=%d\nmax_run=%d\n%s",
 		version, g.JobID, g.RevisionID, g.Dialect, g.RulesVersion, g.Schedule, g.Timezone, g.Script.VersionID, g.Script.SHA256, g.Script.Interpreter,
@@ -541,7 +547,7 @@ func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, ti
 		// Only the cache is used here (the scheduler lock is held): a lost entry is policy_denied offline and is
 		// fetched again at the next sync (managed-scripts.md 6.6).
 		q, refused := s.r.prepareManaged(ctx, managedPlan{id: event, jobID: job.JobID, script: job.Script, runAs: job.RunAs, args: args,
-			ids: map[string]string{"CRONHUB_JOB_ID": job.JobID, "CRONHUB_SCHEDULED_FOR": tick.UTC().Format(time.RFC3339)}, limit: limit, cacheOnly: true})
+			ids: map[string]string{"CRONHUB_JOB_ID": job.JobID, "CRONHUB_SCHEDULED_FOR": tick.UTC().Format(time.RFC3339)}, limit: limit, memory: uint64(job.MemoryMax), cacheOnly: true})
 		if refused != nil {
 			return noCatalogTask, *refused
 		}
@@ -933,6 +939,9 @@ func (s *localScheduler) applyLocked(g localGrant, sent, server time.Time, trust
 			if g.MaxRunSeconds != nil {
 				job.MaxRunSeconds = *g.MaxRunSeconds // format 3, or any script snapshot
 			}
+			if g.MemoryMax != nil {
+				job.MemoryMax = *g.MemoryMax
+			}
 			s.st.Jobs[g.JobID] = job
 		}
 		if g.State == "offer" {
@@ -1024,6 +1033,9 @@ func (s *localScheduler) acceptScript(g localGrant) error {
 	}
 	if g.MaxRunSeconds == nil || *g.MaxRunSeconds < minMaxRunSeconds || *g.MaxRunSeconds > defaultMaxRunSeconds {
 		return errors.New("the run maximum of the script grant is out of range")
+	}
+	if g.MemoryMax != nil && (*g.MemoryMax < minJobMemory || *g.MemoryMax > maxJobMemory) {
+		return errors.New("the memory limit of the script grant is out of range")
 	}
 	if _, err := parseArguments(g.Arguments); err != nil {
 		return err

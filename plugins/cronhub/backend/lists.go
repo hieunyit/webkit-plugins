@@ -238,7 +238,7 @@ var listSpecs = []listSpec{
  LEFT JOIN cronhub.job_publications pub ON pub.job_id=j.id AND pub.revision_id=r.id`,
 		payload: `(SELECT to_jsonb(x) FROM (SELECT j.id,j.scope_id,j.env,j.slug,j.version,j.active_revision_id,
  j.pause_requested_at AS paused_at,r.id AS latest_revision_id,` + jobLatestState + ` AS latest_state,
- ` + approvalKindExpr("a") + ` AS latest_approval_kind,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.concurrency_policy,r.max_parallel,
+ ` + approvalKindExpr("a") + ` AS latest_approval_kind,r.catalog_id,r.catalog_version,r.policy_id,r.policy_version,r.mode,r.target_ids,r.schedule,r.timezone,r.offline_ttl_seconds,r.max_run_seconds,r.memory_max,r.concurrency_policy,r.max_parallel,
  r.task_kind,r.script_version_id,encode(r.script_digest,'hex') AS script_digest,r.run_as,r.arguments) x)`,
 		keys:    []string{"j.created_at", "j.id"},
 		filters: jobFilters,

@@ -30,6 +30,8 @@ type managedPlan struct {
 	catalog   *task // a root catalog entry (its executable already checked by catalogTask)
 	ids       map[string]string
 	limit     time.Duration
+	// memory is the job's memory_max in bytes (script only, 0: none); the launcher lowers the machine cap to it.
+	memory uint64
 	// cacheOnly: never fetch (a Local tick, under the scheduler lock); a missing entry is policy_denied.
 	cacheOnly bool
 	// fetchUntil bounds the retries of a transient fetch failure (the offer expiry for a Central claim); zero: none.
@@ -83,7 +85,7 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 		log.Printf("task %s: the assignment carries no job id; this server cannot hand managed tasks to this runner", p.id)
 		return managedRequest{}, denied("")
 	}
-	q := managedRequest{id: p.id, jobID: p.jobID, script: isScript, account: p.runAs, limit: p.limit, logLimit: r.config.LogLimitBytes, patterns: r.patterns}
+	q := managedRequest{id: p.id, jobID: p.jobID, script: isScript, account: p.runAs, limit: p.limit, memory: p.memory, logLimit: r.config.LogLimitBytes, patterns: r.patterns}
 	var home string
 	if p.root() {
 		if e.AllowRoot == nil || (len(e.AllowRoot.JobIDs) > 0 && (p.jobID == "" || !e.AllowRoot.jobAllowed(p.jobID))) {
@@ -288,6 +290,10 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	}
 	if scripts && launcher && len(interpreters) > 0 {
 		caps = append(caps, managedScriptCapability)
+		// Only once the launcher confirmed it applies a per-job limit (managedExec.probeFeatures).
+		if r.managed.memoryMax.Load() {
+			caps = append(caps, memoryMaxCapability)
+		}
 	}
 	return caps, profile
 }

@@ -1089,6 +1089,8 @@ export interface components {
             offline_ttl_seconds: number | null;
             /** @description Run maximum of the latest revision, in seconds (60-21600). */
             max_run_seconds: number;
+            /** @description Memory limit of the latest revision in bytes; null is the machine default. */
+            memory_max: number | null;
             /**
              * @description Overlap policy of the latest revision (skip, queue or parallel).
              * @enum {string}
@@ -1219,6 +1221,8 @@ export interface components {
             offline_ttl_seconds: number | null;
             /** @description Run maximum in seconds (60-21600). The lease of an attempt ends at the latest at its claim plus this value plus 120 s. Revisions written before 0.6.0 carry 3600. */
             max_run_seconds: number;
+            /** @description Per-job memory limit in bytes (script revisions only); null means the machine default (80 % of the host RAM, or the administrator's cap in runner.json). The runner enforces the smaller of the two. */
+            memory_max: number | null;
             /**
              * @description What a tick or Manual request does when its machine is busy with this job (ADR managed-scripts.md section 3). skip records skipped_overlap; queue keeps one pending run per machine until the predecessor ends or its deadline (max_run_seconds + 300 s) passes; parallel starts up to max_parallel at once. An unknown run blocks every policy. Revisions written before 0.6.0 carry skip.
              * @enum {string}
@@ -1347,6 +1351,8 @@ export interface components {
             offline_ttl_seconds?: number;
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
+            /** @description Per-job memory limit of the task unit, in bytes (64 MiB to 1 TiB), script revisions only. Omitted: a new job has none and a new revision of an existing job keeps the latest revision's value (an older client never resets it); null: back to the machine default; a number sets it. The machine default is 80 % of the host's RAM, or the fixed cap the administrator set in runner.json (execution.limits.<non_root|root>.memory_max); the runner's launcher enforces the smaller of the two, so a job can lower a machine's cap and never raise it. The center validates only the bounds: it does not know the machine cap (the heartbeat profile has no member for it). Approved with the revision like every other field. Only a runner that advertises memory_max/1 may be a target of a revision that sets it (422 /memory_max on the target otherwise); a rollback keeps the source value. */
+            memory_max?: number | null;
             /**
              * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2; queue, parallel and a maximum other than 3600 s need local_overlap/1 on every target).
              * @enum {string}
@@ -1385,6 +1391,8 @@ export interface components {
             offline_ttl_seconds?: number;
             /** @description Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target's machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target's machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long. */
             max_run_seconds?: number;
+            /** @description Per-job memory limit of the task unit, in bytes (64 MiB to 1 TiB), script revisions only. Omitted: a new job has none and a new revision of an existing job keeps the latest revision's value (an older client never resets it); null: back to the machine default; a number sets it. The machine default is 80 % of the host's RAM, or the fixed cap the administrator set in runner.json (execution.limits.<non_root|root>.memory_max); the runner's launcher enforces the smaller of the two, so a job can lower a machine's cap and never raise it. The center validates only the bounds: it does not know the machine cap (the heartbeat profile has no member for it). Approved with the revision like every other field. Only a runner that advertises memory_max/1 may be a target of a revision that sets it (422 /memory_max on the target otherwise); a rollback keeps the source value. */
+            memory_max?: number | null;
             /**
              * @description Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2; queue, parallel and a maximum other than 3600 s need local_overlap/1 on every target).
              * @enum {string}
@@ -1582,7 +1590,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["TaskRef"][];
-            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
+            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
             /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
             profile?: {
@@ -1747,6 +1755,8 @@ export interface components {
             expires_at: string;
             /** @description The revision's run maximum. Sent only to a runner that advertises long_run/1. */
             max_run_seconds?: number;
+            /** @description The revision's memory limit in bytes (script revisions with a limit only). Sent only to a runner that advertises memory_max/1, which decodes claims strictly; the launcher applies the smaller of it and the machine cap. Absent: the machine default. */
+            memory_max?: number;
             /** @description Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1. */
             ceiling_remaining_seconds?: number;
             /**
@@ -1856,6 +1866,8 @@ export interface components {
             arguments?: components["schemas"]["ArgumentValues"];
             /** @description The run maximum, covered by the digest. Sent with script snapshots, and with catalog snapshots in format 3 (only to a runner that advertises local_overlap/1; absent from a format 1 catalog grant, whose maximum is 3600 s). */
             max_run_seconds?: number;
+            /** @description The job's memory limit in bytes, covered by the digest. Sent only with a script snapshot that has one, and only to a runner that advertises memory_max/1; the launcher applies the smaller of it and the machine cap. Absent: the machine default. */
+            memory_max?: number;
             /**
              * @description Overlap policy of the revision, covered by the digest. Format 3 and 4 snapshots only (a runner that advertises local_overlap/1); together with max_parallel and, for a catalog snapshot, max_run_seconds.
              * @enum {string}

@@ -1,8 +1,9 @@
 import type { JobRevision } from '../api/client';
+import { formatMemory } from './memory';
 
 export const REVISION_DIFF_FIELDS = [
   'catalog_id', 'catalog_version', 'policy_id', 'policy_version', 'mode', 'target_mode', 'target_ids', 'schedule', 'timezone', 'offline_ttl_seconds',
-  'max_run_seconds', 'concurrency_policy', 'max_parallel', 'task_kind', 'script_version_id', 'script_digest', 'run_as', 'arguments',
+  'max_run_seconds', 'memory_max', 'concurrency_policy', 'max_parallel', 'task_kind', 'script_version_id', 'script_digest', 'run_as', 'arguments',
 ] as const;
 export type RevisionDiffField = (typeof REVISION_DIFF_FIELDS)[number];
 
@@ -22,9 +23,13 @@ const show = (v: unknown): string => {
 
 /** Fields that differ between two revisions, in a stable order, as display strings. */
 export function diffRevisions(from: JobRevision, to: JobRevision): RevisionChange[] {
-  return REVISION_DIFF_FIELDS.filter((f) => JSON.stringify(from[f]) !== JSON.stringify(to[f])).map((field) => ({
+  // A missing member (a server before memory_max) is the same as null: no limit.
+  return REVISION_DIFF_FIELDS.filter((f) => JSON.stringify(from[f] ?? null) !== JSON.stringify(to[f] ?? null)).map((field) => ({
     field,
-    from: show(from[field]),
-    to: show(to[field]),
+    from: showField(field, from[field]),
+    to: showField(field, to[field]),
   }));
 }
+
+// The limit reads as a size ("4 GiB"); null stays empty so the screens say "not configured" (the machine default).
+const showField = (field: RevisionDiffField, v: unknown): string => (field === 'memory_max' && typeof v === 'number' ? formatMemory(v) : show(v));

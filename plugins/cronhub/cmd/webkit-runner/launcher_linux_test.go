@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -141,6 +142,7 @@ func newLauncherFixture(t *testing.T, e executionConfig) *launcherFixture {
 			return cfg, cfg.validate()
 		},
 		manager: f.units, helper: launcherHelper, version: 255, unified: func() bool { return true },
+		memTotal: func() (uint64, error) { return testHostMemory, nil },
 		peer: func(*net.UnixConn) (string, func() (string, error), error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -556,11 +558,11 @@ func TestTaskUnitPropertiesNonUnifiedHierarchyAddsMemoryLimit(t *testing.T) {
 	spec := taskSpec{attempt: launcherAttempt, uid: 1901, gid: 1901, writable: []string{"/srv"}, memoryMax: 512 << 20, tasks: 32, deadline: 120 * time.Second}
 	unified := propertyMap(taskUnitProperties(spec, launcherHelper, 245, true))
 	hybrid := propertyMap(taskUnitProperties(spec, launcherHelper, 245, false))
-	if unified["MemorySwapMax"] != (dbusVariant{"t", uint64(0)}) {
-		t.Fatalf("a cgroup v2 task unit gets MemorySwapMax=0, got %v", unified["MemorySwapMax"])
-	}
-	if _, ok := hybrid["MemorySwapMax"]; ok {
-		t.Fatal("MemorySwapMax= is set on cgroup v2 hosts only")
+	// Swap is allowed (owner decision, Q5): no host gets MemorySwapMax=.
+	for name, props := range map[string]map[string]dbusVariant{"unified": unified, "hybrid": hybrid} {
+		if _, ok := props["MemorySwapMax"]; ok {
+			t.Fatalf("%s: MemorySwapMax= must not be set, swap is allowed", name)
+		}
 	}
 	if _, ok := unified["MemoryLimit"]; ok {
 		t.Fatal("a pure cgroup v2 host has no MemoryLimit=")
@@ -1063,4 +1065,150 @@ func TestLauncherChecksOnlyTheRequestedIdentity(t *testing.T) {
 	t.Cleanup(func() { systemHost = saved })
 	systemHost = fakeHost(map[string]fakeDir{"/srv/rootwork": dir(1000, 0o755)}, nil)
 	f.wantRefused(lstart("script", "root", 3600), launcherErrConfigRefused)
+}
+
+// testHostMemory is the RAM of the fake host of the launcher fixture: 16 GiB, so 80 % is 12.8 GiB.
+const testHostMemory = 16 << 30
+
+var defaultMemoryOf16GiB = percentOf(16<<30, 80)
+
+// memoryOf starts one script as the account and returns the properties of its unit.
+func (f *launcherFixture) memoryOf(t *testing.T, request string) map[string]dbusVariant {
+	t.Helper()
+	f.wantStarted(request)
+	return f.units.properties(t, launcherAttempt)
+}
+
+func lstartMemory(kind, account string, deadline int, memory uint64) string {
+	return fmt.Sprintf(`{"v":1,"op":"start","attempt_id":%q,"kind":%q,"job_id":%q,"account":%q,"deadline_seconds":%d,"memory_max":%d}`,
+		launcherAttempt, kind, execJob, account, deadline, memory)
+}
+
+func TestLauncherDefaultMemoryIs80PercentOfTheHostRAM(t *testing.T) {
+	e := rootExecution()
+	e.Limits = unitLimits{} // no fixed cap: the default applies to both kinds
+	f := newLauncherFixture(t, e)
+	for _, account := range []string{"backup", "root"} {
+		props := f.memoryOf(t, lstart("script", account, 3600))
+		if props["MemoryMax"] != (dbusVariant{"t", defaultMemoryOf16GiB}) {
+			t.Fatalf("%s: MemoryMax=%v, want 80%% of 16 GiB = %d", account, props["MemoryMax"], defaultMemoryOf16GiB)
+		}
+		if _, ok := props["MemorySwapMax"]; ok {
+			t.Fatalf("%s: swap must be allowed", account)
+		}
+	}
+	// The host is read at every start: a resized machine is followed without a restart.
+	total := uint64(8 << 30)
+	f.l.memTotal = func() (uint64, error) { return total, nil }
+	if got := f.memoryOf(t, lstart("script", "backup", 3600))["MemoryMax"]; got != (dbusVariant{"t", percentOf(total, 80)}) {
+		t.Fatalf("after a resize: %v", got)
+	}
+}
+
+func TestLauncherAdminMemoryOverridesTheDefault(t *testing.T) {
+	for name, tc := range map[string]struct {
+		limit string
+		want  uint64
+	}{"bytes with a suffix": {"2G", 2 << 30}, "above 80 percent": {"15G", 15 << 30}, "a percentage": {"50%", percentOf(16<<30, 50)}} {
+		e := rootExecution()
+		e.Limits.NonRoot = unitLimit{MemoryMax: tc.limit}
+		f := newLauncherFixture(t, e)
+		if got := f.memoryOf(t, lstart("script", "backup", 3600))["MemoryMax"]; got != (dbusVariant{"t", tc.want}) {
+			t.Errorf("%s: MemoryMax=%v, want %d", name, got, tc.want)
+		}
+	}
+}
+
+func TestLauncherJobMemoryCanOnlyLowerTheMachineCap(t *testing.T) {
+	e := rootExecution()
+	e.Limits.NonRoot = unitLimit{MemoryMax: "2G"}
+	e.Limits.Root = unitLimit{} // the default, 12.8 GiB here
+	for name, tc := range map[string]struct {
+		account string
+		job     uint64
+		want    uint64
+	}{
+		"lower than the admin cap":    {"backup", 512 << 20, 512 << 20},
+		"equal":                       {"backup", 2 << 30, 2 << 30},
+		"higher than the admin cap":   {"backup", 64 << 30, 2 << 30},
+		"lower than the default":      {"root", 1 << 30, 1 << 30},
+		"higher than the default cap": {"root", 1 << 40, defaultMemoryOf16GiB},
+		"the minimum":                 {"backup", minJobMemory, minJobMemory},
+	} {
+		f := newLauncherFixture(t, e)
+		if got := f.memoryOf(t, lstartMemory("script", tc.account, 3600, tc.job))["MemoryMax"]; got != (dbusVariant{"t", tc.want}) {
+			t.Errorf("%s: MemoryMax=%v, want %d", name, got, tc.want)
+		}
+	}
+	// On cgroup v1 and hybrid hosts MemoryLimit= is clamped the same way.
+	f := newLauncherFixture(t, e)
+	f.l.unified = func() bool { return false }
+	props := f.memoryOf(t, lstartMemory("script", "backup", 3600, 64<<30))
+	if props["MemoryLimit"] != (dbusVariant{"t", uint64(2 << 30)}) || props["MemoryMax"] != (dbusVariant{"t", uint64(2 << 30)}) {
+		t.Fatalf("hybrid: MemoryLimit=%v MemoryMax=%v", props["MemoryLimit"], props["MemoryMax"])
+	}
+}
+
+func TestLauncherRefusesAnInvalidJobMemory(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	f.wantRefused(lstartMemory("script", "backup", 3600, minJobMemory-1), launcherErrBadRequest)
+	f.wantRefused(lstartMemory("script", "backup", 3600, maxJobMemory+1), launcherErrBadRequest)
+	// A catalog task has no per-job limit.
+	f.wantRefused(lstartMemory("catalog", "root", 3600, 1<<30), launcherErrBadRequest)
+	// Only a start takes it.
+	f.wantRefused(fmt.Sprintf(`{"v":1,"op":"status","attempt_id":%q,"memory_max":%d}`, launcherAttempt, 1<<30), launcherErrBadRequest)
+	if got := f.units.recorded(); len(got) != 0 {
+		t.Fatalf("nothing may start: %v", got)
+	}
+}
+
+func TestParseMemTotal(t *testing.T) {
+	got, err := parseMemTotal([]byte("MemTotal:       16384000 kB\nMemFree:  1 kB\n"))
+	if err != nil || got != 16384000*1024 {
+		t.Fatalf("got %d, %v", got, err)
+	}
+	for _, bad := range []string{"", "MemFree: 1 kB\n", "MemTotal: 0 kB\n", "MemTotal: 12 MB\n", "MemTotal: x kB\n", "MemTotal: 99999999999999999999 kB\n", "MemTotal:\n"} {
+		if _, err := parseMemTotal([]byte(bad)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if total, err := readMemTotal(); err != nil || total < 1<<20 {
+		t.Fatalf("this host: %d, %v", total, err)
+	}
+}
+
+func TestLauncherUnknownHostMemory(t *testing.T) {
+	unknown := func() (uint64, error) { return 0, errors.New("no /proc") }
+	// The default and a percentage need the RAM: nothing starts, and the reply says why.
+	for name, limit := range map[string]unitLimit{"default": {}, "percentage": {MemoryMax: "50%"}} {
+		e := rootExecution()
+		e.Limits.NonRoot = limit
+		f := newLauncherFixture(t, e)
+		f.l.memTotal = unknown
+		f.wantRefused(lstart("script", "backup", 3600), launcherErrMemory)
+		if got := f.units.recorded(); len(got) != 0 {
+			t.Fatalf("%s: started %v", name, got)
+		}
+	}
+	// A fixed byte value does not need it.
+	e := rootExecution()
+	e.Limits.NonRoot = unitLimit{MemoryMax: "3G"}
+	f := newLauncherFixture(t, e)
+	f.l.memTotal = unknown
+	if got := f.memoryOf(t, lstart("script", "backup", 3600))["MemoryMax"]; got != (dbusVariant{"t", uint64(3 << 30)}) {
+		t.Fatalf("fixed value: %v", got)
+	}
+}
+
+func TestLauncherFeaturesProbe(t *testing.T) {
+	f := newLauncherFixture(t, rootExecution())
+	reply := f.do(`{"v":1,"op":"features"}`)
+	if !reply.OK || !slices.Equal(reply.Features, []string{launcherFeatureMemoryMax}) {
+		t.Fatalf("reply %+v", reply)
+	}
+	f.wantRefused(`{"v":1,"op":"features","account":"root"}`, launcherErrBadRequest)
+	// Only this reply carries the member: list and status keep the shape an older runner decodes.
+	if r := f.do(`{"v":1,"op":"list"}`); len(r.Features) != 0 {
+		t.Fatalf("list reply %+v", r)
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -205,6 +206,10 @@ type managedExec struct {
 	// starts scripts or root tasks (4.4, "Launcher unavailable").
 	available atomic.Bool
 	swept     atomic.Bool
+	// memoryMax: the launcher answered the features probe with memory_max, so a per-job limit reaches the unit. The
+	// runner advertises memory_max/1 only while it is true (an older launcher, for example one that was not restarted
+	// by the package upgrade, would refuse the request member and fail every limited start).
+	memoryMax atomic.Bool
 	cause     atomic.Value // string: why the launcher is unavailable
 	// onChange is called when availability changes (the runner sends a heartbeat at once).
 	onChange func()
@@ -296,7 +301,28 @@ func (m *managedExec) probe(ctx context.Context) {
 		}
 	}
 	m.swept.Store(true)
+	m.probeFeatures(ctx)
 	m.setAvailable(true, "")
+}
+
+// probeFeatures asks the launcher what it understands. An older launcher answers unknown_op and a failed call is
+// treated the same way: nothing is advertised until a probe gets the answer.
+func (m *managedExec) probeFeatures(ctx context.Context) {
+	reply, err := m.launcher.call(ctx, launcherRequest{Op: "features"})
+	if ctx.Err() != nil {
+		return
+	}
+	ok := err == nil && reply.OK && slices.Contains(reply.Features, launcherFeatureMemoryMax)
+	if m.memoryMax.Swap(ok) != ok {
+		if ok {
+			log.Printf("task launcher supports per-job memory limits: advertising memory_max/1")
+		} else {
+			log.Printf("task launcher does not support per-job memory limits (an older launcher process? restart cronhub-task-launcher.service): not advertising memory_max/1")
+		}
+		if m.onChange != nil {
+			m.onChange()
+		}
+	}
 }
 
 func (m *managedExec) probeLoop(ctx context.Context, interval time.Duration) {
@@ -335,6 +361,7 @@ type managedRequest struct {
 	dir       string
 	env       []string
 	limit     time.Duration
+	memory    uint64 // the job's memory_max (script only, 0: none)
 	capture   bool
 	logLimit  int
 	patterns  []*regexp.Regexp
@@ -409,7 +436,7 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 	arrived, stopWaiting := m.exec.expect(q.id)
 	defer stopWaiting()
 	reply, err := m.launcher.call(ctx, launcherRequest{Op: "start", AttemptID: q.id, Kind: q.kind(), JobID: q.jobID,
-		Account: q.account, DeadlineSeconds: q.deadlineSeconds()})
+		Account: q.account, DeadlineSeconds: q.deadlineSeconds(), MemoryMax: q.memory})
 	switch {
 	case err != nil:
 		if ctx.Err() == nil {
