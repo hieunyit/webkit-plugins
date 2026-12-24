@@ -48,6 +48,9 @@ type changeRequest struct {
 	// written. MaxRunCapSeconds is the workspace cap on it (settings only, 60-21600, default 21600).
 	MaxRunSeconds    *int `json:"max_run_seconds,omitempty"`
 	MaxRunCapSeconds *int `json:"max_run_cap_seconds,omitempty"`
+	// MemoryMax is the per-job memory limit of a script revision, in bytes (backend/memory_max.go). Absent: a revise
+	// keeps the latest revision's value, a new job has none; null clears it to the machine default.
+	MemoryMax memoryField `json:"memory_max,omitzero"`
 	// ConcurrencyPolicy (skip, queue, parallel; default skip) and MaxParallel (2-8 with parallel, otherwise 1) are the
 	// overlap policy of a revision (managed-scripts.md section 3.1); immutable once written. A revision that names
 	// neither keeps the latest revision's pair.
@@ -74,7 +77,10 @@ type change struct {
 	version                         governance.Version
 	number                          int // script version number of the path ({version})
 	// pin is the script version a script revision pins, read by the revision write (nil for a catalog revision).
-	pin      *scriptPin
+	pin *scriptPin
+	// memory is the resolved memory_max of the revision (nil: the machine default): the request's value, the latest
+	// revision's for an unnamed revise, the stored one for an approval, a publication, a run or a rollback.
+	memory   *int64
 	now      time.Time
 	op       string
 	machines module.Machines

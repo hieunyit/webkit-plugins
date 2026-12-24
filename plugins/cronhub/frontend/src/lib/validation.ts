@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isValidTimeZone } from './format';
 import type { Translate } from './errors';
 import { RUN_AS_PATTERN } from './scriptJobs';
+import { isValidMemoryInput } from './memory';
 
 /** Audit reason: required, trimmed, one per dialog. */
 export function reasonSchema(t: Translate) {
@@ -36,6 +37,9 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       // Run maximum in minutes (the API stores seconds, 60 to 21600). Empty keeps the server default (or, for a new
       // revision, the latest revision's value).
       max_run_minutes: z.string().trim(),
+      // Memory limit of a script job's task unit ("4G", "512M"); empty is the machine default (80 % of its RAM). The
+      // task unit is limited to the smaller of this and the machine's own cap.
+      memory_max: z.string().trim(),
       // Overlap policy (managed-scripts ADR 3.1): what a due run does when its machine is busy with this job.
       concurrency_policy: z.enum(['skip', 'queue', 'parallel']),
       max_parallel: z.string().trim(),
@@ -51,6 +55,9 @@ export function jobFormSchema(t: Translate, mode: 'create' | 'revise') {
       }
       if (v.max_run_minutes !== '' && (!/^\d+$/.test(v.max_run_minutes) || Number(v.max_run_minutes) < 1 || Number(v.max_run_minutes) > 360)) {
         ctx.addIssue({ code: 'custom', path: ['max_run_minutes'], message: t('cronhub:validation.maxRunInvalid') });
+      }
+      if (v.task_kind === 'script' && !isValidMemoryInput(v.memory_max)) {
+        ctx.addIssue({ code: 'custom', path: ['memory_max'], message: t('cronhub:validation.memoryMaxInvalid') });
       }
       if (v.concurrency_policy === 'parallel' && (!/^\d+$/.test(v.max_parallel) || Number(v.max_parallel) < 2 || Number(v.max_parallel) > 8)) {
         ctx.addIssue({ code: 'custom', path: ['max_parallel'], message: t('cronhub:validation.maxParallelInvalid') });

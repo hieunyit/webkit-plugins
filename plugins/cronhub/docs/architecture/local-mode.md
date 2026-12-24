@@ -38,7 +38,7 @@ its network"). Central and Manual are unchanged.
   task and policy are not in its own catalog (the local catalog stays the only thing that can execute, line 11).
 - The runner never receives a script, argument or environment from the center.
   *Superseded by [managed-scripts.md](managed-scripts.md) §6.5: a script revision's snapshot carries the script digest,
-  `run_as`, typed arguments and `max_run_seconds`, and the runner caches the script before it holds the grant.*
+  `run_as`, typed arguments, `max_run_seconds` and, when the revision has one, `memory_max` (only to a runner that advertises `memory_max/1`; managed-scripts.md §4.8), and the runner caches the script before it holds the grant.*
 
 ### 2.3 Offline validity and expiry (line 38; CH00 §2: 4 hours, off by default)
 

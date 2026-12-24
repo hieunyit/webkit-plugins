@@ -16,6 +16,9 @@ import (
 const (
 	slotsCapability   = "slots/1"
 	longRunCapability = "long_run/1"
+	// memoryMaxCapability: the runner reads memory_max from a script claim or Local grant, verifies it in the snapshot
+	// digest and has its launcher enforce min(memory_max, machine cap). The center never sends the field without it.
+	memoryMaxCapability = "memory_max/1"
 
 	// A run younger than youngRunAge is checked every checkInterval, an older one every longRunCheckInterval
 	// (docs/architecture/managed-scripts.md 3.4), so a day of long runs does not cost a request every two seconds each.

@@ -26,11 +26,15 @@ const (
 	maxRWPaths       = 16
 	maxAllowRootJobs = 256
 
-	defaultNonRootMemory = 1 << 30
+	// The default MemoryMax= of a task unit is defaultMemoryPercent of the host's RAM (owner decision 2026-12-24, Q5),
+	// computed by the launcher at every start; the administrator's fixed memory_max replaces it.
+	defaultMemoryPercent = 80
 	defaultNonRootTasks  = 256
-	defaultRootMemory    = 4 << 30
 	defaultRootTasks     = 1024
 	maxTasksPerUnit      = 1 << 20
+	minMachineMemory     = 64 << 20 // floor of a machine cap that follows the RAM; a lower fixed value only warns
+	minJobMemory         = 64 << 20 // the bounds of a job's memory_max (backend minMemoryMax, maxMemoryMax)
+	maxJobMemory         = 1 << 40
 
 	defaultRootWorkingDir = "/root"
 )
@@ -55,7 +59,8 @@ type account struct {
 }
 
 type unitLimit struct {
-	// MemoryMax is a size in bytes with an optional K, M, G or T suffix (powers of 1024), as systemd writes it.
+	// MemoryMax is a size in bytes with an optional K, M, G or T suffix (powers of 1024), as systemd writes it, or a
+	// percentage of the host's RAM such as "50%". It replaces the default of 80 % of the RAM.
 	MemoryMax string `json:"memory_max,omitempty"`
 	TasksMax  int    `json:"tasks_max,omitempty"`
 }
@@ -109,19 +114,71 @@ func (a account) writablePaths() []string {
 	return append([]string{a.WorkingDir}, a.ReadWritePaths...)
 }
 
-// limit returns MemoryMax= (bytes) and TasksMax= for a task unit of the given kind.
-func (e executionConfig) limit(root bool) (uint64, uint64) {
-	l, mem, tasks := e.Limits.NonRoot, uint64(defaultNonRootMemory), uint64(defaultNonRootTasks)
+// limit returns MemoryMax= (bytes) and TasksMax= for a task unit of the given kind. memTotal is the host's RAM in bytes
+// (0 when it could not be read). The memory cap is the administrator's fixed value when runner.json sets one,
+// defaultMemoryPercent of memTotal otherwise. A job's own memory_max is applied on top by the launcher (jobMemory),
+// never above this cap.
+//
+// There is no silent fixed fallback (the owner rejected the old 1 GiB): with an unknown RAM a fixed byte value still
+// works, and anything that needs the RAM (the default, or a percentage) is an error, so the start is refused. A cap
+// that comes out below minMachineMemory (a host of under 80 MiB, or a tiny percentage) is refused as well.
+func (e executionConfig) limit(root bool, memTotal uint64) (uint64, uint64, error) {
+	l, tasks := e.Limits.NonRoot, uint64(defaultNonRootTasks)
 	if root {
-		l, mem, tasks = e.Limits.Root, defaultRootMemory, defaultRootTasks
-	}
-	if l.MemoryMax != "" {
-		mem, _ = parseByteSize(l.MemoryMax)
+		l, tasks = e.Limits.Root, defaultRootTasks
 	}
 	if l.TasksMax != 0 {
 		tasks = uint64(l.TasksMax)
 	}
-	return mem, tasks
+	var mem uint64
+	switch {
+	case l.MemoryMax != "":
+		v, err := parseMemoryLimit(l.MemoryMax, memTotal)
+		if err != nil {
+			return 0, 0, fmt.Errorf("execution.limits memory_max %q: %w", l.MemoryMax, err)
+		}
+		mem = v
+		if !strings.HasSuffix(l.MemoryMax, "%") {
+			return mem, tasks, nil // a fixed value is the administrator's, whatever the floor says (checkHost warns)
+		}
+	case memTotal == 0:
+		return 0, 0, errors.New("the host memory is unknown and runner.json sets no fixed memory_max")
+	default:
+		mem = percentOf(memTotal, defaultMemoryPercent)
+	}
+	if mem < minMachineMemory {
+		return 0, 0, fmt.Errorf("the memory cap %d bytes is below the floor of %d bytes", mem, uint64(minMachineMemory))
+	}
+	return mem, tasks, nil
+}
+
+// jobMemory is the memory cap of a task unit: the machine cap, lowered to the job's memory_max when it names one.
+// The job can only lower it: the launcher decides, whatever the runner asks for.
+func jobMemory(machine, job uint64) uint64 {
+	if job == 0 {
+		return machine
+	}
+	return min(machine, job)
+}
+
+// percentOf is n percent of total without overflow or the loss of the remainder.
+func percentOf(total, n uint64) uint64 { return total/100*n + total%100*n/100 }
+
+// parseMemoryLimit reads a memory_max of runner.json: a byte size (parseByteSize) or a percentage of memTotal ("50%",
+// 1 to 100). A percentage needs the host's RAM: with memTotal 0 it is an error.
+func parseMemoryLimit(s string, memTotal uint64) (uint64, error) {
+	pct, ok := strings.CutSuffix(s, "%")
+	if !ok {
+		return parseByteSize(s)
+	}
+	n, err := strconv.ParseUint(pct, 10, 8)
+	if err != nil || n == 0 || n > 100 || len(pct) > 3 {
+		return 0, errors.New("invalid percentage")
+	}
+	if memTotal == 0 {
+		return 0, errors.New("host memory unknown")
+	}
+	return percentOf(memTotal, n), nil
 }
 
 // parseByteSize reads "1073741824", "512M", "4G" (1024 based).
@@ -226,8 +283,9 @@ func (e executionConfig) validateScripts(scope, env, stateDir string, rootPaths 
 	}
 	for _, l := range []unitLimit{e.Limits.NonRoot, e.Limits.Root} {
 		if l.MemoryMax != "" {
-			if _, err := parseByteSize(l.MemoryMax); err != nil {
-				return errors.New("execution.limits memory_max must be a size such as 1G or 512M")
+			// 1<<40 stands for the host's RAM here: only the form is checked, a percentage needs no real value.
+			if _, err := parseMemoryLimit(l.MemoryMax, 1<<40); err != nil {
+				return errors.New("execution.limits memory_max must be a size such as 1G or 512M, or a percentage of the RAM such as 50%")
 			}
 		}
 		if l.TasksMax < 0 || l.TasksMax > maxTasksPerUnit {
@@ -613,6 +671,13 @@ func (c config) checkHost(h hostView) (refused hostRefusals, warnings []string) 
 	refused = hostRefusals{accounts: map[string]string{}, catalog: map[taskKey]string{}}
 	facts, factsErr := readHostFacts(h)
 	protected := c.protectedPaths()
+	// A fixed machine cap under 64 MiB is kept (refusing it would stop a runner that works today) but is worth a word:
+	// a job's memory_max cannot go below 64 MiB, and such a cap leaves a task almost nothing.
+	for kind, l := range map[string]unitLimit{"non_root": c.Execution.Limits.NonRoot, "root": c.Execution.Limits.Root} {
+		if v, err := parseByteSize(l.MemoryMax); l.MemoryMax != "" && err == nil && v < minMachineMemory {
+			warnings = append(warnings, fmt.Sprintf("execution.limits.%s.memory_max %s is below 64 MiB, the smallest limit a job may ask for", kind, l.MemoryMax))
+		}
+	}
 	for _, a := range c.Execution.Accounts {
 		err := factsErr
 		if err == nil {

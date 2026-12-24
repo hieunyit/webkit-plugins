@@ -203,6 +203,7 @@ export function useCronHubLabels() {
         case 'timezone': return t('jobFields.timezone');
         case 'offline_ttl_seconds': return t('jobFields.offline_ttl_seconds');
         case 'max_run_seconds': return t('jobFields.max_run_seconds');
+        case 'memory_max': return t('jobFields.memory_max');
         case 'concurrency_policy': return t('jobFields.concurrency_policy');
         case 'max_parallel': return t('jobFields.max_parallel');
         case 'task_kind': return t('jobFields.task_kind');

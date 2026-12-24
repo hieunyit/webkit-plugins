@@ -13,6 +13,7 @@ import { ScriptReview } from './ScriptReview';
 import { useCronHubLabels } from '../lib/labels';
 import { useScopeId } from '../lib/scope';
 import { formatDuration } from '../lib/format';
+import { formatMemory } from '../lib/memory';
 import { TAB_PATHS, useCronHubNavigate } from '../lib/nav';
 
 /** What the user is about to do, spelled out so the dialog can name its exact target. */
@@ -197,6 +198,7 @@ function RevisionSummary({ jobId, revisionId, activeRevisionId, approving }: { j
       <p>{L.mode(r.mode)}{r.schedule ? ` · ${r.schedule}${r.timezone ? ` (${r.timezone})` : ''}` : ''}</p>
       <p>{t('job.targetCount', { count: r.target_ids.length })}</p>
       <p>{t('job.maxRunLine', { duration: formatDuration(r.max_run_seconds, t) })}</p>
+      {r.task_kind === 'script' && <p data-testid="memory-line">{t('job.memoryLine', { size: typeof r.memory_max === 'number' ? formatMemory(r.memory_max) : t('job.memoryDefault') })}</p>}
       <p>{t('job.policyLine', { policy: r.concurrency_policy === 'parallel' ? t('job.policyParallelCount', { count: r.max_parallel }) : t(`job.policyName.${r.concurrency_policy}`) })}</p>
       {approving && userId && r.created_by === userId && (
         <Alert variant="warning" data-testid="self-approval-notice">{t('job.selfApprovalNotice')}</Alert>

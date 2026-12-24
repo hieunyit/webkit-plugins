@@ -1398,7 +1398,7 @@ func TestProbeSweepsLeftoverUnitsBeforeTheLauncherIsAvailable(t *testing.T) {
 	for _, c := range l.calls[before:] {
 		later = append(later, c.Op+" "+c.AttemptID)
 	}
-	if want := []string{"list ", "stop " + unit2}; !reflect.DeepEqual(later, want) || changes != 1 {
+	if want := []string{"list ", "stop " + unit2, "features "}; !reflect.DeepEqual(later, want) || changes != 1 {
 		t.Fatalf("calls %v changes %d, want %v", later, changes, want)
 	}
 }
@@ -1460,8 +1460,14 @@ func TestProbeLoopUsesTheInjectedClock(t *testing.T) {
 	<-waits
 	cancel()
 	<-done
-	if n := len(l.ops()); n != 2 {
-		t.Fatalf("expected two probes, got %d", n)
+	lists := 0
+	for _, op := range l.ops() {
+		if op == "list" {
+			lists++
+		}
+	}
+	if lists != 2 {
+		t.Fatalf("expected two probes, got %d", lists)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -66,7 +67,13 @@ const (
 	launcherErrSystemd     = "systemd_error"
 	// launcherErrConfigRefused: the host checks refused the requested account or the root working directory (L2).
 	launcherErrConfigRefused = "config_refused"
+	// launcherErrMemory: the machine's memory cap cannot be decided (the host RAM is unknown and runner.json has no fixed
+	// byte value, or the cap is below the floor). Nothing starts; the log says why.
+	launcherErrMemory = "memory_cap_unknown"
 )
+
+// launcherFeatureMemoryMax: the launcher accepts memory_max in a start request and applies min(memory_max, machine cap).
+const launcherFeatureMemoryMax = "memory_max"
 
 var taskUnitPattern = regexp.MustCompile(`^cronhub-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$`)
 
@@ -81,6 +88,9 @@ type launcherRequest struct {
 	JobID           string `json:"job_id,omitempty"`
 	Account         string `json:"account,omitempty"`
 	DeadlineSeconds int    `json:"deadline_seconds,omitempty"`
+	// MemoryMax is the job's own memory limit in bytes (script start only; absent: the machine cap). The launcher uses
+	// min(MemoryMax, machine cap): a request can lower the cap of its unit, never raise it.
+	MemoryMax uint64 `json:"memory_max,omitempty"`
 }
 
 type launcherReply struct {
@@ -88,6 +98,7 @@ type launcherReply struct {
 	OK             bool     `json:"ok"`
 	Error          string   `json:"error,omitempty"`
 	Units          []string `json:"units,omitempty"`
+	Features       []string `json:"features,omitempty"`
 	Loaded         bool     `json:"loaded,omitempty"`
 	ActiveState    string   `json:"active_state,omitempty"`
 	Result         string   `json:"result,omitempty"`
@@ -107,6 +118,9 @@ type launcher struct {
 	version int
 	// unified reports a pure cgroup v2 host; elsewhere MemoryLimit= is set next to MemoryMax=.
 	unified func() bool
+	// memTotal reads the host's RAM in bytes for the default memory cap (80 % of it); readMemTotal when unset, tests
+	// replace it.
+	memTotal func() (uint64, error)
 	// host is what the host checks read (systemHost when unset; tests replace it).
 	host  hostView
 	conns chan struct{}
@@ -273,9 +287,13 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 		if !validUUID(req.AttemptID) || !validUUID(req.JobID) || (req.Kind != "script" && req.Kind != "catalog") || req.Account == "" {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
+		// A per-job limit belongs to a script revision and stays within the platform bounds of memory_max.
+		if req.MemoryMax != 0 && (req.Kind != "script" || req.MemoryMax < minJobMemory || req.MemoryMax > maxJobMemory) {
+			return launcherReply{Error: launcherErrBadRequest}
+		}
 		return l.start(req)
 	case "stop", "kill", "status":
-		if !validUUID(req.AttemptID) || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 {
+		if !validUUID(req.AttemptID) || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		unit := taskUnitName(req.AttemptID)
@@ -296,8 +314,16 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 			}
 			return statusReply(st)
 		}
+	case "features":
+		// What this launcher understands beyond launcher/1 (the runner asks once per probe). An older launcher answers
+		// unknown_op, which the runner reads as "none": it then does not advertise memory_max/1. Only a reply to this op
+		// carries the member, so a runner that does not ask never sees a reply shape it cannot decode.
+		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 {
+			return launcherReply{Error: launcherErrBadRequest}
+		}
+		return launcherReply{OK: true, Features: []string{launcherFeatureMemoryMax}}
 	case "list":
-		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 {
+		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		names, err := l.manager.List(taskPrefix + "*.service")
@@ -316,7 +342,7 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 	return launcherReply{Error: launcherErrOp}
 }
 
-var launcherMembers = map[string]bool{"v": true, "op": true, "attempt_id": true, "kind": true, "job_id": true, "account": true, "deadline_seconds": true}
+var launcherMembers = map[string]bool{"v": true, "op": true, "attempt_id": true, "kind": true, "job_id": true, "account": true, "deadline_seconds": true, "memory_max": true}
 
 // exactMembers checks that raw is one JSON object whose member names are all in allowed, spelled exactly, each once.
 func exactMembers(raw []byte, allowed map[string]bool) error {
@@ -446,13 +472,76 @@ func (l *launcher) start(req *launcherRequest) launcherReply {
 		}
 		spec.uid, spec.gid, spec.writable = a.UID, a.GID, a.writablePaths()
 	}
-	spec.memoryMax, spec.tasks = e.limit(spec.root)
+	var limitErr error
+	spec.memoryMax, spec.tasks, limitErr = e.limit(spec.root, l.hostMemory())
+	if limitErr != nil {
+		log.Printf("launcher: refused start %s: %v", req.AttemptID, limitErr)
+		return launcherReply{Error: launcherErrMemory}
+	}
+	spec.memoryMax = jobMemory(spec.memoryMax, req.MemoryMax)
 	props := taskUnitProperties(spec, l.helper, l.version, l.unified())
 	if err := l.manager.StartTransient(taskUnitName(spec.attempt), props); err != nil {
 		log.Printf("launcher: start %s: %v", taskUnitName(spec.attempt), err)
 		return launcherReply{Error: launcherErrSystemd}
 	}
 	return launcherReply{OK: true}
+}
+
+// hostMemory is the host's RAM in bytes, read at every start so that a resized VM is followed; 0 when it cannot be read
+// (a cap that needs the RAM is then refused, see executionConfig.limit).
+func (l *launcher) hostMemory() uint64 {
+	read := l.memTotal
+	if read == nil {
+		read = readMemTotal
+	}
+	total, err := read()
+	if err != nil {
+		log.Printf("launcher: cannot read the host memory: %v", err)
+		return 0
+	}
+	return total
+}
+
+// readMemTotal reads MemTotal from /proc/meminfo, in bytes, and asks sysinfo(2) when that fails (no /proc, an
+// unexpected format).
+func readMemTotal() (uint64, error) {
+	data, err := os.ReadFile("/proc/meminfo")
+	if err == nil {
+		total, perr := parseMemTotal(data)
+		if perr == nil {
+			return total, nil
+		}
+		err = perr
+	}
+	var si syscall.Sysinfo_t
+	if serr := syscall.Sysinfo(&si); serr != nil {
+		return 0, fmt.Errorf("%v; sysinfo: %w", err, serr)
+	}
+	total := uint64(si.Totalram) * uint64(si.Unit)
+	if total == 0 {
+		return 0, fmt.Errorf("%v; sysinfo reports no RAM", err)
+	}
+	return total, nil
+}
+
+// parseMemTotal finds the MemTotal line of /proc/meminfo ("MemTotal:  16384000 kB", always kB) and returns bytes.
+func parseMemTotal(data []byte) (uint64, error) {
+	for _, line := range strings.Split(string(data), "\n") {
+		rest, ok := strings.CutPrefix(line, "MemTotal:")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(rest)
+		if len(fields) != 2 || fields[1] != "kB" {
+			break
+		}
+		kb, err := strconv.ParseUint(fields[0], 10, 64)
+		if err != nil || kb == 0 || kb > (1<<62)/1024 {
+			break
+		}
+		return kb * 1024, nil
+	}
+	return 0, errors.New("no valid MemTotal in /proc/meminfo")
 }
 
 func (l *launcher) hostView() hostView {
@@ -528,11 +617,10 @@ func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []
 		// The default OOMPolicy=stop would stop the helper with the script, and the runner would get no status.
 		props = append(props, unitProperty{"OOMPolicy", variant("s", "continue")})
 	}
+	// Swap is allowed (owner decision 2026-12-24, Q5): MemorySwapMax= is not set, so a task over MemoryMax= is pushed to
+	// swap before it is killed. On cgroup v1 and hybrid hosts MemoryLimit= is the limit, and it does not cover swap.
 	props = append(props, unitProperty{"MemoryMax", variant("t", s.memoryMax)})
-	if unified {
-		// Without it the limit only moves memory to swap (lab: a 300 MiB allocation under MemoryMax=64M survived).
-		props = append(props, unitProperty{"MemorySwapMax", variant("t", uint64(0))})
-	} else {
+	if !unified {
 		props = append(props, unitProperty{"MemoryLimit", variant("t", s.memoryMax)})
 	}
 	props = append(props, unitProperty{"TasksMax", variant("t", s.tasks)})

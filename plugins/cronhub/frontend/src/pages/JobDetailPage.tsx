@@ -9,6 +9,7 @@ import { RevisionStateBadge, RootBadge } from '../components/badges';
 import { Digest } from '../components/Digest';
 import { isNotFound } from '../lib/errors';
 import { formatDuration } from '../lib/format';
+import { formatMemory } from '../lib/memory';
 import { useCronHubLabels } from '../lib/labels';
 import { TAB_PATHS, useBackToList, useRouteParam } from '../lib/nav';
 import { useScopeId } from '../lib/scope';
@@ -58,6 +59,7 @@ export default function JobDetailPage() {
           {job.task_kind === 'script' && (
             <>
               <div><dt className="font-medium">{t('job.script.runAs')}</dt><dd>{isRoot(job.run_as) ? <RootBadge /> : job.run_as}</dd></div>
+              <div><dt className="font-medium">{t('job.memoryMax')}</dt><dd>{typeof job.memory_max === 'number' ? formatMemory(job.memory_max) : t('job.memoryDefault')}</dd></div>
               {job.script_digest && <div className="sm:col-span-2"><dt className="font-medium">{t('job.script.digest')}</dt><dd><Digest value={job.script_digest} full /></dd></div>}
             </>
           )}

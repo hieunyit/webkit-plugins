@@ -18,10 +18,22 @@ import { jobFormSchema, type JobFormValues } from '../lib/validation';
 import { ChangePreview, type PreviewRow } from './ChangePreview';
 import { ScriptTaskFields } from './ScriptTaskFields';
 import { useScopeId } from '../lib/scope';
+import { formatMemory, memoryInputText, parseMemorySize } from '../lib/memory';
 
-const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'max_run_minutes', 'concurrency_policy', 'max_parallel', 'reason'];
-const EMPTY: JobFormValues = { slug: '', env: 'dev', task_kind: 'catalog', task_policy: '', script_id: '', script_version_id: '', run_as: '', arguments: {}, mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', max_run_minutes: '', concurrency_policy: 'skip', max_parallel: '2', reason: '' };
+const FIELDS = ['slug', 'env', 'task_policy', 'mode', 'target_ids', 'schedule', 'timezone', 'offline_minutes', 'max_run_minutes', 'memory_max', 'concurrency_policy', 'max_parallel', 'reason'];
+const EMPTY: JobFormValues = { slug: '', env: 'dev', task_kind: 'catalog', task_policy: '', script_id: '', script_version_id: '', run_as: '', arguments: {}, mode: 'manual', target_ids: [], schedule: '', timezone: defaultTimeZone(), offline_minutes: '60', max_run_minutes: '', memory_max: '', concurrency_policy: 'skip', max_parallel: '2', reason: '' };
 const NO_PARAMETERS: ScriptParameter[] = [];
+
+/**
+ * The memory_max of the request: undefined leaves it to the server (nothing typed on a new job, or a revision whose field
+ * was not touched), null clears the limit, a number sets it. The server keeps the latest revision's value when it is absent.
+ */
+function memoryPatch(typed: string, current: string | null): number | null | undefined {
+  const text = typed.trim();
+  if (current !== null && text === current) return undefined;
+  if (text === '') return current !== null && current !== '' ? null : undefined;
+  return parseMemorySize(text) ?? undefined;
+}
 
 const toValues = (job: Job): JobFormValues => ({
   slug: job.slug,
@@ -39,6 +51,7 @@ const toValues = (job: Job): JobFormValues => ({
   timezone: job.timezone || defaultTimeZone(),
   offline_minutes: job.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : '60',
   max_run_minutes: String(Math.round(job.max_run_seconds / 60)),
+  memory_max: memoryInputText(job.memory_max),
   concurrency_policy: job.concurrency_policy,
   max_parallel: job.max_parallel >= 2 ? String(job.max_parallel) : '2',
   reason: '',
@@ -89,7 +102,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
 
   const conflict = useConflict412<JobFormValues>({
     form,
-    fieldLabels: { task_kind: t('job.taskKind'), script_version_id: t('job.script.version'), run_as: t('job.script.runAs'), task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes'), max_run_minutes: t('job.maxRunMinutes'), concurrency_policy: t('job.concurrencyPolicy'), max_parallel: t('job.maxParallel') },
+    fieldLabels: { task_kind: t('job.taskKind'), script_version_id: t('job.script.version'), run_as: t('job.script.runAs'), task_policy: t('job.taskPolicy'), mode: L.column('mode'), target_ids: t('job.targets'), schedule: t('job.schedule'), timezone: t('job.timezone'), offline_minutes: t('job.offlineMinutes'), max_run_minutes: t('job.maxRunMinutes'), memory_max: t('job.memoryMax'), concurrency_policy: t('job.concurrencyPolicy'), max_parallel: t('job.maxParallel') },
     loadLatest: async () => {
       if (!job) throw new Error('no job to reload');
       const latest = await api.GET('/cronhub/jobs/{id}', { path: { id: job.id }, query: { scope_id: scopeId } });
@@ -220,6 +233,9 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
       // Revising: an empty or untouched field sends nothing, so the server keeps the latest value to the second (a
       // value that is not a whole number of minutes would otherwise be rounded here).
       max_run_seconds: v.max_run_minutes && !(job && v.max_run_minutes === toValues(job).max_run_minutes) ? Number(v.max_run_minutes) * 60 : undefined,
+      // The memory limit of a script job. A new job sends it only when typed. A revision shows the current value in the
+      // field: untouched sends nothing (the server keeps it), emptied sends null (back to the machine default).
+      memory_max: scriptJob ? memoryPatch(v.memory_max, job ? toValues(job).memory_max : null) : undefined,
       // The overlap policy applies to every mode; a Local job runs it on the machine (PR R2).
       concurrency_policy: v.concurrency_policy,
       max_parallel: v.concurrency_policy === 'parallel' ? Number(v.max_parallel) : undefined,
@@ -287,9 +303,13 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
     { label: t('job.targets'), before: job ? String(job.target_ids.length) : undefined, after: String(values.target_ids.length) },
     ...(scheduled ? [{ label: t('job.schedule'), before: job?.schedule ?? undefined, after: `${values.schedule} (${values.timezone})` }] : []),
     { label: t('job.maxRunMinutes'), before: job ? formatDuration(job.max_run_seconds, t) : undefined, after: job && (!values.max_run_minutes || values.max_run_minutes === toValues(job).max_run_minutes) ? formatDuration(job.max_run_seconds, t) : values.max_run_minutes ? formatDuration(Number(values.max_run_minutes) * 60, t) : t('job.maxRunDefault') },
+    ...(isScript ? [{ label: t('job.memoryMax'), before: job && wasScript ? memoryDisplay(job.memory_max) : undefined, after: memoryDisplay(parseMemorySize(values.memory_max)) }] : []),
     { label: t('job.concurrencyPolicy'), before: job ? policyLabel(job.concurrency_policy, job.max_parallel) : undefined, after: policyLabel(values.concurrency_policy, Number(values.max_parallel)) },
     ...(local ? [{ label: t('job.offlineMinutes'), before: job?.offline_ttl_seconds ? String(Math.round(job.offline_ttl_seconds / 60)) : undefined, after: values.offline_minutes }] : []),
   ];
+  function memoryDisplay(bytes: number | null | undefined) {
+    return typeof bytes === 'number' ? formatMemory(bytes) : t('job.memoryDefault');
+  }
   function policyLabel(policy: string, n: number) {
     return policy === 'parallel' ? t('job.policyParallelCount', { count: n }) : t(`job.policyName.${policy}`);
   }
@@ -401,6 +421,11 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
         <Input inputMode="numeric" autoComplete="off" placeholder={job ? t('job.maxRunKeep') : t('job.maxRunDefault')} {...form.register('max_run_minutes')} />
       </FormField>
       <p role="note" className="text-sm text-[var(--wk-muted-fg)]">{t('job.maxRunHung')}</p>
+      {isScript && (
+        <FormField label={t('job.memoryMax')} description={t('job.memoryMaxHint')} error={form.formState.errors.memory_max?.message}>
+          <Input autoComplete="off" placeholder={t('job.memoryDefault')} {...form.register('memory_max')} />
+        </FormField>
+      )}
       <FormField label={t('job.concurrencyPolicy')} description={t(local ? 'job.concurrencyPolicyHintLocal' : 'job.concurrencyPolicyHint')} error={form.formState.errors.concurrency_policy?.message}>
         <Select {...form.register('concurrency_policy')}>
           <option value="skip">{t('job.policyName.skip')}</option>

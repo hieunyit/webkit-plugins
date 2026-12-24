@@ -213,6 +213,86 @@ describe('JobEditDialog, script revision', () => {
     expect(writes[0]!.init.ifMatch).toBe('"v5"');
   });
 
+  it('sends the memory limit of a script job as bytes, and nothing when it is left empty', async () => {
+    await open(null);
+    await typeInto(field('slug'), 'cleanup-job');
+    await pickScript();
+    await selectMany('target_ids', ['r1']);
+    await typeInto(field('run_as'), 'backup');
+    await typeInto(field('arg_count'), '4');
+    await typeInto(field('memory_max'), '4G');
+    await typeInto(field('reason'), 'limited');
+    expect(document.body.querySelector('section[aria-label="job.preview"]')?.textContent).toContain('4 GiB');
+    await click(submit());
+    expect((writes[0]!.init.body as Record<string, unknown>).memory_max).toBe(4 * 1024 ** 3);
+
+    writes.length = 0;
+    document.body.replaceChildren();
+    await open(null);
+    await typeInto(field('slug'), 'cleanup-job');
+    await pickScript();
+    await selectMany('target_ids', ['r1']);
+    await typeInto(field('run_as'), 'backup');
+    await typeInto(field('arg_count'), '4');
+    await typeInto(field('reason'), 'unlimited');
+    await click(submit());
+    expect((writes[0]!.init.body as Record<string, unknown>).memory_max).toBeUndefined();
+  });
+
+  it('refuses a memory limit outside 64M to 1T or that is not a size before sending', async () => {
+    for (const bad of ['32M', '2T', 'lots']) {
+      writes.length = 0;
+      document.body.replaceChildren();
+      await open(null);
+      await typeInto(field('slug'), 'cleanup-job');
+      await pickScript();
+      await selectMany('target_ids', ['r1']);
+      await typeInto(field('run_as'), 'backup');
+      await typeInto(field('arg_count'), '4');
+      await typeInto(field('memory_max'), bad);
+      await typeInto(field('reason'), 'bad');
+      await click(submit());
+      expect(writes, bad).toHaveLength(0);
+      expect(document.body.textContent).toContain('cronhub:validation.memoryMaxInvalid');
+    }
+  });
+
+  it('revising: the current limit is in the field; untouched sends nothing, changed sends the new bytes, emptied sends null', async () => {
+    const limited: Job = { ...scriptJob, memory_max: 2 * 1024 ** 3 };
+    for (const [typed, expected] of [[undefined, undefined], ['512M', 512 * 1024 ** 2], ['', null]] as const) {
+      writes.length = 0;
+      document.body.replaceChildren();
+      await open(limited);
+      await flush();
+      expect(field('memory_max').value).toBe('2G');
+      if (typed !== undefined) await typeInto(field('memory_max'), typed);
+      await typeInto(field('reason'), 'revise');
+      await click(submit());
+      const body = writes[0]!.init.body as Record<string, unknown>;
+      expect(body.memory_max, String(typed)).toBe(expected);
+      expect('memory_max' in body && expected === undefined ? body.memory_max : undefined).toBeUndefined();
+    }
+  });
+
+  it('a job without a limit shows an empty field and an unchanged revision does not send one', async () => {
+    await open(scriptJob);
+    await flush();
+    expect(field('memory_max').value).toBe('');
+    await typeInto(field('reason'), 'same');
+    await click(submit());
+    expect((writes[0]!.init.body as Record<string, unknown>).memory_max).toBeUndefined();
+  });
+
+  it('puts a refused limit (a target without memory_max/1) on the field', async () => {
+    writeImpl = () => { throw problem(422, [{ pointer: '/memory_max', code: 'invalid_format', message: 'Target 0 does not advertise memory_max/1' }]); };
+    await open(scriptJob);
+    await flush();
+    await typeInto(field('memory_max'), '1G');
+    await typeInto(field('reason'), 'limit');
+    await click(submit());
+    expect(document.body.textContent).toContain('memory_max/1');
+  });
+
   it('lists the digest of the pinned version in the preview', async () => {
     await open(scriptJob);
     await flush();
@@ -262,5 +342,6 @@ describe('JobEditDialog, script revision', () => {
     await open({ ...scriptJob, task_kind: 'catalog', catalog_id: 'backup', catalog_version: '1', script_version_id: null, run_as: 'catalog', arguments: {} });
     expect(field('task_kind').value).toBe('catalog');
     expect(document.body.querySelector('[name="script_id"]')).toBeNull();
+    expect(document.body.querySelector('[name="memory_max"]')).toBeNull();
   });
 });
