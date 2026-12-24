@@ -194,7 +194,7 @@ func (r *longRunner) send(op string, m machineMessage) (int, map[string]json.Raw
 	req.SetPathValue("runner_id", m.Runner.String())
 	req.SetPathValue("attempt_id", m.Attempt.String())
 	w := httptest.NewRecorder()
-	r.h.p.machine(op)(w, req)
+	r.h.p.machine(op)(w, asMachine(r.h.t, r.h.p, req, m.Runner))
 	var body map[string]json.RawMessage
 	if w.Code == 200 || w.Code >= 400 {
 		_ = json.Unmarshal(w.Body.Bytes(), &body)

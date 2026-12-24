@@ -211,7 +211,7 @@ func (h *localHarness) post(op string, body map[string]any) (int, map[string]any
 	r.Header.Set("Content-Type", "application/json")
 	r.SetPathValue("runner_id", h.runner.String())
 	w := httptest.NewRecorder()
-	h.p.machine(op)(w, r)
+	h.p.machine(op)(w, asMachine(h.t, h.p, r, h.runner))
 	var out map[string]any
 	if w.Body.Len() > 0 {
 		_ = json.Unmarshal(w.Body.Bytes(), &out)

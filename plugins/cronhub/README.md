@@ -112,6 +112,13 @@ To recover from a lost enrollment/renewal response or revoked credentials, an
 administrator re-enrolls the binding and issues a fresh token; stop the runner
 before enrolling again.
 
+Every runner request is authorized in two steps: the Webkit host
+authenticates the credential and client certificate before the plugin sees the
+request, and CronHub calls `Machines.RequireInTx` once, as the final gate of its
+transaction, after its writes and under row locks held until commit. A runner's
+credential only reaches its own binding; another runner's ids answer like unknown
+ones (see `docs/architecture/managed-scripts.md` §2.3).
+
 Task execution is constrained by a local runner catalog. Each configured entry
 pins a task ID/version and policy ID/version to a locally installed executable,
 arguments, working directory, uid/gid, timeout, and output-capture choice. The
