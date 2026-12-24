@@ -484,6 +484,19 @@ R2 is the runner side of §3.3 "Local" and the server side that feeds it. Branch
 - **Not covered / lab.** A real clock jump during a pending tick (the runner suspends and drops it; covered by the unit rule,
   not by a lab run). Manual runs have no Local equivalent.
 
+### 3.7 Scheduler clock skew (Central dispatch)
+
+`dispatchOne` reads the minute from the database clock and records the ticks up to `date_trunc('minute', now + dispatchSkewTolerance)`, with `dispatchSkewTolerance` = 3 s. Webkit fires the dispatch job at each minute boundary + 250 ms by the **application** clock, so an application clock ahead of the database by more than 250 ms plus the queue-to-run delay would otherwise see the database still in the previous minute and record tick M one run later, after its minute, where `reconcileQuery` marks it `missed` (every Central tick, with `tick_missed` incidents). Rules:
+
+- A tick may be recorded up to 3 s early. The shifted instant (now + tolerance) only selects the job, sets the cutoff and is the new cursor `checked_at`, so the next run does not select the job again until the following window (no re-dispatch loop). Every row and event of a tick is stamped at max(database now, tick): the real instant without skew, the tick itself for an early one (so `created_at` is never after `scheduled_for_utc`, and nothing is dated in the future of the database clock beyond the tick). And `(job_id, scheduled_for_utc, 'schedule')` keeps a repeat or a second replica idempotent.
+- `claimQuery` offers a queued scheduled attempt only when `scheduled_for_utc<=clock_timestamp()`, whether or not it has a `not_after` (queue policy). `reconcileQuery` is unchanged: an early tick is not past its minute, so it is not `missed`.
+- The overlap decision of an early tick is made at record time, at most 3 s before the minute: a predecessor that ends inside that window still counts as running (skip policy gives `skipped_overlap`, as a predecessor ending a moment after the minute would).
+- `reconcileQuery` does not resolve a non-Local queued attempt before `scheduled_for_utc<=clock_timestamp()`: an outcome (`cancelled`, `policy_denied`, `missed`) stamped before the tick is refused by `Ingest` and would abort the whole dispatch run. So a pause, supersede or archive inside the 3 s window is acted on once the tick is due: the queued attempt ends `cancelled` as `disallowed`, and it cannot be claimed meanwhile (the claim checks the same conditions). Publishing a new revision inside the window is the same race: tick M was recorded for the old revision and is cancelled as disallowed; the new revision starts at M+1 (before this change, a publish a moment before M had the same fate whenever dispatch ran after the publish).
+- An operator cancel of an early tick is stamped at the tick (`cancelAttempt`), so it succeeds at once.
+- Operations: keep application servers and PostgreSQL NTP-synced (skew in the milliseconds). Beyond the window the tolerance does not help; fix the clock.
+
+Considered and rejected: letting reconcile tolerate a recording delay of up to a minute. It would also keep the tick from being `missed`, but the run would start up to a minute late (D1/D2 of docs/load/thresholds.md), and a genuinely late tick could not be told from a skewed one, so real scheduler outages would stop producing `missed`.
+
 ## 4. Root execution (D3)
 
 ### 4.1 Opt-in model: only the machine can grant root

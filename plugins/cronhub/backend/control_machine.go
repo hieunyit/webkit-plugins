@@ -431,7 +431,11 @@ func (errCredentialRenewed) Error() string { return "cronhub: machine credential
 // outer plan with the locked tables at their latest version and the other tables as already read. Without the repeat
 // the stale candidate would pass and the runner could be offered (or replayed) an attempt that is no longer
 // queued or claimed for it. clock_timestamp() is evaluated in cand and again in the outer query; the outer one is
-// never earlier, so it is the stricter of the two.
+// never earlier, so it is the stricter of the two for the upper bounds (deadline, minute); for the lower bound (scheduled_for_utc<=clock_timestamp()) the cand copy is the stricter, and the outer one can only be later, so a tick that became due between the two reads is still offered.
+//
+// Not before the tick: dispatch records a tick up to dispatchSkewTolerance before its minute (control_scheduler.go), so a
+// queued scheduled attempt is claimable only once scheduled_for_utc<=clock_timestamp(), in both the candidate and the
+// recheck. Manual runs have no scheduled_for_utc and are unaffected; Local attempts never reach this query (r.mode<>'local').
 //
 // Overlap policy (managed-scripts.md 3.2 and 3.3), queued attempts only: the claim deadline is not_after when set, the
 // tick's minute otherwise; an unknown attempt of the same (job, runner) blocks the claim (every policy); and the attempt
@@ -445,7 +449,8 @@ var claimQuery = `WITH cand AS MATERIALIZED (
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
  JOIN cronhub.job_executions e ON e.id=t.execution_id
  WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
- AND ((a.status='queued' AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
+ AND ((a.status='queued' AND (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc<=clock_timestamp())
+      AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
                                   ELSE (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
       OR (a.status='claimed' AND a.lease_until>clock_timestamp()))),
 ua AS MATERIALIZED (SELECT id,target_id,status,lease_until FROM cronhub.execution_attempts WHERE finished_at IS NULL),
@@ -462,7 +467,8 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  JOIN cronhub.runner_bindings b ON b.runner_id=$1
  JOIN cronhub.scope_settings s ON s.scope_id=c.scope_id AND ` + settingsMatchSQL + `
  LEFT JOIN cronhub.online_claims oc ON oc.attempt_id=a.id
- WHERE ((a.status='queued' AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
+ WHERE ((a.status='queued' AND (c.scheduled_for_utc IS NULL OR c.scheduled_for_utc<=clock_timestamp())
+      AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
                                   ELSE (c.scheduled_for_utc IS NULL OR c.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
       OR (a.status='claimed' AND oc.generation=$4 AND a.lease_until>clock_timestamp()))
  AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
