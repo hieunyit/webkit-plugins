@@ -112,6 +112,8 @@ type runner struct {
 	onFirstRenewal func()
 	// Integration tests can use their own UID to exercise the protocol without root.
 	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
+	// host is what the per-start host checks read (systemHost when unset; tests replace it).
+	host hostView
 
 	// Concurrent attempts (worker_linux.go). Every claimed attempt runs in a worker goroutine of its own; the main
 	// loop never waits for a run, so heartbeats, credential renewal, reports and claims continue.
@@ -401,6 +403,14 @@ func (r *runner) maybeRenew(ctx context.Context, creds credentials) (credentials
 		return creds, nil
 	}
 	return creds, err
+}
+
+// hostView is the host state for the checks made before a start.
+func (r *runner) hostView() hostView {
+	if r.host.readFile == nil {
+		return systemHost
+	}
+	return r.host
 }
 
 // catalogKeys lists the catalog tasks whose executables are currently trusted.

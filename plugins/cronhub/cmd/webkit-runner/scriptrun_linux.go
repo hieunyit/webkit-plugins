@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"path/filepath"
 	"sort"
 	"time"
 )
@@ -107,6 +108,12 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 	if p.catalog != nil {
 		if refused := r.refusedEntry(p.id, *p.catalog); refused != nil {
 			return managedRequest{}, refused
+		}
+		if p.root() {
+			// The directory was checked at runner start; a user could have taken it over since (it costs a few lstat calls).
+			if err := rootDirProblem(r.hostView(), filepath.Clean(p.catalog.WorkingDir)); err != nil {
+				return managedRequest{}, configRefused(p.id, fmt.Sprintf("the root working directory %s %v", filepath.Clean(p.catalog.WorkingDir), err))
+			}
 		}
 		q.path, q.args = p.catalog.Executable, p.catalog.Args
 		q.dir = p.catalog.WorkingDir

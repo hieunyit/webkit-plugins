@@ -53,7 +53,8 @@ func newScriptRunner(t *testing.T, edit func(e *executionConfig)) *scriptRunner 
 	m := newManagedExec(l, nil)
 	m.available.Store(true)
 	r := &runner{config: config{LogLimitBytes: 4096, StateDir: dir, Execution: e}, managed: m, switches: &killSwitches{dir: dir},
-		cache: newScriptCache(dir, time.Now), patterns: defaultRedaction}
+		cache: newScriptCache(dir, time.Now), patterns: defaultRedaction,
+		host: fakeHost(nil, nil)} // every directory root-owned 0755: the per-start root directory check passes
 	return &scriptRunner{runner: r, dir: dir, launcher: l, sh: sh}
 }
 

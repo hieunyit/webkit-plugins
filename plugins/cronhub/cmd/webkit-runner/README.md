@@ -538,9 +538,12 @@ log line `not started: … (config_refused): <why>`.
   on Ubuntu; elsewhere both are warnings. Groups that come only from LDAP or SSSD are not seen: check those yourself.
 * The root working directory (`allow_root.working_directory`, default `/root`) and the working directory of a root
   catalog entry must exist and, with every directory above them, be owned by root and not writable by group or
-  others. Both the configured path and the path it resolves to are checked, so a link inside a user-owned directory
-  is refused even when its target is safe. Under `/home` or `/run/user` they are always refused. `/root` and paths
-  under it are not checked (the runner and the launcher cannot see into it).
+  others. The path is resolved one component at a time and every directory entered on the way, including the
+  directory that holds each link and the directory a link points into, is checked, so a link in a user-owned
+  directory is refused even when its target is safe. The check is made at runner start and again before every start
+  of a root catalog entry; a change between the check and the start of the task is not prevented.
+  Under `/home` or `/run/user` they are always refused. `/root` and paths under it are not checked (the runner and
+  the launcher cannot see into it).
 * **One account per trust domain.** Tasks of the same account are not isolated from each other or from other
   processes of that uid: they see each other in `/proc` (command lines, and environments they can read, parameters
   included), can signal each other, reach each other's private `/tmp` through `/proc/<pid>/root`, and, where Yama
