@@ -29,8 +29,8 @@ describe('buildTimeline', () => {
     const same = '2026-12-22T01:00:05Z';
     const events = buildTimeline(detail({
       targets: [
-        { id: 't', runner_id: 'r', runner_name: 'z', revision_id: 'r', attempts: [{ id: 'a', attempt_no: 1, status: 'succeeded', version: 2, started_at: same, finished_at: same }] },
-        { id: 't2', runner_id: 'r2', runner_name: 'a', revision_id: 'r', attempts: [{ id: 'b', attempt_no: 1, status: 'failed', version: 2, started_at: same, finished_at: same }] },
+        { id: 't', runner_id: 'r', runner_name: 'z', revision_id: 'r', attempts: [{ id: 'a', attempt_no: 1, status: 'succeeded', version: 2, started_at: same, finished_at: same, reason: null }] },
+        { id: 't2', runner_id: 'r2', runner_name: 'a', revision_id: 'r', attempts: [{ id: 'b', attempt_no: 1, status: 'failed', version: 2, started_at: same, finished_at: same, reason: null }] },
       ],
     }));
     expect(events.map((e) => `${e.kind}:${e.runnerName ?? ''}`).slice(1)).toEqual(['created:', 'attempt_started:a', 'attempt_started:z', 'attempt_finished:a', 'attempt_finished:z']);

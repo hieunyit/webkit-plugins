@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -54,16 +55,69 @@ type assignment struct {
 	// one sends neither (docs/architecture/managed-scripts.md 2.1, 2.6).
 	MaxRunSeconds           int  `json:"max_run_seconds,omitempty"`
 	CeilingRemainingSeconds *int `json:"ceiling_remaining_seconds,omitempty"`
+	// A script revision (managed_script/1, managed-scripts.md 6.9): no task_id/task_version, but the pinned script
+	// version, the account and the effective arguments of this execution. JobID and ScheduledFor are sent to a
+	// managed_script/1 runner for every claim (the launcher's allow_root.job_ids check, CRONHUB_SCHEDULED_FOR).
+	TaskKind     string          `json:"task_kind,omitempty"`
+	Script       *scriptRef      `json:"script,omitempty"`
+	RunAs        string          `json:"run_as,omitempty"`
+	Arguments    json.RawMessage `json:"arguments,omitempty"`
+	JobID        string          `json:"job_id,omitempty"`
+	ScheduledFor *time.Time      `json:"scheduled_for,omitempty"`
 }
+
+// scriptRef pins a script version: its id, the SHA-256 of its content (hex), its interpreter and size.
+type scriptRef struct {
+	VersionID   string `json:"version_id"`
+	SHA256      string `json:"sha256"`
+	Interpreter string `json:"interpreter"`
+	Size        int    `json:"size"`
+}
+
+const (
+	taskKindScript = "script"
+	maxScriptBytes = 256 << 10
+)
+
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (s *scriptRef) validate() error {
+	if s == nil || !validUUID(s.VersionID) || !sha256Hex.MatchString(s.SHA256) || s.Size < 1 || s.Size > maxScriptBytes {
+		return errors.New("invalid script reference")
+	}
+	if _, ok := scriptInterpreters[s.Interpreter]; !ok {
+		return errors.New("unknown script interpreter")
+	}
+	return nil
+}
+
+func (a assignment) script() bool { return a.TaskKind == taskKindScript }
 
 func (a assignment) validate(expected binding) error {
 	if a.binding != expected || !validUUID(a.ExecutionID) || !validUUID(a.TargetID) ||
 		!validUUID(a.AttemptID) || !validUUID(a.RevisionID) || a.ExpiresAt.IsZero() {
 		return errors.New("assignment does not match the runner binding or attempt schema")
 	}
-	if !namePattern.MatchString(a.TaskID) || !namePattern.MatchString(a.PolicyID) ||
-		!namePattern.MatchString(a.TaskVersion) || !namePattern.MatchString(a.PolicyVersion) {
-		return errors.New("assignment does not identify a versioned task and policy")
+	if !namePattern.MatchString(a.PolicyID) || !namePattern.MatchString(a.PolicyVersion) {
+		return errors.New("assignment does not identify a versioned policy")
+	}
+	if a.JobID != "" && !validUUID(a.JobID) {
+		return errors.New("assignment carries an invalid job id")
+	}
+	switch a.TaskKind {
+	case "":
+		if !namePattern.MatchString(a.TaskID) || !namePattern.MatchString(a.TaskVersion) || a.Script != nil || a.RunAs != "" || a.Arguments != nil {
+			return errors.New("assignment does not identify a versioned task")
+		}
+	case taskKindScript:
+		if a.TaskID != "" || a.TaskVersion != "" || a.Script.validate() != nil || (a.RunAs != runAsRoot && !accountNamePattern.MatchString(a.RunAs)) || a.RunAs == runAsCatalog {
+			return errors.New("assignment does not identify a script version and account")
+		}
+		if _, err := parseArguments(a.Arguments); err != nil {
+			return err
+		}
+	default:
+		return errors.New("assignment has an unknown task kind")
 	}
 	if a.MaxRunSeconds != 0 && (a.MaxRunSeconds < minMaxRunSeconds || a.MaxRunSeconds > defaultMaxRunSeconds) ||
 		a.CeilingRemainingSeconds != nil && *a.CeilingRemainingSeconds < 0 {
@@ -110,6 +164,8 @@ type resultReport struct {
 	ExitCode     *int   `json:"exit_code,omitempty"`
 	Log          string `json:"log"`
 	LogTruncated bool   `json:"log_truncated"`
+	// Reason says why (kill_switch, launcher_unavailable); a server before 0.6 R3 does not know the field (see report).
+	Reason string `json:"reason,omitempty"`
 }
 
 type credentials struct {
@@ -169,7 +225,12 @@ type apiClient struct {
 	// with 422, so the heartbeat steps down (see heartbeat) and proto remembers the level that worked.
 	capabilities []string
 	profile      *heartbeatProfile
-	proto        atomic.Int32
+	// advertise, when set, gives the capabilities and profile of each heartbeat instead of the fixed ones: managed
+	// scripts and root are advertised only while the launcher works and no kill switch is on (managed-scripts.md 4.4).
+	advertise func() ([]string, *heartbeatProfile)
+	// noReason: the server refused the reason field of a result or Local report (a release before it existed).
+	noReason atomic.Bool
+	proto    atomic.Int32
 	// reprobeAt (unix nanoseconds) is when a runner that stepped down tries the full heartbeat again; clock replaces
 	// time.Now in tests.
 	reprobeAt atomic.Int64
@@ -190,6 +251,21 @@ const (
 type heartbeatProfile struct {
 	Slots         int `json:"slots"`
 	MaxRunSeconds int `json:"max_run_seconds"`
+	// Sent only by a machine that opted in to managed scripts or root (managed-scripts.md 4.2, 6.9): an older server
+	// refuses unknown members, and a machine that did not opt in has nothing to say.
+	Accounts       []string `json:"accounts,omitempty"`
+	Root           *bool    `json:"root,omitempty"`
+	Interpreters   []string `json:"interpreters,omitempty"`
+	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
+	Launcher       *bool    `json:"launcher,omitempty"`
+}
+
+// advertised returns the capabilities and profile of the next heartbeat.
+func (a *apiClient) advertised() ([]string, *heartbeatProfile) {
+	if a.advertise != nil {
+		return a.advertise()
+	}
+	return a.capabilities, a.profile
 }
 
 // slotsAccepted: the server takes the slots protocol (held_attempt_ids, batched check, several Central attempts).
@@ -305,11 +381,12 @@ func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
 			Capabilities []string          `json:"capabilities,omitempty"`
 			Profile      *heartbeatProfile `json:"profile,omitempty"`
 		}{binding: a.runner, Tasks: tasks}
+		caps, profile := a.advertised()
 		if level <= protoCapabilities {
-			body.Capabilities = a.capabilities
+			body.Capabilities = caps
 		}
 		if level == protoFull {
-			body.Profile = a.profile
+			body.Profile = profile
 		}
 		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
 		if err == nil {
@@ -346,11 +423,12 @@ func (a *apiClient) heartbeatAt(ctx context.Context, tasks []taskKey) error {
 		Capabilities []string          `json:"capabilities,omitempty"`
 		Profile      *heartbeatProfile `json:"profile,omitempty"`
 	}{binding: a.runner, Tasks: tasks}
+	caps, profile := a.advertised()
 	if level <= protoCapabilities {
-		body.Capabilities = a.capabilities
+		body.Capabilities = caps
 	}
 	if level == protoFull {
-		body.Profile = a.profile
+		body.Profile = profile
 	}
 	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
 	return err
@@ -432,9 +510,54 @@ func (a *apiClient) readLease(ctx context.Context, ref attemptRef, operation str
 	return active, err
 }
 
+// report delivers a result. A server that predates the reason field refuses it as an unknown field (422): the result
+// is then delivered without it, and the field is not sent again by this client.
 func (a *apiClient) report(ctx context.Context, report resultReport) error {
+	if a.noReason.Load() {
+		report.Reason = ""
+	}
 	_, err := a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
+	if report.Reason != "" && unknownFieldRefusal(err) {
+		a.noReason.Store(true)
+		log.Printf("the server does not know the result reason field; results are reported without it")
+		report.Reason = ""
+		_, err = a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
+	}
 	return err
+}
+
+func unknownFieldRefusal(err error) bool {
+	var refused *statusError
+	return errors.As(err, &refused) && refused.status == http.StatusUnprocessableEntity && refused.unknownField
+}
+
+// fetchedScript is the answer of the script fetch route (managed-scripts.md 6.9).
+type fetchedScript struct {
+	ProtocolVersion int             `json:"protocol_version"`
+	VersionID       string          `json:"script_version_id"`
+	SHA256          string          `json:"sha256"`
+	Interpreter     string          `json:"interpreter"`
+	Size            int             `json:"size"`
+	Parameters      json.RawMessage `json:"parameters"`
+	Content         string          `json:"content"`
+}
+
+// maxFetchBytes bounds the fetch answer: 256 KiB of content, JSON-escaped (at most six bytes per byte), and the rest.
+const maxFetchBytes = 2 << 20
+
+// fetchScript reads the code of a script version. The caller verifies it against the digest of its claim or grant.
+func (a *apiClient) fetchScript(ctx context.Context, version string) (fetchedScript, error) {
+	var out fetchedScript
+	if !validUUID(version) {
+		return out, errors.New("invalid script version id")
+	}
+	if _, err := a.postLimit(ctx, a.runnerPath()+"/scripts/"+version, a.runner, &out, maxFetchBytes, http.StatusOK); err != nil {
+		return out, err
+	}
+	if out.ProtocolVersion != protocolVersion || out.VersionID != version {
+		return out, errors.New("invalid script fetch response")
+	}
+	return out, nil
 }
 
 // localSync reports what the runner holds and receives its grants (docs/architecture/local-mode.md).
@@ -455,7 +578,16 @@ func (a *apiClient) localSync(ctx context.Context, holdings []localHolding) (loc
 
 func (a *apiClient) localReport(ctx context.Context, report localReport) error {
 	var reply localReportReply
+	if a.noReason.Load() {
+		report.Reason = ""
+	}
 	_, err := a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
+	if report.Reason != "" && unknownFieldRefusal(err) {
+		a.noReason.Store(true)
+		log.Printf("the server does not know the report reason field; Local reports are sent without it")
+		report.Reason = ""
+		_, err = a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
+	}
 	return err
 }
 
@@ -468,6 +600,10 @@ func (a *apiClient) attemptPath(ref attemptRef, operation string) string {
 }
 
 func (a *apiClient) post(ctx context.Context, path string, payload, response any, accepted ...int) (int, error) {
+	return a.postLimit(ctx, path, payload, response, maxResponseBytes, accepted...)
+}
+
+func (a *apiClient) postLimit(ctx context.Context, path string, payload, response any, limit int64, accepted ...int) (int, error) {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)
@@ -497,7 +633,7 @@ func (a *apiClient) post(ctx context.Context, path string, payload, response any
 		if response == nil || code == http.StatusNoContent {
 			return code, nil
 		}
-		data, err := readBounded(resp.Body, maxResponseBytes)
+		data, err := readBounded(resp.Body, limit)
 		if err != nil || decodeJSON(bytes.NewReader(data), response) != nil {
 			return 0, &bodyError{}
 		}

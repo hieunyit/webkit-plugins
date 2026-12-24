@@ -59,7 +59,7 @@ export const IncidentSchema = /* @__PURE__ */ (() =>
     id: z.uuid(),
     scope_id: z.uuid(),
     env: z.string().nullable(),
-    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged', 'root_new_digest']),
+    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged', 'root_new_digest', 'runner_launcher_unavailable']),
     severity: z.enum(['critical', 'warning']),
     status: z.enum(['open', 'acknowledged', 'resolved']),
     subject_type: z.enum(['job', 'runner', 'assignment']),
@@ -190,6 +190,7 @@ export const ExecutionDetailSchema = /* @__PURE__ */ (() =>
         version: z.int(),
         started_at: z.iso.datetime({ offset: true }).nullable(),
         finished_at: z.iso.datetime({ offset: true }).nullable(),
+        reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable']).nullable(),
       })),
     })),
   }))();
@@ -598,6 +599,7 @@ export const ReportResultSchema = /* @__PURE__ */ (() =>
     exit_code: z.int().optional(),
     log: z.string().optional(),
     log_truncated: z.boolean().optional(),
+    reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable']).optional(),
   }))();
 
 export const AppendLogSchema = /* @__PURE__ */ (() =>
@@ -640,6 +642,8 @@ export const ClaimSchema = /* @__PURE__ */ (() =>
     expires_at: z.iso.datetime({ offset: true }),
     max_run_seconds: z.int().optional(),
     ceiling_remaining_seconds: z.int().optional(),
+    job_id: z.uuid().optional(),
+    scheduled_for: z.iso.datetime({ offset: true }).optional(),
     task_kind: z.enum(['script']).optional(),
     script: ScriptRefSchema.optional(),
     run_as: z.string().optional(),
@@ -735,6 +739,7 @@ export const LocalReportSchema = /* @__PURE__ */ (() =>
     exit_code: z.int().optional(),
     log: z.string().max(65536).optional(),
     log_truncated: z.boolean().optional(),
+    reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable']).optional(),
   }))();
 
 export const LocalReportReplySchema = /* @__PURE__ */ (() =>

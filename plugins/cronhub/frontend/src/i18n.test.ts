@@ -25,4 +25,8 @@ describe('cronhub i18n bundles', () => {
     expect(vi_.incident.kind.root_new_digest).toBe('Mã mới chạy với quyền root');
     expect(en.incident.kind.root_new_digest).toBe('New code started as root');
   });
+  it('label the runner_launcher_unavailable incident in both languages', () => {
+    expect(vi_.incident.kind.runner_launcher_unavailable).toBe('Runner thiếu trình khởi chạy tác vụ');
+    expect(en.incident.kind.runner_launcher_unavailable).toBe('Runner task launcher unavailable');
+  });
 });

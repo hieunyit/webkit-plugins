@@ -238,6 +238,7 @@ export function useCronHubLabels() {
         case 'local_offline_expired': return t('incident.kind.local_offline_expired');
         case 'pause_unacknowledged': return t('incident.kind.pause_unacknowledged');
         case 'root_new_digest': return t('incident.kind.root_new_digest');
+        case 'runner_launcher_unavailable': return t('incident.kind.runner_launcher_unavailable');
         default: return v;
       }
     };

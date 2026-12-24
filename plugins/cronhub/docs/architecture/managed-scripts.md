@@ -873,6 +873,67 @@ When a switch is on:
 
 Removing `allow_root` from `runner.json` needs a restart. The files are the immediate switch, and they work offline.
 
+### 4.6 Implementation notes (PRs R3 and R4)
+
+R3 and R4 are one branch (`feat/cronhub-scripts-r3r4`), two commits. Runner code in `cmd/webkit-runner` (still standard
+library only); server in `backend` (migration 00026). Lab with the real binaries: `docs/lab/r3r4-lab-2026-12-24.md`.
+
+- **Configuration.** `execution.managed_scripts`, `interpreters`, `accounts`, `limits`, `allow_root` as 4.1, validated
+  by one function that the runner (at start) and the launcher (per request) both call. Account paths under `/tmp`,
+  `/var/tmp` are refused (4.1), and also under `/home`, `/root`, `/run/user`, which `ProtectHome=yes` hides from a
+  non-root task unit (the same failure, found while writing the lab). A catalog entry may be `uid: 0, gid: 0` only with
+  `allow_root`; it runs through the launcher as `kind: catalog`. The account's uid and gid are the numbers in
+  `runner.json` (no `getpwnam`), read by the launcher itself.
+- **Output.** The revision field `capture_output` of 6.6 is not on the wire yet, so script output is kept only when the
+  machine sets `execution.capture_script_output` (default false). Head and tail capture applies to every capture of a
+  run whose limit is above 3 600 s, catalog tasks included.
+- **Claim fields.** The claim reply carries `job_id` (every claim) and `scheduled_for` (schedule ticks) to a
+  `managed_script/1` runner: the launcher's `allow_root.job_ids` check needs the job, and the script gets
+  `CRONHUB_SCHEDULED_FOR`. A Local run gets `CRONHUB_JOB_ID` and `CRONHUB_SCHEDULED_FOR` only (its execution and attempt
+  are created by the report). Without `job_id` (an older server) a script or root claim is `policy_denied`.
+- **D-Bus.** A minimal client in `dbus_linux.go` (no new dependency) on the private socket `/run/systemd/private`, one
+  connection per request, `JobRemoved` read from the signals systemd sends to every direct connection. systemd's sd-bus
+  server does not dispatch bytes that arrive in the same read as `BEGIN` until the socket is readable again (systemd 255
+  dropped about 19 of 20 calls written right after `BEGIN` in the lab), so the client's first message is a
+  `Peer.Ping`, repeated every 100 ms until one is answered.
+- **Exec socket.** `SOCK_SEQPACKET`, so the request, the kill message and the status keep their boundaries and the
+  descriptors travel with the request. The helper decodes the spec without identity members.
+- **Swap.** On cgroup v2 hosts the task units also get `MemorySwapMax=0`: on a host with swap, `MemoryMax=` alone only
+  pushed the excess to swap (lab: a 300 MiB allocation under `MemoryMax=64M` completed). On v1 and hybrid hosts
+  `MemoryLimit=` is set as before (VM proof open).
+- **Not started.** When the launcher cannot be reached at all (connection refused), nothing started: a Local tick is
+  reported `policy_denied` with reason `launcher_unavailable`; a Central attempt, already started at the center, ends
+  `failed`. A launcher that stops in the middle of a start request can still create the unit; such an orphan (a task unit
+  of no running task) is stopped by the next launcher check, every 30 s, not only by the startup sweep.
+- **Reason.** Accepted combinations: `kill_switch` with `failed` or `policy_denied`; `launcher_unavailable` with
+  `policy_denied`; `draining` on a Local report with `skipped_overlap` or `missed`. Stored in
+  `attempt_results.reason` and shown on the execution detail. A server that does not know the field answers 422
+  `unknown_field`; the runner then reports without it.
+- **Incident `runner_launcher_unavailable`** (warning): an enabled binding whose profile has `launcher: false` and that is
+  a target of the active revision of a live script job.
+- **Security review of R3/R4 (fixes).**
+  - `task_launcher/1`: advertised whenever the launcher works, whatever `managed_scripts`, the interpreters or
+    `deny-scripts` say; the center then sends `job_id` (and `scheduled_for`) in every claim. Before, only
+    `managed_script/1` did, so a machine with `allow_root` and a uid 0 catalog entry but no managed scripts (or with
+    `deny-scripts` on) could not run that entry centrally.
+  - Non-root task units also get `RestrictNamespaces=yes`, `LockPersonality=yes`, `RestrictRealtime=yes`,
+    `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, the runner's ptrace-class `SystemCallFilter=` (EPERM),
+    `RestrictSUIDSGID=yes` (systemd 242 or later) and `ProtectKernelLogs=yes` (244 or later). The bus hiding is not
+    repeated: systemd refuses unit management to their non-root uid. Every task unit has `TimeoutStopSec=5s`.
+  - The launcher serves up to 128 requests at once and lets more wait in the accept queue; it never closes one unread.
+    A request that fails in transport (for example a launcher restart in the middle of it) still marks the launcher
+    unavailable, but the runner checks it again at once instead of after 30 s.
+  - Peer cgroup parsing takes the `0::` line only on v2 and hybrid hosts; on a pure v1 host (whose kernel still prints
+    `0::/`) it takes `name=systemd` (unit-tested on a RHEL 8 sample; VM proof open).
+  - `launcher/1` member names are matched exactly and once each (`encoding/json` alone is case-insensitive and keeps
+    the last duplicate); an exec request above 128 KiB, 128 environment entries or 64 arguments is `policy_denied`
+    before anything starts; the D-Bus authentication reply is bounded.
+  - Without `SO_PEERPIDFD`, the exec socket's second cgroup read happens after the final status (step 3), so the
+    descriptors are sent after one read; a reused PID would have to be a uid 0 process in the task unit's own cgroup.
+- **Deferred.** The VM proofs of 4.4 (cgroup v1 and hybrid, SELinux enforcing, a distribution kernel without
+  `SO_PEERPIDFD`); the revision field `capture_output`; accepting a second schema version in the launcher (only `v: 1`
+  exists).
+
 ## 5. Self-approval by approvers (D4, revised 2026-12-23)
 
 ### 5.1 The rule
@@ -1479,8 +1540,8 @@ its own migration (where any), its OpenAPI `x-changelog` lines and its tests. Ev
 | B4 | S, A review | B1 | Self-approval: remove the author check and `ErrSelfApproval`, `approval_kind`/`script_author_approved`, deprecate `self_action_forbidden`, audit action `cronhub.self_approve`. No incident, no manifest change. |
 | B5 | S, A review | B1 | Scripts authoring API under `cronhub:write`, content/diff permission split, two-tier secret guard, diff, keyset lists, OpenAPI |
 | B6 | S, **A writes the fetch authz** | B5, R1 | Machine fetch route, claim and grant script fields, Local digest extension, revoke, `effective_args_digest` and `root_first_starts` writes, `root_new_digest` (critical, notified). Migrations **00024** (incident kind) and **00025** (index). **Status: implemented on `feat/cronhub-scripts-b6` (2026-12-24), awaiting review; notes and the R3 wire contract in §6.9.** |
-| R3 | **A writes, S tests** | B6 | Runner: `execution` config (account paths under `/tmp` and `/var/tmp` refused), accounts/run_as, interpreter allowlist, cache, memfd, env sanitising, kill-switch files on the local ticker, `reason` field, head+tail capture |
-| R4 | **A writes, S tests** | R3 | `cronhub-task-launcher` (socket + service units, `launcher/1` schema, peer check, own config validation, journal log), `task-exec` helper + exec socket with kill message (§4.4), runner-death handling (socket EOF, startup sweep through the launcher), launcher-unavailable gating + `runner_launcher_unavailable` incident, `setup` packaging. Launcher with `CapabilityBoundingSet=CAP_WAKE_ALARM`, non-root task units with `CAP_WAKE_ALARM` added, and `PR_SET_DUMPABLE 0` in both launcher and helper. Version-aware properties: `Type=exec`/`simple`, `OOMPolicy=continue` on ≥ 243, `CollectMode=inactive` plus `ResetFailedUnit`. Status from failed units. Bus-denial lab tests (connect failure on every route, also while targets start, after `daemon-reexec` and after a dbus restart) instead of `AccessDenied` tests; the unit-file test and the self-check ship with the hardening. Remaining lab proofs of §4.4 on VMs (v1/hybrid, SELinux) and report, README |
+| R3 | **A writes, S tests** | B6 | Runner: `execution` config (account paths under `/tmp` and `/var/tmp` refused), accounts/run_as, interpreter allowlist, cache, memfd, env sanitising, kill-switch files on the local ticker, `reason` field, head+tail capture. **Status: implemented with R4 on `feat/cronhub-scripts-r3r4` (2026-12-24), awaiting review; notes in §4.6.** |
+| R4 | **A writes, S tests** | R3 | `cronhub-task-launcher` (socket + service units, `launcher/1` schema, peer check, own config validation, journal log), `task-exec` helper + exec socket with kill message (§4.4), runner-death handling (socket EOF, startup sweep through the launcher), launcher-unavailable gating + `runner_launcher_unavailable` incident, `setup` packaging. Launcher with `CapabilityBoundingSet=CAP_WAKE_ALARM`, non-root task units with `CAP_WAKE_ALARM` added, and `PR_SET_DUMPABLE 0` in both launcher and helper. Version-aware properties: `Type=exec`/`simple`, `OOMPolicy=continue` on ≥ 243, `CollectMode=inactive` plus `ResetFailedUnit`. Status from failed units. Bus-denial lab tests (connect failure on every route, also while targets start, after `daemon-reexec` and after a dbus restart) instead of `AccessDenied` tests; the unit-file test and the self-check ship with the hardening. Remaining lab proofs of §4.4 on VMs (v1/hybrid, SELinux) and report, README. **Status: implemented on `feat/cronhub-scripts-r3r4` (2026-12-24); container lab with the real binaries done, VM proofs open (§4.6).** |
 | F1 | S, A review | B5, B4 | UI: scripts tab, editor/diff (write/approve only), revision editor fields, approve dialog notices, Manual typed inputs, badges, publish-dialog copy (drain, Local ~12 h, publish clears pause) |
 | M1 | S | B5 | MCP `list_scripts`, `get_revision_summary`. B4 deliberately adds no MCP tool: a new `mcp_tools` manifest entry changes the capability approval hash and would put CronHub in `pending_approval`, so the summary (fields: task kind, script digest, `run_as`, `approval_kind`, `script_author_approved`, overlap policy) ships here with the other manifest change. |
 | L1 | S + A review | all | CH14 long-run profile re-run, acceptance rows of §11.1, lab proofs of §4.4, independent security review of B4/B6/R1/R3/R4 (a reviewer who is not the author, plan §4) |

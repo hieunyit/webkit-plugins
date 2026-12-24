@@ -721,8 +721,8 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	default:
 		return nil, nil, errLocalRefused().WithDetail("This tick already has a different outcome")
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncated) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		addr.AttemptID, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncated,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		addr.AttemptID, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated, nilIfEmpty(m.Reason)); err != nil {
 		return nil, nil, err
 	}
 	extra, err := machineScriptAudit(ctx, tx, m.Revision)

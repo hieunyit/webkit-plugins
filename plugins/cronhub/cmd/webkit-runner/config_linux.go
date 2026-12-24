@@ -69,6 +69,17 @@ type executionConfig struct {
 	// MaxRunSeconds is the longest a run may last on this machine (default 21600, at most 21600). It is advertised in
 	// the heartbeat profile, and the center refuses a revision above it.
 	MaxRunSeconds int `json:"max_run_seconds,omitempty"`
+
+	// Managed scripts and root (managed-scripts.md 4.1). Only the machine sets these; see execconfig_linux.go.
+	ManagedScripts bool              `json:"managed_scripts,omitempty"`
+	Interpreters   map[string]string `json:"interpreters,omitempty"`
+	Accounts       []account         `json:"accounts,omitempty"`
+	Limits         unitLimits        `json:"limits,omitempty"`
+	AllowRoot      *allowRoot        `json:"allow_root,omitempty"`
+	// CaptureScriptOutput keeps the output of managed scripts in the attempt log (same limit and redaction as catalog
+	// tasks). Off by default: the revision field capture_output of the ADR is not on the wire yet, and output can be
+	// sensitive, so the machine decides.
+	CaptureScriptOutput bool `json:"capture_script_output,omitempty"`
 }
 
 func (e executionConfig) central() int { return orDefault(e.CentralSlots, defaultCentralSlots) }
@@ -137,6 +148,9 @@ type taskKey struct {
 	PolicyVersion string `json:"policy_version"`
 }
 
+// root: the entry runs as root, through the task launcher like a managed script (managed-scripts.md 4.4).
+func (t task) root() bool { return t.UID == 0 }
+
 func (t task) key() taskKey {
 	return taskKey{t.ID, t.Version, t.PolicyID, t.PolicyVersion}
 }
@@ -184,6 +198,9 @@ func (c *config) validate() error {
 	if err := c.Execution.validate(); err != nil {
 		return err
 	}
+	if err := c.Execution.validateScripts(c.ScopeID, c.Environment); err != nil {
+		return err
+	}
 	if len(c.Redact) > 32 {
 		return errors.New("at most 32 redaction patterns are allowed")
 	}
@@ -194,6 +211,10 @@ func (c *config) validate() error {
 	for _, task := range c.Tasks {
 		if err := task.validate(); err != nil {
 			return fmt.Errorf("invalid catalog entry %q: %w", task.ID, err)
+		}
+		if task.root() && c.Execution.AllowRoot == nil {
+			// The same opt-in covers pre-placed tasks (managed-scripts.md 4.1).
+			return fmt.Errorf("invalid catalog entry %q: uid 0 needs execution.allow_root", task.ID)
 		}
 		if task.TimeoutSeconds > c.Execution.maxRun() {
 			return fmt.Errorf("invalid catalog entry %q: timeout_seconds exceeds execution.max_run_seconds (%d)", task.ID, c.Execution.maxRun())
@@ -213,8 +234,8 @@ func (t task) validate() error {
 	if !filepath.IsAbs(t.Executable) || !filepath.IsAbs(t.WorkingDir) {
 		return errors.New("executable and working_directory must be absolute")
 	}
-	if t.UID == 0 || t.UID > 1<<31-1 || t.GID == 0 || t.GID > 1<<31-1 {
-		return errors.New("UID and GID must identify a non-root task account")
+	if t.UID > 1<<31-1 || t.GID > 1<<31-1 || (t.UID == 0) != (t.GID == 0) {
+		return errors.New("UID and GID must identify a task account (0 and 0 for root, which needs execution.allow_root)")
 	}
 	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > int(maxTaskTimeout/time.Second) {
 		return errors.New("timeout_seconds must be between 1 and 21600")
