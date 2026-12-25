@@ -684,6 +684,29 @@ stays `in_process` until Phase 2.
 - Catalog entries whose working directory or executable is under `/home` cannot run in a unit (`ProtectHome=yes`); the
   runner disables such a non-root entry in the launcher model (`config_refused`), it does not migrate it.
 
+### 3.5 Phase 3 implementation status
+
+Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the release step: no shipped unit sets
+`User=`, and no host has the `webkit-runner` user before `postinst` creates it.
+
+- **3B (sockets, peer uid, `hidepid`, reserved group).** Everything on the IPC boundary of a non-root runner. The exec
+  socket lives in a setgid `/run/webkit-runner` (mode exactly 2750, owned by the runner, group root; shipped as
+  `packaging/webkit-runner.tmpfiles`, installed only by 3C); the socket is 0660 and takes group root from the directory.
+  The rule applies only when the runner's euid is not 0, so a root runner keeps `RuntimeDirectory=` and 0700/0600. The
+  peer check takes a `peerPolicy` (a function evaluated per connection): the exec socket accepts uid 0 only; the launcher
+  accepts uid 0 and the runner user's uid, read from `/etc/passwd` on every connection (a deleted user is refused at once;
+  a recreated one is accepted under its new uid only). Only the uid of `SO_PEERCRED` counts, never the gid. The exact
+  cgroup match, the pinned-PID read and the `CAP_SETUID` read (T21) are unchanged, and the Phase 3 drop-in
+  `20-runner-user.conf` is a second "launcher model" signal that refuses a `launcher/1` catalog start. Task units gain no
+  capability. A launcher socket unit variant (`SocketGroup=webkit-runner`, `SocketMode=0660`, otherwise identical,
+  `packaging/cronhub-task-launcher-runner-group.socket`, `launcherSocketTextRunnerGroup`) is shipped and not installed by
+  plain `setup`. On `/proc` mounted with `hidepid=1|2|invisible|noaccess|ptraceable` and no `gid=` option naming one of
+  the runner's groups, a non-root runner cannot read its helpers' PIDs: it logs the fix, withholds the catalog and
+  scripts (`managed.unavailable`, reason `proc_hidepid`, so the center shows `runner_launcher_unavailable`) and keeps
+  running. A task account (or catalog entry) that is a supplementary member of the group `webkit-runner`, by the member
+  list or through another passwd entry of its uid, is refused like the reserved uid and gid. On a host without the user
+  nothing changes. Not done here: writing the socket variant, the tmpfiles file and the drop-in (3C), the user (3D).
+
 ## 4. Owner decisions
 
 All twelve were **approved by the owner on 2026-12-24 with the recommended defaults below, except Q5**, which the owner changed (see its row).

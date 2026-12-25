@@ -187,12 +187,19 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		// catalog) and the startup sweep has stopped every task unit left by an earlier process, none is advertised
 		// or started.
 		server := newExecServer(execSocketPath, identifyPeer)
+		server.groupAccess = os.Geteuid() != 0
 		if err := server.listen(); err != nil {
 			return fmt.Errorf("open the exec socket %s: %w", execSocketPath, err)
 		}
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
 		service.managed.needV2 = cfg.Execution.catalogLauncher()
+		if why := hostProcHidden(); why != "" {
+			// Fail closed: the helpers cannot be authenticated, so nothing is offered or started, and the launcher
+			// counts as unavailable (the heartbeat and its incident stay visible).
+			log.Printf("proc_hidepid: %s", why)
+			service.managed.block("proc_hidepid: " + why)
+		}
 		service.managed.onChange = service.heartbeatSoon
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}

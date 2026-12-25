@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,7 +16,8 @@ import (
 )
 
 // Caller authentication on the launcher socket and on the runner's exec socket (managed-scripts.md 4.4, T17): the peer
-// must be uid 0 and its cgroup must be exactly the expected unit. The cgroup is read through SO_PEERPIDFD where the
+// must have an allowed uid (peerPolicy: 0 on the exec socket; 0 or the runner user's uid on the launcher socket,
+// runner-privilege.md 2.3) and its cgroup must be exactly the expected unit. The cgroup is read through SO_PEERPIDFD where the
 // kernel offers it (Linux 6.5 and later), so a reused PID cannot pass; otherwise from /proc/<pid>/cgroup, and the
 // caller reads it a second time after the request (recheck).
 
@@ -78,10 +80,54 @@ func readCgroup(pid int) (string, error) {
 // the peer's request, so a PID that exited and was reused in between gives another answer (or none) and is refused.
 type peerIdentify func(conn *net.UnixConn) (cgroup string, recheck func() (string, error), err error)
 
-// identifyPeer is the production peerIdentify (the runner's exec socket).
+// peerPolicy says which uids a socket accepts. uids is evaluated for every connection, so that a uid that appears or
+// disappears (the runner user is created or deleted) is seen by the next connection and never remembered.
+type peerPolicy struct{ uids func() []uint32 }
+
+// rootOnly is the exec socket's policy: the task-exec helper is uid 0 until its own drop.
+var rootOnly = peerPolicy{uids: func() []uint32 { return []uint32{0} }}
+
+// passwdPath is where the launcher looks up the runner user (tests replace it).
+var passwdPath = "/etc/passwd"
+
+// launcherPolicy is the launcher's: root, and the runner user when /etc/passwd has it (resolved on each connection).
+// Without the user (every host before the Phase 3 release) it is rootOnly.
+var launcherPolicy = peerPolicy{uids: func() []uint32 {
+	uids := []uint32{0}
+	if data, err := os.ReadFile(passwdPath); err == nil {
+		for _, u := range runnerUIDsIn(data) {
+			if u != 0 { // a runner user with uid 0 is no new peer, and must never widen anything
+				uids = append(uids, u)
+			}
+		}
+	}
+	return uids
+}}
+
+func runnerUIDsIn(passwd []byte) []uint32 {
+	uids, _ := passwdByName(passwd, runnerUserName)
+	return uids
+}
+
+// peerUIDAllowed checks the uid of the peer's SO_PEERCRED against the policy. Only the uid counts: the gid of a
+// connecting process is whatever its owner chose (supplementary groups let a member of group root reach the socket
+// file, and the cgroup match is what refuses it).
+func peerUIDAllowed(cred *syscall.Ucred, p peerPolicy) error {
+	if p.uids == nil || !slices.Contains(p.uids(), cred.Uid) {
+		return fmt.Errorf("peer uid %d is not allowed", cred.Uid)
+	}
+	return nil
+}
+
+// identifyPeer is the production peerIdentify (the runner's exec socket: uid 0 only).
 func identifyPeer(conn *net.UnixConn) (string, func() (string, error), error) {
-	p, err := inspectPeer(conn)
+	p, err := inspectPeer(conn, rootOnly)
 	return p.cgroup, p.recheck, err
+}
+
+// inspectLauncherPeer is the launcher's production peerInspect.
+func inspectLauncherPeer(conn *net.UnixConn) (peerInfo, error) {
+	return inspectPeer(conn, launcherPolicy)
 }
 
 // peerInfo is what the launcher learns about an authenticated peer: its cgroup (and the recheck, as for
@@ -107,7 +153,7 @@ type peerInspect func(conn *net.UnixConn) (peerInfo, error)
 // (no process inside it holds CAP_SETUID once the unit's bounding set is empty: the set is inherited and
 // NoNewPrivileges blocks set-uid gains) while both cgroup reads see the runner's: two reuses of the same PID within one
 // request. The launcher also refuses on the drop-in file, which no PID race affects.
-func inspectPeer(conn *net.UnixConn) (peerInfo, error) {
+func inspectPeer(conn *net.UnixConn, p peerPolicy) (peerInfo, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
 		return peerInfo{}, err
@@ -131,8 +177,14 @@ func inspectPeer(conn *net.UnixConn) (peerInfo, error) {
 	if pidfd >= 0 {
 		defer syscall.Close(pidfd)
 	}
-	if cred.Uid != 0 {
-		return peerInfo{}, fmt.Errorf("peer uid %d is not 0", cred.Uid)
+	return inspectCred(cred, pidfd, p, "/proc")
+}
+
+// inspectCred is inspectPeer after the socket options were read (a seam: tests give it a credential and a fake /proc).
+func inspectCred(cred *syscall.Ucred, pidfd int, p peerPolicy, procDir string) (peerInfo, error) {
+	var err error
+	if err := peerUIDAllowed(cred, p); err != nil {
+		return peerInfo{}, err
 	}
 	pid := int(cred.Pid)
 	if pidfd >= 0 {
@@ -140,7 +192,7 @@ func inspectPeer(conn *net.UnixConn) (peerInfo, error) {
 			return peerInfo{}, err
 		}
 	}
-	info, err := describePeer("/proc", pid)
+	info, err := describePeer(procDir, pid)
 	if err != nil {
 		return peerInfo{}, err
 	}

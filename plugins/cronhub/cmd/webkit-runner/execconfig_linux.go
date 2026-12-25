@@ -542,6 +542,30 @@ func (f hostFacts) reservedProblem(uid, gid uint32) error {
 	return nil
 }
 
+// runnerGroupMember refuses an identity that holds the runner user's group as a supplementary group (runner-privilege.md
+// 2.3, 3B): by its name in the member list of that group, or through another passwd entry of the same uid whose primary
+// group it is. reservedProblem covers the uid and the primary gid only. Such an account would reach the launcher socket
+// of a host that uses the runner-group variant (the peer check still refuses it) and files the runner makes group
+// readable.
+func (f hostFacts) runnerGroupMember(uid uint32, names []string, otherGIDs []uint32) error {
+	for _, g := range f.groups {
+		if g.name != runnerUserName {
+			continue
+		}
+		for _, n := range names {
+			if slices.Contains(g.members, n) {
+				return fmt.Errorf("uid %d (%s) is a member of the group %s, which is reserved for the runner", uid, n, runnerUserName)
+			}
+		}
+	}
+	for _, gid := range otherGIDs {
+		if slices.Contains(f.runnerGIDs, gid) {
+			return fmt.Errorf("uid %d has gid %d (the group %s) as a supplementary group, which is reserved for the runner", uid, gid, runnerUserName)
+		}
+	}
+	return nil
+}
+
 // checkGroups refuses an identity (a configured name, may be empty, a uid and the task's gid) that is the reserved
 // runner identity or holds a root-equivalent group, and warns about a group that discloses logs or gives root only on
 // other hosts.
@@ -552,6 +576,9 @@ func (f hostFacts) checkGroups(name string, uid, gid uint32) (warnings []string,
 	names, others := passwdEntries(f.passwd, uid)
 	if name != "" {
 		names = append(names, name)
+	}
+	if err := f.runnerGroupMember(uid, names, others); err != nil {
+		return nil, err
 	}
 	for _, g := range f.groups {
 		refused := slices.Contains(rootEquivalentGroups, g.name) || (g.name == staffGroup && f.staffWrites) || (g.name == adminGroup && f.ubuntu)

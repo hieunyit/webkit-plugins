@@ -129,6 +129,9 @@ type launcher struct {
 	// dropIn is the Phase 2 drop-in of the runner unit (catalogLauncherDropInPath); while it exists the runner runs the
 	// launcher model and launcher/1 catalog starts are refused.
 	dropIn string
+	// userDropIn is the Phase 3 drop-in (runnerUserDropInPath): it makes the runner a non-root user, which also means the
+	// launcher model, whatever the capability read of the peer says (belt and braces).
+	userDropIn string
 	// version is the systemd major version, read once at start; 0 if it could not be read (then the properties of
 	// the oldest supported version, 239, are used: Type=simple and no OOMPolicy).
 	version int
@@ -154,11 +157,14 @@ func (l *launcher) launcherModel(cfg config, peer peerInfo) string {
 	if cfg.Execution.catalogLauncher() {
 		return "execution.catalog_exec is launcher"
 	}
-	if l.dropIn != "" {
-		if _, err := os.Lstat(l.dropIn); err == nil {
-			return l.dropIn + " is installed"
+	for _, path := range []string{l.dropIn, l.userDropIn} {
+		if path == "" {
+			continue
+		}
+		if _, err := os.Lstat(path); err == nil {
+			return path + " is installed"
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Sprintf("cannot tell whether %s is installed (%v)", l.dropIn, err)
+			return fmt.Sprintf("cannot tell whether %s is installed (%v)", path, err)
 		}
 	}
 	if peer.capsErr != nil {
@@ -177,9 +183,9 @@ func (l *launcher) denyFile(name string) string {
 // newProductionLauncher is the launcher of `webkit-runner launcher`, apart from its systemd version (read at start). A
 // function of its own so that a test can check the wiring of the peer check and the drop-in path (T21).
 func newProductionLauncher(configPath, helper string) *launcher {
-	return &launcher{configPath: configPath, load: loadConfig, manager: newSystemdBus(), helper: helper, peer: inspectPeer, unified: cgroupUnified,
-		dropIn: catalogLauncherDropInPath(defaultUnitDir),
-		conns:  make(chan struct{}, maxLauncherConns)}
+	return &launcher{configPath: configPath, load: loadConfig, manager: newSystemdBus(), helper: helper, peer: inspectLauncherPeer, unified: cgroupUnified,
+		dropIn: catalogLauncherDropInPath(defaultUnitDir), userDropIn: runnerUserDropInPath(defaultUnitDir),
+		conns: make(chan struct{}, maxLauncherConns)}
 }
 
 // runLauncher is `webkit-runner launcher`. It never opens a network socket.
