@@ -37,6 +37,13 @@ export const RunnerProfileSchema = /* @__PURE__ */ (() =>
     interpreters: z.array(z.enum(['bash', 'sh', 'python3'])).max(3).optional(),
     managed_scripts: z.boolean().optional(),
     launcher: z.boolean().optional(),
+    root_withheld: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused']).optional(),
+    root_withheld_tasks: z.array(z.strictObject({
+      task_id: z.string(),
+      task_version: z.string(),
+      policy_id: z.string(),
+      policy_version: z.string(),
+    })).max(128).optional(),
   }))();
 
 export const RunnerSchema = /* @__PURE__ */ (() =>
@@ -59,7 +66,7 @@ export const IncidentSchema = /* @__PURE__ */ (() =>
     id: z.uuid(),
     scope_id: z.uuid(),
     env: z.string().nullable(),
-    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged', 'root_new_digest', 'runner_launcher_unavailable']),
+    kind: z.enum(['attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired', 'pause_unacknowledged', 'root_new_digest', 'runner_launcher_unavailable', 'runner_root_withheld']),
     severity: z.enum(['critical', 'warning']),
     status: z.enum(['open', 'acknowledged', 'resolved']),
     subject_type: z.enum(['job', 'runner', 'assignment']),
@@ -77,6 +84,7 @@ export const IncidentSchema = /* @__PURE__ */ (() =>
       execution_id: z.uuid().optional(),
       attempt_id: z.uuid().optional(),
       runner_name: z.string().optional(),
+      cause: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'not_reported']).optional(),
     }),
   }))();
 
@@ -537,6 +545,13 @@ export const HeartbeatSchema = /* @__PURE__ */ (() =>
       interpreters: z.array(z.enum(['bash', 'sh', 'python3'])).max(3).optional(),
       managed_scripts: z.boolean().optional(),
       launcher: z.boolean().optional(),
+      root_withheld: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused']).optional(),
+      root_withheld_tasks: z.array(z.strictObject({
+        task_id: z.string(),
+        task_version: z.string(),
+        policy_id: z.string(),
+        policy_version: z.string(),
+      })).max(128).optional(),
     }).optional(),
   }))();
 

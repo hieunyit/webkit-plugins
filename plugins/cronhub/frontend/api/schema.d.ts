@@ -992,7 +992,7 @@ export interface components {
             scope_id: string;
             env: string | null;
             /** @enum {string} */
-            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest" | "runner_launcher_unavailable";
+            kind: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest" | "runner_launcher_unavailable" | "runner_root_withheld";
             /** @enum {string} */
             severity: "critical" | "warning";
             /** @enum {string} */
@@ -1012,13 +1012,18 @@ export interface components {
             acknowledged_at: string | null;
             resolved_at: string | null;
             resolution: ("auto" | "manual") | null;
-            /** @description Where to look - execution_id, attempt_id and runner_name of the newest event. No log, command or secret. */
+            /** @description Where to look - execution_id, attempt_id and runner_name of the newest event, and cause on runner_root_withheld. No log, command or secret. */
             detail: {
                 /** Format: uuid */
                 execution_id?: string;
                 /** Format: uuid */
                 attempt_id?: string;
                 runner_name?: string;
+                /**
+                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; not_reported is a runner before that capability whose profile says root false (root script jobs only).
+                 * @enum {string}
+                 */
+                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "not_reported";
             };
         };
         IncidentList: {
@@ -1585,6 +1590,18 @@ export interface components {
             managed_scripts?: boolean;
             /** @description false when the task launcher is unavailable (the runner then advertises neither managed_script/1 nor root). */
             launcher?: boolean;
+            /**
+             * @description Why the runner withholds root work although it opted in to root and its launcher works: memory_cap_unknown (the root memory cap cannot be computed and runner.json sets none), deny_root (the deny-root kill switch) or root_dir_refused (the host checks refused the root working directory). Present only while it withholds, and stored only from a heartbeat that carries root_withheld/1.
+             * @enum {string}
+             */
+            root_withheld?: "memory_cap_unknown" | "deny_root" | "root_dir_refused";
+            /** @description The root catalog entries the runner does not advertise because root is withheld (a withheld entry leaves the catalog), distinct, at most 128; only with root_withheld. It is how runner_root_withheld sees a root catalog job. */
+            root_withheld_tasks?: {
+                task_id: string;
+                task_version: string;
+                policy_id: string;
+                policy_version: string;
+            }[];
         };
         MachineIdentity: {
             protocol_version: number;
@@ -1602,7 +1619,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["HeartbeatTask"][];
-            /** @description What the runner understands, as name/version. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256); it is sent only together with them. local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies; cancel_signal/1 adds cancel_requested to its check replies (true only for an explicit operator cancel). */
+            /** @description What the runner understands, as name/version. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256); it is sent only together with them. local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies; cancel_signal/1 adds cancel_requested to its check replies (true only for an explicit operator cancel); root_withheld/1 says this heartbeat tells why the runner withholds root (profile.root_withheld and root_withheld_tasks, present only while it does), so a profile without the member means it is not withholding for one of those causes; it is sent only at the newest heartbeat level. */
             capabilities?: string[];
             /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
             profile?: {
@@ -1617,6 +1634,18 @@ export interface components {
                 managed_scripts?: boolean;
                 /** @description false when the task launcher is unavailable (the runner then advertises neither managed_script/1 nor root). */
                 launcher?: boolean;
+                /**
+                 * @description Why the runner withholds root work although it opted in to root and its launcher works: memory_cap_unknown (the root memory cap cannot be computed and runner.json sets none), deny_root (the deny-root kill switch) or root_dir_refused (the host checks refused the root working directory). Present only while it withholds, and stored only from a heartbeat that carries root_withheld/1.
+                 * @enum {string}
+                 */
+                root_withheld?: "memory_cap_unknown" | "deny_root" | "root_dir_refused";
+                /** @description The root catalog entries the runner does not advertise because root is withheld (a withheld entry leaves the catalog), distinct, at most 128; only with root_withheld. It is how runner_root_withheld sees a root catalog job. */
+                root_withheld_tasks?: {
+                    task_id: string;
+                    task_version: string;
+                    policy_id: string;
+                    policy_version: string;
+                }[];
             };
         };
         ClaimRequest: {
@@ -5321,7 +5350,7 @@ export interface operations {
                 /** @description Severity; a comma list matches any */
                 severity?: "critical" | "warning";
                 /** @description Incident kind; a comma list matches any */
-                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest" | "runner_launcher_unavailable";
+                kind?: "attempt_failed" | "attempt_unknown" | "tick_missed" | "runner_offline" | "runner_reenroll_required" | "local_offline_expired" | "pause_unacknowledged" | "root_new_digest" | "runner_launcher_unavailable" | "runner_root_withheld";
                 /** @description Environment, lowercase */
                 env?: string;
                 /** @description Job id (canonical UUIDs, comma list) */

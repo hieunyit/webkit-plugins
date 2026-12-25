@@ -105,7 +105,18 @@ type runnerProfile struct {
 	Interpreters   []string `json:"interpreters,omitempty"`
 	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
 	Launcher       *bool    `json:"launcher,omitempty"`
+	// RootWithheld says why a machine that opted in to root and whose launcher works offers none (managed-scripts.md
+	// 4.3): memory_cap_unknown, deny_root or root_dir_refused. Stored only from a heartbeat that carries
+	// root_withheld/1 (heartbeatProfile), so its absence in a stored profile means "not told" unless the capability is there.
+	RootWithheld string `json:"root_withheld,omitempty"`
+	// RootWithheldTasks are the root catalog entries the machine does not advertise because root is withheld: they
+	// have left the heartbeat's catalog, so this is how the incident sees a root catalog job that targets the runner.
+	// Stored with root_withheld, validated like tasks.
+	RootWithheldTasks []taskRef `json:"root_withheld_tasks,omitempty"`
 }
+
+// rootWithheldReasons are the values of profile.root_withheld.
+var rootWithheldReasons = []string{"memory_cap_unknown", "deny_root", "root_dir_refused"}
 
 // maxProfileAccounts bounds profile.accounts.
 const maxProfileAccounts = 32
@@ -377,7 +388,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					if caps == nil {
 						caps = []string{}
 					}
-					profile, e := heartbeatProfile(m.Profile)
+					profile, e := heartbeatProfile(m.Profile, m.Capabilities)
 					if e != nil {
 						return e
 					}
@@ -549,8 +560,10 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`
 
 // heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when
-// the runner sent none).
-func heartbeatProfile(p *runnerProfile) ([]byte, error) {
+// the runner sent none). root_withheld is validated whatever the capabilities, and stored only when caps holds
+// root_withheld/1: like the root marks and digests of the catalog, a reason counts only from a runner that says it
+// reports it, so a stepped-down heartbeat never leaves a stale one.
+func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
 	if p == nil {
 		return []byte("{}"), nil
 	}
@@ -591,6 +604,31 @@ func heartbeatProfile(p *runnerProfile) ([]byte, error) {
 			seen[name] = true
 		}
 		out["interpreters"] = p.Interpreters
+	}
+	if p.RootWithheld != "" {
+		if !slices.Contains(rootWithheldReasons, p.RootWithheld) {
+			errs = append(errs, apierr.Field("/profile/root_withheld", apierr.FieldNotInEnum, "root_withheld must be one of memory_cap_unknown, deny_root, root_dir_refused"))
+		} else if slices.Contains(caps, rootWithheldCapability) {
+			out["root_withheld"] = p.RootWithheld
+			if len(p.RootWithheldTasks) > 0 {
+				out["root_withheld_tasks"] = p.RootWithheldTasks
+			}
+		}
+	}
+	if len(p.RootWithheldTasks) > 128 {
+		errs = append(errs, apierr.Field("/profile/root_withheld_tasks", apierr.FieldTooLong, "At most 128 tasks"))
+	}
+	if p.RootWithheldTasks != nil && p.RootWithheld == "" {
+		errs = append(errs, apierr.Field("/profile/root_withheld_tasks", apierr.FieldInvalidFormat, "root_withheld_tasks needs root_withheld"))
+	}
+	seenTask := map[taskRef]bool{}
+	for i, t := range p.RootWithheldTasks {
+		if !ident.MatchString(t.TaskID) || !ident.MatchString(t.TaskVersion) || !ident.MatchString(t.PolicyID) || !ident.MatchString(t.PolicyVersion) {
+			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference"))
+		} else if seenTask[t] {
+			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task"))
+		}
+		seenTask[t] = true
 	}
 	for name, v := range map[string]*bool{"root": p.Root, "managed_scripts": p.ManagedScripts, "launcher": p.Launcher} {
 		if v != nil {
