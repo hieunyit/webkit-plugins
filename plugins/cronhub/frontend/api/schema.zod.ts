@@ -191,7 +191,7 @@ export const ExecutionDetailSchema = /* @__PURE__ */ (() =>
         version: z.int(),
         started_at: z.iso.datetime({ offset: true }).nullable(),
         finished_at: z.iso.datetime({ offset: true }).nullable(),
-        reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable']).nullable(),
+        reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable', 'config_refused']).nullable(),
       })),
     })),
   }))();
@@ -603,7 +603,7 @@ export const ReportResultSchema = /* @__PURE__ */ (() =>
     exit_code: z.int().optional(),
     log: z.string().optional(),
     log_truncated: z.boolean().optional(),
-    reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable']).optional(),
+    reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable', 'config_refused']).optional(),
   }))();
 
 export const AppendLogSchema = /* @__PURE__ */ (() =>
@@ -745,7 +745,7 @@ export const LocalReportSchema = /* @__PURE__ */ (() =>
     exit_code: z.int().optional(),
     log: z.string().max(65536).optional(),
     log_truncated: z.boolean().optional(),
-    reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable']).optional(),
+    reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable', 'config_refused']).optional(),
   }))();
 
 export const LocalReportReplySchema = /* @__PURE__ */ (() =>

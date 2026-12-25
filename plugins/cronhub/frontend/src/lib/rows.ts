@@ -17,10 +17,12 @@ export interface AttemptRow {
   version: number;
   started_at: string | null;
   finished_at: string | null;
+  /** The runner's reason (kill_switch, draining, launcher_unavailable, config_refused); null when it gave none. */
+  reason: string | null;
 }
 
 export function toAttemptRows(detail: ExecutionDetail): AttemptRow[] {
   return detail.targets.flatMap((target) =>
-    target.attempts.map((a) => ({ id: a.id, runner_id: target.runner_id, runner_name: target.runner_name, attempt_no: a.attempt_no, status: a.status, version: a.version, started_at: a.started_at, finished_at: a.finished_at })),
+    target.attempts.map((a) => ({ id: a.id, runner_id: target.runner_id, runner_name: target.runner_name, attempt_no: a.attempt_no, status: a.status, version: a.version, started_at: a.started_at, finished_at: a.finished_at, reason: a.reason })),
   );
 }

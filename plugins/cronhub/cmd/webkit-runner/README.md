@@ -567,7 +567,10 @@ them at start and the launcher on each start request, for the requested account 
 disables only what it concerns, logged as `runner configuration: account "x" is disabled on this machine: …`: the
 account leaves the heartbeat profile, root becomes false, or the catalog entry is no longer offered. A run that still
 names it is refused before it starts, as `policy_denied` (or `failed` for a Central attempt already started) with a
-log line `not started: … (config_refused): <why>`.
+log line `not started: … (config_refused): <why>`. A server from migration 00030 on also receives the reason
+`config_refused` (Central shows it on the attempt). An older server refuses the value as 422 `/reason` `not_in_enum`: the
+runner then sends the same result without a reason, logs it once, and does not send that value again; the log line is
+the explanation there. A refused attempt that already started at the center ends `failed` and carries no reason.
 
 * Each writable path is also checked where it resolves, because systemd follows links in `ReadWritePaths=`.
 * An account, or a non-root catalog entry, may not be in a root-equivalent group, as its primary group or as a
