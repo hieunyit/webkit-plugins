@@ -187,14 +187,14 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		// catalog) and the startup sweep has stopped every task unit left by an earlier process, none is advertised
 		// or started.
 		server := newExecServer(execSocketPath, identifyPeer)
+		server.groupAccess = groupAccessFor(os.Geteuid())
 		if err := server.listen(); err != nil {
 			return fmt.Errorf("open the exec socket %s: %w", execSocketPath, err)
 		}
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
-		service.managed.needV2 = cfg.Execution.catalogLauncher()
 		service.managed.fixedCap = cfg.Execution.fixedMemoryCap()
-		service.managed.onChange = service.heartbeatSoon
+		wireManaged(service, service.managed, cfg.Execution.catalogLauncher(), hostProcHidden())
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}
 	go func() {
