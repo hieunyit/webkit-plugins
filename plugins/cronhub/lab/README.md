@@ -40,3 +40,7 @@ docker run -d --name cronhub-lab-<distro> \
 
 `--privileged` with the same `--cgroupns=private` and tmpfs flags also works (`--profile privileged`).
 Bind-mounting the host `/sys/fs/cgroup` is NOT used: it defeats the cgroup namespace and exposes the host hierarchy.
+
+## Catalog through the launcher (`catalog/`)
+
+`catalog/run.sh` runs the product `webkit-runner` with `execution.catalog_exec` set to `in_process` and `launcher` in the same container: parity, the L8 helper read, advertisement, the pre-#47 launcher, bus hiding and the Q11 latency gate (`docs/lab/catalog-launcher-lab-2026-12-25.md`). It reuses the fake center of `r3r4/`. Containers and images are `cronhub-p1lab-*`.
