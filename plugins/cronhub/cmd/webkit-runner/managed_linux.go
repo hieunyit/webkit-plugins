@@ -288,6 +288,9 @@ type managedExec struct {
 	// fixed one (fixedCap), so every managed or launcher catalog start would be refused. The runner then treats the
 	// launcher as unable to run them (usable) until a later probe says otherwise.
 	capUnknown atomic.Bool
+	// capUnknownRoot: only the root class's cap is uncomputable (the non-root one is). The launcher then works for
+	// non-root managed and catalog starts; root starts through it are refused by the runner (usableFor).
+	capUnknownRoot atomic.Bool
 	// fixedCap: runner.json sets a fixed memory_max for every class the launcher serves; the launcher's report is then
 	// ignored.
 	fixedCap bool
@@ -325,6 +328,11 @@ func newManagedExec(l launcherClient, s *execServer) *managedExec {
 // usable: the launcher answers and can compute the memory cap. Everything that offers or starts a managed or launcher
 // catalog task asks this and not available alone.
 func (m *managedExec) usable() bool { return m.available.Load() && !m.capUnknown.Load() }
+
+// usableFor is usable for one class: a root start also needs the root class's cap (capUnknownRoot).
+func (m *managedExec) usableFor(root bool) bool {
+	return m.usable() && !(root && m.capUnknownRoot.Load())
+}
 
 func (m *managedExec) setAvailable(ok bool, cause string) {
 	if !ok {
@@ -427,20 +435,33 @@ func (m *managedExec) probeFeatures(ctx context.Context) bool {
 	}
 	answered := err == nil && reply.OK
 	ok := answered && slices.Contains(reply.Features, launcherFeatureMemoryMax)
-	unknown := answered && !m.fixedCap && slices.Contains(reply.Features, launcherFeatureMemoryCapUnknown)
+	rootOnly := answered && !m.fixedCap && slices.Contains(reply.Features, launcherFeatureMemoryCapUnknownRoot)
+	// The root-only string says non-root is computable, so memory_cap_unknown next to it is the compatibility copy for
+	// older runners; without it the non-root class (and so everything) is uncomputable.
+	unknown := answered && !m.fixedCap && !rootOnly && slices.Contains(reply.Features, launcherFeatureMemoryCapUnknown)
 	if err != nil {
-		unknown = m.capUnknown.Load() // no answer says nothing about the cap: keep the last report
+		unknown, rootOnly = m.capUnknown.Load(), m.capUnknownRoot.Load() // no answer says nothing: keep the last report
 	}
+	changed := false
 	if m.capUnknown.Swap(unknown) != unknown {
+		changed = true
 		if unknown {
 			m.cause.Store("the launcher cannot compute the machine memory cap")
 			log.Printf("task launcher cannot compute the machine memory cap (host RAM unreadable or the cap is below 64 MiB): managed scripts and launcher catalog tasks are not offered; set execution.limits.non_root.memory_max (and root) to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
 		} else {
 			log.Printf("task launcher can compute the machine memory cap again: managed scripts and launcher catalog tasks are offered again")
 		}
-		if m.onChange != nil {
-			m.onChange()
+	}
+	if m.capUnknownRoot.Swap(rootOnly) != rootOnly {
+		changed = true
+		if rootOnly {
+			log.Printf("task launcher cannot compute the root memory cap (host RAM unreadable or the cap is below 64 MiB): root managed scripts and root catalog tasks are withheld and refused; non-root work keeps running; set execution.limits.root.memory_max to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
+		} else {
+			log.Printf("task launcher can compute the root memory cap again: root managed scripts and root catalog tasks are offered again")
 		}
+	}
+	if changed && m.onChange != nil {
+		m.onChange()
 	}
 	if m.memoryMax.Swap(ok) != ok {
 		if ok {

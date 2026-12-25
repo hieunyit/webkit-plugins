@@ -1307,3 +1307,42 @@ func TestLauncherLogsAnUncomputableCapOnce(t *testing.T) {
 		t.Fatalf("%d lines after recovery", n)
 	}
 }
+
+// Which class failed, as the features reply names it. Root-only carries both strings: an older runner reads
+// memory_cap_unknown and stays conservative, a newer one reads memory_cap_unknown_root and narrows. A failing non-root
+// class (alone or with root) sends memory_cap_unknown only. The strings are literals: they are wire values.
+func TestLauncherFeaturesNameTheFailingClass(t *testing.T) {
+	unknown := func() (uint64, error) { return 0, errors.New("no /proc") }
+	g := unitLimit{MemoryMax: "3G"}
+	rootAuto := rootExecution() // both classes need the RAM
+	rootAuto.Limits = unitLimits{}
+	rootOnly := rootAuto
+	rootOnly.Limits.NonRoot = g
+	nonRootOnly := rootAuto
+	nonRootOnly.Limits.Root = g
+	noRoot := rootAuto
+	noRoot.AllowRoot = nil
+	for _, tc := range []struct {
+		name string
+		e    executionConfig
+		mem  func() (uint64, error)
+		want []string
+	}{
+		{"computable", rootAuto, nil, []string{"memory_max"}},
+		{"root only", rootOnly, unknown, []string{"memory_max", "memory_cap_unknown", "memory_cap_unknown_root"}},
+		{"non-root only", nonRootOnly, unknown, []string{"memory_max", "memory_cap_unknown"}},
+		{"both", rootAuto, unknown, []string{"memory_max", "memory_cap_unknown"}},
+		{"no allow_root: non-root decides", noRoot, unknown, []string{"memory_max", "memory_cap_unknown"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLauncherFixture(t, tc.e)
+			if tc.mem != nil {
+				f.l.memTotal = tc.mem
+			}
+			reply := f.do(`{"v":1,"op":"features"}`)
+			if !reply.OK || !slices.Equal(reply.Features, tc.want) {
+				t.Fatalf("features %v, want %v", reply.Features, tc.want)
+			}
+		})
+	}
+}
