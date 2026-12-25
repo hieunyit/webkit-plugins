@@ -422,3 +422,11 @@ func TestRunCLIReadsCredentialsWithTheResolvedOwner(t *testing.T) {
 		t.Fatal("runCLI must read credentials with loadCredentialsAs(owner)")
 	}
 }
+
+// The production setup wiring runs the drain probe of a runner-owned state directory as the runner user; losing it would
+// fall back to root probing that directory in process.
+func TestRealSetupDepsProbesARunnerOwnedDirectoryAsTheOwner(t *testing.T) {
+	if realSetupDeps().ownerDrain == nil {
+		t.Fatal("realSetupDeps must wire ownerDrain (ownerDrainProbe)")
+	}
+}
