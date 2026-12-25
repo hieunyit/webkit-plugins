@@ -617,8 +617,8 @@ func TestCatalogRootEntriesAreOfferedOnlyWhileTheLauncherWorks(t *testing.T) {
 		t.Fatalf("deny-root: %v", got)
 	}
 	s.config.Execution.AllowRoot = nil // without the opt-in a uid 0 entry is no root entry of this machine
-	if s.rootCatalog(s.config.Tasks[1]) {
-		t.Fatal("rootCatalog needs allow_root")
+	if s.catalogViaLauncher(s.config.Tasks[1]) {
+		t.Fatal("a root entry runs through the launcher in process only with allow_root")
 	}
 }
 

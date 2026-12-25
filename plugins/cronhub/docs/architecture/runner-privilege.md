@@ -1,6 +1,7 @@
 # ADR: Runner privilege — no setuid capabilities in the network-facing runner
 
-**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1) · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
+in progress: sub-PR 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) implemented, see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -381,11 +382,16 @@ the state between the interim PR and Phase 2 below.
   (`api_linux.go:224-247`). `profile.launcher` and the other opt-in members are refused by servers before B6
   (`api_linux.go:254-255`), so catalog-only machines keep sending none of them. Capability names that match the
   pattern are stored by every server that accepts capabilities (`control_machine.go:308-311`). The runner therefore
-  sends:
-  - `catalog_launcher/1` when catalog runs through the launcher **and** the launcher works;
-  - `task_launcher/1` whenever the launcher works, opted in or not (§2.1).
-  
-  A runner that has catalog entries but sends neither is in-process, or its launcher is down.
+  sends (as implemented in Phase 1 sub-PR 1, §3.4):
+  - `catalog_launcher/1` whenever the catalog model is the launcher, **whether the launcher is up or not**: it states
+    the model, not the launcher's health;
+  - `task_launcher/1` while the launcher is reachable, and in the launcher model only while it also answers
+    `launcher/2`. On an in-process machine that opted in to scripts or root it keeps its earlier meaning (opted in and
+    the launcher answers `list`), so root catalog claims keep their `job_id`.
+
+  A runner that has catalog entries and sends no `catalog_launcher/1` is in-process. One that sends
+  `catalog_launcher/1` without `task_launcher/1` has its launcher down (or too old); it then also withholds its
+  catalog keys.
 - **A backend change is needed** (Q6, Q10), with no migration. The incident `runner_launcher_unavailable` covers
   catalog targets: a binding that advertised `catalog_launcher/1` earlier and lost it, or that is a target of a catalog
   revision without it. The runner page and the fleet view show the model from the capability. It is gated on server
@@ -515,6 +521,83 @@ the ownership. For a non-default `state_dir`, `migrate-state --to-user` runs aft
 3. remove `10-catalog-launcher.conf` (Phase 2) or reinstall the older unit (Phase 3);
 4. install the older binary;
 5. restart the launcher, then the runner.
+
+### 3.4 Phase 1 implementation status
+
+Phase 1 is split into about five sub-PRs. Each lands behind the opt-in `execution.catalog_exec: "launcher"`; the default
+stays `in_process` until Phase 2.
+
+**Sub-PR 1 (done): `launcher/2`, helper pinning, the opt-in.**
+
+- `launcher/2` (`launcher_linux.go`). `start` with `kind: "catalog"` carries `task: {task_id, task_version, policy_id,
+  policy_version}` and no `account`; executable, arguments, environment, uid, gid, directory and writable paths are not
+  members (an unknown member is `malformed`, as before). `job_id` is optional and, when present, a UUID. The nested
+  object is checked for exact member names like the top level. `v: 1` is unchanged (a `task` member in it is
+  `malformed`); any other `v` is `unsupported_version`. A reply carries `v: 2` when it answers a decoded `v: 2`
+  request, `v: 1` otherwise. The other operations (`stop`, `kill`, `status`, `list`, `features`) take either version.
+- The launcher looks the key up in its own `runner.json` (`unknown_task` when absent) and takes uid, gid, root flag,
+  `read_write_paths` and limits from the entry. uid 0: `deny-root`, `allow_root`, a `job_id` that `allow_root.job_ids`
+  allows, and the root working-directory check. Any other uid: the reserved runner identity, the groups (`checkGroups`),
+  the working directory (not under `/tmp`, `/var/tmp` or a home), and the writable paths where they resolve; neither
+  `managed_scripts` nor `allow_root` is required, and `deny-scripts` does not apply. With `catalog_exec: "launcher"`
+  in its `runner.json` the launcher refuses `launcher/1` catalog starts (`config_refused`, T21). The executable must pass
+  `trustedExecutable`. `deadline_seconds` is at most `max(timeout_seconds, 60)` of the entry. Unit properties are those of a script of the same kind: `MemoryMax=` from the Q5 policy (80 % of
+  RAM, or the fixed `execution.limits` cap; no per-job value for catalog), no `MemorySwapMax=`, `TasksMax=`, the
+  non-root profile with bus hiding, `ReadWritePaths=` exactly the entry's `read_write_paths` (left out when empty).
+- **Reserved identity (B, §2.3), early.** Where a `webkit-runner` user or group exists in `/etc/passwd` or
+  `/etc/group`, its uid, its primary gid and the group's gid are refused for every account and non-root catalog entry,
+  by the runner's host checks at start and by the launcher at every start. Without the user the check is a no-op.
+- **Helper pinning** (`taskexec_linux.go`). The launcher adds `--config <path> --task-id … --task-version …
+  --policy-id … --policy-version …` to `ExecStart=`. The helper, still uid 0 and non-dumpable, reads `runner.json`,
+  finds the entry, requires its uid and gid to be the helper's own arguments, checks `trustedExecutable`, and refuses
+  an exec request whose path, arguments, directory or environment differ from the entry and the fixed catalog
+  environment (`PATH`, `LANG`): a compromised runner cannot add `LD_PRELOAD` or swap the program. Only then does it
+  drop (same order, same post-status wait as before).
+- **Runner.** `execution.catalog_exec` (`in_process` default, or `launcher`) selects the model at start; the
+  `CAP_SETUID` rule of §3.1 is a TODO for Phase 2. In the launcher model the exec socket and the launcher client exist
+  without the script opt-in; every catalog entry, Central and Local, goes through `prepareManaged` and `runUnit` with
+  the key (`launcher/2`); output capture, kill, timeout and `RuntimeMaxSec=` are the script path's; the in-process
+  executor is replaced by a refusal; `checkUnitLimits` is skipped. The launcher counts as available only after the
+  sweep **and** a `launcher/2` `features` reply; an `unsupported_version` answer (an old launcher process) or a start
+  refused with it makes it unavailable at once and withholds the catalog keys. `job_id` is optional for non-root
+  catalog. `webkit-runner setup` installs the launcher when `catalog_exec` is `launcher`. Advertisement as in §2.5.
+- **Configuration.** Per-entry `read_write_paths` (non-root entries only, at most 16, validated like an account's).
+  Both new members make an older runner and launcher refuse the file: rollback reverts `runner.json` first (README).
+
+**Still in process, or not yet done (sub-PRs 2 to 5):**
+
+- Every machine without `catalog_exec: "launcher"` keeps the in-process drop and `CAP_SETUID CAP_SETGID CAP_KILL`; the
+  finding of §1.2 stays open there. `execute`, `runAsTaskUser`, the subreaper, `checkUnitLimits` and
+  `catalog-concurrency.conf` remain in use on those machines.
+- On in-process machines a root catalog entry still starts through `launcher/1` `kind: "catalog"`, where the runner
+  names the executable (T21 unchanged there). On a machine whose `runner.json` has `catalog_exec: "launcher"` the
+  launcher refuses every `launcher/1` `kind: "catalog"` start with `config_refused` (T21 closed there; the runner never
+  sends one in that model). An in-process runner still draining when the operator switches `catalog_exec` on gets its
+  `launcher/1` root catalog starts refused until it restarts; the switch needs a restart anyway.
+- Model resolution from `CAP_SETUID` and the start-time refusal of `in_process` without it (§3.1, Phase 2).
+- `setup` installs the launcher only for the opt-ins, not "whenever catalog entries exist"; `postinst` does not run
+  `setup` (Q9); `setup --catalog-launcher` with the `ReadWritePaths=` override detection and the task-unit validation
+  of every entry (§3.3) is not written.
+- Per-job `memory_max` for catalog revisions (the launcher refuses it for catalog, the backend for catalog revisions).
+- Heartbeat compatibility tests against R1, B6 and current server stand-ins for a catalog-only launcher runner (§6).
+- Backend: the `runner_launcher_unavailable` extension and the fleet view from `catalog_launcher/1` (Q6, Q10; separate PR).
+- Lab: catalog parity through the launcher (exit, signal, timeout, cancel, lease loss, OOM, escaped descendants, output
+  byte-for-byte), the Q11 latency gate, cgroup v1/hybrid and SELinux.
+- A `launcher/2` start is bounded by the entry: `deadline_seconds` at most `max(timeout_seconds, 60)`, the run limit
+  the runner computes, not the machine cap.
+- Mid-run launcher downgrade: an older launcher answers a `launcher/2` start `malformed` (its exact-member check
+  refuses `task` before it looks at `v`), not `unsupported_version`. The run is then reported `failed`; the launcher
+  is marked unavailable by the next probe (at most 30 s later), whose `launcher/2` `features` request the old launcher
+  answers `unsupported_version`. It needs a launcher replaced by an older binary after a successful probe.
+- `runner.json` can change between the launcher's read and the helper's re-read. The file is root-owned, so the change
+  is the operator's, not an attacker's. The helper re-checks the entry's uid, gid and executable (`trustedExecutable`),
+  not the directory, group and writable-path checks the launcher made.
+- On every runner start in the launcher model the catalog is withheld until the first `launcher/2` probe succeeds, so
+  the center may show `runner_launcher_unavailable` briefly after each restart.
+- The helper's read of `runner.json` inside a real non-root task unit (`ProtectSystem=strict`, no
+  `CAP_DAC_OVERRIDE`) is a lab item that must pass before Phase 2.
+- Catalog entries whose working directory or executable is under `/home` cannot run in a unit (`ProtectHome=yes`); the
+  runner disables such a non-root entry in the launcher model (`config_refused`), it does not migrate it.
 
 ## 4. Owner decisions
 
