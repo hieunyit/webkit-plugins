@@ -8,7 +8,8 @@ Technical statements come from files of this repository, linked in place. Pilot 
 off, 2 replicas, Rocky evidence for RHEL and Alma, and the infrastructure defaults of section 2 (approval, database, backups,
 distribution, measurement, NTP). The merge of Webkit PR #178 (G1) is a coordinator statement, not in this repository. Where
 neither says, the text is marked **to confirm** and collected in section 10. Nothing here is a measurement of the pilot
-itself: the numbers are lab numbers from [report-2026-12-25-rerun4.md](../load/report-2026-12-25-rerun4.md) and gates from
+itself: the numbers are lab numbers from [report-2026-12-25-rerun4.md](../load/report-2026-12-25-rerun4.md) and
+[report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md) and gates from
 [thresholds.md](../load/thresholds.md).
 
 Sources: [plugin README](../../README.md) · [runner README](../../cmd/webkit-runner/README.md) ·
@@ -668,10 +669,12 @@ threshold for the target size. The 1 000-host decision is the owner's; this docu
 
 ## 10. To confirm
 
-Nothing open: G2 and G3 were met on 2026-12-25 (plugin PR #49, pin `c20e9696dc9c`; D2 100.00 % at 300 hosts). The HA
-re-check at 300 hosts measured D2 98.05 %: one replica kill during `cronhub.dispatch` lost one minute of Central ticks,
-all recorded `missed`, with no silent loss and no duplicates (see the re-check report). A dedicated HA criterion for
-that case is proposed there and awaits the owner's decision.
+G2 and G3 were met on 2026-12-25 (plugin PR #49, pin `c20e9696dc9c`; D2 100.00 % at 300 hosts).
+
+1. HA criterion for the wave 4 drill. The HA re-check at 300 hosts measured D2 98.05 %: one replica kill during
+   `cronhub.dispatch` lost one minute of Central ticks, all recorded `missed`, with no silent loss and no duplicates
+   (see the [re-check report](../load/report-2026-12-25-recheck-c20e969.md)). A dedicated HA criterion for that case is
+   proposed there and awaits the owner's decision; until then the wave 4 D2 >= 99.5 % exit applies to the HA drill as written.
 
 ## Appendix A. Production measurement queries (read-only)
 
