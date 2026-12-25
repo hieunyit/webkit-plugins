@@ -157,3 +157,28 @@ drain probe before the restart (webkit-runner drain --wait --timeout 0):
 no attempt is in flight
 webkit-runner.service restarted with the new capability set
 rc=0
+== webkit-runner setup --runner-user --undo --config /etc/webkit-runner/runner.json
+drain probe before the restart (webkit-runner drain --wait --timeout 0):
+no attempt is in flight
+chown .: 998:996 -> 0:0
+chown attempts: 998:996 -> 0:0
+chown local: 998:996 -> 0:0
+chown local/state.json: 998:996 -> 0:0
+chown local/spool: 998:996 -> 0:0
+chown scripts: 998:996 -> 0:0
+chown scripts/67e4c6fd65a4268f94f8ca3e714c872041f7fe9cbcdae0050202d2d1b9a41f14: 998:996 -> 0:0
+chown scripts/1e717e945418437ed0f8e47ef7ba38004734c1481afa831024f8dc251adbfce3: 998:996 -> 0:0
+chown runner.lock: 998:996 -> 0:0
+chown credentials.json: 998:996 -> 0:0
+migrate-state: 10 change(s) under /var/lib/webkit-runner (owner uid 0 gid 0, directories 0700, files 0600); repaired 0 group- or other-writable entr(ies) and 0 POSIX ACL(s)
+removed /etc/tmpfiles.d/webkit-runner.conf
+restored the root-only cronhub-task-launcher.socket (mode 0600) and restarted it
+removed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf and reloaded systemd
+webkit-runner.service started as root again
+rc=0
+== webkit-runner setup --catalog-launcher --undo --config /etc/webkit-runner/runner.json
+removed /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf and reloaded systemd
+drain probe before the restart (webkit-runner drain --wait --timeout 0):
+no attempt is in flight
+webkit-runner.service restarted with the new capability set
+rc=0

@@ -3,7 +3,7 @@ x is a symbolic link: refused, links are never followed (remove it): nothing was
 x has 3 hard links: refused, because changing its owner would also hand over the other names: nothing was changed
 x is not a regular file or directory (FIFO, socket or device): refused: nothing was changed
 x has a setuid or setgid bit: refused (a state directory holds no such file): nothing was changed
-process 872 runs as uid 997 (the webkit-runner user): stop everything of that user first
+process 876 runs as uid 997 (the webkit-runner user): stop everything of that user first
 == clean dir with group/other-writable entries and a POSIX ACL (#69 repair)
 chown .: 0:0 -> 997:997
 chown w: 0:0 -> 997:997

@@ -103,7 +103,21 @@ Other results:
 | `RestrictSUIDSGID` on systemd 239 | honoured in the Rocky 8 container (`chmod u+s` is `EPERM`); the container shares the host kernel, so the VM check on a real RHEL 8 guest is still required |
 | Product proofs `F3 F4 L255 SOCK STATE-REFUSE MIG ROLLBACK UPGRADE`, and `SELINUX` | skipped (`SKIP: needs 3A/3B/3C`; `SELINUX` also needs an enforcing guest) |
 
-## Product results (2026-12-25, branch `test/cronhub-p3-lab-product`, product = `feat/cronhub-p3d-release` e78f0d8, PR #71)
+## Product results
+
+### Re-run with the launcher-race fix (2026-12-25, product = 3D e78f0d8 merged with PR #77, commit d375191)
+
+The bug below is fixed in PR #77 (`launcherBinaryProblem` waits up to 5 s for MainPID and `exe` to settle). The branch merges
+`origin/fix/cronhub-launcher-exe-race` into the 3D branch (merge commit 93128c7; the conflicts in `setupDeps`, `realSetupDeps` kept the 3D
+container fields and the fix's `now`/`sleep`/`readlink`; `go test -p 1 ./cmd/webkit-runner` passes outside Docker's `/.dockerenv`, which the
+container-verdict tests would otherwise see). All proofs were run again on all seven distros with the rebuilt binary:
+**every proof in the table below is PASS on all seven, including `Q4` as shipped (no `systemctl` wrapper)**, `POSTINST`, and `UPGRADE`/`ROLLBACK`.
+`Q4`: first postinst installs Phase 2 only (drop-in yes, no user, no Phase 3 drop-in, one restart, "just switched to Phase 2" printed, runner root with an empty
+bounding set); second installs Phase 3 only (user created, drop-in, one restart, runner `webkit-runner` with `CapEff` 0). The race counter in the postinst logs is 0 on
+every distro. `env.txt` now reports `migrate-state: 1 help lines` (grep corrected). `POSTINST-W` and `Q4-W` (with the lab `systemctl` wrapper) are kept as control rows and also pass.
+The table below is the first run (against the unfixed e78f0d8); only its `Q4` row changes: FAIL becomes PASS with the fix.
+
+### First run (2026-12-25, branch `test/cronhub-p3-lab-product`, product = `feat/cronhub-p3d-release` e78f0d8, PR #71)
 
 Real `webkit-runner` built from that tree, run in seven systemd containers (host kernel 6.8, cgroup v2, no SELinux) against the
 stand-in center. `PASS` / `FAIL` / `SKIP` per distro (`-` would mean not run); evidence in `docs/lab/results/phase3/<distro>/`.
@@ -153,7 +167,7 @@ What the product proofs show (Ubuntu 24.04 and Rocky 8 numbers are representativ
 - `Q4-W`: first postinst on a Phase 1 host: Phase 2 drop-in installed, "this run just switched the host to Phase 2" printed, no user, no Phase 3 drop-in,
   one restart, runner root with an empty bounding set. Second postinst: user created, Phase 3 drop-in, one restart, runner `webkit-runner`.
 
-### Product bug found: `setup` races the launcher restart that `postinst` does just before it (`Q4` FAIL)
+### Product bug found (fixed in PR #77): `setup` races the launcher restart that `postinst` does just before it (`Q4` FAIL)
 
 `packaging/postinst` runs `systemctl try-restart cronhub-task-launcher.service` (step 2) and then `setup --catalog-launcher --no-restart` (step 2b).
 `launcherBinaryProblem` (`cmd/webkit-runner/setup_check_linux.go`) compares `/proc/<MainPID>/exe` of the launcher with the installed binary. A

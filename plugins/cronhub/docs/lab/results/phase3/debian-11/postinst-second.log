@@ -1,15 +1,25 @@
 the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
 catalog-launcher switch: every check runs first; nothing is changed unless all pass:
-  [FAIL] launcher: the launcher process 2750 does not run the installed /usr/local/bin/webkit-runner (replaced since it started): run `webkit-runner setup`, then `systemctl restart cronhub-task-launcher.service` if the process runs an old binary
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
   [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
   [PASS] ReadWritePaths=: no override in webkit-runner.service
   [PASS] catalog: 1 entries valid for task units
   [PASS] runner.json: execution.catalog_exec does not pin "in_process"
-result: FAIL (1 failed); nothing was changed: the runner keeps its capabilities and its catalog model
-catalog-launcher switch refused: 1 check(s) failed
-webkit-runner: the catalog-launcher flip did not happen (see above): a check failed, so nothing was changed and this
-host stays on in_process (or keeps the drop-in of an earlier flip). The package install continues. After fixing the
-cause, run '/usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json' (or '--check' to see the checks) and
-restart the runner through a drain.
-webkit-runner: runner-user flip skipped: the Phase 2 drop-in 10-catalog-launcher.conf is not installed (Phase 3 builds on it); the host stays on Phase 2
+/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is already installed
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
+runner-user switch: every check runs first; nothing is changed unless all pass:
+  [PASS] user: webkit-runner uid 997 gid 997, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 997)
+/run/webkit-runner is 2750 webkit-runner:root
+installed the runner-group variant of cronhub-task-launcher.socket (SocketGroup=webkit-runner, mode 0660) and restarted it
+installed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf (User=webkit-runner, empty CapabilityBoundingSet=) and reloaded systemd
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
 no attempt is in flight

@@ -1,16 +1,13 @@
 the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
 catalog-launcher switch: every check runs first; nothing is changed unless all pass:
-  [FAIL] launcher: the launcher process 1552 does not run the installed /usr/local/bin/webkit-runner (replaced since it started): run `webkit-runner setup`, then `systemctl restart cronhub-task-launcher.service` if the process runs an old binary
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
   [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
   [PASS] ReadWritePaths=: no override in webkit-runner.service
   [PASS] catalog: 1 entries valid for task units
   [PASS] runner.json: execution.catalog_exec does not pin "in_process"
-result: FAIL (1 failed); nothing was changed by this run, but /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf from an earlier switch is still installed and the runner has no capabilities: fix the failures, or roll back with `webkit-runner setup --catalog-launcher --undo`
-catalog-launcher switch refused: 1 check(s) failed
-webkit-runner: the catalog-launcher flip did not happen (see above): a check failed, so nothing was changed and this
-host stays on in_process (or keeps the drop-in of an earlier flip). The package install continues. After fixing the
-cause, run '/usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json' (or '--check' to see the checks) and
-restart the runner through a drain.
+/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is already installed
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
 runner-user switch: every check runs first; nothing is changed unless all pass:
   [PASS] user: webkit-runner uid 998 gid 998, its own group and no privileged group
   [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
