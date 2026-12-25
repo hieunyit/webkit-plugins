@@ -443,22 +443,35 @@ func (m *managedExec) probeFeatures(ctx context.Context) bool {
 		unknown, rootOnly = m.capUnknown.Load(), m.capUnknownRoot.Load() // no answer says nothing: keep the last report
 	}
 	changed := false
-	if m.capUnknown.Swap(unknown) != unknown {
-		changed = true
-		if unknown {
-			m.cause.Store("the launcher cannot compute the machine memory cap")
-			log.Printf("task launcher cannot compute the machine memory cap (host RAM unreadable or the cap is below 64 MiB): managed scripts and launcher catalog tasks are not offered; set execution.limits.non_root.memory_max (and root) to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
-		} else {
-			log.Printf("task launcher can compute the machine memory cap again: managed scripts and launcher catalog tasks are offered again")
+	// Raise whichever flag turns on before lowering the other, so a concurrent heartbeat or start never sees both off
+	// during a move between "everything unknown" and "root only unknown" (the launcher would still refuse at limit()).
+	syncAll := func() {
+		if m.capUnknown.Swap(unknown) != unknown {
+			changed = true
+			if unknown {
+				m.cause.Store("the launcher cannot compute the machine memory cap")
+				log.Printf("task launcher cannot compute the machine memory cap (host RAM unreadable or the cap is below 64 MiB): managed scripts and launcher catalog tasks are not offered; set execution.limits.non_root.memory_max (and root) to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
+			} else {
+				log.Printf("task launcher can compute the machine memory cap again: managed scripts and launcher catalog tasks are offered again")
+			}
 		}
 	}
-	if m.capUnknownRoot.Swap(rootOnly) != rootOnly {
-		changed = true
-		if rootOnly {
-			log.Printf("task launcher cannot compute the root memory cap (host RAM unreadable or the cap is below 64 MiB): root managed scripts and root catalog tasks are withheld and refused; non-root work keeps running; set execution.limits.root.memory_max to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
-		} else {
-			log.Printf("task launcher can compute the root memory cap again: root managed scripts and root catalog tasks are offered again")
+	syncRoot := func() {
+		if m.capUnknownRoot.Swap(rootOnly) != rootOnly {
+			changed = true
+			if rootOnly {
+				log.Printf("task launcher cannot compute the root memory cap (host RAM unreadable or the cap is below 64 MiB): root managed scripts and root catalog tasks are withheld and refused; non-root work keeps running; set execution.limits.root.memory_max to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
+			} else {
+				log.Printf("task launcher can compute the root memory cap again: root managed scripts and root catalog tasks are offered again")
+			}
 		}
+	}
+	if unknown {
+		syncAll()
+		syncRoot()
+	} else {
+		syncRoot()
+		syncAll()
 	}
 	if changed && m.onChange != nil {
 		m.onChange()
