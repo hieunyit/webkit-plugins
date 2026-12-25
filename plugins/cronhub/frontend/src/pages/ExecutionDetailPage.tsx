@@ -93,6 +93,7 @@ export default function ExecutionDetailPage() {
     { id: 'runner_name', accessorKey: 'runner_name', header: L.column('runner_name') },
     { id: 'attempt_no', accessorKey: 'attempt_no', header: L.column('attempt_no') },
     { id: 'status', accessorKey: 'status', header: L.column('status'), cell: ({ getValue }: CellContext<AttemptRow>) => <RunStatusBadge status={String(getValue())} /> },
+    { id: 'reason', accessorKey: 'reason', header: L.column('reason'), cell: ({ getValue }: CellContext<AttemptRow>) => { const v = getValue() as string | null; return v ? L.reason(v) : ''; } },
     { id: 'started_at', accessorKey: 'started_at', header: t('run.startedAt'), cell: ({ getValue }: CellContext<AttemptRow>) => L.dateTime(getValue() as string | null), meta: { hideOnMobile: true } },
     { id: 'finished_at', accessorKey: 'finished_at', header: t('run.finishedAt'), cell: ({ getValue }: CellContext<AttemptRow>) => L.dateTime(getValue() as string | null), meta: { hideOnMobile: true } },
     { id: 'actions', header: t('common.actions'), enableSorting: false, cell: ({ row }: CellContext<AttemptRow>) => <RowActions actions={handlers.current.rowActions(row.original)} onAction={(a) => handlers.current.onAction(row.original, a)} /> },
