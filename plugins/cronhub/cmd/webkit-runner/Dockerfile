@@ -1,6 +1,8 @@
 FROM golang:1.26 AS build
 WORKDIR /src
 COPY *_linux.go ./
+# go:embed input of setup --runner-user (the tmpfiles line).
+COPY packaging/webkit-runner.tmpfiles ./packaging/
 RUN GO111MODULE=off CGO_ENABLED=0 go build -trimpath -o /webkit-runner .
 # tini v0.19.0, static build, pinned by SHA-256 per architecture. It is PID 1
 # so signals reach the runner and stray orphans are reaped; the runner is
