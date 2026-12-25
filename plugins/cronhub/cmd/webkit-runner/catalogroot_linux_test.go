@@ -52,10 +52,11 @@ func TestCatalogKeysMarkRootEntries(t *testing.T) {
 // rootUnawareServer is a 0.6 server before the flag: it decodes the heartbeat strictly into the fields it knows
 // (capabilities and profile, but tasks without root), as backend decodeBody does.
 type rootUnawareServer struct {
-	mu     sync.Mutex
-	aware  bool // the server was upgraded: it knows tasks[].root
-	digest bool // and tasks[].sha256
-	bodies []map[string]any
+	mu       sync.Mutex
+	aware    bool // the server was upgraded: it knows tasks[].root
+	digest   bool // and tasks[].sha256
+	withheld bool // and profile.root_withheld
+	bodies   []map[string]any
 }
 
 func mustReadFile(t *testing.T, path string) []byte {
@@ -89,12 +90,27 @@ func (f *rootUnawareServer) handler(t *testing.T) http.HandlerFunc {
 		}
 		var into any = &known
 		switch {
-		case f.digest:
+		case f.digest && f.withheld:
 			into = &struct {
 				binding
 				Tasks        []heartbeatTask   `json:"tasks"`
 				Capabilities []string          `json:"capabilities"`
 				Profile      *heartbeatProfile `json:"profile"`
+			}{}
+		case f.digest:
+			into = &struct {
+				binding
+				Tasks        []heartbeatTask `json:"tasks"`
+				Capabilities []string        `json:"capabilities"`
+				Profile      *struct {
+					Slots          int      `json:"slots"`
+					MaxRunSeconds  int      `json:"max_run_seconds"`
+					Accounts       []string `json:"accounts"`
+					Root           *bool    `json:"root"`
+					Interpreters   []string `json:"interpreters"`
+					ManagedScripts *bool    `json:"managed_scripts"`
+					Launcher       *bool    `json:"launcher"`
+				} `json:"profile"`
 			}{}
 		case f.aware:
 			into = &struct {
@@ -146,20 +162,20 @@ func bodyRootFlags(body map[string]any) map[string]any {
 
 func TestHeartbeatSendsRootFlagsToAServerThatKnowsThem(t *testing.T) {
 	s := rootCatalogRunner(t)
-	f := &rootUnawareServer{aware: true, digest: true}
+	f := &rootUnawareServer{aware: true, digest: true, withheld: true}
 	client := testHTTPS(t, f.handler(t))
 	client.advertise = s.advertisement
 	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
 		t.Fatal(err)
 	}
 	body := f.last()
-	if f.count() != 1 || client.proto.Load() != protoCatalogDigest || !client.slotsAccepted() {
+	if f.count() != 1 || client.proto.Load() != protoRootWithheld || !client.slotsAccepted() {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
 	}
 	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": true}) {
 		t.Fatalf("root flags %v (only true is sent)", got)
 	}
-	if caps := bodyCaps(body); !slices.Contains(caps, catalogRootCapability) || !slices.Contains(caps, catalogDigestCapability) || body["profile"] == nil {
+	if caps := bodyCaps(body); !slices.Contains(caps, catalogRootCapability) || !slices.Contains(caps, catalogDigestCapability) || !slices.Contains(caps, rootWithheldCapability) || body["profile"] == nil {
 		t.Fatalf("capabilities %v profile %v", caps, body["profile"])
 	}
 	for _, item := range body["tasks"].([]any) {
@@ -182,7 +198,7 @@ func TestHeartbeatStepsDownWhenTheServerRefusesRootFlags(t *testing.T) {
 	// Refused at the newest level, accepted at the full one: references only, no catalog_root/1, the profile kept,
 	// and the slots protocol stays on (the server does know it).
 	body := f.last()
-	if f.count() != 3 || client.proto.Load() != protoFull || !client.slotsAccepted() {
+	if f.count() != 4 || client.proto.Load() != protoFull || !client.slotsAccepted() {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
 	}
 	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": nil}) {
@@ -196,15 +212,15 @@ func TestHeartbeatStepsDownWhenTheServerRefusesRootFlags(t *testing.T) {
 	}
 	// Before the probe is due: straight to the remembered level, one request.
 	now = now.Add(heartbeatReprobe - time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 4 {
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 5 {
 		t.Fatalf("remembered level: %v, %d requests", err, f.count())
 	}
 	// The server is upgraded: the due probe sends the flags again and the runner stays at the newest level.
 	f.mu.Lock()
-	f.aware, f.digest = true, true
+	f.aware, f.digest, f.withheld = true, true, true
 	f.mu.Unlock()
 	now = now.Add(2 * time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoCatalogDigest {
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootWithheld {
 		t.Fatalf("probe: %v level %d", err, client.proto.Load())
 	}
 	if got := bodyRootFlags(f.last()); got["rooted"] != true {
@@ -226,7 +242,7 @@ func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesDigests(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := f.last()
-	if f.count() != 2 || client.proto.Load() != protoRootCatalog || !client.slotsAccepted() {
+	if f.count() != 3 || client.proto.Load() != protoRootCatalog || !client.slotsAccepted() {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
 	}
 	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": true}) {
@@ -241,18 +257,120 @@ func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesDigests(t *testing.T) {
 		t.Fatalf("capabilities %v profile %v", caps, body["profile"])
 	}
 	now = now.Add(heartbeatReprobe - time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 3 {
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 4 {
 		t.Fatalf("remembered level: %v, %d requests", err, f.count())
 	}
 	f.mu.Lock()
 	f.digest = true
 	f.mu.Unlock()
 	now = now.Add(2 * time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoCatalogDigest {
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootWithheld {
 		t.Fatalf("probe: %v level %d", err, client.proto.Load())
 	}
 	if d, _ := f.last()["tasks"].([]any)[0].(map[string]any)["sha256"].(string); len(d) != 64 {
 		t.Fatalf("probe sent no digest: %v", f.last()["tasks"])
+	}
+}
+
+// A server that knows the digests but not profile.root_withheld (the release before this one) refuses the member only
+// while the machine withholds root: the runner then steps down one level, keeps the digests, flags and profile, drops
+// the member and root_withheld/1, and probes the top level again later. A machine that does not withhold root sends no
+// member, so the same server accepts the top level at once.
+func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesRootWithheld(t *testing.T) {
+	s := rootCatalogRunner(t)
+	s.switches.state.Store(1) // deny-root kill switch: the launcher works, root is withheld
+	f := &rootUnawareServer{aware: true, digest: true}
+	client := testHTTPS(t, f.handler(t))
+	client.advertise = s.advertisement
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	client.clock = func() time.Time { return now }
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
+		t.Fatal(err)
+	}
+	if f.count() != 2 || client.proto.Load() != protoCatalogDigest || !client.slotsAccepted() {
+		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
+	}
+	first, last := f.bodies[0], f.last()
+	if p, _ := first["profile"].(map[string]any); p["root_withheld"] != rootWithheldDenyRoot {
+		t.Fatalf("the top level did not carry the reason: %v", first["profile"])
+	}
+	if tasks, _ := first["profile"].(map[string]any)["root_withheld_tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "rooted" {
+		t.Fatalf("the top level did not name the withheld root entry: %v", first["profile"])
+	}
+	p, _ := last["profile"].(map[string]any)
+	if _, has := p["root_withheld_tasks"]; has {
+		t.Fatalf("stepped-down profile still names the withheld entries: %v", p)
+	}
+	if _, has := p["root_withheld"]; has || p["root"] != false || p["slots"] == nil {
+		t.Fatalf("stepped-down profile %v", p)
+	}
+	if caps := bodyCaps(last); slices.Contains(caps, rootWithheldCapability) || !slices.Contains(caps, catalogDigestCapability) || !slices.Contains(caps, catalogRootCapability) {
+		t.Fatalf("stepped-down capabilities %v", caps)
+	}
+	for _, item := range last["tasks"].([]any) {
+		if d, _ := item.(map[string]any)["sha256"].(string); len(d) != 64 {
+			t.Fatalf("the digests were lost with the member: %v", item)
+		}
+	}
+	// Before the probe is due: straight to the remembered level.
+	now = now.Add(heartbeatReprobe - time.Second)
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 3 {
+		t.Fatalf("remembered level: %v, %d requests", err, f.count())
+	}
+	// The server is upgraded: the due probe carries the reason again.
+	f.mu.Lock()
+	f.withheld = true
+	f.mu.Unlock()
+	now = now.Add(2 * time.Second)
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootWithheld {
+		t.Fatalf("probe: %v level %d", err, client.proto.Load())
+	}
+	if p, _ := f.last()["profile"].(map[string]any); p["root_withheld"] != rootWithheldDenyRoot {
+		t.Fatalf("probe profile %v", p)
+	}
+}
+
+// Why root is withheld, one cause at a time, and not at all while it is offered, never opted in to, or the launcher
+// is down (profile.launcher false says that).
+func TestAdvertisementSaysWhyRootIsWithheld(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(s *scriptRunner)
+		root  bool
+		why   string
+	}{
+		{"offered", func(s *scriptRunner) {}, true, ""},
+		{"deny root", func(s *scriptRunner) { s.switches.state.Store(1) }, false, rootWithheldDenyRoot},
+		{"refused root directory", func(s *scriptRunner) { s.config.refused.rootDir = "not owned by root" }, false, rootWithheldRootDir},
+		{"memory cap unknown", func(s *scriptRunner) { s.managed.capUnknownRoot.Store(true) }, false, rootWithheldMemoryCap},
+		{"deny root and refused directory report the switch", func(s *scriptRunner) {
+			s.switches.state.Store(1)
+			s.config.refused.rootDir = "x"
+		}, false, rootWithheldDenyRoot},
+		{"deny root wins over the memory cap", func(s *scriptRunner) {
+			s.switches.state.Store(1)
+			s.managed.capUnknownRoot.Store(true)
+		}, false, rootWithheldDenyRoot},
+		{"refused directory wins over the memory cap", func(s *scriptRunner) {
+			s.config.refused.rootDir = "x"
+			s.managed.capUnknownRoot.Store(true)
+		}, false, rootWithheldRootDir},
+		{"launcher down", func(s *scriptRunner) { s.managed.setAvailable(false, "down") }, false, ""},
+		{"never opted in to root", func(s *scriptRunner) { s.config.Execution.AllowRoot = nil }, false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := rootCatalogRunner(t)
+			c.setup(s)
+			_, profile := s.advertisement()
+			if profile.Root == nil || *profile.Root != c.root || profile.RootWithheld != c.why {
+				t.Fatalf("root %v withheld %q, want %v %q", profile.Root, profile.RootWithheld, c.root, c.why)
+			}
+			// The withheld root entries are named with the reason and only with it (the plain entry never is).
+			if (c.why == "") != (profile.RootWithheldTasks == nil) || (c.why != "" && !reflect.DeepEqual(profile.RootWithheldTasks, []taskKey{{"rooted", "2", "p", "1"}})) {
+				t.Fatalf("withheld entries %v for %q", profile.RootWithheldTasks, c.why)
+			}
+		})
 	}
 }
 
@@ -267,7 +385,7 @@ func TestHeartbeatWithoutRootEntriesStepsDownOnlyForTheDigest(t *testing.T) {
 	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
 		t.Fatal(err)
 	}
-	if f.count() != 2 || client.proto.Load() != protoRootCatalog {
+	if f.count() != 3 || client.proto.Load() != protoRootCatalog {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
 	}
 }

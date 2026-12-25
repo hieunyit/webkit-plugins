@@ -92,6 +92,38 @@ describe('IncidentsTab', () => {
     expect(dialog.textContent).not.toContain('incident.openRunners');
   });
 
+  it('labels the runner_root_withheld kind in the list and shows its cause in the detail', async () => {
+    const withheld = incident('root-box', { kind: 'runner_root_withheld', detail: { runner_name: 'root-box', cause: 'deny_root' } });
+    requestRaw.mockImplementation(async (path: string) => {
+      if (path === '/cronhub/incidents') return { data: { items: [withheld] } };
+      if (path === '/cronhub/incidents/id-root-box') return { data: withheld };
+      return { data: {} };
+    });
+    await mountAt(<IncidentsTab />, '/cronhub/incidents');
+    await settle();
+    expect(row('root-box').textContent).toContain('incident.kind.runner_root_withheld');
+    await click(row('root-box'));
+    await settle();
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('incident.kind.runner_root_withheld');
+    expect(dialog.textContent).toContain('incident.fields.cause');
+    expect(dialog.textContent).toContain('incident.cause.deny_root');
+    expect(dialog.textContent).toContain('incident.openRunners');
+  });
+
+  it('shows no cause row for an incident that has none', async () => {
+    requestRaw.mockImplementation(async (path: string) => {
+      if (path === '/cronhub/incidents') return { data: { items: INCIDENTS } };
+      if (path === '/cronhub/incidents/id-silent-runner') return { data: INCIDENTS[0] };
+      return { data: {} };
+    });
+    await mountAt(<IncidentsTab />, '/cronhub/incidents');
+    await settle();
+    await click(row('silent-runner'));
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')!.textContent).not.toContain('incident.fields.cause');
+  });
+
   it('shows a 403 as an error with a retry, not as an empty list', async () => {
     requestRaw.mockRejectedValue(Object.assign(new Error('forbidden'), { status: 403 }));
     await mountAt(<IncidentsTab />, '/cronhub/incidents');

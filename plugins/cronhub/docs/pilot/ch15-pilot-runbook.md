@@ -402,6 +402,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
 | `tick_missed` | warning | a `missed` attempt in 24 h after the last success: late dispatch, skew, a stopped runner | 1 |
 | `attempt_unknown` | critical | an attempt lost its lease or the runner restarted; the runner is **blocked** until reconcile | 3 |
 | `runner_launcher_unavailable` | warning | a runner reports `launcher: false` and is a target of an active script or root revision | 4 |
+| `runner_root_withheld` | warning | a runner offers no root work (deny-root, refused root directory, root memory cap unknown) while an active root job targets it; the cause is in the incident | 4b |
 | `root_new_digest` | critical | first root start of new code, new arguments, or code switched to root; **always notified**, not coalesced | 5 |
 | `attempt_failed` | critical | `failed` or `timed_out` after the last success | job owner |
 | `runner_offline` | warning | enabled runner not seen for 5 min | 7, other quick references |
@@ -598,6 +599,21 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 - **Act:** `systemctl restart cronhub-task-launcher.service` (no drain needed; running task units are separate), or
   `webkit-runner setup --config ...` if units are missing. If the incident persists across a package upgrade, the launcher was
   not restarted (it also withdraws `memory_max/1`).
+
+### Playbook 4b. `runner_root_withheld`
+
+- **Meaning:** the runner opted in to root and its launcher works, but it does not offer root work, and an active root
+  script or root catalog job targets it. Its Central runs show `policy_denied` in the history and its Local
+  schedule stops; before this incident nothing else said so. The incident detail names the cause. **Non-root work is not affected.**
+- **Cause `deny_root`:** the kill switch `/etc/webkit-runner/deny-root` exists. Intended during a root incident (playbook 5);
+  remove the file when the review is done, or archive or retarget the root jobs and the incident resolves itself.
+- **Cause `root_dir_refused`:** the host checks refused the root working directory (for example writable by others). Read the
+  host-check refusal in the runner journal and fix the directory (`webkit-runner setup --check`).
+- **Cause `memory_cap_unknown`:** the launcher cannot compute the root memory cap; set `execution.limits.root.memory_max`
+  in `runner.json` (for example `"2G"`) or fix the host memory reading, then restart the runner.
+- **Cause `not_reported`:** the runner is older than `root_withheld/1` and says only `root: false`; read its journal for the
+  cause, or upgrade it. A launcher that is down is playbook 4 instead.
+- **Resolves** by itself at the next pass after the heartbeat that offers root again.
 
 ### Playbook 5. `root_new_digest` (critical)
 

@@ -33,6 +33,7 @@ export function IncidentDetailDialog({ incident, onClose, onAction, canManage }:
   const rows: [string, string][] = data ? [
     [t('incident.fields.kind'), L.incidentKind(data.kind)],
     [t('incident.fields.subject'), data.subject_label],
+    ...(data.detail.cause ? [[t('incident.fields.cause'), L.incidentCause(data.detail.cause)] as [string, string]] : []),
     [t('incident.fields.env'), data.env ? L.env(data.env) : t('common.notSet')],
     [t('incident.fields.first_seen_at'), L.dateTime(data.first_seen_at)],
     [t('incident.fields.last_seen_at'), L.dateTime(data.last_seen_at)],

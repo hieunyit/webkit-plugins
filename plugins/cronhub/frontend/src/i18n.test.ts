@@ -29,6 +29,16 @@ describe('cronhub i18n bundles', () => {
     expect(vi_.incident.kind.runner_launcher_unavailable).toBe('Runner thiếu trình khởi chạy tác vụ');
     expect(en.incident.kind.runner_launcher_unavailable).toBe('Runner task launcher unavailable');
   });
+  it('label the runner_root_withheld incident and every cause in both languages', () => {
+    expect(vi_.incident.kind.runner_root_withheld).toBe('Runner không nhận việc chạy với quyền root');
+    expect(en.incident.kind.runner_root_withheld).toBe('Runner withholds root work');
+    for (const k of ['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'not_reported'] as const) {
+      expect(en.incident.cause[k].length).toBeGreaterThan(0);
+      expect(vi_.incident.cause[k].length).toBeGreaterThan(0);
+    }
+    expect(en.incident.fields.cause).toBe('Cause');
+    expect(vi_.incident.fields.cause).toBe('Nguyên nhân');
+  });
   it('label every attempt reason, config_refused included, in both languages', () => {
     for (const k of ['kill_switch', 'draining', 'launcher_unavailable', 'config_refused'] as const) {
       expect(en.reason[k].length).toBeGreaterThan(0);
