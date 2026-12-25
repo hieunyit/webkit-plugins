@@ -77,10 +77,12 @@ const catalogMarkSQL = `b.catalog @> jsonb_build_array(jsonb_set(` + catalogEntr
 const catalogRootSQL = `coalesce(r.task_kind='` + taskKindCatalog + `' AND ` + catalogMarkSQL + `,false)`
 
 // rootCatalogSQL is catalogRootSQL with the answer of the report when there is one: runAs is the SQL text of the
-// run_as a Local report carried ("" when it carried none, or the runner lacks local_run_as/1), so what the runner says
-// it ran decides, and the catalog mark of the moment decides only without it (managed-scripts.md 4.3).
+// run_as a Local report carried ("" when it carried none, or the runner lacks local_run_as/1). A start is root when
+// the report says root OR the catalog marks the entry at that moment (owner decision 2026-12-25, OR semantics): the
+// report closes the gap of a mark that disappeared, and a report that says "catalog" never hides a start the catalog
+// still marks (the disagreement is audited, localReport).
 func rootCatalogSQL(runAs string) string {
-	return `coalesce(r.task_kind='` + taskKindCatalog + `' AND CASE WHEN ` + runAs + `='' THEN ` + catalogMarkSQL + ` ELSE ` + runAs + `='` + runAsRoot + `' END,false)`
+	return `coalesce(r.task_kind='` + taskKindCatalog + `' AND (` + runAs + `='` + runAsRoot + `' OR ` + catalogMarkSQL + `),false)`
 }
 
 // catalogDigestSQL is the executable digest the binding b advertises for the entry of revision r, NULL without one.
@@ -513,11 +515,22 @@ func recordRootStart(ctx context.Context, tx pgx.Tx, runner, attempt, execution 
 //
 // runAs is what a Local report said the run was ("root", "catalog", or "" for the catalog mark of the moment).
 func recordRootCatalogStart(ctx context.Context, tx pgx.Tx, runner, attempt, revision uuid.UUID, at time.Time, runAs string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO cronhub.root_first_starts(runner_id,code_ref,run_as,effective_args_digest,first_started_at,attempt_id)
- SELECT $1,`+catalogCodeRefSQL+`,'`+runAsRoot+`',$5,$4,$2
+	// Silent baseline: the first digested reference of an entry whose bare reference this runner already started as
+	// root is the upgrade of the runner to catalog_digest/1, not new code. It is written (so the key is known and a
+	// step down and up does not repeat it) with a NULL attempt_id, which the incident pass does not join. A brand-new
+	// entry, and a second digested reference of the same entry (a changed executable), keep their attempt and alert.
+	_, err := tx.Exec(ctx, `WITH c AS (SELECT `+catalogCodeRefSQL+` AS ref
  FROM cronhub.job_revisions r JOIN cronhub.runner_bindings b ON b.runner_id=$1
- WHERE r.id=$3 AND `+rootCatalogSQL("$6::text")+`
- ON CONFLICT DO NOTHING`, runner, attempt, revision, at, emptyArgumentsDigest[:], runAs)
+ WHERE r.id=$3 AND `+rootCatalogSQL("$6::text")+`)
+ INSERT INTO cronhub.root_first_starts(runner_id,code_ref,run_as,effective_args_digest,first_started_at,attempt_id)
+ SELECT $1,c.ref,'`+runAsRoot+`',$5,$4,
+  CASE WHEN position('`+rootDigestSeparator+`' in c.ref)>0
+        AND EXISTS(SELECT FROM cronhub.root_first_starts o WHERE o.runner_id=$1 AND o.run_as='`+runAsRoot+`' AND o.effective_args_digest=$5
+                   AND o.code_ref=split_part(c.ref,'`+rootDigestSeparator+`',1))
+        AND NOT EXISTS(SELECT FROM cronhub.root_first_starts o WHERE o.runner_id=$1 AND o.run_as='`+runAsRoot+`' AND o.effective_args_digest=$5
+                   AND starts_with(o.code_ref,split_part(c.ref,'`+rootDigestSeparator+`',1)||'`+rootDigestSeparator+`'))
+       THEN NULL::uuid ELSE $2::uuid END
+ FROM c ON CONFLICT DO NOTHING`, runner, attempt, revision, at, emptyArgumentsDigest[:], runAs)
 	return err
 }
 

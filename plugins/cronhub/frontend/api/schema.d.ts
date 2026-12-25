@@ -1931,7 +1931,7 @@ export interface components {
              */
             reason?: "kill_switch" | "draining" | "launcher_unavailable" | "config_refused";
             /**
-             * @description Optional, local_run_as/1: what a started catalog tick actually was, root (uid 0) or catalog (the entry's own account). Only with succeeded, failed, timed_out or unknown (422 /run_as otherwise). Read only from a runner that advertises local_run_as/1; it then decides whether the start is a root start, instead of the catalog mark at report time. Not part of the report fingerprint.
+             * @description Optional, local_run_as/1: what a started catalog tick actually was, root (uid 0) or catalog (the entry's own account). Only with succeeded, failed, timed_out or unknown (422 /run_as otherwise). Read only from a runner that advertises local_run_as/1; the start is then root when run_as is root or the catalog marks the entry at report time. Not part of the report fingerprint.
              * @enum {string}
              */
             run_as?: "root" | "catalog";

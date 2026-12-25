@@ -137,7 +137,8 @@ func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 		t.Fatalf("%d incidents", n)
 	}
 
-	// The runner is upgraded: its digest makes a new key (a one-time incident per root entry), once.
+	// The runner is upgraded: its digest makes a new key, recorded as a silent baseline (the entry was already started
+	// as root here): no new incident, and a repeat changes nothing.
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, full, rootProfile())
 	if ref := startRoot(t, h, r, job); ref != digestCodeRef(digestA) {
 		t.Fatalf("code_ref with a digest %v", ref)
@@ -146,8 +147,13 @@ func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 	if got := firstStartRefs(t, h); !slices.Equal(got, []string{systemCheckCodeRef, digestCodeRef(digestA)}) {
 		t.Fatalf("first starts %v", got)
 	}
-	if n := rootNewDigestCount(t, h); n != 2 {
-		t.Fatalf("%d incidents after the first digest", n)
+	if n := rootNewDigestCount(t, h); n != 1 {
+		t.Fatalf("%d incidents after the first digest, want the baseline to stay silent", n)
+	}
+	var silent int
+	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts WHERE attempt_id IS NULL`, &silent)
+	if silent != 1 {
+		t.Fatalf("%d silent baselines", silent)
 	}
 
 	// The executable changed under the same task and policy versions: new code to the center.
@@ -158,8 +164,8 @@ func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 	if got := firstStartRefs(t, h); len(got) != 3 || !slices.Contains(got, digestCodeRef(digestB)) {
 		t.Fatalf("first starts %v", got)
 	}
-	if n := rootNewDigestCount(t, h); n != 3 {
-		t.Fatalf("a changed binary opened %d incidents in all, want 3", n)
+	if n := rootNewDigestCount(t, h); n != 2 {
+		t.Fatalf("a changed binary opened %d incidents in all, want 2 (the original and the change)", n)
 	}
 	var keys []string
 	rows, _ := h.db.Query(context.Background(), `SELECT subject_key FROM cronhub.incidents WHERE kind='root_new_digest'`)
@@ -180,8 +186,43 @@ func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 	if ref := startRoot(t, h, r, job); ref != systemCheckCodeRef {
 		t.Fatalf("code_ref after step-down %v", ref)
 	}
-	if n := rootNewDigestCount(t, h); n != 3 {
+	if n := rootNewDigestCount(t, h); n != 2 {
 		t.Fatalf("%d incidents after a step down", n)
+	}
+	// ...and back up to the first digest again: known keys, nothing new.
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, full, rootProfile())
+	startRoot(t, h, r, job)
+	if n := rootNewDigestCount(t, h); n != 2 || len(firstStartRefs(t, h)) != 3 {
+		t.Fatalf("%d incidents after a step down and up", n)
+	}
+}
+
+// A runner that digests from its first start (no earlier bare reference), and an entry first seen with a digest on a
+// runner that already started another reference, are new code: the baseline is silent only for a known entry.
+func TestCatalogDigestBaselineIsSilentOnlyForAKnownEntry(t *testing.T) {
+	h := newLongRunHarness(t)
+	known := h.bind("known", longRunCapability)
+	fresh := h.bind("fresh", longRunCapability)
+	full := []string{longRunCapability, catalogRootCapability, catalogDigestCapability}
+	job, _ := h.job("check", nil, known.id, fresh.id)
+	beatCatalog(t, known, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
+	startRoot(t, h, known, job)
+	// The new runner never started this entry: its first, digested start alerts.
+	beatCatalog(t, fresh, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, full, rootProfile())
+	startRoot(t, h, fresh, job)
+	if n := rootNewDigestCount(t, h); n != 2 {
+		t.Fatalf("%d incidents, want the bare start and the brand-new runner", n)
+	}
+	// The known runner upgrades: silent.
+	beatCatalog(t, known, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, full, rootProfile())
+	startRoot(t, h, known, job)
+	if n := rootNewDigestCount(t, h); n != 2 {
+		t.Fatalf("the upgrade of a known entry opened an incident: %d", n)
+	}
+	var silent int
+	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts WHERE attempt_id IS NULL`, &silent)
+	if silent != 1 {
+		t.Fatalf("%d silent baselines, want 1", silent)
 	}
 }
 
@@ -245,9 +286,10 @@ func localCaps(extra ...string) []string {
 	return append(slices.Clone(scriptCaps), extra...)
 }
 
-// The report decides root for a Local start when it carries run_as and the runner advertises local_run_as/1: it
-// overrides the catalog mark in both directions, so a mark that is gone at report time no longer hides a root run.
-func TestLocalReportRunAsOverridesTheCatalogMark(t *testing.T) {
+// A Local start is root when the report says root OR the catalog marks the entry at report time (owner decision
+// 2026-12-25). The report closes the gap of a mark that disappeared; a report that says catalog never hides a start the
+// catalog still marks, and that disagreement is audited.
+func TestLocalReportRunAsIsORedWithTheCatalogMark(t *testing.T) {
 	h := newScriptHarness(t)
 	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(14400) }, 200)
 	caps := localCaps(catalogRootCapability, localRunAsCapability)
@@ -268,43 +310,52 @@ func TestLocalReportRunAsOverridesTheCatalogMark(t *testing.T) {
 		}
 		return out
 	}
-	audit := func() map[string]any { return h.p.deps.Audit.(*testControlAudit).last().Changes }
+	last := func() map[string]any {
+		e := auditFor(h.longRunHarness, "cronhub.machine_local_report")
+		return e[len(e)-1].Changes
+	}
+	mismatches := func() []map[string]any {
+		var out []map[string]any
+		for _, e := range auditFor(h.longRunHarness, "cronhub.machine_local_run_as_mismatch") {
+			out = append(out, e.Changes)
+		}
+		return out
+	}
 
-	// The catalog marks the entry as root but the run was not: the report wins, nothing is recorded.
+	// The catalog marks the entry but the report says catalog: still a root start, with the disagreement audited.
 	if code, body := report("catalog", ""); code != 200 {
 		t.Fatalf("report: %d %v", code, body)
 	}
-	if got := refs(); len(got) != 0 || audit()["run_as"] != nil || audit()["code_ref"] != nil {
-		t.Fatalf("a non-root run was recorded as root: %v %v", got, audit())
+	if got := refs(); !slices.Equal(got, []string{digestCodeRef(digestA)}) || last()["run_as"] != runAsRoot || last()["code_ref"] != digestCodeRef(digestA) {
+		t.Fatalf("a marked entry reported as catalog: %v %v", got, last())
 	}
-	// The report says root: recorded with the reference (and digest) of the entry.
-	if code, body := report("root", ""); code != 200 {
-		t.Fatalf("report: %d %v", code, body)
+	if m := mismatches(); len(m) != 1 || m[0]["run_as"] != runAsCatalog || m[0]["catalog_root"] != true || m[0]["job_id"] == nil {
+		t.Fatalf("disagreement audit %v", m)
 	}
-	if got := refs(); !slices.Equal(got, []string{digestCodeRef(digestA)}) || audit()["run_as"] != runAsRoot || audit()["code_ref"] != digestCodeRef(digestA) {
-		t.Fatalf("root run: %v %v", got, audit())
+	// Both agree: root, no disagreement.
+	if code, body := report("root", ""); code != 200 || len(mismatches()) != 1 || last()["run_as"] != runAsRoot {
+		t.Fatalf("agreement: %d %v %v", code, body, last())
 	}
 
-	// The catalog no longer marks the entry (the mark disappeared between the start and the report): the report still
-	// says root, so the run is recorded. This is the gap the field closes.
+	// The mark disappeared between the start and the report: the report still says root, so the run is recorded.
 	beatCatalog(t, r, tasksOf(systemCheck), caps, scriptProfile(true, "backup"))
 	if code, body := report("root", ""); code != 200 {
 		t.Fatalf("report: %d %v", code, body)
 	}
-	if got := refs(); !slices.Equal(got, []string{systemCheckCodeRef, digestCodeRef(digestA)}) || audit()["code_ref"] != systemCheckCodeRef {
-		t.Fatalf("a root run with no mark at report time: %v %v", got, audit())
+	if got := refs(); !slices.Equal(got, []string{systemCheckCodeRef, digestCodeRef(digestA)}) || last()["code_ref"] != systemCheckCodeRef {
+		t.Fatalf("a root run with no mark at report time: %v %v", got, last())
 	}
-	// Without run_as the old behaviour holds: the catalog (no mark now) decides, so nothing new is recorded.
-	if code, body := report("", ""); code != 200 {
-		t.Fatalf("report: %d %v", code, body)
+	// Neither says root: not a root start, and no disagreement to record.
+	if code, body := report("catalog", ""); code != 200 || len(refs()) != 2 || last()["run_as"] != nil || len(mismatches()) != 1 {
+		t.Fatalf("non-root: %d %v %v %v", code, body, refs(), last())
 	}
-	if got := refs(); len(got) != 2 || audit()["run_as"] != nil {
-		t.Fatalf("fallback: %v %v", got, audit())
+	// Without run_as only the catalog speaks, as before: no mark, nothing; mark back, root.
+	if code, body := report("", ""); code != 200 || len(refs()) != 2 || last()["run_as"] != nil {
+		t.Fatalf("fallback: %d %v %v", code, body, last())
 	}
-	// ...and with the mark back, the report without run_as is root again (today's behaviour).
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, caps, scriptProfile(true, "backup"))
-	if code, body := report("", ""); code != 200 || audit()["run_as"] != runAsRoot {
-		t.Fatalf("fallback with a mark: %d %v %v", code, body, audit())
+	if code, body := report("", ""); code != 200 || last()["run_as"] != runAsRoot || len(mismatches()) != 1 {
+		t.Fatalf("fallback with a mark: %d %v %v", code, body, last())
 	}
 }
 
@@ -316,8 +367,9 @@ func TestLocalReportRunAsWithoutTheCapabilityIsIgnored(t *testing.T) {
 	r := h.scriptRunner("local", scriptCaps, scriptProfile(true, "backup"))
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, localCaps(catalogRootCapability), scriptProfile(true, "backup"))
 	report, _, _ := localCatalog(t, h, r)
-	// Marked root, the report claims "catalog": ignored, the mark decides.
-	if code, body := report("catalog", ""); code != 200 {
+	// Marked root, the report claims "catalog": ignored (no capability), the mark decides, and there is nothing to
+	// disagree with.
+	if code, body := report("catalog", ""); code != 200 || len(auditFor(h.longRunHarness, "cronhub.machine_local_run_as_mismatch")) != 0 {
 		t.Fatalf("report: %d %v", code, body)
 	}
 	if a := h.p.deps.Audit.(*testControlAudit).last(); a.Changes["run_as"] != runAsRoot || a.Changes["code_ref"] != systemCheckCodeRef {

@@ -376,7 +376,7 @@ the state between the interim PR and Phase 2 below.
 
 - **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
   withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
-  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 11 with
+  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 12 with
   `memory_max/1`, `catalog_root/1`, `catalog_digest/1` and `local_run_as/1`).
 - **The model travels as a capability name, never as a profile member.** The server decodes the profile strictly
   (`backend/control_machine.go:71-83`, `runnerProfile`). A new member such as `catalog_exec` would make current and

@@ -285,3 +285,20 @@ func TestCatalogKeysWithoutADigestKeepTheEntry(t *testing.T) {
 		t.Fatalf("top level carries %+v", got)
 	}
 }
+
+// The digest cache follows the catalog: an entry that left the configuration (or is withheld) loses its cached digest.
+func TestCatalogKeysDropRemovedPathsFromTheDigestCache(t *testing.T) {
+	s := rootCatalogRunner(t)
+	s.config.Tasks[1].Executable = "/usr/bin/true"
+	s.catalogKeys()
+	s.digests.mu.Lock()
+	before := len(s.digests.entries)
+	s.digests.mu.Unlock()
+	s.config.Tasks = s.config.Tasks[:1]
+	s.catalogKeys()
+	s.digests.mu.Lock()
+	defer s.digests.mu.Unlock()
+	if _, has := s.digests.entries["/usr/bin/true"]; has || len(s.digests.entries) >= before && before > 1 {
+		t.Fatalf("cache %d -> %d entries, still has the removed path: %v", before, len(s.digests.entries), s.digests.entries)
+	}
+}

@@ -751,8 +751,8 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	}
 	if started && extra != nil && extra["run_as"] == runAsRoot {
 		// A Local root run is only known at its report, which can be hours after the start (section 4.3, T1). For a
-		// catalog entry, root is what the report says the run was (local_run_as/1); a report without it (an older
-		// runner, a run recovered after a restart) falls back to what the runner's catalog says at the report.
+		// catalog entry, root is what the report says the run was (local_run_as/1) OR what the runner's catalog says at the
+		// report; a report without run_as (an older runner, a run recovered after a restart) has only the catalog.
 		if _, catalog := extra["code_ref"]; catalog {
 			err = recordRootCatalogStart(ctx, tx, m.Runner, addr.AttemptID, m.Revision, now, runAs)
 		} else {
@@ -762,8 +762,19 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 			return nil, nil, err
 		}
 	}
-	return map[string]any{"status": "recorded", "execution_id": execution, "attempt_id": addr.AttemptID},
-		[]auditNote{{"cronhub.machine_local_report", addr.AttemptID, m.Job, m.Revision, extra}}, nil
+	notes := []auditNote{{"cronhub.machine_local_report", addr.AttemptID, m.Job, m.Revision, extra}}
+	if started && runAs == runAsCatalog {
+		// The report says the run was not root while the catalog still marks the entry: the start counts as root (OR
+		// semantics) and the disagreement is kept for the operator.
+		var marked bool
+		if err = tx.QueryRow(ctx, `SELECT `+catalogRootSQL+` FROM cronhub.job_revisions r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=$2 WHERE r.id=$1`, m.Revision, m.Runner).Scan(&marked); err != nil {
+			return nil, nil, err
+		}
+		if marked {
+			notes = append(notes, auditNote{"cronhub.machine_local_run_as_mismatch", addr.AttemptID, m.Job, m.Revision, map[string]any{"run_as": runAsCatalog, "catalog_root": true}})
+		}
+	}
+	return map[string]any{"status": "recorded", "execution_id": execution, "attempt_id": addr.AttemptID}, notes, nil
 }
 
 // refuse maps a ledger refusal of a runner report (not owner of the tick, stale revision, wrong state) to the stable

@@ -718,19 +718,20 @@ changed after approval and a forged or stale advertisement.
     digest means" below), `run_as` `root` and
     `effective_args_digest` the SHA-256 of `{}`. `root_new_digest` then opens and is notified exactly as for a script
     (critical, announced in every state, not coalesced). The `machine_start` and `machine_local_report` audit of such a
-    start carry `run_as: root` and `code_ref`. For a Local tick, root is what the **report** says the run was when it
-    carries `run_as` and the runner advertises `local_run_as/1` (below); otherwise it is what the catalog says at the
-    report (owner decision 2026-12-25), with the gap noted there.
+    start carry `run_as: root` and `code_ref`. For a Local tick, root is what the **report** says the run was (`run_as`,
+    when the runner advertises `local_run_as/1`) OR what the catalog says at the report (below).
   - **What the Local report says (`local_run_as/1`, owner decision 2026-12-25).** A runner that advertises
     `local_run_as/1` (with `local_schedule/1`; a capability name an older server stores and ignores) sends `run_as` on
     the Local report of a **started** catalog tick: `root` when the entry it ran had uid 0, `catalog` otherwise. The
     runner decides it with the entry about to run, at the start. The server reads it only from a binding that
     advertises the capability (otherwise the member is dropped), validates it (`root` or `catalog`, only with an outcome
-    that started, and only on this route: `422 /run_as`, `unknown_field` elsewhere), and lets it **decide** whether the
-    Local start is a root start, in both directions: a report that says `root` records the first start even when the
-    mark is gone at report time (entry version bumped, deny-root set, launcher down), and a report that says `catalog`
-    records none even when the catalog still marks the entry. This closes the report-time gap for an honest runner. It
-    stays advisory (a compromised runner can say `catalog`). Without `run_as` (an older runner, a server that refused
+    that started, and only on this route: `422 /run_as`, `unknown_field` elsewhere), and counts a
+    Local start as root when the report says `root` **OR** the catalog marks the entry at report time (owner decision
+    2026-12-25). A report that says `root` records the first start even when the mark is gone at report time (entry
+    version bumped, deny-root set, launcher down), which closes the report-time gap for an honest runner. A report that
+    says `catalog` while the catalog still marks the entry never hides the start; the disagreement is written as the
+    audit entry `machine_local_run_as_mismatch` (`run_as`, `catalog_root`) next to the `machine_local_report` entry. It
+    stays advisory (a compromised runner can omit the mark and say `catalog`). Without `run_as` (an older runner, a server that refused
     it, a tick that did not start, a run recovered after a runner restart, whose in-memory marker is gone) the catalog
     mark at the report decides, as before. `run_as` is not part of the report fingerprint, so a replay of the same event
     is a duplicate whether or not the field, or the capability, is still there. The runner drops the field for good
@@ -747,8 +748,14 @@ changed after approval and a forged or stale advertisement.
     `catalog:` prefix) or with the colon-separated incident key (`root:<runner>:<code_ref>:<args>`). **A runner without
     `catalog_digest/1`, or an entry with no digest (file larger than 256 MiB, unreadable, replaced by a symlink), keeps
     today's code reference**: nothing is lost and nothing changes for it. The first heartbeat of a runner that starts
-    digesting changes each root entry's reference once, so it opens **one** new `root_new_digest` per root entry (the
-    digest-less reference stays known if the runner steps down again). The digest covers the executable file only, not
+    digesting changes each root entry's reference once. That first digested reference is a **silent baseline** (owner
+    decision 2026-12-25): when the same runner already started the bare reference as root, the digested key is
+    recorded in `root_first_starts` with a NULL `attempt_id` (which the incident pass never joins, so the full and the
+    incremental pass and the always-announce rule are untouched) and opens nothing. A brand-new entry, and a second
+    digested reference of the same entry (a changed executable), keep their attempt and open `root_new_digest`. A step
+    down and back up repeats known keys and alerts nothing. **The server must be upgraded before the runner fleet**: a
+    runner that digests against a server without the baseline rule opens one incident per root entry at its first
+    root start after digesting begins (not at the heartbeat). The digest covers the executable file only, not
     the scripts, libraries or arguments it loads or is given (the catalog's `args` are the machine's own). Catalog
     entries take no arguments from the center, so the arguments digest is that of the empty object, the value a
     script run without values would have.
@@ -771,7 +778,8 @@ changed after approval and a forged or stale advertisement.
   - **Follow-ups (owner decision 2026-12-25), done in one runner release:** (1) the Local report carries `run_as` for
     a started catalog tick behind `local_run_as/1` (above), so the report-time gap closes for an honest runner; (2) each
     catalog entry advertises the SHA-256 of its executable behind `catalog_digest/1`, folded into the `code_ref`, so a
-    changed executable under the same version is new code to the center. Both are advisory, need no migration (the
+    changed executable under the same version is new code to the center. Not done yet: the digest in the Local report (the
+    Local code reference uses the catalog at report time) and a catalog UI that shows the digest (later follow-ups). Both are advisory, need no migration (the
     digest lives in `runner_bindings.catalog` jsonb, the reference in `root_first_starts.code_ref` text), and step down
     one level against an older server.
 
