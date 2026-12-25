@@ -375,6 +375,7 @@
     "state": "Trạng thái",
     "active": "Đang chạy",
     "attempt_no": "Lượt",
+    "reason": "Lý do",
     "severity": "Mức độ",
     "kind": "Loại",
     "subject": "Đối tượng",
@@ -450,6 +451,12 @@
     "missed": "Bị lỡ lịch",
     "skipped_maintenance": "Bỏ qua (bảo trì)",
     "skipped_overlap": "Bỏ qua (chồng lịch)"
+  },
+  "reason": {
+    "kill_switch": "Bị công tắc ngắt của máy dừng",
+    "draining": "Bỏ qua khi runner đang xả tải",
+    "launcher_unavailable": "Trình khởi chạy tác vụ không sẵn sàng",
+    "config_refused": "Bị kiểm tra tài khoản và thư mục của máy từ chối"
   },
   "revisionState": {
     "draft": "Bản nháp",

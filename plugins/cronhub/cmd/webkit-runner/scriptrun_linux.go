@@ -43,8 +43,8 @@ func (p managedPlan) root() bool { return p.runAs == runAsRoot }
 // denied is a refusal before anything started: policy_denied with an optional reason.
 func denied(reason string) *outcome { return &outcome{status: "policy_denied", reason: reason} }
 
-// configRefused is a refusal by the host checks (L2) before anything started. The log says why, so that the center
-// shows it: the reason itself is not one the server accepts yet.
+// configRefused is a refusal by the host checks (L2) before anything started. The log says why on every server;
+// the reason is sent too when the server accepts it (migration 00030), see apiClient.wireReason.
 func configRefused(id, why string) *outcome {
 	log.Printf("task %s: refused by the machine's host checks: %s", id, why)
 	return &outcome{status: "policy_denied", reason: reasonConfigRefused,

@@ -567,9 +567,13 @@ Rules:
       working directory, and answers `config_refused`. A root catalog entry's directory reaches the helper from the
       runner, which checked it;
     - such a refusal is reported `policy_denied` (or `failed` for a Central attempt already started) with a log line
-      `not started: … (config_refused): <why>`. The reason `config_refused` itself is not sent: the server's reason
-      enum and the `attempt_results` CHECK name only `kill_switch`, `draining` and `launcher_unavailable`, so the log
-      carries the explanation until a server release (migration, OpenAPI) accepts the value.
+      `not started: … (config_refused): <why>`, and with `reason: config_refused` when the server accepts it
+      (migration 00030: the reason enum and the `attempt_results` CHECK name `config_refused` next to `kill_switch`,
+      `draining` and `launcher_unavailable`; Central shows it on the attempt). A server without 00030 refuses the value
+      with 422 `/reason` `not_in_enum`; the runner then delivers the same result once more without a reason and does not
+      send `config_refused` again (a reason the server does know is still sent), so the log line stays the explanation
+      there. The result is never lost and never retried in a loop. A refused attempt that was already started at the
+      center ends `failed` and carries no reason;
 
     The host checks are:
     - **Groups.** An account, or a non-root catalog entry, may not hold a root-equivalent group: `root`, `disk`,
@@ -971,7 +975,7 @@ When a switch is on:
 - no matching task starts: Central `policy_denied`, Local `policy_denied`;
 - matching running tasks are killed through the exec socket (launcher `stop` as backup, §4.4 step 7) and reported **`failed` with `reason: kill_switch`** on both paths.
   `cancelled` is not used: it means a controller cancel and is not a Local outcome. The result and Local report bodies
-  gain an optional `reason` (enum: `kill_switch`, `draining`, `launcher_unavailable`);
+  gain an optional `reason` (enum: `kill_switch`, `draining`, `launcher_unavailable`, and `config_refused` since migration 00030);
 - the heartbeat advertises `root: false` / `managed_scripts: false`.
 
 Removing `allow_root` from `runner.json` needs a restart. The files are the immediate switch, and they work offline.
@@ -1009,10 +1013,12 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
   reported `policy_denied` with reason `launcher_unavailable`; a Central attempt, already started at the center, ends
   `failed`. A launcher that stops in the middle of a start request can still create the unit; such an orphan (a task unit
   of no running task) is stopped by the next launcher check, every 30 s, not only by the startup sweep.
-- **Reason.** Accepted combinations: `kill_switch` with `failed` or `policy_denied`; `launcher_unavailable` with
-  `policy_denied`; `draining` on a Local report with `skipped_overlap` or `missed`. Stored in
+- **Reason.** Accepted combinations: `kill_switch` with `failed` or `policy_denied`; `launcher_unavailable` and `config_refused`
+  with `policy_denied`; `draining` on a Local report with `skipped_overlap` or `missed`. Stored in
   `attempt_results.reason` and shown on the execution detail. A server that does not know the field answers 422
-  `unknown_field`; the runner then reports without it.
+  `unknown_field`; the runner then reports without it. A server that knows it but not the value `config_refused`
+  (before 00030) answers 422 `/reason` `not_in_enum`; the runner then reports without a reason and remembers that this
+  value is refused. The reason has no part in incident derivation: `policy_denied` attempts count as before.
 - **Incident `runner_launcher_unavailable`** (warning): an enabled binding whose profile has `launcher: false` and that is
   a target of the active revision of a live script job.
 - **Security review of R3/R4 (fixes).**
