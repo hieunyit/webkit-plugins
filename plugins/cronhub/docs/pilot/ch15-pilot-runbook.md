@@ -8,7 +8,8 @@ Technical statements come from files of this repository, linked in place. Pilot 
 off, 2 replicas, Rocky evidence for RHEL and Alma, and the infrastructure defaults of section 2 (approval, database, backups,
 distribution, measurement, NTP). The merge of Webkit PR #178 (G1) is a coordinator statement, not in this repository. Where
 neither says, the text is marked **to confirm** and collected in section 10. Nothing here is a measurement of the pilot
-itself: the numbers are lab numbers from [report-2026-12-25-rerun4.md](../load/report-2026-12-25-rerun4.md) and gates from
+itself: the numbers are lab numbers from [report-2026-12-25-rerun4.md](../load/report-2026-12-25-rerun4.md) and
+[report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md) and gates from
 [thresholds.md](../load/thresholds.md).
 
 Sources: [plugin README](../../README.md) · [runner README](../../cmd/webkit-runner/README.md) ·
@@ -35,8 +36,8 @@ it off is in 4.7); container runners (catalog tasks only, no launcher).
 | # | Precondition | Evidence required before wave 1 |
 |---|---|---|
 | G1 | The Webkit job-queue fix, **Webkit PR #178**, is merged: done, Webkit master `c20e9696dc9c`. It makes a worker that claims a job by id wait for the row lock (`FOR UPDATE` without `SKIP LOCKED`, re-checked after the wait), and moves `redis_published_at` of an entry the worker cannot claim back to now - redispatch + 1 s (only ever earlier), so it is republished after about 1 s plus one dispatcher poll instead of 60 s. | Merge reference `c20e9696dc9c` (owner/coordinator statement; the PR is not in this repository). |
-| G2 | The plugin is pinned to Webkit `c20e969` or later (`go.mod`; the harness checks out the same commit). In this tree the pin is still `3433d0d`, which does **not** contain the fix; the bump is in progress. | A plugin commit on `master` with the new pin, and its build. |
-| G3 | A re-run at **300 hosts, poll 5 s** shows **D2 at 99.5 % or above** (the `thresholds.md` gate; D2 is the share of Central attempts of fast hosts claimed inside their own minute; rerun4 measured 52.25 % and 96.04 % at 300). | A result directory and report in the style of the rerun4 report, with the `core.jobs` dump so that late `cronhub.dispatch` starts can be counted. |
+| G2 | The plugin is pinned to Webkit `c20e969` or later (`go.mod`; the harness checks out the same commit). **Met:** pinned to `c20e9696dc9c` by plugin PR #49 (merge `bcbbb18`). | A plugin commit on `master` with the new pin, and its build. |
+| G3 | A re-run at **300 hosts, poll 5 s** shows **D2 at 99.5 % or above** (the `thresholds.md` gate; D2 is the share of Central attempts of fast hosts claimed inside their own minute; rerun4 measured 52.25 % and 96.04 % at 300). | A result directory and report in the style of the rerun4 report, with the `core.jobs` dump so that late `cronhub.dispatch` starts can be counted. **Met:** [report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md): D2 **100.00 %** at 300 hosts (1091/1091) and 100 hosts, 0 late job starts. |
 | G4 | The deploy approval is scheduled (section 2.2): a super admin re-approves manually in Admin > Plugins right after the deploy (owner decision 2026-12-25; git-mode approval snapshots are not used in the pilot). | Named approver and time window. |
 | G5 | NTP is confirmed on every application server and on PostgreSQL, offset under 100 ms (section 2.5). | `chronyc tracking` or `timedatectl timesync-status` output per host. |
 | G6 | **One full PostgreSQL backup is taken and one restore test succeeded** (owner decision 2026-12-25, section 2.6). | Backup identifier, restore date and result. |
@@ -45,7 +46,7 @@ it off is in 4.7); container runners (catalog tasks only, no launcher).
 Two notes on G3:
 
 - The D2 value is the [thresholds.md](../load/thresholds.md) gate, >= 99.5 %, for G3 and for the waves (the earlier "99 %" was
-  approximate). A 300-host re-check is in progress with the pin bump.
+  approximate). The 300-host re-check on `c20e969` measured 100.00 % (G3 met).
 - Rerun4 did not clear every gate at 300 hosts: R3 failed against the 60 % gate and D2 failed. The owner has accepted R3 of
   **73-79 % at 300 hosts** for the pilot, with monitoring (section 5). That acceptance covers R3 only. Every other gate in
   thresholds.md still applies.
@@ -668,7 +669,12 @@ threshold for the target size. The 1 000-host decision is the owner's; this docu
 
 ## 10. To confirm
 
-1. Result of the 300/100-host D2 re-check on the new pin (G2, G3), and the final pin commit.
+G2 and G3 were met on 2026-12-25 (plugin PR #49, pin `c20e9696dc9c`; D2 100.00 % at 300 hosts).
+
+1. HA criterion for the wave 4 drill. The HA re-check at 300 hosts measured D2 98.05 %: one replica kill during
+   `cronhub.dispatch` lost one minute of Central ticks, all recorded `missed`, with no silent loss and no duplicates
+   (see the [re-check report](../load/report-2026-12-25-recheck-c20e969.md)). A dedicated HA criterion for that case is
+   proposed there and awaits the owner's decision; until then the wave 4 D2 >= 99.5 % exit applies to the HA drill as written.
 
 ## Appendix A. Production measurement queries (read-only)
 
