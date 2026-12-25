@@ -1,0 +1,35 @@
+source: compose.log; kept lines: 4828 (gzipped in server-logs.log.gz)
+job failed: 0
+job panicked: 0
+job lease lost: 0
+plugin_unavailable: 0
+audit/backpressure/not chained: 0
+http 5xx request lines: 4408
+other WARN/ERROR: 420
+
+message counts per replica (all lines):
+  184420 webkit http request
+  171252 webkit2 http request
+    3874 webkit human_tx authorized
+       2 webkit2 db connection budget
+       2 webkit2 listening
+       2 webkit2 ops listening
+       2 webkit db connection budget
+       2 webkit listening
+       2 webkit ops listening
+       1 webkit security alert: bulk read over 20000 records/hour
+
+http request status per replica (compose.log only):
+   15155 webkit 200
+    2004 webkit 201
+  164777 webkit 204
+       1 webkit 404
+     216 webkit 409
+       1 webkit 422
+    2266 webkit 503
+   16987 webkit2 200
+  151922 webkit2 204
+       8 webkit2 404
+     185 webkit2 409
+       8 webkit2 422
+    2142 webkit2 503
