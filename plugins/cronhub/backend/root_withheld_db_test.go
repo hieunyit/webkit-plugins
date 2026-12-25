@@ -284,6 +284,17 @@ func TestRunnerRootWithheldIncidentOldRunnerFallback(t *testing.T) {
 		t.Fatalf("opened %d: %v", st.Opened, f.open())
 	}
 	f.expect(map[string]string{"old": "warning|runner|true|not_reported"})
+	// A runner with the capability that reports a reason while launcher is false is not counted either: #43 owns it.
+	both := f.rootRunner("current-launcher-down", withheldCaps)
+	f.rootJob("job-both", governance.Manual, both)
+	bothProfile := withheldProfile("deny_root")
+	no := false
+	bothProfile.Launcher = &no
+	f.beat(both, bothProfile)
+	if st := f.pass(); st.Opened != 1 { // runner_launcher_unavailable only
+		t.Fatalf("a runner with launcher false opened %d", st.Opened)
+	}
+	f.expect(map[string]string{"old": "warning|runner|true|not_reported"})
 	// The same runner upgrades and starts to say why: the incident follows the reported cause.
 	old.cap = withheldCaps
 	f.beat(old, withheldProfile("root_dir_refused"))

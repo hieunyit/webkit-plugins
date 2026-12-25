@@ -353,12 +353,13 @@ func (r *runner) rootWithheld(launcher, denyRoot bool) string {
 	return ""
 }
 
-// withheldRootEntries are the root catalog entries that would run if root were offered: not refused by the host checks
-// (that is config_refused, another cause) and within the bound the center takes.
+// withheldRootEntries are the root catalog entries this machine does not advertise (catalogUsable is false) and that
+// the host checks did not refuse (that is config_refused, another cause), within the bound the center takes. A refused
+// root directory withholds root scripts only: a root catalog entry stays usable and advertised, so it is not listed.
 func (r *runner) withheldRootEntries() []taskKey {
 	var out []taskKey
 	for _, entry := range r.config.Tasks {
-		if _, refused := r.config.refused.entry(entry.key()); entry.root() && !refused && len(out) < maxHeartbeatTasks {
+		if _, refused := r.config.refused.entry(entry.key()); entry.root() && !refused && !r.catalogUsable(entry) && len(out) < maxHeartbeatTasks {
 			out = append(out, entry.key())
 		}
 	}

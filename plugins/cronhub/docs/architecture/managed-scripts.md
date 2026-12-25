@@ -1213,6 +1213,14 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
     (422 `/profile/root_withheld` `not_in_enum`) and stores both members **only from a heartbeat that carries
     `root_withheld/1`**, like the root marks and digests, so a stepped-down heartbeat never leaves a stale reason. A
     reason together with `profile.root` true is contradictory and does not raise the incident.
+    **A new reason needs a new capability.** The value is a closed enum: a server that sees a reason it does not know
+    answers 422 `/profile/root_withheld` `not_in_enum`, not `unknown_field`, so the runner does not step down. A future
+    reason must therefore ship under `root_withheld/2`, which the runner sends only to a server that advertises it, never
+    as a new value under `root_withheld/1`.
+  - **Which entries are named.** Only the root catalog entries the heartbeat leaves out (not usable now) and that the host
+    checks did not refuse. A refused root directory withholds root *scripts* only: a root catalog entry stays advertised
+    and usable, so it is not named and a catalog job on it raises nothing. Both ways to know (reported reason and fallback)
+    exclude `profile.launcher` false, so `runner_launcher_unavailable` and this incident never both fire for one runner.
   - **Old-runner fallback.** A runner without `root_withheld/1` is judged by `profile.root` false (an explicit false, not
     a missing profile) with `profile.launcher` not false, **for root script jobs only**, and the incident's cause is
     `not_reported`. It is safe, not noisy, because (1) a root script revision can only be written while the target

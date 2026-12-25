@@ -94,12 +94,14 @@ var incidentKindLabels = map[string][2]string{
 // a root script revision can be created only while the target advertises root true (run_as_not_offered), so a later
 // root false is a withdrawal, and launcher false is excluded because runner_launcher_unavailable already says that. The
 // fallback cannot see catalog entries (withheld ones are not in the catalog) and its cause is not_reported. A runner
-// with the capability and no member is not withholding for one of the three causes, so the fallback never applies to it.
+// with the capability and no member is not withholding for one of the three causes, so the fallback never applies to it. Both ways exclude launcher false, so
+// runner_launcher_unavailable and this incident never both fire for one runner.
 // The name of the capability is spelled as a literal, like the launcher rule's.
 const incidentRootWithheldBranch = `SELECT r.scope_id, r.env, 'runner_root_withheld', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
   FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
   WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND NOT coalesce(b.profile, '{}'::jsonb) @> '{"root": true}'::jsonb AND (
-    (b.capabilities @> ARRAY['root_withheld/1'] AND coalesce(b.profile, '{}'::jsonb) ? 'root_withheld')
+    (b.capabilities @> ARRAY['root_withheld/1'] AND coalesce(b.profile, '{}'::jsonb) ? 'root_withheld'
+        AND NOT coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb)
     OR (NOT b.capabilities @> ARRAY['root_withheld/1'] AND coalesce(b.profile, '{}'::jsonb) @> '{"root": false}'::jsonb
         AND NOT coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb))
   AND EXISTS (

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"reflect"
@@ -330,6 +331,25 @@ func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesRootWithheld(t *testing.T
 	}
 }
 
+// A root entry the host checks refused is not named as withheld (that is config_refused, not a root withdrawal), and the
+// list is bounded at what the center takes.
+func TestWithheldRootEntriesSkipRefusedEntriesAndStayBounded(t *testing.T) {
+	s := rootCatalogRunner(t)
+	s.switches.state.Store(1)
+	s.config.refused = hostRefusals{catalog: map[taskKey]string{{"rooted", "2", "p", "1"}: "uid 0 holds the group docker"}}
+	if _, profile := s.advertisement(); profile.RootWithheld != rootWithheldDenyRoot || len(profile.RootWithheldTasks) != 0 {
+		t.Fatalf("a refused entry was named: %q %v", profile.RootWithheld, profile.RootWithheldTasks)
+	}
+	s.config.refused = hostRefusals{}
+	s.config.Tasks = nil
+	for i := 0; i < maxHeartbeatTasks+5; i++ {
+		s.config.Tasks = append(s.config.Tasks, task{ID: fmt.Sprintf("root-%03d", i), Version: "1", PolicyID: "p", PolicyVersion: "1", Executable: "/usr/bin/dash", WorkingDir: "/", UID: 0, GID: 0, TimeoutSeconds: 60})
+	}
+	if got := s.withheldRootEntries(); len(got) != maxHeartbeatTasks {
+		t.Fatalf("%d entries named, want the bound %d", len(got), maxHeartbeatTasks)
+	}
+}
+
 // Why root is withheld, one cause at a time, and not at all while it is offered, never opted in to, or the launcher
 // is down (profile.launcher false says that).
 func TestAdvertisementSaysWhyRootIsWithheld(t *testing.T) {
@@ -367,8 +387,21 @@ func TestAdvertisementSaysWhyRootIsWithheld(t *testing.T) {
 				t.Fatalf("root %v withheld %q, want %v %q", profile.Root, profile.RootWithheld, c.root, c.why)
 			}
 			// The withheld root entries are named with the reason and only with it (the plain entry never is).
-			if (c.why == "") != (profile.RootWithheldTasks == nil) || (c.why != "" && !reflect.DeepEqual(profile.RootWithheldTasks, []taskKey{{"rooted", "2", "p", "1"}})) {
-				t.Fatalf("withheld entries %v for %q", profile.RootWithheldTasks, c.why)
+			// The entries named are exactly the root entries the heartbeat leaves out. A refused root directory alone
+			// withholds root scripts only: the root catalog entry stays advertised, so it is not named.
+			advertised := false
+			for _, k := range s.catalogKeys() {
+				advertised = advertised || k.ID == "rooted"
+			}
+			var want []taskKey
+			if c.why != "" && !advertised {
+				want = []taskKey{{"rooted", "2", "p", "1"}}
+			}
+			if !reflect.DeepEqual(profile.RootWithheldTasks, want) {
+				t.Fatalf("withheld entries %v for %q, want %v", profile.RootWithheldTasks, c.why, want)
+			}
+			if c.name == "refused root directory" && (!advertised || want != nil) {
+				t.Fatalf("a refused directory alone must keep the root catalog entry advertised and unnamed")
 			}
 		})
 	}
