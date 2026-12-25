@@ -207,9 +207,6 @@ func TestManifestDeclaresDBPool8(t *testing.T) {
 	if got := manifest.Limits.DBPool; got != 8 {
 		t.Fatalf("limits.db_pool = %d, want 8 (7 gate slots per replica, 16 connections for two replicas)", got)
 	}
-	if got := manifest.Limits.Concurrency; got != 0 {
-		t.Logf("limits.concurrency = %d (E2 only after a measured need)", got)
-	}
 }
 
 func TestGateAdmitsPoolMinusOneOfTheDeclaredPool(t *testing.T) {
@@ -222,7 +219,7 @@ func TestGateAdmitsPoolMinusOneOfTheDeclaredPool(t *testing.T) {
 	p := &Plugin{}
 	p.deps.DB = db
 	p.deps.Tx = testControlTx{db}
-	if got, want := cap(p.txGate()), int(pool)-1; got != want || got != 7 {
-		t.Fatalf("gate capacity = %d, want pool-1 = %d (7)", got, want)
+	if got, want := cap(p.txGate()), int(pool)-1; got != want {
+		t.Fatalf("gate capacity = %d, want manifest pool-1 = %d", got, want)
 	}
 }

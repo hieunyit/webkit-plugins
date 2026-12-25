@@ -58,7 +58,7 @@ Two notes on G3:
 | P1 | Production PostgreSQL CPU count, RAM and `max_connections` | `nproc`, `free -g` on the DB host; `SHOW max_connections;`. Compare with the lab DB: **12 CPUs / 6 GB, `max_connections` 200** (rerun4 section 2; the lab host was 16 vCPU / 31 GB and also ran the load generator) | |
 | P2 | R3 measurement method | R3 is the **10-minute mean** of the CPU of **all postgres processes together** as a percentage of one core (100 % = one core), taken from the **DB host's own CPU monitoring**; the lab used the docker-stats mean, the same unit | |
 | P3 | Production `jobs.concurrency` is 3 or more | Webkit core configuration (the plugin's `job_workers: 3` is clamped to it) | |
-| P4 | Webkit plugin tier and limits | Expect the `standard` tier with the manifest's `limits.db_pool: 8` (CH14 E1, effective 8 only when `plugins.max_db_pool` is 8 or more; default 8): DB pool 8 (7 gate slots per replica), concurrency 64, rate limit 500 req/s, burst 1 000 ([thresholds.md](../load/thresholds.md)). In Admin > Plugins the CronHub limits must show `db_pool` 8; with 4 the plugin is still pending approval or the ceiling is lower. Record any other value | |
+| P4 | Webkit plugin tier and limits | Expect the `standard` tier with the manifest's `limits.db_pool: 8` (CH14 E1, effective 8 only when `plugins.max_db_pool` is 8 or more; default 8): DB pool 8 (7 gate slots per replica), concurrency 64, rate limit 500 req/s, burst 1 000 ([thresholds.md](../load/thresholds.md)). In Admin > Plugins the CronHub limits must show `db_pool` 8 and `webkit_plugin_db_pool_max{plugin="cronhub"}` 8 on every replica; with 4 either the replica was not restarted since the approval (approval does not resize a running pool, 2.2), or the plugin is still pending approval, or the ceiling `plugins.max_db_pool` is lower. Record any other value | |
 | P5 | `notify` and `group_members_public` approvals granted to CronHub | Admin > Plugins (without them incidents stay in the app and nobody is notified) | |
 | P6 | 2 Webkit replicas are running | owner decision 2026-12-25 | |
 | P7 | `pg_stat_statements` is enabled | `SELECT count(*) FROM pg_stat_statements;` | |
@@ -104,7 +104,9 @@ So is every change to the manifest capabilities (the M1 note: MCP tools).
 - Deploy when **no long run is in flight** (owner decision). While pending, the runner API and jobs are gated: **runners cannot
   renew their 120 s leases**, and an attempt still running at deploy time ends `unknown` and blocks its runner until reconciled
   if approval takes longer than the lease.
-- **E1 operator step:** the build that adds `limits.db_pool: 8` changes the approval hash, so this deploy needs the same manual approval. Until it is approved Webkit runs CronHub with the core default limits (DB pool 4, 3 gate slots), so approve first, then watch the first 5-minute burst. After approval confirm `webkit_plugin_db_pool_max{plugin="cronhub"}` is 8 on every replica. With `plugins.provisioning: external` also regenerate and run the plugin role script (`server migrate --plugin-sql`): its `CONNECTION LIMIT` is pool x `plugins.max_pods` + 2 (82 for pool 8 and 10 pods, was 42), and the PostgreSQL `max_connections` budget grows by 8 connections per Webkit pod (lab: 43 of 200 at 1 000 hosts).
+- **E1 operator step:** the build that adds `limits.db_pool: 8` changes the approval hash, so this deploy needs the same manual approval. **Approving does not resize a running pool:** Webkit recomputes the limits (`ApplyApproval`) only at startup and builds the pool once, and the CronHub gate sizes from the live pool, so the running pods stay at DB pool 4 and 3 gate slots (Admin shows `db_pool` 4) until restarted. After the approval, **restart the Webkit replicas one at a time (rolling)**, then confirm `webkit_plugin_db_pool_max{plugin="cronhub"}` is 8 on every replica before the first 5-minute burst. (A deploy whose approval snapshot already carries the new hash would start the pods at 8 with no restart, but the pilot does not use snapshots, G4.) The lab started its pods at pool 8, so it did not exercise this path.
+- **Order with `plugins.provisioning: external`:** at migrate time Webkit sizes the plugin role from the manifest value 8 whatever the approval state, and `server migrate` fails (`CONNECTION LIMIT 42, want at least 82`) while the role is still at 42. Run, in this order: `server migrate --plugin-sql` (regenerates the script), the DBA runs the regenerated role script (`CONNECTION LIMIT` pool x `plugins.max_pods` + 2: 82 for pool 8 and 10 pods, was 42), `server migrate`, deploy, approve, rolling restart.
+- **Connection budget:** it grows by 4 per Webkit pod (pool 4 to 8; 8 for CronHub per pod; lab: 43 of 200 at 1 000 hosts). `serve` refuses to start when the planned budget (`db.expected_replicas` x connections per pod + `db.reserved_conns`, against `max_connections` or the app role limit) exceeds 100 %; the startup log line `db connection budget` shows the plan.
 - Therefore: deploy in a window with no long run, approve immediately, then reconcile any `unknown` attempt (6.1). Plan the same
   approval for every rollback of the plugin (6.7).
 
@@ -141,6 +143,7 @@ Rules for the pilot:
 - Migrations: the 0.6 migrations are additive. 00020, 00023, 00025 and 00027 build indexes `CONCURRENTLY` (no transaction).
   00024 (and 00026) take a short table lock on `cronhub.incidents` and `cronhub.incident_notify_state` to re-add their CHECK
   constraints. Apply migrations outside a burst minute.
+  With `plugins.provisioning: external` the plugin role script comes first (2.2, order).
 
 ### 2.5 Clock (NTP)
 
@@ -632,7 +635,7 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 - **Signals:** DB CPU above the accepted 79 % (investigate, add no hosts) or **85 % (stop the rollout immediately)**; HTTP 503 `plugin_unavailable` `reason=concurrency` in burst minutes; UI actions
   failing for lack of a slot; claim p95 over its limit.
 - **Background:** at 1 000 hosts this was the failure mode (cap 64 reached, in-flight 61-64) with the default plugin pool of 4; with `limits.db_pool: 8` (E1) two 1 000-host runs had 0 such rejections inside the measured window ([E1 report](../load/report-2026-12-27-e1-dbpool.md)), but the first synchronized tick of a cold fleet start still reached the cap once. At 300 hosts it was 0.
-- **Check:** `pg_stat_statements` top groups (rerun4 section 4: `core_api.machine_require` 36 %, claim 12 %); connection count
+- **Check:** `webkit_plugin_db_pool_max{plugin="cronhub"}` is 8 on every replica (4 means that replica was not restarted since the approval, 2.2); `pg_stat_statements` top groups (rerun4 section 4: `core_api.machine_require` 36 %, claim 12 %); connection count
   against `max_connections`; synchronized ticks; a host with an extra short poll interval (poll below 5).
 - **Act:** at 85 % stop the rollout and drain the newest wave's hosts (6.3, then disable, 6.5); do not add hosts; confirm all runners are at `poll_seconds` 5 (jitter is on by default); if the owner agrees, pause
   the heaviest synchronized jobs. The structural fix (fewer round trips per machine request) belongs to Webkit core (rerun4
