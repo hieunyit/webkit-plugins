@@ -1,0 +1,13 @@
+start 2026-12-25T07:07:14Z waited 780s
+ 14:07:14 up 73 days, 10 min,  8 users,  load average: 3.04, 3.24, 5.95
+idle: 90 %
+cronhub-t13b-pg Up 28 minutes
+webkit-redis-1 Up 11 days (healthy)
+webkit-mailpit-1 Up 2 weeks (healthy)
+webkit-db-1 Up 2 weeks (healthy)
+cronhub-t13b-pg cpu=70.37%
+webkit-redis-1 cpu=0.36%
+webkit-mailpit-1 cpu=0.00%
+webkit-db-1 cpu=29.83%
+end 2026-12-25T07:23:34Z rc=1
+ 14:23:34 up 73 days, 27 min,  8 users,  load average: 5.98, 6.16, 6.67

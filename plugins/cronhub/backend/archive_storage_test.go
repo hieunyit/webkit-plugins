@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/hieunyit/plugins/cronhub/backend/internal/logstore"
 	"github.com/hieunyit/webkit/go/module"
@@ -104,3 +105,24 @@ func TestStorageObjectsVerifyPutAndStatAndSeal(t *testing.T) {
 }
 
 type plainStorageStub struct{ module.Storage }
+
+func TestJobLeasesArePinned(t *testing.T) {
+	want := map[string]time.Duration{
+		"cronhub.dispatch":          20 * time.Second,
+		"cronhub.incidents":         20 * time.Second,
+		"cronhub.archive_reconcile": 0, // jobs.lease_duration
+	}
+	jobs := (&Plugin{}).Jobs()
+	if len(jobs) != len(want) {
+		t.Fatalf("jobs = %+v", jobs)
+	}
+	for _, j := range jobs {
+		lease, ok := want[j.Name]
+		if !ok || j.Lease != lease {
+			t.Errorf("job %s lease = %v, want %v (known=%v)", j.Name, j.Lease, lease, ok)
+		}
+		if j.Lease != 0 && j.Lease < 5*time.Second {
+			t.Errorf("job %s lease %v is below the 5s floor Webkit applies", j.Name, j.Lease)
+		}
+	}
+}

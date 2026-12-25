@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/google/uuid v1.6.0
-	github.com/hieunyit/webkit v0.0.0-20261225000037-c20e9696dc9c
+	github.com/hieunyit/webkit v0.0.0-20261225033748-cab60665d1f3
 	github.com/jackc/pgx/v5 v5.13.0
 	gopkg.in/yaml.v3 v3.0.1
 )
