@@ -791,9 +791,17 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     held (the lock is then kept for the whole run) or any process has the runner uid (real, effective, saved or fs id; with no runner user, the uid of the directory owner). The top directory must be 0700 and owned by root or the runner. It opens the state directory without
     following a link and walks down with `openat(O_PATH|O_NOFOLLOW)` and then `O_NOFOLLOW` on each entry, changing owner
     and mode on the descriptor (`fchown`, `fchmod`). It refuses symlinks, FIFOs, sockets, devices, a regular file with
-    `st_nlink > 1`, a setuid or setgid file, an entry writable by group or others, a POSIX ACL (the plan cleared the setuid bit; a state directory holds none, and the lab expects a
-    refusal), and an entry on another filesystem. A first pass only checks, so a refusal changes nothing. Directories get
-    0700 and files 0600; it prints every change and is idempotent. The default directory is accepted (OQ3).
+    `st_nlink > 1`, a setuid or setgid file (the plan cleared the setuid bit; a state directory holds none), and an entry
+    on another filesystem. A first pass only checks, so a refusal changes nothing. Directories get 0700 and files 0600; it
+    prints every change and is idempotent. The default directory is accepted (OQ3).
+    Follow-up (security review): a group- or other-writable entry and a POSIX ACL (`system.posix_acl_access`,
+    `system.posix_acl_default`) are no longer refused. A refusal forced the operator to run `chmod -R go-w` or
+    `setfacl -bR` as root over a tree the runner owns, tools that are less careful about links than this one. The check
+    pass records them; pass 2, which runs under the held `runner.lock` with no live owner-uid process and fixes each
+    directory before listing it, clears them on the open descriptor (`fchmod`; `removexattr` on `/proc/self/fd/N`) and
+    prints `repaired PATH: ...` for each. The state-directory check of `setup --runner-user` (`checkTreeOwnedBy`) runs
+    while the runner may run, so it keeps refusing such entries and names the fix: stop the runner, run
+    `migrate-state --to-user`.
   - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,
     `STATE-REFUSE`, `ROLLBACK`, `UPGRADE`) stop skipping and become runnable.
 

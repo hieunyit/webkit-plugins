@@ -21,6 +21,10 @@ import (
 //     socket or a device is refused, never followed or opened for I/O, and so is a regular file with more than one link
 //     (a hard link to a file outside the tree would hand that file over) or with a setuid or setgid bit;
 //   - ownership and mode change on the opened descriptor (fchown, fchmod), never on a path;
+//   - a group- or other-writable entry and a POSIX ACL (system.posix_acl_access, system.posix_acl_default) are not
+//     refused: the check pass records them and the second pass, under the held lock with no live owner-uid process,
+//     clears them on the descriptor (fchmod to 0700/0600, removexattr through /proc/self/fd/N), printing each repair.
+//     `setup --runner-user` (checkTreeOwnedBy) runs while the runner may run and so still refuses them, with a hint;
 //   - a first pass only checks, so a refusal changes nothing; the second pass changes what is not already right.
 //
 // It also serves the default directory (OQ3): as a repair tool when the unit is inactive.
@@ -43,6 +47,12 @@ type migrateDeps struct {
 	ownerOK func(uid uint32, id runnerIdentity) bool
 	// afterProbe is a test hook, run between the examination of an entry and its opening.
 	afterProbe func(dir *os.File, name string)
+	// afterOpen is a test hook, run after an entry is opened and compared with its examination, before it is repaired.
+	afterOpen func(dir *os.File, name string)
+	// betweenPasses is a test hook, run after the check pass and before the pass that repairs.
+	betweenPasses func()
+	// beforeList is a test hook, run just before a directory is listed.
+	beforeList func(dir *os.File, rel string)
 }
 
 func rootOrRunner(uid uint32, id runnerIdentity) bool { return uid == 0 || (id.ok && uid == id.uid) }
@@ -121,6 +131,9 @@ func runMigrateState(cfg config, toUser bool, d migrateDeps, out io.Writer) erro
 	defer lock()
 	m := &migrator{d: d, uid: uid, gid: gid, dev: uint64(top.Dev), out: out}
 	for _, apply := range []bool{false, true} { // pass 1 only checks, so a refusal changes nothing
+		if apply && d.betweenPasses != nil {
+			d.betweenPasses()
+		}
 		root, st, err := openStateRoot(dir)
 		if err != nil {
 			return err
@@ -142,7 +155,7 @@ func runMigrateState(cfg config, toUser bool, d migrateDeps, out io.Writer) erro
 	if m.changed == 0 {
 		fmt.Fprintf(out, "%s already belongs to uid %d gid %d with the expected modes: nothing to change\n", dir, uid, gid)
 	} else {
-		fmt.Fprintf(out, "migrate-state: %d change(s) under %s (owner uid %d gid %d, directories 0700, files 0600)\n", m.changed, dir, uid, gid)
+		fmt.Fprintf(out, "migrate-state: %d change(s) under %s (owner uid %d gid %d, directories 0700, files 0600); repaired %d group- or other-writable entr(ies) and %d POSIX ACL(s)\n", m.changed, dir, uid, gid, m.writableFixed, m.aclsFixed)
 	}
 	return nil
 }
@@ -237,16 +250,25 @@ type migrator struct {
 	// requireOwner (check pass only, a running runner allowed): every entry must belong to uid.
 	requireOwner bool
 	changed      int
-	out          io.Writer
+	// repaired entries, for the summary line
+	writableFixed int
+	aclsFixed     int
+	out           io.Writer
 }
 
 // visit checks one opened directory and its entries; with apply it also fixes owner and mode. f stays open.
 func (m *migrator) visit(f *os.File, rel string, st *syscall.Stat_t) error {
-	if err := m.inspect(f, rel, st); err != nil {
+	acls, err := m.inspect(f, rel, st)
+	if err != nil {
 		return err
 	}
-	if err := m.fix(f, rel, st, migrateDirMode); err != nil {
+	// The owner and the mode of a directory change before it is listed, so that nothing is read through a mode or an
+	// ACL a third party could have used.
+	if err := m.fix(f, rel, st, migrateDirMode, acls); err != nil {
 		return err
+	}
+	if m.d.beforeList != nil {
+		m.d.beforeList(f, rel)
 	}
 	names, err := f.Readdirnames(-1)
 	if err != nil {
@@ -304,6 +326,9 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 	}
 	f := os.NewFile(uintptr(fd), rel)
 	defer f.Close()
+	if m.d.afterOpen != nil {
+		m.d.afterOpen(dir, name)
+	}
 	var st syscall.Stat_t
 	if err := syscall.Fstat(fd, &st); err != nil {
 		return fmt.Errorf("%s: %w", rel, err)
@@ -326,37 +351,47 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 	if st.Mode&(syscall.S_ISUID|syscall.S_ISGID) != 0 {
 		return fmt.Errorf("%s has a setuid or setgid bit: refused (a state directory holds no such file)", rel)
 	}
-	if err := m.inspect(f, rel, &st); err != nil {
+	acls, err := m.inspect(f, rel, &st)
+	if err != nil {
 		return err
 	}
-	return m.fix(f, rel, &st, mode)
+	return m.fix(f, rel, &st, mode, acls)
 }
 
-// inspect is the check every entry passes in both passes: group and other write bits and POSIX ACLs are refused (an ACL
-// or a writable bit would survive the hand-over and give a third party the tree), and in a check with an expected owner
-// the owner must match.
-func (m *migrator) inspect(f *os.File, rel string, st *syscall.Stat_t) error {
+// writableRepairHint names the fix for a refusal of the setup check (the runner may be running there).
+const writableRepairHint = "stop the runner, then run `webkit-runner migrate-state --to-user`, which clears it on the opened entry"
+
+var aclAttrs = []string{"system.posix_acl_access", "system.posix_acl_default"}
+
+// inspect examines one opened entry. It returns the POSIX ACL attributes the entry carries. In a check with an expected
+// owner (setup --runner-user, a runner that may be running) the owner must match and a writable bit or an ACL is an
+// error that names migrate-state. Otherwise they are recorded, not refused: fix clears them in the second pass.
+func (m *migrator) inspect(f *os.File, rel string, st *syscall.Stat_t) ([]string, error) {
 	if m.requireOwner && st.Uid != m.uid {
-		return fmt.Errorf("%s is owned by uid %d, not by the %s user (uid %d): %s", rel, st.Uid, runnerUserName, m.uid, migrateStateHint)
+		return nil, fmt.Errorf("%s is owned by uid %d, not by the %s user (uid %d): %s", rel, st.Uid, runnerUserName, m.uid, migrateStateHint)
 	}
-	if st.Mode&0o022 != 0 {
-		return fmt.Errorf("%s is writable by its group or by others (mode %04o): refused", rel, st.Mode&0o7777)
+	if m.requireOwner && st.Mode&0o022 != 0 {
+		return nil, fmt.Errorf("%s is writable by its group or by others (mode %04o): refused: %s", rel, st.Mode&0o7777, writableRepairHint)
 	}
-	for _, attr := range []string{"system.posix_acl_access", "system.posix_acl_default"} {
+	var found []string
+	for _, attr := range aclAttrs {
 		_, err := syscall.Getxattr(fmt.Sprintf("/proc/self/fd/%d", f.Fd()), attr, nil)
 		switch {
 		case err == nil:
-			return fmt.Errorf("%s has a POSIX ACL (%s): refused", rel, attr)
+			if m.requireOwner {
+				return nil, fmt.Errorf("%s has a POSIX ACL (%s): refused: %s", rel, attr, writableRepairHint)
+			}
+			found = append(found, attr)
 		case errors.Is(err, syscall.ENODATA), errors.Is(err, syscall.ENOTSUP), errors.Is(err, syscall.ENOSYS):
 		default:
-			return fmt.Errorf("%s: cannot read %s: %w", rel, attr, err)
+			return nil, fmt.Errorf("%s: cannot read %s: %w", rel, attr, err)
 		}
 	}
-	return nil
+	return found, nil
 }
 
-// fix makes owner and mode right on an opened descriptor (apply only; pass 1 counts nothing).
-func (m *migrator) fix(f *os.File, rel string, st *syscall.Stat_t, mode os.FileMode) error {
+// fix makes owner, mode and ACLs right on an opened descriptor (apply only; pass 1 counts nothing).
+func (m *migrator) fix(f *os.File, rel string, st *syscall.Stat_t, mode os.FileMode, acls []string) error {
 	if !m.apply || m.requireOwner {
 		return nil
 	}
@@ -367,11 +402,34 @@ func (m *migrator) fix(f *os.File, rel string, st *syscall.Stat_t, mode os.FileM
 		fmt.Fprintf(m.out, "chown %s: %d:%d -> %d:%d\n", rel, st.Uid, st.Gid, m.uid, m.gid)
 		m.changed++
 	}
-	if cur := os.FileMode(st.Mode & 0o7777); cur != mode {
+	// ACLs go first (an access ACL's mask lives in the group bits), through the descriptor's own /proc link, which names
+	// the inode that was opened and checked, whatever the path means by now.
+	for _, attr := range acls {
+		if err := syscall.Removexattr(fmt.Sprintf("/proc/self/fd/%d", f.Fd()), attr); err != nil && !errors.Is(err, syscall.ENODATA) {
+			return fmt.Errorf("remove %s of %s: %w", attr, rel, err)
+		}
+		fmt.Fprintf(m.out, "repaired %s: removed the POSIX ACL (%s)\n", rel, attr)
+		m.changed++
+		m.aclsFixed++
+	}
+	cur := os.FileMode(st.Mode & 0o7777)
+	if len(acls) > 0 {
+		var now syscall.Stat_t
+		if err := syscall.Fstat(int(f.Fd()), &now); err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		cur = os.FileMode(now.Mode & 0o7777)
+	}
+	if cur != mode {
 		if err := f.Chmod(mode); err != nil {
 			return fmt.Errorf("chmod %s: %w", rel, err)
 		}
-		fmt.Fprintf(m.out, "chmod %s: %04o -> %04o\n", rel, uint32(cur), uint32(mode))
+		if cur&0o022 != 0 {
+			fmt.Fprintf(m.out, "repaired %s: chmod %04o -> %04o (was writable by its group or by others)\n", rel, uint32(cur), uint32(mode))
+			m.writableFixed++
+		} else {
+			fmt.Fprintf(m.out, "chmod %s: %04o -> %04o\n", rel, uint32(cur), uint32(mode))
+		}
 		m.changed++
 	}
 	return nil

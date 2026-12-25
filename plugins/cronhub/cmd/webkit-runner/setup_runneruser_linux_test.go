@@ -972,3 +972,25 @@ func TestPlainSetupKeepsTheRunnerGroupSocketWhilePhase3IsInstalled(t *testing.T)
 		t.Fatal("plain setup did not write the root-only socket")
 	}
 }
+
+// The probe reads the CA file as the runner would: a FIFO, a directory or a missing file is a failure, a regular file is fine.
+func TestProbeCAFileMustBeRegular(t *testing.T) {
+	dir := t.TempDir()
+	reg := filepath.Join(dir, "ca.pem")
+	os.WriteFile(reg, []byte("x"), 0o600)
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := probeCAFile(reg); err != nil {
+		t.Fatalf("regular file: %v", err)
+	}
+	for name, p := range map[string]string{"FIFO": fifo, "directory": dir, "missing": filepath.Join(dir, "none")} {
+		if err := probeCAFile(p); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	if err := probeCAFile(fifo); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("FIFO: %v", err)
+	}
+}
