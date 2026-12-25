@@ -659,6 +659,12 @@ the explanation there. A refused attempt that already started at the center ends
   still fires), refuses managed and launcher catalog starts, and logs one line saying to set a
   fixed `memory_max` or fix the host memory reading. In-process catalog entries are unaffected. The next probe restores
   the capabilities when the cap is computable.
+  If only the root class is uncomputable (`allow_root` set, a fixed or computable non-root cap, none for root), the
+  launcher sends `memory_cap_unknown_root` as well (older runners read `memory_cap_unknown` and withdraw everything, a
+  newer runner narrows). The runner then keeps `task_launcher/1`, `managed_script/1`, `memory_max/1` and non-root
+  managed and catalog work, and withholds root: `root: false` in the profile, root catalog entries left out of
+  `tasks[]`, root starts refused as `config_refused` (set `execution.limits.root.memory_max`), one log line at the change.
+  The unavailable-launcher incident does not fire, since the launcher works.
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.

@@ -91,6 +91,13 @@ const launcherFeatureMemoryMax = "memory_max"
 // computable cap) means "unknown / fine" to a newer runner.
 const launcherFeatureMemoryCapUnknown = "memory_cap_unknown"
 
+// launcherFeatureMemoryCapUnknownRoot is the narrower report: the cap of the non-root class is computable and only the
+// root class's is not (allow_root is set and its cap needs the RAM or falls below the floor). The launcher sends it
+// together with memory_cap_unknown (a runner that does not know this string then stays conservative and withdraws
+// everything, as before), and a runner that knows it withdraws only root work. When the non-root class fails (alone or
+// with root) the launcher sends memory_cap_unknown alone, so the presence of this string means "non-root is fine".
+const launcherFeatureMemoryCapUnknownRoot = "memory_cap_unknown_root"
+
 var taskUnitPattern = regexp.MustCompile(`^cronhub-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$`)
 
 func taskUnitName(id string) string { return taskPrefix + id + ".service" }
@@ -129,7 +136,7 @@ type launcherReply struct {
 }
 
 type launcher struct {
-	// capLogged: the uncomputable memory cap was logged already (memoryCapUnknown logs the change, not each probe).
+	// capLogged: the uncomputable memory cap was logged already (memoryCapClass logs the change, not each probe).
 	capLogged  atomic.Bool
 	configPath string
 	// load reads and validates runner.json on every request (loadConfig; tests replace it, they do not run as root).
@@ -430,8 +437,12 @@ func (l *launcher) process(raw []byte, req *launcherRequest, peer peerInfo) laun
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		features := []string{launcherFeatureMemoryMax}
-		if l.memoryCapUnknown() {
+		switch l.memoryCapClass() {
+		case capClassNonRoot:
 			features = append(features, launcherFeatureMemoryCapUnknown)
+		case capClassRoot:
+			// Both: an older runner reads the first and stays conservative, a newer one reads the second and narrows.
+			features = append(features, launcherFeatureMemoryCapUnknown, launcherFeatureMemoryCapUnknownRoot)
 		}
 		return launcherReply{OK: true, Features: features}
 	case "list":
@@ -708,33 +719,43 @@ func (l *launcher) trusted(path string) (string, error) {
 	return trustedExecutable(path)
 }
 
-// memoryCapUnknown reports whether the machine memory cap cannot be computed for the classes of this host (the same
+// Classes whose memory cap memoryCapClass can fail to compute.
+const (
+	capClassNone    = ""
+	capClassNonRoot = "non-root" // the non-root class fails (root may too): nothing can start
+	capClassRoot    = "root"     // only the root class fails: non-root starts still work
+)
+
+// memoryCapClass reports which class of this host cannot compute the machine memory cap (the same
 // executionConfig.limit a start uses). A configuration that cannot be loaded says nothing here: the start reports it.
-func (l *launcher) memoryCapUnknown() bool {
+func (l *launcher) memoryCapClass() string {
 	if l.load == nil {
-		return false
+		return capClassNone
 	}
 	cfg, err := l.load(l.configPath)
 	if err != nil {
-		return false
+		return capClassNone
 	}
 	e := cfg.Execution
 	mem := l.hostMemory()
+	class := capClassNone
 	_, _, err = e.limit(false, mem)
-	class := "non-root"
-	if err == nil && e.AllowRoot != nil {
-		_, _, err = e.limit(true, mem)
-		class = "root"
-	}
 	if err != nil {
+		class = capClassNonRoot
+	} else if e.AllowRoot != nil {
+		if _, _, err = e.limit(true, mem); err != nil {
+			class = capClassRoot
+		}
+	}
+	if class != capClassNone {
 		// Logged on the change only: the runner probes every 30 s.
 		if !l.capLogged.Swap(true) {
 			log.Printf("launcher: the machine memory cap is not computable (%s): %v", class, err)
 		}
-		return true
+		return class
 	}
 	l.capLogged.Store(false)
-	return false
+	return capClassNone
 }
 
 // hostMemory is the host's RAM in bytes, read at every start so that a resized VM is followed; 0 when it cannot be read

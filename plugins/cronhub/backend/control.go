@@ -241,6 +241,11 @@ func (p *Plugin) controlWrites(router module.Router) {
 			register = router.PATCH
 			opts = append(opts, module.MergePatch(), module.RequireIfMatch())
 		}
+		if o.op == "bind" || o.op == "reenroll" {
+			// The response carries a one-time enrollment token. TransactionalReplay already keeps it out of the host
+			// Idempotency-Key store; NoReplayStore says so explicitly in case that flag's semantics ever change.
+			opts = append(opts, module.NoReplayStore())
+		}
 		register("/cronhub"+o.path, p.humanChange(o), opts...)
 	}
 }

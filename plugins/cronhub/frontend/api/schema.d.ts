@@ -1499,6 +1499,8 @@ export interface components {
             policy_version: string;
             /** @description The runner's last heartbeat marked this entry as running as root (advisory). */
             root: boolean;
+            /** @description Reported by runner, read-only and advisory (like root): the hex SHA-256 of the entry's executable as the runner read it (catalog_digest/1). Absent when the runner does not advertise catalog_digest/1 or did not digest this entry; never null. Compare it across runners that advertise the same task_id@task_version to see a binary that differs. */
+            readonly sha256?: string;
         };
         Calendar: {
             /** Format: date-time */

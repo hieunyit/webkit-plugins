@@ -779,9 +779,23 @@ changed after approval and a forged or stale advertisement.
     a started catalog tick behind `local_run_as/1` (above), so the report-time gap closes for an honest runner; (2) each
     catalog entry advertises the SHA-256 of its executable behind `catalog_digest/1`, folded into the `code_ref`, so a
     changed executable under the same version is new code to the center. Not done yet: the digest in the Local report (the
-    Local code reference uses the catalog at report time) and a catalog UI that shows the digest (later follow-ups). Both are advisory, need no migration (the
+    Local code reference uses the catalog at report time), a later follow-up. Both are advisory, need no migration (the
     digest lives in `runner_bindings.catalog` jsonb, the reference in `root_first_starts.code_ref` text), and step down
     one level against an older server.
+  - **Digest in the UI (owner decision D3).** `GET /cronhub/catalog` returns `sha256` per catalog entry per runner, as
+    the runner reported it: read-only and advisory (it is what the runner says about itself, not a server check). The
+    member is **absent** (never null) unless the runner advertises `catalog_digest/1` in its last heartbeat and the
+    entry carries a digest of the stored shape (64 lowercase hex), so a runner that stepped down, or an entry the runner
+    could not digest, shows nothing. No migration; the digest is read from `runner_bindings.catalog`. The runner detail
+    dialog lists the runner's catalog entries with the first 12 characters of the digest (the full value as the title
+    and through a copy button), labelled "reported by runner". **Fleet drift:** a task version
+    entry (`task_id@task_version` with `policy_id@policy_version`; two policies of one task are different entries) that
+    two or more runners report with different digests is marked "binary differs between runners" (with the hint that
+    this is advisory and expected during a rollout), in the dialog and on the task options of the job form and of the
+    settings picker. One pass over the scope's catalog computes it (a set of keys), so the per-row cost is one set lookup. An
+    entry without a digest takes no part in the comparison: a fleet that reports only in part is never flagged for what
+    is not known. The mark says that the binaries differ, not which one is right, and a compromised runner can report
+    any value; the control stays the root-first-start incident above. Everything is rendered as text.
 
 ### 4.4 How managed scripts and root tasks are launched (finding 4)
 
@@ -1288,10 +1302,24 @@ catalog tasks once they run through the launcher):
   managed starts: it drops `task_launcher/1`, `managed_script/1` and `memory_max/1` from the heartbeat (`catalog_launcher/1` stays, as
   for a launcher that is down: it describes the model, and the `runner_launcher_unavailable` incident needs it without
   `task_launcher/1`), refuses such starts, and logs one line at the change saying how to fix it. In-process catalog entries and
-  scripts that do not use the launcher are not affected. If only the root class is uncomputable (`allow_root` set, a fixed non-root cap and none for root), non-root starts are
-  withdrawn too; narrowing that is a follow-up. A `features` call that gets no answer keeps the last report. The next
+  scripts that do not use the launcher are not affected. A `features` call that gets no answer keeps the last report. The next
   `features` refresh (the normal probe) brings the
   capabilities back once the cap is computable.
+
+  **Only the root class uncomputable.** The launcher names the class that failed. When the non-root class fails (alone
+  or together with root) it sends `memory_cap_unknown` alone, with the meaning above. When only the root class fails
+  (`allow_root` set, a computable or fixed non-root cap, none for root) it sends `memory_cap_unknown` and
+  `memory_cap_unknown_root`: an older runner does not know the second string and stays conservative (withdraws all
+  launcher work, as before); a newer runner reads the second string as "non-root is fine" and narrows. A newer runner
+  that sees `memory_cap_unknown_root` alone (a future launcher) narrows as well; `memory_cap_unknown` without it means
+  everything. In the narrowed state `task_launcher/1`, `managed_script/1`, `memory_max/1` and `catalog_launcher/1` stay,
+  non-root managed scripts and non-root launcher catalog entries run as usual, and the `runner_launcher_unavailable`
+  incident does not fire (the launcher works). Root work is withheld: the profile sends `root: false`, root catalog
+  entries are left out of `tasks[]` (as with deny-root or a launcher that is down), and a root start that still arrives
+  (a claim made before the heartbeat took effect) is refused as `policy_denied` with reason `config_refused` and the
+  log line `not started: … (config_refused): the launcher cannot compute the memory cap of the root class … set
+  execution.limits.root.memory_max`. The runner logs one line at the change (and one when it recovers), naming the
+  fix. Running root tasks are not stopped. The next probe restores root work once the cap is computable.
 - **Swap is allowed.** `MemorySwapMax=` is not set on any host, so a task over `MemoryMax=` is pushed to swap before it
   is killed. On cgroup v1 and hybrid hosts (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set to the same value next to
   `MemoryMax=`; it bounds resident memory only and never limited swap, so nothing changes there.

@@ -435,3 +435,124 @@ func TestUncomputableMemoryCapKeptWithoutAnAnswer(t *testing.T) {
 		t.Fatal("not cleared by an answer")
 	}
 }
+
+// Only the root class's cap is uncomputable (the launcher says memory_cap_unknown_root): the launcher works, so
+// task_launcher/1, managed_script/1, memory_max/1 and non-root catalog entries stay; the heartbeat says root false, root
+// catalog entries are withheld and a root start is refused as config_refused. Non-root starts are not.
+func TestRootOnlyMemoryCapUnknownNarrows(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	const content = "echo hi\n"
+	s := rootCatalogRunner(t)
+	s.cached(t, content)
+	changes := 0
+	s.managed.onChange = func() { changes++ }
+	l := &fakeLauncher{}
+	s.managed.launcher = l
+	rootPlan := func() managedPlan {
+		p, _ := s.plan(content)
+		p.runAs = runAsRoot
+		return p
+	}
+	catalogRootPlan := func() managedPlan {
+		return managedPlan{id: managedAttempt, jobID: execJob, runAs: runAsRoot, limit: time.Hour,
+			catalog: &task{Executable: "/usr/bin/id", WorkingDir: "/"}}
+	}
+
+	l.handle("features", capReply(launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown, launcherFeatureMemoryCapUnknownRoot))
+	s.managed.probe(t.Context())
+	s.managed.probe(t.Context()) // no more log lines and no more heartbeats
+	caps, profile := s.advertisement()
+	for _, c := range []string{taskLauncherCapability, managedScriptCapability, memoryMaxCapability} {
+		if !hasCapability(caps, c) {
+			t.Fatalf("%s withdrawn for a root-only report: %v", c, caps)
+		}
+	}
+	if profile.Root == nil || *profile.Root || profile.Launcher == nil || !*profile.Launcher || profile.ManagedScripts == nil || !*profile.ManagedScripts {
+		t.Fatalf("profile root=%v launcher=%v scripts=%v", profile.Root, profile.Launcher, profile.ManagedScripts)
+	}
+	if s.managed.capUnknown.Load() || !s.managed.capUnknownRoot.Load() || !s.managed.usable() || !s.managed.usableFor(false) || s.managed.usableFor(true) {
+		t.Fatal("wrong state for a root-only report")
+	}
+	if keys := s.catalogKeys(); len(keys) != 1 || keys[0].ID != "plain" {
+		t.Fatalf("catalog keys %+v: only the non-root entry stays", keys)
+	}
+	nonRoot, _ := s.plan(content)
+	if _, refused := s.prepareManaged(t.Context(), nonRoot); refused != nil {
+		t.Fatalf("non-root start refused: %+v", refused)
+	}
+	for name, p := range map[string]managedPlan{"root script": rootPlan(), "root catalog": catalogRootPlan()} {
+		_, refused := s.prepareManaged(t.Context(), p)
+		wantDenied(t, refused, reasonConfigRefused)
+		if !strings.Contains(refused.log, "root.memory_max") {
+			t.Fatalf("%s: the reason must say how to fix it: %q", name, refused.log)
+		}
+	}
+	if n := strings.Count(logs.String(), "cannot compute the root memory cap"); n != 1 || changes != 2 { // memory_max/1 appeared, the root class withdrawn
+		t.Fatalf("%d log lines, %d changes:\n%s", n, changes, logs.String())
+	}
+
+	// Recovery.
+	l.handle("features", capReply(launcherFeatureMemoryMax))
+	s.managed.probe(t.Context())
+	if _, refused := s.prepareManaged(t.Context(), rootPlan()); refused != nil {
+		t.Fatalf("root refused after recovery: %+v", refused)
+	}
+	if _, profile := s.advertisement(); !*profile.Root || len(s.catalogKeys()) != 2 {
+		t.Fatal("root not offered again")
+	}
+	if changes != 3 || strings.Count(logs.String(), "can compute the root memory cap again") != 1 {
+		t.Fatalf("changes %d\n%s", changes, logs.String())
+	}
+}
+
+// Everything the report can be, as a new runner reads it (the old launcher sends nothing; a launcher with only the
+// root string is the reply of choice (b), still narrowed).
+func TestMemoryCapReportCases(t *testing.T) {
+	for name, tc := range map[string]struct {
+		features              []string
+		unknown, rootOnly     bool
+		nonRootOK, rootOK, tk bool // non-root managed start allowed, root start allowed, task_launcher/1
+	}{
+		"new runner, old launcher (no report)": {[]string{launcherFeatureMemoryMax}, false, false, true, true, true},
+		"non-root unknown (root too or not)":   {[]string{launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown}, true, false, false, false, false},
+		"root only":                            {[]string{launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown, launcherFeatureMemoryCapUnknownRoot}, false, true, true, false, true},
+		"root only, root string alone":         {[]string{launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknownRoot}, false, true, true, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newScriptRunner(t, nil)
+			l := &fakeLauncher{}
+			l.handle("features", capReply(tc.features...))
+			s.managed.launcher = l
+			s.managed.probe(t.Context())
+			if s.managed.capUnknown.Load() != tc.unknown || s.managed.capUnknownRoot.Load() != tc.rootOnly {
+				t.Fatalf("unknown=%t root-only=%t", s.managed.capUnknown.Load(), s.managed.capUnknownRoot.Load())
+			}
+			if s.managed.usableFor(false) != tc.nonRootOK || s.managed.usableFor(true) != tc.rootOK {
+				t.Fatalf("usableFor false=%t true=%t", s.managed.usableFor(false), s.managed.usableFor(true))
+			}
+			caps, _ := s.advertisement()
+			if hasCapability(caps, taskLauncherCapability) != tc.tk {
+				t.Fatalf("caps %v", caps)
+			}
+		})
+	}
+	// The runner's own fixed cap ignores the report, the root string included; an unanswered probe keeps it.
+	s := newScriptRunner(t, nil)
+	s.managed.fixedCap = true
+	l := &fakeLauncher{}
+	l.handle("features", capReply(launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown, launcherFeatureMemoryCapUnknownRoot))
+	s.managed.launcher = l
+	s.managed.probeFeatures(t.Context())
+	if s.managed.capUnknown.Load() || s.managed.capUnknownRoot.Load() {
+		t.Fatal("a fixed runner.json cap must ignore the report")
+	}
+	s.managed.fixedCap = false
+	s.managed.probeFeatures(t.Context())
+	l.handle("features", func(launcherRequest) (launcherReply, error) { return launcherReply{}, errors.New("closed") })
+	s.managed.probeFeatures(t.Context())
+	if !s.managed.capUnknownRoot.Load() {
+		t.Fatal("a failed call must keep the last root-only report")
+	}
+}

@@ -16,6 +16,12 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+// Job leases (module.JobHandler.Lease, Webkit #183). The per-minute jobs use 20 s; archive_reconcile keeps the default.
+const (
+	dispatchLease  = 20 * time.Second
+	incidentsLease = 20 * time.Second
+)
+
 type statusResponse struct {
 	Plugin   string `json:"plugin"`
 	Status   string `json:"status"`
@@ -80,9 +86,15 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 
 // Jobs reconciles online schedules, archived log objects and the lease renewal ledger, and derives incidents.
 func (p *Plugin) Jobs() []module.JobHandler {
-	return []module.JobHandler{{Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch}, {
+	return []module.JobHandler{{
+		// Per-minute jobs get a short lease (Webkit renews it every Lease/3 while Handle runs), so a run orphaned by a
+		// replica crash is taken over after about 20 s instead of after the 5 min default. dispatch and incidents are
+		// idempotent per tick, and incidents takes about 0.1 s per run at 1000 runners.
+		Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch, Lease: dispatchLease,
+	}, {
+		// Left at jobs.lease_duration: the reconcile can be long (object store round trips) and runs every 5 minutes.
 		Name: "cronhub.archive_reconcile", Schedule: "*/5 * * * *", Obligation: true, Handle: p.archiveReconcile,
-	}, {Name: "cronhub.incidents", Schedule: "* * * * *", Handle: p.incidentJob}}
+	}, {Name: "cronhub.incidents", Schedule: "* * * * *", Handle: p.incidentJob, Lease: incidentsLease}}
 }
 
 // New constructs the CronHub plugin.

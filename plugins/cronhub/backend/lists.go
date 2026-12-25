@@ -283,11 +283,15 @@ var listSpecs = []listSpec{
 		// validates them) and unique per runner, so policy_version closes the order as the tie-breaker.
 		path: "catalog", summary: "List CronHub runner catalog",
 		from: `cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id CROSS JOIN LATERAL jsonb_to_recordset(b.catalog)
- AS ref(task_id text,task_version text,policy_id text,policy_version text,root boolean)`,
+ AS ref(task_id text,task_version text,policy_id text,policy_version text,root boolean,sha256 text)`,
 		extra: `b.revoked_at IS NULL AND b.disabled_at IS NULL`,
 		// root: the runner runs the entry as root (its heartbeat said so, advisory; managed-scripts.md 4.3).
-		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id AS runner_id,ref.task_id,ref.task_version,ref.policy_id,ref.policy_version,coalesce(ref.root,false) AS root) x)`,
-		keys:    []string{"r.id", "ref.task_id", "ref.task_version", "ref.policy_id", "ref.policy_version"},
+		// sha256: the hex digest of the entry's executable as the runner reported it (catalog_digest/1, advisory). The
+		// member is absent (jsonb_strip_nulls) unless the runner advertises the capability now and the stored value has
+		// the digest shape, so a runner that stepped down or a stored value of another shape never reaches the UI.
+		payload: `(SELECT jsonb_strip_nulls(to_jsonb(x)) FROM (SELECT r.id AS runner_id,ref.task_id,ref.task_version,ref.policy_id,ref.policy_version,coalesce(ref.root,false) AS root,
+ CASE WHEN b.capabilities @> ARRAY['` + catalogDigestCapability + `'] AND length(ref.sha256)=64 AND ref.sha256 !~ '[^0-9a-f]' THEN ref.sha256 END AS sha256) x)`,
+		keys: []string{"r.id", "ref.task_id", "ref.task_version", "ref.policy_id", "ref.policy_version"},
 		schema: scopeSchema("r.scope_id", []query.SortTerm{
 			{Field: "runner_id", Column: "r.id"}, {Field: "task_id", Column: "ref.task_id"},
 			{Field: "task_version", Column: "ref.task_version"}, {Field: "policy_id", Column: "ref.policy_id"},

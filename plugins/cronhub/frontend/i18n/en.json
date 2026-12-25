@@ -60,6 +60,18 @@
     "unknown": "Runners not seen yet",
     "disabled": "Runners disabled or revoked"
   },
+  "catalog": {
+    "drift": "binary differs between runners",
+    "entries": "Catalog entries",
+    "noEntries": "This runner advertises no catalog entries.",
+    "digestLabel": "Executable digest (reported by runner):",
+    "copyDigestOf": "Copy digest of {{task}}@{{taskVersion}}",
+    "driftHint": "Advisory: expected while a rollout is in progress. Compare the digests in runner details.",
+    "copyDigest": "Copy",
+    "digestCopied": "Digest copied",
+    "digestCopyFailed": "Could not copy the digest",
+    "loadFailed": "The catalog could not be loaded."
+  },
   "runner": {
     "name": "Runner name",
     "serviceAccount": "Service account ID",

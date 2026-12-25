@@ -1,0 +1,47 @@
+source: compose.log; kept lines: 21198 (gzipped in server-logs.log.gz)
+job failed: 0
+job panicked: 0
+job lease lost: 0
+plugin_unavailable: 0
+audit/backpressure/not chained: 4
+http 5xx request lines: 311
+other WARN/ERROR: 20883
+
+message counts per replica (all lines):
+   40803 webkit http request
+   36649 webkit2 http request
+    1174 webkit human_tx authorized
+       6 webkit2 cronhub: request answered 503
+       6 webkit cronhub: request answered 503
+       3 webkit2 machine_tx denied
+       2 webkit db connection budget
+       2 webkit listening
+       2 webkit ops listening
+       2 webkit2 db connection budget
+       2 webkit2 listening
+       2 webkit2 ops listening
+       2 webkit2 plugin audit entries not chained yet
+       2 webkit plugin audit entries not chained yet
+       1 webkit security alert: bulk read over 20000 records/hour
+       1 webkit2 plugin circuit breaker tripped
+       1 webkit plugin state refresh failed
+       1 webkit2 plugin circuit breaker recovered: plugin returned to service
+
+http request status per replica (compose.log only):
+    3812 webkit 200
+     604 webkit 201
+   21526 webkit 204
+   13717 webkit 401
+      64 webkit 403
+     911 webkit 404
+       6 webkit 422
+      83 webkit 500
+      80 webkit 503
+    3073 webkit2 200
+   27262 webkit2 204
+    6093 webkit2 401
+      52 webkit2 403
+      11 webkit2 404
+      10 webkit2 422
+      89 webkit2 500
+      59 webkit2 503
