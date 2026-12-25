@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Detection of ReadWritePaths= overrides, and the read-only check of the Phase 2 switch (runner-privilege.md 3.3):
@@ -33,7 +34,12 @@ type setupDeps struct {
 	procDir         string                                 // "/proc"
 	binary          string                                 // the unit's ExecStart= binary
 	selfExe         func() (string, error)                 // the binary that runs this setup (may differ from binary)
-	host            hostView
+	// The launcher's process image is transient right after a restart (see launcherBinaryProblem): the wait uses these.
+	// nil means the real clock, os.Readlink and time.Sleep.
+	now      func() time.Time
+	sleep    func(time.Duration)
+	readlink func(path string) (string, error)
+	host     hostView
 	// The Phase 2 switch restarts the runner only after the drain probe of `drain --wait --timeout 0` (setup_flip_linux.go).
 	drain      drainDeps
 	stateDirOK func(dir string) error // trustedDirectories in production
@@ -286,37 +292,82 @@ func catalogLauncherChecks(cfg config, deps setupDeps, out io.Writer) int {
 	return failed
 }
 
+// Right after `systemctl try-restart`, MainPID already names the new process but /proc/PID/exe still shows what systemd
+// forked: the old image, `systemd`, or (systemd 255) /usr/lib/systemd/systemd-executor, which execs the unit's binary
+// about 0.3 s later. launcherBinaryProblem waits for that, bounded, because it runs from the package's postinst right
+// after the restart. The wait is for a real state change, not a retry of a failing check.
+const (
+	launcherExeWait = 5 * time.Second
+	launcherExeStep = 100 * time.Millisecond
+)
+
 // launcherBinaryProblem compares the binary the launcher's main process runs with the one that runs setup. A launcher
-// that is not running is fine (the socket starts it on demand with the installed binary).
+// that is not running is fine (the socket starts it on demand with the installed binary). A process that does not (yet)
+// run the installed binary is polled for up to launcherExeWait, re-reading MainPID each time (a restart may replace
+// the process); only a process that still runs something else at the deadline is a problem.
 func launcherBinaryProblem(deps setupDeps) (problem, note string) {
+	now, sleep := deps.now, deps.sleep
+	if now == nil {
+		now = time.Now
+	}
+	if sleep == nil {
+		sleep = time.Sleep
+	}
+	deadline := now().Add(launcherExeWait)
+	for {
+		problem, note, transient := launcherBinaryOnce(deps)
+		if !transient {
+			return problem, note
+		}
+		if !now().Before(deadline) {
+			return problem + fmt.Sprintf(" (still so after waiting %s)", launcherExeWait), ""
+		}
+		sleep(launcherExeStep)
+	}
+}
+
+// launcherBinaryOnce is one reading. transient is true when a later reading may differ: the process image is
+// unreadable or is not the installed binary.
+func launcherBinaryOnce(deps setupDeps) (problem, note string, transient bool) {
 	pidText, err := deps.show("MainPID", launcherServiceUnit)
 	if err != nil {
-		return fmt.Sprintf("cannot read the launcher's MainPID: %v", err), ""
+		return fmt.Sprintf("cannot read the launcher's MainPID: %v", err), "", false
 	}
 	pid := strings.TrimSpace(pidText)
 	if pid == "" || pid == "0" {
-		return "", " (the launcher process starts on demand)"
+		return "", " (the launcher process starts on demand)", false
 	}
 	if strings.Trim(pid, "0123456789") != "" {
-		return fmt.Sprintf("unexpected MainPID %q", pid), ""
+		return fmt.Sprintf("unexpected MainPID %q", pid), "", false
 	}
-	running, err := deps.stat(filepath.Join(deps.procDir, pid, "exe"))
+	exe := filepath.Join(deps.procDir, pid, "exe")
+	running, err := deps.stat(exe)
 	if err != nil {
-		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), ""
+		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), "", true
 	}
 	installed, err := deps.stat(deps.binary)
 	if err != nil {
-		return fmt.Sprintf("cannot stat the installed binary %s: %v", deps.binary, err), ""
+		return fmt.Sprintf("cannot stat the installed binary %s: %v", deps.binary, err), "", false
 	}
 	if !os.SameFile(running, installed) {
-		return fmt.Sprintf("the launcher process %s does not run the installed %s (replaced since it started)", pid, deps.binary), ""
+		why := "replaced since it started"
+		readlink := deps.readlink
+		if readlink == nil {
+			readlink = os.Readlink
+		}
+		if target, err := readlink(exe); err == nil {
+			if base := filepath.Base(strings.TrimSuffix(target, " (deleted)")); strings.HasPrefix(base, "systemd") {
+				why = fmt.Sprintf("it still runs %s, the helper systemd starts before it execs the unit's binary", target)
+			}
+		}
+		return fmt.Sprintf("the launcher process %s does not run the installed %s (%s)", pid, deps.binary, why), "", true
 	}
 	if self, err := deps.selfExe(); err == nil {
 		if st, err := deps.stat(self); err == nil && !os.SameFile(st, installed) {
 			note = fmt.Sprintf(" (note: this setup runs %s, not the installed %s)", self, deps.binary)
 		}
 	}
-	return "", ", the process runs the installed binary" + note
+	return "", ", the process runs the installed binary" + note, false
 }
 
 // setupFlags are the flags of `webkit-runner setup`.

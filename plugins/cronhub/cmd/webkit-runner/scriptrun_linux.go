@@ -90,6 +90,11 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 	if isScript && !e.ManagedScripts {
 		return managedRequest{}, denied("")
 	}
+	if r.managed.usable() && p.root() && !r.managed.usableFor(true) {
+		// Only the root class's cap is uncomputable: the launcher works, so this is a host-configuration refusal
+		// (config_refused), not "launcher unavailable"; non-root work is not affected.
+		return managedRequest{}, configRefused(p.id, "the launcher cannot compute the memory cap of the root class (host RAM unreadable or the cap is below 64 MiB); set execution.limits.root.memory_max to a fixed size in runner.json")
+	}
 	if !r.managed.usable() {
 		log.Printf("task %s: the task launcher is unavailable (%s)", p.id, r.managed.unavailableCause())
 		return managedRequest{}, denied(reasonLauncherUnavailable)
@@ -312,7 +317,10 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 		}
 	}
 	scripts := e.ManagedScripts && !denyScripts
-	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == ""
+	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == "" && !r.managed.capUnknownRoot.Load()
+	if profile.RootWithheld = r.rootWithheld(launcher, denyRoot); profile.RootWithheld != "" {
+		profile.RootWithheldTasks = r.withheldRootEntries()
+	}
 	profile.Accounts, profile.Interpreters = accounts, interpreters
 	profile.ManagedScripts, profile.Root, profile.Launcher = &scripts, &root, &launcher
 	if launcher {
@@ -326,6 +334,36 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 		}
 	}
 	return caps, profile
+}
+
+// rootWithheld says why a machine that opted in to root and whose launcher works still offers none, or "" (root is
+// offered, never was, or the launcher is down: profile.launcher false says that one). Several causes at once report
+// the one the administrator can see first: the kill switch, then the refused directory, then the memory cap.
+func (r *runner) rootWithheld(launcher, denyRoot bool) string {
+	switch {
+	case r.config.Execution.AllowRoot == nil || !launcher:
+		return ""
+	case denyRoot:
+		return rootWithheldDenyRoot
+	case r.config.refused.rootDir != "":
+		return rootWithheldRootDir
+	case r.managed.capUnknownRoot.Load():
+		return rootWithheldMemoryCap
+	}
+	return ""
+}
+
+// withheldRootEntries are the root catalog entries this machine does not advertise (catalogUsable is false) and that
+// the host checks did not refuse (that is config_refused, another cause), within the bound the center takes. A refused
+// root directory withholds root scripts only: a root catalog entry stays usable and advertised, so it is not listed.
+func (r *runner) withheldRootEntries() []taskKey {
+	var out []taskKey
+	for _, entry := range r.config.Tasks {
+		if _, refused := r.config.refused.entry(entry.key()); entry.root() && !refused && !r.catalogUsable(entry) && len(out) < maxHeartbeatTasks {
+			out = append(out, entry.key())
+		}
+	}
+	return out
 }
 
 // catalogViaLauncher: a catalog entry that runs through the launcher, every entry with catalog_exec "launcher" and
@@ -343,7 +381,7 @@ func (r *runner) catalogUsable(t task) bool {
 	if !r.catalogViaLauncher(t) {
 		return true
 	}
-	if r.managed == nil || !r.managed.usable() {
+	if r.managed == nil || !r.managed.usableFor(t.root()) {
 		return false
 	}
 	if t.root() {

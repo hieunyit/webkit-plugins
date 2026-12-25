@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const shippedConfigPath = "/etc/webkit-runner/runner.json"
@@ -16,8 +17,13 @@ type setupRun struct {
 	t     *testing.T
 	dir   string
 	calls [][]string
-	fail  map[string]error // by first argument
-	out   bytes.Buffer
+	// fake clock of the launcher process wait: sleep advances it and calls onSleep (nil: nothing)
+	clock    time.Time
+	slept    int
+	executor string // a stand-in for /usr/lib/systemd/systemd-executor
+	onSleep  func(n int)
+	fail     map[string]error // by first argument
+	out      bytes.Buffer
 	// the fake systemd view of webkit-runner.service drop-ins (setup_check_linux_test.go)
 	dropIns  map[string]string // path -> content; listed in the order of dropOrder
 	dropList []string

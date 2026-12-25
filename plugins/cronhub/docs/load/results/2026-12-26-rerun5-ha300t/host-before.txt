@@ -1,0 +1,11 @@
+start 2026-12-25T09:59:22Z waited 300s
+ 16:59:22 up 73 days,  3:02,  8 users,  load average: 0.41, 1.27, 4.68
+idle: 97 %
+webkit-redis-1 Up 11 days (healthy)
+webkit-mailpit-1 Up 2 weeks (healthy)
+webkit-db-1 Up 2 weeks (healthy)
+webkit-redis-1 cpu=0.32%
+webkit-mailpit-1 cpu=0.00%
+webkit-db-1 cpu=0.01%
+end 2026-12-25T10:15:35Z rc=1
+ 17:15:35 up 73 days,  3:19,  8 users,  load average: 4.04, 4.10, 4.39

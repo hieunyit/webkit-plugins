@@ -702,6 +702,10 @@ changed after approval and a forged or stale advertisement.
     the older server refuses (an extra capability name is stored and ignored), so it never steps down. An older
     runner talking to a new server sends no marks and no `catalog_root/1`: its entries are stored as before, nothing
     is labelled or recorded for them, and the approver is told (next item).
+  - **Root withheld.** While the machine withholds root (deny-root, a refused root directory, an uncomputable root memory
+    cap), a root entry leaves `tasks[]` and no mark is sent for it. The heartbeat then says why and names the entries
+    (`profile.root_withheld`, `profile.root_withheld_tasks`, capability `root_withheld/1`) and the center raises
+    `runner_root_withheld` while a root job targets the runner (in §4.4, after `runner_launcher_unavailable`).
   - **Approver.** The revision reads (`GET /cronhub/jobs/{id}/revisions` and `.../{revision}`) carry, for a catalog
     revision, `root_target_ids` (targets whose last heartbeat marked the entry) and `root_unreported_target_ids`
     (targets with `profile.root` true but without `catalog_root/1`: a runner too old to mark, where the entry may still
@@ -779,9 +783,23 @@ changed after approval and a forged or stale advertisement.
     a started catalog tick behind `local_run_as/1` (above), so the report-time gap closes for an honest runner; (2) each
     catalog entry advertises the SHA-256 of its executable behind `catalog_digest/1`, folded into the `code_ref`, so a
     changed executable under the same version is new code to the center. Not done yet: the digest in the Local report (the
-    Local code reference uses the catalog at report time) and a catalog UI that shows the digest (later follow-ups). Both are advisory, need no migration (the
+    Local code reference uses the catalog at report time), a later follow-up. Both are advisory, need no migration (the
     digest lives in `runner_bindings.catalog` jsonb, the reference in `root_first_starts.code_ref` text), and step down
     one level against an older server.
+  - **Digest in the UI (owner decision D3).** `GET /cronhub/catalog` returns `sha256` per catalog entry per runner, as
+    the runner reported it: read-only and advisory (it is what the runner says about itself, not a server check). The
+    member is **absent** (never null) unless the runner advertises `catalog_digest/1` in its last heartbeat and the
+    entry carries a digest of the stored shape (64 lowercase hex), so a runner that stepped down, or an entry the runner
+    could not digest, shows nothing. No migration; the digest is read from `runner_bindings.catalog`. The runner detail
+    dialog lists the runner's catalog entries with the first 12 characters of the digest (the full value as the title
+    and through a copy button), labelled "reported by runner". **Fleet drift:** a task version
+    entry (`task_id@task_version` with `policy_id@policy_version`; two policies of one task are different entries) that
+    two or more runners report with different digests is marked "binary differs between runners" (with the hint that
+    this is advisory and expected during a rollout), in the dialog and on the task options of the job form and of the
+    settings picker. One pass over the scope's catalog computes it (a set of keys), so the per-row cost is one set lookup. An
+    entry without a digest takes no part in the comparison: a fleet that reports only in part is never flagged for what
+    is not known. The mark says that the binaries differ, not which one is right, and a compromised runner can report
+    any value; the control stays the root-first-start incident above. Everything is rendered as text.
 
 ### 4.4 How managed scripts and root tasks are launched (finding 4)
 
@@ -1168,6 +1186,54 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
   `launcher`) but not `task_launcher/1` (launcher not reachable), while it is a target of the active revision of a live
   catalog job. Capability names only, no profile member; the same incident and subject key as above. A runner without
   `catalog_launcher/1` (in-process, the Phase 1 default) never raises it.
+- **Incident `runner_root_withheld`** (warning; owner decision F1, 2026-12-25; migration 00031): an enabled binding that
+  does not offer root while an **active (published) root job targets it, Central or Local**. Before it, such a job showed
+  only `policy_denied` in the history, and a Local schedule simply stopped. A root job is a script revision with
+  `run_as = root`, or a catalog revision whose entry is root (uid 0). Subject: the runner; severity, grouped
+  notification and suppression exactly as `runner_launcher_unavailable` (not one of the kinds a user action cannot
+  suppress; those stay `root_new_digest`, `attempt_failed`, `attempt_unknown` and `local_offline_expired`). It resolves by
+  itself when the runner offers root again, the last root job is archived or retargeted, or the binding is disabled or
+  revoked; a later episode opens a new incident. It is wired into the full derivation (the oracle) and the incremental one
+  alike (one shared raw branch, `incidentRootWithheldBranch`, and a test compares the two over every case below).
+  - **Why the runner withholds root (three causes).** A runner that opted in to root (`allow_root`) and whose launcher
+    works can still offer none: `memory_cap_unknown` (the launcher cannot compute the root memory cap and `runner.json`
+    sets none, see the memory cap above), `deny_root` (the deny-root kill switch) and `root_dir_refused` (the host checks
+    refused the root working directory, §4.7). With several at once the runner reports `deny_root`, then
+    `root_dir_refused`, then `memory_cap_unknown`. A launcher that is down is not a cause here:
+    `profile.launcher` false says it and `runner_launcher_unavailable` has it. A machine that never opted in to root
+    reports nothing either.
+  - **Heartbeat.** A new top level (`protoRootWithheld`, above the digest level) carries the capability `root_withheld/1`
+    (always, so "no reason" is distinguishable from "not told") and, only while root is withheld, `profile.root_withheld`
+    (the cause) and `profile.root_withheld_tasks` (the root catalog entries the machine would run: a withheld entry
+    leaves `tasks[]`, so this is the only way the center sees that a catalog job targets one; at most 128, none for an
+    entry the host checks refused). A server before this release refuses the profile member (strict decoding, 422
+    `unknown_field`) and the runner steps down one level, to the digest level, keeping the digests, marks and profile; it
+    probes the top level every 10 minutes like the other levels. A runner that does not withhold root sends no member, so
+    the same old server accepts the top level and the runner stays there. The server validates `root_withheld` always
+    (422 `/profile/root_withheld` `not_in_enum`) and stores both members **only from a heartbeat that carries
+    `root_withheld/1`**, like the root marks and digests, so a stepped-down heartbeat never leaves a stale reason. A
+    reason together with `profile.root` true is contradictory and does not raise the incident.
+    **A new reason needs a new capability.** The value is a closed enum: a server that sees a reason it does not know
+    answers 422 `/profile/root_withheld` `not_in_enum`, not `unknown_field`, so the runner does not step down. A future
+    reason must therefore ship under `root_withheld/2`, which the runner sends only to a server that advertises it, never
+    as a new value under `root_withheld/1`.
+  - **Which entries are named.** Only the root catalog entries the heartbeat leaves out (not usable now) and that the host
+    checks did not refuse. A refused root directory withholds root *scripts* only: a root catalog entry stays advertised
+    and usable, so it is not named and a catalog job on it raises nothing. Both ways to know (reported reason and fallback)
+    exclude `profile.launcher` false, so `runner_launcher_unavailable` and this incident never both fire for one runner.
+  - **Old-runner fallback.** A runner without `root_withheld/1` is judged by `profile.root` false (an explicit false, not
+    a missing profile) with `profile.launcher` not false, **for root script jobs only**, and the incident's cause is
+    `not_reported`. It is safe, not noisy, because (1) a root script revision can only be written while the target
+    advertises `profile.root` true (`run_as_not_offered`), so a later `root: false` is a withdrawal of something the
+    owner published, and no root job can exist against a machine that never offered root; (2) a launcher that is down
+    (`launcher: false`) is excluded, so one cause does not raise two incidents; (3) a missing profile (a heartbeat of a
+    runner before profiles) says nothing. It cannot see root catalog entries: a runner before the capability drops a
+    withheld entry from its catalog without a trace, so a root catalog job on such a runner raises nothing until the
+    runner is upgraded (the cost of the fallback is a missed incident, never a false one). A runner with the capability
+    and no reason is not withholding for one of the three causes, so the fallback never applies to it.
+  - **Detail.** `incident.detail.cause` is the cause (`memory_cap_unknown`, `deny_root`, `root_dir_refused`, or
+    `not_reported`); a change of cause refreshes the same incident. The incident list and detail show the kind and the
+    cause in both languages.
 - **Security review of R3/R4 (fixes).**
   - `task_launcher/1`: advertised whenever the launcher works, whatever `managed_scripts`, the interpreters or
     `deny-scripts` say; the center then sends `job_id` (and `scheduled_for`) in every claim. Before, only
@@ -1288,10 +1354,25 @@ catalog tasks once they run through the launcher):
   managed starts: it drops `task_launcher/1`, `managed_script/1` and `memory_max/1` from the heartbeat (`catalog_launcher/1` stays, as
   for a launcher that is down: it describes the model, and the `runner_launcher_unavailable` incident needs it without
   `task_launcher/1`), refuses such starts, and logs one line at the change saying how to fix it. In-process catalog entries and
-  scripts that do not use the launcher are not affected. If only the root class is uncomputable (`allow_root` set, a fixed non-root cap and none for root), non-root starts are
-  withdrawn too; narrowing that is a follow-up. A `features` call that gets no answer keeps the last report. The next
+  scripts that do not use the launcher are not affected. A `features` call that gets no answer keeps the last report. The next
   `features` refresh (the normal probe) brings the
   capabilities back once the cap is computable.
+
+  **Only the root class uncomputable.** The launcher names the class that failed. When the non-root class fails (alone
+  or together with root) it sends `memory_cap_unknown` alone, with the meaning above. When only the root class fails
+  (`allow_root` set, a computable or fixed non-root cap, none for root) it sends `memory_cap_unknown` and
+  `memory_cap_unknown_root`: an older runner does not know the second string and stays conservative (withdraws all
+  launcher work, as before); a newer runner reads the second string as "non-root is fine" and narrows. A newer runner
+  that sees `memory_cap_unknown_root` alone (a future launcher) narrows as well; `memory_cap_unknown` without it means
+  everything. In the narrowed state `task_launcher/1`, `managed_script/1`, `memory_max/1` and `catalog_launcher/1` stay,
+  non-root managed scripts and non-root launcher catalog entries run as usual, and the `runner_launcher_unavailable`
+  incident does not fire (the launcher works). Root work is withheld: the profile sends `root: false`, root catalog
+  entries are left out of `tasks[]` (as with deny-root or a launcher that is down), and a root start that still arrives
+  (a claim made before the heartbeat took effect) is refused as `policy_denied` with reason `config_refused` and the
+  log line `not started: … (config_refused): the launcher cannot compute the memory cap of the root class … set
+  execution.limits.root.memory_max`. The runner logs one line at the change (and one when it recovers), naming the
+  fix. Running root tasks are not stopped. The next probe restores root work once the cap is computable.
+  While a root job targets the runner, the center raises `runner_root_withheld` with cause `memory_cap_unknown` (§4.4).
 - **Swap is allowed.** `MemorySwapMax=` is not set on any host, so a task over `MemoryMax=` is pushed to swap before it
   is killed. On cgroup v1 and hybrid hosts (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set to the same value next to
   `MemoryMax=`; it bounds resident memory only and never limited swap, so nothing changes there.
