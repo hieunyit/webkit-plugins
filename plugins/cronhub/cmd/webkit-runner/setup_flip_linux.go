@@ -228,7 +228,13 @@ func restartRunnerForCapabilities(ctx context.Context, cfg config, deps setupDep
 		return fmt.Errorf("check runner state directory: %w", err)
 	}
 	fmt.Fprintln(out, "drain probe before the restart (webkit-runner drain --wait --timeout 0):")
-	switch err := runDrain(ctx, cfg.StateDir, true, 0, out, deps.drain); {
+	var drainErr error
+	if handled, oerr := probeOwnedDrain(ctx, cfg.StateDir, deps, out); handled {
+		drainErr = oerr
+	} else {
+		drainErr = runDrain(ctx, cfg.StateDir, true, 0, out, deps.drain)
+	}
+	switch err := drainErr; {
 	case err == nil:
 		if err := deps.systemctl("try-restart", runnerUnit); err != nil {
 			return fmt.Errorf("restart %s: %w", runnerUnit, err)
@@ -257,4 +263,12 @@ func restartRunnerForCapabilities(ctx context.Context, cfg config, deps setupDep
 	default:
 		return fmt.Errorf("drain probe: %w", err)
 	}
+}
+
+// probeOwnedDrain is the drain probe for a runner-owned state directory, run as the runner user (see ownerDrainProbe).
+func probeOwnedDrain(ctx context.Context, stateDir string, deps setupDeps, out io.Writer) (bool, error) {
+	if deps.ownerDrain == nil {
+		return false, nil
+	}
+	return deps.ownerDrain(ctx, stateDir, out)
 }

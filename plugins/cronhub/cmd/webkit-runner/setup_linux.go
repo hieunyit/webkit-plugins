@@ -156,7 +156,8 @@ func realSetupDeps() setupDeps {
 		selfExe:    selfExecutable,
 		host:       systemHost,
 		drain:      realDrainDeps(),
-		stateDirOK: trustedDirectories,
+		stateDirOK: stateDirOKForSetup,
+		ownerDrain: ownerDrainProbe,
 	}
 }
 
