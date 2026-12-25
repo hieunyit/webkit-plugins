@@ -360,12 +360,24 @@ func TestRefusedRenewalConfirmedByCheckEndsCancelled(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"canceled": v, "expires_at": time.Now().Add(maxLease)})
 		}
 	}
+	// A server that knows cancel_signal/1 also says whether the cancel was an operator's.
+	signal := func(canceled, requested bool) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"canceled": canceled, "cancel_requested": requested, "expires_at": time.Now().Add(maxLease)})
+		}
+	}
 	for _, tc := range []struct {
 		name, code string
 		check      func(http.ResponseWriter)
 		status     string
 		checks     int32
 	}{
+		// the explicit signal decides, whatever canceled says about revocations and expired leases
+		{"cancel_requested true ends cancelled", "lease_lost", signal(true, true), "cancelled", 1},
+		{"canceled without cancel_requested (reconciled, revoked or expired) ends unknown", "lease_lost", signal(true, false), "unknown", 1},
+		{"cancel_requested false, canceled false ends unknown", "lease_lost", signal(false, false), "unknown", 1},
+		{"cancel_requested is not read after lease_revoked", "lease_revoked", signal(true, true), "unknown", 0},
+		// an older server sends no cancel_requested: the previous rule (canceled alone) stays
 		{"lease_lost, check confirms the cancel", "lease_lost", canceled(true), "cancelled", 1},
 		{"lease_lost, check says not canceled", "lease_lost", canceled(false), "unknown", 1},
 		{"lease_lost, check fails", "lease_lost", func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }, "unknown", 1},

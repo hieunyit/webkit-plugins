@@ -537,10 +537,13 @@ const preKillCheckTimeout = 3 * time.Second
 
 // causeOfRefusedRenewal picks why a task stops after the server refused its renewal. An operator cancel puts the
 // attempt in cancel_requested, where check answers canceled but renew answers 409 lease_lost; which of the two the
-// runner polls first is a race. For that refusal alone, one immediate check settles it: canceled ends the attempt as
-// cancelled, anything else (not canceled, or the check failed) keeps the lease-loss outcome. Other refusals
-// (lease_expired, revocations, ...) never consult the check: after lease_expired it also answers canceled, which
-// would be a false cancelled. The check has no retries and runs before the kill, bounded by preKillCheckTimeout.
+// runner polls first is a race. For that refusal alone, one immediate check settles it. A server that knows
+// cancel_signal/1 answers cancel_requested there, true only for an explicit cancel: that ends the attempt as
+// cancelled and anything else keeps the lease-loss outcome (a lease_lost for an attempt that reconcile already made
+// unknown, or a revocation, also answers canceled and must not become cancelled). A server that does not send the
+// field is treated as before: canceled alone ends cancelled. If the check fails the lease-loss outcome stays. Other
+// refusals (lease_expired, revocations, ...) never consult the check. The check has no retries and runs before the
+// kill, bounded by preKillCheckTimeout.
 func (r *runner) causeOfRefusedRenewal(ctx context.Context, w *attemptWorker, err error) error {
 	if !errors.Is(err, errRenewalCancelable) {
 		return errLease
@@ -548,7 +551,16 @@ func (r *runner) causeOfRefusedRenewal(ctx context.Context, w *attemptWorker, er
 	checkCtx, stop := context.WithTimeout(ctx, preKillCheckTimeout)
 	defer stop()
 	active, checkErr := r.api().check(checkCtx, w.ref)
-	if checkErr == nil && active.Canceled != nil && *active.Canceled {
+	if checkErr != nil {
+		return errLease
+	}
+	if active.CancelRequested != nil {
+		if *active.CancelRequested {
+			return errCancelled
+		}
+		return errLease
+	}
+	if active.Canceled != nil && *active.Canceled {
 		return errCancelled
 	}
 	return errLease

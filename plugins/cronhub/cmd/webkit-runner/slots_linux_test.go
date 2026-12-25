@@ -383,7 +383,7 @@ func TestHeartbeatAdvertisesSlotsLongRunAndProfile(t *testing.T) {
 	hb := f.heartbeats[0]
 	caps, _ := hb["capabilities"].([]any)
 	profile, _ := hb["profile"].(map[string]any)
-	if len(caps) != 2 || caps[0] != "slots/1" || caps[1] != "long_run/1" || profile["slots"] != float64(3) || profile["max_run_seconds"] != float64(7200) || len(profile) != 2 {
+	if len(caps) != 4 || caps[0] != "slots/1" || caps[1] != "long_run/1" || caps[2] != catalogRootCapability || caps[3] != catalogDigestCapability || profile["slots"] != float64(3) || profile["max_run_seconds"] != float64(7200) || len(profile) != 2 {
 		t.Fatalf("heartbeat = %v", hb)
 	}
 }
@@ -518,7 +518,7 @@ func TestHeartbeatRefusedForAnotherReasonNeverDemotes(t *testing.T) {
 		t.Fatal("a 503 heartbeat succeeded")
 	}
 	refuse.Store(false)
-	if err := client.heartbeat(t.Context(), nil); err != nil || client.proto.Load() != protoFull {
+	if err := client.heartbeat(t.Context(), nil); err != nil || client.proto.Load() != protoCatalogDigest {
 		t.Fatalf("a 503 must not demote the protocol: %v level %d", err, client.proto.Load())
 	}
 	mu.Lock()
@@ -786,7 +786,7 @@ func TestRenewStartsTheNewClientAtTheFullLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A renewal is a moment to notice an upgraded server: the new client starts at the top and heartbeats at once.
-	if f.r.api().proto.Load() != protoFull || f.r.api().noBatchCheck.Load() || !f.r.nextHeartbeat.IsZero() {
+	if f.r.api().proto.Load() != protoCatalogDigest || f.r.api().noBatchCheck.Load() || !f.r.nextHeartbeat.IsZero() {
 		t.Fatal("the renewed client did not start over")
 	}
 	if f.r.api().profile == nil || f.r.api().profile.Slots != 2 {
@@ -820,7 +820,7 @@ func TestSteppedDownRunnerProbesTheFullLevelAgain(t *testing.T) {
 	f.oldServer = false
 	f.mu.Unlock()
 	now = now.Add(2 * time.Second)
-	if err := c.heartbeat(t.Context(), nil); err != nil || c.proto.Load() != protoFull {
+	if err := c.heartbeat(t.Context(), nil); err != nil || c.proto.Load() != protoCatalogDigest {
 		t.Fatalf("probe: %v level %d", err, c.proto.Load())
 	}
 	f.mu.Lock()
@@ -848,7 +848,7 @@ func TestOnlyAnUnknownFieldRefusalStepsDown(t *testing.T) {
 	})
 	client.capabilities = []string{slotsCapability}
 	client.profile = &heartbeatProfile{Slots: 1, MaxRunSeconds: 60}
-	if err := client.heartbeat(t.Context(), nil); err == nil || client.proto.Load() != protoFull {
+	if err := client.heartbeat(t.Context(), nil); err == nil || client.proto.Load() != protoCatalogDigest {
 		t.Fatalf("a 422 that names no unknown field changed the level: %v %d", err, client.proto.Load())
 	}
 	mu.Lock()

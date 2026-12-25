@@ -36,7 +36,9 @@ const (
 	// without it accepts a revision only when max_run_seconds is exactly longRunThresholdSeconds (the old 1 h limit):
 	// its own catalog timeout runs up to 1 h from the start and it does not know the ceiling, so a longer value could
 	// outlive its timeout and a shorter one would end its lease (lease_limit_reached, SIGKILL, unknown) before it.
-	longRunCapability       = "long_run/1"
+	longRunCapability = "long_run/1"
+	// cancelSignalCapability: the runner reads cancel_requested in check replies (a strict decoder would refuse it).
+	cancelSignalCapability  = "cancel_signal/1"
 	longRunThresholdSeconds = int(ledger.LongRunThreshold / time.Second)
 )
 
@@ -648,8 +650,19 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if err != nil {
 		return changed{}, err
 	}
+	audit := scriptAudit(c)
+	if rs.kind != taskKindScript {
+		// The approve and publish audit of a catalog revision record which targets would run its entry as root, as
+		// their last heartbeat said (section 4.3): an empty list is a recorded "none reported".
+		var root []string
+		if err = tx.QueryRow(ctx, `SELECT coalesce(array_agg(b.runner_id::text ORDER BY b.runner_id),'{}') FROM cronhub.job_revisions r
+ JOIN cronhub.runner_bindings b ON b.runner_id=ANY(r.target_ids) WHERE r.id=$1 AND `+catalogRootSQL, c.revision).Scan(&root); err != nil {
+			return changed{}, err
+		}
+		audit = map[string]any{"root_target_ids": root}
+	}
 	_, err = tx.Exec(ctx, "UPDATE cronhub.jobs SET version=version+1 WHERE id=$1", c.id)
-	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1, ApprovalKind: kind, ScriptAuthorApproved: authored, audit: scriptAudit(c)}, err
+	return changed{ID: c.id, Revision: &c.revision, Version: c.version + 1, ApprovalKind: kind, ScriptAuthorApproved: authored, audit: audit}, err
 }
 
 // manualRun records a Manual run of the published revision. For a script job the Manual values are validated against

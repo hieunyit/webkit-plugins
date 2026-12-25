@@ -31,9 +31,30 @@ type taskRef struct {
 	PolicyID      string `json:"policy_id"`
 	PolicyVersion string `json:"policy_version"`
 }
+
+// heartbeatTask is one catalog entry of a heartbeat. Root says the runner runs this entry as uid 0 through its
+// launcher (managed-scripts.md 4.3). It is advisory, like profile.root: the runner holds runner.json and a compromised
+// runner can lie. A server before this field refuses the member (strict decoding), and the runner then repeats the
+// heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, and only from a heartbeat that carries
+// catalog_root/1 (the runner sends both together), so the catalog of a runner without root entries is exactly what it
+// was before the field existed.
+//
+// Digest is the hex SHA-256 of the entry's executable (catalog_digest/1, managed-scripts.md 4.3), advisory in the same
+// way. It is stored only from a heartbeat that carries catalog_digest/1, so an entry is either digested by a runner
+// that says it digests every entry it can read, or not digested at all.
+type heartbeatTask struct {
+	taskRef
+	Root   bool   `json:"root,omitempty"`
+	Digest string `json:"sha256,omitempty"`
+}
+
+// executableDigest is the shape of heartbeatTask.Digest: lowercase hex of a SHA-256, so the code reference built from
+// it can never contain a separator of the reference.
+var executableDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 type machineMessage struct {
-	Tasks    []taskRef `json:"tasks,omitempty"`
-	Sequence *int      `json:"seq,omitempty"`
+	Tasks    []heartbeatTask `json:"tasks,omitempty"`
+	Sequence *int            `json:"seq,omitempty"`
 	// RenewalNo is the lease-renewal fence: one more than the last renewal the server accepted for the attempt.
 	RenewalNo *int          `json:"renewal_no,omitempty"`
 	Protocol  int           `json:"protocol_version"`
@@ -52,6 +73,10 @@ type machineMessage struct {
 	// Reason says why a result or Local report is what it is (managed-scripts.md 4.4, 4.5); see reasonErrors. It is
 	// optional and omitted when empty, so a message without it keeps the fingerprint it had before the field existed.
 	Reason string `json:"reason,omitempty"`
+	// RunAs is what a started catalog tick of a Local report actually was, "root" or "catalog" (local_run_as/1,
+	// managed-scripts.md 4.3). It is read only from a runner that advertises the capability, and is not part of the
+	// report fingerprint (localReport).
+	RunAs string `json:"run_as,omitempty"`
 	// Local mode (docs/architecture/local-mode.md): sync carries holdings, report carries the tick and its instants,
 	// heartbeat carries capabilities.
 	Capabilities []string       `json:"capabilities,omitempty"`
@@ -162,6 +187,7 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 		return errs
 	}
 	errs = append(errs, reasonErrors(m, op)...)
+	errs = append(errs, runAsErrors(m, op)...)
 	if op == "heartbeat" || op == "claim" || op == "attempts_check" || op == "local_sync" || op == "local_report" {
 		return errs
 	}
@@ -211,6 +237,23 @@ func reasonErrors(m machineMessage, op string) []apierr.FieldError {
 	}
 	if !ok {
 		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldInvalidFormat, "This reason does not go with this status or route")}
+	}
+	return nil
+}
+
+// runAsErrors validates the optional run_as of a Local report (local_run_as/1): only the route local_report takes it,
+// the value is root or catalog, and only a tick that started has something to say about how it ran.
+func runAsErrors(m machineMessage, op string) []apierr.FieldError {
+	if m.RunAs == "" {
+		return nil
+	}
+	switch {
+	case op != "local_report":
+		return []apierr.FieldError{apierr.Field("/run_as", apierr.FieldUnknownField, "run_as is only allowed on a Local report")}
+	case m.RunAs != runAsRoot && m.RunAs != runAsCatalog:
+		return []apierr.FieldError{apierr.Field("/run_as", apierr.FieldNotInEnum, "run_as must be root or catalog")}
+	case !contains(localStarted, m.Status):
+		return []apierr.FieldError{apierr.Field("/run_as", apierr.FieldInvalidFormat, "run_as goes only with an outcome that started")}
 	}
 	return nil
 }
@@ -286,15 +329,34 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					if len(m.Tasks) > 128 {
 						return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
 					}
+					// The same reference twice is refused whatever its root flags say, so an entry is root or not, never both.
 					seen := make(map[taskRef]bool, len(m.Tasks))
-					for i, task := range m.Tasks {
+					for i, entry := range m.Tasks {
+						task := entry.taskRef
 						if seen[task] {
 							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task")
 						}
 						if !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
 							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
 						}
+						if entry.Digest != "" && !executableDigest.MatchString(entry.Digest) {
+							return invalidField("/tasks/"+strconv.Itoa(i)+"/sha256", apierr.FieldInvalidFormat, "sha256 is 64 lowercase hexadecimal characters")
+						}
 						seen[task] = true
+					}
+					// A digest counts only from a runner that says it digests every entry it can read
+					// (catalog_digest/1), like the root marks: a stepped-down heartbeat never leaves a stale digest.
+					if !slices.Contains(m.Capabilities, catalogDigestCapability) {
+						for i := range m.Tasks {
+							m.Tasks[i].Digest = ""
+						}
+					}
+					// A root mark counts only from a runner that says it marks every root entry (catalog_root/1): a
+					// target is then either reported (marks trusted as the runner's claim) or unreported, never both.
+					if !slices.Contains(m.Capabilities, catalogRootCapability) {
+						for i := range m.Tasks {
+							m.Tasks[i].Root = false
+						}
 					}
 					catalog, e := json.Marshal(m.Tasks)
 					if e != nil {
@@ -355,7 +417,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if evidence {
 					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}
 					if op == "start" {
-						extra, e := machineScriptAudit(ctx, tx, m.Revision)
+						extra, e := machineScriptAudit(ctx, tx, m.Revision, m.Runner, "")
 						if e != nil {
 							return e
 						}
@@ -713,7 +775,7 @@ func remainingSeconds(at, now time.Time) int {
 func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string, generation int64) (any, bool, error) {
 	var st ledger.Status
 	var until time.Time
-	var started, allowed, longRun, rootScript bool
+	var started, allowed, longRun, rootScript, cancelSignal bool
 	// The current lease is the attempt's own; the claim event keeps only the original grant (renewals move it).
 	//
 	// Drain, not kill (managed-scripts.md 2.4): once an attempt has started, a pause, the publication of another
@@ -730,14 +792,15 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
  AND (a.started_at IS NOT NULL OR (j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL
   AND `+taskOfferedSQL+`
   AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds)),false),
- r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`'
+ r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`',
+ b.capabilities @> ARRAY[$13::text]
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
  JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id JOIN cronhub.online_claims c ON c.attempt_id=a.id
  JOIN cronhub.execution_events lease ON lease.attempt_id=a.id AND lease.status='claimed'
  WHERE (a.id,t.id,t.runner_id,t.execution_id,t.revision_id,t.scope_id,t.env)=($1,$2,$3,$4,$5,$6,$7)
  FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability,
-		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second)).Scan(&st, &until, &started, &longRun, &ceiling, &allowed, &rootScript)
+		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second), cancelSignalCapability).Scan(&st, &until, &started, &longRun, &ceiling, &allowed, &rootScript, &cancelSignal)
 	if err != nil {
 		return nil, false, err
 	}
@@ -799,6 +862,12 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 		if longRun {
 			reply["ceiling_remaining_seconds"] = remainingSeconds(ceiling, now)
 		}
+		if op == "check" && cancelSignal {
+			// An explicit operator cancel only (managed-scripts.md 2.4): canceled is also true for a revocation, an
+			// expired lease and an attempt that already ended. Sent only to a runner that advertises cancel_signal/1,
+			// because an older runner decodes check replies strictly.
+			reply["cancel_requested"] = st == ledger.CancelRequested
+		}
 		if op == "check" || canceled {
 			return reply, false, nil
 		}
@@ -811,9 +880,14 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 			return reply, false, err
 		}
 		ok, err := ledger.Ingest(ctx, tx, m.address(), ledger.Event{SourceID: m.Event, Status: ledger.Running, At: now}, now)
-		if err == nil && ok && rootScript {
-			// The first start of this code, account and arguments as root on this runner opens root_new_digest (4.3).
-			err = recordRootStart(ctx, tx, m.Runner, m.Attempt, m.Execution, now)
+		if err == nil && ok {
+			// The first start of this code, account and arguments as root on this runner opens root_new_digest (4.3):
+			// a root script revision, or a catalog entry this runner advertises as root.
+			if rootScript {
+				err = recordRootStart(ctx, tx, m.Runner, m.Attempt, m.Execution, now)
+			} else {
+				err = recordRootCatalogStart(ctx, tx, m.Runner, m.Attempt, m.Revision, now, "")
+			}
 		}
 		return reply, ok, err
 	}

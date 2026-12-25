@@ -172,6 +172,13 @@ func (e executionConfig) limit(root bool, memTotal uint64) (uint64, uint64, erro
 	return mem, tasks, nil
 }
 
+// fixedMemoryCap: runner.json sets a fixed byte memory_max (not a percentage) for every class the launcher serves, so
+// the launcher can always compute the cap, whatever the host RAM says.
+func (e executionConfig) fixedMemoryCap() bool {
+	fixed := func(l unitLimit) bool { return l.MemoryMax != "" && !strings.HasSuffix(l.MemoryMax, "%") }
+	return fixed(e.Limits.NonRoot) && (e.AllowRoot == nil || fixed(e.Limits.Root))
+}
+
 // jobMemory is the memory cap of a task unit: the machine cap, lowered to the job's memory_max when it names one.
 // The job can only lower it: the launcher decides, whatever the runner asks for.
 func jobMemory(machine, job uint64) uint64 {
@@ -542,6 +549,33 @@ func (f hostFacts) reservedProblem(uid, gid uint32) error {
 	return nil
 }
 
+// runnerGroupMember refuses an identity that holds the runner user's group (any /etc/group line with the runner's gid or
+// primary gid) as a supplementary group (runner-privilege.md
+// 2.3, 3B): by its name in the member list of that group, or through another passwd entry of the same uid whose primary
+// group it is. reservedProblem covers the uid and the primary gid only. Such an account would reach the launcher socket
+// of a host that uses the runner-group variant (the peer check still refuses it) and files the runner makes group
+// readable.
+func (f hostFacts) runnerGroupMember(uid uint32, names []string, otherGIDs []uint32) error {
+	for _, g := range f.groups {
+		// By gid, not by name: the kernel grants a group by its gid, so an /etc/group line with another name and the
+		// runner's gid (an alias, or the runner's primary gid under another name) is the runner's group as well.
+		if !slices.Contains(f.runnerGIDs, g.gid) {
+			continue
+		}
+		for _, n := range names {
+			if slices.Contains(g.members, n) {
+				return fmt.Errorf("uid %d (%s) is a member of the group %s (gid %d), which is reserved for the runner", uid, n, g.name, g.gid)
+			}
+		}
+	}
+	for _, gid := range otherGIDs {
+		if slices.Contains(f.runnerGIDs, gid) {
+			return fmt.Errorf("uid %d has gid %d (the group %s) as a supplementary group, which is reserved for the runner", uid, gid, runnerUserName)
+		}
+	}
+	return nil
+}
+
 // checkGroups refuses an identity (a configured name, may be empty, a uid and the task's gid) that is the reserved
 // runner identity or holds a root-equivalent group, and warns about a group that discloses logs or gives root only on
 // other hosts.
@@ -552,6 +586,9 @@ func (f hostFacts) checkGroups(name string, uid, gid uint32) (warnings []string,
 	names, others := passwdEntries(f.passwd, uid)
 	if name != "" {
 		names = append(names, name)
+	}
+	if err := f.runnerGroupMember(uid, names, others); err != nil {
+		return nil, err
 	}
 	for _, g := range f.groups {
 		refused := slices.Contains(rootEquivalentGroups, g.name) || (g.name == staffGroup && f.staffWrites) || (g.name == adminGroup && f.ubuntu)

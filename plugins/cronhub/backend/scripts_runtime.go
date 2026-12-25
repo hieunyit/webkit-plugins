@@ -27,6 +27,15 @@ const (
 	// managedScriptCapability is what a runner advertises when it can run managed scripts (R3 and later). A runner
 	// without it never receives a script revision: not as a target, not in a claim, not in a Local grant.
 	managedScriptCapability = "managed_script/1"
+	// catalogRootCapability is advertised by a runner that marks its root catalog entries in the heartbeat
+	// (tasks[].root, managed-scripts.md 4.3). Without it, an entry without the flag may still run as root.
+	catalogRootCapability = "catalog_root/1"
+	// catalogDigestCapability is advertised by a runner that sends the SHA-256 of the executable of every catalog entry
+	// it can read (tasks[].sha256, managed-scripts.md 4.3). Without it a digest in a heartbeat is dropped.
+	catalogDigestCapability = "catalog_digest/1"
+	// localRunAsCapability is advertised by a runner whose Local report of a started catalog tick carries run_as (root
+	// or catalog): the center then decides root from the report and not from the catalog it holds at report time.
+	localRunAsCapability = "local_run_as/1"
 	// taskLauncherCapability is advertised by a runner whose cronhub-task-launcher works (R4), whatever its managed
 	// script settings or kill switches: such a runner may run root catalog tasks through the launcher and needs the
 	// claim's job_id for allow_root.job_ids. Older runners never advertise it and keep the strict older claim shape.
@@ -47,9 +56,51 @@ const (
 	// codeRunAsNotOffered is the field code of /run_as when a target does not advertise the account (section 7).
 	codeRunAsNotOffered = "run_as_not_offered"
 
-	// rootCodeRefPrefix marks a script digest in root_first_starts.code_ref (a catalog entry would be task@version).
-	rootCodeRefPrefix = "sha256:"
+	// rootCodeRefPrefix marks a script digest in root_first_starts.code_ref; rootCatalogRefPrefix a catalog entry
+	// (catalogCodeRefSQL).
+	rootCodeRefPrefix    = "sha256:"
+	rootCatalogRefPrefix = "catalog:"
+	// rootDigestSeparator joins a catalog reference and the SHA-256 of its executable.
+	rootDigestSeparator = "#sha256:"
 )
+
+// catalogEntrySQL is the reference of the catalog entry of revision r, as an element of runner_bindings.catalog.
+const catalogEntrySQL = `jsonb_build_object('task_id',r.catalog_id,'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version)`
+
+// catalogMarkSQL holds when the binding b advertises the entry of revision r with root true in its last heartbeat
+// (managed-scripts.md 4.3). Advisory like profile.root: the runner holds runner.json, so a compromised runner can hide
+// a root entry; an older runner never sends the flag.
+const catalogMarkSQL = `b.catalog @> jsonb_build_array(jsonb_set(` + catalogEntrySQL + `,'{root}','true'))`
+
+// catalogRootSQL holds when revision r is a catalog revision whose entry the binding b advertises with root true in
+// its last heartbeat. Never NULL (a missing binding row of a LEFT JOIN is false).
+const catalogRootSQL = `coalesce(r.task_kind='` + taskKindCatalog + `' AND ` + catalogMarkSQL + `,false)`
+
+// rootCatalogSQL is catalogRootSQL with the answer of the report when there is one: runAs is the SQL text of the
+// run_as a Local report carried ("" when it carried none, or the runner lacks local_run_as/1). A start is root when
+// the report says root OR the catalog marks the entry at that moment (owner decision 2026-12-25, OR semantics): the
+// report closes the gap of a mark that disappeared, and a report that says "catalog" never hides a start the catalog
+// still marks (the disagreement is audited, localReport).
+func rootCatalogSQL(runAs string) string {
+	return `coalesce(r.task_kind='` + taskKindCatalog + `' AND (` + runAs + `='` + runAsRoot + `' OR ` + catalogMarkSQL + `),false)`
+}
+
+// catalogDigestSQL is the executable digest the binding b advertises for the entry of revision r, NULL without one.
+const catalogDigestSQL = `(SELECT e->>'sha256' FROM jsonb_array_elements(b.catalog) e WHERE e @> ` + catalogEntrySQL + ` AND e ? 'sha256' LIMIT 1)`
+
+// catalogCodeRefSQL is the code reference of catalog revision r in root_first_starts:
+// "catalog:<task_id>@<task_version>/<policy_id>@<policy_version>", followed by "#sha256:<hex>" when the runner
+// advertised the digest of the entry's executable (catalog_digest/1). Identifiers match ident, which has no '@', '/',
+// ':' or '#', and the digest is validated hex, so the reference is unambiguous, cannot start like a script reference
+// ("sha256:") and cannot be forged by a task id. Without a digest the reference is the one of earlier releases: a
+// runner that lacks the capability keeps its code references as they were. A changed executable under the same version
+// is new code only for a runner that digests.
+const catalogCodeRefSQL = `'` + rootCatalogRefPrefix + `'||r.catalog_id||'@'||r.catalog_version||'/'||r.policy_id||'@'||r.policy_version||coalesce('` + rootDigestSeparator + `'||` + catalogDigestSQL + `,'')`
+
+// emptyArgumentsDigest is the effective_args_digest of a catalog root start: a catalog entry takes no arguments from
+// the center, so it is the digest of the empty argument object, exactly what argumentsDigest gives a script run
+// without values.
+var emptyArgumentsDigest = sha256.Sum256([]byte("{}"))
 
 // runAsName is the shape of an account name a revision may name: a POSIX-style user name.
 var runAsName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
@@ -458,14 +509,54 @@ func recordRootStart(ctx context.Context, tx pgx.Tx, runner, attempt, execution 
 	return err
 }
 
-// machineScriptAudit returns run_as and script_digest of a revision for a machine audit entry (section 4.3), or nil
-// for a catalog revision.
-func machineScriptAudit(ctx context.Context, tx pgx.Tx, revision uuid.UUID) (map[string]any, error) {
+// recordRootCatalogStart is recordRootStart for a catalog revision (section 4.3): it keeps the first start of
+// (runner, catalog code reference, root, digest of no arguments) when the runner's stored catalog advertises the
+// revision's entry as root, and does nothing otherwise (a non-root entry, a script revision, an older runner).
+//
+// runAs is what a Local report said the run was ("root", "catalog", or "" for the catalog mark of the moment).
+func recordRootCatalogStart(ctx context.Context, tx pgx.Tx, runner, attempt, revision uuid.UUID, at time.Time, runAs string) error {
+	// Two starts of one runner must not both see "no digested reference yet" and both become the silent baseline. Every
+	// machine request already holds this binding row FOR UPDATE from its gate to the commit (machine), which serializes
+	// them; taking it here makes the rule hold for any caller, and costs nothing when it is held already. The plugin
+	// role cannot use advisory locks, so a row lock is the tool (incidents.go says the same).
+	if _, err := tx.Exec(ctx, `SELECT FROM cronhub.runner_bindings WHERE runner_id=$1 FOR UPDATE`, runner); err != nil {
+		return err
+	}
+	// Silent baseline: the first digested reference of an entry whose bare reference this runner already started as
+	// root is the upgrade of the runner to catalog_digest/1, not new code. It is written (so the key is known and a
+	// step down and up does not repeat it) with a NULL attempt_id, which the incident pass does not join. A brand-new
+	// entry, and a second digested reference of the same entry (a changed executable), keep their attempt and alert.
+	_, err := tx.Exec(ctx, `WITH c AS (SELECT `+catalogCodeRefSQL+` AS ref
+ FROM cronhub.job_revisions r JOIN cronhub.runner_bindings b ON b.runner_id=$1
+ WHERE r.id=$3 AND `+rootCatalogSQL("$6::text")+`)
+ INSERT INTO cronhub.root_first_starts(runner_id,code_ref,run_as,effective_args_digest,first_started_at,attempt_id)
+ SELECT $1,c.ref,'`+runAsRoot+`',$5,$4,
+  CASE WHEN position('`+rootDigestSeparator+`' in c.ref)>0
+        AND EXISTS(SELECT FROM cronhub.root_first_starts o WHERE o.runner_id=$1 AND o.run_as='`+runAsRoot+`' AND o.effective_args_digest=$5
+                   AND o.code_ref=split_part(c.ref,'`+rootDigestSeparator+`',1))
+        AND NOT EXISTS(SELECT FROM cronhub.root_first_starts o WHERE o.runner_id=$1 AND o.run_as='`+runAsRoot+`' AND o.effective_args_digest=$5
+                   AND starts_with(o.code_ref,split_part(c.ref,'`+rootDigestSeparator+`',1)||'`+rootDigestSeparator+`'))
+       THEN NULL::uuid ELSE $2::uuid END
+ FROM c ON CONFLICT DO NOTHING`, runner, attempt, revision, at, emptyArgumentsDigest[:], runAs)
+	return err
+}
+
+// machineScriptAudit returns the root and script fields of a machine audit entry (section 4.3): run_as and
+// script_digest for a script revision; run_as root and code_ref for a catalog revision whose entry the runner
+// advertises as root; nil for any other catalog revision (the entry's own account, as before).
+func machineScriptAudit(ctx context.Context, tx pgx.Tx, revision, runner uuid.UUID, runAsReport string) (map[string]any, error) {
 	var kind, runAs string
-	var digest *string
-	err := tx.QueryRow(ctx, `SELECT task_kind,run_as,encode(script_digest,'hex') FROM cronhub.job_revisions WHERE id=$1`, revision).Scan(&kind, &runAs, &digest)
-	if err != nil || kind != taskKindScript || digest == nil {
+	var digest, codeRef *string
+	err := tx.QueryRow(ctx, `SELECT r.task_kind,r.run_as,encode(r.script_digest,'hex'),CASE WHEN `+rootCatalogSQL("$3::text")+` THEN `+catalogCodeRefSQL+` END
+ FROM cronhub.job_revisions r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=$2 WHERE r.id=$1`, revision, runner, runAsReport).Scan(&kind, &runAs, &digest, &codeRef)
+	if err != nil {
 		return nil, err
+	}
+	if kind == taskKindCatalog && codeRef != nil {
+		return map[string]any{"run_as": runAsRoot, "code_ref": *codeRef}, nil
+	}
+	if kind != taskKindScript || digest == nil {
+		return nil, nil
 	}
 	return map[string]any{"run_as": runAs, "script_digest": *digest}, nil
 }

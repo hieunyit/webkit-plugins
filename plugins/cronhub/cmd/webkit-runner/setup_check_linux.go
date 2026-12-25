@@ -30,6 +30,29 @@ type setupDeps struct {
 	binary    string                                 // the unit's ExecStart= binary
 	selfExe   func() (string, error)                 // the binary that runs this setup (may differ from binary)
 	host      hostView
+	// The Phase 2 switch restarts the runner only after the drain probe of `drain --wait --timeout 0` (setup_flip_linux.go).
+	drain      drainDeps
+	stateDirOK func(dir string) error // trustedDirectories in production
+	// ownerDrain runs the drain probe as the runner user when it owns the state directory (handled true); root never
+	// probes such a directory in process (runner-privilege.md 3.5).
+	ownerDrain func(ctx context.Context, stateDir string, out io.Writer) (handled bool, err error)
+	// The Phase 3 switch (setup_runneruser_linux.go).
+	tmpfilesDir    string                                                                               // /etc/tmpfiles.d
+	tmpfilesCreate func(path string) error                                                              // systemd-tmpfiles --create PATH
+	lstat          func(path string) (fs.FileInfo, error)                                               // does not follow links
+	probeRunner    func(ctx context.Context, id runnerIdentity, configPath string, out io.Writer) error // reads as the runner user
+	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
+	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
+	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
+}
+
+// expectedSocketText is the launcher socket unit that setup keeps: the runner-group variant while the Phase 3 drop-in is
+// installed (a plain 0600 root socket would cut the non-root runner off at the next socket restart), else the root one.
+func expectedSocketText(unitDir string) string {
+	if fileExists(runnerUserDropInPath(unitDir)) {
+		return launcherSocketTextRunnerGroup
+	}
+	return launcherSocketText
 }
 
 // rwOverride is what the runner unit sets that its catalog task units do not inherit.
@@ -40,16 +63,21 @@ type rwOverride struct {
 
 // effectiveUnitPaths reads one path-list property of the runner unit as systemd resolved it.
 func effectiveUnitPaths(deps setupDeps, property string) ([]string, error) {
+	raw, err := effectiveUnitFields(deps, property)
+	var paths []string
+	for _, f := range raw {
+		paths = append(paths, strings.TrimLeft(f, "-+"))
+	}
+	return paths, err
+}
+
+// effectiveUnitFields is effectiveUnitPaths with the "-" and "+" prefixes kept.
+func effectiveUnitFields(deps setupDeps, property string) ([]string, error) {
 	value, err := deps.show(property, runnerUnit)
 	if err != nil {
 		return nil, fmt.Errorf("systemctl show %s %s: %w", property, runnerUnit, err)
 	}
-	value = strings.TrimPrefix(strings.TrimSpace(value), property+"=")
-	var paths []string
-	for _, f := range strings.Fields(value) {
-		paths = append(paths, strings.TrimLeft(f, "-+"))
-	}
-	return paths, nil
+	return strings.Fields(strings.TrimPrefix(strings.TrimSpace(value), property+"=")), nil
 }
 
 // readWritePathOverrides fails closed: the effective ReadWritePaths= of webkit-runner.service
@@ -58,12 +86,14 @@ func effectiveUnitPaths(deps setupDeps, property string) ([]string, error) {
 // read only to name the files, best effort.
 func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
 	var res rwOverride
-	paths, err := effectiveUnitPaths(deps, "ReadWritePaths")
+	raw, err := effectiveUnitFields(deps, "ReadWritePaths")
 	if err != nil {
 		return res, err
 	}
-	res.Paths = paths
-	if len(paths) == 0 {
+	for _, f := range raw {
+		res.Paths = append(res.Paths, strings.TrimLeft(f, "-+"))
+	}
+	if len(raw) == 0 {
 		return res, nil
 	}
 	if value, err := deps.show("DropInPaths", runnerUnit); err == nil {
@@ -73,6 +103,12 @@ func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
 				res.Files = append(res.Files, path)
 			}
 		}
+	}
+	// The Phase 3 drop-in sets exactly one value, the runtime directory of the exec socket, and nothing else sets any: that
+	// is not an override of the catalog's writable paths (catalog task units never inherit it, and need not). Exactly
+	// that value from exactly that file; the same value from another drop-in, or anything more, is still reported.
+	if len(raw) == 1 && raw[0] == runnerUserRWPath && len(res.Files) == 1 && res.Files[0] == runnerUserDropInPath(deps.unitDir) {
+		return rwOverride{}, nil
 	}
 	return res, nil
 }
@@ -93,6 +129,24 @@ func (o rwOverride) describe() string {
 		where = "set in " + strings.Join(o.Files, ", ")
 	}
 	return fmt.Sprintf("%s (%s)", strings.Join(o.Paths, ", "), where)
+}
+
+// warnRunnerUser warns when the runner unit sets User=. On systemd 255 (Ubuntu 24.04) User=, even User=root, with
+// NoNewPrivileges=yes and seccomp drops CAP_SETUID from the permitted set and the catalog uid drop fails (managed-scripts.md
+// 4.4, "systemd 255"). It never fails setup.
+func warnRunnerUser(deps setupDeps, out io.Writer) {
+	value, err := deps.show("User", runnerUnit)
+	if err != nil {
+		fmt.Fprintf(out, "warning: could not check %s for User=: %v\n", runnerUnit, err)
+		return
+	}
+	if user := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(value), "User=")); user != "" {
+		// The Phase 3 runner is the user webkit-runner with an empty bounding set: systemd 255 has no CAP_SETUID to drop.
+		if caps, err := deps.show("CapabilityBoundingSet", runnerUnit); user == runnerUserName && err == nil && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(caps), "CapabilityBoundingSet=")) == "" {
+			return
+		}
+		fmt.Fprintf(out, "warning: %s sets User=%s. On systemd 255 (Ubuntu 24.04) User=, even User=root, with NoNewPrivileges=yes and seccomp drops CAP_SETUID, and the catalog uid drop fails (setresuid: operation not permitted). Remove User= and Group= from the unit and its drop-ins (the runner is root by default), run `systemctl daemon-reload`, restart through a drain, then check `grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status` (bit 7 set).\n", runnerUnit, user)
+	}
 }
 
 // warnReadWriteOverrides is the Phase 1 warning of setup. It never fails setup: the override still works for the
@@ -121,13 +175,24 @@ func warnReadWriteOverrides(cfg config, deps setupDeps, out io.Writer) {
 }
 
 // runCatalogLauncherCheck reports whether this machine could switch catalog entries to task units (Phase 2). It
-// changes nothing. All checks run, so one report names everything to fix. TODO(Phase 2): the switch itself (installing
-// the 10-catalog-launcher.conf drop-in with an empty CapabilityBoundingSet=) follows these checks in this order, and is
-// not implemented in this release.
+// changes nothing. All checks run, so one report names everything to fix. `setup --catalog-launcher` without --check
+// runs the same checks before it switches (runCatalogLauncherFlip).
 func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, deps setupDeps, out io.Writer) error {
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("the check reads /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	fmt.Fprintln(out, "catalog-launcher check (read-only: no unit, file or setting is modified):")
+	if failed := catalogLauncherChecks(cfg, deps, out); failed > 0 {
+		fmt.Fprintf(out, "result: FAIL (%d failed); the machine keeps catalog_exec as it is\n", failed)
+		return fmt.Errorf("catalog-launcher check failed (%d)", failed)
+	}
+	fmt.Fprintln(out, "result: PASS; `webkit-runner setup --catalog-launcher` would switch this machine")
+	return nil
+}
+
+// catalogLauncherChecks prints one PASS or FAIL line per check of runner-privilege.md 3.3 (steps 1 to 3) and returns
+// the number that failed. It changes nothing.
+func catalogLauncherChecks(cfg config, deps setupDeps, out io.Writer) int {
 	failed := 0
 	report := func(ok bool, format string, args ...any) {
 		tag := "PASS"
@@ -137,12 +202,10 @@ func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, d
 		}
 		fmt.Fprintf(out, "  [%s] %s\n", tag, fmt.Sprintf(format, args...))
 	}
-	fmt.Fprintln(out, "catalog-launcher check (read-only: no unit, file or setting is modified):")
-
 	// 1. The launcher is installed, enabled, active, and runs this binary.
 	var problems []string
 	for _, unit := range []string{launcherSocketUnit, launcherServiceUnit} {
-		text := launcherSocketText
+		text := expectedSocketText(deps.unitDir)
 		if unit == launcherServiceUnit {
 			text = launcherServiceText
 		}
@@ -210,12 +273,13 @@ func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, d
 	for _, w := range warnings {
 		fmt.Fprintf(out, "  [note] %s\n", w)
 	}
-	if failed > 0 {
-		fmt.Fprintf(out, "result: FAIL (%d failed); the machine keeps catalog_exec as it is\n", failed)
-		return fmt.Errorf("catalog-launcher check failed (%d)", failed)
+	// 4. runner.json does not pin the in-process model: without CAP_SETUID the runner refuses to start with it (3.1).
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		report(false, "runner.json: execution.catalog_exec is %q, which needs CAP_SETUID: the runner would refuse to start after the switch; remove the member (the runner then follows the unit) or set %q", catalogExecInProcess, catalogExecLauncher)
+	} else {
+		report(true, "runner.json: execution.catalog_exec does not pin %q", catalogExecInProcess)
 	}
-	fmt.Fprintln(out, "result: PASS; the switch itself is not part of this release")
-	return nil
+	return failed
 }
 
 // launcherBinaryProblem compares the binary the launcher's main process runs with the one that runs setup. A launcher
@@ -251,15 +315,28 @@ func launcherBinaryProblem(deps setupDeps) (problem, note string) {
 	return "", ", the process runs the installed binary" + note
 }
 
+// setupFlags are the flags of `webkit-runner setup`.
+type setupFlags struct {
+	catalogLauncher, runnerUser, check, undo, noRestart bool
+}
+
 // dispatchSetup is the flag handling of `webkit-runner setup`.
-func dispatchSetup(ctx context.Context, cfg config, path string, catalogLauncher, check bool, deps setupDeps, out io.Writer) error {
+func dispatchSetup(ctx context.Context, cfg config, path string, f setupFlags, deps setupDeps, out io.Writer) error {
 	switch {
-	case catalogLauncher && check:
+	case f.catalogLauncher && f.runnerUser:
+		return errors.New("--catalog-launcher and --runner-user are two switches: run one at a time")
+	case !f.catalogLauncher && !f.runnerUser && (f.check || f.undo || f.noRestart):
+		return errors.New("--check, --undo and --no-restart belong to --catalog-launcher or --runner-user")
+	case f.check && (f.undo || f.noRestart):
+		return errors.New("--check only reports: it takes neither --undo nor --no-restart")
+	case f.runnerUser && f.check:
+		return runRunnerUserCheck(ctx, cfg, path, deps, out)
+	case f.runnerUser:
+		return runRunnerUserFlip(ctx, cfg, path, f.undo, f.noRestart, deps, out)
+	case f.catalogLauncher && f.check:
 		return runCatalogLauncherCheck(ctx, cfg, path, deps, out)
-	case catalogLauncher:
-		return errors.New("setup --catalog-launcher only supports --check in this release (the switch is Phase 2)")
-	case check:
-		return errors.New("--check belongs to --catalog-launcher")
+	case f.catalogLauncher:
+		return runCatalogLauncherFlip(ctx, cfg, path, f.undo, f.noRestart, deps, out)
 	}
 	return runSetup(cfg, path, deps, out)
 }

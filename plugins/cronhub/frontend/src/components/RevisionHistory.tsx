@@ -8,7 +8,7 @@ import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from './ActionDialog';
 import type { CellContext, Columns } from '../lib/columns';
 import { useCronHubLabels } from '../lib/labels';
-import { RevisionStateBadge } from './badges';
+import { RevisionStateBadge, RootBadge } from './badges';
 import { RevisionDiff } from './RevisionDiff';
 import { diffRevisions } from '../lib/diff';
 import { RowActions } from './RowActions';
@@ -62,6 +62,7 @@ export function RevisionHistory({ job }: { job: Job }) {
         <RevisionStateBadge state={String(getValue())} />
         {row.original.approval_kind === 'self' && <Badge variant="warning">{t('job.selfApproved')}</Badge>}
         {row.original.script_author_approved && <Badge variant="warning">{t('job.scriptAuthorApproved')}</Badge>}
+        {(row.original.root_target_ids?.length ?? 0) > 0 && <RootBadge />}
       </span>
     ) },
     { id: 'active', accessorKey: 'active', header: L.column('active'), cell: ({ getValue }: CellContext<JobRevision>) => (getValue() ? <Badge dot variant="success">{L.yesNo(true)}</Badge> : L.yesNo(false)) },

@@ -699,6 +699,9 @@ func TestLocalTickOfAnOwnedScriptJobRunsItThroughTheLauncherPath(t *testing.T) {
 	if r := reports[0]; r.Reason != "" || r.ExitCode == nil || *r.ExitCode != 0 || r.Log != "ok\n" {
 		t.Fatalf("report %+v", r)
 	}
+	if reports[0].RunAs != "" {
+		t.Fatalf("a script tick carries no run_as (its revision says it): %q", reports[0].RunAs)
+	}
 	if ops := f.launch.ops(); len(ops) != 0 {
 		t.Fatalf("the fake runManaged replaces the launcher: %v", ops)
 	}

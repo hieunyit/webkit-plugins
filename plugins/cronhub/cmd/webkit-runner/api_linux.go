@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -148,6 +149,10 @@ type startRequest struct {
 type lease struct {
 	Canceled  *bool     `json:"canceled"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// CancelRequested is true only for an explicit operator cancel (the attempt is in cancel_requested), where canceled
+	// is also true for a revocation, an expired lease and an ended attempt. Check answers only; sent by a server that
+	// knows cancel_signal/1 to a runner that advertises it, nil from any other server.
+	CancelRequested *bool `json:"cancel_requested,omitempty"`
 	// RemainingSeconds is the lease left on the server clock when it answered a renewal. Other answers omit it.
 	RemainingSeconds *int `json:"remaining_seconds,omitempty"`
 	// RenewalNo echoes the accepted renewal number (renewal answers only).
@@ -252,16 +257,63 @@ type apiClient struct {
 	// time.Now in tests.
 	reprobeAt atomic.Int64
 	clock     func() time.Time
+	// noRunAs: the server refused run_as on a Local report (a release before local_run_as/1); reports go without it.
+	noRunAs atomic.Bool
 	// noBatchCheck: the server has no batched check route; checks go one attempt at a time.
 	noBatchCheck atomic.Bool
 }
 
 // Heartbeat protocol levels, from the newest to the oldest server this runner still talks to.
 const (
-	protoFull         = iota // capabilities and profile (a server with the 0.6 slots protocol)
-	protoCapabilities        // capabilities only (a 0.6 server before the slots protocol, or 0.4/0.5 with local mode)
-	protoBare                // neither (a server older than local mode)
+	protoCatalogDigest = iota // executable digests on catalog entries and catalog_digest/1 (managed-scripts.md 4.3), with the root level
+	protoRootCatalog          // root flags on catalog entries and catalog_root/1 (managed-scripts.md 4.3), with the full level
+	protoFull                 // capabilities and profile (a server with the 0.6 slots protocol)
+	protoCapabilities         // capabilities only (a 0.6 server before the slots protocol, or 0.4/0.5 with local mode)
+	protoBare                 // neither (a server older than local mode)
 )
+
+// catalogDigestCapability says that this heartbeat carries the SHA-256 of the executable of every catalog entry it
+// could read (tasks[].sha256). Like catalog_root/1 it is sent only together with the digests (protoCatalogDigest), so
+// a server never stores a digest for a heartbeat that stepped down and lost them.
+const catalogDigestCapability = "catalog_digest/1"
+
+// localRunAsCapability says that a Local report of a started catalog tick carries run_as: what the run actually was
+// (root or not), so the center decides root from the report and not from the catalog it holds at report time. The
+// report field itself steps down when a server refuses it (localReport).
+const localRunAsCapability = "local_run_as/1"
+
+// catalogRootCapability says that this heartbeat marks every catalog entry that runs as root (tasks[].root). It is
+// sent only together with the flags (protoRootCatalog), so a server never stores it for a heartbeat that stepped
+// down and lost them: without it the center knows the root badge of this runner cannot be trusted.
+const catalogRootCapability = "catalog_root/1"
+
+// heartbeatTask is a catalog entry as the heartbeat reports it: its reference and, at protoRootCatalog only, whether
+// it runs as root (uid 0, through the launcher). The flag is what this machine says about itself: the center shows it
+// and raises root_new_digest on it, but cannot verify it (managed-scripts.md 4.3, T1).
+type heartbeatTask struct {
+	taskKey
+	Root bool `json:"root,omitempty"`
+	// SHA256 is the hex SHA-256 of the entry's executable, at protoCatalogDigest only. Advisory like Root: it is what
+	// this machine says about its own file. Empty when the file could not be read within the bound.
+	SHA256 string `json:"sha256,omitempty"`
+}
+
+// heartbeatTasks is the task list of a heartbeat at level: the digests only at protoCatalogDigest, the root flags
+// from protoRootCatalog up. A server before a member refuses it (it decodes strictly), so each lower level carries
+// exactly what that server knows.
+func heartbeatTasks(tasks []heartbeatTask, level int32) []heartbeatTask {
+	if level == protoCatalogDigest || tasks == nil {
+		return tasks
+	}
+	out := make([]heartbeatTask, len(tasks))
+	for i, t := range tasks {
+		out[i] = heartbeatTask{taskKey: t.taskKey}
+		if level == protoRootCatalog {
+			out[i].Root = t.Root
+		}
+	}
+	return out
+}
 
 // heartbeatProfile is the profile of a heartbeat: slots is the Central attempts this runner may hold, max_run_seconds
 // its machine cap.
@@ -287,7 +339,7 @@ func (a *apiClient) advertised() ([]string, *heartbeatProfile) {
 
 // slotsAccepted: the server takes the slots protocol (held_attempt_ids, batched check, several Central attempts).
 // Anything else holds one attempt at a time, exactly like an earlier release.
-func (a *apiClient) slotsAccepted() bool { return a.proto.Load() == protoFull }
+func (a *apiClient) slotsAccepted() bool { return a.proto.Load() <= protoFull }
 
 func (c config) binding() binding {
 	return binding{protocolVersion, c.RunnerID, c.ScopeID, c.Environment}
@@ -327,9 +379,9 @@ func newHTTPClient(roots *x509.CertPool, certificates []tls.Certificate) *http.C
 // advertisedCapabilities is what the heartbeat tells the center this runner can do. local_overlap/1 comes with
 // local_schedule/1 only: it is the overlap state of the Local scheduler (PR R2), not a separate switch.
 func advertisedCapabilities(c config) []string {
-	caps := []string{slotsCapability, longRunCapability}
+	caps := []string{slotsCapability, longRunCapability, cancelSignalCapability}
 	if c.LocalSchedule {
-		caps = append(caps, localCapability, localOverlapCapability)
+		caps = append(caps, localCapability, localOverlapCapability, localRunAsCapability)
 	}
 	return caps
 }
@@ -385,35 +437,23 @@ func (a *apiClient) now() time.Time {
 // 422 and an unknown_field error: the heartbeat then repeats without it, one level at a time, and remembers the level
 // that was accepted. Only that refusal steps down (any other 422 or error is the caller's to see), and a level is only
 // remembered after a success. A runner below the full level tries the full one again every heartbeatReprobe.
-func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
+func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error {
 	start := a.proto.Load()
 	probing := false
-	if start > protoFull && a.now().UnixNano() >= a.reprobeAt.Load() {
-		start, probing = protoFull, true
+	if start > protoCatalogDigest && a.now().UnixNano() >= a.reprobeAt.Load() {
+		start, probing = protoCatalogDigest, true
 	}
 	for level := start; ; level++ {
-		body := struct {
-			binding
-			Tasks        []taskKey         `json:"tasks"`
-			Capabilities []string          `json:"capabilities,omitempty"`
-			Profile      *heartbeatProfile `json:"profile,omitempty"`
-		}{binding: a.runner, Tasks: tasks}
-		caps, profile := a.advertised()
-		if level <= protoCapabilities {
-			body.Capabilities = caps
-		}
-		if level == protoFull {
-			body.Profile = profile
-		}
-		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
+		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, level), nil, http.StatusNoContent)
 		if err == nil {
 			previous := a.proto.Swap(level)
 			if previous != level {
 				log.Printf("heartbeat protocol level is now %d (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)", level)
 			}
-			if level > protoFull && (probing || previous != level) {
+			if level > protoCatalogDigest && (probing || previous != level) {
 				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
-			} else if previous > protoFull {
+			}
+			if previous > protoFull && level <= protoFull {
 				a.noBatchCheck.Store(false) // the server was upgraded: the batched route may exist now
 			}
 			return nil
@@ -430,24 +470,35 @@ func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
 	}
 }
 
-// heartbeatAt repeats the heartbeat at the remembered level, after a probe of the full level failed for a reason
-// that says nothing about the server's protocol.
-func (a *apiClient) heartbeatAt(ctx context.Context, tasks []taskKey) error {
-	level := a.proto.Load()
+// heartbeatBody is the heartbeat of one protocol level: digests and catalog_digest/1 at protoCatalogDigest, root flags
+// and catalog_root/1 from protoRootCatalog up, the profile up to protoFull, the capabilities up to protoCapabilities.
+func (a *apiClient) heartbeatBody(tasks []heartbeatTask, level int32) any {
 	body := struct {
 		binding
-		Tasks        []taskKey         `json:"tasks"`
+		Tasks        []heartbeatTask   `json:"tasks"`
 		Capabilities []string          `json:"capabilities,omitempty"`
 		Profile      *heartbeatProfile `json:"profile,omitempty"`
-	}{binding: a.runner, Tasks: tasks}
+	}{binding: a.runner, Tasks: heartbeatTasks(tasks, level)}
 	caps, profile := a.advertised()
 	if level <= protoCapabilities {
 		body.Capabilities = caps
 	}
-	if level == protoFull {
+	if level <= protoRootCatalog {
+		body.Capabilities = append(slices.Clip(caps), catalogRootCapability)
+	}
+	if level == protoCatalogDigest {
+		body.Capabilities = append(body.Capabilities, catalogDigestCapability)
+	}
+	if level <= protoFull {
 		body.Profile = profile
 	}
-	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
+	return body
+}
+
+// heartbeatAt repeats the heartbeat at the remembered level, after a probe of the newest level failed for a reason
+// that says nothing about the server's protocol.
+func (a *apiClient) heartbeatAt(ctx context.Context, tasks []heartbeatTask) error {
+	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, a.proto.Load()), nil, http.StatusNoContent)
 	return err
 }
 
@@ -634,10 +685,22 @@ func (a *apiClient) localSync(ctx context.Context, holdings []localHolding) (loc
 	return reply, nil
 }
 
+// localReport delivers one Local report. run_as (local_run_as/1) and reason are optional members a server before them
+// refuses with 422 unknown_field: run_as is dropped first, for good (noRunAs; a server that knows it knows reason too),
+// and the report is repeated; the reason then steps down as in report. Every step is one retry of the same event id.
 func (a *apiClient) localReport(ctx context.Context, report localReport) error {
 	var reply localReportReply
 	report.Reason = a.wireReason(report.Reason)
+	if a.noRunAs.Load() {
+		report.RunAs = ""
+	}
 	_, err := a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
+	if report.RunAs != "" && unknownFieldRefusal(err) {
+		a.noRunAs.Store(true)
+		log.Printf("the server does not know run_as on a Local report; reports go without it")
+		report.RunAs = ""
+		_, err = a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
+	}
 	if report.Reason != "" && a.reasonRefused(report.Reason, err, "Local reports", "report") {
 		report.Reason = ""
 		_, err = a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
@@ -729,9 +792,12 @@ func newEventID() (string, error) {
 	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }
 
-func (c config) loadCredentials() (credentials, error) {
+func (c config) loadCredentials() (credentials, error) { return c.loadCredentialsAs(0) }
+
+// loadCredentialsAs reads credentials.json from a state directory owned by owner (0 before Phase 3).
+func (c config) loadCredentialsAs(owner uint32) (credentials, error) {
 	var creds credentials
-	data, err := readTrustedFile(filepath.Join(c.StateDir, credentialFile), maxResponseBytes, true)
+	data, err := readTrustedFileOwned(filepath.Join(c.StateDir, credentialFile), maxResponseBytes, true, owner, stateDirCheck(owner))
 	if err != nil {
 		return creds, fmt.Errorf("read enrolled credentials: %w", err)
 	}

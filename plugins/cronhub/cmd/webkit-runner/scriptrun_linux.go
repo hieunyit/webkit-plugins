@@ -90,7 +90,7 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 	if isScript && !e.ManagedScripts {
 		return managedRequest{}, denied("")
 	}
-	if !r.managed.available.Load() {
+	if !r.managed.usable() {
 		log.Printf("task %s: the task launcher is unavailable (%s)", p.id, r.managed.unavailableCause())
 		return managedRequest{}, denied(reasonLauncherUnavailable)
 	}
@@ -287,7 +287,7 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	caps := advertisedCapabilities(r.config)
 	profile := &heartbeatProfile{Slots: r.config.Execution.central(), MaxRunSeconds: r.config.Execution.maxRun()}
 	e := r.config.Execution
-	launcher := r.managed != nil && r.managed.available.Load()
+	launcher := r.managed != nil && r.managed.usable()
 	if e.catalogLauncher() {
 		caps = append(caps, catalogLauncherCapability)
 	}
@@ -343,7 +343,7 @@ func (r *runner) catalogUsable(t task) bool {
 	if !r.catalogViaLauncher(t) {
 		return true
 	}
-	if r.managed == nil || !r.managed.available.Load() {
+	if r.managed == nil || !r.managed.usable() {
 		return false
 	}
 	if t.root() {

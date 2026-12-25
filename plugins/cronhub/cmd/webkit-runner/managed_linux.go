@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"os"
@@ -56,26 +57,95 @@ type execConn struct {
 type execServer struct {
 	path     string
 	identify peerIdentify
-	mu       sync.Mutex
-	waiting  map[string]chan execConn
-	ln       *net.UnixListener
+	// groupAccess is set when the runner is not root (runner-privilege.md 2.3): the directory of the socket is made by
+	// systemd-tmpfiles (setgid 2750, group root), and the socket is 0660.
+	groupAccess bool
+	mu          sync.Mutex
+	waiting     map[string]chan execConn
+	ln          *net.UnixListener
 }
 
 func newExecServer(path string, identify peerIdentify) *execServer {
 	return &execServer{path: path, identify: identify, waiting: map[string]chan execConn{}}
 }
 
+// dirStat is what execDirProblem needs from the exec socket's directory (an Lstat, so a link is not followed).
+type dirStat struct {
+	mode     fs.FileMode
+	uid, gid uint32
+}
+
+// execDirProblem says why the directory of the exec socket is not acceptable, or nil. selfUID is the runner's euid.
+//   - euid 0: owned by the caller's trust as before, a directory with no group or other permission (0700);
+//   - otherwise: a directory owned by the runner user, group root, mode exactly 02750 (setgid, so that the socket takes
+//     group root, no write for the group, nothing for others). Any other mode, group or owner is refused: a group other
+//     than root would let that group connect, and a wider mode would let others traverse or replace the socket.
+func execDirProblem(st dirStat, selfUID uint32) error {
+	if !st.mode.IsDir() {
+		return errors.New("is not a directory")
+	}
+	if selfUID == 0 {
+		if st.mode.Perm()&0o077 != 0 {
+			return errors.New("must be a directory with mode 0700")
+		}
+		return nil
+	}
+	if st.uid != selfUID {
+		return fmt.Errorf("is owned by uid %d, not by the runner (uid %d)", st.uid, selfUID)
+	}
+	if st.gid != 0 {
+		return fmt.Errorf("is owned by group %d, not root", st.gid)
+	}
+	const want = fs.ModeSetgid | 0o750
+	if got := st.mode & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky); got != want {
+		return fmt.Errorf("must have mode 2750 (setgid, group root), has %o", uint32(got.Perm())|modeBits(st.mode))
+	}
+	return nil
+}
+
+// modeBits is the setuid, setgid and sticky bits of m in their octal positions.
+func modeBits(m fs.FileMode) uint32 {
+	var b uint32
+	if m&fs.ModeSetuid != 0 {
+		b |= 0o4000
+	}
+	if m&fs.ModeSetgid != 0 {
+		b |= 0o2000
+	}
+	if m&fs.ModeSticky != 0 {
+		b |= 0o1000
+	}
+	return b
+}
+
+// execSocketMode is 0660 for a runner that is not root (the file's group is root through the setgid directory), 0600
+// for root.
+func execSocketMode(groupAccess bool) os.FileMode {
+	if groupAccess {
+		return 0o660
+	}
+	return 0o600
+}
+
 func (s *execServer) listen() error {
 	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+	self := uint32(os.Geteuid())
+	if !s.groupAccess {
+		self = 0 // the root rule: tests and a root runner
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("%s must be a directory with mode 0700", dir)
+	st := dirStat{mode: info.Mode()}
+	if sys, ok := info.Sys().(*syscall.Stat_t); ok {
+		st.uid, st.gid = sys.Uid, sys.Gid
+	}
+	if err := execDirProblem(st, self); err != nil {
+		return fmt.Errorf("%s %w", dir, err)
 	}
 	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -84,7 +154,7 @@ func (s *execServer) listen() error {
 	if err != nil {
 		return err
 	}
-	if err := os.Chmod(s.path, 0o600); err != nil {
+	if err := os.Chmod(s.path, execSocketMode(s.groupAccess)); err != nil {
 		ln.Close()
 		return err
 	}
@@ -214,11 +284,21 @@ type managedExec struct {
 	// runner advertises memory_max/1 only while it is true (an older launcher, for example one that was not restarted
 	// by the package upgrade, would refuse the request member and fail every limited start).
 	memoryMax atomic.Bool
+	// capUnknown: the launcher's features reply says it cannot compute the machine memory cap and runner.json sets no
+	// fixed one (fixedCap), so every managed or launcher catalog start would be refused. The runner then treats the
+	// launcher as unable to run them (usable) until a later probe says otherwise.
+	capUnknown atomic.Bool
+	// fixedCap: runner.json sets a fixed memory_max for every class the launcher serves; the launcher's report is then
+	// ignored.
+	fixedCap bool
 	// needV2: catalog entries run through the launcher (execution.catalog_exec "launcher"), which takes launcher/2. The
 	// launcher then counts as available only once it answered a launcher/2 request (runner-privilege.md 2.5: an older
 	// launcher process answers unsupported_version, and that is "launcher unavailable").
 	needV2 bool
 	cause  atomic.Value // string: why the launcher is unavailable
+	// blocked is a reason the runner cannot work with any launcher (hidepid on /proc, 3B): every probe then reports the
+	// launcher unavailable with that reason and asks the launcher nothing.
+	blocked atomic.Value // string
 	// onChange is called when availability changes (the runner sends a heartbeat at once).
 	onChange func()
 
@@ -242,6 +322,10 @@ func newManagedExec(l launcherClient, s *execServer) *managedExec {
 		outputGrace: outputGrace, after: time.After, running: map[string]*managedTask{}, recheck: make(chan struct{}, 1)}
 }
 
+// usable: the launcher answers and can compute the memory cap. Everything that offers or starts a managed or launcher
+// catalog task asks this and not available alone.
+func (m *managedExec) usable() bool { return m.available.Load() && !m.capUnknown.Load() }
+
 func (m *managedExec) setAvailable(ok bool, cause string) {
 	if !ok {
 		m.cause.Store(cause)
@@ -258,6 +342,12 @@ func (m *managedExec) setAvailable(ok bool, cause string) {
 	}
 }
 
+// block records a permanent reason for "launcher unavailable": nothing managed or catalog is offered or started.
+func (m *managedExec) block(why string) {
+	m.blocked.Store(why)
+	m.setAvailable(false, why)
+}
+
 // unavailableCause is the last recorded reason.
 func (m *managedExec) unavailableCause() string {
 	s, _ := m.cause.Load().(string)
@@ -267,6 +357,10 @@ func (m *managedExec) unavailableCause() string {
 // probe asks the launcher for its list. Until it has succeeded once, it also sweeps: every cronhub-task unit left by a
 // previous runner process is stopped before any script or root work is claimed or fired (4.4, "Runner death").
 func (m *managedExec) probe(ctx context.Context) {
+	if why, _ := m.blocked.Load().(string); why != "" {
+		m.setAvailable(false, why)
+		return
+	}
 	reply, err := m.launcher.call(ctx, launcherRequest{Op: "list"})
 	switch {
 	case ctx.Err() != nil:
@@ -331,7 +425,23 @@ func (m *managedExec) probeFeatures(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	ok := err == nil && reply.OK && slices.Contains(reply.Features, launcherFeatureMemoryMax)
+	answered := err == nil && reply.OK
+	ok := answered && slices.Contains(reply.Features, launcherFeatureMemoryMax)
+	unknown := answered && !m.fixedCap && slices.Contains(reply.Features, launcherFeatureMemoryCapUnknown)
+	if err != nil {
+		unknown = m.capUnknown.Load() // no answer says nothing about the cap: keep the last report
+	}
+	if m.capUnknown.Swap(unknown) != unknown {
+		if unknown {
+			m.cause.Store("the launcher cannot compute the machine memory cap")
+			log.Printf("task launcher cannot compute the machine memory cap (host RAM unreadable or the cap is below 64 MiB): managed scripts and launcher catalog tasks are not offered; set execution.limits.non_root.memory_max (and root) to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
+		} else {
+			log.Printf("task launcher can compute the machine memory cap again: managed scripts and launcher catalog tasks are offered again")
+		}
+		if m.onChange != nil {
+			m.onChange()
+		}
+	}
 	if m.memoryMax.Swap(ok) != ok {
 		if ok {
 			log.Printf("task launcher supports per-job memory limits: advertising memory_max/1")
@@ -342,7 +452,7 @@ func (m *managedExec) probeFeatures(ctx context.Context) bool {
 			m.onChange()
 		}
 	}
-	return err == nil && reply.OK
+	return answered
 }
 
 func (m *managedExec) probeLoop(ctx context.Context, interval time.Duration) {
@@ -502,6 +612,10 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 		// Nothing started (policy_denied; a started Central attempt ends failed, see startedOutcome), and the log says
 		// why. The launcher's own log names the check.
 		return *configRefused(q.id, "the task launcher refused the account or root directory on this host; see its log")
+	case reply.Error == launcherErrMemory:
+		// Also a host-configuration refusal: nothing started and runner.json needs a fixed memory_max (the launcher
+		// returns it too for a default or percentage cap below 64 MiB).
+		return *configRefused(q.id, "the task launcher cannot determine the host memory (or the computed cap is below 64 MiB) and runner.json sets no fixed memory_max")
 	case !reply.OK:
 		log.Printf("task %s: the launcher refused the unit: %s", q.id, reply.Error)
 		return outcome{status: "failed"}

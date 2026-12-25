@@ -2,13 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // `webkit-runner setup` installs and enables the task launcher's socket when runner.json has catalog entries, opts in
@@ -36,6 +39,20 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
+	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
+	// that refusal.
+	userSet := runnerUnitUser(deps)
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		if _, err := os.Lstat(catalogLauncherDropInPath(unitDir)); err == nil {
+			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s is installed: the runner has no CAP_SETUID and would refuse to start. "+
+				"Remove catalog_exec from runner.json, or roll the switch back with `webkit-runner setup --catalog-launcher --undo`", catalogExecInProcess, catalogLauncherDropInPath(unitDir))
+		}
+		if userSet != "" {
+			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s sets %s: %s, and the runner would refuse to start (exit status 8). "+
+				"Remove User=/Group= from the unit, or remove catalog_exec from runner.json", catalogExecInProcess, runnerUnit, userSet, causeSystemd255)
+		}
+	}
 	if !setupNeedsLauncher(cfg) {
 		installed := false
 		for _, path := range []string{socket, service} {
@@ -62,7 +79,7 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		return nil
 	}
 	changed := false
-	for path, text := range map[string]string{socket: launcherSocketText, service: launcherServiceText} {
+	for path, text := range map[string]string{socket: expectedSocketText(unitDir), service: launcherServiceText} {
 		current, err := os.ReadFile(path)
 		if err == nil && bytes.Equal(current, []byte(text)) {
 			continue
@@ -96,8 +113,22 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		}
 	}
 	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
+	warnRunnerUser(deps, out)
 	warnReadWriteOverrides(cfg, deps, out)
 	return nil
+}
+
+// runnerUnitUser returns "User=<name>" when the runner unit sets User= (as systemd resolved it), "" when it does not or
+// systemd cannot be asked. warnRunnerUser (setup_check_linux.go) prints the full explanation; this is the guard's test.
+func runnerUnitUser(deps setupDeps) string {
+	v, err := deps.show("User", runnerUnit)
+	if err != nil {
+		return ""
+	}
+	if v = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "User=")); v != "" {
+		return "User=" + v
+	}
+	return ""
 }
 
 func writeUnitFile(path, text string) error {
@@ -118,15 +149,27 @@ func writeUnitFile(path, text string) error {
 
 func realSetupDeps() setupDeps {
 	return setupDeps{
-		unitDir:   defaultUnitDir,
-		systemctl: execSystemctl,
-		show:      execSystemctlShow,
-		readFile:  os.ReadFile,
-		stat:      os.Stat,
-		procDir:   "/proc",
-		binary:    installedBinary,
-		selfExe:   selfExecutable,
-		host:      systemHost,
+		unitDir:    defaultUnitDir,
+		systemctl:  execSystemctl,
+		show:       execSystemctlShow,
+		readFile:   os.ReadFile,
+		stat:       os.Stat,
+		procDir:    "/proc",
+		binary:     installedBinary,
+		selfExe:    selfExecutable,
+		host:       systemHost,
+		drain:      realDrainDeps(),
+		stateDirOK: stateDirOKForSetup,
+		ownerDrain: ownerDrainProbe,
+
+		tmpfilesDir:    defaultTmpfilesDir,
+		tmpfilesCreate: execSystemctlTmpfiles,
+		lstat:          os.Lstat,
+		probeRunner:    probeRunnerReads,
+		restoreRuntime: restoreRuntimeDir,
+		migrateState: func(_ context.Context, cfg config, toUser bool, out io.Writer) error {
+			return runMigrateState(cfg, toUser, realMigrateDeps(), out)
+		},
 	}
 }
 
@@ -144,4 +187,51 @@ func execSystemctl(args ...string) error {
 	cmd := exec.Command("systemctl", args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+func execSystemctlTmpfiles(path string) error {
+	cmd := exec.Command("systemd-tmpfiles", "--create", path)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+// restoreRuntimeDir puts the runtime directory back to what it was before systemd-tmpfiles changed it, through a
+// descriptor opened without following links (the runner user may own the directory by now). A directory that did not
+// exist is removed (rmdir: only when it is empty).
+func restoreRuntimeDir(path string, prev fs.FileInfo, prevErr error) error {
+	if prev == nil {
+		if errors.Is(prevErr, fs.ErrNotExist) {
+			if err := syscall.Rmdir(path); err != nil && !errors.Is(err, syscall.ENOENT) {
+				return err
+			}
+		}
+		return nil
+	}
+	st, ok := prev.Sys().(*syscall.Stat_t)
+	if !ok || !prev.IsDir() {
+		return nil
+	}
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Fchown(fd, int(st.Uid), int(st.Gid)); err != nil {
+		return err
+	}
+	return syscall.Fchmod(fd, uint32(prev.Mode().Perm())|uint32(specialModeBits(prev.Mode())))
+}
+
+func specialModeBits(m fs.FileMode) uint32 {
+	var b uint32
+	if m&fs.ModeSetgid != 0 {
+		b |= syscall.S_ISGID
+	}
+	if m&fs.ModeSetuid != 0 {
+		b |= syscall.S_ISUID
+	}
+	if m&fs.ModeSticky != 0 {
+		b |= syscall.S_ISVTX
+	}
+	return b
 }

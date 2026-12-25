@@ -1,7 +1,9 @@
 # ADR: Runner privilege — no setuid capabilities in the network-facing runner
 
 **Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
-in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented, see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented; the Phase 2
+mechanism (model selection by `CAP_SETUID`, `setup --catalog-launcher` and `--undo`) implemented, and the default flip
+done in `postinst` 2026-12-25 (pending release), see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -196,7 +198,7 @@ in the runner process; it needs its own unit or the launcher model.
 
 ### 2.2 Option A: runner keeps uid 0, holds no capabilities
 
-`webkit-runner.service` gets `CapabilityBoundingSet=` (empty; in Phase 2 through the drop-in of §3.1) and keeps `User=root`, the bus hiding, the ptrace-class
+`webkit-runner.service` gets `CapabilityBoundingSet=` (empty; in Phase 2 through the drop-in of §3.1) stays root (it sets no `User=`; managed-scripts.md 4.4 "systemd 255"), keeps the bus hiding, the ptrace-class
 filter and the self-check. The in-process catalog path is removed or disabled on systemd hosts.
 
 - **Closes the finding.** Without `CAP_SETUID`/`CAP_SETGID` the runner's fsuid is 0 for good. `/proc/<pid>/root` of a
@@ -238,7 +240,7 @@ filter and the self-check. The in-process catalog path is removed or disabled on
 `webkit-runner.service` gets `User=webkit-runner`, `Group=webkit-runner` (a system user, `useradd --system --no-create-home --shell /usr/sbin/nologin`; there is
 no deb or rpm today, so `packaging/postinst` creates it idempotently and the README gives the same command for manual
 installs; whether its uid must be the same on every host is Q12), `CapabilityBoundingSet=` (empty). The launcher is the
-only root CronHub service that is always present. Root work happens only in task units.
+only root CronHub service that is always present. Root work happens only in task units. `User=webkit-runner` with an empty bounding set is not affected by the systemd 255 `CAP_SETUID` drop (the runner holds no capability). `TestShippedUnitsSetNoUserOrGroup` then allows `User=webkit-runner`/`Group=webkit-runner` on the runner unit only and keeps refusing them on the launcher.
 
 - **Closes the finding and most of T25.** A non-root runner fails the uid comparison against every root process and
   every other user's process. It cannot take another fsuid. systemd refuses it unit management even if it reached the
@@ -374,8 +376,8 @@ the state between the interim PR and Phase 2 below.
 
 - **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
   withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
-  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 7 with the
-  new one).
+  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 12 with
+  `memory_max/1`, `catalog_root/1`, `catalog_digest/1` and `local_run_as/1`).
 - **The model travels as a capability name, never as a profile member.** The server decodes the profile strictly
   (`backend/control_machine.go:71-83`, `runnerProfile`). A new member such as `catalog_exec` would make current and
   older servers refuse the heartbeat, and the runner would step down to a heartbeat without capabilities
@@ -403,6 +405,20 @@ the state between the interim PR and Phase 2 below.
   default, so a missing `catalog_launcher/1` is not an outage. The capability is stored like any other and offers
   nothing; it is already in `capabilities` of the runner list and detail (OpenAPI `Runner.capabilities`). The UI badge
   for the model is follow-up work with the runner part of Phase 1. Older servers store the name and ignore it.
+- **Root catalog entries (T13, managed-scripts.md §4.3).** The center learns which catalog entries run as root without
+  a profile member either: each `tasks[]` item may carry `root: true`, with the capability `catalog_root/1`. The task
+  items are decoded strictly too, so this needs its own heartbeat level above the full one (`protoRootCatalog`): an
+  older server refuses the mark with 422 `unknown_field`, and the runner repeats the full level, with the profile,
+  without the marks and without `catalog_root/1`. A heartbeat without root entries is accepted by every server that
+  takes capabilities. The mark is advisory: the runner holds `runner.json`.
+- **Executable digest and Local `run_as` (T13 follow-ups, managed-scripts.md §4.3).** Each `tasks[]` item may carry
+  `sha256` with the capability `catalog_digest/1`, at one more heartbeat level above the root one
+  (`protoCatalogDigest`): an older server answers 422 `unknown_field`, and the runner repeats one level down, with the
+  root marks and `catalog_root/1` and without the digests, then probes the top level again like the others. The Local
+  report of a started catalog tick may carry `run_as` (`root` or `catalog`), announced by the capability
+  `local_run_as/1` (sent with `local_schedule/1`; no heartbeat level, an older server stores the name and ignores it);
+  a server that predates the field refuses it with 422 `unknown_field` and the runner drops it for good. The server
+  reads each only from a runner that advertises the capability.
 - **Runner and launcher of different versions.** The package upgrade replaces one binary, but a launcher process
   started earlier keeps its old code; `setup` restarts it only when its unit text changed (`setup_linux.go:74-80`). A
   new runner sends `launcher/2` and the old process answers `unsupported_version`, which means "launcher unavailable"
@@ -511,6 +527,11 @@ must succeed before the next:
 4. Setup installs `10-catalog-launcher.conf` and reloads systemd. The new capability set takes effect at the next
    runner start, which `postinst` performs after a drain.
 
+(Implemented, §3.4: the checks also refuse a `runner.json` that pins `catalog_exec: "in_process"`; after the reload
+setup confirms that the effective `CapabilityBoundingSet=` lost `CAP_SETUID` and otherwise takes its drop-in back. Run by
+an operator, setup then restarts the runner through `postinst`'s drain probe; `--no-restart` leaves the restart to
+`postinst`.)
+
 In `postinst` the flip runs **after** the launcher restart (step 3 above) and **before** the drain probe and restart
 (step 4), so the runner restarted by step 4 comes up with the new capability set.
 
@@ -528,7 +549,8 @@ the ownership. For a non-default `state_dir`, `migrate-state --to-user` runs aft
 
 1. drain;
 2. **revert `runner.json`** to members the older release knows;
-3. remove `10-catalog-launcher.conf` (Phase 2) or reinstall the older unit (Phase 3);
+3. remove `10-catalog-launcher.conf` (Phase 2: `webkit-runner setup --catalog-launcher --undo --no-restart`) or
+   reinstall the older unit (Phase 3);
 4. install the older binary;
 5. restart the launcher, then the runner.
 
@@ -567,7 +589,8 @@ stays `in_process` until Phase 2.
   `CAP_SETUID` rule of §3.1 is a TODO for Phase 2. In the launcher model the exec socket and the launcher client exist
   without the script opt-in; every catalog entry, Central and Local, goes through `prepareManaged` and `runUnit` with
   the key (`launcher/2`); output capture, kill, timeout and `RuntimeMaxSec=` are the script path's; the in-process
-  executor is replaced by a refusal; `checkUnitLimits` is skipped. The launcher counts as available only after the
+  executor is replaced by a refusal; `checkUnitLimits` is skipped. (The `CAP_SETUID` rule of §3.1 followed with the
+  Phase 2 mechanism, below.) The launcher counts as available only after the
   sweep **and** a `launcher/2` `features` reply; an `unsupported_version` answer (an old launcher process) or a start
   refused with it makes it unavailable at once and withholds the catalog keys. `job_id` is optional for non-root
   catalog. `webkit-runner setup` installs the launcher when `catalog_exec` is `launcher`. Advertisement as in §2.5.
@@ -588,11 +611,66 @@ stays `in_process` until Phase 2.
   webkit-runner.service` (any value is an override; drop-ins are read only to name the files) and warns when one exists and
   the machine has catalog entries or `catalog_exec: "launcher"`. A `BindPaths=` value is warned about too (task units do
   not inherit it). `setup` also reloads systemd when `NeedDaemonReload` is `yes` (`setup_check_linux.go`).
-- `setup --catalog-launcher --check` (read-only; the flip is not written, TODO Phase 2) prints a pass or fail line for
+- `setup --catalog-launcher --check` (read-only; the flip itself followed in Phase 2, below) prints a pass or fail line for
   each of: the launcher units match this release, the socket is enabled and active and a running launcher process runs the installed binary (no launcher request: it refuses peers outside the runner's cgroup); no `ReadWritePaths=`
   override remains (a failure to read the drop-ins is a failure); every catalog entry passes the host checks of the
   launcher model (`checkHost` with `catalog_exec` forced to `launcher`). All checks run; the exit status is non-zero
   when any fails.
+
+**Phase 2 mechanism (done; the default flip is pending Q11).** Built and tested, but nothing runs it by itself:
+
+- **Model selection at start** (`catalogmodel_linux.go`): `execution.catalog_exec` if set; otherwise `launcher` when
+  the process lacks `CAP_SETUID` (`CapEff` of `/proc/self/status`); otherwise `in_process`. The resolved model is
+  written into the runner's in-memory configuration, so the launcher client, `launcher/2`, the unit-limit check, the host
+  checks and the advertisement follow it; `runner.json` is not changed. `in_process` without `CAP_SETUID` refuses to
+  start with exit status 8, listed in `RestartPreventExitStatus=3 7 8` (a restart gets the same capability set). A probe
+  that cannot read the capabilities fails the start with status 1 (restarted), never guesses.
+- **systemd 255 state** (owner decision 2026-12-25, M1): the bounding set (`CapBnd`) holds `CAP_SETUID` but the
+  effective set does not, and the drop-in is absent: systemd 255 starts a unit with `User=` (even `root`),
+  `NoNewPrivileges=` and a seccomp filter that way. `in_process` cannot work there, and Q11 passed on all seven
+  distros, so the runner still selects `launcher`, but logs a warning at every start naming the cause and the fix
+  (remove `User=`/`Group=` from the unit). The exit-8 message names the same cause instead of `--undo`, and plain
+  `setup` warns about `User=` (PR #55's `warnRunnerUser`) and fails when `in_process` is pinned with it. PR #55
+  removed `User=`/`Group=` from the shipped units.
+- **`webkit-runner setup --catalog-launcher`** (`setup_flip_linux.go`): runs the `--check` checks (now also: `runner.json`
+  must not pin `catalog_exec: "in_process"`); on any FAIL writes nothing and exits non-zero. On PASS installs
+  `webkit-runner.service.d/10-catalog-launcher.conf` (`CapabilityBoundingSet=` and `AmbientCapabilities=` empty),
+  `daemon-reload`, confirms the effective `CapabilityBoundingSet=` no longer holds `CAP_SETUID` (else removes its
+  drop-in, reloads and fails; a value that names no capability counts as holding it), then restarts only through
+  `postinst`'s rule (and afterwards reads the new main process's `CapEff`, warning when it does not match): `drain --wait --timeout 0` and
+  `systemctl try-restart` when nothing is in flight; otherwise exit 4 (5 for a runner before 0.6) with the drop-in kept
+  and the drain commands printed. A stopped runner is not started; `--no-restart` stops after the check of the
+  effective set. Idempotent: no rewrite of an identical drop-in, a reload only on change or `NeedDaemonReload`, no
+  restart of a runner whose running process already lacks `CAP_SETUID`.
+- **`--undo`** removes the drop-in, reloads and restarts through the same probe; it runs no check. It warns when the
+  effective set still lacks `CAP_SETUID` (another drop-in) or `runner.json` sets `catalog_exec: "launcher"`.
+- Plain `setup` fails when the drop-in is installed and `runner.json` pins `in_process`, so `postinst` never restarts a
+  runner into the exit-8 refusal.
+- **Default flip (done 2026-12-25; pending release).** `postinst` runs `setup --catalog-launcher --no-restart` after
+  `setup` and the launcher try-restart and before its drain probe, so the single runner restart of the drain step applies
+  the drop-in (order: daemon-reload, setup, launcher try-restart, flip, drain probe, runner restart; a failed `setup`
+  still exits 1 and restarts nothing). A failed check never fails the package: the script prints the reason and leaves
+  the host on `in_process`. It skips the flip, with the reason on stderr, when: there is no `runner.json` yet;
+  `runner.json` pins `catalog_exec: "in_process"` (the operator opt-out); the script runs in a container (`systemd-detect-virt
+  --container` or `/.dockerenv`; the image keeps `in_process`, Q2); `/etc/os-release` `ID:VERSION_ID` is not one of
+  `ubuntu:20.04`, `22.04`, `24.04`, `debian:11`, `12`, `rocky:8`, `9` (Rocky point releases such as `8.10` count), the seven
+  distros on which Q11 passed in `docs/lab/catalog-launcher-lab-2026-12-25.md` (p95 added latency 0.35 to 0.60 s, 0 failed
+  starts in 200); or `systemctl --version` reports systemd below 239 (the oldest in that list is Rocky 8). The Q11 lab ran in containers only (cgroup v2, no SELinux); Rocky 8 and 9 rely on the 2026-12-24 VM lab for the helper path, and SELinux and cgroup v1 are not covered by the catalog-launcher lab. Any other
+  distribution needs its own Q11 run before it is added to the list in `packaging/postinst`. The flip is idempotent
+  (`setup` rewrites nothing identical). **The Phase 3 clock starts at the Phase 2 release; Phase 3 follows at least 30
+  days later (Q4).**
+- **T21 on a machine switched by the drop-in alone (done).** Such a runner resolves `launcher` without
+  `catalog_exec` in `runner.json`. The launcher now refuses a `launcher/1` `kind: "catalog"` start (`config_refused`)
+  on any signal of the launcher model: `catalog_exec: "launcher"` (as before); the drop-in `10-catalog-launcher.conf`
+  exists, or its presence cannot be checked; or the requesting runner process lacks `CAP_SETUID` in `CapEff` of
+  `/proc/<pid>/status`, or that cannot be read. The PID is the one the peer check authenticated, read in the same window
+  as its cgroup: under `SO_PEERPIDFD` while the pidfd pins it; without it (T26) the cgroup recheck after the request
+  refuses a PID that left the runner's cgroup, and a false "holds `CAP_SETUID`" would need the PID to be reused twice
+  within one request (no process inside the switched unit can hold the capability). The drop-in signal does not depend
+  on PIDs at all. `launcher/2` and script starts are unaffected.
+- Lab, before the default flip: the drop-in on every distro of §3.2 (systemd 239 to 255: an empty
+  `CapabilityBoundingSet=` and what `systemctl show` prints for it), a runner start without capabilities under the
+  shipped sandbox, and the Q11 gate.
 
 **Still in process, or not yet done (sub-PRs 3 to 5):**
 
@@ -604,8 +682,10 @@ stays `in_process` until Phase 2.
   launcher refuses every `launcher/1` `kind: "catalog"` start with `config_refused` (T21 closed there; the runner never
   sends one in that model). An in-process runner still draining when the operator switches `catalog_exec` on gets its
   `launcher/1` root catalog starts refused until it restarts; the switch needs a restart anyway.
-- Model resolution from `CAP_SETUID` and the start-time refusal of `in_process` without it (§3.1, Phase 2).
-- `setup --catalog-launcher` itself (the flip, Phase 2); only its `--check` is written (sub-PR 2).
+- Model resolution from `CAP_SETUID` and the start-time refusal of `in_process` without it (§3.1): **done** (Phase 2
+  mechanism, above).
+- `setup --catalog-launcher` itself (the flip) and `--undo`: **done** (Phase 2 mechanism, above); not run by `postinst`
+  and not the default until Q11 passes per distro.
 - Per-job `memory_max` for catalog revisions (the launcher refuses it for catalog, the backend for catalog revisions).
 - Heartbeat compatibility tests against R1, B6 and current server stand-ins for a catalog-only launcher runner (§6).
 - Backend: the `runner_launcher_unavailable` rule for catalog targets is merged (#43, §2.5); the UI badge for the model
@@ -628,6 +708,111 @@ stays `in_process` until Phase 2.
 - Catalog entries whose working directory or executable is under `/home` cannot run in a unit (`ProtectHome=yes`); the
   runner disables such a non-root entry in the launcher model (`config_refused`), it does not migrate it.
 
+### 3.5 Phase 3 implementation status
+
+Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the release step: no shipped unit sets
+`User=`, and no host has the `webkit-runner` user before `postinst` creates it.
+
+- **3A (state ownership, non-root `run`, root re-exec): done.** `runneruser_linux.go`.
+  - The identity is resolved by name from `/etc/passwd` (`lookupRunnerIdentity`), never from the euid. No entry means
+    "not ok", and every check then reduces to Phase 1/2 (a test pins this). Two entries are refused.
+  - `stateOwner` fixes who must own the state directory: the runner uid for a caller that is the runner user; root for
+    root `run` (a runner-owned directory is refused with the `migrate-state` hint, which 3C provides); for root `enroll`
+    and `drain`, the owner of the directory if it is 0 or the runner uid, otherwise a refusal.
+  - `trustedStateDir`: every ancestor root-owned and not group- or world-writable, the leaf an `Lstat`-checked
+    directory (no symlink) owned by the owner with mode exactly 0700. `readTrustedFileOwned` takes the owner and the
+    directory rule; `readTrustedFile` stays the root-only wrapper, so `runner.json`, the CA file and the token file are
+    never accepted from the runner user, and the kill switches are untouched.
+  - At start the runner user first walks the top level of the state directory and its known subdirectories (`attempts`,
+    `rejected`, `scripts`, `local`, `local/rejected`) and refuses any entry it does not own, naming the file, before it
+    creates or locks anything. This catches a root-created `runner.lock` or `credentials.json` that systemd's
+    all-or-nothing recursive `StateDirectory=` chown would never fix.
+  - The euid gate of `runCLI` is now `checkCaller`: root runs everything; the runner user runs `run`, and `enroll` and
+    `drain` only as the re-exec'd child (hidden `--as-owner`, refused for root). Any other uid gets the old message. A
+    non-root `run` refuses `in_process` (exit status 8) and names "non-root runner".
+  - Root `enroll` and `drain` on a runner-owned directory re-exec themselves (`execAsStateOwner`) as the runner uid and
+    gid with `Groups: []uint32{}`, a scrubbed environment and working directory `/`, so no root process writes below a
+    directory the runner owns. The enrollment token travels on standard input (`--token -`), never in argv. The parent
+    trusts only the exit status (4 and 5 keep their meaning for the `postinst` drain probe) and the text printed. The
+    parent checks the ancestors with `trustedParents` first. The child has no controlling terminal (`Setsid`), its
+    standard output and error are pipes the parent copies from with control characters removed (so a compromised runner
+    cannot drive root's terminal with escape sequences or `TIOCSTI`), every inherited descriptor from 3 up is marked
+    close-on-exec first, and cancelling the parent sends the child SIGTERM. The flag `--as-owner` is taken out of the
+    arguments before parsing, so `-h` does not list it.
+  - The drain probe of the `setup` flips (`restartRunnerForCapabilities`) on a runner-owned state directory runs as the
+    runner user too (`ownerDrainProbe`): root never runs `runDrain`, whose `ReadFile`/`ReadDir`/`Stat` follow symlinks
+    and open FIFOs, in process on such a directory.
+  - `setup`'s state-directory check accepts a root-owned or a runner-owned directory (`stateDirOKForSetup`).
+  - Not in 3A: the exec-socket and launcher peer changes (3B), `setup --runner-user`, `migrate-state` and rollback (3C),
+    the `postinst` step and the shipped drop-in (3D).
+- **3B (sockets, peer uid, `hidepid`, reserved group).** Everything on the IPC boundary of a non-root runner. The exec
+  socket lives in a setgid `/run/webkit-runner` (mode exactly 2750, owned by the runner, group root; shipped as
+  `packaging/webkit-runner.tmpfiles`, installed only by 3C); the socket is 0660 and takes group root from the directory.
+  The rule applies only when the runner's euid is not 0, so a root runner keeps `RuntimeDirectory=` and 0700/0600. The
+  peer check takes a `peerPolicy` (a function evaluated per connection): the exec socket accepts uid 0 only; the launcher
+  accepts uid 0 and the runner user's uid, read from `/etc/passwd` on every connection (a deleted user is refused at once;
+  a recreated one is accepted under its new uid only). Only the uid of `SO_PEERCRED` counts, never the gid. The exact
+  cgroup match, the pinned-PID read and the `CAP_SETUID` read (T21) are unchanged, and the Phase 3 drop-in
+  `20-runner-user.conf` is a second "launcher model" signal that refuses a `launcher/1` catalog start. Task units gain no
+  capability. A launcher socket unit variant (`SocketGroup=webkit-runner`, `SocketMode=0660`, otherwise identical,
+  `packaging/cronhub-task-launcher-runner-group.socket`, `launcherSocketTextRunnerGroup`) is shipped and not installed by
+  plain `setup`. On `/proc` mounted with `hidepid=1|2|invisible|noaccess|ptraceable` and no `gid=` option naming one of
+  the runner's groups, a non-root runner cannot read its helpers' PIDs: it logs the fix, withholds the catalog and
+  scripts (`managed.unavailable`, reason `proc_hidepid`, so the center shows `runner_launcher_unavailable`) and keeps
+  running. A task account (or catalog entry) that is a supplementary member of the group `webkit-runner`, by the member
+  list or through another passwd entry of its uid, is refused like the reserved uid and gid. On a host without the user
+  nothing changes. Not done here: writing the socket variant, the tmpfiles file and the drop-in (3C), the user (3D).
+  Group membership is matched by gid (any `/etc/group` line with the runner's gid or primary gid), not by name. Carry-forwards:
+  - 3C: the drop-in must reset `RuntimeDirectory=` and must not set `ProtectProc=` on the runner (it would hide the helpers
+    the same way `hidepid` does); the flip must check that the tmpfiles file is installed and `/run/webkit-runner` exists
+    with mode 2750 before it restarts the runner.
+  - Lab: a successful non-root `listen()` in the real setgid directory is not covered by unit tests (it needs root to make
+    the directory) and is a lab item.
+  - 3D operator notes: membership that comes from NSS (sssd, LDAP) rather than `/etc/group` and `/etc/passwd` is not seen by
+    the reserved-group check; document it.
+- **3C (operator mechanism: `setup --runner-user`, `migrate-state`, interlocks): done.** `setup_runneruser_linux.go`,
+  `migratestate_linux.go`. Nothing runs it before 3D.
+  - `setup --runner-user [--check|--undo] [--no-restart]` mirrors the Phase 2 switch: every check runs first and nothing is
+    written when one fails; then the tmpfiles file (`systemd-tmpfiles --create`, and `/run/webkit-runner` must be 2750,
+    owned by the runner, group root), the launcher socket variant (restart of the socket), the drop-in `20-runner-user.conf`
+    (`User=`, `Group=`, empty `CapabilityBoundingSet=`/`AmbientCapabilities=`, a reset `RuntimeDirectory=`,
+    `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), `daemon-reload`, a check of the effective unit (a wrong value
+    removes the drop-in again), and a restart only through the drain probe (exit 4/5), after which the new main process
+    must show the runner's uid and an empty `CapEff`. A failed step takes back everything this run wrote (drop-in, socket variant with a socket restart, tmpfiles file, and the owner and mode that tmpfiles gave `/run/webkit-runner`). The new process must also have no supplementary group (`Groups:`; the effective `SupplementaryGroups=` is empty too), and a flip whose restarted runner is not the runner uid with an empty `CapEff` exits non-zero. Plain `setup` keeps the runner-group socket while `20-runner-user.conf` exists, and the Phase 2 launcher check accepts it. The checks: the user
+    exists (never created here), is not uid 0, has its own group and no privileged group; the Phase 2 drop-in is installed
+    and in effect; the launcher units match; `runner.json` does not pin `in_process`; no `ReadWritePaths=` override
+    other than the exact value of the Phase 3 drop-in; no catalog entry or account on the reserved identity; the state
+    directory is the runner's with no foreign file, by a descriptor walk that opens nothing the runner planted (the default
+    directory may still be root's while the effective `StateDirectory=` is `webkit-runner`: systemd hands it over at the next
+    start; any other needs `migrate-state --to-user` first); `/proc` is not hidden; and a probe **re-exec'd as
+    the runner user** (`probe-read`, hidden `--as-owner`, no supplementary group) reads `runner.json`, the CA file and passes
+    `trustedExecutable` for every catalog entry.
+  - `--undo` drains, stops the runner, runs `migrate-state --to-root`, removes the drop-in and the tmpfiles file, writes the
+    0600 socket text back and starts the runner as root. A failed migration leaves the drop-in in place and the runner
+    stopped, so the command can be repeated. (The plan left the tmpfiles file and the socket variant in place; the owner's
+    scope for 3C removes them, which is what a downgrade to a release that rewrites the socket needs anyway.)
+    `setup --catalog-launcher --undo` is refused while `20-runner-user.conf` exists.
+  - The Phase 2 setup check's `ReadWritePaths=` rule exempts exactly `-/run/webkit-runner` when the only drop-in that
+    mentions the setting is `20-runner-user.conf`; the same value from another file, a prefix, or anything more is still
+    an override. `warnRunnerUser` is silent for `User=webkit-runner` with an empty effective bounding set.
+  - `migrate-state --to-user|--to-root [--config PATH]` (root): refuses while the runner unit is active, `runner.lock` is
+    held (the lock is then kept for the whole run) or any process has the runner uid (real, effective, saved or fs id; with no runner user, the uid of the directory owner). The top directory must be 0700 and owned by root or the runner. It opens the state directory without
+    following a link and walks down with `openat(O_PATH|O_NOFOLLOW)` and then `O_NOFOLLOW` on each entry, changing owner
+    and mode on the descriptor (`fchown`, `fchmod`). It refuses symlinks, FIFOs, sockets, devices, a regular file with
+    `st_nlink > 1`, a setuid or setgid file (the plan cleared the setuid bit; a state directory holds none), and an entry
+    on another filesystem. A first pass only checks, so a refusal changes nothing. Directories get 0700 and files 0600; it
+    prints every change and is idempotent. The default directory is accepted (OQ3).
+    Follow-up (security review): a group- or other-writable entry and a POSIX ACL (`system.posix_acl_access`,
+    `system.posix_acl_default`) are no longer refused. A refusal forced the operator to run `chmod -R go-w` or
+    `setfacl -bR` as root over a tree the runner owns, tools that are less careful about links than this one. The check
+    pass records them; pass 2, which runs under the held `runner.lock` with no live owner-uid process and fixes each
+    directory before listing it, clears them on the open descriptor (`fchmod`; `removexattr` on `/proc/self/fd/N`) and
+    prints `repaired PATH: ...` for each. The state-directory check of `setup --runner-user` (`checkTreeOwnedBy`) runs
+    while the runner may run, so it keeps refusing such entries and names the fix: stop the runner, run
+    `migrate-state --to-user`.
+  - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,
+    `STATE-REFUSE`, `ROLLBACK`, `UPGRADE`) stop skipping and become runnable.
+
 ## 4. Owner decisions
 
 All twelve were **approved by the owner on 2026-12-24 with the recommended defaults below, except Q5**, which the owner changed (see its row).
@@ -646,6 +831,15 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | Q10 | Accept the backend change (§2.5): the extended incident and the fleet/runner view from `catalog_launcher/1`, with no migration and no profile member? Runners send the capability regardless; older servers store it and ignore it. | **Approved:** yes, shipped with Phase 1, server first as usual. |
 | Q11 | What p95 catalog start-latency budget is the go/no-go gate for Phase 2? Measured claim-to-exec, through the launcher against in-process, per distro (§6). | **Approved:** **p95 added latency ≤ 1 s on every supported distro, with 0 failed starts in 200.** Phase 2 does not ship on a distro that misses it. |
 | Q12 | Must the `webkit-runner` uid be the same on every host (a reserved number), or is any system uid fine? | **Approved: any system uid.** Nothing crosses hosts: the launcher resolves the name locally, and file ownership is per host. Fix a number only if images or backups are copied between hosts. |
+
+**Phase 3 decisions (owner, 2026-12-25):**
+
+- **OQ1: delivery as a drop-in.** Phase 3 ships as the setup-installed `webkit-runner.service.d/20-runner-user.conf`, not as a
+  change of the base unit. `User=` moves into the base unit in a later release.
+- **OQ2: release gate.** Phase 3 is released when the fleet view shows no `in_process` runner, at least 30 days after the
+  Phase 2 release, and the Phase 3 lab is green. A fallback date applies only if one machine blocks for more than 2 weeks.
+  Enforced in 3D (`postinst`), not by `setup --runner-user`.
+- **OQ3: `migrate-state` on the default directory.** Allowed, as a repair tool, with the same refusals (the unit inactive).
 
 ## 5. Effect on the threat rows of managed-scripts.md §10
 

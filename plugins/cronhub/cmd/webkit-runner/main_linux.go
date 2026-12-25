@@ -15,6 +15,15 @@ import (
 	"time"
 )
 
+// Seams of runCLI: the caller's euid, /etc/passwd, the configuration reader and the two process probes.
+var (
+	geteuidFn                = os.Geteuid
+	readPasswdFn             = os.ReadFile
+	loadConfigFn             = loadConfig
+	requireNoNewPrivilegesFn = requireNoNewPrivileges
+	processCapsFn            = processCaps
+)
+
 func main() {
 	// The launcher and the task helper make themselves non-dumpable before anything else (managed-scripts.md 4.4).
 	if len(os.Args) > 1 && (os.Args[1] == "launcher" || os.Args[1] == "task-exec") {
@@ -32,28 +41,23 @@ func main() {
 	defer stop()
 	if err := runCLI(ctx, os.Args[1:], os.Stdin); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		if errors.Is(err, errReenrollRequired) {
-			os.Exit(exitReenrollRequired)
-		}
-		if errors.Is(err, errDrainPending) {
-			os.Exit(exitDrainPending)
-		}
-		if errors.Is(err, errDrainUnsupported) {
-			os.Exit(exitDrainUnsupported)
-		}
-		if errors.Is(err, errBusReachableAtStart) {
-			os.Exit(exitBusReachableAtStart)
-		}
-		if errors.Is(err, errBusReachable) {
-			os.Exit(exitBusReachable)
-		}
-		os.Exit(1)
+		os.Exit(exitStatus(err))
 	}
 }
 
+// exitStatus maps an error of runCLI to the process exit status (the unit's RestartPreventExitStatus= lists 3, 7, 8).
+func exitStatus(err error) int {
+	for _, m := range exitCodes {
+		if errors.Is(err, m.err) {
+			return m.code
+		}
+	}
+	return 1
+}
+
 func runCLI(ctx context.Context, args []string, input io.Reader) error {
-	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup") {
-		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher --check]); " +
+	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup" && args[0] != "migrate-state" && args[0] != "probe-read") {
+		return errors.New("usage: webkit-runner {run|enroll|drain|setup|migrate-state} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher | --runner-user] [--check | --undo] [--no-restart]; migrate-state: --to-user | --to-root); " +
 			"webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -63,11 +67,33 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		token = flags.String("token", "", "one-time enrollment token, or - to read standard input")
 		tokenFile = flags.String("token-file", "", "protected file containing the one-time enrollment token")
 	}
-	var wait, catalogLauncher, check *bool
+	// The internal flag of the re-exec'd child is taken out of the arguments before parsing, so -h never shows it.
+	asOwner := false
+	if args[0] == "enroll" || args[0] == "drain" || args[0] == "probe-read" {
+		rest := make([]string, 0, len(args))
+		for _, a := range args[1:] {
+			if a == "--"+asOwnerFlag || a == "-"+asOwnerFlag {
+				asOwner = true
+				continue
+			}
+			rest = append(rest, a)
+		}
+		args = append([]string{args[0]}, rest...)
+	}
+	var wait *bool
+	var sf setupFlags
 	var timeout *time.Duration
 	if args[0] == "setup" {
-		catalogLauncher = flags.Bool("catalog-launcher", false, "Phase 2 preparation: with --check, report whether catalog entries can run in task units")
-		check = flags.Bool("check", false, "with --catalog-launcher: only report, change nothing; exit non-zero when a check fails")
+		flags.BoolVar(&sf.catalogLauncher, "catalog-launcher", false, "Phase 2 switch: check, then install the drop-in 10-catalog-launcher.conf (empty CapabilityBoundingSet=) and restart the runner after a drain probe")
+		flags.BoolVar(&sf.runnerUser, "runner-user", false, "Phase 3 switch: check, then run the runner as the user "+runnerUserName+" (drop-in 20-runner-user.conf, tmpfiles file, launcher socket variant) and restart it after a drain probe; with --undo the rollback")
+		flags.BoolVar(&sf.check, "check", false, "with --catalog-launcher or --runner-user: only report, change nothing; exit non-zero when a check fails")
+		flags.BoolVar(&sf.undo, "undo", false, "with --catalog-launcher or --runner-user: remove the drop-in (rollback) and restart the runner after a drain probe")
+		flags.BoolVar(&sf.noRestart, "no-restart", false, "with --catalog-launcher or --runner-user: change the drop-in and reload systemd, but leave the runner restart to the caller")
+	}
+	var toUser, toRoot *bool
+	if args[0] == "migrate-state" {
+		toUser = flags.Bool("to-user", false, "give the state directory to the "+runnerUserName+" user (directories 0700, files 0600)")
+		toRoot = flags.Bool("to-root", false, "give the state directory back to root (rollback of the Phase 3 switch)")
 	}
 	if args[0] == "drain" {
 		wait = flags.Bool("wait", false, "wait until no attempt is in flight")
@@ -82,23 +108,47 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected additional runner arguments")
 	}
-	if os.Geteuid() != 0 {
-		return errors.New("runner supervisor requires root to isolate task credentials")
+	euid := uint32(geteuidFn())
+	id, idErr := lookupRunnerIdentity(readPasswdFn)
+	if err := checkCaller(euid, args[0], asOwner, id, idErr); err != nil {
+		return err
 	}
-	cfg, err := loadConfig(*path)
+	if args[0] == "probe-read" {
+		return runProbeRead(*path, int(euid), os.Stdout)
+	}
+	if args[0] == "migrate-state" && *toUser == *toRoot {
+		return errors.New("migrate-state needs exactly one of --to-user and --to-root")
+	}
+	cfg, err := loadConfigFn(*path)
 	if err != nil {
 		return err
 	}
+	if args[0] == "migrate-state" {
+		return runMigrateState(cfg, *toUser, realMigrateDeps(), os.Stdout)
+	}
 	if args[0] == "setup" {
-		return dispatchSetup(ctx, cfg, *path, *catalogLauncher, *check, realSetupDeps(), os.Stdout)
+		return dispatchSetup(ctx, cfg, *path, sf, realSetupDeps(), os.Stdout)
+	}
+	// Who must own the state directory (runner-privilege.md 2.3). On a host without the runner user, or with a
+	// root-owned directory, this is root and everything below is the Phase 1/2 behaviour.
+	owner, reexec, err := resolveStateAccess(euid, args[0], cfg.StateDir, id)
+	if err != nil {
+		return err
+	}
+	if reexec {
+		return reexecAsOwner(ctx, id, args[0], *path, token, tokenFile, wait, timeout, input)
 	}
 	if args[0] == "drain" {
-		if err := trustedDirectories(cfg.StateDir); err != nil {
-			return fmt.Errorf("check runner state directory: %w", err)
+		if owner == 0 {
+			if err := trustedDirectories(cfg.StateDir); err != nil {
+				return fmt.Errorf("check runner state directory: %w", err)
+			}
+		} else if err := trustedStateDir(cfg.StateDir, owner); err != nil {
+			return fmt.Errorf("check runner state directory: %w (%s)", err, migrateStateHint)
 		}
 		return runDrain(ctx, cfg.StateDir, *wait, *timeout, os.Stdout, realDrainDeps())
 	}
-	state, err := openStateStore(cfg.StateDir)
+	state, err := openStateStoreAs(cfg.StateDir, owner)
 	if err != nil {
 		return err
 	}
@@ -124,8 +174,17 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	drainSignal := make(chan os.Signal, 1)
 	signal.Notify(drainSignal, syscall.SIGUSR1)
 	defer signal.Stop(drainSignal)
-	if err := requireNoNewPrivileges(); err != nil {
+	if err := requireNoNewPrivilegesFn(); err != nil {
 		return err
+	}
+	// The catalog model is fixed for the life of the process (runner-privilege.md 3.1): runner.json, else the
+	// capability set the unit gave the runner. Everything below reads the resolved value.
+	if cfg, err = applyCatalogModel(cfg, processCapsFn); err != nil {
+		return err
+	}
+	if euid != 0 && !cfg.Execution.catalogLauncher() {
+		return fmt.Errorf("%w: non-root runner (the %s user) has no uid drop and runs catalog entries through the launcher only; set execution.catalog_exec to \"launcher\"",
+			errCatalogInProcessWithoutSetuid, runnerUserName)
 	}
 	// The unit hides systemd's unit-management endpoints. Reachable at start means the unit does not hide them: refuse
 	// to run (status 7, not restarted). Reachable later means a path came back: stop (status 6, so Restart= rebuilds
@@ -155,7 +214,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
-	creds, err := cfg.loadCredentials()
+	creds, err := cfg.loadCredentialsAs(owner)
 	if err != nil {
 		return err
 	}
@@ -174,13 +233,14 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		// catalog) and the startup sweep has stopped every task unit left by an earlier process, none is advertised
 		// or started.
 		server := newExecServer(execSocketPath, identifyPeer)
+		server.groupAccess = groupAccessFor(os.Geteuid())
 		if err := server.listen(); err != nil {
 			return fmt.Errorf("open the exec socket %s: %w", execSocketPath, err)
 		}
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
-		service.managed.needV2 = cfg.Execution.catalogLauncher()
-		service.managed.onChange = service.heartbeatSoon
+		service.managed.fixedCap = cfg.Execution.fixedMemoryCap()
+		wireManaged(service, service.managed, cfg.Execution.catalogLauncher(), hostProcHidden())
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}
 	go func() {
@@ -205,10 +265,9 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 func newServiceRunner(cfg config, client *apiClient, state *stateStore, patterns []*regexp.Regexp, configPath string) *runner {
 	cfg = prepareRunConfig(cfg)
 	runTask := runAsTaskUser
+	// cfg.Execution.CatalogExec is the model runCLI resolved at start (resolveCatalogModel), not only runner.json's.
 	if cfg.Execution.catalogLauncher() {
-		// TODO(runner-privilege.md 3.1, Phase 2): also select the launcher model when catalog_exec is unset and the
-		// process lacks CAP_SETUID, and refuse in_process without it. Phase 1 selects it by catalog_exec only.
-		log.Printf("catalog model: launcher (execution.catalog_exec); catalog entries run in cronhub-task units through launcher/2")
+		log.Printf("catalog model: launcher; catalog entries run in cronhub-task units through launcher/2")
 		runTask = refuseInProcess
 	} else if len(cfg.Tasks) > 0 {
 		log.Printf("catalog model: in_process; catalog entries run in the runner's own cgroup")
@@ -222,6 +281,25 @@ func newServiceRunner(cfg config, client *apiClient, state *stateStore, patterns
 func refuseInProcess(_ context.Context, t task, _ int, _ []*regexp.Regexp) outcome {
 	log.Printf("catalog entry %q reached the in-process path in the launcher model; it is not run", t.ID)
 	return outcome{status: "failed"}
+}
+
+// reexecAsOwner continues enroll or drain as the runner user. The parent reads the enrollment token itself (the token
+// file is root-owned) and hands it over on standard input.
+func reexecAsOwner(ctx context.Context, id runnerIdentity, cmd, configPath string, token, tokenFile *string, wait *bool, timeout *time.Duration, input io.Reader) error {
+	var stdin io.Reader
+	haveToken := false
+	if cmd == "enroll" {
+		value, err := readEnrollmentToken(*token, *tokenFile, input)
+		if err != nil {
+			return err
+		}
+		stdin, haveToken = strings.NewReader(value), true
+	}
+	var timeoutArg string
+	if cmd == "drain" && *timeout >= 0 {
+		timeoutArg = timeout.String()
+	}
+	return execAsStateOwner(ctx, id, ownerArgs(cmd, configPath, cmd == "drain" && *wait, timeoutArg, haveToken), stdin, os.Stdout, os.Stderr)
 }
 
 func readEnrollmentToken(token, file string, input io.Reader) (string, error) {

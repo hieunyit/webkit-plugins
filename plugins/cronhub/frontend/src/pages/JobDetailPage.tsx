@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '@hieunyit/webkit-core';
 import { DetailPage, DetailPageFallback, PageContainer } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
+import { CatalogRootTargets } from '../components/CatalogRootTargets';
 import { LocalOwnersPanel } from '../components/LocalOwnersPanel';
 import { RevisionHistory } from '../components/RevisionHistory';
 import { RevisionStateBadge, RootBadge } from '../components/badges';
@@ -35,6 +36,13 @@ export default function JobDetailPage() {
     queryFn: () => api.GET('/cronhub/jobs/{id}', { path: { id: jobId }, query: { scope_id: scopeId } }),
   });
   const job = jobQuery.data;
+  // The job shows its latest revision; for a catalog job that read says which targets run the entry as root (ADR 4.3).
+  const catalog = !!job && (job.task_kind ?? 'catalog') === 'catalog';
+  const latest = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, jobId, job?.latest_revision_id ?? ''],
+    enabled: !!scopeId && catalog && !!job?.latest_revision_id,
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions/{revision}', { path: { id: jobId, revision: job?.latest_revision_id ?? '' }, query: { scope_id: scopeId } }),
+  });
   if (!job) {
     const failure = scopeId ? jobQuery.error : outsideScope();
     return <DetailPageFallback onBack={back} backLabel={t('job.backToList')} isLoading={jobQuery.isLoading} error={failure} onRetry={isNotFound(failure) ? undefined : () => void jobQuery.refetch()} />;
@@ -76,6 +84,7 @@ export default function JobDetailPage() {
             <div><dt className="font-medium">{t('job.offlineMinutes')}</dt><dd>{job.offline_ttl_seconds ? Math.round(job.offline_ttl_seconds / 60) : t('common.notSet')}</dd></div>
           )}
         </dl>
+        {catalog && latest.data && <CatalogRootTargets root={latest.data.root_target_ids ?? []} unreported={latest.data.root_unreported_target_ids ?? []} />}
         {job.mode === 'local' && <LocalOwnersPanel job={job} />}
         <RevisionHistory job={job} />
       </DetailPage>

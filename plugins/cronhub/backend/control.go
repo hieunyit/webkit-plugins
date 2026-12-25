@@ -151,10 +151,11 @@ var auditLabels = map[string][2]string{
 	"machine_start":  {"Runner bắt đầu lần chạy", "Runner started attempt"},
 	"machine_result": {"Runner báo kết quả lần chạy", "Runner reported attempt result"},
 
-	"machine_local_assign":    {"Runner nhận quyền chạy lịch cục bộ", "Runner took ownership of a local schedule"},
-	"machine_local_release":   {"Runner trả quyền chạy lịch cục bộ", "Runner released a local schedule"},
-	"machine_local_pause_ack": {"Runner xác nhận tạm dừng lịch cục bộ", "Runner acknowledged the pause of a local schedule"},
-	"machine_local_report":    {"Runner báo kết quả lần chạy cục bộ", "Runner reported a local run"},
+	"machine_local_assign":          {"Runner nhận quyền chạy lịch cục bộ", "Runner took ownership of a local schedule"},
+	"machine_local_release":         {"Runner trả quyền chạy lịch cục bộ", "Runner released a local schedule"},
+	"machine_local_pause_ack":       {"Runner xác nhận tạm dừng lịch cục bộ", "Runner acknowledged the pause of a local schedule"},
+	"machine_local_report":          {"Runner báo kết quả lần chạy cục bộ", "Runner reported a local run"},
+	"machine_local_run_as_mismatch": {"Runner báo chạy không root nhưng danh mục đánh dấu root", "Runner reported a non-root run of an entry its catalog marks as root"},
 
 	"acknowledge_incident": {"Xác nhận đã nhận sự cố", "Acknowledge incident"},
 	"resolve_incident":     {"Đóng sự cố", "Resolve incident"},
@@ -189,10 +190,10 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 			fields = append([]string{"version"}, scriptAuditFields[o.op]...)
 		}
 		if o.op == "approve" {
-			fields = append(fields, "approval_kind", "script_author_approved")
+			fields = append(fields, "approval_kind", "script_author_approved", "root_target_ids")
 		}
 		if o.op == "publish" {
-			fields = append(fields, "approval_kind", "script_author_approved")
+			fields = append(fields, "approval_kind", "script_author_approved", "root_target_ids")
 		}
 		// Script revisions (section 4.3): the account and the pinned version ride on every revision write and
 		// transition; a Manual run also records its values.
@@ -204,19 +205,22 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
-	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields(append([]string{"version", "revision_id", "approval_kind", "script_author_approved"}, revisionScriptAuditFields...)...))
+	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields(append([]string{"version", "revision_id", "approval_kind", "script_author_approved", "root_target_ids"}, revisionScriptAuditFields...)...))
 	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
 		fields := []string{"runner_id", "generation", "revision_id"}
 		if op == "start" {
-			fields = append(fields, "run_as", "script_digest")
+			fields = append(fields, "run_as", "script_digest", "code_ref")
 		}
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}
-	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report"} {
+	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report", "local_run_as_mismatch"} {
 		fields := []string{"runner_id", "generation", "revision_id", "job_id", "attempt_id"}
 		if op == "local_report" {
-			fields = append(fields, "run_as", "script_digest")
+			fields = append(fields, "run_as", "script_digest", "code_ref")
+		}
+		if op == "local_run_as_mismatch" {
+			fields = append(fields, "run_as", "catalog_root")
 		}
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}
@@ -236,6 +240,11 @@ func (p *Plugin) controlWrites(router module.Router) {
 			// Router-enforced 415 (merge-patch only) and 428 (If-Match missing); the handler still compares the version (412).
 			register = router.PATCH
 			opts = append(opts, module.MergePatch(), module.RequireIfMatch())
+		}
+		if o.op == "bind" || o.op == "reenroll" {
+			// The response carries a one-time enrollment token. TransactionalReplay already keeps it out of the host
+			// Idempotency-Key store; NoReplayStore says so explicitly in case that flag's semantics ever change.
+			opts = append(opts, module.NoReplayStore())
 		}
 		register("/cronhub"+o.path, p.humanChange(o), opts...)
 	}

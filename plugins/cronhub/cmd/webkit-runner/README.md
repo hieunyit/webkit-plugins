@@ -189,8 +189,9 @@ committed it, the old pair is already retired, the retry is refused with
 401 and the heartbeat probe is refused too, which the runner reports as "probably lost" with exit status 3. Only
 then is manual recovery needed: revoke the binding credential, issue a fresh
 enrollment token, stop the service and run `enroll` again. The unit sets
-`RestartPreventExitStatus=3 7`, so systemd does not restart a runner that only
-re-enrollment (3) or a fixed unit (7, see "Build and configure") can fix; apply the same rule to a container restart policy.
+`RestartPreventExitStatus=3 7 8`, so systemd does not restart a runner that only
+re-enrollment (3), a fixed unit (7, see "Build and configure") or a fixed `runner.json` or unit (8, `catalog_exec:
+"in_process"` without `CAP_SETUID`, see "Phase 2 switch") can fix; apply the same rule to a container restart policy.
 Keep the state directory and its attempt record during recoveries. A lost
 response to the first enrollment has no old credential to retry and always
 needs a fresh token.
@@ -199,7 +200,9 @@ For a container build, use `docker build -t webkit-runner ./cmd/webkit-runner`
 from the plugin directory. Mount the protected configuration and persistent
 state directory, enable `no-new-privileges`, restrict Linux capabilities to
 `SETUID`, `SETGID` and `KILL`, and install the local catalog executables
-into the runner image. Restrict supervisor network egress to DNS and the
+into the runner image. The container runs catalog entries in process: without `SETUID` the runner would select the
+launcher model, which a container does not have, and withhold its catalog; setting `execution.catalog_exec:
+"in_process"` there makes a missing capability a refused start (exit status 8) instead. Restrict supervisor network egress to DNS and the
 configured Webkit HTTPS endpoint as appropriate for your deployment.
 
 The image starts the runner under [tini](https://github.com/krallin/tini)
@@ -249,8 +252,20 @@ the request, so the runner and server clocks do not need to agree.
 | --- | --- |
 | Accepted | Lease restored to 2 minutes from the server clock; the next renewal is due in a third of that. |
 | Network error, timeout, 408, 429, 5xx, 401, unusable body | Retried with the same event and number, sooner than the regular interval (1 s growing to 15 s) but never later than half of the remaining lease. If the lease runs out first the attempt is lost. |
-| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown`. The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
+| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown` (see below for the one exception, an operator cancel). The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
 | 404 or 405 without the `not_found` code (a server without the route) | Not renewed; the attempt keeps its original 2-minute lease, as before this feature. |
+
+An operator cancel is the one exception: it leaves the attempt in
+`cancel_requested`, where renewal answers 409 `lease_lost` but check answers
+`canceled`. After a `lease_lost` the runner makes one check before it kills the
+task. The runner advertises `cancel_signal/1`, and a server that knows it adds
+`cancel_requested` to the check answer: true only for an explicit operator
+cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
+attempt that reconcile already made `unknown`, a revocation, an expired lease)
+or a failed check it ends `unknown`. A server that does not send the member
+keeps the previous rule: `canceled` alone ends `cancelled`. `lease_expired`,
+`lease_revoked` and the other refusals never consult the check. The periodic
+check is unchanged: it stops the run on `canceled`, whatever the cause.
 
 Upgrade the server first: a runner configured with tasks longer than 120 s
 needs a server that offers renewal. Older runners are unaffected by it.
@@ -367,13 +382,14 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
    installs, updates or removes the task launcher units (idempotent). It is skipped, with a note, when `runner.json`
    does not exist yet (first install).
 2. `systemctl try-restart cronhub-task-launcher.service` (no drain needed).
-3. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
+3. The Phase 2 flip (below).
+4. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
    flight; otherwise it leaves the old binary running and prints the drain commands above (for a runner before 0.6 it
    prints the wait-then-restart command instead). There is no blocking `ExecReload`. The probe and the restart are two
    commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
    (drain it first, as above); an older one cannot.
 
-**If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 and 3 do not run
+**If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 to 4 do not run
 and the script exits 1: the binary is already replaced, so restarting the launcher or the runner would load it with a
 file it refuses and take the runner down. A running runner and launcher keep running their old binaries with the
 configuration they started with; a stopped runner stays stopped, and the script says which. Fix `runner.json` (or roll
@@ -394,8 +410,30 @@ script); the second is harmless.
 `webkit-runner setup --catalog-launcher --check` is the read-only preparation for the later switch of catalog entries
 to task units: it reports whether the launcher units match this release, the socket is enabled and active and a running launcher
 process runs the installed binary (it does not ask the launcher, which serves the runner's cgroup only; `launcher/2`
-support shows as the runner's `task_launcher/1` advertisement), whether any effective `ReadWritePaths=` remains, and whether every catalog entry is valid for task units; it exits non-zero when one
-check fails and changes nothing. The switch itself is not part of this release.
+support shows as the runner's `task_launcher/1` advertisement), whether any effective `ReadWritePaths=` remains, whether every catalog entry is valid for task units,
+and whether `runner.json` pins `catalog_exec: "in_process"`; it exits non-zero when one check fails and changes nothing.
+`webkit-runner setup --catalog-launcher` (without `--check`) is the switch itself: see "Phase 2 switch" below. **From
+this release the post-install script runs it** (step 3 below; `docs/architecture/runner-privilege.md` Q9, Q11).
+
+**Step 3, the flip:** `webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json`,
+between the launcher restart and the drain probe; the runner restart of the next step then applies the drop-in with
+one restart. It is best effort: when a check fails, it prints the reason, changes nothing, leaves the host on
+`in_process` and the package install continues (exit 0). It is skipped, with a reason on stderr, when `runner.json`
+does not exist yet, pins `execution.catalog_exec` to `"in_process"`, the script runs in a container, the distribution
+(`/etc/os-release` `ID` and `VERSION_ID`) is not Ubuntu 20.04, 22.04 or 24.04, Debian 11 or 12, or Rocky Linux 8 or 9
+(the hosts on which the Q11 latency gate passed), or systemd is older than 239. The step is idempotent.
+An install by hand repeats it as written, then does step 4.
+
+**Opt-out and rollback of the default flip.** To keep a host on the in-process model, set
+`"execution": { "catalog_exec": "in_process" }` in `runner.json` **before** the upgrade: the flip is skipped (a
+container image keeps `in_process` as well). On a host that is already flipped, first `webkit-runner setup
+--catalog-launcher --undo` (removes the drop-in, reloads systemd and restarts the runner through a drain probe), then pin
+`in_process`; plain `setup` refuses to pass with the pin while the drop-in is installed, so the runner is never restarted
+into the exit-8 refusal. `--undo` alone does not persist: without the pin the next upgrade flips the host again. On a host that
+still runs a release without `execution.catalog_exec` (Phase 1, the release with `launcher/2`, introduced it; an older decoder
+rejects the member), add the pin immediately before installing the new package, or upgrade first and then run `--undo` and add
+the pin. In
+Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 release) removes `in_process`.
 
 ### Upgrade notes
 
@@ -421,7 +459,15 @@ check fails and changes nothing. The switch itself is not part of this release.
   those too, and logs the level it settled on. Only a 422 that names an unknown
   field steps down, and a runner below the full level tries the full one again
   every 10 minutes and after each credential renewal, so a server upgraded in
-  place is noticed without a restart. Without the profile (a server that has
+  place is noticed without a restart. The newest level adds `root: true` to each
+  catalog entry that runs as uid 0, and the capability `catalog_root/1`; a
+  server before root catalog reporting refuses the mark, and the runner then
+  sends the full level (profile included) without the marks. A machine without
+  root catalog entries never steps down for this. One level above that, each catalog entry carries `sha256` (the
+  SHA-256 of its executable, at most 256 MiB, cached by file stamp) with the capability `catalog_digest/1`; a server
+  that does not know it refuses the member and the runner steps down one level, keeping the root marks. A Local report
+  of a started catalog tick carries `run_as` (`root` or `catalog`, capability `local_run_as/1`); a server that refuses
+  it gets the report again without it, and the runner stops sending it. Upgrade the server before the runners: the server treats the first digested reference of an already-started root entry as a silent baseline. Without the profile (a server that has
   `long_run/1` but not the slots protocol) the runner still advertises `long_run/1`,
   so that server sends `max_run_seconds` and the ceiling and runs may last up to 6 h;
   the runner keeps one Central slot and checks attempt by attempt. Without
@@ -464,10 +510,10 @@ check fails and changes nothing. The switch itself is not part of this release.
        -p User=<task-user> <executable> <args>
      ```
 
-  The package replaces the unit file, so `systemctl daemon-reload` is part of
-  the usual drain, install and start. A copied unit under
-  `/etc/systemd/system/` overrides the packaged one and needs the lines added
-  by hand. The runner refuses to start without them (status 7).
+  The runner unit is installed by hand or by configuration management (nothing
+  replaces it on upgrade), so replace it with this release's copy and run
+  `systemctl daemon-reload` as part of the usual drain, install and start. An
+  older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 
@@ -602,6 +648,15 @@ the explanation there. A refused attempt that already started at the center ends
   limit of its unit and never raise it: the unit gets the smaller of the two. `tasks_max` defaults to 256 non-root and
   1024 root. Leave `memory_max` out to follow the RAM, as the example above does.
   A runner advertises `memory_max/1`, so the center sends a per-job limit to it and to no older runner.
+  If the launcher cannot determine the host's RAM, or the default or percentage cap comes out below 64 MiB, it refuses the
+  start with `memory_cap_unknown`; the runner reports that as `config_refused` like the other host-check refusals (set a
+  fixed `memory_max` in `runner.json`). The launcher's `features` reply also lists `memory_cap_unknown` when it cannot
+  compute the cap (an older launcher never does, which the runner reads as "fine"). Unless `runner.json` sets a fixed byte
+  `memory_max` for the classes in use, the runner then stops advertising `task_launcher/1`, `managed_script/1`,
+  `memory_max/1` (`catalog_launcher/1` stays, as for a launcher that is down, so the unavailable-launcher incident
+  still fires), refuses managed and launcher catalog starts, and logs one line saying to set a
+  fixed `memory_max` or fix the host memory reading. In-process catalog entries are unaffected. The next probe restores
+  the capabilities when the cap is computable.
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.
@@ -671,8 +726,9 @@ unit, exactly as root entries and scripts run:
 ]
 ```
 
-* `catalog_exec` is `"in_process"` (the default) or `"launcher"`. The runner reads it at start; this release never
-  picks `"launcher"` by itself. Neither `managed_scripts` nor `allow_root` is needed for non-root entries.
+* `catalog_exec` is `"in_process"` or `"launcher"`. The runner reads it at start. When it is not set, the runner picks
+  by its capability set: `"in_process"` while it holds `CAP_SETUID` (the shipped unit), `"launcher"` without it (after
+  the Phase 2 switch below). Neither `managed_scripts` nor `allow_root` is needed for non-root entries.
 * Run `webkit-runner setup` after setting it: setup installs the launcher when `catalog_exec` is `"launcher"`, as it
   does for scripts and root. Restart the launcher after every package upgrade
   (`systemctl try-restart cronhub-task-launcher.service`): an older launcher process answers `unsupported_version` to the
@@ -725,6 +781,129 @@ stopped at a failed `setup`, the same applies: the old runner is still running, 
 older binary and restart as above. An older release's postinst does not run `setup`; the launcher units that `setup`
 installed stay and are harmless.
 
+### Phase 2 switch
+
+`webkit-runner setup --catalog-launcher` moves a machine to the launcher model without a `runner.json` member
+(`docs/architecture/runner-privilege.md` 3.1, 3.3). The post-install script runs it on every upgrade
+(`--no-restart`, see "Drain and upgrade runbook") on the seven distributions on which the Q11 latency gate passed, and an
+operator can run it by hand on any host.
+
+1. It runs every check of `--check` and prints them. **If one fails it changes nothing** and exits non-zero: the
+   runner keeps `CAP_SETUID CAP_SETGID CAP_KILL` and its catalog model.
+2. It installs `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf`, whose empty
+   `CapabilityBoundingSet=` (and `AmbientCapabilities=`) takes every capability from the runner, and runs
+   `systemctl daemon-reload`.
+3. It reads the effective `CapabilityBoundingSet=` of `webkit-runner.service`. If it still holds `CAP_SETUID` (a drop-in
+   sorted later adds it back) or cannot be read (a value that names no capability counts as holding it), it removes
+   its drop-in again, reloads and fails.
+4. It restarts the runner only through the drain probe of the post-install script: `drain --wait --timeout 0`, then
+   `systemctl try-restart webkit-runner` when nothing is in flight. With attempts in flight it restarts nothing, keeps
+   the drop-in (the runner gets it at its next start), prints the drain commands and exits 4 (5 for a runner before
+   0.6). A stopped runner is not started. `--no-restart` stops after step 3 and leaves the restart to the caller.
+   After a restart it reads the new main process's `CapEff`: it reports "restarted with the new capability set" only
+   when that matches, and warns otherwise.
+
+**Between the switch and the restart** (exit 4, or `--no-restart`) the old runner keeps running in process with its
+capabilities, but the drop-in is already installed, so the launcher refuses that runner's root catalog starts (the
+older start in which the runner names the executable) with `config_refused`: those attempts are reported `policy_denied` (a started Central attempt ends `failed`) until the
+restart. Non-root catalog entries (in process) and scripts are unaffected. Drain and restart soon, or
+pause the machine's root catalog jobs first.
+
+It is idempotent: an identical drop-in is not rewritten, systemd is reloaded only when something changed or
+`NeedDaemonReload` says so, and a running runner that already lacks `CAP_SETUID` is not restarted. Running it again
+after exit 4 finishes the restart.
+
+At start the runner resolves its catalog model in this order: `execution.catalog_exec` if set; otherwise `launcher`
+when the process lacks `CAP_SETUID` in its effective set; otherwise `in_process`. It logs the result (`catalog model:
+launcher (...)`). With `catalog_exec: "in_process"` and no `CAP_SETUID` it refuses to start with **exit status 8**,
+which the unit lists in `RestartPreventExitStatus=` (a restart gets the same capability set); the message names the
+cause and the way out (remove the member, or undo the switch; or, in the systemd 255 case below, remove `User=`/`Group=`
+from the unit). Plain `webkit-runner setup` fails on the same combinations (the drop-in, or `User=` on the runner unit,
+with `in_process` pinned), so the post-install script never restarts a runner into that refusal.
+
+**A unit with `User=` on systemd 255** (see "systemd 255 note" below) starts the runner without `CAP_SETUID` in its
+effective set, although the bounding set still holds it. In-process catalog execution cannot work then, so a runner
+without `catalog_exec` selects the launcher model there too, but logs at every start: `WARNING: ... the unit sets User=
+with NoNewPrivileges and a seccomp filter; systemd 255 drops CAP_SETUID; remove User=/Group= from webkit-runner.service
+...; running the catalog through the launcher meanwhile`. The fix is the one in that note.
+
+After the switch `catalog-concurrency.conf` is no longer needed. The launcher refuses the older catalog start in which
+the runner names the executable (`config_refused`) on such a machine too: while the drop-in exists, or when the
+requesting runner process lacks `CAP_SETUID` (or either cannot be checked), not only when `runner.json` sets
+`catalog_exec: "launcher"`.
+
+**Rollback** of the switch: `webkit-runner setup --catalog-launcher --undo` removes the drop-in, reloads systemd and
+restarts the runner through the same drain probe (idempotent; it runs no check, so it works whatever state the machine
+is in). It warns when another drop-in still empties the bounding set, and when `runner.json` sets `catalog_exec:
+"launcher"` (the runner then keeps the launcher model). For a downgrade to a release before the switch, the order is
+(`docs/architecture/runner-privilege.md` 3.3, "Rollback"):
+
+1. drain: `webkit-runner drain --wait --config /etc/webkit-runner/runner.json`;
+2. revert `runner.json` to members the older release knows (remove `catalog_exec` and every entry's
+   `read_write_paths`), when Phase 1 members were added;
+3. `webkit-runner setup --catalog-launcher --undo --no-restart` (with the binary that is still installed);
+4. install the older binary;
+5. `systemctl try-restart cronhub-task-launcher.service`, then `systemctl start webkit-runner`.
+
+Without a downgrade, `--undo` restores the capabilities, but **it does not persist**: the next package upgrade runs the
+flip again unless `"execution": { "catalog_exec": "in_process" }` is pinned in `runner.json`. A pin needs a release that knows
+`execution.catalog_exec` (Phase 1, the release with `launcher/2`; the configuration decoder rejects unknown fields, so an
+older runner and launcher refuse a `runner.json` with the pin). On a host that still runs an older release, add the pin immediately before installing the new package, or upgrade first, then run `--undo` and add the pin. Writable paths that entries need in process go back into a
+`ReadWritePaths=` override of `webkit-runner.service`.
+
+### Phase 3: the runner as the user `webkit-runner` (opt-in for now)
+
+`webkit-runner setup --runner-user` runs the runner as the unprivileged system user `webkit-runner` with no capability
+(`docs/architecture/runner-privilege.md` 2.3, 3.5). **Nothing runs it automatically yet**: the package does not create
+the user and `postinst` does not call it (sub-PR 3D, held until at least 30 days after the Phase 2 release, with no
+`in_process` runner left in the fleet view and a green Phase 3 lab). It is for pilot machines and the lab.
+
+Prerequisites: the Phase 2 switch is done (the launcher model is required), and you created the user yourself (setup never
+creates it): `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner`.
+Never add it to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`, `systemd-journal`...), and keep `/proc` free of `hidepid`
+unless the mount has `gid=` for its group.
+
+    webkit-runner setup --runner-user --check      # report only: PASS or FAIL per check, nothing changed
+    webkit-runner setup --runner-user [--no-restart]
+
+1. **Checks (all run, nothing is written if one fails):** the user exists, is not uid 0, has a group of its own and no
+   privileged group; the Phase 2 drop-in is installed and in effect; the launcher units match; `runner.json` does not pin
+   `in_process`; no `ReadWritePaths=` override besides the `-/run/webkit-runner` that the Phase 3 drop-in sets; no catalog
+   entry or account uses the reserved identity; the state directory is the runner's with nothing foreign in it, checked by a
+   descriptor walk that never follows or opens what the runner planted (or the default directory while the effective
+   `StateDirectory=` is `webkit-runner`, which systemd then hands over at the next start; any other root-owned directory needs
+   `migrate-state --to-user` first); `/proc` is not hidden; and a **probe run as the runner user** can read `runner.json`, the CA file and every catalog
+   executable (a read as root would pass on files the runner cannot open).
+2. It installs `/etc/tmpfiles.d/webkit-runner.conf`, runs `systemd-tmpfiles --create` and verifies that
+   `/run/webkit-runner` is `2750`, owned by `webkit-runner`, group `root`.
+3. It installs the runner-group variant of the launcher socket (`SocketGroup=webkit-runner`, `SocketMode=0660`) and
+   restarts the socket, before the runner changes, so a draining root runner keeps its launcher.
+4. It installs `webkit-runner.service.d/20-runner-user.conf` (`User=`, `Group=`, empty `CapabilityBoundingSet=` and
+   `AmbientCapabilities=`, a reset `RuntimeDirectory=`, `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), reloads
+   systemd and verifies the effective unit (User, Group, empty bounding set, `RuntimeDirectory=` and `SupplementaryGroups=`,
+   the runtime directory in `ReadWritePaths=`). If anything in steps 2 to 4 fails, everything this run wrote is taken back (the
+   drop-in, the socket variant with a socket restart, the tmpfiles file, and the owner and mode of `/run/webkit-runner`).
+5. It restarts the runner only through the drain probe (exit 4 with attempts in flight, 5 for a runner before 0.6), then
+   reads the new main process: it succeeds only for the runner's uid with an empty `CapEff` and no supplementary group
+   (`Groups:`, which also catches NSS membership), and **exits non-zero otherwise**. `--no-restart` stops after step 4.
+   Plain `webkit-runner setup` keeps the runner-group socket while the drop-in exists, so an upgrade does not revert it.
+
+It is idempotent. systemd 255's `User=` with `NoNewPrivileges=yes` and seccomp drops `CAP_SETUID`; that does not matter
+here because the runner holds no capability at all.
+
+`webkit-runner migrate-state --to-user|--to-root [--config PATH]` hands the state directory to the runner user or back to
+root. It is the only root process that writes into a tree the runner owns, so it refuses unless the runner unit is
+inactive, no process of the runner's uid (or, when the user is gone, of the directory owner) exists and `runner.lock` is free (it then holds the lock for the whole run); the top directory must be 0700 and owned by root or the runner; it walks with `openat(O_NOFOLLOW)` and refuses
+symlinks, FIFOs, sockets, devices, hard-linked files, setuid or setgid files and entries on another filesystem (nothing is changed when it refuses). Group- or other-writable entries and POSIX ACLs
+(`system.posix_acl_access`, `system.posix_acl_default`) are **repaired, not refused**: the check pass records them and the second pass, under the held lock with no live runner-uid process, locks each directory down (owner, `fchmod` to 0700/0600, ACLs removed through `/proc/self/fd/N`) before it lists it. So the operator never has to run `chmod -R go-w` or `setfacl -bR` over a tree the runner owns. Every repair is printed (`repaired PATH: chmod 0666 -> 0600 ...`, `repaired PATH: removed the POSIX ACL (...)`) and counted in the summary line. `setup --runner-user` and `--check` run while the runner may be running, so their state-directory check still **refuses** such entries and says: stop the runner, then run `migrate-state --to-user`. It
+sets directories to 0700 and files to 0600, prints each change, and is idempotent. It also serves the default directory, as a
+repair tool.
+
+**Rollback:** `webkit-runner setup --runner-user --undo` drains, stops the runner, runs `migrate-state --to-root`, removes the
+drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
+as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
+(a non-root runner cannot be in process): undo Phase 3 first.
+
 ### Kill switch
 
 Create `/etc/webkit-runner/deny-scripts` or `/etc/webkit-runner/deny-root` (any content, owner or mode; a file that
@@ -747,6 +926,22 @@ attempt as `failed`, `killed` or `unknown`; it can never report a success it did
 systemd 239 or later. Proven in containers on Ubuntu 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 with cgroup v2
 (`docs/lab/r3r4-lab-2026-12-24.md`); cgroup v1 or hybrid hosts (Rocky 8 default, Ubuntu 20.04 default) and SELinux
 enforcing still need a VM proof. A host without systemd (containers) runs catalog tasks only.
+
+### systemd 255 note (Ubuntu 24.04)
+
+The shipped units must not set `User=` or `Group=` (`webkit-runner.service`, `cronhub-task-launcher.service`). On systemd 255
+(Ubuntu 24.04), `User=`, even `User=root`, together with `NoNewPrivileges=yes` and any seccomp-based setting drops `CAP_SETUID`
+from the runner's permitted set, and the catalog uid drop fails with `setresuid failed: Operation not permitted`. A system
+service runs as root without it. If you keep your own copy of the unit or a drop-in, do not add `User=`. Check the running
+runner (bit 7, `CAP_SETUID`, must be set; `...e0` with the shipped bounding set):
+
+```sh
+grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status
+```
+
+On a host the Phase 2 flip switched (the drop-in `10-catalog-launcher.conf` exists) `CapPrm` and `CapEff` are 0 by design: the check above applies to hosts that stay on `in_process`; for flipped hosts see the pilot runbook check P11.
+
+A host with the old units: the runner unit is the one that matters, and no post-install step replaces it (it is installed by hand or by your configuration-management tool under `/etc/systemd/system/`). Replace `/etc/systemd/system/webkit-runner.service` with this release's copy, run `systemctl daemon-reload`, then restart the runner through a drain (Drain and upgrade runbook). The launcher units are rewritten by `webkit-runner setup --config /etc/webkit-runner/runner.json`, which the package's post-install script runs; `webkit-runner setup --catalog-launcher --check` reports a launcher unit that differs from this release. Then check `CapPrm` as above. Plain `setup` also warns when the runner unit sets `User=`.
 
 ### Known limits on cgroup v1 and older kernels
 

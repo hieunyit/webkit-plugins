@@ -61,6 +61,10 @@ type localRun struct {
 	Tick      time.Time `json:"tick"`
 	EventID   string    `json:"event_id"`
 	StartedAt time.Time `json:"started_at"`
+	// RunAs is what the run was, for a catalog tick (runAsRoot or runAsCatalog), known from the start. It is kept in
+	// memory only: the state file is decoded strictly, so a runner downgrade must not meet a member it does not know.
+	// A run recovered after a restart has none and its report carries none (the center then falls back to its catalog).
+	RunAs string `json:"-"`
 }
 
 // localPending is the one tick a queue job keeps while its predecessor runs (managed-scripts.md 3.2): it starts when
@@ -160,6 +164,9 @@ type localReport struct {
 	LogTruncated bool       `json:"log_truncated,omitempty"`
 	// Reason says why (kill_switch, draining, launcher_unavailable); omitted for a server that does not know it.
 	Reason string `json:"reason,omitempty"`
+	// RunAs, local_run_as/1: what a started catalog tick actually was, "root" or "catalog" (the entry's own account).
+	// It is sent only with a started outcome of a catalog job, and dropped for good by a server that refuses it.
+	RunAs string `json:"run_as,omitempty"`
 }
 
 type localHolding struct {
@@ -580,6 +587,14 @@ func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, ti
 		return noSlot, outcome{}
 	}
 	started := localRun{Tick: tick, EventID: event, StartedAt: now}
+	if job.TaskKind != taskKindScript {
+		// What this run is, decided with the entry that is about to run (local_run_as/1): the center does not have to
+		// guess it later from a catalog that may have changed.
+		started.RunAs = runAsCatalog
+		if t.root() {
+			started.RunAs = runAsRoot
+		}
+	}
 	job.Runs = append(job.Runs, started)
 	if err := s.saveLocked(); err != nil {
 		job.removeRun(event)
@@ -716,6 +731,7 @@ func (s *localScheduler) execute(ctx context.Context, job *localJobState, limit 
 		report.Reason = result.reason
 	} else {
 		report.StartedAt = &started
+		report.RunAs = run.RunAs
 	}
 	if status != "unknown" && status != "policy_denied" {
 		report.FinishedAt = &finished

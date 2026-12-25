@@ -275,6 +275,8 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     run_as: z.string(),
     arguments: ArgumentValuesSchema,
     script: RevisionScriptSchema.nullable(),
+    root_target_ids: z.array(z.uuid()).nullable().optional(),
+    root_unreported_target_ids: z.array(z.uuid()).nullable().optional(),
   }))();
 
 export const JobRevisionListSchema = /* @__PURE__ */ (() =>
@@ -424,12 +426,14 @@ export const MutationSchema = /* @__PURE__ */ (() =>
     sha256: z.string().optional(),
   }))();
 
-export const TaskRefSchema = /* @__PURE__ */ (() =>
+export const HeartbeatTaskSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     task_id: z.string(),
     task_version: z.string(),
     policy_id: z.string(),
     policy_version: z.string(),
+    root: z.boolean().optional(),
+    sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')).optional(),
   }))();
 
 export const CatalogItemSchema = /* @__PURE__ */ (() =>
@@ -439,6 +443,7 @@ export const CatalogItemSchema = /* @__PURE__ */ (() =>
     task_version: z.string(),
     policy_id: z.string(),
     policy_version: z.string(),
+    root: z.boolean(),
   }))();
 
 export const CalendarJobSchema = /* @__PURE__ */ (() =>
@@ -515,7 +520,7 @@ export const HeartbeatSchema = /* @__PURE__ */ (() =>
     runner_id: z.uuid(),
     scope_id: z.uuid(),
     environment: z.string(),
-    tasks: z.array(TaskRefSchema).optional(),
+    tasks: z.array(HeartbeatTaskSchema).optional(),
     capabilities: z.array(z.string().regex(new RegExp('^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$'))).max(16).optional(),
     profile: z.strictObject({
       slots: z.int().min(1).max(16).optional(),
@@ -558,6 +563,7 @@ export const AttemptsCheckReplySchema = /* @__PURE__ */ (() =>
       attempt_id: z.uuid(),
       canceled: z.boolean(),
       expires_at: z.iso.datetime({ offset: true }).optional(),
+      cancel_requested: z.boolean().optional(),
       ceiling_remaining_seconds: z.int().optional(),
       code: z.string().optional(),
     })),
@@ -746,6 +752,7 @@ export const LocalReportSchema = /* @__PURE__ */ (() =>
     log: z.string().max(65536).optional(),
     log_truncated: z.boolean().optional(),
     reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable', 'config_refused']).optional(),
+    run_as: z.enum(['root', 'catalog']).optional(),
   }))();
 
 export const LocalReportReplySchema = /* @__PURE__ */ (() =>
@@ -780,6 +787,7 @@ export const LeaseSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     canceled: z.boolean(),
     expires_at: z.iso.datetime({ offset: true }),
+    cancel_requested: z.boolean().optional(),
     ceiling_remaining_seconds: z.int().optional(),
   }))();
 
