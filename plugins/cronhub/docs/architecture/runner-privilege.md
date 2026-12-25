@@ -808,10 +808,16 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     shell `nologin`, no other group) and runs `webkit-runner setup --runner-user --no-restart`. A skip, a failed
     creation or a failed flip prints why and never fails the install; the host stays on Phase 2 (setup takes back what it
     wrote, and the user is harmless). The user is not created on a host that fails a gate.
-  - The runner refuses `in_process` when it has catalog entries, is not in a container (the marker `/run/systemd/container`,
-    `/.dockerenv`, or `container=` in PID 1's environment; the container exemption is decided, §4) and its own cgroup is the
-    unit's (the last path component is `webkit-runner.service`, so a custom `Slice=` counts; on cgroup v1 the `name=systemd`
-    line is read; exit status 8, in `RestartPreventExitStatus=`). Detection fails closed: unreadable means "not a container". The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
+  - The runner refuses `in_process` when it has catalog entries, is not in a container and its own cgroup is the unit's (the
+    last path component is `webkit-runner.service`, so a custom `Slice=` counts; on cgroup v1 the `name=systemd` line is read;
+    exit status 8, in `RestartPreventExitStatus=`). The container exemption is decided (§4) and has **one signal**: plain
+    `setup`, which runs as root outside the sandbox, records the verdict (`/run/systemd/container`, `/.dockerenv`, or
+    `container=` in PID 1's environment) in `/etc/webkit-runner/container` (root-owned, 0644, the container type inside) and
+    removes the file on a host that is not a container; setup fails if it cannot write it for a container. The runner reads the file
+    with the trusted-file rules (root-owned regular file, not writable by others, root-owned directories), so a non-root runner
+    cannot forge it, plus `/.dockerenv` for the image. The live signals cannot be used inside the unit (`/run/systemd` is hidden,
+    `/proc/1/environ` needs ptrace access, and system containers have no `/.dockerenv`). A missing or untrusted marker means
+    "not a container" (fail closed). Setup's own gate uses the same verdict it has just recorded. The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
     release), not a check of the Phase 3 drop-in: a drop-in check would leave exactly the hosts that did not flip (pinned
     `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
     is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or
@@ -825,7 +831,9 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     false shell, shadow password `!`/`*`, uid below `UID_MIN`, home `/nonexistent` or none, a group without listed members and
     not the primary group of another account); otherwise the check fails and `postinst` leaves the host on Phase 2.
   - `postinst` runs the Phase 3 step only in a run of its own: a host whose Phase 2 drop-in this run has just installed
-    gets Phase 3 at the next upgrade (Q4: one phase per release).
+    gets Phase 3 at the next upgrade (Q4: one phase per release). Known minor case: if a first run flipped Phase 2 and then
+    failed later (so `dpkg --configure -a` re-runs the script), the re-run finds the drop-in already there and does Phase 3 in
+    the same upgrade. That is accepted: both flips were already allowed by the gate and each is checked and reversible.
 
 ## 4. Owner decisions
 

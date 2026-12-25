@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -80,33 +81,97 @@ func ownCgroupIsUnit(read func(string) ([]byte, error)) bool {
 	return false
 }
 
-// containerHost reports a container the way flip_gate does (`systemd-detect-virt --container`, /.dockerenv): systemd
-// writes the container type to /run/systemd/container (visible to setup, hidden from the runner by the unit's
-// TemporaryFileSystem=/run/systemd), and PID 1 keeps container= in its environment (a root runner reads it; a
-// non-root runner never runs in process anyway). Unreadable means "not a container" (fail closed).
-func containerHost(read func(string) ([]byte, error), exists func(string) bool) bool {
-	if data, err := read("/run/systemd/container"); err == nil && strings.TrimSpace(string(data)) != "" {
-		return true
+// The container verdict has one source, recorded by plain `setup`, so that the setup gate and the runtime check cannot
+// disagree. Inside the runner unit the live signals are out of reach: /run/systemd/container is hidden by
+// TemporaryFileSystem=/run/systemd:ro, /proc/1/environ needs ptrace access, and /.dockerenv exists under Docker only (LXC,
+// LXD, Proxmox and nspawn have none). So `setup`, which runs as root outside the sandbox, writes the type of container to
+// the marker file below (root-owned, 0644) and removes the file on a host that is not a container; the runner reads it with the
+// trusted-file rules (a root-owned regular file nobody else can write, in root-owned directories), so a non-root runner cannot
+// forge it. /.dockerenv stays as an additional runtime signal for the container image. A marker that is missing, unreadable,
+// or not trusted means "not a container" (fail closed: the refusal applies).
+const containerMarkerName = "container"
+
+var (
+	containerMarkerPath = "/etc/webkit-runner/" + containerMarkerName
+	// Who must own the marker and how its directories are checked: root and trustedDirectories (variables for the tests).
+	containerMarkerOwner    uint32 = 0
+	containerMarkerDirCheck        = trustedDirectories
+)
+
+// detectContainerKind is the live verdict of setup (outside the unit): the type systemd recorded in /run/systemd/container,
+// "docker" for /.dockerenv, or container= in PID 1's environment (an extra positive signal: a failure to read it never changes
+// the verdict). "" is not a container.
+func detectContainerKind(read func(string) ([]byte, error), exists func(string) bool) string {
+	if data, err := read("/run/systemd/container"); err == nil {
+		if kind := strings.TrimSpace(string(data)); kind != "" {
+			return kind
+		}
 	}
 	if exists("/.dockerenv") {
-		return true
+		return "docker"
 	}
 	if data, err := read("/proc/1/environ"); err == nil {
 		for _, kv := range strings.Split(string(data), "\x00") {
 			if v, ok := strings.CutPrefix(kv, "container="); ok && v != "" {
-				return true
+				return v
 			}
 		}
 	}
-	return false
+	return ""
 }
+
+// containerExistsFn is a variable for the tests.
+var containerExistsFn = osExists
 
 func osExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
+// containerAtRuntime is the runner's verdict: the trusted marker written by setup, or /.dockerenv.
+func containerAtRuntime() bool {
+	if data, err := readTrustedFileOwned(containerMarkerPath, 64, false, containerMarkerOwner, containerMarkerDirCheck); err == nil && strings.TrimSpace(string(data)) != "" {
+		return true
+	}
+	return containerExistsFn("/.dockerenv")
+}
+
+// setupContainerKind is setup's verdict from its own deps.
+func setupContainerKind(deps setupDeps) string {
+	return detectContainerKind(deps.readFile, func(p string) bool { _, err := deps.stat(p); return err == nil })
+}
+
+// syncContainerMarker records the verdict of setupContainerKind in deps.containerMarker (empty: not recorded, as in unit
+// tests of other things): the file is written when it differs, and removed on a host that is not a container. It fails when a
+// container's marker cannot be written, because the runner would then not know it is exempt and would refuse to start.
+func syncContainerMarker(deps setupDeps, out io.Writer) (kind string, err error) {
+	kind = setupContainerKind(deps)
+	if deps.containerMarker == "" {
+		return kind, nil
+	}
+	if kind == "" {
+		switch err := os.Remove(deps.containerMarker); {
+		case err == nil:
+			fmt.Fprintf(out, "removed %s (this host is not a container)\n", deps.containerMarker)
+		case !errors.Is(err, os.ErrNotExist):
+			return kind, fmt.Errorf("remove %s: %w", deps.containerMarker, err)
+		}
+		return kind, nil
+	}
+	want := kind + "\n"
+	if have, err := os.ReadFile(deps.containerMarker); err == nil && string(have) == want {
+		if info, err := os.Lstat(deps.containerMarker); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0o644 {
+			return kind, nil
+		}
+	}
+	if err := writeUnitFile(deps.containerMarker, want); err != nil {
+		return kind, fmt.Errorf("record that this host is a container (%s): %w; the runner could not tell and would refuse in_process", deps.containerMarker, err)
+	}
+	fmt.Fprintf(out, "recorded container type %q in %s (in_process stays allowed here)\n", kind, deps.containerMarker)
+	return kind, nil
+}
+
 // checkInProcessUnderSystemd refuses the resolved model "in_process" when the runner has catalog entries and runs in
 // its unit's cgroup outside a container. The presence of /run/systemd/system is no test: the unit hides it.
-func checkInProcessUnderSystemd(model string, tasks int, read func(string) ([]byte, error), exists func(string) bool) error {
-	if !refuseInProcessUnderSystemd || model != catalogExecInProcess || tasks == 0 || !ownCgroupIsUnit(read) || containerHost(read, exists) {
+func checkInProcessUnderSystemd(model string, tasks int, read func(string) ([]byte, error), container func() bool) error {
+	if !refuseInProcessUnderSystemd || model != catalogExecInProcess || tasks == 0 || !ownCgroupIsUnit(read) || container() {
 		return nil
 	}
 	return fmt.Errorf("%w: set execution.catalog_exec to \"launcher\" (or remove it and run `webkit-runner setup --catalog-launcher`); only containers keep in_process", errCatalogInProcessUnderSystemd)
@@ -117,7 +182,7 @@ func checkInProcessUnderSystemd(model string, tasks int, read func(string) ([]by
 // CAP_SETUID. It fails closed: when `systemctl show` fails the bounding set is unknown and counts as holding it.
 func setupWouldRunInProcess(cfg config, deps setupDeps) (bool, string) {
 	if !refuseInProcessUnderSystemd || len(cfg.Tasks) == 0 || cfg.Execution.CatalogExec == catalogExecLauncher ||
-		containerHost(deps.readFile, func(p string) bool { _, err := deps.stat(p); return err == nil }) {
+		setupContainerKind(deps) != "" {
 		return false, ""
 	}
 	if cfg.Execution.CatalogExec == catalogExecInProcess {
@@ -134,7 +199,7 @@ func setupWouldRunInProcess(cfg config, deps setupDeps) (bool, string) {
 // pins "launcher" the model is in_process.
 func undoWouldRunInProcess(cfg config, deps setupDeps) bool {
 	return refuseInProcessUnderSystemd && len(cfg.Tasks) > 0 && cfg.Execution.CatalogExec != catalogExecLauncher &&
-		!containerHost(deps.readFile, func(p string) bool { _, err := deps.stat(p); return err == nil })
+		setupContainerKind(deps) == ""
 }
 
 // setupInProcessRefusal is the early failure of plain `setup` for such a machine. Nothing is changed and postinst stops

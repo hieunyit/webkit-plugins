@@ -25,8 +25,6 @@ func fakeReads(files map[string]string) func(string) ([]byte, error) {
 	}
 }
 
-func noPath(string) bool { return false }
-
 const unitV2 = "0::/system.slice/webkit-runner.service\n"
 
 // 3D, runner-privilege.md 3.1: under systemd (the unit's own cgroup) in_process is refused for a runner with catalog
@@ -35,38 +33,31 @@ func TestInProcessRefusedUnderSystemdOnly(t *testing.T) {
 	for name, tc := range map[string]struct {
 		model, cgroup string
 		tasks         int
-		extra         map[string]string
-		dockerenv     bool
+		container     bool
 		refused       bool
 	}{
-		"systemd unit, in_process":              {catalogExecInProcess, unitV2, 1, nil, false, true},
-		"trailing slash":                        {catalogExecInProcess, "0::/system.slice/webkit-runner.service/\n", 1, nil, false, true},
-		"custom slice":                          {catalogExecInProcess, "0::/foo.slice/webkit-runner.service\n", 1, nil, false, true},
-		"cgroup v1 name=systemd":                {catalogExecInProcess, "12:cpu,cpuacct:/\n1:name=systemd:/system.slice/webkit-runner.service\n0::/\n", 1, nil, false, true},
-		"cgroup v1 with a controller list":      {catalogExecInProcess, "2:name=systemd,cpu:/system.slice/webkit-runner.service\n", 1, nil, false, true},
-		"no catalog entries":                    {catalogExecInProcess, unitV2, 0, nil, false, false},
-		"launcher":                              {catalogExecLauncher, unitV2, 1, nil, false, false},
-		"docker cgroup":                         {catalogExecInProcess, "0::/\n", 1, nil, false, false},
-		"nested path":                           {catalogExecInProcess, "0::/docker/abc123\n", 1, nil, false, false},
-		"other unit":                            {catalogExecInProcess, "0::/system.slice/other.service\n", 1, nil, false, false},
-		"below the unit":                        {catalogExecInProcess, "0::/system.slice/webkit-runner.service/x\n", 1, nil, false, false},
-		"a controller line that is not systemd": {catalogExecInProcess, "4:cpu:/system.slice/webkit-runner.service\n", 1, nil, false, false},
-		"cgroup unreadable":                     {catalogExecInProcess, "", 1, nil, false, false},
-		"system container (marker)":             {catalogExecInProcess, unitV2, 1, map[string]string{"/run/systemd/container": "lxc\n"}, false, false},
-		"system container (pid 1 env)":          {catalogExecInProcess, unitV2, 1, map[string]string{"/proc/1/environ": "HOME=/\x00container=lxc\x00"}, false, false},
-		"dockerenv":                             {catalogExecInProcess, unitV2, 1, nil, true, false},
-		"pid 1 without container=":              {catalogExecInProcess, unitV2, 1, map[string]string{"/proc/1/environ": "HOME=/\x00"}, false, true},
+		"systemd unit, in_process":              {catalogExecInProcess, unitV2, 1, false, true},
+		"trailing slash":                        {catalogExecInProcess, "0::/system.slice/webkit-runner.service/\n", 1, false, true},
+		"custom slice":                          {catalogExecInProcess, "0::/foo.slice/webkit-runner.service\n", 1, false, true},
+		"cgroup v1 name=systemd":                {catalogExecInProcess, "12:cpu,cpuacct:/\n1:name=systemd:/system.slice/webkit-runner.service\n0::/\n", 1, false, true},
+		"cgroup v1 with a controller list":      {catalogExecInProcess, "2:name=systemd,cpu:/system.slice/webkit-runner.service\n", 1, false, true},
+		"no catalog entries":                    {catalogExecInProcess, unitV2, 0, false, false},
+		"launcher":                              {catalogExecLauncher, unitV2, 1, false, false},
+		"docker cgroup":                         {catalogExecInProcess, "0::/\n", 1, false, false},
+		"nested path":                           {catalogExecInProcess, "0::/docker/abc123\n", 1, false, false},
+		"other unit":                            {catalogExecInProcess, "0::/system.slice/other.service\n", 1, false, false},
+		"below the unit":                        {catalogExecInProcess, "0::/system.slice/webkit-runner.service/x\n", 1, false, false},
+		"a controller line that is not systemd": {catalogExecInProcess, "4:cpu:/system.slice/webkit-runner.service\n", 1, false, false},
+		"cgroup unreadable":                     {catalogExecInProcess, "", 1, false, false},
+		"system container (trusted marker)":     {catalogExecInProcess, unitV2, 1, true, false},
+		"container image (dockerenv)":           {catalogExecInProcess, unitV2, 1, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{"/proc/self/cgroup": tc.cgroup}
 			if tc.cgroup == "" {
 				delete(files, "/proc/self/cgroup")
 			}
-			for k, v := range tc.extra {
-				files[k] = v
-			}
-			exists := func(p string) bool { return tc.dockerenv && p == "/.dockerenv" }
-			err := checkInProcessUnderSystemd(tc.model, tc.tasks, fakeReads(files), exists)
+			err := checkInProcessUnderSystemd(tc.model, tc.tasks, fakeReads(files), func() bool { return tc.container })
 			if tc.refused != (err != nil) {
 				t.Fatalf("refused %v, err %v", tc.refused, err)
 			}
@@ -79,7 +70,7 @@ func TestInProcessRefusedUnderSystemdOnly(t *testing.T) {
 
 func TestInProcessRefusalIsOffWhenTheBuildSwitchIsOff(t *testing.T) {
 	allowInProcessForTest(t)
-	if err := checkInProcessUnderSystemd(catalogExecInProcess, 1, fakeReads(map[string]string{"/proc/self/cgroup": unitV2}), noPath); err != nil {
+	if err := checkInProcessUnderSystemd(catalogExecInProcess, 1, fakeReads(map[string]string{"/proc/self/cgroup": unitV2}), func() bool { return false }); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -91,13 +82,15 @@ func TestRunCLIRefusesInProcessUnderSystemd(t *testing.T) {
 		catalogExec string
 		tasks       int
 		cgroup      string
+		marker      bool
 		refused     bool
 	}{
-		"in_process with entries under systemd": {catalogExecInProcess, 1, unitV2, true},
-		"unset, holds CAP_SETUID, with entries": {"", 1, unitV2, true},
-		"launcher":                              {catalogExecLauncher, 1, unitV2, false},
-		"no entries":                            {catalogExecInProcess, 0, unitV2, false},
-		"container cgroup":                      {catalogExecInProcess, 1, "0::/\n", false},
+		"in_process with entries under systemd": {catalogExecInProcess, 1, unitV2, false, true},
+		"unset, holds CAP_SETUID, with entries": {"", 1, unitV2, false, true},
+		"launcher":                              {catalogExecLauncher, 1, unitV2, false, false},
+		"no entries":                            {catalogExecInProcess, 0, unitV2, false, false},
+		"container cgroup":                      {catalogExecInProcess, 1, "0::/\n", false, false},
+		"system container (setup's marker)":     {catalogExecInProcess, 1, unitV2, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config{StateDir: stateDirPath}
@@ -106,10 +99,18 @@ func TestRunCLIRefusesInProcessUnderSystemd(t *testing.T) {
 				cfg.Tasks = append(cfg.Tasks, catalogTask("e"))
 			}
 			setCLIHost(t, cliHost{euid: testRunnerUID, cfg: cfg}, passwdWithRunner)
+			// The production container signal (the marker of setup) is used, not a stub.
+			marker := markerHost(t)
+			if tc.marker {
+				if err := os.WriteFile(marker, []byte("lxc\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				_ = os.Chmod(marker, 0o644)
+			}
 			dir := t.TempDir()
 			cfg.StateDir = dir
 			loadConfigFn = func(string) (config, error) { return cfg, nil }
-			oldL, oldR, oldE := lstatFn, inProcessReadFn, inProcessExistsFn
+			oldL, oldR := lstatFn, inProcessReadFn
 			lstatFn = func(p string) (fs.FileInfo, error) {
 				info, err := os.Lstat(p)
 				switch {
@@ -122,8 +123,8 @@ func TestRunCLIRefusesInProcessUnderSystemd(t *testing.T) {
 				}
 				return fakeInfo{mode: os.ModeDir | 0755, uid: 0}, nil
 			}
-			inProcessReadFn, inProcessExistsFn = fakeReads(map[string]string{"/proc/self/cgroup": tc.cgroup}), noPath
-			t.Cleanup(func() { lstatFn, inProcessReadFn, inProcessExistsFn = oldL, oldR, oldE })
+			inProcessReadFn = fakeReads(map[string]string{"/proc/self/cgroup": tc.cgroup})
+			t.Cleanup(func() { lstatFn, inProcessReadFn = oldL, oldR })
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel() // anything that gets past the refusal stops at once
 			err := runCLI(ctx, []string{"run", "--config", "/etc/webkit-runner/runner.json"}, strings.NewReader(""))
@@ -185,5 +186,189 @@ func TestSetupRefusesAMachineThatWouldRunInProcess(t *testing.T) {
 				t.Fatalf("%v, files %v", err, s.files())
 			}
 		})
+	}
+}
+
+// ---- the container marker (3D, B2): one signal for setup and for the runner
+
+// markerHost points the marker at a temporary directory and makes the test user stand for root.
+func markerHost(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	op, oo, od := containerMarkerPath, containerMarkerOwner, containerMarkerDirCheck
+	containerMarkerPath = dir + "/container"
+	containerMarkerOwner = uint32(os.Getuid())
+	containerMarkerDirCheck = func(string) error { return nil }
+	t.Cleanup(func() { containerMarkerPath, containerMarkerOwner, containerMarkerDirCheck = op, oo, od })
+	return containerMarkerPath
+}
+
+// On LXC, LXD, Proxmox and nspawn the runner cannot see the container (the unit hides /run/systemd and the runner may not read
+// /proc/1/environ), but setup can. Setup records its verdict; the runner reads it. The two outcomes must agree.
+func TestContainerVerdictOfSetupAndRunnerAgree(t *testing.T) {
+	entry := []task{catalogTask("a")}
+	for name, tc := range map[string]struct {
+		setupSees map[string]string
+		container bool
+	}{
+		"lxc by /run/systemd/container": {map[string]string{"/run/systemd/container": "lxc\n"}, true},
+		"container by pid 1 environ":    {map[string]string{"/proc/1/environ": "HOME=/\x00container=lxc\x00"}, true},
+		"bare metal":                    {nil, false},
+		"pid 1 environ without it":      {map[string]string{"/proc/1/environ": "HOME=/\x00"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			marker := markerHost(t)
+			s := newSetupRun(t)
+			d := s.deps()
+			d.containerMarker = marker
+			base := d.readFile
+			d.readFile = func(p string) ([]byte, error) {
+				if v, ok := tc.setupSees[p]; ok {
+					return []byte(v), nil
+				}
+				if p == "/run/systemd/container" || p == "/proc/1/environ" {
+					return nil, os.ErrNotExist
+				}
+				return base(p)
+			}
+			cfg := config{Tasks: entry, Execution: executionConfig{CatalogExec: catalogExecInProcess}}
+			setupErr := runSetup(cfg, shippedConfigPath, d, &s.out)
+			// The runner sees none of the live signals: only the marker, through the real trusted-file rules.
+			runnerErr := checkInProcessUnderSystemd(catalogExecInProcess, 1, fakeReads(map[string]string{"/proc/self/cgroup": unitV2}), containerAtRuntime)
+			if (setupErr == nil) != tc.container || (runnerErr == nil) != tc.container || (setupErr == nil) != (runnerErr == nil) {
+				t.Fatalf("container %v: setup %v, runner %v", tc.container, setupErr, runnerErr)
+			}
+		})
+	}
+}
+
+func TestContainerMarkerIsWrittenOnContainersAndRemovedOtherwise(t *testing.T) {
+	marker := markerHost(t)
+	s := newSetupRun(t)
+	d := s.deps()
+	d.containerMarker = marker
+	base := d.readFile
+	inContainer := true
+	d.readFile = func(p string) ([]byte, error) {
+		if p == "/run/systemd/container" {
+			if inContainer {
+				return []byte("lxc\n"), nil
+			}
+			return nil, os.ErrNotExist
+		}
+		return base(p)
+	}
+	var out strings.Builder
+	if _, err := syncContainerMarker(d, &out); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(marker)
+	data, _ := os.ReadFile(marker)
+	if err != nil || info.Mode().Perm() != 0o644 || string(data) != "lxc\n" {
+		t.Fatalf("marker %v %v %q", info, err, data)
+	}
+	if !containerAtRuntime() {
+		t.Fatal("the runner does not see the marker")
+	}
+	// Idempotent, and a marker that was loosened is put back to 0644.
+	_ = os.Chmod(marker, 0o600)
+	if _, err := syncContainerMarker(d, &out); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Lstat(marker); info.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", info.Mode())
+	}
+	// The host is not a container (any more): the file goes.
+	inContainer = false
+	if _, err := syncContainerMarker(d, &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) || containerAtRuntime() {
+		t.Fatalf("marker still there: %v", err)
+	}
+	// Nothing to remove is fine; a container whose marker cannot be written fails (the runner would not know).
+	if _, err := syncContainerMarker(d, &out); err != nil {
+		t.Fatal(err)
+	}
+	inContainer = true
+	d.containerMarker = t.TempDir() + "/missing-dir/container"
+	if _, err := syncContainerMarker(d, &out); err == nil {
+		t.Fatal("an unwritable marker must fail setup")
+	}
+}
+
+// A marker the runner cannot trust is no marker.
+func TestContainerMarkerMustBeRootOwnedAndNotWritable(t *testing.T) {
+	marker := markerHost(t)
+	write := func(mode os.FileMode) {
+		_ = os.Remove(marker)
+		if err := os.WriteFile(marker, []byte("lxc\n"), mode); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chmod(marker, mode)
+	}
+	write(0o644)
+	if !containerAtRuntime() {
+		t.Fatal("a trusted marker is refused")
+	}
+	for _, mode := range []os.FileMode{0o664, 0o646, 0o666, 0o622} {
+		write(mode)
+		if containerAtRuntime() {
+			t.Fatalf("mode %o accepted", mode)
+		}
+	}
+	// Owned by someone else than the required owner (the runner user, say).
+	write(0o644)
+	containerMarkerOwner = uint32(os.Getuid()) + 1
+	if containerAtRuntime() {
+		t.Fatal("a marker of another owner was accepted")
+	}
+	containerMarkerOwner = uint32(os.Getuid())
+	// A symlink, an empty file and an untrusted directory are refused as well.
+	_ = os.Remove(marker)
+	if err := os.Symlink("/etc/hostname", marker); err != nil {
+		t.Fatal(err)
+	}
+	if containerAtRuntime() {
+		t.Fatal("a symlink was accepted")
+	}
+	write(0o644)
+	if err := os.WriteFile(marker, nil, 0o644); err != nil || containerAtRuntime() {
+		t.Fatalf("an empty marker was accepted (%v)", err)
+	}
+	write(0o644)
+	containerMarkerDirCheck = func(string) error { return errors.New("directory not root-owned") }
+	if containerAtRuntime() {
+		t.Fatal("a marker in an untrusted directory was accepted")
+	}
+}
+
+// The container image has /.dockerenv and no marker: the runner still sees it.
+func TestContainerAtRuntimeSeesDockerenv(t *testing.T) {
+	markerHost(t)
+	old := containerExistsFn
+	t.Cleanup(func() { containerExistsFn = old })
+	containerExistsFn = func(p string) bool { return p == "/.dockerenv" }
+	if !containerAtRuntime() {
+		t.Fatal("the image's /.dockerenv is not seen")
+	}
+	containerExistsFn = func(string) bool { return false }
+	if containerAtRuntime() {
+		t.Fatal("no marker and no /.dockerenv, yet a container")
+	}
+}
+
+// A marker that cannot be removed on a host that is not a container fails setup (a stale exemption must not stay).
+func TestContainerMarkerRemovalFailureFails(t *testing.T) {
+	s := newSetupRun(t)
+	d := s.deps()
+	dir := t.TempDir() + "/container"
+	if err := os.MkdirAll(dir+"/x", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.containerMarker = dir // a non-empty directory cannot be removed
+	d.readFile = func(string) ([]byte, error) { return nil, os.ErrNotExist }
+	if _, err := syncContainerMarker(d, &strings.Builder{}); err == nil {
+		t.Fatal("a failed removal must be an error")
 	}
 }

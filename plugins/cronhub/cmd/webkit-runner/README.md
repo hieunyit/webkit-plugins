@@ -867,7 +867,10 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    package prints why, restarts nothing and the old runner keeps running. Fix it first: remove `catalog_exec` or set
    `"launcher"` and run `webkit-runner setup --catalog-launcher`. A runner that keeps `in_process` under systemd refuses to
    start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (`systemd-detect-virt --container`, owner decision 2026-12-25).
-   A runner without catalog entries is not affected.
+   A runner without catalog entries is not affected. Container detection: plain `setup` records the verdict in
+   `/etc/webkit-runner/container` (root-owned, 0644; removed on a host that is not a container), and the runner trusts only that file
+   (and `/.dockerenv` for the image). Re-run `webkit-runner setup` after moving a machine image between a container and a host. If a Phase 3 first run flipped Phase 2 and then failed, the
+   re-run of the script (`dpkg --configure -a`) does Phase 3 in the same upgrade; the Phase 2 and Phase 3 checks still apply.
 3. Install the package. After the Phase 2 flip, `postinst` creates the group and user `webkit-runner` if missing (system
    uid, no login shell, no home, no other group; an existing account of that name is adopted only if `setup --runner-user`
    finds it a plain locked system account) and runs `webkit-runner setup --runner-user --no-restart`, then restarts

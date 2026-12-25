@@ -21,15 +21,17 @@ import (
 
 // setupDeps are the host interfaces of setup; tests replace them.
 type setupDeps struct {
-	unitDir   string
-	systemctl func(args ...string) error
-	show      func(property, unit string) (string, error) // `systemctl show -p property --value unit`
-	readFile  func(path string) ([]byte, error)
-	stat      func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
-	procDir   string                                 // "/proc"
-	binary    string                                 // the unit's ExecStart= binary
-	selfExe   func() (string, error)                 // the binary that runs this setup (may differ from binary)
-	host      hostView
+	// containerMarker is where plain setup records that the host is a container (catalogmodel_linux.go); "" records nothing.
+	containerMarker string
+	unitDir         string
+	systemctl       func(args ...string) error
+	show            func(property, unit string) (string, error) // `systemctl show -p property --value unit`
+	readFile        func(path string) ([]byte, error)
+	stat            func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
+	procDir         string                                 // "/proc"
+	binary          string                                 // the unit's ExecStart= binary
+	selfExe         func() (string, error)                 // the binary that runs this setup (may differ from binary)
+	host            hostView
 	// The Phase 2 switch restarts the runner only after the drain probe of `drain --wait --timeout 0` (setup_flip_linux.go).
 	drain      drainDeps
 	stateDirOK func(dir string) error // trustedDirectories in production

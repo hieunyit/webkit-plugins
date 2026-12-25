@@ -39,6 +39,10 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	// The container verdict is recorded first, for the runner (which cannot see it) and used by the gate below.
+	if _, err := syncContainerMarker(deps, out); err != nil {
+		return err
+	}
 	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
 	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
 	// that refusal.
@@ -152,18 +156,19 @@ func writeUnitFile(path, text string) error {
 
 func realSetupDeps() setupDeps {
 	return setupDeps{
-		unitDir:    defaultUnitDir,
-		systemctl:  execSystemctl,
-		show:       execSystemctlShow,
-		readFile:   os.ReadFile,
-		stat:       os.Stat,
-		procDir:    "/proc",
-		binary:     installedBinary,
-		selfExe:    selfExecutable,
-		host:       systemHost,
-		drain:      realDrainDeps(),
-		stateDirOK: stateDirOKForSetup,
-		ownerDrain: ownerDrainProbe,
+		unitDir:         defaultUnitDir,
+		containerMarker: containerMarkerPath,
+		systemctl:       execSystemctl,
+		show:            execSystemctlShow,
+		readFile:        os.ReadFile,
+		stat:            os.Stat,
+		procDir:         "/proc",
+		binary:          installedBinary,
+		selfExe:         selfExecutable,
+		host:            systemHost,
+		drain:           realDrainDeps(),
+		stateDirOK:      stateDirOKForSetup,
+		ownerDrain:      ownerDrainProbe,
 
 		tmpfilesDir:    defaultTmpfilesDir,
 		tmpfilesCreate: execSystemctlTmpfiles,
