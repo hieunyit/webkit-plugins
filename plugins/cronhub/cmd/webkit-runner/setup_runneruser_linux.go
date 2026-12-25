@@ -726,14 +726,8 @@ func runProbeRead(configPath string, euid int, out io.Writer) error {
 		add(configPath, err)
 	}
 	if err == nil && cfg.CA != "" {
-		// O_NONBLOCK: a FIFO in its place must not hang the probe.
-		if f, err := os.OpenFile(cfg.CA, os.O_RDONLY|syscall.O_NONBLOCK, 0); err != nil {
+		if err := probeCAFile(cfg.CA); err != nil {
 			add(cfg.CA, err)
-		} else {
-			if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-				add(cfg.CA, errors.New("not a regular file"))
-			}
-			f.Close()
 		}
 	}
 	if err == nil {
@@ -755,4 +749,18 @@ func runProbeRead(configPath string, euid int, out io.Writer) error {
 // probeRunnerReads runs the probe as the runner user (re-exec, as for enroll and drain).
 func probeRunnerReads(ctx context.Context, id runnerIdentity, configPath string, out io.Writer) error {
 	return execAsStateOwner(ctx, id, []string{"probe-read", "--config", configPath}, nil, out, out)
+}
+
+// probeCAFile opens the CA file the way the runner reads it and requires a regular file. O_NONBLOCK: a FIFO in its place
+// must not hang the probe.
+func probeCAFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return errors.New("not a regular file")
+	}
+	return nil
 }

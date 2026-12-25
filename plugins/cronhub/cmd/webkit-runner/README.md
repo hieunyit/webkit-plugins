@@ -924,7 +924,8 @@ here because the runner holds no capability at all.
 `webkit-runner migrate-state --to-user|--to-root [--config PATH]` hands the state directory to the runner user or back to
 root. It is the only root process that writes into a tree the runner owns, so it refuses unless the runner unit is
 inactive, no process of the runner's uid (or, when the user is gone, of the directory owner) exists and `runner.lock` is free (it then holds the lock for the whole run); the top directory must be 0700 and owned by root or the runner; it walks with `openat(O_NOFOLLOW)` and refuses
-symlinks, FIFOs, sockets, devices, hard-linked files, setuid or setgid files, group- or other-writable entries and POSIX ACLs (nothing is changed when it refuses); it
+symlinks, FIFOs, sockets, devices, hard-linked files, setuid or setgid files and entries on another filesystem (nothing is changed when it refuses). Group- or other-writable entries and POSIX ACLs
+(`system.posix_acl_access`, `system.posix_acl_default`) are **repaired, not refused**: the check pass records them and the second pass, under the held lock with no live runner-uid process, locks each directory down (owner, `fchmod` to 0700/0600, ACLs removed through `/proc/self/fd/N`) before it lists it. So the operator never has to run `chmod -R go-w` or `setfacl -bR` over a tree the runner owns. Every repair is printed (`repaired PATH: chmod 0666 -> 0600 ...`, `repaired PATH: removed the POSIX ACL (...)`) and counted in the summary line. `setup --runner-user` and `--check` run while the runner may be running, so their state-directory check still **refuses** such entries and says: stop the runner, then run `migrate-state --to-user`. It
 sets directories to 0700 and files to 0600, prints each change, and is idempotent. It also serves the default directory, as a
 repair tool.
 

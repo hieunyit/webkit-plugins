@@ -26,6 +26,10 @@ func newFlipRun(t *testing.T) *flipRun {
 	s := newSetupRun(t)
 	s.host = fakeHost(nil, nil)
 	s.stateDir = t.TempDir()
+	// t.TempDir creates the directory with 0777 & ^umask (0775 under umask 0002); the state directory rules need 0700.
+	if err := os.Chmod(s.stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	s.procDir = "/fakeproc"
 	f := &flipRun{setupRun: s, cfg: config{StateDir: s.stateDir, Tasks: []task{catalogTask("a")}}}
 	s.install(f.cfg)
