@@ -1183,6 +1183,10 @@ catalog tasks once they run through the launcher):
   (the default, a percentage) refuses the start with the launcher error `memory_cap_unknown` and a log line: there is no
   silent fixed fallback. A default or percentage cap below 64 MiB is refused the same way; a fixed byte value below
   64 MiB is kept (refusing it would stop a runner that works today) and the runner logs a warning at start.
+  The runner reports `memory_cap_unknown` like the other host-configuration refusals: nothing started, `policy_denied`
+  with reason `config_refused` and the log line `not started: … (config_refused): <why>` (a Central attempt already
+  started ends `failed` with that log). Follow-up, not implemented: the launcher's `features` probe could report an
+  uncomputable cap, so that the runner stops offering managed scripts up front.
 - **Swap is allowed.** `MemorySwapMax=` is not set on any host, so a task over `MemoryMax=` is pushed to swap before it
   is killed. On cgroup v1 and hybrid hosts (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set to the same value next to
   `MemoryMax=`; it bounds resident memory only and never limited swap, so nothing changes there.

@@ -502,6 +502,10 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 		// Nothing started (policy_denied; a started Central attempt ends failed, see startedOutcome), and the log says
 		// why. The launcher's own log names the check.
 		return *configRefused(q.id, "the task launcher refused the account or root directory on this host; see its log")
+	case reply.Error == launcherErrMemory:
+		// Also a host-configuration refusal: nothing started and runner.json needs a fixed memory_max (the launcher
+		// returns it too for a default or percentage cap below 64 MiB).
+		return *configRefused(q.id, "the task launcher cannot determine the host memory (or the computed cap is below 64 MiB) and runner.json sets no fixed memory_max")
 	case !reply.OK:
 		log.Printf("task %s: the launcher refused the unit: %s", q.id, reply.Error)
 		return outcome{status: "failed"}

@@ -639,6 +639,10 @@ the explanation there. A refused attempt that already started at the center ends
   limit of its unit and never raise it: the unit gets the smaller of the two. `tasks_max` defaults to 256 non-root and
   1024 root. Leave `memory_max` out to follow the RAM, as the example above does.
   A runner advertises `memory_max/1`, so the center sends a per-job limit to it and to no older runner.
+  If the launcher cannot determine the host's RAM, or the default or percentage cap comes out below 64 MiB, it refuses the
+  start with `memory_cap_unknown`; the runner reports that as `config_refused` like the other host-check refusals (set a
+  fixed `memory_max` in `runner.json`). A later `features` probe could report an uncomputable cap so that the runner stops
+  offering managed scripts up front (not implemented).
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.
