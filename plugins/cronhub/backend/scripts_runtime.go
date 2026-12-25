@@ -515,6 +515,13 @@ func recordRootStart(ctx context.Context, tx pgx.Tx, runner, attempt, execution 
 //
 // runAs is what a Local report said the run was ("root", "catalog", or "" for the catalog mark of the moment).
 func recordRootCatalogStart(ctx context.Context, tx pgx.Tx, runner, attempt, revision uuid.UUID, at time.Time, runAs string) error {
+	// Two starts of one runner must not both see "no digested reference yet" and both become the silent baseline. Every
+	// machine request already holds this binding row FOR UPDATE from its gate to the commit (machine), which serializes
+	// them; taking it here makes the rule hold for any caller, and costs nothing when it is held already. The plugin
+	// role cannot use advisory locks, so a row lock is the tool (incidents.go says the same).
+	if _, err := tx.Exec(ctx, `SELECT FROM cronhub.runner_bindings WHERE runner_id=$1 FOR UPDATE`, runner); err != nil {
+		return err
+	}
 	// Silent baseline: the first digested reference of an entry whose bare reference this runner already started as
 	// root is the upgrade of the runner to catalog_digest/1, not new code. It is written (so the key is known and a
 	// step down and up does not repeat it) with a NULL attempt_id, which the incident pass does not join. A brand-new

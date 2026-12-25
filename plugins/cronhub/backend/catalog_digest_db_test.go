@@ -422,3 +422,73 @@ func TestLocalReportRunAsIsValidatedAndNotPartOfTheFingerprint(t *testing.T) {
 		t.Fatalf("replay without run_as: %d %v", code, body)
 	}
 }
+
+// Two transactions of one runner that carry different digests of the same entry: the second must see the first's
+// digested row, so exactly one is the silent baseline and the other alerts. The binding row serializes them (every
+// machine request holds it from its gate to the commit, and recordRootCatalogStart takes it itself); the barrier is the
+// database: B is released only once a backend is seen waiting on a lock, and A commits after that.
+func TestCatalogDigestBaselineIsSerializedPerRunner(t *testing.T) {
+	c := newCriticalFixture(t)
+	entry := func(digest string) string {
+		d := ""
+		if digest != "" {
+			d = `,"sha256":"` + digest + `"`
+		}
+		return `[{"task_id":"demo","task_version":"1","policy_id":"std","policy_version":"1","root":true` + d + `}]`
+	}
+	record := func(tx pgx.Tx, attempt uuid.UUID) error {
+		return recordRootCatalogStart(c.t.Context(), tx, c.r.id, attempt, c.j.rev, c.now, "")
+	}
+	c.exec(`UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1`, c.r.id, entry(""))
+	bare := c.attempt(c.scope, c.j, c.r, "succeeded", c.at(-3*time.Second))
+	if err := c.p.deps.Tx.WithTx(c.t.Context(), func(tx pgx.Tx) error { return record(tx, bare) }); err != nil {
+		t.Fatal(err)
+	}
+	aAttempt := c.attempt(c.scope, c.j, c.r, "succeeded", c.at(-2*time.Second))
+	bAttempt := c.attempt(c.scope, c.j, c.r, "succeeded", c.at(-time.Second))
+
+	held, release := make(chan struct{}), make(chan struct{})
+	errs := make(chan error, 2)
+	go func() {
+		errs <- c.p.deps.Tx.WithTx(c.t.Context(), func(tx pgx.Tx) error {
+			if _, err := tx.Exec(c.t.Context(), `UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1`, c.r.id, entry(digestA)); err != nil {
+				return err
+			}
+			if err := record(tx, aAttempt); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	go func() {
+		errs <- c.p.deps.Tx.WithTx(c.t.Context(), func(tx pgx.Tx) error {
+			if _, err := tx.Exec(c.t.Context(), `UPDATE cronhub.runner_bindings SET catalog=$2 WHERE runner_id=$1`, c.r.id, entry(digestB)); err != nil {
+				return err
+			}
+			return record(tx, bAttempt)
+		})
+	}()
+	ctx, cancel := context.WithTimeout(c.t.Context(), 30*time.Second)
+	defer cancel()
+	for waiting := 0; waiting == 0; {
+		if err := c.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(release)
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var silent, loud int
+	if err := c.pool.QueryRow(c.t.Context(), `SELECT count(*) FILTER (WHERE attempt_id IS NULL), count(*) FILTER (WHERE attempt_id IS NOT NULL AND code_ref LIKE '%#sha256:%') FROM cronhub.root_first_starts WHERE runner_id=$1`, c.r.id).Scan(&silent, &loud); err != nil {
+		t.Fatal(err)
+	}
+	if silent != 1 || loud != 1 {
+		t.Fatalf("%d silent and %d alerting digested starts, want 1 and 1", silent, loud)
+	}
+}
