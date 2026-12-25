@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -350,6 +351,28 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 			}
 			if s.slept != 3 {
 				t.Fatalf("slept %d times, want 3 (one per reading that still showed the executor)", s.slept)
+			}
+		})
+		t.Run("a permission error is final and does not wait", func(t *testing.T) {
+			for _, errno := range []error{syscall.EACCES, syscall.EPERM} {
+				s, link := setup()
+				s.setProp("MainPID "+launcherServiceUnit, "10")
+				link("10", s.executor)
+				d := s.deps()
+				start := s.clock
+				d.stat = func(path string) (fs.FileInfo, error) {
+					if strings.HasSuffix(path, "/exe") {
+						return nil, &fs.PathError{Op: "stat", Path: path, Err: errno}
+					}
+					return os.Stat(path)
+				}
+				problem, _ := launcherBinaryProblem(d)
+				if !strings.Contains(problem, "cannot read the executable of launcher process 10") || strings.Contains(problem, "after waiting") || !strings.Contains(problem, "run --check as root") {
+					t.Fatalf("%v: problem %q", errno, problem)
+				}
+				if s.slept != 0 || !s.clock.Equal(start) {
+					t.Fatalf("%v: slept %d times (clock advanced %s), want none", errno, s.slept, s.clock.Sub(start))
+				}
 			}
 		})
 		t.Run("still the executor at the deadline", func(t *testing.T) {

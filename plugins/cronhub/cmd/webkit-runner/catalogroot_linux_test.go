@@ -371,10 +371,10 @@ func TestAdvertisementSaysWhyRootIsWithheld(t *testing.T) {
 			s.switches.state.Store(1)
 			s.managed.capUnknownRoot.Store(true)
 		}, false, rootWithheldDenyRoot},
-		{"refused directory wins over the memory cap", func(s *scriptRunner) {
+		{"memory cap wins over the refused directory", func(s *scriptRunner) {
 			s.config.refused.rootDir = "x"
 			s.managed.capUnknownRoot.Store(true)
-		}, false, rootWithheldRootDir},
+		}, false, rootWithheldMemoryCap},
 		{"launcher down", func(s *scriptRunner) { s.managed.setAvailable(false, "down") }, false, ""},
 		{"never opted in to root", func(s *scriptRunner) { s.config.Execution.AllowRoot = nil }, false, ""},
 	}
@@ -402,6 +402,45 @@ func TestAdvertisementSaysWhyRootIsWithheld(t *testing.T) {
 			}
 			if c.name == "refused root directory" && (!advertised || want != nil) {
 				t.Fatalf("a refused directory alone must keep the root catalog entry advertised and unnamed")
+			}
+		})
+	}
+}
+
+// Every combination of the three causes reports the first of the precedence: deny_root, memory_cap_unknown,
+// root_dir_refused (rootWithheldOrder, managed-scripts.md 4.3).
+func TestRootWithheldPrecedenceOverEveryCombination(t *testing.T) {
+	for mask := 0; mask < 8; mask++ {
+		deny, dir, capUnknown := mask&1 != 0, mask&2 != 0, mask&4 != 0
+		want := ""
+		switch {
+		case deny:
+			want = rootWithheldDenyRoot
+		case capUnknown:
+			want = rootWithheldMemoryCap
+		case dir:
+			want = rootWithheldRootDir
+		}
+		t.Run(fmt.Sprintf("deny=%v dir=%v cap=%v", deny, dir, capUnknown), func(t *testing.T) {
+			s := rootCatalogRunner(t)
+			if deny {
+				s.switches.state.Store(1)
+			}
+			if dir {
+				s.config.refused.rootDir = "not owned by root"
+			}
+			s.managed.capUnknownRoot.Store(capUnknown)
+			if got := s.rootWithheld(true, deny); got != want {
+				t.Fatalf("rootWithheld = %q, want %q", got, want)
+			}
+			_, profile := s.advertisement()
+			if profile.RootWithheld != want || (want == "") != (profile.Root != nil && *profile.Root) {
+				t.Fatalf("advertised %q root %v, want %q", profile.RootWithheld, profile.Root, want)
+			}
+			// The cause blocks every job the incident cites: root catalog entries are withheld exactly when deny or the
+			// cap holds (a refused directory alone withholds scripts only).
+			if got := len(profile.RootWithheldTasks) > 0; got != (deny || capUnknown) {
+				t.Fatalf("withheld entries %v, want non-empty %v", profile.RootWithheldTasks, deny || capUnknown)
 			}
 		})
 	}
