@@ -66,8 +66,10 @@ TimeoutStopSec=15s
 Restart=on-failure
 RestartSec=10s
 # Exit status 3: the server refused the credential; only a new enrollment helps. Exit status 7: the unit does not hide
-# the bus (see above); only fixing the unit helps.
-RestartPreventExitStatus=3 7
+# the bus (see above); only fixing the unit helps. Exit status 8: runner.json sets execution.catalog_exec "in_process"
+# but the unit gives no CAP_SETUID (the Phase 2 drop-in 10-catalog-launcher.conf); a restart gets the same capability
+# set, so only fixing runner.json or the unit helps (docs/architecture/runner-privilege.md 3.1).
+RestartPreventExitStatus=3 7 8
 
 [Install]
 WantedBy=multi-user.target

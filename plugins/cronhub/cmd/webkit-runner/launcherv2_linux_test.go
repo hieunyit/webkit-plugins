@@ -1076,3 +1076,91 @@ func TestTaskExecArgumentsPinAllOrNothing(t *testing.T) {
 		}
 	}
 }
+
+// T21 after the Phase 2 switch: runner.json has no catalog_exec, yet the runner runs the launcher model. The launcher
+// refuses a launcher/1 catalog start on any signal of that model: the sender lacks CAP_SETUID, its capabilities cannot
+// be read, or the drop-in is installed (or cannot be checked). Scripts and launcher/2 catalog starts are unaffected.
+func TestLauncherV1CatalogStartIsRefusedForARunnerSwitchedByTheDropIn(t *testing.T) {
+	installDropIn := func(f *launcherFixture) {
+		if err := os.MkdirAll(filepath.Dir(f.l.dropIn), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f.l.dropIn, []byte(catalogLauncherDropInText), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, signal := range map[string]func(f *launcherFixture){
+		"peer lacks CAP_SETUID":        func(f *launcherFixture) { f.peerNoSetuid = true },
+		"peer capabilities unreadable": func(f *launcherFixture) { f.peerCapsErr = errors.New("no status") },
+		"drop-in installed":            installDropIn,
+		"drop-in cannot be checked": func(f *launcherFixture) {
+			if os.Geteuid() == 0 {
+				t.Skip("root searches any directory")
+			}
+			dir := filepath.Dir(filepath.Dir(f.l.dropIn))
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLauncherFixture(t, rootExecution())
+			f.wantStarted(lstart("catalog", "root", 600)) // the in-process runner: accepted
+			if reply := f.do(lop("stop")); !reply.OK {
+				t.Fatalf("stop %+v", reply)
+			}
+			signal(f)
+			f.wantRefused(lstart("catalog", "root", 600), launcherErrConfigRefused)
+			f.wantRefused(lstart("catalog", "backup", 600), launcherErrConfigRefused)
+			f.wantStarted(lstart("script", "backup", 600))
+		})
+	}
+	// The launcher/2 catalog start of the same runner is what it uses instead, and is not refused by these signals.
+	g := newCatalogLauncherFixture(t, func(c *config) { c.Execution.CatalogExec = "" })
+	g.peerNoSetuid = true
+	installDropIn(g)
+	g.wantStarted(lcatalog(launcherAttempt, catalogEntryReport().key(), "", 600))
+}
+
+func TestLauncherModelSignals(t *testing.T) {
+	l := &launcher{dropIn: filepath.Join(t.TempDir(), "absent.conf")}
+	inProcess := peerInfo{cgroup: runnerCgroup, setuid: true}
+	if why := l.launcherModel(config{}, inProcess); why != "" {
+		t.Fatalf("an in-process runner: %q", why)
+	}
+	// The drop-in alone is a signal, named as such.
+	if err := os.WriteFile(l.dropIn, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if why := l.launcherModel(config{}, inProcess); why != l.dropIn+" is installed" {
+		t.Fatalf("drop-in: %q", why)
+	}
+	os.Remove(l.dropIn)
+	for why, tc := range map[string]struct {
+		cfg  config
+		peer peerInfo
+	}{
+		"catalog_exec is launcher": {config{Execution: executionConfig{CatalogExec: catalogExecLauncher}}, inProcess},
+		"does not hold CAP_SETUID": {config{}, peerInfo{cgroup: runnerCgroup}},
+		"cannot be read":           {config{}, peerInfo{cgroup: runnerCgroup, setuid: true, capsErr: errors.New("x")}},
+	} {
+		if got := l.launcherModel(tc.cfg, tc.peer); !strings.Contains(got, why) {
+			t.Errorf("%q, want %q", got, why)
+		}
+	}
+}
+
+// The production launcher reads the capabilities of its peer (inspectPeer) and the drop-in at the path setup writes.
+func TestProductionLauncherWiresTheT21Signals(t *testing.T) {
+	l := newProductionLauncher("/etc/webkit-runner/runner.json", "/usr/local/bin/webkit-runner")
+	if l.dropIn != "/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf" || l.dropIn != catalogLauncherDropInPath(defaultUnitDir) {
+		t.Fatalf("dropIn %q", l.dropIn)
+	}
+	if l.peer == nil || reflect.ValueOf(l.peer).Pointer() != reflect.ValueOf(inspectPeer).Pointer() {
+		t.Fatal("the production launcher must authenticate peers with inspectPeer")
+	}
+	if l.configPath != "/etc/webkit-runner/runner.json" || l.load == nil || cap(l.conns) != maxLauncherConns {
+		t.Fatalf("%+v", l)
+	}
+}

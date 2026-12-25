@@ -189,8 +189,9 @@ committed it, the old pair is already retired, the retry is refused with
 401 and the heartbeat probe is refused too, which the runner reports as "probably lost" with exit status 3. Only
 then is manual recovery needed: revoke the binding credential, issue a fresh
 enrollment token, stop the service and run `enroll` again. The unit sets
-`RestartPreventExitStatus=3 7`, so systemd does not restart a runner that only
-re-enrollment (3) or a fixed unit (7, see "Build and configure") can fix; apply the same rule to a container restart policy.
+`RestartPreventExitStatus=3 7 8`, so systemd does not restart a runner that only
+re-enrollment (3), a fixed unit (7, see "Build and configure") or a fixed `runner.json` or unit (8, `catalog_exec:
+"in_process"` without `CAP_SETUID`, see "Phase 2 switch") can fix; apply the same rule to a container restart policy.
 Keep the state directory and its attempt record during recoveries. A lost
 response to the first enrollment has no old credential to retry and always
 needs a fresh token.
@@ -199,7 +200,9 @@ For a container build, use `docker build -t webkit-runner ./cmd/webkit-runner`
 from the plugin directory. Mount the protected configuration and persistent
 state directory, enable `no-new-privileges`, restrict Linux capabilities to
 `SETUID`, `SETGID` and `KILL`, and install the local catalog executables
-into the runner image. Restrict supervisor network egress to DNS and the
+into the runner image. The container runs catalog entries in process: without `SETUID` the runner would select the
+launcher model, which a container does not have, and withhold its catalog; setting `execution.catalog_exec:
+"in_process"` there makes a missing capability a refused start (exit status 8) instead. Restrict supervisor network egress to DNS and the
 configured Webkit HTTPS endpoint as appropriate for your deployment.
 
 The image starts the runner under [tini](https://github.com/krallin/tini)
@@ -394,8 +397,11 @@ script); the second is harmless.
 `webkit-runner setup --catalog-launcher --check` is the read-only preparation for the later switch of catalog entries
 to task units: it reports whether the launcher units match this release, the socket is enabled and active and a running launcher
 process runs the installed binary (it does not ask the launcher, which serves the runner's cgroup only; `launcher/2`
-support shows as the runner's `task_launcher/1` advertisement), whether any effective `ReadWritePaths=` remains, and whether every catalog entry is valid for task units; it exits non-zero when one
-check fails and changes nothing. The switch itself is not part of this release.
+support shows as the runner's `task_launcher/1` advertisement), whether any effective `ReadWritePaths=` remains, whether every catalog entry is valid for task units,
+and whether `runner.json` pins `catalog_exec: "in_process"`; it exits non-zero when one check fails and changes nothing.
+`webkit-runner setup --catalog-launcher` (without `--check`) is the switch itself: see "Phase 2 switch" below. **The
+post-install script does not run the switch yet** (`docs/architecture/runner-privilege.md` Q9 says it will): the switch
+ships per distribution only once the Q11 latency gate has passed there, so until then it is an operator step.
 
 ### Upgrade notes
 
@@ -671,8 +677,9 @@ unit, exactly as root entries and scripts run:
 ]
 ```
 
-* `catalog_exec` is `"in_process"` (the default) or `"launcher"`. The runner reads it at start; this release never
-  picks `"launcher"` by itself. Neither `managed_scripts` nor `allow_root` is needed for non-root entries.
+* `catalog_exec` is `"in_process"` or `"launcher"`. The runner reads it at start. When it is not set, the runner picks
+  by its capability set: `"in_process"` while it holds `CAP_SETUID` (the shipped unit), `"launcher"` without it (after
+  the Phase 2 switch below). Neither `managed_scripts` nor `allow_root` is needed for non-root entries.
 * Run `webkit-runner setup` after setting it: setup installs the launcher when `catalog_exec` is `"launcher"`, as it
   does for scripts and root. Restart the launcher after every package upgrade
   (`systemctl try-restart cronhub-task-launcher.service`): an older launcher process answers `unsupported_version` to the
@@ -724,6 +731,72 @@ first**; install the older binary; restart the launcher, then the runner. Move w
 stopped at a failed `setup`, the same applies: the old runner is still running, so revert `runner.json`, install the
 older binary and restart as above. An older release's postinst does not run `setup`; the launcher units that `setup`
 installed stay and are harmless.
+
+### Phase 2 switch
+
+`webkit-runner setup --catalog-launcher` moves a machine to the launcher model without a `runner.json` member
+(`docs/architecture/runner-privilege.md` 3.1, 3.3). It is an explicit operator step in this release: nothing runs it by
+itself, and the default flip waits for the Q11 latency gate per distribution.
+
+1. It runs every check of `--check` and prints them. **If one fails it changes nothing** and exits non-zero: the
+   runner keeps `CAP_SETUID CAP_SETGID CAP_KILL` and its catalog model.
+2. It installs `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf`, whose empty
+   `CapabilityBoundingSet=` (and `AmbientCapabilities=`) takes every capability from the runner, and runs
+   `systemctl daemon-reload`.
+3. It reads the effective `CapabilityBoundingSet=` of `webkit-runner.service`. If it still holds `CAP_SETUID` (a drop-in
+   sorted later adds it back) or cannot be read (a value that names no capability counts as holding it), it removes
+   its drop-in again, reloads and fails.
+4. It restarts the runner only through the drain probe of the post-install script: `drain --wait --timeout 0`, then
+   `systemctl try-restart webkit-runner` when nothing is in flight. With attempts in flight it restarts nothing, keeps
+   the drop-in (the runner gets it at its next start), prints the drain commands and exits 4 (5 for a runner before
+   0.6). A stopped runner is not started. `--no-restart` stops after step 3 and leaves the restart to the caller.
+   After a restart it reads the new main process's `CapEff`: it reports "restarted with the new capability set" only
+   when that matches, and warns otherwise.
+
+**Between the switch and the restart** (exit 4, or `--no-restart`) the old runner keeps running in process with its
+capabilities, but the drop-in is already installed, so the launcher refuses that runner's root catalog starts (the
+older start in which the runner names the executable) with `config_refused`: those attempts are reported `policy_denied` (a started Central attempt ends `failed`) until the
+restart. Non-root catalog entries (in process) and scripts are unaffected. Drain and restart soon, or
+pause the machine's root catalog jobs first.
+
+It is idempotent: an identical drop-in is not rewritten, systemd is reloaded only when something changed or
+`NeedDaemonReload` says so, and a running runner that already lacks `CAP_SETUID` is not restarted. Running it again
+after exit 4 finishes the restart.
+
+At start the runner resolves its catalog model in this order: `execution.catalog_exec` if set; otherwise `launcher`
+when the process lacks `CAP_SETUID` in its effective set; otherwise `in_process`. It logs the result (`catalog model:
+launcher (...)`). With `catalog_exec: "in_process"` and no `CAP_SETUID` it refuses to start with **exit status 8**,
+which the unit lists in `RestartPreventExitStatus=` (a restart gets the same capability set); the message names the
+cause and the way out (remove the member, or undo the switch; or, in the systemd 255 case below, remove `User=`/`Group=`
+from the unit). Plain `webkit-runner setup` fails on the same combinations (the drop-in, or `User=`/`Group=` on the
+unit, with `in_process` pinned), so the post-install script never restarts a runner into that refusal.
+
+**systemd 255 note.** On systemd 255 a unit that sets `User=` (even `User=root`) together with `NoNewPrivileges=` and a
+seccomp filter starts the runner without `CAP_SETUID` in its effective set, although the bounding set still holds it.
+In-process catalog execution cannot work then, so a runner without `catalog_exec` selects the launcher model there too,
+but logs at every start: `WARNING: ... the unit sets User= with NoNewPrivileges and a seccomp filter; systemd 255 drops
+CAP_SETUID; remove User=/Group= from webkit-runner.service ...; running the catalog through the launcher meanwhile`.
+Remove `User=` and `Group=` from `webkit-runner.service` (and any drop-in): the service runs as root without them.
+`webkit-runner setup` warns while the unit sets either. After the switch `catalog-concurrency.conf` is no longer needed. The launcher refuses the older catalog start in which
+the runner names the executable (`config_refused`) on such a machine too: while the drop-in exists, or when the
+requesting runner process lacks `CAP_SETUID` (or either cannot be checked), not only when `runner.json` sets
+`catalog_exec: "launcher"`.
+
+**Rollback** of the switch: `webkit-runner setup --catalog-launcher --undo` removes the drop-in, reloads systemd and
+restarts the runner through the same drain probe (idempotent; it runs no check, so it works whatever state the machine
+is in). It warns when another drop-in still empties the bounding set, and when `runner.json` sets `catalog_exec:
+"launcher"` (the runner then keeps the launcher model). For a downgrade to a release before the switch, the order is
+(`docs/architecture/runner-privilege.md` 3.3, "Rollback"):
+
+1. drain: `webkit-runner drain --wait --config /etc/webkit-runner/runner.json`;
+2. revert `runner.json` to members the older release knows (remove `catalog_exec` and every entry's
+   `read_write_paths`), when Phase 1 members were added;
+3. `webkit-runner setup --catalog-launcher --undo --no-restart` (with the binary that is still installed);
+4. install the older binary;
+5. `systemctl try-restart cronhub-task-launcher.service`, then `systemctl start webkit-runner`.
+
+Without a downgrade, `--undo` alone is enough. Writable paths that entries need in process go back into a
+`ReadWritePaths=` override of `webkit-runner.service`.
 
 ### Kill switch
 

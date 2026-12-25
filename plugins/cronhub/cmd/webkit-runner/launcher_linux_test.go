@@ -122,6 +122,9 @@ type launcherFixture struct {
 	peerErr error
 	recheck func() (string, error)
 	loads   int
+	// the sender's capabilities as the peer check read them: an in-process runner (CAP_SETUID) unless a test says so
+	peerNoSetuid bool
+	peerCapsErr  error
 }
 
 // newLauncherFixture builds a launcher over fakes. The configuration returned by load is validated like the real one.
@@ -143,13 +146,15 @@ func newLauncherFixture(t *testing.T, e executionConfig) *launcherFixture {
 		},
 		manager: f.units, helper: launcherHelper, version: 255, unified: func() bool { return true },
 		memTotal: func() (uint64, error) { return testHostMemory, nil },
-		peer: func(*net.UnixConn) (string, func() (string, error), error) {
+		peer: func(*net.UnixConn) (peerInfo, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			return f.cgroup, f.recheck, f.peerErr
+			return peerInfo{cgroup: f.cgroup, recheck: f.recheck, setuid: !f.peerNoSetuid, capsErr: f.peerCapsErr}, f.peerErr
 		},
-		conns: make(chan struct{}, maxLauncherConns),
-		host:  fakeHost(nil, nil),
+		// The unit directory is not f.dir: tests make f.dir unsearchable to exercise the deny files.
+		dropIn: catalogLauncherDropInPath(t.TempDir()),
+		conns:  make(chan struct{}, maxLauncherConns),
+		host:   fakeHost(nil, nil),
 	}
 	sock := shortSocketPath(t, "l.sock")
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})

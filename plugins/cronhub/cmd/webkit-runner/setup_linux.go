@@ -36,6 +36,20 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
+	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
+	// that refusal.
+	userSet := warnRunnerUser(deps, out)
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		if _, err := os.Lstat(catalogLauncherDropInPath(unitDir)); err == nil {
+			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s is installed: the runner has no CAP_SETUID and would refuse to start. "+
+				"Remove catalog_exec from runner.json, or roll the switch back with `webkit-runner setup --catalog-launcher --undo`", catalogExecInProcess, catalogLauncherDropInPath(unitDir))
+		}
+		if userSet != "" {
+			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s sets %s: %s, and the runner would refuse to start (exit status 8). "+
+				"Remove User=/Group= from the unit, or remove catalog_exec from runner.json", catalogExecInProcess, runnerUnit, userSet, causeSystemd255)
+		}
+	}
 	if !setupNeedsLauncher(cfg) {
 		installed := false
 		for _, path := range []string{socket, service} {
@@ -100,6 +114,30 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	return nil
 }
 
+// warnRunnerUser warns when the runner unit sets User= or Group= (as systemd resolved it): on systemd 255 such a unit,
+// with NoNewPrivileges= and a seccomp filter, starts the runner without CAP_SETUID in its effective set, so the runner
+// runs the catalog through the launcher (and refuses catalog_exec "in_process"). It returns the settings it found, ""
+// when none or when systemd cannot be asked.
+// TODO(reconcile with PR #55, which adds the same helper and removes User=root from the shipped units).
+func warnRunnerUser(deps setupDeps, out io.Writer) string {
+	var set []string
+	for _, property := range []string{"User", "Group"} {
+		v, err := deps.show(property, runnerUnit)
+		if err != nil {
+			continue
+		}
+		if v = strings.TrimPrefix(strings.TrimSpace(v), property+"="); v != "" {
+			set = append(set, property+"="+v)
+		}
+	}
+	if len(set) == 0 {
+		return ""
+	}
+	which := strings.Join(set, " ")
+	fmt.Fprintf(out, "warning: %s sets %s: %s\n", runnerUnit, which, causeSystemd255)
+	return which
+}
+
 func writeUnitFile(path, text string) error {
 	tmp := path + ".webkit-runner-new"
 	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
@@ -118,15 +156,17 @@ func writeUnitFile(path, text string) error {
 
 func realSetupDeps() setupDeps {
 	return setupDeps{
-		unitDir:   defaultUnitDir,
-		systemctl: execSystemctl,
-		show:      execSystemctlShow,
-		readFile:  os.ReadFile,
-		stat:      os.Stat,
-		procDir:   "/proc",
-		binary:    installedBinary,
-		selfExe:   selfExecutable,
-		host:      systemHost,
+		unitDir:    defaultUnitDir,
+		systemctl:  execSystemctl,
+		show:       execSystemctlShow,
+		readFile:   os.ReadFile,
+		stat:       os.Stat,
+		procDir:    "/proc",
+		binary:     installedBinary,
+		selfExe:    selfExecutable,
+		host:       systemHost,
+		drain:      realDrainDeps(),
+		stateDirOK: trustedDirectories,
 	}
 }
 
