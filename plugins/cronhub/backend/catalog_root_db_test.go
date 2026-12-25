@@ -364,3 +364,35 @@ func TestCatalogRootLocalReport(t *testing.T) {
 		t.Fatalf("local report audit: %+v", a)
 	}
 }
+
+// A root mark without catalog_root/1 is not stored: the runner does not claim to mark every root entry, so the target
+// is listed as unreported (when it opted in to root) and never also as a root target, and its start records nothing.
+func TestCatalogRootMarkWithoutCapabilityIsIgnored(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("mixed", longRunCapability)
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability}, rootProfile())
+	var stored string
+	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
+	if bytes.Contains([]byte(stored), []byte("root")) {
+		t.Fatalf("a mark without catalog_root/1 was stored: %s", stored)
+	}
+	job, rev := h.job("mixed", nil, r.id)
+	body := revisionRead(t, h, job, rev)
+	if got := ids(body["root_target_ids"]); len(got) != 0 {
+		t.Fatalf("root_target_ids %v", got)
+	}
+	if got := ids(body["root_unreported_target_ids"]); !slices.Equal(got, []string{r.id.String()}) {
+		t.Fatalf("root_unreported_target_ids %v", got)
+	}
+	h.run(job)
+	offered, _ := r.claim()
+	if offered == nil {
+		t.Fatal("nothing offered")
+	}
+	r.start(*offered)
+	var n int
+	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts`, &n)
+	if n != 0 {
+		t.Fatalf("%d first starts from an ignored mark", n)
+	}
+}

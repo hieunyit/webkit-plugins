@@ -10,8 +10,7 @@ import { reasonFormSchema, type ReasonValues } from '../lib/validation';
 import { argumentIssues, isRoot, manualParameters, scriptWriteProblems, toArguments, type ArgumentDraft, type ArgumentValues } from '../lib/scriptJobs';
 import { ScriptArguments } from './ScriptArguments';
 import { ScriptReview } from './ScriptReview';
-import { RootBadge } from './badges';
-import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
+import { CatalogRootTargets } from './CatalogRootTargets';
 import { useCronHubLabels } from '../lib/labels';
 import { useScopeId } from '../lib/scope';
 import { formatDuration } from '../lib/format';
@@ -207,35 +206,6 @@ function RevisionSummary({ jobId, revisionId, activeRevisionId, approving }: { j
       <p>{t('job.policyLine', { policy: r.concurrency_policy === 'parallel' ? t('job.policyParallelCount', { count: r.max_parallel }) : t(`job.policyName.${r.concurrency_policy}`) })}</p>
       {approving && userId && r.created_by === userId && (
         <Alert variant="warning" data-testid="self-approval-notice">{t('job.selfApprovalNotice')}</Alert>
-      )}
-    </>
-  );
-}
-
-/**
- * The targets whose last heartbeat said they run this catalog entry as root (ADR 4.3), with the root badge, and the
- * targets whose runner is too old to say. Both are what the machines report about themselves, not a server check.
- */
-function CatalogRootTargets({ root, unreported }: { root: readonly string[]; unreported: readonly string[] }) {
-  const { t } = useTranslation('cronhub');
-  const api = useCronHubApi();
-  const scopeId = useScopeId();
-  const runners = useQuery({
-    queryKey: [CRONHUB_QUERY_ROOT, 'runners', 'all', scopeId],
-    enabled: !!scopeId && root.length + unreported.length > 0,
-    queryFn: () => collectAll((page_token) => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } })),
-  });
-  if (root.length + unreported.length === 0) return null;
-  const names = (ids: readonly string[]) => ids.map((id) => runners.data?.find((x) => x.id === id)?.name ?? id).join(', ');
-  return (
-    <>
-      {root.length > 0 && (
-        <Alert variant="danger" data-testid="catalog-root-targets">
-          <RootBadge /> {t('job.catalogRoot.targets', { count: root.length, names: names(root) })}
-        </Alert>
-      )}
-      {unreported.length > 0 && (
-        <Alert variant="warning" data-testid="catalog-root-unreported">{t('job.catalogRoot.unreported', { count: unreported.length, names: names(unreported) })}</Alert>
       )}
     </>
   );

@@ -35,8 +35,9 @@ type taskRef struct {
 // heartbeatTask is one catalog entry of a heartbeat. Root says the runner runs this entry as uid 0 through its
 // launcher (managed-scripts.md 4.3). It is advisory, like profile.root: the runner holds runner.json and a compromised
 // runner can lie. A server before this field refuses the member (strict decoding), and the runner then repeats the
-// heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, so the catalog of a runner without root
-// entries is exactly what it was before the field existed.
+// heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, and only from a heartbeat that carries
+// catalog_root/1 (the runner sends both together), so the catalog of a runner without root entries is exactly what it
+// was before the field existed.
 type heartbeatTask struct {
 	taskRef
 	Root bool `json:"root,omitempty"`
@@ -308,6 +309,13 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
 						}
 						seen[task] = true
+					}
+					// A root mark counts only from a runner that says it marks every root entry (catalog_root/1): a
+					// target is then either reported (marks trusted as the runner's claim) or unreported, never both.
+					if !slices.Contains(m.Capabilities, catalogRootCapability) {
+						for i := range m.Tasks {
+							m.Tasks[i].Root = false
+						}
 					}
 					catalog, e := json.Marshal(m.Tasks)
 					if e != nil {

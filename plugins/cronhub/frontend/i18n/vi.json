@@ -132,7 +132,9 @@
       "targets_one": "Chạy với quyền root trên {{names}}: máy đó báo rằng nó chạy mục catalog này với quyền root. Hãy duyệt như thể bạn đang trao một shell root.",
       "targets_other": "Chạy với quyền root trên {{count}} máy đích ({{names}}): các máy đó báo rằng chúng chạy mục catalog này với quyền root. Hãy duyệt như thể bạn đang trao một shell root.",
       "unreported_one": "{{names}} cho phép root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
-      "unreported_other": "{{count}} máy đích ({{names}}) cho phép root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó."
+      "unreported_other": "{{count}} máy đích ({{names}}) cho phép root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
+      "disabled": "{{name}} (đã tắt)",
+      "revoked": "{{name}} (đã thu hồi)"
     },
     "revisionOption": "Bản {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",

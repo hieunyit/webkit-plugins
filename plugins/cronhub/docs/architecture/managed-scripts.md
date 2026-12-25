@@ -690,8 +690,10 @@ changed after approval and a forged or stale advertisement.
   - **Advertisement.** Each `tasks[]` item carries `root: true` when the entry runs as uid 0; the runner sends the mark
     only for an entry it offers (a root entry is withheld while the launcher is down or deny-root is on, so it is
     neither offered nor marked). A heartbeat with the marks also carries the capability `catalog_root/1`. No profile
-    member is added (runner-privilege.md §2.5). The server stores only `true` in `runner_bindings.catalog`, so a
-    runner without root entries stores exactly what it stored before. One reference appears once, root or not.
+    member is added (runner-privilege.md §2.5). The server stores only `true` in `runner_bindings.catalog`, and only
+    from a heartbeat that also carries `catalog_root/1`: a mark without the capability is dropped, so a target is
+    either reported or unreported, never both. A runner without root entries stores exactly what it stored before.
+    One reference appears once, root or not.
   - **Compatibility.** Machine bodies are decoded strictly, the task items too, so a server before the mark answers
     422 `unknown_field`. The runner has a heartbeat level above the full one (`protoRootCatalog`): it sends the marks
     and `catalog_root/1` there, and on that refusal repeats the heartbeat at the full level, with the profile and
@@ -706,13 +708,19 @@ changed after approval and a forged or stale advertisement.
     run as root). Both are null for a script revision. The approve and publish dialogs show the first with the root
     badge and a danger notice, the second as a warning. `GET /cronhub/catalog` gains `root`. The approve,
     `self_approve` and publish audit of a catalog revision record `root_target_ids` (an empty list is a recorded "none
-    reported"). These read the bindings as they are at that moment.
+    reported"). These read the bindings as they are at that moment, disabled and revoked bindings included (owner
+    decision 2026-12-25: such a runner can come back with the same catalog); the dialog names their state next to the
+    runner. The job detail page shows the same notice for its latest revision, and the revision history marks a catalog
+    revision that has root targets with the root badge.
   - **First start and incident.** A Central `start` (and a Local report of a started tick) of a catalog revision whose
     entry the runner's stored catalog marks as root writes `root_first_starts` in the same transaction, with
     `code_ref` `catalog:<task_id>@<task_version>/<policy_id>@<policy_version>`, `run_as` `root` and
     `effective_args_digest` the SHA-256 of `{}`. `root_new_digest` then opens and is notified exactly as for a script
     (critical, announced in every state, not coalesced). The `machine_start` and `machine_local_report` audit of such a
-    start carry `run_as: root` and `code_ref`. For a Local tick, root is what the catalog says at the report.
+    start carry `run_as: root` and `code_ref`. For a Local tick, root is what the catalog says **at the report**
+    (owner decision 2026-12-25). Known gap, even with an honest runner: if the mark disappears between the start and
+    the report (the entry's version is bumped, deny-root is set, or the launcher is down so the entry is withheld), a
+    Local root run is not recorded and opens no incident.
   - **What "digest" means for a catalog entry.** The server never sees a catalog entry's content, so there is no
     content hash. The code reference stands in for it: the task key and version together with the policy key and
     version, the identity the machine operator promises to bump when the entry changes. A new task version, a new
@@ -724,6 +732,10 @@ changed after approval and a forged or stale advertisement.
     holds `runner.json`, and a compromised runner (or one whose operator edits its code) can omit the mark and the
     capability, or send them falsely. The server never trusts it for enforcement and never refuses a start on it; it
     only labels, audits and alerts. The runner's own checks (`allow_root`, its `job_ids`, deny-root) stay the control.
+  - **Follow-ups (owner decision 2026-12-25), ideally in one runner release:** (1) the Local report carries `run_as`
+    (or a root flag) for a catalog tick, behind a new capability with the usual step-down, so the report-time gap above
+    closes; (2) each catalog entry advertises the SHA-256 of its executable, folded into `code_ref`, so a changed
+    executable under the same version is new code to the center.
 
 ### 4.4 How managed scripts and root tasks are launched (finding 4)
 
