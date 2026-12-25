@@ -268,21 +268,27 @@ func TestRunStartOffsetEndsOnAWake(t *testing.T) {
 	f := newRenewalFixture(t)
 	creds := f.first
 	creds.ExpiresAt = time.Now().Add(24 * time.Hour) // no renewal is due
-	beat := make(chan struct{}, 1)
-	f.onHeartbeat = func() {
+	// The idle cycle (heartbeat, then claim) ends with the claim. Cancelling at the heartbeat would race that claim:
+	// a cycle already past its context check sends it legitimately, before it could know it was cancelled.
+	cycled := make(chan struct{}, 1)
+	f.onClaim = func() {
 		select {
-		case beat <- struct{}{}:
+		case cycled <- struct{}{}:
 		default:
 		}
 	}
-	f.r.config.PollSeconds = 5
+	f.r.config.PollSeconds = 3600 // an offset of ~59 minutes: only the wake can end it inside the bound below
 	f.r.jitter = func() float64 { return 0.99 }
 	f.r.spreadStart = true
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- f.r.run(ctx, creds) }()
 	f.r.wakeUp()
-	<-beat // the cycle ran without waiting the offset out
+	select {
+	case <-cycled: // the whole cycle ran without waiting the offset out
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wake did not end the start offset")
+	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)

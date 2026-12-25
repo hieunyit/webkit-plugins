@@ -1,0 +1,4 @@
+Running as unit: lab-center.service
+[PASS] C12: operator cancel of a running script: result={"at": "2026-12-25T03:50:11.289721Z", "attempt_id": "4c7342a0-c1df-486e-bf5a-25ff7a1e5259", "environment": "lab", "event_id": "f98ded8b-68d0-4dfb-b5cd-cf51e9cd29a2", "execution_id": "82f162fc-c25c-47b; renew answered 409 lease_lost for this attempt: 0 time(s) (renews.jsonl; 0 means the check poll came first); sleeping children left=0; direct fake-center probe for an explicitly cancelled attempt: renew=409 {"code": "lease_lost"}, check={"canceled": true, "expires_at": "2026-12-25T03:52:20.669910Z", "ceiling_remaining_seconds": 21000}
+=== done
+proofs took 101s
