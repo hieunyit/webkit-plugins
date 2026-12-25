@@ -85,7 +85,7 @@ func TestIdentifyPeerRefusesANonRootPeer(t *testing.T) {
 	}
 	_, server := unixPair(t)
 	cgroup, recheck, err := identifyPeer(server)
-	want := "peer uid " + strconv.Itoa(os.Geteuid()) + " is not 0"
+	want := "peer uid " + strconv.Itoa(os.Geteuid()) + " is not allowed"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("got %q %v %v, want an error %q", cgroup, recheck != nil, err, want)
 	}
@@ -157,7 +157,7 @@ func TestInspectPeerOnARootPeerReportsItsCapabilities(t *testing.T) {
 		t.Skip("needs a uid 0 peer")
 	}
 	_, server := unixPair(t)
-	p, err := inspectPeer(server)
+	p, err := inspectPeer(server, rootOnly)
 	if err != nil || p.capsErr != nil {
 		t.Fatalf("%v %v", err, p.capsErr)
 	}

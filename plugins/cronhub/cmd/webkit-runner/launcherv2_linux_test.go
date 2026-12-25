@@ -1157,8 +1157,8 @@ func TestProductionLauncherWiresTheT21Signals(t *testing.T) {
 	if l.dropIn != "/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf" || l.dropIn != catalogLauncherDropInPath(defaultUnitDir) {
 		t.Fatalf("dropIn %q", l.dropIn)
 	}
-	if l.peer == nil || reflect.ValueOf(l.peer).Pointer() != reflect.ValueOf(inspectPeer).Pointer() {
-		t.Fatal("the production launcher must authenticate peers with inspectPeer")
+	if l.peer == nil || reflect.ValueOf(l.peer).Pointer() != reflect.ValueOf(inspectLauncherPeer).Pointer() {
+		t.Fatal("the production launcher must authenticate peers with inspectLauncherPeer")
 	}
 	if l.configPath != "/etc/webkit-runner/runner.json" || l.load == nil || cap(l.conns) != maxLauncherConns {
 		t.Fatalf("%+v", l)

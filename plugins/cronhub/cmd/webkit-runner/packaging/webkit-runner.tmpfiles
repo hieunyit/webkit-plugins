@@ -1,0 +1,5 @@
+# The directory of the runner's exec socket when the runner is the user webkit-runner (runner-privilege.md 2.3, Phase 3).
+# setgid, group root: the socket the runner creates inside is group root (0660), which the task-exec helper (uid 0)
+# reaches and no other user does. Installed to /etc/tmpfiles.d/webkit-runner.conf only by setup --runner-user; a host
+# whose runner is root keeps RuntimeDirectory=webkit-runner (mode 0700) and does not use this file.
+d /run/webkit-runner 2750 webkit-runner root -

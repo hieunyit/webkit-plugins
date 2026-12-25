@@ -48,6 +48,14 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 `
 
+// runnerUserDropIn is the Phase 3 drop-in (written by setup --runner-user): User=webkit-runner with an empty bounding set.
+const runnerUserDropIn = "20-runner-user.conf"
+
+// runnerUserDropInPath is where it lives, under the unit directory of setup.
+func runnerUserDropInPath(unitDir string) string {
+	return filepath.Join(unitDir, runnerUnit+".d", runnerUserDropIn)
+}
+
 // catalogLauncherDropInPath is where the switch installs its drop-in, under the unit directory of setup.
 func catalogLauncherDropInPath(unitDir string) string {
 	return filepath.Join(unitDir, runnerUnit+".d", catalogLauncherDropIn)

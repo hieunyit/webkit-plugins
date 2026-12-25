@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"os"
@@ -56,26 +57,95 @@ type execConn struct {
 type execServer struct {
 	path     string
 	identify peerIdentify
-	mu       sync.Mutex
-	waiting  map[string]chan execConn
-	ln       *net.UnixListener
+	// groupAccess is set when the runner is not root (runner-privilege.md 2.3): the directory of the socket is made by
+	// systemd-tmpfiles (setgid 2750, group root), and the socket is 0660.
+	groupAccess bool
+	mu          sync.Mutex
+	waiting     map[string]chan execConn
+	ln          *net.UnixListener
 }
 
 func newExecServer(path string, identify peerIdentify) *execServer {
 	return &execServer{path: path, identify: identify, waiting: map[string]chan execConn{}}
 }
 
+// dirStat is what execDirProblem needs from the exec socket's directory (an Lstat, so a link is not followed).
+type dirStat struct {
+	mode     fs.FileMode
+	uid, gid uint32
+}
+
+// execDirProblem says why the directory of the exec socket is not acceptable, or nil. selfUID is the runner's euid.
+//   - euid 0: owned by the caller's trust as before, a directory with no group or other permission (0700);
+//   - otherwise: a directory owned by the runner user, group root, mode exactly 02750 (setgid, so that the socket takes
+//     group root, no write for the group, nothing for others). Any other mode, group or owner is refused: a group other
+//     than root would let that group connect, and a wider mode would let others traverse or replace the socket.
+func execDirProblem(st dirStat, selfUID uint32) error {
+	if !st.mode.IsDir() {
+		return errors.New("is not a directory")
+	}
+	if selfUID == 0 {
+		if st.mode.Perm()&0o077 != 0 {
+			return errors.New("must be a directory with mode 0700")
+		}
+		return nil
+	}
+	if st.uid != selfUID {
+		return fmt.Errorf("is owned by uid %d, not by the runner (uid %d)", st.uid, selfUID)
+	}
+	if st.gid != 0 {
+		return fmt.Errorf("is owned by group %d, not root", st.gid)
+	}
+	const want = fs.ModeSetgid | 0o750
+	if got := st.mode & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky); got != want {
+		return fmt.Errorf("must have mode 2750 (setgid, group root), has %o", uint32(got.Perm())|modeBits(st.mode))
+	}
+	return nil
+}
+
+// modeBits is the setuid, setgid and sticky bits of m in their octal positions.
+func modeBits(m fs.FileMode) uint32 {
+	var b uint32
+	if m&fs.ModeSetuid != 0 {
+		b |= 0o4000
+	}
+	if m&fs.ModeSetgid != 0 {
+		b |= 0o2000
+	}
+	if m&fs.ModeSticky != 0 {
+		b |= 0o1000
+	}
+	return b
+}
+
+// execSocketMode is 0660 for a runner that is not root (the file's group is root through the setgid directory), 0600
+// for root.
+func execSocketMode(groupAccess bool) os.FileMode {
+	if groupAccess {
+		return 0o660
+	}
+	return 0o600
+}
+
 func (s *execServer) listen() error {
 	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+	self := uint32(os.Geteuid())
+	if !s.groupAccess {
+		self = 0 // the root rule: tests and a root runner
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("%s must be a directory with mode 0700", dir)
+	st := dirStat{mode: info.Mode()}
+	if sys, ok := info.Sys().(*syscall.Stat_t); ok {
+		st.uid, st.gid = sys.Uid, sys.Gid
+	}
+	if err := execDirProblem(st, self); err != nil {
+		return fmt.Errorf("%s %w", dir, err)
 	}
 	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -84,7 +154,7 @@ func (s *execServer) listen() error {
 	if err != nil {
 		return err
 	}
-	if err := os.Chmod(s.path, 0o600); err != nil {
+	if err := os.Chmod(s.path, execSocketMode(s.groupAccess)); err != nil {
 		ln.Close()
 		return err
 	}
@@ -226,6 +296,9 @@ type managedExec struct {
 	// launcher process answers unsupported_version, and that is "launcher unavailable").
 	needV2 bool
 	cause  atomic.Value // string: why the launcher is unavailable
+	// blocked is a reason the runner cannot work with any launcher (hidepid on /proc, 3B): every probe then reports the
+	// launcher unavailable with that reason and asks the launcher nothing.
+	blocked atomic.Value // string
 	// onChange is called when availability changes (the runner sends a heartbeat at once).
 	onChange func()
 
@@ -269,6 +342,12 @@ func (m *managedExec) setAvailable(ok bool, cause string) {
 	}
 }
 
+// block records a permanent reason for "launcher unavailable": nothing managed or catalog is offered or started.
+func (m *managedExec) block(why string) {
+	m.blocked.Store(why)
+	m.setAvailable(false, why)
+}
+
 // unavailableCause is the last recorded reason.
 func (m *managedExec) unavailableCause() string {
 	s, _ := m.cause.Load().(string)
@@ -278,6 +357,10 @@ func (m *managedExec) unavailableCause() string {
 // probe asks the launcher for its list. Until it has succeeded once, it also sweeps: every cronhub-task unit left by a
 // previous runner process is stopped before any script or root work is claimed or fired (4.4, "Runner death").
 func (m *managedExec) probe(ctx context.Context) {
+	if why, _ := m.blocked.Load().(string); why != "" {
+		m.setAvailable(false, why)
+		return
+	}
 	reply, err := m.launcher.call(ctx, launcherRequest{Op: "list"})
 	switch {
 	case ctx.Err() != nil:
