@@ -59,7 +59,8 @@ func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
 	if err != nil {
 		return res, err
 	}
-	res.Paths = paths; _ = 0
+	res.Paths = paths
+	_ = 0
 	if len(paths) == 0 {
 		return res, nil
 	}
