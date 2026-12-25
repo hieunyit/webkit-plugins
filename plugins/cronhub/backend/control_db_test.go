@@ -239,7 +239,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if retry := call("bind", uuid.Nil, uuid.Nil, key, "", binding, 200); retry.ID != runner.ID || retry.Token != "" {
 		t.Fatal("unsafe replay")
 	}
-	m := machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test", Tasks: []taskRef{{"system-check", "1", "standard", "1"}}}
+	m := machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test", Tasks: tasksOf(taskRef{"system-check", "1", "standard", "1"})}
 	send := func(op string, expected int) map[string]json.RawMessage {
 		t.Helper()
 		data, _ := json.Marshal(m)
@@ -312,7 +312,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	m.Scope = scope
 	send("heartbeat", 204)
 	send("claim", 204)
-	m.Tasks = []taskRef{{"system-check", "1", "standard", "1"}}
+	m.Tasks = tasksOf(taskRef{"system-check", "1", "standard", "1"})
 	send("heartbeat", 204)
 	m.Tasks = nil
 	accept := func(claim map[string]json.RawMessage) {
@@ -784,7 +784,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	}
 	settings.PolicyVersion = "2"
 	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v1"`, settings, 200)
-	m.Tasks = []taskRef{{"system-check", "1", "standard", "2"}}
+	m.Tasks = tasksOf(taskRef{"system-check", "1", "standard", "2"})
 	send("heartbeat", 204)
 	draft.PolicyVersion = "2"
 	second := call("revise", job.ID, uuid.Nil, uuid.New(), `"v3"`, draft, 200)

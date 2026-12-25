@@ -1260,6 +1260,10 @@ export interface components {
             run_as: string;
             arguments: components["schemas"]["ArgumentValues"];
             script: components["schemas"]["RevisionScript"] | null;
+            /** @description Catalog revisions: the targets whose last heartbeat marked the revision's catalog entry as running as root (tasks[].root), sorted; empty when none did. Advisory, like profile.root: the runner holds its own configuration and the center cannot verify the mark. Read from the bindings as they are now, not as they were at approval. null for a script revision (its run_as says it). */
+            root_target_ids?: string[] | null;
+            /** @description Catalog revisions: the targets that opted in to root (profile.root true) but do not send the capability catalog_root/1, so their runner is too old to mark root catalog entries and the absence of a mark says nothing. null for a script revision. */
+            root_unreported_target_ids?: string[] | null;
         };
         /** @description The script version a script revision pins (metadata only; the source is on the script version route with its own permission). */
         RevisionScript: {
@@ -1476,11 +1480,13 @@ export interface components {
             /** @description Script writes only - hex SHA-256 of that version's content, computed by the server */
             sha256?: string;
         };
-        TaskRef: {
+        /** @description A catalog entry of the heartbeat. root true says the runner runs it as uid 0 (through its task launcher, with execution.allow_root); omitted or false otherwise. Advisory, like profile.root. */
+        HeartbeatTask: {
             task_id: string;
             task_version: string;
             policy_id: string;
             policy_version: string;
+            root?: boolean;
         };
         CatalogItem: {
             /** Format: uuid */
@@ -1489,6 +1495,8 @@ export interface components {
             task_version: string;
             policy_id: string;
             policy_version: string;
+            /** @description The runner's last heartbeat marked this entry as running as root (advisory). */
+            root: boolean;
         };
         Calendar: {
             /** Format: date-time */
@@ -1589,8 +1597,8 @@ export interface components {
             /** Format: uuid */
             scope_id: string;
             environment: string;
-            tasks?: components["schemas"]["TaskRef"][];
-            /** @description What the runner understands, as name/version. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
+            tasks?: components["schemas"]["HeartbeatTask"][];
+            /** @description What the runner understands, as name/version. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies. */
             capabilities?: string[];
             /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
             profile?: {

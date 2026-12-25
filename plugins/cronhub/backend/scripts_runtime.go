@@ -27,6 +27,9 @@ const (
 	// managedScriptCapability is what a runner advertises when it can run managed scripts (R3 and later). A runner
 	// without it never receives a script revision: not as a target, not in a claim, not in a Local grant.
 	managedScriptCapability = "managed_script/1"
+	// catalogRootCapability is advertised by a runner that marks its root catalog entries in the heartbeat
+	// (tasks[].root, managed-scripts.md 4.3). Without it, an entry without the flag may still run as root.
+	catalogRootCapability = "catalog_root/1"
 	// taskLauncherCapability is advertised by a runner whose cronhub-task-launcher works (R4), whatever its managed
 	// script settings or kill switches: such a runner may run root catalog tasks through the launcher and needs the
 	// claim's job_id for allow_root.job_ids. Older runners never advertise it and keep the strict older claim shape.
@@ -47,9 +50,30 @@ const (
 	// codeRunAsNotOffered is the field code of /run_as when a target does not advertise the account (section 7).
 	codeRunAsNotOffered = "run_as_not_offered"
 
-	// rootCodeRefPrefix marks a script digest in root_first_starts.code_ref (a catalog entry would be task@version).
-	rootCodeRefPrefix = "sha256:"
+	// rootCodeRefPrefix marks a script digest in root_first_starts.code_ref; rootCatalogRefPrefix a catalog entry
+	// (catalogCodeRefSQL).
+	rootCodeRefPrefix    = "sha256:"
+	rootCatalogRefPrefix = "catalog:"
 )
+
+// catalogRootSQL holds when revision r is a catalog revision whose entry the binding b advertises with root true in
+// its last heartbeat (managed-scripts.md 4.3). Advisory like profile.root: the runner holds runner.json, so a
+// compromised runner can hide a root entry; an older runner never sends the flag. Never NULL (a missing binding row of
+// a LEFT JOIN is false).
+const catalogRootSQL = `coalesce(r.task_kind='` + taskKindCatalog + `' AND b.catalog @> jsonb_build_array(jsonb_build_object('task_id',r.catalog_id,
+ 'task_version',r.catalog_version,'policy_id',r.policy_id,'policy_version',r.policy_version,'root',true)),false)`
+
+// catalogCodeRefSQL is the code reference of catalog revision r in root_first_starts: "catalog:<task_id>@<task_version>/
+// <policy_id>@<policy_version>". The server never sees a catalog entry's content, so the reference stands in for the
+// digest: a new task version or policy reference is new code to the center, and a change of the executable under the
+// same version is not seen (the machine's catalog is the record of that). Identifiers match ident, which has no '@',
+// '/' or ':', so the reference is unambiguous.
+const catalogCodeRefSQL = `'` + rootCatalogRefPrefix + `'||r.catalog_id||'@'||r.catalog_version||'/'||r.policy_id||'@'||r.policy_version`
+
+// emptyArgumentsDigest is the effective_args_digest of a catalog root start: a catalog entry takes no arguments from
+// the center, so it is the digest of the empty argument object, exactly what argumentsDigest gives a script run
+// without values.
+var emptyArgumentsDigest = sha256.Sum256([]byte("{}"))
 
 // runAsName is the shape of an account name a revision may name: a POSIX-style user name.
 var runAsName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
@@ -458,14 +482,34 @@ func recordRootStart(ctx context.Context, tx pgx.Tx, runner, attempt, execution 
 	return err
 }
 
-// machineScriptAudit returns run_as and script_digest of a revision for a machine audit entry (section 4.3), or nil
-// for a catalog revision.
-func machineScriptAudit(ctx context.Context, tx pgx.Tx, revision uuid.UUID) (map[string]any, error) {
+// recordRootCatalogStart is recordRootStart for a catalog revision (section 4.3): it keeps the first start of
+// (runner, catalog code reference, root, digest of no arguments) when the runner's stored catalog advertises the
+// revision's entry as root, and does nothing otherwise (a non-root entry, a script revision, an older runner).
+func recordRootCatalogStart(ctx context.Context, tx pgx.Tx, runner, attempt, revision uuid.UUID, at time.Time) error {
+	_, err := tx.Exec(ctx, `INSERT INTO cronhub.root_first_starts(runner_id,code_ref,run_as,effective_args_digest,first_started_at,attempt_id)
+ SELECT $1,`+catalogCodeRefSQL+`,'`+runAsRoot+`',$5,$4,$2
+ FROM cronhub.job_revisions r JOIN cronhub.runner_bindings b ON b.runner_id=$1
+ WHERE r.id=$3 AND `+catalogRootSQL+`
+ ON CONFLICT DO NOTHING`, runner, attempt, revision, at, emptyArgumentsDigest[:])
+	return err
+}
+
+// machineScriptAudit returns the root and script fields of a machine audit entry (section 4.3): run_as and
+// script_digest for a script revision; run_as root and code_ref for a catalog revision whose entry the runner
+// advertises as root; nil for any other catalog revision (the entry's own account, as before).
+func machineScriptAudit(ctx context.Context, tx pgx.Tx, revision, runner uuid.UUID) (map[string]any, error) {
 	var kind, runAs string
-	var digest *string
-	err := tx.QueryRow(ctx, `SELECT task_kind,run_as,encode(script_digest,'hex') FROM cronhub.job_revisions WHERE id=$1`, revision).Scan(&kind, &runAs, &digest)
-	if err != nil || kind != taskKindScript || digest == nil {
+	var digest, codeRef *string
+	err := tx.QueryRow(ctx, `SELECT r.task_kind,r.run_as,encode(r.script_digest,'hex'),CASE WHEN `+catalogRootSQL+` THEN `+catalogCodeRefSQL+` END
+ FROM cronhub.job_revisions r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=$2 WHERE r.id=$1`, revision, runner).Scan(&kind, &runAs, &digest, &codeRef)
+	if err != nil {
 		return nil, err
+	}
+	if kind == taskKindCatalog && codeRef != nil {
+		return map[string]any{"run_as": runAsRoot, "code_ref": *codeRef}, nil
+	}
+	if kind != taskKindScript || digest == nil {
+		return nil, nil
 	}
 	return map[string]any{"run_as": runAs, "script_digest": *digest}, nil
 }

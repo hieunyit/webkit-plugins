@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -258,10 +259,37 @@ type apiClient struct {
 
 // Heartbeat protocol levels, from the newest to the oldest server this runner still talks to.
 const (
-	protoFull         = iota // capabilities and profile (a server with the 0.6 slots protocol)
+	protoRootCatalog  = iota // root flags on catalog entries and catalog_root/1 (managed-scripts.md 4.3), with the full level
+	protoFull                // capabilities and profile (a server with the 0.6 slots protocol)
 	protoCapabilities        // capabilities only (a 0.6 server before the slots protocol, or 0.4/0.5 with local mode)
 	protoBare                // neither (a server older than local mode)
 )
+
+// catalogRootCapability says that this heartbeat marks every catalog entry that runs as root (tasks[].root). It is
+// sent only together with the flags (protoRootCatalog), so a server never stores it for a heartbeat that stepped
+// down and lost them: without it the center knows the root badge of this runner cannot be trusted.
+const catalogRootCapability = "catalog_root/1"
+
+// heartbeatTask is a catalog entry as the heartbeat reports it: its reference and, at protoRootCatalog only, whether
+// it runs as root (uid 0, through the launcher). The flag is what this machine says about itself: the center shows it
+// and raises root_new_digest on it, but cannot verify it (managed-scripts.md 4.3, T1).
+type heartbeatTask struct {
+	taskKey
+	Root bool `json:"root,omitempty"`
+}
+
+// heartbeatTasks is the task list of a heartbeat at level: the root flags only at protoRootCatalog. A server before
+// the flag refuses the member (it decodes strictly), so the lower levels carry exactly the references.
+func heartbeatTasks(tasks []heartbeatTask, level int32) []heartbeatTask {
+	if level == protoRootCatalog || tasks == nil {
+		return tasks
+	}
+	out := make([]heartbeatTask, len(tasks))
+	for i, t := range tasks {
+		out[i] = heartbeatTask{taskKey: t.taskKey}
+	}
+	return out
+}
 
 // heartbeatProfile is the profile of a heartbeat: slots is the Central attempts this runner may hold, max_run_seconds
 // its machine cap.
@@ -287,7 +315,7 @@ func (a *apiClient) advertised() ([]string, *heartbeatProfile) {
 
 // slotsAccepted: the server takes the slots protocol (held_attempt_ids, batched check, several Central attempts).
 // Anything else holds one attempt at a time, exactly like an earlier release.
-func (a *apiClient) slotsAccepted() bool { return a.proto.Load() == protoFull }
+func (a *apiClient) slotsAccepted() bool { return a.proto.Load() <= protoFull }
 
 func (c config) binding() binding {
 	return binding{protocolVersion, c.RunnerID, c.ScopeID, c.Environment}
@@ -385,35 +413,23 @@ func (a *apiClient) now() time.Time {
 // 422 and an unknown_field error: the heartbeat then repeats without it, one level at a time, and remembers the level
 // that was accepted. Only that refusal steps down (any other 422 or error is the caller's to see), and a level is only
 // remembered after a success. A runner below the full level tries the full one again every heartbeatReprobe.
-func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
+func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error {
 	start := a.proto.Load()
 	probing := false
-	if start > protoFull && a.now().UnixNano() >= a.reprobeAt.Load() {
-		start, probing = protoFull, true
+	if start > protoRootCatalog && a.now().UnixNano() >= a.reprobeAt.Load() {
+		start, probing = protoRootCatalog, true
 	}
 	for level := start; ; level++ {
-		body := struct {
-			binding
-			Tasks        []taskKey         `json:"tasks"`
-			Capabilities []string          `json:"capabilities,omitempty"`
-			Profile      *heartbeatProfile `json:"profile,omitempty"`
-		}{binding: a.runner, Tasks: tasks}
-		caps, profile := a.advertised()
-		if level <= protoCapabilities {
-			body.Capabilities = caps
-		}
-		if level == protoFull {
-			body.Profile = profile
-		}
-		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
+		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, level), nil, http.StatusNoContent)
 		if err == nil {
 			previous := a.proto.Swap(level)
 			if previous != level {
 				log.Printf("heartbeat protocol level is now %d (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)", level)
 			}
-			if level > protoFull && (probing || previous != level) {
+			if level > protoRootCatalog && (probing || previous != level) {
 				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
-			} else if previous > protoFull {
+			}
+			if previous > protoFull && level <= protoFull {
 				a.noBatchCheck.Store(false) // the server was upgraded: the batched route may exist now
 			}
 			return nil
@@ -430,24 +446,32 @@ func (a *apiClient) heartbeat(ctx context.Context, tasks []taskKey) error {
 	}
 }
 
-// heartbeatAt repeats the heartbeat at the remembered level, after a probe of the full level failed for a reason
-// that says nothing about the server's protocol.
-func (a *apiClient) heartbeatAt(ctx context.Context, tasks []taskKey) error {
-	level := a.proto.Load()
+// heartbeatBody is the heartbeat of one protocol level: root flags and catalog_root/1 at protoRootCatalog, the
+// profile up to protoFull, the capabilities up to protoCapabilities.
+func (a *apiClient) heartbeatBody(tasks []heartbeatTask, level int32) any {
 	body := struct {
 		binding
-		Tasks        []taskKey         `json:"tasks"`
+		Tasks        []heartbeatTask   `json:"tasks"`
 		Capabilities []string          `json:"capabilities,omitempty"`
 		Profile      *heartbeatProfile `json:"profile,omitempty"`
-	}{binding: a.runner, Tasks: tasks}
+	}{binding: a.runner, Tasks: heartbeatTasks(tasks, level)}
 	caps, profile := a.advertised()
 	if level <= protoCapabilities {
 		body.Capabilities = caps
 	}
-	if level == protoFull {
+	if level == protoRootCatalog {
+		body.Capabilities = append(slices.Clip(caps), catalogRootCapability)
+	}
+	if level <= protoFull {
 		body.Profile = profile
 	}
-	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
+	return body
+}
+
+// heartbeatAt repeats the heartbeat at the remembered level, after a probe of the newest level failed for a reason
+// that says nothing about the server's protocol.
+func (a *apiClient) heartbeatAt(ctx context.Context, tasks []heartbeatTask) error {
+	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, a.proto.Load()), nil, http.StatusNoContent)
 	return err
 }
 

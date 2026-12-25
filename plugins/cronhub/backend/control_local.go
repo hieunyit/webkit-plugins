@@ -731,13 +731,19 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		addr.AttemptID, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated, nilIfEmpty(m.Reason)); err != nil {
 		return nil, nil, err
 	}
-	extra, err := machineScriptAudit(ctx, tx, m.Revision)
+	extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner)
 	if err != nil {
 		return nil, nil, err
 	}
 	if started && extra != nil && extra["run_as"] == runAsRoot {
-		// A Local root run is only known at its report, which can be hours after the start (section 4.3, T1).
-		if err = recordRootStart(ctx, tx, m.Runner, addr.AttemptID, execution, now); err != nil {
+		// A Local root run is only known at its report, which can be hours after the start (section 4.3, T1). For a
+		// catalog entry, root is what the runner's catalog says at the report, not at the start.
+		if _, catalog := extra["code_ref"]; catalog {
+			err = recordRootCatalogStart(ctx, tx, m.Runner, addr.AttemptID, m.Revision, now)
+		} else {
+			err = recordRootStart(ctx, tx, m.Runner, addr.AttemptID, execution, now)
+		}
+		if err != nil {
 			return nil, nil, err
 		}
 	}

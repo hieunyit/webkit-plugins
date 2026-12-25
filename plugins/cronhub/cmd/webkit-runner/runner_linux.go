@@ -416,15 +416,16 @@ func (r *runner) hostView() hostView {
 	return r.host
 }
 
-// catalogKeys lists the catalog tasks whose executables are currently trusted.
-func (r *runner) catalogKeys() []taskKey {
-	tasks := make([]taskKey, 0, len(r.config.Tasks))
+// catalogKeys lists the catalog tasks whose executables are currently trusted, each marked root when it runs as
+// uid 0 (the heartbeat sends the mark only to a server that knows it, see heartbeatTasks).
+func (r *runner) catalogKeys() []heartbeatTask {
+	tasks := make([]heartbeatTask, 0, len(r.config.Tasks))
 	for _, entry := range r.config.Tasks {
 		if !r.catalogUsable(entry) {
 			continue // a root entry is offered only while the launcher works and deny-root is off
 		}
 		if _, err := trustedExecutable(entry.Executable); err == nil {
-			tasks = append(tasks, entry.key())
+			tasks = append(tasks, heartbeatTask{taskKey: entry.key(), Root: entry.root()})
 		}
 	}
 	return tasks

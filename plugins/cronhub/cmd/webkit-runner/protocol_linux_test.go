@@ -150,14 +150,14 @@ func TestRealEnrollmentRotatesMTLSAndBearerTogether(t *testing.T) {
 	}
 	r := runner{client: client, state: state, config: cfg}
 	defer func() { r.client.http.CloseIdleConnections() }()
-	if err := r.client.heartbeat(t.Context(), []taskKey{}); err != nil {
+	if err := r.client.heartbeat(t.Context(), []heartbeatTask{}); err != nil {
 		t.Fatal(err)
 	}
 	second, err := r.renew(t.Context(), first)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.client.heartbeat(t.Context(), []taskKey{}); err != nil {
+	if err := r.client.heartbeat(t.Context(), []heartbeatTask{}); err != nil {
 		t.Fatal(err)
 	}
 	if second.Generation != 2 || second.KeyPEM == first.KeyPEM || second.Token == first.Token || heartbeats.Load() != 2 {

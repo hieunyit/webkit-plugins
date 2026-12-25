@@ -374,8 +374,8 @@ the state between the interim PR and Phase 2 below.
 
 - **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
   withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
-  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 7 with the
-  new one).
+  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 9 with
+  `memory_max/1` and `catalog_root/1`).
 - **The model travels as a capability name, never as a profile member.** The server decodes the profile strictly
   (`backend/control_machine.go:71-83`, `runnerProfile`). A new member such as `catalog_exec` would make current and
   older servers refuse the heartbeat, and the runner would step down to a heartbeat without capabilities
@@ -403,6 +403,12 @@ the state between the interim PR and Phase 2 below.
   default, so a missing `catalog_launcher/1` is not an outage. The capability is stored like any other and offers
   nothing; it is already in `capabilities` of the runner list and detail (OpenAPI `Runner.capabilities`). The UI badge
   for the model is follow-up work with the runner part of Phase 1. Older servers store the name and ignore it.
+- **Root catalog entries (T13, managed-scripts.md §4.3).** The center learns which catalog entries run as root without
+  a profile member either: each `tasks[]` item may carry `root: true`, with the capability `catalog_root/1`. The task
+  items are decoded strictly too, so this needs its own heartbeat level above the full one (`protoRootCatalog`): an
+  older server refuses the mark with 422 `unknown_field`, and the runner repeats the full level, with the profile,
+  without the marks and without `catalog_root/1`. A heartbeat without root entries is accepted by every server that
+  takes capabilities. The mark is advisory: the runner holds `runner.json`.
 - **Runner and launcher of different versions.** The package upgrade replaces one binary, but a launcher process
   started earlier keeps its old code; `setup` restarts it only when its unit text changed (`setup_linux.go:74-80`). A
   new runner sends `launcher/2` and the old process answers `unsupported_version`, which means "launcher unavailable"
