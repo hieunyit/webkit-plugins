@@ -138,3 +138,31 @@ describe('RunnersTab actions per runner state', () => {
     expect(document.body.textContent).toContain('runner.tokenReplayed');
   });
 });
+
+describe('RunnersTab launcher warning', () => {
+  it('warns only on a launcher-model runner whose launcher is unavailable, and opens the detail on row click', async () => {
+    requestRaw.mockResolvedValue({ data: { items: [
+      runner('ok', { capabilities: ['catalog_launcher/1', 'task_launcher/1'] }),
+      runner('broken', { capabilities: ['catalog_launcher/1'] }),
+      runner('old'),
+    ] } });
+    await mountAt(<RunnersTab />, '/cronhub/runners');
+    await settle();
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    expect(rows.map((r) => !!r.querySelector('[data-testid="launcher-unavailable-badge"]'))).toEqual([false, true, false]);
+    click(rows[1] as HTMLElement);
+    await settle();
+    expect(document.body.querySelector('[data-testid="runner-catalog-model"]')?.textContent).toBe('runner.catalogModel.launcher_unavailable');
+  });
+
+  it('shows no warning on a disabled or revoked runner', async () => {
+    const caps = ['catalog_launcher/1'];
+    requestRaw.mockResolvedValue({ data: { items: [
+      runner('off', { capabilities: caps, disabled_at: '2026-12-22T00:00:00Z', enabled: false }),
+      runner('gone', { capabilities: caps, revoked_at: '2026-12-22T00:00:00Z', enabled: false }),
+    ] } });
+    await mountAt(<RunnersTab />, '/cronhub/runners');
+    await settle();
+    expect(document.body.querySelector('[data-testid="launcher-unavailable-badge"]')).toBeNull();
+  });
+});
