@@ -53,6 +53,15 @@ func (s *setupRun) deps() setupDeps {
 			}
 			return nil, fs.ErrNotExist
 		},
+		now:      func() time.Time { return s.clock },
+		readlink: os.Readlink,
+		sleep: func(d time.Duration) {
+			s.clock = s.clock.Add(d)
+			s.slept++
+			if s.onSleep != nil {
+				s.onSleep(s.slept)
+			}
+		},
 		stat:    os.Stat,
 		procDir: s.procDir,
 		binary:  s.binary,
@@ -308,6 +317,126 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "cannot read the executable") {
 			t.Fatalf("%v\n%s", err, s.out.String())
 		}
+	})
+	t.Run("launcher process image right after a restart", func(t *testing.T) {
+		setup := func() (s *setupRun, link func(pid, target string)) {
+			s = newSetupRun(t)
+			s.install(cfg)
+			s.procDir, s.binary = t.TempDir(), filepath.Join(t.TempDir(), "webkit-runner")
+			os.WriteFile(s.binary, []byte("new"), 0o755)
+			s.executor = filepath.Join(t.TempDir(), "systemd-executor")
+			os.WriteFile(s.executor, []byte("exec"), 0o755)
+			link = func(pid, target string) {
+				os.MkdirAll(filepath.Join(s.procDir, pid), 0o755)
+				exe := filepath.Join(s.procDir, pid, "exe")
+				os.Remove(exe)
+				if target != "" {
+					os.Symlink(target, exe)
+				}
+			}
+			return s, link
+		}
+		t.Run("systemd-executor, then the binary", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			link("10", s.executor)
+			s.onSleep = func(n int) {
+				if n == 3 {
+					link("10", s.binary)
+				}
+			}
+			if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "runs the installed binary") {
+				t.Fatalf("%v\n%s", err, s.out.String())
+			}
+			if s.slept != 3 {
+				t.Fatalf("slept %d times, want 3 (one per reading that still showed the executor)", s.slept)
+			}
+		})
+		t.Run("still the executor at the deadline", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			link("10", s.executor)
+			err := s.check(cfg)
+			out := s.out.String()
+			if err == nil || !strings.Contains(out, "does not run the installed") || !strings.Contains(out, "systemd-executor") || !strings.Contains(out, "after waiting 5s") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if s.slept != 50 {
+				t.Fatalf("slept %d times, want 50 (5 s in 100 ms steps)", s.slept)
+			}
+		})
+		t.Run("a binary replaced on disk is reported after the wait without the executor hint", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			old := filepath.Join(t.TempDir(), "old")
+			os.WriteFile(old, []byte("old"), 0o755)
+			link("10", old)
+			err := s.check(cfg)
+			if out := s.out.String(); err == nil || !strings.Contains(out, "replaced since it started") || strings.Contains(out, "systemd starts") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+		})
+		t.Run("MainPID changes during the wait", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			old := filepath.Join(t.TempDir(), "old")
+			os.WriteFile(old, []byte("old"), 0o755)
+			link("10", old) // the old process, being stopped
+			s.onSleep = func(n int) {
+				if n == 2 {
+					s.setProp("MainPID "+launcherServiceUnit, "11")
+					link("11", s.executor)
+				}
+				if n == 4 {
+					link("11", s.binary)
+				}
+			}
+			if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "runs the installed binary") {
+				t.Fatalf("%v\n%s", err, s.out.String())
+			}
+			// The reading follows the new PID: the stale PID 10 would still have failed.
+			if s.slept != 4 {
+				t.Fatalf("slept %d, want 4", s.slept)
+			}
+		})
+		t.Run("MainPID drops to 0 during the wait: the launcher starts on demand", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			link("10", s.executor)
+			s.onSleep = func(int) { s.setProp("MainPID "+launcherServiceUnit, "0") }
+			if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "starts on demand") || s.slept != 1 {
+				t.Fatalf("%v slept %d\n%s", err, s.slept, s.out.String())
+			}
+		})
+		t.Run("the executable is unreadable for a moment", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			link("10", "")
+			s.onSleep = func(n int) {
+				if n == 2 {
+					link("10", s.binary)
+				}
+			}
+			if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "runs the installed binary") || s.slept != 2 {
+				t.Fatalf("%v slept %d\n%s", err, s.slept, s.out.String())
+			}
+		})
+		t.Run("unreadable until the deadline", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			link("10", "")
+			if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "cannot read the executable") || s.slept != 50 {
+				t.Fatalf("%v slept %d\n%s", err, s.slept, s.out.String())
+			}
+		})
+		t.Run("a settled process does not wait", func(t *testing.T) {
+			s, link := setup()
+			s.setProp("MainPID "+launcherServiceUnit, "10")
+			link("10", s.binary)
+			if err := s.check(cfg); err != nil || s.slept != 0 {
+				t.Fatalf("%v slept %d\n%s", err, s.slept, s.out.String())
+			}
+		})
 	})
 	t.Run("setup runs from another binary than the installed one", func(t *testing.T) {
 		s := newSetupRun(t)

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // `webkit-runner setup` installs and enables the task launcher's socket when runner.json has catalog entries, opts in
@@ -157,6 +158,9 @@ func realSetupDeps() setupDeps {
 		procDir:    "/proc",
 		binary:     installedBinary,
 		selfExe:    selfExecutable,
+		now:        time.Now,
+		sleep:      time.Sleep,
+		readlink:   os.Readlink,
 		host:       systemHost,
 		drain:      realDrainDeps(),
 		stateDirOK: stateDirOKForSetup,
