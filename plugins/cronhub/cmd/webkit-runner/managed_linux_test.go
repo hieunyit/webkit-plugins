@@ -1591,3 +1591,45 @@ func TestManagedLauncherConfigRefusal(t *testing.T) {
 		t.Fatal("a refusal is an answer: the launcher stays available")
 	}
 }
+
+// The launcher cannot decide the memory cap (host RAM unknown, or a default or percentage cap below 64 MiB): the same
+// host-configuration refusal, so the operator sees config_refused and not a bare failed with an empty log.
+func TestManagedLauncherMemoryCapUnknownIsConfigRefused(t *testing.T) {
+	fx := newManagedFixture(t)
+	fx.launcher.handle("start", func(launcherRequest) (launcherReply, error) {
+		return launcherReply{V: 1, Error: launcherErrMemory}, nil
+	})
+	got := fx.m.run(t.Context(), fx.request("exit 0"))
+	if got.status != "policy_denied" || got.reason != reasonConfigRefused ||
+		!strings.Contains(got.log, "not started") || !strings.Contains(got.log, "(config_refused)") || !strings.Contains(got.log, "memory_max") {
+		t.Fatalf("outcome %+v", got)
+	}
+	// A Central attempt the center already counts as started ends failed, with the same log.
+	started := startedOutcome(got)
+	if started.status != "failed" || started.reason != "" || started.log != got.log || !strings.Contains(started.log, "not started") {
+		t.Fatalf("started outcome %+v", started)
+	}
+	if !fx.m.available.Load() {
+		t.Fatal("a refusal is an answer: the launcher stays available")
+	}
+}
+
+// A Local tick runs through the real managed runner and reports the refusal with its reason.
+func TestLocalCatalogTickMemoryCapUnknownIsConfigRefused(t *testing.T) {
+	f := newLocalCatalogFixture(t)
+	fl := &fakeLauncher{}
+	fl.handle("start", func(launcherRequest) (launcherReply, error) {
+		return launcherReply{V: launcherSchemaV2, Error: launcherErrMemory}, nil
+	})
+	f.r.managed = newManagedExec(fl, newExecServer(shortSocketPath(t, "x.sock"), nil))
+	f.r.managed.needV2 = true
+	f.r.managed.available.Store(true)
+	f.own()
+	f.advance(2 * time.Minute)
+	f.tick()
+	f.settle()
+	got := f.reportsOf("policy_denied")
+	if len(got) != 1 || got[0].Reason != reasonConfigRefused || !strings.Contains(got[0].Log, "not started") {
+		t.Fatalf("reports %v: %+v", f.statuses(), got)
+	}
+}
