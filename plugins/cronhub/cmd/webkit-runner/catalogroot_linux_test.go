@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"os"
 	"reflect"
 	"slices"
 	"sync"
@@ -29,9 +32,11 @@ func rootCatalogRunner(t *testing.T) *scriptRunner {
 func TestCatalogKeysMarkRootEntries(t *testing.T) {
 	s := rootCatalogRunner(t)
 	got := s.catalogKeys()
+	sum := sha256.Sum256(mustReadFile(t, "/usr/bin/dash"))
+	digest := hex.EncodeToString(sum[:])
 	want := []heartbeatTask{
-		{taskKey: taskKey{"plain", "1", "p", "1"}},
-		{taskKey: taskKey{"rooted", "2", "p", "1"}, Root: true},
+		{taskKey: taskKey{"plain", "1", "p", "1"}, SHA256: digest},
+		{taskKey: taskKey{"rooted", "2", "p", "1"}, Root: true, SHA256: digest},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("catalog keys %+v", got)
@@ -49,7 +54,22 @@ func TestCatalogKeysMarkRootEntries(t *testing.T) {
 type rootUnawareServer struct {
 	mu     sync.Mutex
 	aware  bool // the server was upgraded: it knows tasks[].root
+	digest bool // and tasks[].sha256
 	bodies []map[string]any
+}
+
+func mustReadFile(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+type rootOnlyTask struct {
+	taskKey
+	Root bool `json:"root,omitempty"`
 }
 
 func (f *rootUnawareServer) handler(t *testing.T) http.HandlerFunc {
@@ -68,10 +88,18 @@ func (f *rootUnawareServer) handler(t *testing.T) http.HandlerFunc {
 			Profile      *heartbeatProfile `json:"profile"`
 		}
 		var into any = &known
-		if f.aware {
+		switch {
+		case f.digest:
 			into = &struct {
 				binding
 				Tasks        []heartbeatTask   `json:"tasks"`
+				Capabilities []string          `json:"capabilities"`
+				Profile      *heartbeatProfile `json:"profile"`
+			}{}
+		case f.aware:
+			into = &struct {
+				binding
+				Tasks        []rootOnlyTask    `json:"tasks"`
 				Capabilities []string          `json:"capabilities"`
 				Profile      *heartbeatProfile `json:"profile"`
 			}{}
@@ -118,21 +146,26 @@ func bodyRootFlags(body map[string]any) map[string]any {
 
 func TestHeartbeatSendsRootFlagsToAServerThatKnowsThem(t *testing.T) {
 	s := rootCatalogRunner(t)
-	f := &rootUnawareServer{aware: true}
+	f := &rootUnawareServer{aware: true, digest: true}
 	client := testHTTPS(t, f.handler(t))
 	client.advertise = s.advertisement
 	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
 		t.Fatal(err)
 	}
 	body := f.last()
-	if f.count() != 1 || client.proto.Load() != protoRootCatalog || !client.slotsAccepted() {
+	if f.count() != 1 || client.proto.Load() != protoCatalogDigest || !client.slotsAccepted() {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
 	}
 	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": true}) {
 		t.Fatalf("root flags %v (only true is sent)", got)
 	}
-	if caps := bodyCaps(body); !slices.Contains(caps, catalogRootCapability) || body["profile"] == nil {
+	if caps := bodyCaps(body); !slices.Contains(caps, catalogRootCapability) || !slices.Contains(caps, catalogDigestCapability) || body["profile"] == nil {
 		t.Fatalf("capabilities %v profile %v", caps, body["profile"])
+	}
+	for _, item := range body["tasks"].([]any) {
+		if d, _ := item.(map[string]any)["sha256"].(string); len(d) != 64 {
+			t.Fatalf("digest %v", item)
+		}
 	}
 }
 
@@ -149,7 +182,7 @@ func TestHeartbeatStepsDownWhenTheServerRefusesRootFlags(t *testing.T) {
 	// Refused at the newest level, accepted at the full one: references only, no catalog_root/1, the profile kept,
 	// and the slots protocol stays on (the server does know it).
 	body := f.last()
-	if f.count() != 2 || client.proto.Load() != protoFull || !client.slotsAccepted() {
+	if f.count() != 3 || client.proto.Load() != protoFull || !client.slotsAccepted() {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
 	}
 	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": nil}) {
@@ -163,15 +196,15 @@ func TestHeartbeatStepsDownWhenTheServerRefusesRootFlags(t *testing.T) {
 	}
 	// Before the probe is due: straight to the remembered level, one request.
 	now = now.Add(heartbeatReprobe - time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 3 {
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 4 {
 		t.Fatalf("remembered level: %v, %d requests", err, f.count())
 	}
 	// The server is upgraded: the due probe sends the flags again and the runner stays at the newest level.
 	f.mu.Lock()
-	f.aware = true
+	f.aware, f.digest = true, true
 	f.mu.Unlock()
 	now = now.Add(2 * time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootCatalog {
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoCatalogDigest {
 		t.Fatalf("probe: %v level %d", err, client.proto.Load())
 	}
 	if got := bodyRootFlags(f.last()); got["rooted"] != true {
@@ -179,18 +212,93 @@ func TestHeartbeatStepsDownWhenTheServerRefusesRootFlags(t *testing.T) {
 	}
 }
 
-// Without a root entry the newest level differs from the full one only by catalog_root/1, which every server that
-// takes capabilities stores: an older server accepts it, so a machine without root catalog entries never steps down.
-func TestHeartbeatWithoutRootEntriesNeverStepsDown(t *testing.T) {
+// A server that knows the root flags but not the digests (the T13 release) refuses tasks[].sha256: the runner steps
+// down by one level only. It keeps the root flags and catalog_root/1, drops the digests and catalog_digest/1, keeps
+// the profile, and probes the digest level again later.
+func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesDigests(t *testing.T) {
+	s := rootCatalogRunner(t)
+	f := &rootUnawareServer{aware: true}
+	client := testHTTPS(t, f.handler(t))
+	client.advertise = s.advertisement
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	client.clock = func() time.Time { return now }
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
+		t.Fatal(err)
+	}
+	body := f.last()
+	if f.count() != 2 || client.proto.Load() != protoRootCatalog || !client.slotsAccepted() {
+		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
+	}
+	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": true}) {
+		t.Fatalf("the root flags were lost with the digests: %v", got)
+	}
+	for _, item := range body["tasks"].([]any) {
+		if _, has := item.(map[string]any)["sha256"]; has {
+			t.Fatalf("a digest was sent to a server that refused it: %v", item)
+		}
+	}
+	if caps := bodyCaps(body); !slices.Contains(caps, catalogRootCapability) || slices.Contains(caps, catalogDigestCapability) || body["profile"] == nil {
+		t.Fatalf("capabilities %v profile %v", caps, body["profile"])
+	}
+	now = now.Add(heartbeatReprobe - time.Second)
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 3 {
+		t.Fatalf("remembered level: %v, %d requests", err, f.count())
+	}
+	f.mu.Lock()
+	f.digest = true
+	f.mu.Unlock()
+	now = now.Add(2 * time.Second)
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoCatalogDigest {
+		t.Fatalf("probe: %v level %d", err, client.proto.Load())
+	}
+	if d, _ := f.last()["tasks"].([]any)[0].(map[string]any)["sha256"].(string); len(d) != 64 {
+		t.Fatalf("probe sent no digest: %v", f.last()["tasks"])
+	}
+}
+
+// The digest is sent for every entry, root or not, so unlike the root flag it costs a machine without root entries one
+// step down against a server that does not know it (a 422 at the first heartbeat and at each probe), never more.
+func TestHeartbeatWithoutRootEntriesStepsDownOnlyForTheDigest(t *testing.T) {
 	s := rootCatalogRunner(t)
 	s.config.Tasks = s.config.Tasks[:1]
-	f := &rootUnawareServer{}
+	f := &rootUnawareServer{aware: true}
 	client := testHTTPS(t, f.handler(t))
 	client.advertise = s.advertisement
 	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
 		t.Fatal(err)
 	}
-	if f.count() != 1 || client.proto.Load() != protoRootCatalog {
+	if f.count() != 2 || client.proto.Load() != protoRootCatalog {
 		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
+	}
+}
+
+// An entry whose executable cannot be hashed is still advertised, without a digest; the digest never blocks the entry.
+func TestCatalogKeysWithoutADigestKeepTheEntry(t *testing.T) {
+	s := rootCatalogRunner(t)
+	if got := heartbeatTasks(s.catalogKeys(), protoRootCatalog); got[0].SHA256 != "" || got[1].SHA256 != "" || !got[1].Root {
+		t.Fatalf("root level carries %+v", got)
+	}
+	if got := heartbeatTasks(s.catalogKeys(), protoFull); got[0].SHA256 != "" || got[1].Root {
+		t.Fatalf("full level carries %+v", got)
+	}
+	if got := heartbeatTasks(s.catalogKeys(), protoCatalogDigest); got[0].SHA256 == "" || !got[1].Root {
+		t.Fatalf("top level carries %+v", got)
+	}
+}
+
+// The digest cache follows the catalog: an entry that left the configuration (or is withheld) loses its cached digest.
+func TestCatalogKeysDropRemovedPathsFromTheDigestCache(t *testing.T) {
+	s := rootCatalogRunner(t)
+	s.config.Tasks[1].Executable = "/usr/bin/true"
+	s.catalogKeys()
+	s.digests.mu.Lock()
+	before := len(s.digests.entries)
+	s.digests.mu.Unlock()
+	s.config.Tasks = s.config.Tasks[:1]
+	s.catalogKeys()
+	s.digests.mu.Lock()
+	defer s.digests.mu.Unlock()
+	if _, has := s.digests.entries["/usr/bin/true"]; has || len(s.digests.entries) >= before && before > 1 {
+		t.Fatalf("cache %d -> %d entries, still has the removed path: %v", before, len(s.digests.entries), s.digests.entries)
 	}
 }

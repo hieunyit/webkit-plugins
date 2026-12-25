@@ -1480,13 +1480,15 @@ export interface components {
             /** @description Script writes only - hex SHA-256 of that version's content, computed by the server */
             sha256?: string;
         };
-        /** @description A catalog entry of the heartbeat. root true says the runner runs it as uid 0 (through its task launcher, with execution.allow_root); omitted or false otherwise. Advisory, like profile.root. */
+        /** @description A catalog entry of the heartbeat. sha256 is the digest of its executable (catalog_digest/1). root true says the runner runs it as uid 0 (through its task launcher, with execution.allow_root); omitted or false otherwise. Advisory, like profile.root. */
         HeartbeatTask: {
             task_id: string;
             task_version: string;
             policy_id: string;
             policy_version: string;
             root?: boolean;
+            /** @description The SHA-256 of the entry's executable, 64 lowercase hex characters. Stored only from a heartbeat that carries catalog_digest/1 and folded into the code_ref of a root first start (#sha256:<hex>), so a changed executable under the same versions raises root_new_digest. Advisory, like root. */
+            sha256?: string;
         };
         CatalogItem: {
             /** Format: uuid */
@@ -1598,7 +1600,7 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["HeartbeatTask"][];
-            /** @description What the runner understands, as name/version. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies; cancel_signal/1 adds cancel_requested to its check replies (true only for an explicit operator cancel). */
+            /** @description What the runner understands, as name/version. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256); it is sent only together with them. local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies; cancel_signal/1 adds cancel_requested to its check replies (true only for an explicit operator cancel). */
             capabilities?: string[];
             /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
             profile?: {
@@ -1928,6 +1930,11 @@ export interface components {
              * @enum {string}
              */
             reason?: "kill_switch" | "draining" | "launcher_unavailable" | "config_refused";
+            /**
+             * @description Optional, local_run_as/1: what a started catalog tick actually was, root (uid 0) or catalog (the entry's own account). Only with succeeded, failed, timed_out or unknown (422 /run_as otherwise). Read only from a runner that advertises local_run_as/1; the start is then root when run_as is root or the catalog marks the entry at report time. Not part of the report fingerprint.
+             * @enum {string}
+             */
+            run_as?: "root" | "catalog";
         };
         LocalReportReply: {
             /** @enum {string} */

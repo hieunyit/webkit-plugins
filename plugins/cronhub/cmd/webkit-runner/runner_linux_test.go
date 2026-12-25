@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -64,11 +65,11 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 		calls = append(calls, action)
 		switch action {
 		case "heartbeat":
-			// The references and the root mark only (the fixture entry leaves uid at 0, managed-scripts.md 4.3).
+			// The references, the root mark and the executable digest only (the fixture entry leaves uid at 0, managed-scripts.md 4.3).
 			tasks, ok := body["tasks"].([]any)
 			if !ok || len(tasks) != 1 {
 				t.Error("heartbeat did not advertise the catalog reference")
-			} else if ref := tasks[0].(map[string]any); len(ref) != 5 || ref["root"] != true || ref["task_id"] != offer.TaskID ||
+			} else if ref := tasks[0].(map[string]any); len(ref) != 6 || ref["root"] != true || len(fmt.Sprint(ref["sha256"])) != 64 || ref["task_id"] != offer.TaskID ||
 				ref["task_version"] != offer.TaskVersion || ref["policy_id"] != offer.PolicyID ||
 				ref["policy_version"] != offer.PolicyVersion {
 				t.Error("heartbeat disclosed more than catalog references or advertised an incorrect reference")

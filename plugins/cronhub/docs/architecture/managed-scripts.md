@@ -714,28 +714,74 @@ changed after approval and a forged or stale advertisement.
     revision that has root targets with the root badge.
   - **First start and incident.** A Central `start` (and a Local report of a started tick) of a catalog revision whose
     entry the runner's stored catalog marks as root writes `root_first_starts` in the same transaction, with
-    `code_ref` `catalog:<task_id>@<task_version>/<policy_id>@<policy_version>`, `run_as` `root` and
+    `code_ref` `catalog:<task_id>@<task_version>/<policy_id>@<policy_version>` (plus `#sha256:<hex>`, see "What
+    digest means" below), `run_as` `root` and
     `effective_args_digest` the SHA-256 of `{}`. `root_new_digest` then opens and is notified exactly as for a script
     (critical, announced in every state, not coalesced). The `machine_start` and `machine_local_report` audit of such a
-    start carry `run_as: root` and `code_ref`. For a Local tick, root is what the catalog says **at the report**
-    (owner decision 2026-12-25). Known gap, even with an honest runner: if the mark disappears between the start and
-    the report (the entry's version is bumped, deny-root is set, or the launcher is down so the entry is withheld), a
-    Local root run is not recorded and opens no incident.
-  - **What "digest" means for a catalog entry.** The server never sees a catalog entry's content, so there is no
-    content hash. The code reference stands in for it: the task key and version together with the policy key and
-    version, the identity the machine operator promises to bump when the entry changes. A new task version, a new
+    start carry `run_as: root` and `code_ref`. For a Local tick, root is what the **report** says the run was (`run_as`,
+    when the runner advertises `local_run_as/1`) OR what the catalog says at the report (below).
+  - **What the Local report says (`local_run_as/1`, owner decision 2026-12-25).** A runner that advertises
+    `local_run_as/1` (with `local_schedule/1`; a capability name an older server stores and ignores) sends `run_as` on
+    the Local report of a **started** catalog tick: `root` when the entry it ran had uid 0, `catalog` otherwise. The
+    runner decides it with the entry about to run, at the start. The server reads it only from a binding that
+    advertises the capability (otherwise the member is dropped), validates it (`root` or `catalog`, only with an outcome
+    that started, and only on this route: `422 /run_as`, `unknown_field` elsewhere), and counts a
+    Local start as root when the report says `root` **OR** the catalog marks the entry at report time (owner decision
+    2026-12-25). A report that says `root` records the first start even when the mark is gone at report time (entry
+    version bumped, deny-root set, launcher down), which closes the report-time gap for an honest runner. A report that
+    says `catalog` while the catalog still marks the entry never hides the start; the disagreement is written as the
+    audit entry `machine_local_run_as_mismatch` (`run_as`, `catalog_root`) next to the `machine_local_report` entry. It
+    stays advisory (a compromised runner can omit the mark and say `catalog`). Without `run_as` (an older runner, a server that refused
+    it, a tick that did not start, a run recovered after a runner restart, whose in-memory marker is gone) the catalog
+    mark at the report decides, as before. `run_as` is not part of the report fingerprint, so a replay of the same event
+    is a duplicate whether or not the field, or the capability, is still there. The runner drops the field for good
+    after one `422 unknown_field` on a report and repeats it without. The digest in the code reference of a Local
+    start is that of the catalog **at report time** (the report does not carry a digest).
+  - **What "digest" means for a catalog entry.** The code reference is the identity the machine operator promises to
+    bump when an entry changes: the task key and version with the policy key and version. A new task version, a new
     policy reference, or an existing entry newly marked root on a runner is new code to the center and opens the
-    incident; a changed executable or argument list under the same version is not seen, and the machine's own catalog
-    is the record of that. Catalog entries take no arguments from the center, so the arguments digest is that of the
-    empty object, the value a script run without values would have.
+    incident. Since `catalog_digest/1` the runner also reports the SHA-256 of each entry's **executable file**
+    (`tasks[].sha256`; follow-up 2, below), and the code reference of a root first start becomes
+    `catalog:<task>@<ver>/<policy>@<ver>#sha256:<64 hex>`: a changed binary under the same versions is a new key and
+    opens `root_new_digest`. The `#` cannot occur in an `ident` and the digest is validated lowercase hex, so the
+    reference cannot be forged by an identifier and cannot be confused with a script reference (`sha256:<hex>`, no
+    `catalog:` prefix) or with the colon-separated incident key (`root:<runner>:<code_ref>:<args>`). **A runner without
+    `catalog_digest/1`, or an entry with no digest (file larger than 256 MiB, unreadable, replaced by a symlink), keeps
+    today's code reference**: nothing is lost and nothing changes for it. The first heartbeat of a runner that starts
+    digesting changes each root entry's reference once. That first digested reference is a **silent baseline** (owner
+    decision 2026-12-25): when the same runner already started the bare reference as root, the digested key is
+    recorded in `root_first_starts` with a NULL `attempt_id` (which the incident pass never joins, so the full and the
+    incremental pass and the always-announce rule are untouched) and opens nothing. A brand-new entry, and a second
+    digested reference of the same entry (a changed executable), keep their attempt and open `root_new_digest`. A step
+    down and back up repeats known keys and alerts nothing. **The server must be upgraded before the runner fleet**: a
+    runner that digests against a server without the baseline rule opens one incident per root entry at its first
+    root start after digesting begins (not at the heartbeat). The digest covers the executable file only, not
+    the scripts, libraries or arguments it loads or is given (the catalog's `args` are the machine's own). Catalog
+    entries take no arguments from the center, so the arguments digest is that of the empty object, the value a
+    script run without values would have.
+  - **Executable digest on the wire (`catalog_digest/1`).** Each `tasks[]` item may carry `sha256`; a heartbeat that
+    carries them adds `catalog_digest/1` (the runner sends the digest of every entry it could read, root or not). The
+    server stores `sha256` in `runner_bindings.catalog` only from a heartbeat that also carries `catalog_digest/1`
+    (stripped otherwise, like the root marks), validates its shape (`422 /tasks/<i>/sha256`) and uses it only in the
+    code reference of a root entry. The runner has a heartbeat level above `protoRootCatalog` (`protoCatalogDigest`):
+    on `422 unknown_field` it repeats at the root level (marks and `catalog_root/1` kept, no digests, no
+    `catalog_digest/1`), then at the full level on a second refusal, and probes the top level again every 10 minutes
+    and after a credential renewal. Because the digest goes with every entry, a machine against a server that predates
+    it steps down once per start and per probe (an extra 422), unlike the root mark. The runner hashes with
+    `O_NOFOLLOW` on the open descriptor (stat, bound and bytes of one file), at most 256 MiB, and caches the digest by
+    `(dev, inode, mtime, size, ctime)`; a file written within the last 2 s is not cached (the kernel's timestamp
+    granularity can hide a second write), so a rewrite is always seen.
   - **Advisory.** The mark is what the runner says about itself, like `profile.root` (T1): the runner, not the server,
     holds `runner.json`, and a compromised runner (or one whose operator edits its code) can omit the mark and the
     capability, or send them falsely. The server never trusts it for enforcement and never refuses a start on it; it
     only labels, audits and alerts. The runner's own checks (`allow_root`, its `job_ids`, deny-root) stay the control.
-  - **Follow-ups (owner decision 2026-12-25), ideally in one runner release:** (1) the Local report carries `run_as`
-    (or a root flag) for a catalog tick, behind a new capability with the usual step-down, so the report-time gap above
-    closes; (2) each catalog entry advertises the SHA-256 of its executable, folded into `code_ref`, so a changed
-    executable under the same version is new code to the center.
+  - **Follow-ups (owner decision 2026-12-25), done in one runner release:** (1) the Local report carries `run_as` for
+    a started catalog tick behind `local_run_as/1` (above), so the report-time gap closes for an honest runner; (2) each
+    catalog entry advertises the SHA-256 of its executable behind `catalog_digest/1`, folded into the `code_ref`, so a
+    changed executable under the same version is new code to the center. Not done yet: the digest in the Local report (the
+    Local code reference uses the catalog at report time) and a catalog UI that shows the digest (later follow-ups). Both are advisory, need no migration (the
+    digest lives in `runner_bindings.catalog` jsonb, the reference in `root_first_starts.code_ref` text), and step down
+    one level against an older server.
 
 ### 4.4 How managed scripts and root tasks are launched (finding 4)
 
@@ -1815,7 +1861,7 @@ generated clients and a diff review.
 | T10 | E | A runner process compromise. | Unchanged boundary: the runner already supervises tasks as root. With root enabled it is root-equivalent (§4.4). Hardening: no inbound ports, egress only to Webkit. | Unchanged |
 | T11 | D | Long or parallel runs exhaust machine resources. | Transient units with `MemoryMax`/`TasksMax`, their own OOM scope and `OOMPolicy=continue` (systemd ≥ 243) for every script and root task; `MemoryMax` is 80 % of the host's RAM by default, or the administrator's fixed cap, lowered by the job's `memory_max` and never raised (§4.8); swap is allowed; pools and the shared `max_tasks` semaphore; run cap; the catalog drop-in with `OOMPolicy=continue` required for catalog concurrency. One unit is capped at 80 %, not the sum of several: `max_tasks` and the per-job limit stay the controls for concurrent jobs. | Catalog tasks without the drop-in keep today's single-slot behaviour. |
 | T12 | D | Renewal and check load: 1 000 runners × slots, about 1.5 renewals per minute per run, each running `Machines.RequireInTx` (once per request since §2.3, single gate) under the binding row lock. | Batched check (one per runner, 10 s after the first 10 min), time-budgeted sweep, CH14 re-run (§11.3). | To be measured |
-| T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | Root catalog entries leave the same trail (§4.3): `root_target_ids` in the approve and publish audit, `run_as: root` and `code_ref` (`catalog:<task>@<version>/<policy>@<version>`) on `machine_start` and `machine_local_report`, and `root_first_starts`. That trail is **advisory**: it rests on the runner's `tasks[].root` mark, which a compromised runner can omit, and a runner without `catalog_root/1` leaves none (listed as unreported to the approver). A changed executable under the same task version is not traced; the machine's own catalog is the record of content. |
+| T13 | R | A self-approval or root run cannot be traced afterwards. | `approval_kind` (DB-checked) and `script_author_approved` on the approval row, copied to publish audit. Audit fields `run_as`, `script_digest`, `effective_args_digest`; `root_first_starts`. Execution → revision → digest. | Root catalog entries leave the same trail (§4.3): `root_target_ids` in the approve and publish audit, `run_as: root` and `code_ref` (`catalog:<task>@<version>/<policy>@<version>`) on `machine_start` and `machine_local_report`, and `root_first_starts`. That trail is **advisory**: it rests on the runner's `tasks[].root` mark, which a compromised runner can omit, and a runner without `catalog_root/1` leaves none (listed as unreported to the approver). A changed executable under the same task version is traced only for a runner with `catalog_digest/1` (code_ref `#sha256:`); for one without it the machine's own catalog is the record of content. A Local run is decided by the report's `run_as` when the runner has `local_run_as/1`. |
 | T14 | T/E | A revoked script version keeps running offline. | Window-limited (≤ 4 h start validity), `stop` at the next sync, plus the machine kill switch (local ticker, works offline). | Documented, as for every offline revocation |
 | T17 | E | A local non-root process connects to the exec or launcher socket, or impersonates the helper or the runner. | Both sockets root-only (0700 directory, 0600 socket); exec peer must be uid 0 in the exact `cronhub-task-<uuid>.service` cgroup, launcher peer uid 0 in `webkit-runner.service`; `SO_PEERPIDFD` or a double read against PID reuse; one connection per attempt. | Local root is out of scope. |
 | T18 | E | The runner manages units itself, or unit-management rights leak beyond CronHub. | systemd grants unit management to every uid 0 caller whatever its capabilities, so the control is reachability. The runner unit hides `/run/dbus` and all of `/run/systemd` except the journal sockets, at directory level so that `daemon-reexec` and a dbus restart do not undo it. This is shipped with R1 on every runner and tested by a unit-file test and lab P05B/P05R. The runner checks at start and every 30 s and exits (status 6) if it can connect. The launcher is the only CronHub bus client; it and the non-root task helpers hold `CAP_WAKE_ALARM` so the runner cannot read them (the script below a helper can be read, so non-root task units hide the bus too, T25), and it acts only on `cronhub-task-<uuid>` units for the authenticated runner. No polkit rule is shipped. Other root services keep the rights every root process already had. | T25 |

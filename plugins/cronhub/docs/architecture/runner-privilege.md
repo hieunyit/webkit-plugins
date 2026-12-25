@@ -376,8 +376,8 @@ the state between the interim PR and Phase 2 below.
 
 - **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
   withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
-  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 9 with
-  `memory_max/1` and `catalog_root/1`).
+  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 12 with
+  `memory_max/1`, `catalog_root/1`, `catalog_digest/1` and `local_run_as/1`).
 - **The model travels as a capability name, never as a profile member.** The server decodes the profile strictly
   (`backend/control_machine.go:71-83`, `runnerProfile`). A new member such as `catalog_exec` would make current and
   older servers refuse the heartbeat, and the runner would step down to a heartbeat without capabilities
@@ -411,6 +411,14 @@ the state between the interim PR and Phase 2 below.
   older server refuses the mark with 422 `unknown_field`, and the runner repeats the full level, with the profile,
   without the marks and without `catalog_root/1`. A heartbeat without root entries is accepted by every server that
   takes capabilities. The mark is advisory: the runner holds `runner.json`.
+- **Executable digest and Local `run_as` (T13 follow-ups, managed-scripts.md §4.3).** Each `tasks[]` item may carry
+  `sha256` with the capability `catalog_digest/1`, at one more heartbeat level above the root one
+  (`protoCatalogDigest`): an older server answers 422 `unknown_field`, and the runner repeats one level down, with the
+  root marks and `catalog_root/1` and without the digests, then probes the top level again like the others. The Local
+  report of a started catalog tick may carry `run_as` (`root` or `catalog`), announced by the capability
+  `local_run_as/1` (sent with `local_schedule/1`; no heartbeat level, an older server stores the name and ignores it);
+  a server that predates the field refuses it with 422 `unknown_field` and the runner drops it for good. The server
+  reads each only from a runner that advertises the capability.
 - **Runner and launcher of different versions.** The package upgrade replaces one binary, but a launcher process
   started earlier keeps its old code; `setup` restarts it only when its unit text changed (`setup_linux.go:74-80`). A
   new runner sends `launcher/2` and the old process answers `unsupported_version`, which means "launcher unavailable"

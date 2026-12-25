@@ -282,7 +282,7 @@ func TestCatalogRootNewDigestIsNotifiedLikeAScript(t *testing.T) {
 		t.Helper()
 		attempt := c.attempt(c.scope, c.j, c.r, "succeeded", c.at(-time.Second))
 		if err := c.p.deps.Tx.WithTx(c.t.Context(), func(tx pgx.Tx) error {
-			return recordRootCatalogStart(c.t.Context(), tx, c.r.id, attempt, c.j.rev, c.now)
+			return recordRootCatalogStart(c.t.Context(), tx, c.r.id, attempt, c.j.rev, c.now, "")
 		}); err != nil {
 			t.Fatal(err)
 		}
