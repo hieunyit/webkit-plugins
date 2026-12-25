@@ -44,6 +44,27 @@ def main():
         tmp = os.path.join(CTL, "queue", "." + name)
         json.dump(offer, open(tmp, "w"))
         os.rename(tmp, os.path.join(CTL, "queue", name))
+    elif cmd == "grant-catalog":  # job task_id task_version state (Local catalog grant, snapshot format 1; lab/catalog)
+        job, task_id, task_version, state = args
+        rev = "55555555-5555-4555-8555-555555555555"
+        snap = ("cronhub-local-snapshot/1\njob=%s\nrevision=%s\ndialect=%s\nrules=%d\nschedule=%s\ntimezone=%s\ntask=%s@%s\npolicy=%s@%s\nttl=%d\n") % (
+            job, rev, "cronhub-5-field", 1, "* * * * *", "UTC", task_id, task_version, "lab-policy", "1", 3600)
+        g = {"job_id": job, "revision_id": rev, "state": state, "digest": hashlib.sha256(snap.encode()).hexdigest(),
+             "schedule": "* * * * *", "timezone": "UTC", "dialect": "cronhub-5-field", "rules_version": 1, "tz_data_version": "lab",
+             "policy_id": "lab-policy", "policy_version": "1", "offline_ttl_seconds": 3600, "task_id": task_id, "task_version": task_version}
+        path = os.path.join(CTL, "grants.json")
+        json.dump([g], open(path + ".tmp", "w"))
+        os.rename(path + ".tmp", path)
+    elif cmd == "wait-report-since":  # job status timeout since_epoch -> first report with ts > since
+        job, status, deadline, since = args[0], args[1], time.time() + float(args[2]), float(args[3])
+        while time.time() < deadline:
+            for r in jsonl("reports.jsonl"):
+                if r.get("job_id") == job and r.get("status") == status and r.get("ts", 0) > since:
+                    print(json.dumps(r, sort_keys=True))
+                    return 0
+            time.sleep(1)
+        print("NO-REPORT " + json.dumps(jsonl("reports.jsonl")[-3:]))
+        return 1
     elif cmd == "cancel":
         open(os.path.join(CTL, "cancel", args[0]), "w").close()
     elif cmd == "wait-result":  # attempt timeout

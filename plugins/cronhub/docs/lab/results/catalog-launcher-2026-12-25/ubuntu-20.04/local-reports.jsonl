@@ -1,0 +1,12 @@
+{"at": "2026-12-25T02:10:53.813856Z", "exit_code": null, "job_id": "77777777-7777-4777-8777-777777777777", "reason": "launcher_unavailable", "status": "policy_denied"}
+{"at": "2026-12-25T02:11:00.835715Z", "exit_code": null, "job_id": "77777777-7777-4777-8777-777777777777", "reason": "launcher_unavailable", "status": "policy_denied"}
+{"at": "2026-12-25T02:12:01.963897Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:13:00.050064Z", "exit_code": null, "job_id": "77777777-7777-4777-8777-777777777777", "reason": "launcher_unavailable", "status": "policy_denied"}
+{"at": "2026-12-25T02:14:01.804592Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:15:01.503022Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:16:01.877815Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:17:01.812555Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:18:01.264656Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:19:01.690433Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:20:01.656852Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
+{"at": "2026-12-25T02:21:01.429950Z", "exit_code": 0, "job_id": "77777777-7777-4777-8777-777777777777", "reason": null, "status": "succeeded"}
