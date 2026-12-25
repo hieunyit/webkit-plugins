@@ -695,6 +695,7 @@
       "memory_cap_unknown": "Không tính được giới hạn bộ nhớ của root (đặt execution.limits.root.memory_max trong runner.json)",
       "deny_root": "Công tắc chặn root đang bật",
       "root_dir_refused": "Kiểm tra của máy từ chối thư mục làm việc của root",
+      "root_off": "Quyền root đã bị tắt trên runner (runner không nêu lý do khác)",
       "not_reported": "Runner không cung cấp quyền root và quá cũ để cho biết lý do"
     },
     "fields": {

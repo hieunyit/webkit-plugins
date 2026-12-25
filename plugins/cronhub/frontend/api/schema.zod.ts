@@ -84,7 +84,7 @@ export const IncidentSchema = /* @__PURE__ */ (() =>
       execution_id: z.uuid().optional(),
       attempt_id: z.uuid().optional(),
       runner_name: z.string().optional(),
-      cause: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'not_reported']).optional(),
+      cause: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'root_off', 'not_reported']).optional(),
     }),
   }))();
 

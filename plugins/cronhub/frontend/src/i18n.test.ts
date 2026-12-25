@@ -32,7 +32,7 @@ describe('cronhub i18n bundles', () => {
   it('label the runner_root_withheld incident and every cause in both languages', () => {
     expect(vi_.incident.kind.runner_root_withheld).toBe('Runner không nhận việc chạy với quyền root');
     expect(en.incident.kind.runner_root_withheld).toBe('Runner withholds root work');
-    for (const k of ['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'not_reported'] as const) {
+    for (const k of ['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'root_off', 'not_reported'] as const) {
       expect(en.incident.cause[k].length).toBeGreaterThan(0);
       expect(vi_.incident.cause[k].length).toBeGreaterThan(0);
     }

@@ -1221,18 +1221,21 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
     checks did not refuse. A refused root directory withholds root *scripts* only: a root catalog entry stays advertised
     and usable, so it is not named and a catalog job on it raises nothing. Both ways to know (reported reason and fallback)
     exclude `profile.launcher` false, so `runner_launcher_unavailable` and this incident never both fire for one runner.
-  - **Old-runner fallback.** A runner without `root_withheld/1` is judged by `profile.root` false (an explicit false, not
-    a missing profile) with `profile.launcher` not false, **for root script jobs only**, and the incident's cause is
-    `not_reported`. It is safe, not noisy, because (1) a root script revision can only be written while the target
+  - **Fallback (no reason reported).** A runner whose heartbeat has no `profile.root_withheld` is judged by
+    `profile.root` false (an explicit false, not a missing profile) with `profile.launcher` not false, **for root script
+    jobs only**. The cause depends on the runner (owner decision G1 2026-12-25): a runner with `root_withheld/1` that
+    sends no reason says the admin turned root off, cause `root_off`; a runner before the capability cannot say, cause
+    `not_reported`. A reported reason always takes precedence, so one runner never fires twice. It is safe, not noisy, because (1) a root script revision can only be written while the target
     advertises `profile.root` true (`run_as_not_offered`), so a later `root: false` is a withdrawal of something the
     owner published, and no root job can exist against a machine that never offered root; (2) a launcher that is down
     (`launcher: false`) is excluded, so one cause does not raise two incidents; (3) a missing profile (a heartbeat of a
     runner before profiles) says nothing. It cannot see root catalog entries: a runner before the capability drops a
     withheld entry from its catalog without a trace, so a root catalog job on such a runner raises nothing until the
-    runner is upgraded (the cost of the fallback is a missed incident, never a false one). A runner with the capability
-    and no reason is not withholding for one of the three causes, so the fallback never applies to it.
-  - **Detail.** `incident.detail.cause` is the cause (`memory_cap_unknown`, `deny_root`, `root_dir_refused`, or
-    `not_reported`); a change of cause refreshes the same incident. The incident list and detail show the kind and the
+    runner is upgraded (the cost of the fallback is a missed incident, never a false one). The same holds for a runner with
+    the capability and `root_off`: only a reported reason names catalog entries, so a catalog-only root job on a runner
+    that turned root off without a reason raises nothing.
+  - **Detail.** `incident.detail.cause` is the cause (`memory_cap_unknown`, `deny_root`, `root_dir_refused`,
+    `root_off`, or `not_reported`); a change of cause refreshes the same incident. The incident list and detail show the kind and the
     cause in both languages.
 - **Security review of R3/R4 (fixes).**
   - `task_launcher/1`: advertised whenever the launcher works, whatever `managed_scripts`, the interpreters or

@@ -260,6 +260,7 @@ export function useCronHubLabels() {
         case 'memory_cap_unknown': return t('incident.cause.memory_cap_unknown');
         case 'deny_root': return t('incident.cause.deny_root');
         case 'root_dir_refused': return t('incident.cause.root_dir_refused');
+        case 'root_off': return t('incident.cause.root_off');
         case 'not_reported': return t('incident.cause.not_reported');
         default: return v;
       }
