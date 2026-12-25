@@ -27,8 +27,13 @@ const (
 	// launcherSchema is the launcher/1 request schema version ("v"). A package upgrade that keeps the schema keeps 1,
 	// so a runner still draining keeps stop, kill, status and list against a newer launcher.
 	launcherSchema = 1
-	launcherSocket = "/run/cronhub-task-launcher.sock"
-	maxLauncherReq = 4096
+	// launcherSchemaV2 is launcher/1 plus the catalog start of runner-privilege.md 2.1: "start" with kind "catalog"
+	// carries the catalog key ("task") instead of an account, and the launcher takes everything else from its own
+	// runner.json. The launcher accepts both versions; a reply carries the version of the request it answers. An older
+	// launcher answers unsupported_version to v 2, which the runner reads as "launcher unavailable".
+	launcherSchemaV2 = 2
+	launcherSocket   = "/run/cronhub-task-launcher.sock"
+	maxLauncherReq   = 4096
 	// runnerUnit and runnerCgroup identify the only caller the launcher serves.
 	runnerUnit   = "webkit-runner.service"
 	runnerCgroup = "/system.slice/" + runnerUnit
@@ -70,6 +75,8 @@ const (
 	// launcherErrMemory: the machine's memory cap cannot be decided (the host RAM is unknown and runner.json has no fixed
 	// byte value, or the cap is below the floor). Nothing starts; the log says why.
 	launcherErrMemory = "memory_cap_unknown"
+	// launcherErrUnknownTask: launcher/2 named a catalog key that the launcher's runner.json does not have.
+	launcherErrUnknownTask = "unknown_task"
 )
 
 // launcherFeatureMemoryMax: the launcher accepts memory_max in a start request and applies min(memory_max, machine cap).
@@ -91,6 +98,9 @@ type launcherRequest struct {
 	// MemoryMax is the job's own memory limit in bytes (script start only; absent: the machine cap). The launcher uses
 	// min(MemoryMax, machine cap): a request can lower the cap of its unit, never raise it.
 	MemoryMax uint64 `json:"memory_max,omitempty"`
+	// Task is the catalog key of a launcher/2 catalog start, and nothing else: no executable, arguments, identity,
+	// directory or writable path travels in the request (runner-privilege.md 2.1).
+	Task *taskKey `json:"task,omitempty"`
 }
 
 type launcherReply struct {
@@ -122,7 +132,9 @@ type launcher struct {
 	// replace it.
 	memTotal func() (uint64, error)
 	// host is what the host checks read (systemHost when unset; tests replace it).
-	host  hostView
+	host hostView
+	// trust replaces trustedExecutable in tests.
+	trust func(path string) (string, error)
 	conns chan struct{}
 }
 
@@ -160,7 +172,7 @@ func runLauncher(args []string) error {
 	} else {
 		l.version = v
 	}
-	log.Printf("launcher: serving launcher/%d for %s (systemd %d)", launcherSchema, runnerCgroup, l.version)
+	log.Printf("launcher: serving launcher/%d and launcher/%d for %s (systemd %d)", launcherSchema, launcherSchemaV2, runnerCgroup, l.version)
 	for {
 		l.conns <- struct{}{} // a free place first, then accept: excess requests wait, none is dropped
 		conn, err := listener.AcceptUnix()
@@ -217,14 +229,20 @@ func (l *launcher) serve(conn *net.UnixConn) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(launcherIOTimeout))
 	reply, _ := l.handle(conn)
-	reply.V = launcherSchema
 	data, _ := encodeJSONLine(reply)
 	_ = conn.SetDeadline(time.Now().Add(launcherIOTimeout))
 	_, _ = conn.Write(data)
 }
 
-func (l *launcher) handle(conn *net.UnixConn) (launcherReply, launcherRequest) {
-	var req launcherRequest
+// handle authenticates the peer, reads one request and answers it. The reply carries the version of the request when
+// that version was decoded and is one the launcher speaks, launcher/1 otherwise (every runner reads that one).
+func (l *launcher) handle(conn *net.UnixConn) (reply launcherReply, req launcherRequest) {
+	defer func() {
+		reply.V = launcherSchema
+		if req.V == launcherSchemaV2 {
+			reply.V = launcherSchemaV2
+		}
+	}()
 	cgroup, recheck, err := l.peer(conn)
 	if err == nil && cgroup != runnerCgroup {
 		err = fmt.Errorf("peer cgroup %q is not %q", cgroup, runnerCgroup)
@@ -248,13 +266,17 @@ func (l *launcher) handle(conn *net.UnixConn) (launcherReply, launcherRequest) {
 			return launcherReply{Error: launcherErrPeer}, req
 		}
 	}
-	reply := l.process(raw, &req)
+	reply = l.process(raw, &req)
 	outcome := "ok"
 	if !reply.OK {
 		outcome = reply.Error
 	}
-	log.Printf("launcher: op=%s attempt=%s kind=%s job=%s account=%s outcome=%s", logToken(req.Op), logToken(req.AttemptID),
-		logToken(req.Kind), logToken(req.JobID), logToken(req.Account), outcome)
+	task := "-"
+	if req.Task != nil {
+		task = logToken(req.Task.ID) + "@" + logToken(req.Task.Version) + "/" + logToken(req.Task.PolicyID) + "@" + logToken(req.Task.PolicyVersion)
+	}
+	log.Printf("launcher: v=%d op=%s attempt=%s kind=%s job=%s account=%s task=%s outcome=%s", req.V, logToken(req.Op), logToken(req.AttemptID),
+		logToken(req.Kind), logToken(req.JobID), logToken(req.Account), task, outcome)
 	return reply, req
 }
 
@@ -269,22 +291,50 @@ func logToken(s string) string {
 	return s
 }
 
-// process decodes and runs one request. The caller has authenticated the peer.
+// process decodes and runs one request. The caller has authenticated the peer. *req is set only when the request
+// decoded completely.
 func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
-	// encoding/json matches member names case-insensitively and keeps the last of duplicate members; launcher/1 takes
-	// neither, so the names are checked exactly, once each, before the decode.
+	// encoding/json matches member names case-insensitively and keeps the last of duplicate members; launcher/1 and 2
+	// take neither, so the names are checked exactly, once each, before the decode (and inside the task member too).
 	if err := exactMembers(raw, launcherMembers); err != nil {
 		return launcherReply{Error: launcherErrMalformed}
 	}
-	if err := decodeJSON(bytes.NewReader(raw), req); err != nil {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
 		return launcherReply{Error: launcherErrMalformed}
 	}
-	if req.V != launcherSchema {
+	if task, ok := members["task"]; ok {
+		if err := exactMembers(task, taskKeyMembers); err != nil {
+			return launcherReply{Error: launcherErrMalformed}
+		}
+	}
+	var decoded launcherRequest
+	if err := decodeJSON(bytes.NewReader(raw), &decoded); err != nil {
+		return launcherReply{Error: launcherErrMalformed}
+	}
+	*req = decoded
+	switch req.V {
+	case launcherSchema:
+		// launcher/1 is unchanged: the catalog key is not one of its members.
+		if req.Task != nil {
+			return launcherReply{Error: launcherErrMalformed}
+		}
+	case launcherSchemaV2:
+	default:
 		return launcherReply{Error: launcherErrVersion}
 	}
 	switch req.Op {
 	case "start":
-		if !validUUID(req.AttemptID) || !validUUID(req.JobID) || (req.Kind != "script" && req.Kind != "catalog") || req.Account == "" {
+		if req.V == launcherSchemaV2 && req.Kind == "catalog" {
+			// launcher/2 catalog start: the key and nothing the launcher can take from runner.json. job_id is optional
+			// (a non-root entry has no use for it; a root entry needs it, see startCatalog), valid when present.
+			if !validUUID(req.AttemptID) || req.Task == nil || !req.Task.valid() || req.Account != "" || req.MemoryMax != 0 ||
+				(req.JobID != "" && !validUUID(req.JobID)) {
+				return launcherReply{Error: launcherErrBadRequest}
+			}
+			return l.start(req)
+		}
+		if !validUUID(req.AttemptID) || !validUUID(req.JobID) || (req.Kind != "script" && req.Kind != "catalog") || req.Account == "" || req.Task != nil {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		// A per-job limit belongs to a script revision and stays within the platform bounds of memory_max.
@@ -293,7 +343,7 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 		}
 		return l.start(req)
 	case "stop", "kill", "status":
-		if !validUUID(req.AttemptID) || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 {
+		if !validUUID(req.AttemptID) || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 || req.Task != nil {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		unit := taskUnitName(req.AttemptID)
@@ -318,12 +368,12 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 		// What this launcher understands beyond launcher/1 (the runner asks once per probe). An older launcher answers
 		// unknown_op, which the runner reads as "none": it then does not advertise memory_max/1. Only a reply to this op
 		// carries the member, so a runner that does not ask never sees a reply shape it cannot decode.
-		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 {
+		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 || req.Task != nil {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		return launcherReply{OK: true, Features: []string{launcherFeatureMemoryMax}}
 	case "list":
-		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 {
+		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 || req.Task != nil {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
 		names, err := l.manager.List(taskPrefix + "*.service")
@@ -342,7 +392,18 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 	return launcherReply{Error: launcherErrOp}
 }
 
-var launcherMembers = map[string]bool{"v": true, "op": true, "attempt_id": true, "kind": true, "job_id": true, "account": true, "deadline_seconds": true, "memory_max": true}
+var launcherMembers = map[string]bool{"v": true, "op": true, "attempt_id": true, "kind": true, "job_id": true, "account": true,
+	"deadline_seconds": true, "memory_max": true, "task": true}
+
+// taskKeyMembers are the members of launcher/2's task object, all required.
+var taskKeyMembers = map[string]bool{"task_id": true, "task_version": true, "policy_id": true, "policy_version": true}
+
+// valid: every part of the key has the shape config validation gives catalog IDs and versions. They become separate
+// ExecStart= arguments of the helper, and a name never starts with '-'.
+func (k taskKey) valid() bool {
+	return namePattern.MatchString(k.ID) && namePattern.MatchString(k.Version) && namePattern.MatchString(k.PolicyID) &&
+		namePattern.MatchString(k.PolicyVersion)
+}
 
 // exactMembers checks that raw is one JSON object whose member names are all in allowed, spelled exactly, each once.
 func exactMembers(raw []byte, allowed map[string]bool) error {
@@ -417,6 +478,10 @@ type taskSpec struct {
 	writable         []string
 	memoryMax, tasks uint64
 	deadline         time.Duration
+	// catalog is the key of a launcher/2 catalog entry, and config the runner.json path the helper reads it from: the
+	// helper then runs that entry's executable, arguments and directory, never the runner's.
+	catalog *taskKey
+	config  string
 }
 
 func (l *launcher) start(req *launcherRequest) launcherReply {
@@ -424,6 +489,17 @@ func (l *launcher) start(req *launcherRequest) launcherReply {
 	if err != nil {
 		log.Printf("launcher: runner configuration refused: %v", err)
 		return launcherReply{Error: launcherErrConfig}
+	}
+	if req.Task != nil {
+		return l.startCatalog(req, cfg)
+	}
+	if req.Kind == "catalog" && cfg.Execution.catalogLauncher() {
+		// T21: in the launcher model every catalog entry starts through launcher/2, pinned to runner.json. A launcher/1
+		// catalog start lets the runner name the executable, so on such a machine it can only come from a compromised
+		// or stale runner (an in-process runner still draining after the operator flipped runner.json; the flip needs a
+		// runner restart anyway). It is refused.
+		log.Printf("launcher: refused launcher/1 catalog start %s: execution.catalog_exec is launcher, catalog entries start through launcher/2 only", req.AttemptID)
+		return launcherReply{Error: launcherErrConfigRefused}
 	}
 	e := cfg.Execution
 	if req.Kind == "script" {
@@ -479,12 +555,93 @@ func (l *launcher) start(req *launcherRequest) launcherReply {
 		return launcherReply{Error: launcherErrMemory}
 	}
 	spec.memoryMax = jobMemory(spec.memoryMax, req.MemoryMax)
+	return l.startUnit(spec)
+}
+
+func (l *launcher) startUnit(spec taskSpec) launcherReply {
 	props := taskUnitProperties(spec, l.helper, l.version, l.unified())
 	if err := l.manager.StartTransient(taskUnitName(spec.attempt), props); err != nil {
 		log.Printf("launcher: start %s: %v", taskUnitName(spec.attempt), err)
 		return launcherReply{Error: launcherErrSystemd}
 	}
 	return launcherReply{OK: true}
+}
+
+// catalogEntry is the entry of the configuration with this key.
+func (c config) catalogEntry(k taskKey) (task, bool) {
+	for _, t := range c.Tasks {
+		if t.key() == k {
+			return t, true
+		}
+	}
+	return task{}, false
+}
+
+// startCatalog is the launcher/2 catalog start (runner-privilege.md 2.1). The request names the entry; its uid, gid,
+// root flag, writable paths and limits come from the launcher's own reading of runner.json, with the same checks as a
+// script of that identity: the root opt-in, deny-root and job_ids for uid 0; the reserved runner identity, the groups,
+// the working directory and the writable paths for any other uid. Neither managed_scripts nor allow_root is needed for
+// a non-root entry, and deny-scripts does not apply.
+func (l *launcher) startCatalog(req *launcherRequest, cfg config) launcherReply {
+	e := cfg.Execution
+	entry, ok := cfg.catalogEntry(*req.Task)
+	if !ok {
+		return launcherReply{Error: launcherErrUnknownTask}
+	}
+	// The runner's run limit of a catalog entry is at most its timeout_seconds (runLimit, Local runLimitSeconds), sent
+	// as at least the launcher's minimum (deadlineSeconds): a longer deadline is not the entry's.
+	if req.DeadlineSeconds < minTaskDeadline || req.DeadlineSeconds > max(entry.TimeoutSeconds, minTaskDeadline) {
+		return launcherReply{Error: launcherErrDeadline}
+	}
+	key := entry.key()
+	spec := taskSpec{attempt: req.AttemptID, deadline: time.Duration(req.DeadlineSeconds+runtimeMaxMargin) * time.Second,
+		catalog: &key, config: l.configPath}
+	if entry.root() {
+		switch {
+		case switchOn(l.denyFile(denyRootFile)):
+			return launcherReply{Error: launcherErrDenyRoot}
+		case e.AllowRoot == nil:
+			return launcherReply{Error: launcherErrRootOff}
+		case req.JobID == "" || !e.AllowRoot.jobAllowed(req.JobID):
+			// A root task always names its job (audit, allow_root.job_ids), as in launcher/1.
+			return launcherReply{Error: launcherErrJob}
+		}
+		if err := rootDirProblem(l.hostView(), filepath.Clean(entry.WorkingDir)); err != nil {
+			log.Printf("launcher: refused root catalog start %s: the root working directory %s %v", req.AttemptID, filepath.Clean(entry.WorkingDir), err)
+			return launcherReply{Error: launcherErrConfigRefused}
+		}
+		spec.root = true
+	} else {
+		facts, err := readHostFacts(l.hostView())
+		if err == nil {
+			_, err = checkCatalogHost(l.hostView(), facts, entry, cfg.protectedPaths())
+		}
+		if err != nil {
+			log.Printf("launcher: refused catalog start %s for entry %q: %v", req.AttemptID, entry.ID, err)
+			return launcherReply{Error: launcherErrConfigRefused}
+		}
+		spec.uid, spec.gid, spec.writable = entry.UID, entry.GID, entry.ReadWritePaths
+	}
+	// The helper checks the executable again before it runs it; refusing here keeps a unit from starting for nothing.
+	if _, err := l.trusted(entry.Executable); err != nil {
+		log.Printf("launcher: refused catalog start %s: the executable of entry %q is not trusted: %v", req.AttemptID, entry.ID, err)
+		return launcherReply{Error: launcherErrConfigRefused}
+	}
+	var limitErr error
+	spec.memoryMax, spec.tasks, limitErr = e.limit(spec.root, l.hostMemory())
+	if limitErr != nil {
+		log.Printf("launcher: refused start %s: %v", req.AttemptID, limitErr)
+		return launcherReply{Error: launcherErrMemory}
+	}
+	return l.startUnit(spec)
+}
+
+// trusted is trustedExecutable unless a test replaces it (tests do not own root-owned executables of their own).
+func (l *launcher) trusted(path string) (string, error) {
+	if l.trust != nil {
+		return l.trust(path)
+	}
+	return trustedExecutable(path)
 }
 
 // hostMemory is the host's RAM in bytes, read at every start so that a resized VM is followed; 0 when it cannot be read
@@ -570,6 +727,11 @@ func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []
 	}
 	args := []string{helper, "task-exec", "--attempt", s.attempt, "--uid", strconv.FormatUint(uint64(s.uid), 10),
 		"--gid", strconv.FormatUint(uint64(s.gid), 10)}
+	if s.catalog != nil {
+		// Separate arguments, each a validated name or the launcher's own configuration path (T22).
+		args = append(args, "--config", s.config, "--task-id", s.catalog.ID, "--task-version", s.catalog.Version,
+			"--policy-id", s.catalog.PolicyID, "--policy-version", s.catalog.PolicyVersion)
+	}
 	props := []unitProperty{
 		{"Description", variant("s", "CronHub task "+s.attempt)},
 		{"Type", variant("s", unitType)},
@@ -592,8 +754,11 @@ func taskUnitProperties(s taskSpec, helper string, version int, unified bool) []
 			unitProperty{"PrivateDevices", variant("b", true)},
 			unitProperty{"ProtectKernelTunables", variant("b", true)},
 			unitProperty{"ProtectKernelModules", variant("b", true)},
-			unitProperty{"ReadWritePaths", variant("as", stringList(s.writable))},
 		)
+		// An account always has its working directory; a catalog entry only its own read_write_paths, if any.
+		if len(s.writable) > 0 {
+			props = append(props, unitProperty{"ReadWritePaths", variant("as", stringList(s.writable))})
+		}
 		props = append(props, busHidingProperties()...)
 		props = append(props,
 			// The runner unit's other restrictions (security review of R3/R4, P2).

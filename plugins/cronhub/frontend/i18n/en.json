@@ -78,8 +78,8 @@
       "reenroll": "Re-enroll runner {{name}}"
     },
     "consequence": {
-      "disable": "The runner stops receiving new work. Attempts already running are not interrupted.",
-      "revoke": "The runner credential is invalidated permanently. This cannot be undone; register a new runner to replace it.",
+      "disable": "Revokes this runner's credential at once. Running attempts are stopped within about 2 minutes and end unknown (reconcile them). Drain the host first. Re-enroll to bring it back.",
+      "revoke": "The runner's current credential is invalidated permanently. The runner can only come back through Re-enroll, which issues a new enrollment token.",
       "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
     },
     "noOwnServiceAccount": "You do not own an active service account. To register a runner you must own a service account that has the cronhub:runner permission on this workspace. Create one or ask an administrator.",
@@ -89,7 +89,29 @@
     "tokenCopyFailed": "Could not copy. Select the token and copy it manually.",
     "tokenDone": "I have stored the token",
     "tokenReplayed": "The enrollment token for this request was already shown once and cannot be shown again. If it was lost, re-enroll the runner to issue a new one.",
-    "reenrollForbidden": "Re-enroll was denied. The service account bound to this runner must be owned by you; ask its owner or an administrator."
+    "reenrollForbidden": "Re-enroll was denied. The service account bound to this runner must be owned by you; ask its owner or an administrator.",
+    "capability": {
+      "task_launcher": "Task launcher reachable",
+      "catalog_launcher": "Catalog runs through the launcher",
+      "managed_script": "Managed scripts",
+      "long_run": "Long runs",
+      "slots": "Parallel slots",
+      "local_schedule": "Local schedule",
+      "local_overlap": "Local overlap policy",
+      "memory_max": "Memory limit"
+    },
+    "catalogModel": {
+      "launcher": "Launcher (healthy)",
+      "launcher_unavailable": "Launcher (unavailable)",
+      "in_process_launcher": "In-process (launcher available for scripts and root)",
+      "in_process": "In-process"
+    },
+    "detailTitle": "Runner {{name}}",
+    "catalogExecution": "Catalog execution",
+    "capabilities": "Capabilities",
+    "noCapabilities": "This runner reports no capabilities.",
+    "launcherUnavailableBadge": "Launcher unavailable",
+    "launcherUnavailableHint": "The catalog model is the launcher but the launcher is not reachable (as of the runner's last heartbeat); catalog jobs cannot start on this runner."
   },
   "job": {
     "slug": "Job name",
@@ -375,6 +397,7 @@
     "state": "State",
     "active": "Active",
     "attempt_no": "Attempt",
+    "reason": "Reason",
     "severity": "Severity",
     "kind": "Kind",
     "subject": "Subject",
@@ -450,6 +473,12 @@
     "missed": "Missed",
     "skipped_maintenance": "Skipped (maintenance)",
     "skipped_overlap": "Skipped (overlap)"
+  },
+  "reason": {
+    "kill_switch": "Stopped by the machine kill switch",
+    "draining": "Skipped while the runner was draining",
+    "launcher_unavailable": "Task launcher unavailable",
+    "config_refused": "Refused by the machine's account and directory checks"
   },
   "revisionState": {
     "draft": "Draft",

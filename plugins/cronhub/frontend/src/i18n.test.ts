@@ -29,4 +29,12 @@ describe('cronhub i18n bundles', () => {
     expect(vi_.incident.kind.runner_launcher_unavailable).toBe('Runner thiếu trình khởi chạy tác vụ');
     expect(en.incident.kind.runner_launcher_unavailable).toBe('Runner task launcher unavailable');
   });
+  it('label every attempt reason, config_refused included, in both languages', () => {
+    for (const k of ['kill_switch', 'draining', 'launcher_unavailable', 'config_refused'] as const) {
+      expect(en.reason[k].length).toBeGreaterThan(0);
+      expect(vi_.reason[k].length).toBeGreaterThan(0);
+    }
+    expect(en.reason.config_refused).toBe("Refused by the machine's account and directory checks");
+    expect(vi_.reason.config_refused).toBe('Bị kiểm tra tài khoản và thư mục của máy từ chối');
+  });
 });

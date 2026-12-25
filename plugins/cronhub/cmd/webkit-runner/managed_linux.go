@@ -159,9 +159,13 @@ type launcherClient interface {
 
 type socketLauncher struct{ path string }
 
+// call sends one request, launcher/1 unless req.V says 2, and reads the reply. A reply must carry the request's
+// version; the one exception is an older launcher's refusal of a version it does not speak, which carries v 1.
 func (l socketLauncher) call(ctx context.Context, req launcherRequest) (launcherReply, error) {
 	var reply launcherReply
-	req.V = launcherSchema
+	if req.V == 0 {
+		req.V = launcherSchema
+	}
 	ctx, cancel := context.WithTimeout(ctx, launcherCallTimeout)
 	defer cancel()
 	var dialer net.Dialer
@@ -190,7 +194,7 @@ func (l socketLauncher) call(ctx context.Context, req launcherRequest) (launcher
 	if err := decodeJSON(bytes.NewReader(raw), &reply); err != nil {
 		return reply, fmt.Errorf("invalid launcher reply: %w", err)
 	}
-	if reply.V != launcherSchema {
+	if reply.V != req.V && (reply.V != launcherSchema || reply.Error != launcherErrVersion) {
 		return reply, errLauncherVersion
 	}
 	return reply, nil
@@ -210,7 +214,11 @@ type managedExec struct {
 	// runner advertises memory_max/1 only while it is true (an older launcher, for example one that was not restarted
 	// by the package upgrade, would refuse the request member and fail every limited start).
 	memoryMax atomic.Bool
-	cause     atomic.Value // string: why the launcher is unavailable
+	// needV2: catalog entries run through the launcher (execution.catalog_exec "launcher"), which takes launcher/2. The
+	// launcher then counts as available only once it answered a launcher/2 request (runner-privilege.md 2.5: an older
+	// launcher process answers unsupported_version, and that is "launcher unavailable").
+	needV2 bool
+	cause  atomic.Value // string: why the launcher is unavailable
 	// onChange is called when availability changes (the runner sends a heartbeat at once).
 	onChange func()
 
@@ -301,16 +309,27 @@ func (m *managedExec) probe(ctx context.Context) {
 		}
 	}
 	m.swept.Store(true)
-	m.probeFeatures(ctx)
+	if !m.probeFeatures(ctx) && m.needV2 {
+		if ctx.Err() != nil {
+			return
+		}
+		m.setAvailable(false, "the task launcher does not answer launcher/2 (an older launcher process? restart cronhub-task-launcher.service)")
+		return
+	}
 	m.setAvailable(true, "")
 }
 
-// probeFeatures asks the launcher what it understands. An older launcher answers unknown_op and a failed call is
-// treated the same way: nothing is advertised until a probe gets the answer.
-func (m *managedExec) probeFeatures(ctx context.Context) {
-	reply, err := m.launcher.call(ctx, launcherRequest{Op: "features"})
+// probeFeatures asks the launcher what it understands, in launcher/2 when catalog entries need it (needV2). An older
+// launcher answers unknown_op (or unsupported_version to launcher/2) and a failed call is treated the same way:
+// nothing is advertised until a probe gets the answer. It reports whether the launcher answered the request.
+func (m *managedExec) probeFeatures(ctx context.Context) bool {
+	v := launcherSchema
+	if m.needV2 {
+		v = launcherSchemaV2
+	}
+	reply, err := m.launcher.call(ctx, launcherRequest{V: v, Op: "features"})
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	ok := err == nil && reply.OK && slices.Contains(reply.Features, launcherFeatureMemoryMax)
 	if m.memoryMax.Swap(ok) != ok {
@@ -323,6 +342,7 @@ func (m *managedExec) probeFeatures(ctx context.Context) {
 			m.onChange()
 		}
 	}
+	return err == nil && reply.OK
 }
 
 func (m *managedExec) probeLoop(ctx context.Context, interval time.Duration) {
@@ -362,9 +382,12 @@ type managedRequest struct {
 	env       []string
 	limit     time.Duration
 	memory    uint64 // the job's memory_max (script only, 0: none)
-	capture   bool
-	logLimit  int
-	patterns  []*regexp.Regexp
+	// task is the catalog key of an entry that runs through launcher/2 (catalog_exec "launcher"): the launcher and the
+	// helper take everything but the key from runner.json. nil for scripts and for launcher/1 root catalog entries.
+	task     *taskKey
+	capture  bool
+	logLimit int
+	patterns []*regexp.Regexp
 }
 
 func (q managedRequest) kind() string {
@@ -435,8 +458,13 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 
 	arrived, stopWaiting := m.exec.expect(q.id)
 	defer stopWaiting()
-	reply, err := m.launcher.call(ctx, launcherRequest{Op: "start", AttemptID: q.id, Kind: q.kind(), JobID: q.jobID,
-		Account: q.account, DeadlineSeconds: q.deadlineSeconds(), MemoryMax: q.memory})
+	start := launcherRequest{Op: "start", AttemptID: q.id, Kind: q.kind(), JobID: q.jobID, Account: q.account,
+		DeadlineSeconds: q.deadlineSeconds(), MemoryMax: q.memory}
+	if q.task != nil {
+		key := *q.task
+		start.V, start.Task, start.Account = launcherSchemaV2, &key, ""
+	}
+	reply, err := m.launcher.call(ctx, start)
 	switch {
 	case err != nil:
 		if ctx.Err() == nil {
@@ -455,6 +483,19 @@ func (m *managedExec) runUnit(ctx context.Context, q managedRequest) outcome {
 			return outcome{status: "policy_denied", reason: reasonLauncherUnavailable}
 		}
 		return outcome{status: "failed"}
+	case reply.Error == launcherErrVersion:
+		// An older launcher process (not restarted after the upgrade): nothing started. The probe confirms and the
+		// catalog is withheld until the launcher speaks launcher/2.
+		m.setAvailable(false, "the task launcher refused launcher/2 (an older launcher process? restart cronhub-task-launcher.service)")
+		select {
+		case m.recheck <- struct{}{}:
+		default:
+		}
+		return outcome{status: "policy_denied", reason: reasonLauncherUnavailable}
+	case reply.Error == launcherErrUnknownTask:
+		// The launcher's runner.json has no such entry: it changed after this runner started.
+		log.Printf("task %s: the task launcher does not find the catalog entry in runner.json (changed since the runner started? restart the runner)", q.id)
+		return outcome{status: "policy_denied", log: "not started: the task launcher does not find this catalog entry in runner.json\n"}
 	case reply.Error == launcherErrDenyRoot || reply.Error == launcherErrDenyScripts:
 		return outcome{status: "failed", reason: reasonKillSwitch}
 	case reply.Error == launcherErrConfigRefused:

@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
-// `webkit-runner setup` installs and enables the task launcher's socket only when runner.json opts in to managed
-// scripts or root, and disables and removes it otherwise (docs/architecture/managed-scripts.md 4.4, "Opt-in
-// packaging"). The unit texts are the files in packaging/ (a test keeps them equal). Without the launcher the runner
-// advertises neither managed scripts nor root.
+// `webkit-runner setup` installs and enables the task launcher's socket when runner.json has catalog entries, opts in
+// to managed scripts or root, or sets execution.catalog_exec "launcher", and disables and removes it otherwise
+// (docs/architecture/managed-scripts.md 4.4, runner-privilege.md 3.3). The unit texts are the files in packaging/ (a
+// test keeps them equal). Without the launcher the runner advertises neither managed scripts nor root. It is idempotent:
+// identical unit files cause no reload and no restart.
 
 const (
 	defaultUnitDir      = "/etc/systemd/system"
@@ -21,13 +23,20 @@ const (
 	launcherServiceUnit = "cronhub-task-launcher.service"
 )
 
-func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...string) error, out io.Writer) error {
+// setupNeedsLauncher: any catalog entry counts, whatever catalog_exec says, so that the Phase 2 switch (and a pilot
+// machine's catalog_exec) never finds the launcher missing (runner-privilege.md 3.3, step 2).
+func setupNeedsLauncher(cfg config) bool {
+	return cfg.Execution.needsLauncher() || len(cfg.Tasks) > 0
+}
+
+func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) error {
+	unitDir, systemctl := deps.unitDir, deps.systemctl
 	socket := filepath.Join(unitDir, launcherSocketUnit)
 	service := filepath.Join(unitDir, launcherServiceUnit)
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
-	if !cfg.Execution.optedIn() {
+	if !setupNeedsLauncher(cfg) {
 		installed := false
 		for _, path := range []string{socket, service} {
 			if _, err := os.Lstat(path); err == nil {
@@ -35,7 +44,7 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 			}
 		}
 		if !installed {
-			fmt.Fprintln(out, "runner.json opts in to neither managed scripts nor root: the task launcher is not installed")
+			fmt.Fprintln(out, "runner.json has no catalog entries and opts in to neither managed scripts nor root, and catalog_exec is not launcher: the task launcher is not installed")
 			return nil
 		}
 		if err := systemctl("disable", "--now", launcherSocketUnit, launcherServiceUnit); err != nil {
@@ -49,7 +58,7 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 		if err := systemctl("daemon-reload"); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "runner.json opts in to neither managed scripts nor root: the task launcher was disabled and removed")
+		fmt.Fprintln(out, "runner.json has no catalog entries and opts in to neither managed scripts nor root, and catalog_exec is not launcher: the task launcher was disabled and removed")
 		return nil
 	}
 	changed := false
@@ -62,6 +71,14 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 			return err
 		}
 		changed = true
+	}
+	// Also reload when an earlier run wrote the files but its reload failed.
+	if !changed {
+		for _, unit := range []string{launcherSocketUnit, launcherServiceUnit} {
+			if v, err := deps.show("NeedDaemonReload", unit); err == nil && strings.TrimSpace(v) == "yes" {
+				changed = true
+			}
+		}
 	}
 	if changed {
 		if err := systemctl("daemon-reload"); err != nil {
@@ -78,7 +95,8 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 			return err
 		}
 	}
-	fmt.Fprintln(out, "the task launcher socket is installed and enabled (managed scripts or root are opted in)")
+	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
+	warnReadWriteOverrides(cfg, deps, out)
 	return nil
 }
 
@@ -96,6 +114,30 @@ func writeUnitFile(path, text string) error {
 		return err
 	}
 	return nil
+}
+
+func realSetupDeps() setupDeps {
+	return setupDeps{
+		unitDir:   defaultUnitDir,
+		systemctl: execSystemctl,
+		show:      execSystemctlShow,
+		readFile:  os.ReadFile,
+		stat:      os.Stat,
+		procDir:   "/proc",
+		binary:    installedBinary,
+		selfExe:   selfExecutable,
+		host:      systemHost,
+	}
+}
+
+// installedBinary is the ExecStart= binary of the shipped units.
+const installedBinary = "/usr/local/bin/webkit-runner"
+
+func selfExecutable() (string, error) { return os.Readlink("/proc/self/exe") }
+
+func execSystemctlShow(property, unit string) (string, error) {
+	out, err := exec.Command("systemctl", "show", "-p", property, "--value", unit).Output()
+	return string(out), err
 }
 
 func execSystemctl(args ...string) error {

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,8 @@ func TestMachineReasonValidation(t *testing.T) {
 		{"local_report", "failed", "kill_switch", true},
 		{"local_report", "policy_denied", "kill_switch", true},
 		{"local_report", "policy_denied", "launcher_unavailable", true},
+		{"result", "policy_denied", "config_refused", true},
+		{"local_report", "policy_denied", "config_refused", true},
 		{"local_report", "skipped_overlap", "draining", true},
 		{"local_report", "missed", "draining", true},
 		{"result", "failed", "", true},
@@ -58,6 +61,12 @@ func TestMachineReasonValidation(t *testing.T) {
 		{"local_report", "succeeded", "draining", false},
 		{"local_report", "skipped_overlap", "kill_switch", false},
 		{"local_report", "failed", "launcher_unavailable", false},
+		{"result", "failed", "config_refused", false},
+		{"result", "succeeded", "config_refused", false},
+		{"result", "skipped_overlap", "config_refused", false},
+		{"local_report", "failed", "config_refused", false},
+		{"local_report", "missed", "config_refused", false},
+		{"heartbeat", "", "config_refused", false},
 		{"result", "failed", "oom", false},
 		{"heartbeat", "", "kill_switch", false},
 		{"claim", "", "draining", false},
@@ -106,7 +115,7 @@ func TestResultReasonStoredReadAndReplayed(t *testing.T) {
 	// failed + kill_switch: the run started and was killed.
 	a := next()
 	r.start(*a)
-	for _, bad := range []struct{ status, reason string }{{"failed", "draining"}, {"succeeded", "kill_switch"}, {"failed", "launcher_unavailable"}, {"failed", "oom"}} {
+	for _, bad := range []struct{ status, reason string }{{"failed", "draining"}, {"succeeded", "kill_switch"}, {"failed", "launcher_unavailable"}, {"failed", "config_refused"}, {"succeeded", "config_refused"}, {"failed", "oom"}} {
 		if code, out := r.send("result", body(*a, bad.status, bad.reason)); code != 422 || pointers(decodeRaw(t, out))[0] != "/reason" {
 			t.Fatalf("%v: %d %v", bad, code, out)
 		}
@@ -154,6 +163,15 @@ func TestResultReasonStoredReadAndReplayed(t *testing.T) {
 		t.Fatalf("policy_denied + launcher_unavailable: %d %v", code, out)
 	}
 	if got := h.reasonOf(b.Attempt); got == nil || *got != reasonLauncherUnavailable {
+		t.Fatalf("stored reason %v", got)
+	}
+
+	// policy_denied + config_refused: the host checks refused the account, catalog entry or root directory.
+	b2 := next()
+	if code, out := r.send("result", body(*b2, "policy_denied", reasonConfigRefused)); code != 204 {
+		t.Fatalf("policy_denied + config_refused: %d %v", code, out)
+	}
+	if got := h.reasonOf(b2.Attempt); got == nil || *got != reasonConfigRefused {
 		t.Fatalf("stored reason %v", got)
 	}
 
@@ -206,7 +224,7 @@ func TestLocalReportReasonStoredAndReplayed(t *testing.T) {
 
 	// Refused: nothing is written.
 	t0 := tick(8)
-	for _, bad := range []struct{ status, reason string }{{"succeeded", "draining"}, {"skipped_overlap", "kill_switch"}, {"failed", "launcher_unavailable"}, {"missed", "oom"}} {
+	for _, bad := range []struct{ status, reason string }{{"succeeded", "draining"}, {"skipped_overlap", "kill_switch"}, {"failed", "launcher_unavailable"}, {"failed", "config_refused"}, {"missed", "config_refused"}, {"missed", "oom"}} {
 		extra := with(nil, bad.reason)
 		if bad.status == "succeeded" || bad.status == "failed" {
 			extra = with(started(t0), bad.reason)
@@ -245,6 +263,15 @@ func TestLocalReportReasonStoredAndReplayed(t *testing.T) {
 		t.Fatalf("launcher_unavailable: %d %v", code, out)
 	}
 	if got := reasonAt(t2); got == nil || *got != reasonLauncherUnavailable {
+		t.Fatalf("stored %v", got)
+	}
+
+	// policy_denied + config_refused.
+	t2b := tick(9)
+	if code, out := h.report(uuid.New(), t2b, "policy_denied", with(nil, reasonConfigRefused)); code != 200 {
+		t.Fatalf("config_refused: %d %v", code, out)
+	}
+	if got := reasonAt(t2b); got == nil || *got != reasonConfigRefused {
 		t.Fatalf("stored %v", got)
 	}
 
@@ -455,6 +482,96 @@ func TestRunnerLauncherUnavailableIncident(t *testing.T) {
 	}
 }
 
+// runner_launcher_unavailable for catalog targets (runner-privilege.md 2.5, Q6): stateless rule on capability names.
+// catalog_launcher/1 (model launcher) without task_launcher/1 (launcher reachable), on an enabled binding that targets
+// the active revision of a live catalog job, raises one warning. No profile member is involved.
+func TestRunnerLauncherUnavailableCatalogIncident(t *testing.T) {
+	h := newScriptHarness(t)
+	with := func(extra ...string) []string { return append(slices.Clone(scriptCaps), extra...) }
+	catalogJob := func(r *longRunner) uuid.UUID {
+		id, _ := h.job("job-"+r.id.String()[:8], nil, r.id)
+		return id
+	}
+	healthy := h.scriptRunner("healthy", with(catalogLauncherCapability, taskLauncherCapability), nil)
+	lost := h.scriptRunner("lost", with(catalogLauncherCapability, taskLauncherCapability), nil)
+	old := h.scriptRunner("old", scriptCaps, nil)
+	inproc := h.scriptRunner("in-process", with(taskLauncherCapability), nil)
+	archived := h.scriptRunner("archived", with(catalogLauncherCapability), nil)
+	disabled := h.scriptRunner("disabled", with(catalogLauncherCapability), nil)
+	scriptOnly := h.scriptRunner("script-only", with(catalogLauncherCapability), scriptProfile(false, "backup"))
+	for _, r := range []*longRunner{healthy, lost, old, inproc, disabled} {
+		catalogJob(r)
+	}
+	h.exec(`UPDATE cronhub.jobs SET archived_by=$2,archived_at=now(),archive_reason='gone' WHERE id=$1`, catalogJob(archived), uuid.New())
+	h.exec(`UPDATE cronhub.runner_bindings SET disabled_at=now() WHERE runner_id=$1`, disabled.id)
+	s := h.script("watch", "bash", "echo hi\n", nil)
+	h.scriptJob("on-script", governance.Manual, s.version, "backup", nil, scriptOnly.id)
+
+	// The capability is stored as sent.
+	var stored []string
+	if err := h.db.QueryRow(context.Background(), `SELECT capabilities FROM cronhub.runner_bindings WHERE runner_id=$1`, lost.id).Scan(&stored); err != nil || !slices.Contains(stored, "catalog_launcher/1") {
+		t.Fatalf("stored capabilities %v, %v", stored, err)
+	}
+	// Only "lost" drops task_launcher/1 and keeps catalog_launcher/1.
+	lost.cap = with(catalogLauncherCapability)
+	h.beat(lost, nil)
+
+	pass := func() incidentStats {
+		t.Helper()
+		var st incidentStats
+		err := h.p.deps.Tx.WithTx(context.Background(), func(tx pgx.Tx) error {
+			var now time.Time
+			if err := tx.QueryRow(context.Background(), `SELECT clock_timestamp()`).Scan(&now); err != nil {
+				return err
+			}
+			var err error
+			st, err = reconcileIncidents(context.Background(), tx, now, nil)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	open := func() []string {
+		t.Helper()
+		rows, err := h.db.Query(context.Background(), `SELECT subject_label||'|'||severity||'|'||subject_type||'|'||(subject_key=runner_id::text)::text FROM cronhub.incidents WHERE kind='runner_launcher_unavailable' AND status='open' ORDER BY 1`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	if st := pass(); st.Opened != 1 {
+		t.Fatalf("opened %d, want 1 (open: %v)", st.Opened, open())
+	}
+	if got := open(); len(got) != 1 || got[0] != "lost|warning|runner|true" {
+		t.Fatalf("open incidents: %v", got)
+	}
+	if st := pass(); st.Opened != 0 || st.Resolved != 0 {
+		t.Fatalf("a second pass changed things: %+v", st)
+	}
+	lost.cap = with(catalogLauncherCapability, taskLauncherCapability)
+	h.beat(lost, nil)
+	if st := pass(); st.Resolved != 1 || len(open()) != 0 {
+		t.Fatalf("resolved %d, open %v", st.Resolved, open())
+	}
+	// A new episode opens again.
+	lost.cap = with(catalogLauncherCapability)
+	h.beat(lost, nil)
+	if st := pass(); st.Opened != 1 {
+		t.Fatalf("a new episode opened %d", st.Opened)
+	}
+}
+
 // Migration 00026: the new kind is accepted and then refused again after Down (which removes its rows), the reason
 // column and its CHECK come and go, and Up applies again.
 func TestMigration00026UpAndDown(t *testing.T) {
@@ -491,4 +608,51 @@ func TestMigration00026UpAndDown(t *testing.T) {
 	}
 	f.exec(t, up)
 	f.accept(t, insertIncident, f.scope)
+}
+
+// Migration 00030: attempt_results.reason accepts config_refused after Up and refuses it after Down (which clears the
+// reason of the rows that carry it and keeps the rest), and Up applies again. The CHECK stays NOT VALID like 00026's.
+func TestMigration00030UpAndDown(t *testing.T) {
+	f := newSchemaFixture(t)
+	raw, err := os.ReadFile("migrations/00030_attempt_results_config_refused.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upPart, down, ok := strings.Cut(string(raw), "-- +goose Down")
+	if !ok {
+		t.Fatal("no Down section")
+	}
+	up := strings.TrimPrefix(upPart, "-- +goose Up")
+	// The ledger chain behind an attempt is not the subject here: foreign keys are not enforced on this connection, so a
+	// result can hang on a made-up attempt and only its CHECKs are exercised.
+	f.exec(t, `SET session_replication_role = replica`)
+	t.Cleanup(func() { _, _ = f.conn.Exec(context.Background(), `SET session_replication_role = DEFAULT`) })
+	insert := func(reason string) string {
+		return `INSERT INTO cronhub.attempt_results(attempt_id,source_id,status,fingerprint,exit_code,output,truncated,reason)
+ VALUES('44444444-4444-4444-4444-444444444444',gen_random_uuid(),'policy_denied','\x00',NULL,'',false,` + reason + `)`
+	}
+	f.accept(t, insert("'config_refused'"))
+	f.exec(t, `DELETE FROM cronhub.attempt_results`)
+	for _, ok := range []string{"'kill_switch'", "'draining'", "'launcher_unavailable'", "NULL"} {
+		f.accept(t, insert(ok))
+		f.exec(t, `DELETE FROM cronhub.attempt_results`)
+	}
+	f.reject(t, "23514", "attempt_results_reason_check", insert("'oom'"))
+	var validated bool
+	if err := f.conn.QueryRow(t.Context(), `SELECT convalidated FROM pg_constraint WHERE conname='attempt_results_reason_check'`).Scan(&validated); err != nil || validated {
+		t.Fatalf("attempt_results_reason_check must stay NOT VALID: %v %v", validated, err)
+	}
+
+	f.exec(t, insert("'config_refused'"))
+	f.exec(t, down)
+	var reason *string
+	if err := f.conn.QueryRow(t.Context(), `SELECT reason FROM cronhub.attempt_results`).Scan(&reason); err != nil || reason != nil {
+		t.Fatalf("a row carrying config_refused after Down: %v %v", reason, err)
+	}
+	f.exec(t, `DELETE FROM cronhub.attempt_results`)
+	f.reject(t, "23514", "attempt_results_reason_check", insert("'config_refused'"))
+	f.accept(t, insert("'launcher_unavailable'"))
+	f.exec(t, up)
+	f.exec(t, `DELETE FROM cronhub.attempt_results`)
+	f.accept(t, insert("'config_refused'"))
 }

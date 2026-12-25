@@ -28,6 +28,16 @@ export function useCronHubLabels() {
         default: return v;
       }
     };
+    // Why an attempt's result is what it is, as the runner reported it (the execution detail's attempt `reason`).
+    const reason = (v: string): string => {
+      switch (v) {
+        case 'kill_switch': return t('reason.kill_switch');
+        case 'draining': return t('reason.draining');
+        case 'launcher_unavailable': return t('reason.launcher_unavailable');
+        case 'config_refused': return t('reason.config_refused');
+        default: return v;
+      }
+    };
     const revisionState = (v: string): string => {
       switch (v) {
         case 'draft': return t('revisionState.draft');
@@ -116,6 +126,7 @@ export function useCronHubLabels() {
         case 'trigger_kind': return t('columns.trigger_kind');
         case 'created_at': return t('columns.created_at');
         case 'attempt_no': return t('columns.attempt_no');
+        case 'reason': return t('columns.reason');
         case 'revision_number': return t('columns.revision_number');
         case 'state': return t('columns.state');
         case 'active': return t('columns.active');
@@ -243,9 +254,31 @@ export function useCronHubLabels() {
         default: return v;
       }
     };
+    const capability = (v: string): string => {
+      switch (v) {
+        case 'task_launcher/1': return t('runner.capability.task_launcher');
+        case 'catalog_launcher/1': return t('runner.capability.catalog_launcher');
+        case 'managed_script/1': return t('runner.capability.managed_script');
+        case 'long_run/1': return t('runner.capability.long_run');
+        case 'slots/1': return t('runner.capability.slots');
+        case 'local_schedule/1': return t('runner.capability.local_schedule');
+        case 'local_overlap/1': return t('runner.capability.local_overlap');
+        case 'memory_max/1': return t('runner.capability.memory_max');
+        default: return v;
+      }
+    };
+    const catalogModel = (v: string): string => {
+      switch (v) {
+        case 'launcher': return t('runner.catalogModel.launcher');
+        case 'launcher_unavailable': return t('runner.catalogModel.launcher_unavailable');
+        case 'in_process_launcher': return t('runner.catalogModel.in_process_launcher');
+        case 'in_process': return t('runner.catalogModel.in_process');
+        default: return v;
+      }
+    };
     const yesNo = (v: boolean): string => (v ? t('common.yes') : t('common.no'));
     const dateTime = (value: string | null | undefined, timeZone?: string | null) => formatTimestamp(value, { locale, timeZone });
     const number = (value: number | null | undefined) => formatCount(value, locale);
-    return { locale, taskKind, tab, dashboard, column, filter, action, jobField, status, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind };
+    return { locale, taskKind, tab, dashboard, column, filter, action, jobField, status, reason, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind, capability, catalogModel };
   }, [t, locale]);
 }

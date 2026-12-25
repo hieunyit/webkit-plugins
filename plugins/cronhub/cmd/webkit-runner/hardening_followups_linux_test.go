@@ -16,14 +16,19 @@ import (
 
 // Follow-ups of the review of the runner hardening (PR #34).
 
-// reasonsOnTheWire is what the server accepts for a result's reason (its enum and the attempt_results CHECK).
-var reasonsOnTheWire = []string{reasonKillSwitch, reasonDraining, reasonLauncherUnavailable}
+// reasonsOfOldServer is what a server before migration 00030 accepts for a result's reason (its enum and the
+// attempt_results CHECK); reasonsOfServer is what a current one accepts.
+var (
+	reasonsOfOldServer = []string{reasonKillSwitch, reasonDraining, reasonLauncherUnavailable}
+	reasonsOfServer    = append(slices.Clone(reasonsOfOldServer), reasonConfigRefused)
+)
 
-// reasonServer answers like the real server: a reason outside the enum is refused with 422 not_in_enum, which the
+// reasonServer answers like the real server: a reason outside its enum is refused with 422 not_in_enum, which the
 // runner would then retry for ever. It keeps every body it was sent.
 type reasonServer struct {
-	mu     sync.Mutex
-	bodies []map[string]any
+	mu      sync.Mutex
+	accepts []string
+	bodies  []map[string]any
 }
 
 func (s *reasonServer) handler(ok func(w http.ResponseWriter)) http.HandlerFunc {
@@ -33,7 +38,7 @@ func (s *reasonServer) handler(ok func(w http.ResponseWriter)) http.HandlerFunc 
 		s.mu.Lock()
 		s.bodies = append(s.bodies, body)
 		s.mu.Unlock()
-		if reason, has := body["reason"]; has && !slices.Contains(reasonsOnTheWire, reason.(string)) {
+		if reason, has := body["reason"]; has && !slices.Contains(s.accepts, reason.(string)) {
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "status": 422,
@@ -44,48 +49,175 @@ func (s *reasonServer) handler(ok func(w http.ResponseWriter)) http.HandlerFunc 
 	}
 }
 
-func (s *reasonServer) wantOneBodyWithoutReason(t *testing.T, log string) {
+// wantBodies requires exactly the bodies' reasons (nil: no reason member) in order, and the log kept in each.
+func (s *reasonServer) wantBodies(t *testing.T, log string, reasons ...any) {
 	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.bodies) != 1 {
-		t.Fatalf("requests %d, want 1: %v", len(s.bodies), s.bodies)
+	if len(s.bodies) != len(reasons) {
+		t.Fatalf("requests %d, want %d: %v", len(s.bodies), len(reasons), s.bodies)
 	}
-	body := s.bodies[0]
-	if reason, has := body["reason"]; has {
-		t.Fatalf("a runner-internal reason reached the wire: %v", reason)
-	}
-	if body["log"] != log {
-		t.Fatalf("the log line was not kept: %v", body["log"])
-	}
-}
-
-func TestReportNeverSendsARunnerOnlyReason(t *testing.T) {
-	const log = "not started: this machine's account and directory checks refused the task (config_refused): x\n"
-	srv := &reasonServer{}
-	client := testHTTPS(t, srv.handler(func(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }))
-	out := resultReport{attemptRef: attemptN(1), EventID: "10000000-0000-4000-8000-0000000000f1", Status: "policy_denied", Reason: reasonConfigRefused, Log: log}
-	if err := client.report(t.Context(), out); err != nil {
-		t.Fatalf("a refusal by the host checks must be delivered: %v", err)
-	}
-	srv.wantOneBodyWithoutReason(t, log)
-	if client.noReason.Load() {
-		t.Fatal("the client must not conclude that the server lacks the reason field")
+	for i, want := range reasons {
+		got, has := s.bodies[i]["reason"]
+		if (want == nil) == has || (has && got != want) {
+			t.Fatalf("body %d reason %v (present %t), want %v: %v", i, got, has, want, s.bodies[i])
+		}
+		if s.bodies[i]["log"] != log || s.bodies[i]["status"] != "policy_denied" {
+			t.Fatalf("body %d lost its log or status: %v", i, s.bodies[i])
+		}
 	}
 }
 
-func TestLocalReportNeverSendsARunnerOnlyReason(t *testing.T) {
-	const log = "not started: this machine's account and directory checks refused the task (config_refused): x\n"
-	srv := &reasonServer{}
-	client := testHTTPS(t, srv.handler(func(w http.ResponseWriter) { _ = json.NewEncoder(w).Encode(map[string]any{"status": "recorded"}) }))
-	out := localReport{binding: testBinding(), JobID: testJob, RevisionID: testRevision, EventID: "10000000-0000-4000-8000-0000000000f3",
-		ScheduledFor: time.Date(2026, 3, 2, 10, 2, 0, 0, time.UTC), Status: "policy_denied", Reason: reasonConfigRefused, Log: log}
-	if err := client.localReport(t.Context(), out); err != nil {
+const refusedLog = "not started: this machine's account and directory checks refused the task (config_refused): x\n"
+
+func refusedResult(event string, reason string) resultReport {
+	return resultReport{attemptRef: attemptN(1), EventID: event, Status: "policy_denied", Reason: reason, Log: refusedLog}
+}
+
+func refusedLocalReport(event string, reason string) localReport {
+	return localReport{binding: testBinding(), JobID: testJob, RevisionID: testRevision, EventID: event,
+		ScheduledFor: time.Date(2026, 3, 2, 10, 2, 0, 0, time.UTC), Status: "policy_denied", Reason: reason, Log: refusedLog}
+}
+
+func noContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
+func recorded(w http.ResponseWriter) {
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "recorded"})
+}
+
+// A server that has the value (migration 00030) gets it, once.
+func TestReportSendsConfigRefusedToAServerThatHasIt(t *testing.T) {
+	srv := &reasonServer{accepts: reasonsOfServer}
+	client := testHTTPS(t, srv.handler(noContent))
+	if err := client.report(t.Context(), refusedResult("10000000-0000-4000-8000-0000000000f1", reasonConfigRefused)); err != nil {
+		t.Fatal(err)
+	}
+	srv.wantBodies(t, refusedLog, reasonConfigRefused)
+	if client.noReason.Load() || client.noConfigRefused.Load() {
+		t.Fatal("a server that accepted the reason was marked as lacking it")
+	}
+}
+
+// An older server refuses config_refused as not_in_enum: the result is delivered once more without the reason, the
+// client remembers it, the next result is sent without it at once (no loop, one request each), and the reasons that
+// server does know are still sent.
+func TestReportFallsBackForAServerWithoutConfigRefused(t *testing.T) {
+	srv := &reasonServer{accepts: reasonsOfOldServer}
+	client := testHTTPS(t, srv.handler(noContent))
+	if err := client.report(t.Context(), refusedResult("10000000-0000-4000-8000-0000000000f1", reasonConfigRefused)); err != nil {
 		t.Fatalf("a refusal by the host checks must be delivered: %v", err)
 	}
-	srv.wantOneBodyWithoutReason(t, log)
+	srv.wantBodies(t, refusedLog, reasonConfigRefused, nil)
+	if !client.noConfigRefused.Load() {
+		t.Fatal("the client must remember that the server refuses config_refused")
+	}
 	if client.noReason.Load() {
-		t.Fatal("the client must not conclude that the server lacks the reason field")
+		t.Fatal("the server knows the reason field: only the one value is dropped")
+	}
+	srv.bodies = nil
+	if err := client.report(t.Context(), refusedResult("10000000-0000-4000-8000-0000000000f2", reasonConfigRefused)); err != nil {
+		t.Fatal(err)
+	}
+	srv.wantBodies(t, refusedLog, nil)
+	srv.bodies = nil
+	other := refusedResult("10000000-0000-4000-8000-0000000000f3", reasonLauncherUnavailable)
+	if err := client.report(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	srv.wantBodies(t, refusedLog, reasonLauncherUnavailable)
+}
+
+func TestLocalReportSendsConfigRefusedToAServerThatHasIt(t *testing.T) {
+	srv := &reasonServer{accepts: reasonsOfServer}
+	client := testHTTPS(t, srv.handler(recorded))
+	if err := client.localReport(t.Context(), refusedLocalReport("10000000-0000-4000-8000-0000000000f3", reasonConfigRefused)); err != nil {
+		t.Fatal(err)
+	}
+	srv.wantBodies(t, refusedLog, reasonConfigRefused)
+	if client.noReason.Load() || client.noConfigRefused.Load() {
+		t.Fatal("a server that accepted the reason was marked as lacking it")
+	}
+}
+
+func TestLocalReportFallsBackForAServerWithoutConfigRefused(t *testing.T) {
+	srv := &reasonServer{accepts: reasonsOfOldServer}
+	client := testHTTPS(t, srv.handler(recorded))
+	if err := client.localReport(t.Context(), refusedLocalReport("10000000-0000-4000-8000-0000000000f3", reasonConfigRefused)); err != nil {
+		t.Fatalf("a refusal by the host checks must be delivered: %v", err)
+	}
+	srv.wantBodies(t, refusedLog, reasonConfigRefused, nil)
+	if !client.noConfigRefused.Load() || client.noReason.Load() {
+		t.Fatalf("noConfigRefused=%t noReason=%t", client.noConfigRefused.Load(), client.noReason.Load())
+	}
+	srv.bodies = nil
+	if err := client.localReport(t.Context(), refusedLocalReport("10000000-0000-4000-8000-0000000000f4", reasonConfigRefused)); err != nil {
+		t.Fatal(err)
+	}
+	srv.wantBodies(t, refusedLog, nil)
+}
+
+// A server that refuses even the fallback is not asked again: the error comes back after exactly two requests.
+func TestConfigRefusedFallbackDoesNotLoop(t *testing.T) {
+	var mu sync.Mutex
+	requests := 0
+	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		requests++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "errors": []map[string]any{{"pointer": "/reason", "code": "not_in_enum"}}})
+	})
+	if err := client.report(t.Context(), refusedResult("10000000-0000-4000-8000-0000000000f1", reasonConfigRefused)); err == nil {
+		t.Fatal("a server that refuses every body must make the report fail")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if requests != 2 {
+		t.Fatalf("requests %d, want 2 (one with the reason, one without)", requests)
+	}
+}
+
+// not_in_enum on a reason other than config_refused, a refusal of config_refused for another pointer or code, and an
+// invalid_format on /reason say nothing about the server's enum: no retry, nothing remembered.
+func TestOtherReasonRefusalsAreNotRetried(t *testing.T) {
+	for name, tc := range map[string]struct {
+		reason, pointer, code string
+	}{
+		"not_in_enum for kill_switch":       {reasonKillSwitch, "/reason", "not_in_enum"},
+		"invalid_format for config_refused": {reasonConfigRefused, "/reason", "invalid_format"},
+		"not_in_enum on another field":      {reasonConfigRefused, "/status", "not_in_enum"},
+	} {
+		var mu sync.Mutex
+		requests := 0
+		client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
+			mu.Lock()
+			requests++
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "errors": []map[string]any{{"pointer": tc.pointer, "code": tc.code}}})
+		})
+		err := client.report(t.Context(), refusedResult("10000000-0000-4000-8000-0000000000f1", tc.reason))
+		mu.Lock()
+		n := requests
+		mu.Unlock()
+		if err == nil || n != 1 || client.noReason.Load() || client.noConfigRefused.Load() {
+			t.Errorf("%s: err=%v requests=%d", name, err, n)
+		}
+	}
+}
+
+// A value that exists only inside the runner never reaches any server: serverReason drops it, so there is no 422 to
+// recover from.
+func TestReportNeverSendsAValueTheServerCannotHave(t *testing.T) {
+	srv := &reasonServer{accepts: reasonsOfServer}
+	client := testHTTPS(t, srv.handler(noContent))
+	if err := client.report(t.Context(), refusedResult("10000000-0000-4000-8000-0000000000f1", "runner_internal")); err != nil {
+		t.Fatal(err)
+	}
+	srv.wantBodies(t, refusedLog, nil)
+	if client.noReason.Load() || client.noConfigRefused.Load() {
+		t.Fatal("nothing was refused, nothing may be remembered")
 	}
 }
 
@@ -125,8 +257,8 @@ func TestLocalTickOfARefusedCatalogEntryIsNotStarted(t *testing.T) {
 	if len(reports) != 1 || !strings.Contains(reports[0].Log, "config_refused") || !strings.Contains(reports[0].Log, "group docker") {
 		t.Fatalf("reports %v", f.statuses())
 	}
-	if reports[0].Reason != "" {
-		t.Fatalf("the runner-only reason was sent: %q", reports[0].Reason)
+	if reports[0].Reason != reasonConfigRefused {
+		t.Fatalf("the report must carry the reason config_refused: %q", reports[0].Reason)
 	}
 }
 

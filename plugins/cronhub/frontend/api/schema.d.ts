@@ -981,7 +981,7 @@ export interface components {
             revoked_at: string | null;
             disabled_at: string | null;
             enabled: boolean;
-            /** @description Capabilities the runner advertised in its last heartbeat (name/version). */
+            /** @description Capabilities the runner advertised in its last heartbeat (name/version), for example slots/1, managed_script/1, task_launcher/1 and the advisory catalog_launcher/1 (the catalog model is the launcher). */
             capabilities: string[];
             profile: components["schemas"]["RunnerProfile"];
         };
@@ -1167,8 +1167,8 @@ export interface components {
                     version: number;
                     started_at: string | null;
                     finished_at: string | null;
-                    /** @description Why the attempt's result is what it is, as the runner reported it (kill_switch, draining, launcher_unavailable); null when it reported none. */
-                    reason: ("kill_switch" | "draining" | "launcher_unavailable") | null;
+                    /** @description Why the attempt's result is what it is, as the runner reported it (kill_switch, draining, launcher_unavailable, config_refused); null when it reported none. */
+                    reason: ("kill_switch" | "draining" | "launcher_unavailable" | "config_refused") | null;
                 }[];
             }[];
         };
@@ -1705,10 +1705,10 @@ export interface components {
             log?: string;
             log_truncated?: boolean;
             /**
-             * @description Optional. kill_switch goes with failed or policy_denied, launcher_unavailable with policy_denied. Any other combination is 422 /reason.
+             * @description Optional. kill_switch goes with failed or policy_denied, launcher_unavailable and config_refused with policy_denied. Any other combination is 422 /reason.
              * @enum {string}
              */
-            reason?: "kill_switch" | "draining" | "launcher_unavailable";
+            reason?: "kill_switch" | "draining" | "launcher_unavailable" | "config_refused";
         };
         AppendLog: {
             protocol_version: number;
@@ -1914,10 +1914,10 @@ export interface components {
             log?: string;
             log_truncated?: boolean;
             /**
-             * @description Optional. kill_switch goes with failed or policy_denied, launcher_unavailable with policy_denied, draining only with skipped_overlap or missed. Any other combination is 422 /reason.
+             * @description Optional. kill_switch goes with failed or policy_denied, launcher_unavailable and config_refused with policy_denied, draining only with skipped_overlap or missed. Any other combination is 422 /reason.
              * @enum {string}
              */
-            reason?: "kill_switch" | "draining" | "launcher_unavailable";
+            reason?: "kill_switch" | "draining" | "launcher_unavailable" | "config_refused";
         };
         LocalReportReply: {
             /** @enum {string} */

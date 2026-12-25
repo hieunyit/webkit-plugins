@@ -18,6 +18,14 @@ type setupRun struct {
 	calls [][]string
 	fail  map[string]error // by first argument
 	out   bytes.Buffer
+	// the fake systemd view of webkit-runner.service drop-ins (setup_check_linux_test.go)
+	dropIns  map[string]string // path -> content; listed in the order of dropOrder
+	dropList []string
+	showErr  error
+	props    map[string]string // systemctl show values, by "property" or "property unit"
+	procDir  string            // a fake /proc and the installed binary, real files (SameFile needs them)
+	binary   string
+	host     hostView
 }
 
 func newSetupRun(t *testing.T) *setupRun {
@@ -30,7 +38,7 @@ func (s *setupRun) systemctl(args ...string) error {
 }
 
 func (s *setupRun) run(e executionConfig) error {
-	return runSetup(config{Execution: e}, shippedConfigPath, s.dir, s.systemctl, &s.out)
+	return runSetup(config{Execution: e}, shippedConfigPath, s.deps(), &s.out)
 }
 
 func (s *setupRun) path(name string) string { return filepath.Join(s.dir, name) }
@@ -65,9 +73,10 @@ var (
 
 func TestSetupInstallsTheLauncherForAMachineThatOptedIn(t *testing.T) {
 	for name, e := range map[string]executionConfig{
-		"managed scripts": {ManagedScripts: true},
-		"allow_root only": {AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}},
-		"both":            fullExecution(),
+		"managed scripts":                   {ManagedScripts: true},
+		"allow_root only":                   {AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}},
+		"both":                              fullExecution(),
+		"catalog through the launcher only": {CatalogExec: catalogExecLauncher},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSetupRun(t)
@@ -180,7 +189,7 @@ func TestSetupOnlyServesTheShippedConfigPath(t *testing.T) {
 	for _, path := range []string{"/etc/webkit-runner/other.json", "/tmp/runner.json", "runner.json", "/etc/webkit-runner/../webkit-runner/runner.json",
 		"/etc/webkit-runner/runner.json/", ""} {
 		s := newSetupRun(t)
-		err := runSetup(config{Execution: executionConfig{ManagedScripts: true}}, path, s.dir, s.systemctl, &s.out)
+		err := runSetup(config{Execution: executionConfig{ManagedScripts: true}}, path, s.deps(), &s.out)
 		if err == nil || !strings.Contains(err.Error(), "/etc/webkit-runner/runner.json") {
 			t.Errorf("%q: %v", path, err)
 		}
@@ -193,7 +202,7 @@ func TestSetupOnlyServesTheShippedConfigPath(t *testing.T) {
 	if err := os.WriteFile(s.path(launcherSocketUnit), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := runSetup(config{}, "/etc/other.json", s.dir, s.systemctl, &s.out); err == nil || len(s.calls) != 0 {
+	if err := runSetup(config{}, "/etc/other.json", s.deps(), &s.out); err == nil || len(s.calls) != 0 {
 		t.Fatalf("%v %v", err, s.calls)
 	}
 	if _, err := os.Stat(s.path(launcherSocketUnit)); err != nil {

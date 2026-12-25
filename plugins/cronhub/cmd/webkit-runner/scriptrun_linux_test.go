@@ -617,8 +617,8 @@ func TestCatalogRootEntriesAreOfferedOnlyWhileTheLauncherWorks(t *testing.T) {
 		t.Fatalf("deny-root: %v", got)
 	}
 	s.config.Execution.AllowRoot = nil // without the opt-in a uid 0 entry is no root entry of this machine
-	if s.rootCatalog(s.config.Tasks[1]) {
-		t.Fatal("rootCatalog needs allow_root")
+	if s.catalogViaLauncher(s.config.Tasks[1]) {
+		t.Fatal("a root entry runs through the launcher in process only with allow_root")
 	}
 }
 
@@ -659,11 +659,11 @@ func TestHostRefusalsDisableOnlyTheirPart(t *testing.T) {
 	if s.catalogUsable(entry) || !s.catalogUsable(plain) {
 		t.Fatal("only the refused catalog entry is withheld")
 	}
-	// A started Central attempt ends failed (no reason goes with it) and keeps the log; the reason is never sent.
+	// A started Central attempt ends failed (no reason goes with it) and keeps the log.
 	if got := startedOutcome(*refused); got.status != "failed" || got.reason != "" || got.log != refused.log {
 		t.Fatalf("started outcome %+v", got)
 	}
-	for reason, want := range map[string]string{reasonConfigRefused: "", reasonKillSwitch: reasonKillSwitch,
+	for reason, want := range map[string]string{reasonConfigRefused: reasonConfigRefused, "runner_internal": "", reasonKillSwitch: reasonKillSwitch,
 		reasonLauncherUnavailable: reasonLauncherUnavailable, reasonDraining: reasonDraining, "": ""} {
 		if got := serverReason(reason); got != want {
 			t.Errorf("serverReason(%q)=%q, want %q", reason, got, want)
