@@ -757,9 +757,12 @@ func newEventID() (string, error) {
 	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }
 
-func (c config) loadCredentials() (credentials, error) {
+func (c config) loadCredentials() (credentials, error) { return c.loadCredentialsAs(0) }
+
+// loadCredentialsAs reads credentials.json from a state directory owned by owner (0 before Phase 3).
+func (c config) loadCredentialsAs(owner uint32) (credentials, error) {
 	var creds credentials
-	data, err := readTrustedFile(filepath.Join(c.StateDir, credentialFile), maxResponseBytes, true)
+	data, err := readTrustedFileOwned(filepath.Join(c.StateDir, credentialFile), maxResponseBytes, true, owner, stateDirCheck(owner))
 	if err != nil {
 		return creds, fmt.Errorf("read enrolled credentials: %w", err)
 	}

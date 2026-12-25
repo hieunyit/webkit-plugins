@@ -33,6 +33,9 @@ type setupDeps struct {
 	// The Phase 2 switch restarts the runner only after the drain probe of `drain --wait --timeout 0` (setup_flip_linux.go).
 	drain      drainDeps
 	stateDirOK func(dir string) error // trustedDirectories in production
+	// ownerDrain runs the drain probe as the runner user when it owns the state directory (handled true); root never
+	// probes such a directory in process (runner-privilege.md 3.5).
+	ownerDrain func(ctx context.Context, stateDir string, out io.Writer) (handled bool, err error)
 }
 
 // rwOverride is what the runner unit sets that its catalog task units do not inherit.

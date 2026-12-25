@@ -45,13 +45,27 @@ type attemptRecord struct {
 	Result  *resultReport `json:"result,omitempty"`
 }
 
-func openStateStore(dir string) (*stateStore, error) {
-	if err := trustedDirectories(dir); err != nil {
-		return nil, fmt.Errorf("check runner state directory: %w", err)
-	}
-	info, err := os.Stat(dir)
-	if err != nil || info.Mode().Perm() != 0700 {
-		return nil, errors.New("runner state directory must be root-owned with mode 0700")
+func openStateStore(dir string) (*stateStore, error) { return openStateStoreAs(dir, 0) }
+
+// openStateStoreAs opens the state directory owned by owner: root (0) is the rule of Phase 1/2, the runner uid the one
+// of Phase 3 (runner-privilege.md 2.3). For the runner user it first refuses any file in the directory that it does
+// not own, before it creates or locks anything.
+func openStateStoreAs(dir string, owner uint32) (*stateStore, error) {
+	if owner == 0 {
+		if err := trustedDirectories(dir); err != nil {
+			return nil, fmt.Errorf("check runner state directory: %w", err)
+		}
+		info, err := os.Stat(dir)
+		if err != nil || info.Mode().Perm() != 0700 {
+			return nil, errors.New("runner state directory must be root-owned with mode 0700")
+		}
+	} else {
+		if err := trustedStateDir(dir, owner); err != nil {
+			return nil, fmt.Errorf("check runner state directory: %w (%s)", err, migrateStateHint)
+		}
+		if err := refuseForeignStateFiles(dir, owner); err != nil {
+			return nil, fmt.Errorf("check runner state directory: %w", err)
+		}
 	}
 	lock, err := os.OpenFile(filepath.Join(dir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {

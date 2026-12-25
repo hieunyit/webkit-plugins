@@ -15,6 +15,15 @@ import (
 	"time"
 )
 
+// Seams of runCLI: the caller's euid, /etc/passwd, the configuration reader and the two process probes.
+var (
+	geteuidFn                = os.Geteuid
+	readPasswdFn             = os.ReadFile
+	loadConfigFn             = loadConfig
+	requireNoNewPrivilegesFn = requireNoNewPrivileges
+	processCapsFn            = processCaps
+)
+
 func main() {
 	// The launcher and the task helper make themselves non-dumpable before anything else (managed-scripts.md 4.4).
 	if len(os.Args) > 1 && (os.Args[1] == "launcher" || os.Args[1] == "task-exec") {
@@ -38,17 +47,7 @@ func main() {
 
 // exitStatus maps an error of runCLI to the process exit status (the unit's RestartPreventExitStatus= lists 3, 7, 8).
 func exitStatus(err error) int {
-	for _, m := range []struct {
-		err  error
-		code int
-	}{
-		{errReenrollRequired, exitReenrollRequired},
-		{errDrainPending, exitDrainPending},
-		{errDrainUnsupported, exitDrainUnsupported},
-		{errBusReachableAtStart, exitBusReachableAtStart},
-		{errBusReachable, exitBusReachable},
-		{errCatalogInProcessWithoutSetuid, exitCatalogModel},
-	} {
+	for _, m := range exitCodes {
 		if errors.Is(err, m.err) {
 			return m.code
 		}
@@ -67,6 +66,19 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if args[0] == "enroll" {
 		token = flags.String("token", "", "one-time enrollment token, or - to read standard input")
 		tokenFile = flags.String("token-file", "", "protected file containing the one-time enrollment token")
+	}
+	// The internal flag of the re-exec'd child is taken out of the arguments before parsing, so -h never shows it.
+	asOwner := false
+	if args[0] == "enroll" || args[0] == "drain" {
+		rest := make([]string, 0, len(args))
+		for _, a := range args[1:] {
+			if a == "--"+asOwnerFlag || a == "-"+asOwnerFlag {
+				asOwner = true
+				continue
+			}
+			rest = append(rest, a)
+		}
+		args = append([]string{args[0]}, rest...)
 	}
 	var wait *bool
 	var sf setupFlags
@@ -90,23 +102,38 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected additional runner arguments")
 	}
-	if os.Geteuid() != 0 {
-		return errors.New("runner supervisor requires root to isolate task credentials")
+	euid := uint32(geteuidFn())
+	id, idErr := lookupRunnerIdentity(readPasswdFn)
+	if err := checkCaller(euid, args[0], asOwner, id, idErr); err != nil {
+		return err
 	}
-	cfg, err := loadConfig(*path)
+	cfg, err := loadConfigFn(*path)
 	if err != nil {
 		return err
 	}
 	if args[0] == "setup" {
 		return dispatchSetup(ctx, cfg, *path, sf, realSetupDeps(), os.Stdout)
 	}
+	// Who must own the state directory (runner-privilege.md 2.3). On a host without the runner user, or with a
+	// root-owned directory, this is root and everything below is the Phase 1/2 behaviour.
+	owner, reexec, err := resolveStateAccess(euid, args[0], cfg.StateDir, id)
+	if err != nil {
+		return err
+	}
+	if reexec {
+		return reexecAsOwner(ctx, id, args[0], *path, token, tokenFile, wait, timeout, input)
+	}
 	if args[0] == "drain" {
-		if err := trustedDirectories(cfg.StateDir); err != nil {
-			return fmt.Errorf("check runner state directory: %w", err)
+		if owner == 0 {
+			if err := trustedDirectories(cfg.StateDir); err != nil {
+				return fmt.Errorf("check runner state directory: %w", err)
+			}
+		} else if err := trustedStateDir(cfg.StateDir, owner); err != nil {
+			return fmt.Errorf("check runner state directory: %w (%s)", err, migrateStateHint)
 		}
 		return runDrain(ctx, cfg.StateDir, *wait, *timeout, os.Stdout, realDrainDeps())
 	}
-	state, err := openStateStore(cfg.StateDir)
+	state, err := openStateStoreAs(cfg.StateDir, owner)
 	if err != nil {
 		return err
 	}
@@ -132,13 +159,17 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	drainSignal := make(chan os.Signal, 1)
 	signal.Notify(drainSignal, syscall.SIGUSR1)
 	defer signal.Stop(drainSignal)
-	if err := requireNoNewPrivileges(); err != nil {
+	if err := requireNoNewPrivilegesFn(); err != nil {
 		return err
 	}
 	// The catalog model is fixed for the life of the process (runner-privilege.md 3.1): runner.json, else the
 	// capability set the unit gave the runner. Everything below reads the resolved value.
-	if cfg, err = applyCatalogModel(cfg, processCaps); err != nil {
+	if cfg, err = applyCatalogModel(cfg, processCapsFn); err != nil {
 		return err
+	}
+	if euid != 0 && !cfg.Execution.catalogLauncher() {
+		return fmt.Errorf("%w: non-root runner (the %s user) has no uid drop and runs catalog entries through the launcher only; set execution.catalog_exec to \"launcher\"",
+			errCatalogInProcessWithoutSetuid, runnerUserName)
 	}
 	// The unit hides systemd's unit-management endpoints. Reachable at start means the unit does not hide them: refuse
 	// to run (status 7, not restarted). Reachable later means a path came back: stop (status 6, so Restart= rebuilds
@@ -168,7 +199,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
-	creds, err := cfg.loadCredentials()
+	creds, err := cfg.loadCredentialsAs(owner)
 	if err != nil {
 		return err
 	}
@@ -235,6 +266,25 @@ func newServiceRunner(cfg config, client *apiClient, state *stateStore, patterns
 func refuseInProcess(_ context.Context, t task, _ int, _ []*regexp.Regexp) outcome {
 	log.Printf("catalog entry %q reached the in-process path in the launcher model; it is not run", t.ID)
 	return outcome{status: "failed"}
+}
+
+// reexecAsOwner continues enroll or drain as the runner user. The parent reads the enrollment token itself (the token
+// file is root-owned) and hands it over on standard input.
+func reexecAsOwner(ctx context.Context, id runnerIdentity, cmd, configPath string, token, tokenFile *string, wait *bool, timeout *time.Duration, input io.Reader) error {
+	var stdin io.Reader
+	haveToken := false
+	if cmd == "enroll" {
+		value, err := readEnrollmentToken(*token, *tokenFile, input)
+		if err != nil {
+			return err
+		}
+		stdin, haveToken = strings.NewReader(value), true
+	}
+	var timeoutArg string
+	if cmd == "drain" && *timeout >= 0 {
+		timeoutArg = timeout.String()
+	}
+	return execAsStateOwner(ctx, id, ownerArgs(cmd, configPath, cmd == "drain" && *wait, timeoutArg, haveToken), stdin, os.Stdout, os.Stderr)
 }
 
 func readEnrollmentToken(token, file string, input io.Reader) (string, error) {

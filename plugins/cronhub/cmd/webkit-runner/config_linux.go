@@ -300,30 +300,7 @@ func decodeJSON(r io.Reader, dst any) error {
 }
 
 func readTrustedFile(path string, maxBytes int64, private bool) ([]byte, error) {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return nil, errors.New("expected an absolute clean file path")
-	}
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	file := os.NewFile(uintptr(fd), path)
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	forbidden := os.FileMode(0022)
-	if private {
-		forbidden = 0077
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&forbidden != 0 || info.Sys().(*syscall.Stat_t).Uid != 0 {
-		return nil, errors.New("expected a root-owned regular file with protected permissions")
-	}
-	if err := trustedDirectories(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	return readBounded(file, maxBytes)
+	return readTrustedFileOwned(path, maxBytes, private, 0, trustedDirectories)
 }
 
 func trustedDirectories(path string) error {

@@ -705,6 +705,38 @@ stays `in_process` until Phase 2.
 Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the release step: no shipped unit sets
 `User=`, and no host has the `webkit-runner` user before `postinst` creates it.
 
+- **3A (state ownership, non-root `run`, root re-exec): done.** `runneruser_linux.go`.
+  - The identity is resolved by name from `/etc/passwd` (`lookupRunnerIdentity`), never from the euid. No entry means
+    "not ok", and every check then reduces to Phase 1/2 (a test pins this). Two entries are refused.
+  - `stateOwner` fixes who must own the state directory: the runner uid for a caller that is the runner user; root for
+    root `run` (a runner-owned directory is refused with the `migrate-state` hint, which 3C provides); for root `enroll`
+    and `drain`, the owner of the directory if it is 0 or the runner uid, otherwise a refusal.
+  - `trustedStateDir`: every ancestor root-owned and not group- or world-writable, the leaf an `Lstat`-checked
+    directory (no symlink) owned by the owner with mode exactly 0700. `readTrustedFileOwned` takes the owner and the
+    directory rule; `readTrustedFile` stays the root-only wrapper, so `runner.json`, the CA file and the token file are
+    never accepted from the runner user, and the kill switches are untouched.
+  - At start the runner user first walks the top level of the state directory and its known subdirectories (`attempts`,
+    `rejected`, `scripts`, `local`, `local/rejected`) and refuses any entry it does not own, naming the file, before it
+    creates or locks anything. This catches a root-created `runner.lock` or `credentials.json` that systemd's
+    all-or-nothing recursive `StateDirectory=` chown would never fix.
+  - The euid gate of `runCLI` is now `checkCaller`: root runs everything; the runner user runs `run`, and `enroll` and
+    `drain` only as the re-exec'd child (hidden `--as-owner`, refused for root). Any other uid gets the old message. A
+    non-root `run` refuses `in_process` (exit status 8) and names "non-root runner".
+  - Root `enroll` and `drain` on a runner-owned directory re-exec themselves (`execAsStateOwner`) as the runner uid and
+    gid with `Groups: []uint32{}`, a scrubbed environment and working directory `/`, so no root process writes below a
+    directory the runner owns. The enrollment token travels on standard input (`--token -`), never in argv. The parent
+    trusts only the exit status (4 and 5 keep their meaning for the `postinst` drain probe) and the text printed. The
+    parent checks the ancestors with `trustedParents` first. The child has no controlling terminal (`Setsid`), its
+    standard output and error are pipes the parent copies from with control characters removed (so a compromised runner
+    cannot drive root's terminal with escape sequences or `TIOCSTI`), every inherited descriptor from 3 up is marked
+    close-on-exec first, and cancelling the parent sends the child SIGTERM. The flag `--as-owner` is taken out of the
+    arguments before parsing, so `-h` does not list it.
+  - The drain probe of the `setup` flips (`restartRunnerForCapabilities`) on a runner-owned state directory runs as the
+    runner user too (`ownerDrainProbe`): root never runs `runDrain`, whose `ReadFile`/`ReadDir`/`Stat` follow symlinks
+    and open FIFOs, in process on such a directory.
+  - `setup`'s state-directory check accepts a root-owned or a runner-owned directory (`stateDirOKForSetup`).
+  - Not in 3A: the exec-socket and launcher peer changes (3B), `setup --runner-user`, `migrate-state` and rollback (3C),
+    the `postinst` step and the shipped drop-in (3D).
 - **3B (sockets, peer uid, `hidepid`, reserved group).** Everything on the IPC boundary of a non-root runner. The exec
   socket lives in a setgid `/run/webkit-runner` (mode exactly 2750, owned by the runner, group root; shipped as
   `packaging/webkit-runner.tmpfiles`, installed only by 3C); the socket is 0660 and takes group root from the directory.
