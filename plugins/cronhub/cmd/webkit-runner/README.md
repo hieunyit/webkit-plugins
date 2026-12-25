@@ -360,12 +360,42 @@ removes a leftover drain file. While the runner is stopped, Central attempts for
 it become `missed` at their deadlines and Local ticks are reported `missed` after
 the restart (there is no catch-up).
 
-The package post-install script ([packaging/postinst](packaging/postinst)) runs
-`systemctl try-restart` only when `drain --wait --timeout 0` reports nothing in
-flight; otherwise it leaves the old binary running and prints the drain
-commands above (for a runner before 0.6 it prints the wait-then-restart command instead). There is no blocking
-`ExecReload`. The probe and the restart are two commands: a runner that claims work between them leaves that attempt
-`unknown`. A 0.6 runner can close the window (drain it first, as above); an older one cannot.
+The package post-install script ([packaging/postinst](packaging/postinst)) does, in this order
+(`docs/architecture/runner-privilege.md` 3.3, Q9), and an install by hand repeats the same steps:
+
+1. `webkit-runner setup --config /etc/webkit-runner/runner.json`: validates `runner.json` with the **new** binary and
+   installs, updates or removes the task launcher units (idempotent). It is skipped, with a note, when `runner.json`
+   does not exist yet (first install).
+2. `systemctl try-restart cronhub-task-launcher.service` (no drain needed).
+3. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
+   flight; otherwise it leaves the old binary running and prints the drain commands above (for a runner before 0.6 it
+   prints the wait-then-restart command instead). There is no blocking `ExecReload`. The probe and the restart are two
+   commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
+   (drain it first, as above); an older one cannot.
+
+**If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 and 3 do not run
+and the script exits 1: the binary is already replaced, so restarting the launcher or the runner would load it with a
+file it refuses and take the runner down. A running runner and launcher keep running their old binaries with the
+configuration they started with; a stopped runner stays stopped, and the script says which. Fix `runner.json` (or roll
+back, below) and run the script again: it does everything that is still open. Until then a restart for any other reason
+(a crash, a reboot) runs the new binary against the invalid file. If a deb package is ever built, revisit `exit 1`:
+a failing postinst leaves the package half-configured and can cascade into apt and unattended-upgrades failures.
+
+**When `runner.json` drops its opt-in in the same upgrade** (no catalog entries, no scripts or root, `catalog_exec`
+not `launcher`), `setup` runs `disable --now` on the launcher and removes its units, while the old runner process
+still runs. Running task units survive (they are separate units), but until the runner restarts it can no longer stop
+them through the launcher.
+
+On the first upgrade that changes the launcher units, the launcher is restarted twice (by `setup`, then by the
+script); the second is harmless.
+
+`setup` also warns when `webkit-runner.service` has an effective `ReadWritePaths=` (from a drop-in, the unit file or
+`ReadWriteDirectories=`) or `BindPaths=` and the machine has catalog entries: catalog task units do not inherit it, so move the paths into the entries' `read_write_paths`.
+`webkit-runner setup --catalog-launcher --check` is the read-only preparation for the later switch of catalog entries
+to task units: it reports whether the launcher units match this release, the socket is enabled and active and a running launcher
+process runs the installed binary (it does not ask the launcher, which serves the runner's cgroup only; `launcher/2`
+support shows as the runner's `task_launcher/1` advertisement), whether any effective `ReadWritePaths=` remains, and whether every catalog entry is valid for task units; it exits non-zero when one
+check fails and changes nothing. The switch itself is not part of this release.
 
 ### Upgrade notes
 
@@ -580,8 +610,9 @@ webkit-runner setup --config /etc/webkit-runner/runner.json
 systemctl restart webkit-runner
 ```
 
-`setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file opts in to managed
-scripts or root, and disables and removes them when it no longer does. Run it again after every change of those
+`setup` installs and enables `cronhub-task-launcher.socket` (and its service) when the file has catalog entries, opts in
+to managed scripts or root, or sets `catalog_exec` to `"launcher"`, and disables and removes them when none of these is
+present. Run it again after every change of those
 settings. The units are shipped in `packaging/`.
 
 ### How tasks run
@@ -686,7 +717,10 @@ unit, exactly as root entries and scripts run:
 **Rollback.** An older runner and an older launcher refuse a `runner.json` that has `catalog_exec` or any
 `read_write_paths` in a catalog entry. Roll back in this order: drain; **remove those members from `runner.json`
 first**; install the older binary; restart the launcher, then the runner. Move writable paths back into a
-`ReadWritePaths=` override of `webkit-runner.service` if the entries still need them in process.
+`ReadWritePaths=` override of `webkit-runner.service` if the entries still need them in process. If the package upgrade
+stopped at a failed `setup`, the same applies: the old runner is still running, so revert `runner.json`, install the
+older binary and restart as above. An older release's postinst does not run `setup`; the launcher units that `setup`
+installed stay and are harmless.
 
 ### Kill switch
 

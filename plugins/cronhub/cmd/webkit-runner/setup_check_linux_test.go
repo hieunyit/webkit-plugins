@@ -1,0 +1,458 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// deps is the fake host of one setup run: unit files in a temporary directory, and a systemd whose `show` answers from
+// s.props (defaults: the launcher socket enabled and active, its service not running, no reload needed).
+func (s *setupRun) deps() setupDeps {
+	return setupDeps{
+		unitDir:   s.dir,
+		systemctl: s.systemctl,
+		show: func(property, unit string) (string, error) {
+			if s.showErr != nil {
+				return "", s.showErr
+			}
+			if v, ok := s.props[property+" "+unit]; ok {
+				return v + "\n", nil
+			}
+			if v, ok := s.props[property]; ok {
+				return v + "\n", nil
+			}
+			switch property {
+			case "DropInPaths":
+				return strings.Join(s.dropList, " ") + "\n", nil
+			case "UnitFileState":
+				return "enabled\n", nil
+			case "ActiveState":
+				return "active\n", nil
+			case "MainPID":
+				return "0\n", nil
+			case "NeedDaemonReload":
+				return "no\n", nil
+			}
+			return "\n", nil
+		},
+		readFile: func(path string) ([]byte, error) {
+			if text, ok := s.dropIns[path]; ok {
+				return []byte(text), nil
+			}
+			if filepath.Dir(path) == s.dir {
+				return os.ReadFile(path)
+			}
+			return nil, fs.ErrNotExist
+		},
+		readlink: func(path string) (string, error) {
+			if v, ok := s.exe[path]; ok {
+				return v, nil
+			}
+			return "", fs.ErrNotExist
+		},
+		selfExe: func() (string, error) { return "/usr/local/bin/webkit-runner", nil },
+		host:    s.host,
+	}
+}
+
+// override sets what systemd reports as the effective ReadWritePaths= of the runner unit, and the drop-in that holds it.
+func (s *setupRun) override(effective string, file string) {
+	if s.props == nil {
+		s.props = map[string]string{}
+	}
+	s.props["ReadWritePaths"] = effective
+	if file != "" {
+		if s.dropIns == nil {
+			s.dropIns = map[string]string{}
+		}
+		s.dropIns[file] = "[Service]\nReadWritePaths=" + effective + "\n"
+		s.dropList = append(s.dropList, file)
+	}
+}
+
+func (s *setupRun) setProp(key, v string) {
+	if s.props == nil {
+		s.props = map[string]string{}
+	}
+	s.props[key] = v
+}
+
+const dropInDir = "/etc/systemd/system/webkit-runner.service.d/"
+
+func TestReadWritePathOverridesFailClosed(t *testing.T) {
+	s := newSetupRun(t)
+	if o, err := readWritePathOverrides(s.deps()); err != nil || len(o.Paths) != 0 {
+		t.Fatalf("clean unit: %+v %v", o, err)
+	}
+	// The effective value is the truth, wherever it comes from: a drop-in, the main unit file or the legacy
+	// ReadWriteDirectories= give the same property. Prefixes are stripped.
+	s.override("-/var/lib/a +/var/lib/b /srv/c", dropInDir+"rw.conf")
+	o, err := readWritePathOverrides(s.deps())
+	if err != nil || !reflect.DeepEqual(o.Paths, []string{"/var/lib/a", "/var/lib/b", "/srv/c"}) || !reflect.DeepEqual(o.Files, []string{dropInDir + "rw.conf"}) {
+		t.Fatalf("%+v %v", o, err)
+	}
+	// No drop-in names it (an edit of the main unit file): still an override, without file names.
+	s2 := newSetupRun(t)
+	s2.override("/var/lib/a", "")
+	if o, err := readWritePathOverrides(s2.deps()); err != nil || len(o.Paths) != 1 || len(o.Files) != 0 || !strings.Contains(o.describe(), "main unit file") {
+		t.Fatalf("%+v %v", o, err)
+	}
+	// An unreadable drop-in only costs the file name.
+	s.dropList = append(s.dropList, dropInDir+"missing.conf")
+	if o, err := readWritePathOverrides(s.deps()); err != nil || len(o.Paths) != 3 {
+		t.Fatalf("%+v %v", o, err)
+	}
+	// A failing systemctl show is an error, never "no override".
+	s.showErr = errors.New("no bus")
+	if _, err := readWritePathOverrides(s.deps()); err == nil {
+		t.Fatal("a failing systemctl show must be an error")
+	}
+	// The key=value form of `systemctl show` (without --value) is accepted too.
+	d := s2.deps()
+	d.show = func(p, _ string) (string, error) { return p + "=/q\n", nil }
+	if o, err := readWritePathOverrides(d); err != nil || !reflect.DeepEqual(o.Paths, []string{"/q"}) {
+		t.Fatalf("%+v %v", o, err)
+	}
+}
+
+func catalogTask(id string) task {
+	return task{ID: id, Version: "1.0.0", PolicyID: "p", PolicyVersion: "1", Executable: "/usr/local/bin/x", WorkingDir: "/var/lib/x", UID: 1901, GID: 1901}
+}
+
+// The launcher is installed for every machine that has catalog entries, whatever else is set; the matrix of setup's
+// decision is: entries, scripts, root, catalog_exec launcher.
+func TestSetupLauncherInstallDecisionMatrix(t *testing.T) {
+	entry := []task{catalogTask("a")}
+	for name, tc := range map[string]struct {
+		cfg     config
+		install bool
+	}{
+		"nothing":                        {config{}, false},
+		"catalog entries only":           {config{Tasks: entry}, true},
+		"catalog entries and in_process": {config{Tasks: entry, Execution: executionConfig{CatalogExec: catalogExecInProcess}}, true},
+		"scripts only":                   {config{Execution: executionConfig{ManagedScripts: true}}, true},
+		"catalog_exec launcher no tasks": {config{Execution: executionConfig{CatalogExec: catalogExecLauncher}}, true},
+		"allow_root only":                {config{Execution: executionConfig{AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}}}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSetupRun(t)
+			if err := runSetup(tc.cfg, shippedConfigPath, s.deps(), &s.out); err != nil {
+				t.Fatal(err)
+			}
+			got := s.files()
+			if tc.install && !reflect.DeepEqual(got, optedInUnits) || !tc.install && len(got) != 0 {
+				t.Fatalf("files %v, install %v", got, tc.install)
+			}
+		})
+	}
+}
+
+func TestSetupInstallForCatalogEntriesIsIdempotentAndRemovedWhenTheyGo(t *testing.T) {
+	s := newSetupRun(t)
+	cfg := config{Tasks: []task{catalogTask("a")}}
+	run := func(c config) {
+		t.Helper()
+		if err := runSetup(c, shippedConfigPath, s.deps(), &s.out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(cfg)
+	s.wantCalls(callReload, callEnable, callRestart)
+	run(cfg)
+	s.wantCalls(callEnable)
+	run(config{})
+	s.wantCalls(callDisable, callReload)
+}
+
+func TestSetupWarnsAboutReadWritePathsOverrides(t *testing.T) {
+	tasks := []task{catalogTask("a")}
+	for name, tc := range map[string]struct {
+		cfg      config
+		override bool
+		want     string // substring; "" means no warning at all
+	}{
+		"launcher model with override":    {config{Tasks: tasks, Execution: executionConfig{CatalogExec: catalogExecLauncher}}, true, "are NOT writable to catalog entries"},
+		"entries, in_process, override":   {config{Tasks: tasks}, true, "catalog task units will not inherit"},
+		"launcher model without override": {config{Tasks: tasks, Execution: executionConfig{CatalogExec: catalogExecLauncher}}, false, ""},
+		"scripts only, override":          {config{Execution: executionConfig{ManagedScripts: true}}, true, ""},
+		"no entries, launcher, no tasks":  {config{Execution: executionConfig{CatalogExec: catalogExecLauncher}}, true, "are NOT writable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSetupRun(t)
+			if tc.override {
+				s.override("/srv/data /var/lib/app", dropInDir+"rw.conf")
+			}
+			if err := runSetup(tc.cfg, shippedConfigPath, s.deps(), &s.out); err != nil {
+				t.Fatal(err)
+			}
+			got := s.out.String()
+			if tc.want == "" {
+				if strings.Contains(got, "warning") {
+					t.Fatalf("unexpected warning: %q", got)
+				}
+				return
+			}
+			for _, w := range []string{tc.want, "/srv/data", "/var/lib/app", "rw.conf", "read_write_paths"} {
+				if !strings.Contains(got, w) {
+					t.Fatalf("output lacks %q: %q", w, got)
+				}
+			}
+		})
+	}
+	// Detection that fails is a warning, never a setup failure.
+	s := newSetupRun(t)
+	s.showErr = errors.New("no systemd")
+	if err := runSetup(config{Tasks: tasks}, shippedConfigPath, s.deps(), &s.out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.out.String(), "could not check") {
+		t.Fatalf("output %q", s.out.String())
+	}
+}
+
+func (s *setupRun) check(cfg config) error {
+	s.out.Reset()
+	s.host = fakeHost(nil, nil)
+	return runCatalogLauncherCheck(context.Background(), cfg, shippedConfigPath, s.deps(), &s.out)
+}
+
+func (s *setupRun) install(cfg config) {
+	s.t.Helper()
+	if err := runSetup(cfg, shippedConfigPath, s.deps(), &s.out); err != nil {
+		s.t.Fatal(err)
+	}
+	s.calls = nil
+}
+
+func TestCatalogLauncherCheckReport(t *testing.T) {
+	cfg := config{Tasks: []task{catalogTask("a"), catalogTask("b")}}
+	t.Run("everything passes", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		if err := s.check(cfg); err != nil {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+		if got := s.out.String(); strings.Contains(got, "FAIL") || strings.Count(got, "[PASS]") != 3 || !strings.Contains(got, "result: PASS") {
+			t.Fatalf("report:\n%s", got)
+		}
+		if len(s.calls) != 0 {
+			t.Fatalf("the check changed something: %v", s.calls)
+		}
+	})
+	t.Run("launcher not installed", func(t *testing.T) {
+		s := newSetupRun(t)
+		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "is not installed") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+		if s.files() != nil {
+			t.Fatal("the check must not install anything")
+		}
+	})
+	t.Run("unit file differs", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		os.WriteFile(s.path(launcherServiceUnit), []byte("[Service]\n"), 0o644)
+		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "differs from this release") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("socket not enabled or not active", func(t *testing.T) {
+		for prop, v := range map[string]string{"UnitFileState": "disabled", "ActiveState": "inactive"} {
+			s := newSetupRun(t)
+			s.install(cfg)
+			s.setProp(prop+" "+launcherSocketUnit, v)
+			if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "[FAIL] launcher") || !strings.Contains(s.out.String(), v) {
+				t.Fatalf("%s: %v\n%s", prop, err, s.out.String())
+			}
+		}
+	})
+	t.Run("launcher process runs another binary", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		s.setProp("MainPID "+launcherServiceUnit, "4242")
+		s.exe = map[string]string{"/proc/4242/exe": "/usr/local/bin/webkit-runner (deleted)"}
+		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "runs /usr/local/bin/webkit-runner (deleted)") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+		s.exe["/proc/4242/exe"] = "/usr/local/bin/webkit-runner"
+		if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "runs the installed binary") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+		delete(s.exe, "/proc/4242/exe")
+		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "cannot read the executable") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("the report never claims launcher/2 and says where it is confirmed", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "task_launcher/1 advertisement") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("a BindPaths override is a note", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		s.setProp("BindPaths", "/srv/x")
+		if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "BindPaths= /srv/x") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("override remains", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		s.override("/srv/data", dropInDir+"rw.conf")
+		err := s.check(cfg)
+		got := s.out.String()
+		if err == nil || !strings.Contains(got, "[FAIL] ReadWritePaths=") || !strings.Contains(got, "/srv/data") || strings.Count(got, "[PASS]") != 2 {
+			t.Fatalf("%v\n%s", err, got)
+		}
+	})
+	t.Run("override cannot be read", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		s.showErr = errors.New("boom")
+		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "cannot tell") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("an entry invalid for task units", func(t *testing.T) {
+		bad := catalogTask("bad")
+		bad.WorkingDir = "/home/ops/jobs"
+		withBad := config{Tasks: []task{catalogTask("a"), bad}}
+		s := newSetupRun(t)
+		s.install(withBad)
+		err := s.check(withBad)
+		got := s.out.String()
+		if err == nil || !strings.Contains(got, `catalog entry "bad"`) || strings.Contains(got, `catalog entry "a"`) || !strings.Contains(got, "cannot see") {
+			t.Fatalf("%v\n%s", err, got)
+		}
+	})
+	t.Run("all failures are reported together", func(t *testing.T) {
+		bad := catalogTask("bad")
+		bad.WorkingDir = "/tmp/x"
+		s := newSetupRun(t)
+		s.override("/srv/data", dropInDir+"rw.conf")
+		if err := s.check(config{Tasks: []task{bad}}); err == nil || strings.Count(s.out.String(), "[FAIL]") != 3 || !strings.Contains(s.out.String(), "3 failed") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("no entries", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(config{Execution: executionConfig{ManagedScripts: true}})
+		if err := s.check(config{}); err != nil || !strings.Contains(s.out.String(), "0 entries") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("another config path", func(t *testing.T) {
+		s := newSetupRun(t)
+		if err := runCatalogLauncherCheck(context.Background(), config{}, "/etc/other.json", s.deps(), &s.out); err == nil {
+			t.Fatal("expected an error")
+		}
+	})
+}
+
+// The check forces the launcher model: an entry that the in-process model accepts but a task unit cannot run fails,
+// whatever catalog_exec says today.
+func TestCatalogLauncherCheckIgnoresTheCurrentCatalogExec(t *testing.T) {
+	bad := catalogTask("bad")
+	bad.WorkingDir = "/home/x"
+	s := newSetupRun(t)
+	cfg := config{Tasks: []task{bad}}
+	s.install(cfg)
+	if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), `"bad"`) {
+		t.Fatalf("%v\n%s", err, s.out.String())
+	}
+}
+
+func TestSetupWarnsAboutBindPathsAndReloadsWhenSystemdAsks(t *testing.T) {
+	tasks := []task{catalogTask("a")}
+	s := newSetupRun(t)
+	s.setProp("BindPaths", "/srv/mnt")
+	if err := runSetup(config{Tasks: tasks}, shippedConfigPath, s.deps(), &s.out); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.out.String(); !strings.Contains(got, "BindPaths= /srv/mnt") || !strings.Contains(got, "do not inherit") {
+		t.Fatalf("output %q", got)
+	}
+	// Identical files, but systemd still holds an older version (an earlier daemon-reload failed): reload again.
+	s.calls = nil
+	s.setProp("NeedDaemonReload "+launcherServiceUnit, "yes")
+	if err := runSetup(config{Tasks: tasks}, shippedConfigPath, s.deps(), &s.out); err != nil {
+		t.Fatal(err)
+	}
+	s.wantCalls(callReload, callEnable, callRestart)
+}
+
+// The flag combinations of `webkit-runner setup`.
+func TestDispatchSetup(t *testing.T) {
+	cfg := config{Tasks: []task{catalogTask("a")}}
+	for name, tc := range map[string]struct {
+		catalogLauncher, check bool
+		err                    string // "" = no error
+		installs               bool   // runSetup ran (it writes the units)
+		reports                bool   // the check ran
+	}{
+		"plain":                    {false, false, "", true, false},
+		"catalog-launcher --check": {true, true, "catalog-launcher check failed", false, true}, // not installed: the check fails
+		"catalog-launcher alone":   {true, false, "only supports --check", false, false},
+		"--check alone":            {false, true, "belongs to --catalog-launcher", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSetupRun(t)
+			s.host = fakeHost(nil, nil)
+			err := dispatchSetup(context.Background(), cfg, shippedConfigPath, tc.catalogLauncher, tc.check, s.deps(), &s.out)
+			if tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
+				t.Fatalf("err %v, want %q", err, tc.err)
+			}
+			if got := len(s.files()) > 0; got != tc.installs {
+				t.Fatalf("units written %v, want %v", got, tc.installs)
+			}
+			if got := strings.Contains(s.out.String(), "catalog-launcher check"); got != tc.reports {
+				t.Fatalf("check ran %v, want %v: %q", got, tc.reports, s.out.String())
+			}
+		})
+	}
+}
+
+// Why the check does not ask the launcher: it serves the runner's cgroup only, so a request from any other process
+// (an admin shell running setup) is refused, and the old probe could never pass on a real host. This wires the real
+// launcher.serve to the real client, with the peer in an admin session's cgroup, then in the runner's.
+func TestLauncherRefusesTheFeaturesProbeFromAnAdminShell(t *testing.T) {
+	probe := func(cgroup string) launcherReply {
+		t.Helper()
+		sock := filepath.Join(t.TempDir(), "l.sock")
+		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		l := &launcher{peer: func(*net.UnixConn) (string, func() (string, error), error) { return cgroup, nil, nil }, conns: make(chan struct{}, 1)}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if c, err := ln.AcceptUnix(); err == nil {
+				l.serve(c)
+			}
+		}()
+		reply, err := socketLauncher{path: sock}.call(context.Background(), launcherRequest{V: launcherSchemaV2, Op: "features"})
+		<-done
+		if err != nil {
+			reply.Error = "client error: " + err.Error()
+		}
+		return reply
+	}
+	if r := probe("/user.slice/user-0.slice/session-3.scope"); r.OK || r.Error != launcherErrPeer && !strings.Contains(r.Error, "connection reset") {
+		t.Fatalf("an admin shell was served: %+v", r)
+	}
+	if r := probe(runnerCgroup); !r.OK {
+		t.Fatalf("the runner's cgroup is refused, so the test proves nothing: %+v", r)
+	}
+}

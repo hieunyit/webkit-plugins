@@ -20,7 +20,48 @@ config=/etc/webkit-runner/runner.json
 
 systemctl daemon-reload || true
 
-# The task launcher is a separate long-running process that keeps the old binary until it is restarted, and a release
+# Order (docs/architecture/runner-privilege.md 3.3, Q9): setup, then the launcher restart, then the drain probe and the
+# runner restart. Phase 3 will create the webkit-runner user before setup. Re-running this script after a failure
+# (`dpkg --configure -a`, or by hand) does everything that is still open.
+#
+# 1. `setup` validates runner.json with the NEW binary (the binary is already replaced; the old runner process keeps
+#    its old image and its old configuration) and installs or removes the launcher units. It is idempotent. A machine
+#    that has no runner.json yet (first install, before enrollment) has nothing to set up.
+#
+#    If setup fails (the file is invalid for the new binary, or a systemctl step failed), nothing below runs: neither
+#    the launcher nor the runner is restarted, because a restart would load the new binary with a configuration it
+#    refuses, and the runner would be down with its runs turned `unknown`. A running runner and launcher keep running
+#    their old binaries (the old runner has the configuration it started with); a stopped one stays stopped. The
+#    script says so and exits 1, so the installer shows the failure instead of a silently stale install. The binary on
+#    disk is already the new one: a later restart (a crash, a reboot) would run it, so fix runner.json (or roll back as
+#    the README says) soon.
+if [ -e "$config" ]; then
+	if ! "$binary" setup --config "$config"; then
+		if systemctl is-active --quiet "$unit"; then
+			state="The running webkit-runner and the task launcher were NOT restarted: they keep running their old binaries with the configuration they started with."
+		else
+			state="webkit-runner is not running and was NOT started; the task launcher was not restarted."
+		fi
+		cat >&2 <<MSG
+webkit-runner: '$binary setup --config $config' failed (see above). The new binary is installed, but it does not accept
+$config as it is, or the launcher units could not be installed. $state
+
+A restart (including a reboot or a crash restart) would now run the new binary with this configuration and fail.
+Either fix $config, or roll back (README: revert runner.json to members the older release knows, then install the older
+binary). Then run this script again, or:
+
+    $binary setup --config $config && systemctl try-restart cronhub-task-launcher.service
+
+and restart the runner through a drain as in the README.
+MSG
+		exit 1
+	fi
+else
+	echo "webkit-runner: $config does not exist yet: skipping 'setup' (run '$binary setup --config $config' after configuring)" >&2
+fi
+
+# 2. (On the first upgrade that changes the launcher units, `setup` has already restarted the launcher once; this second
+# try-restart is harmless and keeps every other upgrade, with unchanged units, correct.) The task launcher is a separate long-running process that keeps the old binary until it is restarted, and a release
 # can change what it accepts (0.6.x: the per-job memory limit of a start request, and the 80 %-of-RAM default). Restart
 # it whatever the runner does below: it needs no drain. It holds no run: task units are separate transient units that
 # survive its restart, and the runner looks the launcher up again by itself (a start that races the restart may end
@@ -29,6 +70,8 @@ systemctl daemon-reload || true
 if ! systemctl try-restart cronhub-task-launcher.service; then
 	echo "webkit-runner: could not restart cronhub-task-launcher.service; the old launcher keeps running (per-job memory limits are not offered until it is restarted: systemctl restart cronhub-task-launcher.service)" >&2
 fi
+
+# 3. The drain probe and the runner restart.
 if ! systemctl is-active --quiet "$unit"; then
 	exit 0
 fi

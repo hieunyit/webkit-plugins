@@ -1,0 +1,257 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"path/filepath"
+	"strings"
+)
+
+// Detection of ReadWritePaths= overrides, and the read-only check of the Phase 2 switch (runner-privilege.md 3.3):
+// `webkit-runner setup --catalog-launcher --check`.
+//
+// Catalog task units do not inherit the runner unit's ReadWritePaths=: a path an operator added in a drop-in of
+// webkit-runner.service is writable to catalog entries today (in process) and stops being so when the entry runs in
+// its own task unit. The paths belong in the entry's read_write_paths.
+
+// setupDeps are the host interfaces of setup; tests replace them.
+type setupDeps struct {
+	unitDir   string
+	systemctl func(args ...string) error
+	show      func(property, unit string) (string, error) // `systemctl show -p property --value unit`
+	readFile  func(path string) ([]byte, error)
+	readlink  func(path string) (string, error)
+	selfExe   func() (string, error) // the installed binary that runs setup
+	host      hostView
+}
+
+// rwOverride is what the runner unit sets that its catalog task units do not inherit.
+type rwOverride struct {
+	Paths []string // the effective ReadWritePaths= (ReadWriteDirectories= included), without "-" and "+"
+	Files []string // drop-ins that mention it, to name them; empty when it comes from the main unit file
+}
+
+// effectiveUnitPaths reads one path-list property of the runner unit as systemd resolved it.
+func effectiveUnitPaths(deps setupDeps, property string) ([]string, error) {
+	value, err := deps.show(property, runnerUnit)
+	if err != nil {
+		return nil, fmt.Errorf("systemctl show %s %s: %w", property, runnerUnit, err)
+	}
+	value = strings.TrimPrefix(strings.TrimSpace(value), property+"=")
+	var paths []string
+	for _, f := range strings.Fields(value) {
+		paths = append(paths, strings.TrimLeft(f, "-+"))
+	}
+	return paths, nil
+}
+
+// readWritePathOverrides fails closed: the effective ReadWritePaths= of webkit-runner.service
+// (`systemctl show -p ReadWritePaths --value`) is the source of truth. It covers drop-ins, edits of the main unit file,
+// the legacy ReadWriteDirectories= and quoting. The shipped unit sets none, so any value is an override. Drop-ins are
+// read only to name the files, best effort.
+func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
+	var res rwOverride
+	paths, err := effectiveUnitPaths(deps, "ReadWritePaths")
+	if err != nil {
+		return res, err
+	}
+	res.Paths = paths; _ = 0
+	if len(paths) == 0 {
+		return res, nil
+	}
+	if value, err := deps.show("DropInPaths", runnerUnit); err == nil {
+		value = strings.TrimPrefix(strings.TrimSpace(value), "DropInPaths=")
+		for _, path := range strings.Fields(value) {
+			if data, err := deps.readFile(path); err == nil && mentionsReadWritePaths(data) {
+				res.Files = append(res.Files, path)
+			}
+		}
+	}
+	return res, nil
+}
+
+func mentionsReadWritePaths(data []byte) bool {
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "ReadWritePaths") || strings.HasPrefix(line, "ReadWriteDirectories") {
+			return true
+		}
+	}
+	return false
+}
+
+func (o rwOverride) describe() string {
+	where := "the main unit file or a drop-in (systemctl cat " + runnerUnit + ")"
+	if len(o.Files) > 0 {
+		where = "set in " + strings.Join(o.Files, ", ")
+	}
+	return fmt.Sprintf("%s (%s)", strings.Join(o.Paths, ", "), where)
+}
+
+// warnReadWriteOverrides is the Phase 1 warning of setup. It never fails setup: the override still works for the
+// in-process model, and detection that fails is itself only reported.
+func warnReadWriteOverrides(cfg config, deps setupDeps, out io.Writer) {
+	launcherModel := cfg.Execution.catalogLauncher()
+	if !launcherModel && len(cfg.Tasks) == 0 {
+		return
+	}
+	o, err := readWritePathOverrides(deps)
+	if err != nil {
+		fmt.Fprintf(out, "warning: could not check %s for ReadWritePaths= overrides: %v\n", runnerUnit, err)
+		return
+	}
+	if binds, err := effectiveUnitPaths(deps, "BindPaths"); err == nil && len(binds) > 0 {
+		fmt.Fprintf(out, "warning: %s has BindPaths= %s. Catalog task units do not inherit it: a catalog entry that needs those mounts in the launcher model will not see them.\n", runnerUnit, strings.Join(binds, ", "))
+	}
+	if len(o.Paths) == 0 {
+		return
+	}
+	if launcherModel {
+		fmt.Fprintf(out, "warning: %s has ReadWritePaths= overrides %s. Catalog task units do not inherit them: with catalog_exec \"launcher\" these paths are NOT writable to catalog entries. Move them into the entries' read_write_paths in runner.json, then remove the overrides.\n", runnerUnit, o.describe())
+		return
+	}
+	fmt.Fprintf(out, "warning: %s has ReadWritePaths= overrides %s. They apply to catalog entries today, but catalog task units will not inherit them (catalog_exec \"launcher\", and the later default). Move them into the entries' read_write_paths in runner.json before switching: `webkit-runner setup --catalog-launcher --check` refuses while an override remains.\n", runnerUnit, o.describe())
+}
+
+// runCatalogLauncherCheck reports whether this machine could switch catalog entries to task units (Phase 2). It
+// changes nothing. All checks run, so one report names everything to fix. TODO(Phase 2): the switch itself (installing
+// the 10-catalog-launcher.conf drop-in with an empty CapabilityBoundingSet=) follows these checks in this order, and is
+// not implemented in this release.
+func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, deps setupDeps, out io.Writer) error {
+	if configPath != "/etc/webkit-runner/runner.json" {
+		return errors.New("the check reads /etc/webkit-runner/runner.json only (the path in the shipped units)")
+	}
+	failed := 0
+	report := func(ok bool, format string, args ...any) {
+		tag := "PASS"
+		if !ok {
+			tag = "FAIL"
+			failed++
+		}
+		fmt.Fprintf(out, "  [%s] %s\n", tag, fmt.Sprintf(format, args...))
+	}
+	fmt.Fprintln(out, "catalog-launcher check (read-only: no unit, file or setting is modified):")
+
+	// 1. The launcher is installed, enabled, active, and runs this binary.
+	var problems []string
+	for _, unit := range []string{launcherSocketUnit, launcherServiceUnit} {
+		text := launcherSocketText
+		if unit == launcherServiceUnit {
+			text = launcherServiceText
+		}
+		data, err := deps.readFile(filepath.Join(deps.unitDir, unit))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			problems = append(problems, unit+" is not installed")
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("read %s: %v", unit, err))
+		case !bytes.Equal(data, []byte(text)):
+			problems = append(problems, unit+" differs from this release")
+		}
+	}
+	// Read-only unit checks only. Asking the launcher from here cannot work: it refuses any peer outside the runner's
+	// cgroup (an admin shell is refused), so a probe from setup would fail on every real host.
+	if len(problems) == 0 {
+		if state, err := deps.show("UnitFileState", launcherSocketUnit); err != nil || strings.TrimSpace(state) != "enabled" {
+			problems = append(problems, fmt.Sprintf("%s is not enabled (%q)", launcherSocketUnit, strings.TrimSpace(state)))
+		}
+		if state, err := deps.show("ActiveState", launcherSocketUnit); err != nil || strings.TrimSpace(state) != "active" {
+			problems = append(problems, fmt.Sprintf("%s is not active (%q)", launcherSocketUnit, strings.TrimSpace(state)))
+		}
+	}
+	running := ""
+	if len(problems) == 0 {
+		if problem, note := launcherBinaryProblem(deps); problem != "" {
+			problems = append(problems, problem)
+		} else {
+			running = note
+		}
+	}
+	if len(problems) > 0 {
+		report(false, "launcher: %s: run `webkit-runner setup`, then `systemctl restart %s` if the process runs an old binary", strings.Join(problems, "; "), launcherServiceUnit)
+	} else {
+		report(true, "launcher: units match this release, the socket is enabled and active%s", running)
+	}
+	fmt.Fprintln(out, "  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)")
+
+	// 2. No ReadWritePaths= override remains.
+	if o, err := readWritePathOverrides(deps); err != nil {
+		report(false, "ReadWritePaths=: cannot tell: %v", err)
+	} else if len(o.Paths) > 0 {
+		report(false, "ReadWritePaths=: %s has overrides %s; catalog task units do not inherit them: move the paths into the entries' read_write_paths and remove the overrides", runnerUnit, o.describe())
+	} else {
+		report(true, "ReadWritePaths=: no override in %s", runnerUnit)
+	}
+
+	// 3. Every catalog entry is valid for task units: the checks the runner and the launcher apply in that model.
+	as := cfg
+	as.Execution.CatalogExec = catalogExecLauncher
+	refused, warnings := as.checkHost(deps.host)
+	bad := 0
+	for _, t := range as.Tasks {
+		if why, ok := refused.entry(t.key()); ok {
+			bad++
+			report(false, "catalog entry %q (%s %s): %s", t.ID, t.PolicyID, t.PolicyVersion, why)
+		}
+	}
+	if binds, err := effectiveUnitPaths(deps, "BindPaths"); err == nil && len(binds) > 0 {
+		fmt.Fprintf(out, "  [note] %s has BindPaths= %s; catalog task units do not inherit it\n", runnerUnit, strings.Join(binds, ", "))
+	}
+	if bad == 0 {
+		report(true, "catalog: %d entries valid for task units", len(as.Tasks))
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(out, "  [note] %s\n", w)
+	}
+	if failed > 0 {
+		fmt.Fprintf(out, "result: FAIL (%d failed); the machine keeps catalog_exec as it is\n", failed)
+		return fmt.Errorf("catalog-launcher check failed (%d)", failed)
+	}
+	fmt.Fprintln(out, "result: PASS; the switch itself is not part of this release")
+	return nil
+}
+
+// launcherBinaryProblem compares the binary the launcher's main process runs with the one that runs setup. A launcher
+// that is not running is fine (the socket starts it on demand with the installed binary).
+func launcherBinaryProblem(deps setupDeps) (problem, note string) {
+	pidText, err := deps.show("MainPID", launcherServiceUnit)
+	if err != nil {
+		return fmt.Sprintf("cannot read the launcher's MainPID: %v", err), ""
+	}
+	pid := strings.TrimSpace(pidText)
+	if pid == "" || pid == "0" {
+		return "", " (the launcher process starts on demand)"
+	}
+	if strings.Trim(pid, "0123456789") != "" {
+		return fmt.Sprintf("unexpected MainPID %q", pid), ""
+	}
+	exe, err := deps.readlink("/proc/" + pid + "/exe")
+	if err != nil {
+		return fmt.Sprintf("cannot read the executable of launcher process %s: %v", pid, err), ""
+	}
+	self, err := deps.selfExe()
+	if err != nil {
+		return fmt.Sprintf("cannot tell the installed binary: %v", err), ""
+	}
+	if exe != self {
+		return fmt.Sprintf("the launcher process %s runs %s, not the installed %s", pid, exe, self), ""
+	}
+	return "", ", the process runs the installed binary"
+}
+
+// dispatchSetup is the flag handling of `webkit-runner setup`.
+func dispatchSetup(ctx context.Context, cfg config, path string, catalogLauncher, check bool, deps setupDeps, out io.Writer) error {
+	switch {
+	case catalogLauncher && check:
+		return runCatalogLauncherCheck(ctx, cfg, path, deps, out)
+	case catalogLauncher:
+		return errors.New("setup --catalog-launcher only supports --check in this release (the switch is Phase 2)")
+	case check:
+		return errors.New("--check belongs to --catalog-launcher")
+	}
+	return runSetup(cfg, path, deps, out)
+}
