@@ -57,7 +57,8 @@ class Handler(BaseHTTPRequestHandler):
         rest = parts[6:]
         env = {k: body.get(k) for k in ("protocol_version", "runner_id", "scope_id", "environment")}
         if rest == ["heartbeat"]:
-            append("heartbeats.jsonl", {"at": iso(now()), "capabilities": body.get("capabilities"), "profile": body.get("profile")})
+            append("heartbeats.jsonl", {"at": iso(now()), "ts": time.time(), "capabilities": body.get("capabilities"), "profile": body.get("profile"),
+                                        "tasks": [t.get("task_id") for t in (body.get("tasks") or [])]})
             return self.send(204)
         if rest == ["claim"]:
             qdir = os.path.join(CTL, "queue")
@@ -81,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
                 reply.pop("job_id", None)
                 reply.pop("scheduled_for", None)
             reply["expires_at"] = iso(now() + timedelta(seconds=120))
-            append("claims.jsonl", {"at": iso(now()), "attempt_id": reply.get("attempt_id")})
+            append("claims.jsonl", {"at": iso(now()), "ts": time.time(), "attempt_id": reply.get("attempt_id")})
             return self.send(200, reply)
         if rest == ["attempts", "check"]:
             out = []
@@ -94,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             cancel = os.path.exists(os.path.join(CTL, "cancel", attempt))
             if op in ("start", "check"):
                 if op == "start":
-                    append("starts.jsonl", {"at": iso(now()), "attempt_id": attempt})
+                    append("starts.jsonl", {"at": iso(now()), "ts": time.time(), "attempt_id": attempt})
                 return self.send(200, {"canceled": cancel, "expires_at": iso(now() + timedelta(seconds=120)), "ceiling_remaining_seconds": 21000})
             if op == "renew":
                 if cancel:
@@ -103,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"expires_at": iso(now() + timedelta(seconds=120)), "remaining_seconds": 120, "renewal_no": body.get("renewal_no")})
             if op == "result":
                 body["at"] = iso(now())
+                body["ts"] = time.time()  # lab/catalog latency marker (epoch seconds)
                 append("results.jsonl", body)
                 return self.send(204)
             if op == "log":
@@ -130,6 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"protocol_version": 1, "server_time": iso(now()), "grants": grants})
         if rest == ["local", "report"]:
             body["at"] = iso(now())
+            body["ts"] = time.time()
             append("reports.jsonl", body)
             return self.send(200, {"status": "recorded"})
         return self.send(404, {"code": "not_found"})

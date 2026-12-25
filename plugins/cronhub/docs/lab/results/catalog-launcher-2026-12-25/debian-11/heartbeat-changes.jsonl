@@ -1,0 +1,17 @@
+{"at": "2026-12-25T02:35:16.249092Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T02:35:16.712961Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:35:36.217315Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": false, "tasks": 9}
+{"at": "2026-12-25T02:35:40.215838Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:35:50.231088Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:36:08.104054Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": false, "tasks": 9}
+{"at": "2026-12-25T02:36:14.106730Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:36:18.230395Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:36:50.511705Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T02:37:51.044866Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:38:21.155735Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T02:39:21.376854Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:40:38.177518Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:41:30.708820Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:42:47.909437Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:44:30.971438Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T02:47:03.967418Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}

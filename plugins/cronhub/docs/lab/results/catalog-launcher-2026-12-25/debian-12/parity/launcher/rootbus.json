@@ -1,0 +1,6 @@
+{
+ "exit_code": 0,
+ "log": "uid=0\n/run/dbus=present\n/run/dbus/system_bus_socket=present\n/run/systemd/private=present\nbus-socket=reachable-socket\ndbus-dir: mode=755 owner=root entries=[containers system_bus_socket ]\ncredentials cronhub-task-launcher.sock dbus initctl lab-center lock log mount sendsigs.omit.d shm systemd user utmp webkit-runner \n",
+ "log_truncated": false,
+ "status": "succeeded"
+}

@@ -1,0 +1,5 @@
+LCALL {"account": "root", "attempt_id": "9e96a261-a7e2-4e2b-8054-91077fdac1ca", "deadline_seconds": 60, "job_id": "44444444-4444-4444-8444-444444444444", "kind": "catalog", "op": "start", "v": 1} -> {"v":1,"ok":false,"error":"config_refused"}
+LCALL {"op": "features", "v": 2} -> {"v":2,"ok":true,"features":["memory_max"]}
+LCALL {"attempt_id": "dcb34bc2-4217-4b6a-80f2-c08cf7640f62", "kind": "catalog", "op": "start", "task": {"policy_id": "lab-policy", "policy_version": "1", "task_id": "no.such", "task_version": "1"}, "v": 2} -> {"v":2,"ok":false,"error":"unknown_task"}
+2026/12/25 01:42:52 launcher: v=1 op=start attempt=9e96a261-a7e2-4e2b-8054-91077fdac1ca kind=catalog job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=config_refused
+2026/12/25 01:42:52 launcher: v=2 op=start attempt=dcb34bc2-4217-4b6a-80f2-c08cf7640f62 kind=catalog job=- account=- task=no.such@1/lab-policy@1 outcome=unknown_task

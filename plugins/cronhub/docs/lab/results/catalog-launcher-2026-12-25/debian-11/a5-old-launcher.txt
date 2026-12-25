@@ -1,0 +1,15 @@
+      1 2026/12/25 02:38:21 task launcher does not support per-job memory limits (an older launcher process? restart cronhub-task-launcher.service): not advertising memory_max/1
+      1 2026/12/25 02:38:21 task launcher unavailable (the task launcher does not answer launcher/2 (an older launcher process? restart cronhub-task-launcher.service)): managed scripts and root tasks are neither offered nor started
+      1 2026/12/25 02:39:00 task 43f1e828-ccb2-47ef-88b9-0c4a3afe38c2: the task launcher is unavailable (the task launcher does not answer launcher/2 (an older launcher process? restart cronhub-task-launcher.service))
+--- launcher service
+Stopping CronHub task launcher...
+cronhub-task-launcher.service: Succeeded.
+Stopped CronHub task launcher.
+Started CronHub task launcher.
+Failed to configure loopback device: Operation not permitted
+2026/12/25 02:38:03 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 247)
+2026/12/25 02:38:21 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+2026/12/25 02:38:21 launcher: op=features attempt=- kind=- job=- account=- outcome=unsupported_version
+2026/12/25 02:38:51 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+2026/12/25 02:38:51 launcher: op=features attempt=- kind=- job=- account=- outcome=unsupported_version
+--- old binary: usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]); webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only

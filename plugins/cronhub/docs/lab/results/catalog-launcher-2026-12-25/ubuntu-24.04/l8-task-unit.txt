@@ -1,0 +1,15 @@
+MainPID=387
+ExecStart={ path=/usr/local/bin/webkit-runner ; argv[]=/usr/local/bin/webkit-runner task-exec --attempt 12647d0a-e128-4a8f-bdaa-99211922a74b --uid 1001 --gid 1001 --config /etc/webkit-runner/runner.json --task-id c.sleep --task-version 1 --policy-id lab-policy --policy-version 1 ; ignore_errors=no ; start_time=[Fri 2026-12-25 01:42:42 UTC] ; stop_time=[n/a] ; pid=387 ; code=(null) ; status=0/0 }
+CapabilityBoundingSet=cap_setgid cap_setuid cap_wake_alarm
+User=
+ReadWritePaths=/srv/labrw
+ProtectSystem=strict
+NoNewPrivileges=yes
+ActiveState=active
+--- /proc/387/status (task process while running)
+Uid:	1001	1001	1001	1001
+Gid:	1001	1001	1001	1001
+CapEff:	0000000000000000
+CapBnd:	00000008000000c0
+NoNewPrivs:	1
+--- runner.json mode: 644 root
