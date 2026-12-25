@@ -16,6 +16,11 @@ tier: standard
 limits:
   timeout: 30s
   job_workers: 3
+  # CH14 E1: the host transaction gate (backend/txgate.go) admits pool-1 transactions per replica. The tier default of 4
+  # leaves 3 slots, which queues the 5-minute runner burst at 1000 hosts into the Webkit concurrency cap. 8 = 7 slots
+  # per replica, 16 plugin connections across two replicas; 8 is the default plugins.max_db_pool ceiling. A change of
+  # limits needs a new approval (ApprovalHash covers limits).
+  db_pool: 8
 default_enabled: false
 can_disable: true
 requires: []
