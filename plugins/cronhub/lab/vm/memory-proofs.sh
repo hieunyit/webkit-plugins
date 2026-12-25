@@ -84,19 +84,71 @@ print("survived", flush=True)'); rb=$($CTLPY wait-result "$b" 240); sleep 2
 fi
 
 if want M4S; then
-  # informational: with swap present, a limit that does not cover swap (cgroup v1 / hybrid MemoryLimit=) lets the task live
-  if [ "$(stat -fc %T /sys/fs/cgroup)" != cgroup2fs ]; then exp=survive; else exp=oom-or-survive; fi
+  # swap present: v1/hybrid (MemoryLimit= does not cover swap) lets the task live; on v2 the default sets no MemorySwapMax
+  # (memory.swap.max = max), so a limit of 256 MiB with swap on also lets 400 MiB live: swap is usable by the job.
+  v2=0; [ "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs ] && v2=1
   mem_config ""
   [ -e /lab-swap ] || { dd if=/dev/zero of=/lab-swap bs=1M count=1024 status=none; chmod 0600 /lab-swap; mkswap /lab-swap >/dev/null; }
   swapon /lab-swap; sw=$(swapon --show --noheadings | tr '\n' ';')
-  b=$(LAB_MEMORY_MAX=268435456 claim_script labacct python3 'x = bytearray(400 * 1024 * 1024)
+  b=$(LAB_MEMORY_MAX=268435456 claim_script labacct python3 'import time
+x = bytearray(400 * 1024 * 1024)
 for i in range(0, len(x), 4096):
     x[i] = 1
-print("survived", flush=True)'); rb=$($CTLPY wait-result "$b" 300); sleep 1
+print("survived", flush=True)
+time.sleep(12)'); $CTLPY wait-start "$b" 120; wait_active "$b"; ub=cronhub-task-$b.service
+  swmax=n/a; swcur=n/a; peak=0
+  for _ in $(seq 1 100); do
+    swcur=$(cgfile memory memory.swap.current $ub); [ "$swcur" != n/a ] && [ "$swcur" -gt "$peak" ] 2>/dev/null && peak=$swcur
+    [ "$peak" -gt 0 ] && break; [ "$(unit_state "$b")" = active ] || break; sleep 0.5
+  done
+  lim=$(unit_limits $ub); swmax=$(cgfile memory memory.swap.max $ub)
+  rb=$($CTLPY wait-result "$b" 300); sleep 1
   st=$(jget "$rb" "d['status']" 2>/dev/null); swpused=$(awk '/^SwapTotal|^SwapFree/ {printf "%s %s;", $1, $2}' /proc/meminfo)
   swapoff /lab-swap; rm -f /lab-swap
-  if [ "$exp" = survive ]; then [ "$st" = succeeded ] && [[ $rb == *survived* ]]; else true; fi
-  record M4S $? "swap on ($sw), job memory_max 256 MiB, 400 MiB touched: status=$st result=$(echo "$rb" | cut -c1-200); meminfo after: $swpused; hierarchy $(stat -fc %T /sys/fs/cgroup) expectation: $exp"
+  if [ $v2 = 1 ]; then [ "$st" = succeeded ] && [[ $rb == *survived* ]] && [ "$swmax" = max ] && [ "$peak" -gt 0 ] 2>/dev/null
+  else [ "$st" = succeeded ] && [[ $rb == *survived* ]]; fi
+  record M4S $? "swap on ($sw), job memory_max 256 MiB, 400 MiB touched: status=$st result=$(echo "$rb" | cut -c1-200); while running: $lim; memory.swap.max=$swmax; peak memory.swap.current=$peak B; meminfo after: $swpused; hierarchy $(stat -fc %T /sys/fs/cgroup) (v2=$v2)"
+fi
+
+if want M6; then
+  # LAB ONLY drop-in: the launcher cannot read MemTotal (/proc/meminfo inaccessible) and cannot call sysinfo(2)
+  d=/etc/systemd/system/cronhub-task-launcher.service.d; mkdir -p $d
+  printf '[Service]\nInaccessiblePaths=/proc/meminfo\nSystemCallFilter=~sysinfo\nSystemCallErrorNumber=EPERM\n' > $d/lab-m6.conf
+  systemctl daemon-reload; mem_config ""; systemctl restart cronhub-task-launcher.service
+  $CTLPY wait-heartbeat "'managed_script/1' in caps" 120 >/dev/null; sleep 2
+  lp=$(launcher_pid); cantread=$(nsenter -t "$lp" -m cat /proc/meminfo 2>&1 | head -1)
+  mark=$(date '+%Y-%m-%d %H:%M:%S')
+  m6run() { # label -> prints "<status>/<reason>"
+    local a r; a=$(claim_script labacct bash 'echo ran; sleep 2'); r=$($CTLPY wait-result "$a" 90); echo "$a $(jget "$r" "d['status']")/$(jget "$r" "d.get('reason')")"
+  }
+  mem_config ""; r1=$(m6run); mem_config '{"non_root":{"memory_max":"50%","tasks_max":64},"root":{"memory_max":"50%","tasks_max":64}}'; r2=$(m6run)
+  mem_config '{"non_root":{"memory_max":"512M","tasks_max":64},"root":{"memory_max":"512M","tasks_max":64}}'; r3=$(m6run)
+  a4=$(LAB_MEMORY_MAX=268435456 claim_script labacct bash 'echo ran; sleep 2'); r4=$($CTLPY wait-result "$a4" 90); r4s="$(jget "$r4" "d['status']")/$(jget "$r4" "d.get('reason')")"
+  mem_config ""; a5=$(LAB_MEMORY_MAX=268435456 claim_script labacct bash 'echo ran; sleep 2'); r5=$($CTLPY wait-result "$a5" 90); r5s="$(jget "$r5" "d['status']")/$(jget "$r5" "d.get('reason')")"
+  jl=$(journalctl -u cronhub-task-launcher.service -o cat --no-pager --since "$mark" | grep -E "cannot read the host memory|refused start" | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/<attempt>/' | sort | uniq -c | tr '\n' '|')
+  rm -f $d/lab-m6.conf; rmdir $d; systemctl daemon-reload; systemctl restart cronhub-task-launcher.service
+  $CTLPY wait-heartbeat "'managed_script/1' in caps and p.get('launcher') is True" 120 >/dev/null
+  res=$(mem_run ""); IFS='|' read -r a lim cap <<<"$res"; exp=$(pct "$(mem_total)" 80)
+  # the center result of a refused start is plain "failed" (no reason); the launcher's reply shows in the runner log
+  refused() { journalctl -u webkit-runner -o cat --no-pager --since "$mark" | grep -c "task $1: the launcher refused the unit: memory_cap_unknown"; }
+  n1=$(refused "${r1%% *}"); n2=$(refused "${r2%% *}"); n3=$(refused "${r3%% *}"); n5=$(refused "${a5}")
+  ok=0; [ "$n1" = 1 ] && [ "$n2" = 1 ] && [ "$n3" = 0 ] && [ "$n5" = 1 ] || ok=1
+  [ "$ok" = 0 ] && [[ ${r3#* } == succeeded/* ]] && [ "$cap" = "$exp" ]
+  record M6 $? "launcher with InaccessiblePaths=/proc/meminfo + SystemCallFilter=~sysinfo (reading /proc/meminfo in its namespace: '$cantread'); default cap: ${r1#* } (memory_cap_unknown in the runner log: $n1); machine \"50%\": ${r2#* }; fixed 512M: ${r3#* }; fixed 512M + job 256 MiB: $r4s; default + job 256 MiB (no machine cap known, job limit alone): $r5s (log: $n5); launcher log: $jl; drop-in removed: default cap back to $cap (expected $exp)"
+fi
+
+if want C12; then
+  # R12's task (sleep 300 & wait) cancelled by the operator: PR #52 makes the outcome "cancelled" whichever poll comes first;
+  # the fake center answers an explicit cancel's check "canceled" and its renew 409 lease_lost (renews.jsonl)
+  a=$(claim_script labacct bash 'sleep 300 & wait'); $CTLPY wait-start "$a" 60; wait_active "$a"; sleep 1
+  $CTLPY cancel "$a"; r=$($CTLPY wait-result "$a" 180); st=$(jget "$r" "d['status']"); rn=$(grep -c "$a" "$OUT/renews.jsonl" 2>/dev/null)
+  left=$(pgrep -u labuser -f 'sleep 300' | wc -l)
+  # direct probe of the lab fake center: explicit cancel -> check says canceled, renew says 409 lease_lost
+  fa=$(uuid); touch /run/lab-center/cancel/$fa; C=/opt/lab-certs; U=https://127.0.0.1:8443/api/v1/cronhub/runners/$RUNNER/attempts/$fa
+  pr=$(curl -s -o /tmp/pr.out -w '%{http_code}' --cacert $C/ca.pem --cert $C/client.pem --key $C/client.key -X POST -H 'Content-Type: application/json' -d '{"renewal_no":1}' $U/renew); pb=$(cat /tmp/pr.out)
+  pc=$(curl -s --cacert $C/ca.pem --cert $C/client.pem --key $C/client.key -X POST -H 'Content-Type: application/json' -d '{}' $U/check)
+  [ "$st" = cancelled ] && [ "$left" = 0 ] && [ "$pr" = 409 ] && [[ $pb == *lease_lost* ]] && [[ $pc == *'"canceled": true'* || $pc == *'"canceled":true'* ]]
+  record C12 $? "operator cancel of a running script: result=$(echo "$r" | cut -c1-200); renew answered 409 lease_lost for this attempt: ${rn:-0} time(s) (renews.jsonl; 0 means the check poll came first); sleeping children left=$left; direct fake-center probe for an explicitly cancelled attempt: renew=$pr $pb, check=$pc"
 fi
 
 if want M5; then

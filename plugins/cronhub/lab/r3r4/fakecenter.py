@@ -99,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
             if op == "renew":
                 if cancel:
                     # production answers an explicit cancel's renewal 409 lease_lost (check says canceled)
+                    append("renews.jsonl", {"at": iso(now()), "attempt_id": attempt, "answer": "409 lease_lost"})
                     return self.send(409, {"code": "lease_lost"})
                 return self.send(200, {"expires_at": iso(now() + timedelta(seconds=120)), "remaining_seconds": 120, "renewal_no": body.get("renewal_no")})
             if op == "result":
