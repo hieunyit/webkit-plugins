@@ -1,0 +1,1 @@
+JOBDUMP=1 scripts/load.sh run --hosts 300 --poll 5s --duration 10m --warmup 3m --chaos 4m:restart:webkit2,7m:restart:webkit  --label run300  --out <results>

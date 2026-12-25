@@ -29,6 +29,9 @@ type statusError struct {
 	// unknownField: the answer names a field the server does not know (errors[].code unknown_field), which is how a
 	// server that predates a request field refuses it.
 	unknownField bool
+	// reasonNotInEnum: the answer refuses the value of /reason as outside the enum (errors[] pointer /reason, code
+	// not_in_enum), which is how a server that predates a reason value refuses it.
+	reasonNotInEnum bool
 	// retryAfter is the server's Retry-After (seconds or HTTP-date) on a 429 or 503, zero when absent or invalid.
 	retryAfter time.Duration
 }

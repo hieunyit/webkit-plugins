@@ -31,6 +31,8 @@ def main():
                  "script": {"version_id": version, "sha256": sha, "interpreter": interp, "size": int(size)},
                  "run_as": run_as, "arguments": json.loads(arguments), "job_id": job, "max_run_seconds": int(max_run),
                  "ceiling_remaining_seconds": int(max_run) + 120, "scheduled_for": time.strftime("%Y-%m-%dT%H:%M:00Z", time.gmtime())}
+        if os.environ.get("LAB_MEMORY_MAX"):  # memory_max/1: the job's own limit in bytes (script claims only)
+            offer["memory_max"] = int(os.environ["LAB_MEMORY_MAX"])
         name = "%020d-%s.json" % (int(time.time() * 1e6), attempt)
         tmp = os.path.join(CTL, "queue", "." + name)
         json.dump(offer, open(tmp, "w"))

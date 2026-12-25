@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
 import type { Run } from '../api/client';
-import { toRunRows } from './rows';
+import { toAttemptRows, toRunRows } from './rows';
 import { revisionStateTone, statusTone } from './tone';
 
 const run = (over: Partial<Run>): Run => ({
@@ -13,6 +13,16 @@ describe('toRunRows', () => {
     const rows = toRunRows([run({ attempt_id: 'a1' }), run({ attempt_id: 'a2' })]);
     expect(rows.map((r) => r.id)).toEqual(['a1', 'a2']);
     expect(rows.every((r) => r.execution_id === 'exec-1')).toBe(true);
+  });
+});
+
+describe('toAttemptRows', () => {
+  it('carries the attempt reason, null when the runner gave none', () => {
+    const detail = { targets: [{ runner_id: 'r', runner_name: 'n', attempts: [
+      { id: 'a1', attempt_no: 1, status: 'policy_denied', version: 2, started_at: null, finished_at: null, reason: 'config_refused' },
+      { id: 'a2', attempt_no: 2, status: 'failed', version: 2, started_at: null, finished_at: null, reason: null },
+    ] }] } as unknown as Parameters<typeof toAttemptRows>[0];
+    expect(toAttemptRows(detail).map((r) => r.reason)).toEqual(['config_refused', null]);
   });
 });
 

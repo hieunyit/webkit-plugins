@@ -1,0 +1,503 @@
+Dec 25 01:36:12.109995 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 01:36:12.174529 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 01:36:15.494754 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:36:17.005078 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:36:17.524934 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:36:19.963280 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:19 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:36:20.057302 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:20 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:36:20.089332 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:20 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:36:20.097097 ubuntu2004 webkit-runner[2495]: 2026/12/25 01:36:20 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:36:20.110582 ubuntu2004 webkit-runner[2495]: 2026/12/25 01:36:20 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:36:30.268474 ubuntu2004 systemd[1]: Starting CronHub task cd51e363-8752-4f00-97e5-1fc6601320c7...
+Dec 25 01:36:32.029039 ubuntu2004 systemd[1]: Started CronHub task cd51e363-8752-4f00-97e5-1fc6601320c7.
+Dec 25 01:36:32.144126 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:32 launcher: op=start attempt=cd51e363-8752-4f00-97e5-1fc6601320c7 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:36:34.346574 ubuntu2004 systemd[1]: cronhub-task-cd51e363-8752-4f00-97e5-1fc6601320c7.service: Succeeded.
+Dec 25 01:36:34.863701 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:34 launcher: op=stop attempt=cd51e363-8752-4f00-97e5-1fc6601320c7 kind=- job=- account=- outcome=ok
+Dec 25 01:36:48.733310 ubuntu2004 systemd[1]: Starting CronHub task 2baec395-86f4-4a78-9305-70fc4df17028...
+Dec 25 01:36:48.894959 ubuntu2004 systemd[1]: Started CronHub task 2baec395-86f4-4a78-9305-70fc4df17028.
+Dec 25 01:36:48.908430 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:48 launcher: op=start attempt=2baec395-86f4-4a78-9305-70fc4df17028 kind=script job=44444444-4444-4444-8444-444444444444 account=root outcome=ok
+Dec 25 01:36:50.310534 ubuntu2004 systemd[1]: cronhub-task-2baec395-86f4-4a78-9305-70fc4df17028.service: Succeeded.
+Dec 25 01:36:50.350160 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:50 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:36:50.366290 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:50 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:36:50.656717 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:36:50 launcher: op=stop attempt=2baec395-86f4-4a78-9305-70fc4df17028 kind=- job=- account=- outcome=ok
+Dec 25 01:37:01.537291 ubuntu2004 webkit-runner[2495]: 2026/12/25 01:37:01 task bb060186-ab9e-4686-a76a-9c5c8d1addf1: root is not allowed for this job on this machine
+Dec 25 01:37:12.629147 ubuntu2004 webkit-runner[2495]: 2026/12/25 01:37:12 task c8ae2465-76f8-4b73-a5ec-e5bcbdfd0664: the script cannot be verified: script version 4b3fb1eb-c303-4a81-a870-03d863b24707 does not match the digest it was assigned with; it is not run
+Dec 25 01:37:20.625055 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:20 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:37:20.673021 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:20 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:37:21.994841 ubuntu2004 systemd[1]: Starting CronHub task 12775a14-50fd-4e20-9115-e3b598b692e3...
+Dec 25 01:37:23.645637 ubuntu2004 systemd[1]: Started CronHub task 12775a14-50fd-4e20-9115-e3b598b692e3.
+Dec 25 01:37:23.688759 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:23 launcher: op=start attempt=12775a14-50fd-4e20-9115-e3b598b692e3 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:37:24.453557 ubuntu2004 systemd[1]: cronhub-task-12775a14-50fd-4e20-9115-e3b598b692e3.service: Succeeded.
+Dec 25 01:37:24.841295 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:24 launcher: op=stop attempt=12775a14-50fd-4e20-9115-e3b598b692e3 kind=- job=- account=- outcome=ok
+Dec 25 01:37:29.736713 ubuntu2004 webkit-runner[2495]: 2026/12/25 01:37:29 script cache entry 78b0461830e83e26179d969d74e5fa200b46c223bdad0b3cc6e1923a7dbaa87b is damaged or was changed; removing it (it is never run)
+Dec 25 01:37:30.126537 ubuntu2004 systemd[1]: Starting CronHub task 1b55f2b9-a2ac-42a3-9ff1-f99c133d0536...
+Dec 25 01:37:32.002093 ubuntu2004 systemd[1]: Started CronHub task 1b55f2b9-a2ac-42a3-9ff1-f99c133d0536.
+Dec 25 01:37:32.077090 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:32 launcher: op=start attempt=1b55f2b9-a2ac-42a3-9ff1-f99c133d0536 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:37:32.661002 ubuntu2004 systemd[1]: cronhub-task-1b55f2b9-a2ac-42a3-9ff1-f99c133d0536.service: Succeeded.
+Dec 25 01:37:33.032714 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:33 launcher: op=stop attempt=1b55f2b9-a2ac-42a3-9ff1-f99c133d0536 kind=- job=- account=- outcome=ok
+Dec 25 01:37:43.130837 ubuntu2004 systemd[1]: Starting CronHub task 050e5c8d-bbb7-4e8e-8d22-ab19e23caf16...
+Dec 25 01:37:44.608605 ubuntu2004 systemd[1]: Started CronHub task 050e5c8d-bbb7-4e8e-8d22-ab19e23caf16.
+Dec 25 01:37:44.649277 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:44 launcher: op=start attempt=050e5c8d-bbb7-4e8e-8d22-ab19e23caf16 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:37:50.791780 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:50 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:37:50.879971 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:50 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:37:53.690385 ubuntu2004 systemd[1]: cronhub-task-050e5c8d-bbb7-4e8e-8d22-ab19e23caf16.service: Succeeded.
+Dec 25 01:37:54.107155 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:37:54 launcher: op=stop attempt=050e5c8d-bbb7-4e8e-8d22-ab19e23caf16 kind=- job=- account=- outcome=ok
+Dec 25 01:38:04.010729 ubuntu2004 systemd[1]: Starting CronHub task aed8ee93-ff2f-41b1-ba2a-e9f4af2a94a7...
+Dec 25 01:38:05.148315 ubuntu2004 systemd[1]: Started CronHub task aed8ee93-ff2f-41b1-ba2a-e9f4af2a94a7.
+Dec 25 01:38:05.178061 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:38:05 launcher: op=start attempt=aed8ee93-ff2f-41b1-ba2a-e9f4af2a94a7 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:38:20.957690 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:38:20 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:38:20.971410 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:38:20 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:38:51.090838 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:38:51 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:38:51.110442 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:38:51 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:03.949260 ubuntu2004 systemd[1]: cronhub-task-aed8ee93-ff2f-41b1-ba2a-e9f4af2a94a7.service: Succeeded.
+Dec 25 01:39:04.274184 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:04 launcher: op=stop attempt=aed8ee93-ff2f-41b1-ba2a-e9f4af2a94a7 kind=- job=- account=- outcome=ok
+Dec 25 01:39:14.125425 ubuntu2004 systemd[1]: Starting CronHub task dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f...
+Dec 25 01:39:15.830774 ubuntu2004 systemd[1]: Started CronHub task dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f.
+Dec 25 01:39:15.854855 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:15 launcher: op=start attempt=dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:39:19.390931 ubuntu2004 kernel: python3.8 invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+Dec 25 01:39:19.421953 ubuntu2004 kernel:  oom_kill_process.cold+0xb/0x10
+Dec 25 01:39:19.450020 ubuntu2004 kernel: Memory cgroup stats for /system.slice/cronhub-task-dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f.service:
+Dec 25 01:39:19.453759 ubuntu2004 kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+Dec 25 01:39:19.454666 ubuntu2004 kernel: [   2875]  1001  2875   333154     1750   118784        0             0 webkit-runner
+Dec 25 01:39:19.457500 ubuntu2004 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/system.slice/cronhub-task-dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f.service,task_memcg=/system.slice/cronhub-task-dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f.service,task=python3.8,pid=2891,uid=1001
+Dec 25 01:39:19.458592 ubuntu2004 kernel: Memory cgroup out of memory: Killed process 2891 (python3.8) total-vm:323032kB, anon-rss:62412kB, file-rss:5852kB, shmem-rss:0kB, UID:1001 pgtables:184kB oom_score_adj:0
+Dec 25 01:39:19.568720 ubuntu2004 systemd[1]: cronhub-task-dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f.service: Succeeded.
+Dec 25 01:39:20.003244 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:20 launcher: op=stop attempt=dadf6bb6-98ab-4d0a-9cf0-d700ddf7768f kind=- job=- account=- outcome=ok
+Dec 25 01:39:21.190988 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:21 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:21.216819 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:21 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:33.110729 ubuntu2004 systemd[1]: Starting CronHub task 85a8d01b-b91f-48f9-9770-0125759d8cb0...
+Dec 25 01:39:35.217017 ubuntu2004 systemd[1]: Started CronHub task 85a8d01b-b91f-48f9-9770-0125759d8cb0.
+Dec 25 01:39:35.306229 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:35 launcher: op=start attempt=85a8d01b-b91f-48f9-9770-0125759d8cb0 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:39:38.901673 ubuntu2004 systemd[1]: webkit-runner.service: Main process exited, code=killed, status=9/KILL
+Dec 25 01:39:38.908343 ubuntu2004 systemd[1]: webkit-runner.service: Failed with result 'signal'.
+Dec 25 01:39:38.934047 ubuntu2004 webkit-runner[2935]: 2026/12/25 01:39:38 task-exec: the exec connection ended; the task's process group was killed
+Dec 25 01:39:38.934047 ubuntu2004 webkit-runner[2935]: the runner went away
+Dec 25 01:39:39.003616 ubuntu2004 systemd[1]: cronhub-task-85a8d01b-b91f-48f9-9770-0125759d8cb0.service: Main process exited, code=exited, status=1/FAILURE
+Dec 25 01:39:39.015049 ubuntu2004 systemd[1]: cronhub-task-85a8d01b-b91f-48f9-9770-0125759d8cb0.service: Failed with result 'exit-code'.
+Dec 25 01:39:39.062000 ubuntu2004 systemd[1]: Stopped CronHub task 85a8d01b-b91f-48f9-9770-0125759d8cb0.
+Dec 25 01:39:49.001266 ubuntu2004 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 1.
+Dec 25 01:39:49.013360 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:39:49.085969 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:39:50.546780 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:39:51.060453 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:51 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:51.496983 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:51 launcher: op=stop attempt=85a8d01b-b91f-48f9-9770-0125759d8cb0 kind=- job=- account=- outcome=ok
+Dec 25 01:39:51.516422 ubuntu2004 webkit-runner[2978]: 2026/12/25 01:39:51 startup sweep stopped cronhub-task-85a8d01b-b91f-48f9-9770-0125759d8cb0.service, left by an earlier runner process (its attempt is reported unknown)
+Dec 25 01:39:51.529409 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:51 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:51.534024 ubuntu2004 webkit-runner[2978]: 2026/12/25 01:39:51 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:39:51.537841 ubuntu2004 webkit-runner[2978]: 2026/12/25 01:39:51 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:39:52.193592 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:39:52.244734 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:39:52.274205 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:39:55.218364 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:39:56.759137 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:39:57.214689 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:57 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:57.444783 ubuntu2004 systemd[1]: cronhub-task-7a74b3d9-ed44-456a-a4c9-d671152e7276.service: Succeeded.
+Dec 25 01:39:57.623172 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:57 launcher: op=stop attempt=7a74b3d9-ed44-456a-a4c9-d671152e7276 kind=- job=- account=- outcome=ok
+Dec 25 01:39:57.640863 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:39:57 startup sweep stopped cronhub-task-7a74b3d9-ed44-456a-a4c9-d671152e7276.service, left by an earlier runner process (its attempt is reported unknown)
+Dec 25 01:39:57.665028 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:39:57 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:39:57.669969 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:39:57 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:39:57.683509 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:39:57 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:40:08.855860 ubuntu2004 systemd[1]: Starting CronHub task 6650d28b-4da7-483f-9741-d1b0afdf67a9...
+Dec 25 01:40:10.580373 ubuntu2004 systemd[1]: Started CronHub task 6650d28b-4da7-483f-9741-d1b0afdf67a9.
+Dec 25 01:40:10.612878 ubuntu2004 webkit-runner[2506]: 2026/12/25 01:40:10 launcher: op=start attempt=6650d28b-4da7-483f-9741-d1b0afdf67a9 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:40:11.761828 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:40:11.796639 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:40:11.823397 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:40:11.906563 ubuntu2004 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 25 01:40:11.977695 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 01:40:27.691271 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:40:27 task launcher unavailable (dial unix /run/cronhub-task-launcher.sock: connect: connection refused): managed scripts and root tasks are neither offered nor started
+Dec 25 01:40:31.199465 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:40:31 unable to stop the unit of task 6650d28b-4da7-483f-9741-d1b0afdf67a9 after it ended (dial unix /run/cronhub-task-launcher.sock: connect: connection refused )
+Dec 25 01:40:31.255148 ubuntu2004 systemd[1]: cronhub-task-6650d28b-4da7-483f-9741-d1b0afdf67a9.service: Succeeded.
+Dec 25 01:40:39.840686 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:40:39 task c286e212-fdae-4a62-842f-211e8b5ad2e3: the task launcher is unavailable (dial unix /run/cronhub-task-launcher.sock: connect: connection refused)
+Dec 25 01:40:41.066045 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 01:40:41.095547 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 01:40:57.781295 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:41:00.022831 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:00 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:41:00.171385 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:41:00.210798 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:00 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:41:00.227404 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:00 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:41:09.216552 ubuntu2004 systemd[1]: Starting CronHub task 731d7769-4dec-495d-ab85-eca5ff9b570f...
+Dec 25 01:41:10.240757 ubuntu2004 systemd[1]: Started CronHub task 731d7769-4dec-495d-ab85-eca5ff9b570f.
+Dec 25 01:41:10.286174 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:10 launcher: op=start attempt=731d7769-4dec-495d-ab85-eca5ff9b570f kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:41:10.644268 ubuntu2004 systemd[1]: cronhub-task-731d7769-4dec-495d-ab85-eca5ff9b570f.service: Succeeded.
+Dec 25 01:41:10.933137 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:10 launcher: op=stop attempt=731d7769-4dec-495d-ab85-eca5ff9b570f kind=- job=- account=- outcome=ok
+Dec 25 01:41:24.111702 ubuntu2004 systemd[1]: Starting CronHub task 35f724c4-3bce-4e79-9e81-be20363c6345...
+Dec 25 01:41:25.617840 ubuntu2004 systemd[1]: Started CronHub task 35f724c4-3bce-4e79-9e81-be20363c6345.
+Dec 25 01:41:25.658798 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:25 launcher: op=start attempt=35f724c4-3bce-4e79-9e81-be20363c6345 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:41:29.017679 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:29 kill switch: stopping managed task 35f724c4-3bce-4e79-9e81-be20363c6345
+Dec 25 01:41:29.042668 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:29 kill switches: deny-root=false deny-scripts=true
+Dec 25 01:41:29.109197 ubuntu2004 systemd[1]: cronhub-task-35f724c4-3bce-4e79-9e81-be20363c6345.service: Succeeded.
+Dec 25 01:41:29.409065 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:29 launcher: op=stop attempt=35f724c4-3bce-4e79-9e81-be20363c6345 kind=- job=- account=- outcome=ok
+Dec 25 01:41:30.304848 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:30 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:41:30.321904 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:41:30 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:41:37.874681 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:37 task 187b7dfe-8cb0-40b7-b9e8-04cb0e354a7f: refused by the machine kill switch
+Dec 25 01:41:41.012488 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:41 kill switches: deny-root=true deny-scripts=false
+Dec 25 01:41:47.515555 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:47 task 16ee50a7-d769-4346-be49-b86d6916e77a: refused by the machine kill switch
+Dec 25 01:41:49.013942 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:41:49 kill switches: deny-root=false deny-scripts=false
+Dec 25 01:42:00.399277 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:42:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:42:00.447201 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:42:00 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:42:04.415633 ubuntu2004 systemd[1]: Starting CronHub task dccd3e48-0e40-4ed1-b5cf-444df8ca5943...
+Dec 25 01:42:06.138084 ubuntu2004 systemd[1]: Started CronHub task dccd3e48-0e40-4ed1-b5cf-444df8ca5943.
+Dec 25 01:42:06.170416 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:42:06 launcher: op=start attempt=dccd3e48-0e40-4ed1-b5cf-444df8ca5943 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:42:09.865659 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:42:13.054195 ubuntu2004 systemd[1]: Finished Webkit CronHub runner.
+Dec 25 01:42:26.063261 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:42:29.825051 ubuntu2004 systemd[1]: Finished Webkit CronHub runner.
+Dec 25 01:42:30.650113 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:42:30 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:42:30.703174 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:42:30 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:42:34.598912 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:42:37.961176 ubuntu2004 systemd[1]: Finished Webkit CronHub runner.
+Dec 25 01:42:44.146673 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:42:44 stopping the task of attempt dccd3e48-0e40-4ed1-b5cf-444df8ca5943: lease lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_revoked)
+Dec 25 01:42:44.272298 ubuntu2004 systemd[1]: cronhub-task-dccd3e48-0e40-4ed1-b5cf-444df8ca5943.service: Succeeded.
+Dec 25 01:42:44.435692 ubuntu2004 systemd[1]: cronhub-task-dccd3e48-0e40-4ed1-b5cf-444df8ca5943.service: Failed to open /run/systemd/transient/cronhub-task-dccd3e48-0e40-4ed1-b5cf-444df8ca5943.service: No such file or directory
+Dec 25 01:42:44.655389 ubuntu2004 webkit-runner[3124]: 2026/12/25 01:42:44 launcher: op=stop attempt=dccd3e48-0e40-4ed1-b5cf-444df8ca5943 kind=- job=- account=- outcome=ok
+Dec 25 01:42:47.183381 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:42:48.191041 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:42:48.214258 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:42:48.236477 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:42:48.471357 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:42:51.158098 ubuntu2004 webkit-runner[3442]: 2026/12/25 01:42:51 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:42:55.079678 ubuntu2004 systemd[1]: Starting CronHub task cda74f89-a475-4b42-a3da-05d42a1864c4...
+Dec 25 01:42:56.281522 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:42:56.411935 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:42:56 task launcher unavailable (start failed: invalid launcher reply: EOF): managed scripts and root tasks are neither offered nor started
+Dec 25 01:42:56.411935 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:42:56 task cda74f89-a475-4b42-a3da-05d42a1864c4: the launcher did not start the unit: invalid launcher reply: EOF
+Dec 25 01:42:56.314647 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:42:56.350041 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:42:56.529729 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:42:56.893333 ubuntu2004 systemd[1]: Started CronHub task cda74f89-a475-4b42-a3da-05d42a1864c4.
+Dec 25 01:42:57.357311 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:42:57 exec socket: refused a connection: no task cda74f89-a475-4b42-a3da-05d42a1864c4 is waiting for its helper
+Dec 25 01:42:57.371677 ubuntu2004 webkit-runner[3467]: read the exec request: EOF
+Dec 25 01:42:57.438299 ubuntu2004 systemd[1]: cronhub-task-cda74f89-a475-4b42-a3da-05d42a1864c4.service: Main process exited, code=exited, status=1/FAILURE
+Dec 25 01:42:57.443862 ubuntu2004 systemd[1]: cronhub-task-cda74f89-a475-4b42-a3da-05d42a1864c4.service: Failed with result 'exit-code'.
+Dec 25 01:42:59.165639 ubuntu2004 webkit-runner[3478]: 2026/12/25 01:42:59 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:42:59.411329 ubuntu2004 webkit-runner[3478]: 2026/12/25 01:42:59 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:42:59.429647 ubuntu2004 webkit-runner[3478]: 2026/12/25 01:42:59 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:42:59.440230 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:42:59 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:42:59.528815 ubuntu2004 webkit-runner[3478]: 2026/12/25 01:42:59 launcher: op=stop attempt=cda74f89-a475-4b42-a3da-05d42a1864c4 kind=- job=- account=- outcome=ok
+Dec 25 01:43:01.895771 ubuntu2004 systemd[1]: Finished Webkit CronHub runner.
+Dec 25 01:43:02.919018 ubuntu2004 systemd[1]: Starting CronHub task c225ecd0-5a2f-4ffc-a064-089b14c1adc3...
+Dec 25 01:43:03.689273 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:43:03.713156 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:03 task launcher unavailable (start failed: invalid launcher reply: EOF): managed scripts and root tasks are neither offered nor started
+Dec 25 01:43:03.713156 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:03 task c225ecd0-5a2f-4ffc-a064-089b14c1adc3: the launcher did not start the unit: invalid launcher reply: EOF
+Dec 25 01:43:03.737060 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:43:03.758280 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:43:03.892242 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:43:04.797873 ubuntu2004 systemd[1]: Started CronHub task c225ecd0-5a2f-4ffc-a064-089b14c1adc3.
+Dec 25 01:43:04.977792 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:04 exec socket: refused a connection: no task c225ecd0-5a2f-4ffc-a064-089b14c1adc3 is waiting for its helper
+Dec 25 01:43:05.015936 ubuntu2004 webkit-runner[3510]: read the exec request: EOF
+Dec 25 01:43:05.089347 ubuntu2004 systemd[1]: cronhub-task-c225ecd0-5a2f-4ffc-a064-089b14c1adc3.service: Main process exited, code=exited, status=1/FAILURE
+Dec 25 01:43:05.092446 ubuntu2004 systemd[1]: cronhub-task-c225ecd0-5a2f-4ffc-a064-089b14c1adc3.service: Failed with result 'exit-code'.
+Dec 25 01:43:05.818880 ubuntu2004 webkit-runner[3514]: 2026/12/25 01:43:05 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:43:06.031405 ubuntu2004 webkit-runner[3514]: 2026/12/25 01:43:06 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:43:06.061489 ubuntu2004 webkit-runner[3514]: 2026/12/25 01:43:06 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:43:06.064849 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:06 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:43:06.173312 ubuntu2004 webkit-runner[3514]: 2026/12/25 01:43:06 launcher: op=stop attempt=c225ecd0-5a2f-4ffc-a064-089b14c1adc3 kind=- job=- account=- outcome=ok
+Dec 25 01:43:10.334200 ubuntu2004 systemd[1]: Starting CronHub task b6d98087-d847-4d69-b703-baaff96ba02d...
+Dec 25 01:43:11.661426 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:43:11.695086 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:11 task launcher unavailable (start failed: invalid launcher reply: EOF): managed scripts and root tasks are neither offered nor started
+Dec 25 01:43:11.695086 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:11 task b6d98087-d847-4d69-b703-baaff96ba02d: the launcher did not start the unit: invalid launcher reply: EOF
+Dec 25 01:43:11.709894 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:43:11.744287 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:43:11.887822 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:43:12.070428 ubuntu2004 systemd[1]: Started CronHub task b6d98087-d847-4d69-b703-baaff96ba02d.
+Dec 25 01:43:12.423786 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:12 exec socket: refused a connection: no task b6d98087-d847-4d69-b703-baaff96ba02d is waiting for its helper
+Dec 25 01:43:12.443952 ubuntu2004 webkit-runner[3541]: read the exec request: EOF
+Dec 25 01:43:12.498183 ubuntu2004 systemd[1]: cronhub-task-b6d98087-d847-4d69-b703-baaff96ba02d.service: Main process exited, code=exited, status=1/FAILURE
+Dec 25 01:43:12.503525 ubuntu2004 systemd[1]: cronhub-task-b6d98087-d847-4d69-b703-baaff96ba02d.service: Failed with result 'exit-code'.
+Dec 25 01:43:13.836997 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:13 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:43:13.950506 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:13 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:43:13.998073 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:13 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:43:14.003600 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:43:14 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:43:14.208606 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:14 launcher: op=stop attempt=b6d98087-d847-4d69-b703-baaff96ba02d kind=- job=- account=- outcome=ok
+Dec 25 01:43:18.407459 ubuntu2004 systemd[1]: Starting CronHub task 76125e0f-1bc2-4fab-8849-73227dbee16d...
+Dec 25 01:43:20.054062 ubuntu2004 systemd[1]: Started CronHub task 76125e0f-1bc2-4fab-8849-73227dbee16d.
+Dec 25 01:43:20.107814 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:20 launcher: op=start attempt=76125e0f-1bc2-4fab-8849-73227dbee16d kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:43:21.543302 ubuntu2004 systemd[1]: cronhub-task-76125e0f-1bc2-4fab-8849-73227dbee16d.service: Succeeded.
+Dec 25 01:43:21.941959 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:21 launcher: op=stop attempt=76125e0f-1bc2-4fab-8849-73227dbee16d kind=- job=- account=- outcome=ok
+Dec 25 01:43:31.201172 ubuntu2004 systemd[1]: Starting CronHub task 0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2...
+Dec 25 01:43:32.957927 ubuntu2004 systemd[1]: Started CronHub task 0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2.
+Dec 25 01:43:33.002184 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:32 launcher: op=start attempt=0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:43:34.893142 ubuntu2004 systemd[1]: cronhub-task-0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2.service: Main process exited, code=killed, status=9/KILL
+Dec 25 01:43:34.914079 ubuntu2004 systemd[1]: cronhub-task-0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2.service: Failed with result 'signal'.
+Dec 25 01:43:35.132238 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:35 launcher: op=status attempt=0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2 kind=- job=- account=- outcome=ok
+Dec 25 01:43:35.750037 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:35 launcher: op=stop attempt=0c0701a3-0a6b-45f5-b178-a2bcb24bd0e2 kind=- job=- account=- outcome=ok
+Dec 25 01:43:44.201048 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:44 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:43:44.224976 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:43:44 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:44:14.331588 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:44:14 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:44:14.365403 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:44:14 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:44:44.606382 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:44:44 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:44:44.633847 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:44:44 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:45:02.917946 ubuntu2004 systemd[1]: Starting CronHub task 2824a28a-adde-4232-ba26-3693fdcf151c...
+Dec 25 01:45:04.383353 ubuntu2004 systemd[1]: Started CronHub task 2824a28a-adde-4232-ba26-3693fdcf151c.
+Dec 25 01:45:04.467709 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:45:04 launcher: op=start attempt=2824a28a-adde-4232-ba26-3693fdcf151c kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:45:05.149188 ubuntu2004 systemd[1]: cronhub-task-2824a28a-adde-4232-ba26-3693fdcf151c.service: Succeeded.
+Dec 25 01:45:05.527659 ubuntu2004 webkit-runner[3554]: 2026/12/25 01:45:05 launcher: op=stop attempt=2824a28a-adde-4232-ba26-3693fdcf151c kind=- job=- account=- outcome=ok
+Dec 25 01:45:06.148910 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:45:06.173241 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:45:06.200908 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:45:06.253768 ubuntu2004 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 25 01:45:06.297437 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 01:45:14.651314 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:45:14 task launcher unavailable (dial unix /run/cronhub-task-launcher.sock: connect: connection refused): managed scripts and root tasks are neither offered nor started
+Dec 25 01:46:00.126845 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:46:00 task 6e087020-dae1-4e2d-9b9c-11a4edff1be2: the task launcher is unavailable (dial unix /run/cronhub-task-launcher.sock: connect: connection refused)
+Dec 25 01:46:00.945870 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 01:46:00.975231 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 01:46:14.772631 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:46:16.932522 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:16 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:46:17.151076 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:17 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:46:17.180533 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:17 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:46:17.185278 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:46:17 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:46:28.798505 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:28 launcher: runner configuration refused: execution.accounts "labacct": /var/tmp/x is under /tmp or /var/tmp, which a task unit cannot write (PrivateTmp=yes)
+Dec 25 01:46:28.798505 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:28 launcher: op=start attempt=f12d5f6e-c182-4203-9f3b-2629afc1245b kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=config_invalid
+Dec 25 01:46:28.823656 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:46:28 task f12d5f6e-c182-4203-9f3b-2629afc1245b: the launcher refused the unit: config_invalid
+Dec 25 01:46:29.074348 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:29 launcher: op=stop attempt=f12d5f6e-c182-4203-9f3b-2629afc1245b kind=- job=- account=- outcome=ok
+Dec 25 01:46:33.561853 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:33 launcher: refused a connection: outcome=peer_refused detail="peer cgroup \"/system.slice/run-u29.service\" is not \"/system.slice/webkit-runner.service\""
+Dec 25 01:46:35.331776 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:46:35 exec socket: refused a connection: peer cgroup "/system.slice/run-u30.service" is not a task unit
+Dec 25 01:46:39.015539 ubuntu2004 webkit-runner[3013]: 2026/12/25 01:46:39 kill switches: deny-root=false deny-scripts=true
+Dec 25 01:46:39.140899 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:46:39.247321 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:46:39.271245 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:46:39.405850 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:46:40.913824 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:46:41.594684 ubuntu2004 webkit-runner[3897]: 2026/12/25 01:46:41 kill switches: deny-root=false deny-scripts=true
+Dec 25 01:46:41.810493 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:41 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:46:41.837777 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:41 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:46:41.855377 ubuntu2004 webkit-runner[3897]: 2026/12/25 01:46:41 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:46:41.855377 ubuntu2004 webkit-runner[3897]: 2026/12/25 01:46:41 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:46:46.534241 ubuntu2004 systemd[1]: Starting CronHub task 142229a7-8157-4ab1-91cc-a2a7ca58f34b...
+Dec 25 01:46:46.670531 ubuntu2004 systemd[1]: Started CronHub task 142229a7-8157-4ab1-91cc-a2a7ca58f34b.
+Dec 25 01:46:46.714988 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:46 launcher: op=start attempt=142229a7-8157-4ab1-91cc-a2a7ca58f34b kind=catalog job=44444444-4444-4444-8444-444444444444 account=root outcome=ok
+Dec 25 01:46:47.364833 ubuntu2004 systemd[1]: cronhub-task-142229a7-8157-4ab1-91cc-a2a7ca58f34b.service: Succeeded.
+Dec 25 01:46:47.778097 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:46:47 launcher: op=stop attempt=142229a7-8157-4ab1-91cc-a2a7ca58f34b kind=- job=- account=- outcome=ok
+Dec 25 01:46:49.568675 ubuntu2004 webkit-runner[3897]: 2026/12/25 01:46:49 kill switches: deny-root=true deny-scripts=true
+Dec 25 01:46:56.234664 ubuntu2004 webkit-runner[3897]: 2026/12/25 01:46:56 task 2d0c3980-9df7-4d6a-b61d-8637b7d4eded: refused by the machine kill switch
+Dec 25 01:46:57.523177 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:46:57.597176 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:46:57.626206 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:46:57.705900 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:46:59.541939 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:47:00.135454 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:47:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:47:00.170547 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:47:00 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:47:00.188423 ubuntu2004 webkit-runner[3954]: 2026/12/25 01:47:00 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:47:00.188423 ubuntu2004 webkit-runner[3954]: 2026/12/25 01:47:00 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:47:01.354737 ubuntu2004 systemd[1]: Starting CronHub task fb833413-c9b8-4909-81fc-7cd3e95e27f8...
+Dec 25 01:47:03.282597 ubuntu2004 systemd[1]: Started CronHub task fb833413-c9b8-4909-81fc-7cd3e95e27f8.
+Dec 25 01:47:03.354899 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:47:03 launcher: op=start attempt=fb833413-c9b8-4909-81fc-7cd3e95e27f8 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:47:04.019631 ubuntu2004 systemd[1]: cronhub-task-fb833413-c9b8-4909-81fc-7cd3e95e27f8.service: Succeeded.
+Dec 25 01:47:04.419447 ubuntu2004 webkit-runner[3815]: 2026/12/25 01:47:04 launcher: op=stop attempt=fb833413-c9b8-4909-81fc-7cd3e95e27f8 kind=- job=- account=- outcome=ok
+Dec 25 01:47:05.541619 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:47:05.577379 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:47:05.601928 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:47:15.985948 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:47:16.045483 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:47:16.086915 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:47:16.171540 ubuntu2004 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+Dec 25 01:47:16.242308 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 01:47:43.398698 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 01:47:43.449584 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 01:47:44.434505 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:47:46.077712 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:47:46.637243 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:47:48.911851 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:47:48 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:47:49.024470 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:47:49 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:47:49.046233 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:47:49 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:47:49.050954 ubuntu2004 webkit-runner[4157]: 2026/12/25 01:47:49 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:47:49.062064 ubuntu2004 webkit-runner[4157]: 2026/12/25 01:47:49 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:47:49.330276 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:47:49.389226 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:47:49.411569 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:47:49.505326 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:47:50.776622 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:47:51.253493 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:47:51 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:47:51.310963 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:47:51 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:47:51.323576 ubuntu2004 webkit-runner[4187]: 2026/12/25 01:47:51 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:47:51.323576 ubuntu2004 webkit-runner[4187]: 2026/12/25 01:47:51 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:48:00.775764 ubuntu2004 systemd[1]: Starting CronHub task 1c8096bc-0953-468f-919b-58c2d52a4412...
+Dec 25 01:48:01.034942 ubuntu2004 systemd[1]: Starting CronHub task 84e33228-8eb0-4452-ae52-09ec6e464fb3...
+Dec 25 01:48:02.755068 ubuntu2004 systemd[1]: Started CronHub task 1c8096bc-0953-468f-919b-58c2d52a4412.
+Dec 25 01:48:02.801346 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:02 launcher: op=start attempt=1c8096bc-0953-468f-919b-58c2d52a4412 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:48:03.351294 ubuntu2004 systemd[1]: Started CronHub task 84e33228-8eb0-4452-ae52-09ec6e464fb3.
+Dec 25 01:48:03.402820 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:03 launcher: op=start attempt=84e33228-8eb0-4452-ae52-09ec6e464fb3 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:48:03.669550 ubuntu2004 systemd[1]: cronhub-task-1c8096bc-0953-468f-919b-58c2d52a4412.service: Succeeded.
+Dec 25 01:48:04.015658 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:04 launcher: op=stop attempt=1c8096bc-0953-468f-919b-58c2d52a4412 kind=- job=- account=- outcome=ok
+Dec 25 01:48:09.319783 ubuntu2004 systemd[1]: cronhub-task-84e33228-8eb0-4452-ae52-09ec6e464fb3.service: Succeeded.
+Dec 25 01:48:09.638980 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:09 launcher: op=stop attempt=84e33228-8eb0-4452-ae52-09ec6e464fb3 kind=- job=- account=- outcome=ok
+Dec 25 01:48:13.037769 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:48:13.095002 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:48:13.119510 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:48:13.233855 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:48:14.929286 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:48:15.365749 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:15 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:48:15.386253 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:15 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:48:15.399405 ubuntu2004 webkit-runner[4296]: 2026/12/25 01:48:15 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:48:15.399405 ubuntu2004 webkit-runner[4296]: 2026/12/25 01:48:15 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:48:25.886849 ubuntu2004 systemd[1]: Starting CronHub task eb0c64fc-a115-420b-b0b9-d13204039d7b...
+Dec 25 01:48:27.507794 ubuntu2004 systemd[1]: Started CronHub task eb0c64fc-a115-420b-b0b9-d13204039d7b.
+Dec 25 01:48:27.559281 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:27 launcher: op=start attempt=eb0c64fc-a115-420b-b0b9-d13204039d7b kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:48:31.403554 ubuntu2004 systemd[1]: cronhub-task-eb0c64fc-a115-420b-b0b9-d13204039d7b.service: Succeeded.
+Dec 25 01:48:31.835455 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:31 launcher: op=stop attempt=eb0c64fc-a115-420b-b0b9-d13204039d7b kind=- job=- account=- outcome=ok
+Dec 25 01:48:33.769971 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:48:33.822317 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:48:33.844566 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:48:33.967198 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:48:35.924983 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:48:36.474078 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:36 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:48:36.495170 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:36 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:48:36.512992 ubuntu2004 webkit-runner[4378]: 2026/12/25 01:48:36 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:48:36.512992 ubuntu2004 webkit-runner[4378]: 2026/12/25 01:48:36 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:48:45.698366 ubuntu2004 systemd[1]: Starting CronHub task 32d363e3-ea88-4ea1-814e-0b190b2305e3...
+Dec 25 01:48:47.834391 ubuntu2004 systemd[1]: Started CronHub task 32d363e3-ea88-4ea1-814e-0b190b2305e3.
+Dec 25 01:48:47.885863 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:47 launcher: op=start attempt=32d363e3-ea88-4ea1-814e-0b190b2305e3 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:48:52.548494 ubuntu2004 systemd[1]: cronhub-task-32d363e3-ea88-4ea1-814e-0b190b2305e3.service: Succeeded.
+Dec 25 01:48:52.994938 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:52 launcher: op=stop attempt=32d363e3-ea88-4ea1-814e-0b190b2305e3 kind=- job=- account=- outcome=ok
+Dec 25 01:48:57.147516 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:48:57.187530 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:48:57.199415 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:48:57.302005 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:48:59.217387 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:48:59.631562 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:59 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:48:59.691534 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:48:59 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:48:59.700388 ubuntu2004 webkit-runner[4472]: 2026/12/25 01:48:59 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:48:59.719610 ubuntu2004 webkit-runner[4472]: 2026/12/25 01:48:59 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:49:01.028475 ubuntu2004 systemd[1]: Starting CronHub task 130c738c-012b-46e4-a81e-834ea7987874...
+Dec 25 01:49:03.341497 ubuntu2004 systemd[1]: Started CronHub task 130c738c-012b-46e4-a81e-834ea7987874.
+Dec 25 01:49:03.450795 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:03 launcher: op=start attempt=130c738c-012b-46e4-a81e-834ea7987874 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:49:04.034420 ubuntu2004 systemd[1]: cronhub-task-130c738c-012b-46e4-a81e-834ea7987874.service: Succeeded.
+Dec 25 01:49:04.437476 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:04 launcher: op=stop attempt=130c738c-012b-46e4-a81e-834ea7987874 kind=- job=- account=- outcome=ok
+Dec 25 01:49:10.719193 ubuntu2004 systemd[1]: Starting CronHub task 756ea363-8e68-4e31-9b1e-17cf87025e61...
+Dec 25 01:49:12.246435 ubuntu2004 systemd[1]: Started CronHub task 756ea363-8e68-4e31-9b1e-17cf87025e61.
+Dec 25 01:49:12.322601 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:12 launcher: op=start attempt=756ea363-8e68-4e31-9b1e-17cf87025e61 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:49:17.786445 ubuntu2004 systemd[1]: cronhub-task-756ea363-8e68-4e31-9b1e-17cf87025e61.service: Succeeded.
+Dec 25 01:49:18.217959 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:18 launcher: op=stop attempt=756ea363-8e68-4e31-9b1e-17cf87025e61 kind=- job=- account=- outcome=ok
+Dec 25 01:49:20.276210 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:49:20.310583 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:49:20.323666 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:49:20.408846 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:49:21.891210 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:49:22.390320 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:22 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:49:22.413602 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:22 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:49:22.423020 ubuntu2004 webkit-runner[4581]: 2026/12/25 01:49:22 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:49:22.423020 ubuntu2004 webkit-runner[4581]: 2026/12/25 01:49:22 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:49:28.752646 ubuntu2004 systemd[1]: Starting CronHub task d31ed7e7-e06c-4e52-97fd-5e92ee37f349...
+Dec 25 01:49:29.971731 ubuntu2004 systemd[1]: Started CronHub task d31ed7e7-e06c-4e52-97fd-5e92ee37f349.
+Dec 25 01:49:30.006428 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:29 launcher: op=start attempt=d31ed7e7-e06c-4e52-97fd-5e92ee37f349 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:49:34.435441 ubuntu2004 systemd[1]: cronhub-task-d31ed7e7-e06c-4e52-97fd-5e92ee37f349.service: Succeeded.
+Dec 25 01:49:34.731221 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:34 launcher: op=stop attempt=d31ed7e7-e06c-4e52-97fd-5e92ee37f349 kind=- job=- account=- outcome=ok
+Dec 25 01:49:36.446844 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:49:36.503236 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:49:36.518269 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:49:36.628546 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:49:37.893875 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:49:38.161755 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:38 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:49:38.177699 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:38 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:49:38.181888 ubuntu2004 webkit-runner[4666]: 2026/12/25 01:49:38 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:49:38.206125 ubuntu2004 webkit-runner[4666]: 2026/12/25 01:49:38 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:49:44.621415 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:49:44.700821 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:49:44.727514 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:49:44.946469 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:49:46.485949 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:49:47.264705 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:47 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:49:47.289984 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:47 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:49:47.293650 ubuntu2004 webkit-runner[4707]: 2026/12/25 01:49:47 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:49:47.293650 ubuntu2004 webkit-runner[4707]: 2026/12/25 01:49:47 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:49:56.234504 ubuntu2004 systemd[1]: Starting CronHub task 960becf1-d59d-4c9c-9103-2c3420bf465d...
+Dec 25 01:49:58.141037 ubuntu2004 systemd[1]: Started CronHub task 960becf1-d59d-4c9c-9103-2c3420bf465d.
+Dec 25 01:49:58.230401 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:49:58 launcher: op=start attempt=960becf1-d59d-4c9c-9103-2c3420bf465d kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:50:01.469714 ubuntu2004 systemd[1]: Starting CronHub task 7621a443-6950-43b9-b057-4b26951c0215...
+Dec 25 01:50:03.200925 ubuntu2004 systemd[1]: Started CronHub task 7621a443-6950-43b9-b057-4b26951c0215.
+Dec 25 01:50:03.280776 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:03 launcher: op=start attempt=7621a443-6950-43b9-b057-4b26951c0215 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:50:03.853203 ubuntu2004 systemd[1]: cronhub-task-7621a443-6950-43b9-b057-4b26951c0215.service: Succeeded.
+Dec 25 01:50:04.098385 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:04 launcher: op=stop attempt=7621a443-6950-43b9-b057-4b26951c0215 kind=- job=- account=- outcome=ok
+Dec 25 01:50:05.791791 ubuntu2004 kernel: python3.8 invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+Dec 25 01:50:05.810002 ubuntu2004 kernel:  oom_kill_process.cold+0xb/0x10
+Dec 25 01:50:05.849554 ubuntu2004 kernel: Memory cgroup stats for /system.slice/cronhub-task-960becf1-d59d-4c9c-9103-2c3420bf465d.service:
+Dec 25 01:50:05.853938 ubuntu2004 kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+Dec 25 01:50:05.854957 ubuntu2004 kernel: [   4740]  1001  4740   316752     1891   110592        0             0 webkit-runner
+Dec 25 01:50:05.857942 ubuntu2004 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/system.slice/cronhub-task-960becf1-d59d-4c9c-9103-2c3420bf465d.service,task_memcg=/system.slice/cronhub-task-960becf1-d59d-4c9c-9103-2c3420bf465d.service,task=python3.8,pid=4757,uid=1001
+Dec 25 01:50:05.858982 ubuntu2004 kernel: Memory cgroup out of memory: Killed process 4757 (python3.8) total-vm:476632kB, anon-rss:258572kB, file-rss:5800kB, shmem-rss:0kB, UID:1001 pgtables:568kB oom_score_adj:0
+Dec 25 01:50:06.072938 ubuntu2004 systemd[1]: cronhub-task-960becf1-d59d-4c9c-9103-2c3420bf465d.service: Succeeded.
+Dec 25 01:50:06.321039 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:06 launcher: op=stop attempt=960becf1-d59d-4c9c-9103-2c3420bf465d kind=- job=- account=- outcome=ok
+Dec 25 01:50:12.543160 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:50:12.595621 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:50:12.617215 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:50:12.698582 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:50:14.279400 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:50:14.649454 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:14 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:50:14.671133 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:14 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:50:14.679474 ubuntu2004 webkit-runner[4797]: 2026/12/25 01:50:14 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:50:14.679474 ubuntu2004 webkit-runner[4797]: 2026/12/25 01:50:14 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:50:44.848309 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:44 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:50:44.874250 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:50:44 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:51:01.386630 ubuntu2004 systemd[1]: Starting CronHub task 5b3ba5f9-abad-4726-8eb0-83ab79622bf7...
+Dec 25 01:51:02.954347 ubuntu2004 systemd[1]: Started CronHub task 5b3ba5f9-abad-4726-8eb0-83ab79622bf7.
+Dec 25 01:51:03.003341 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:02 launcher: op=start attempt=5b3ba5f9-abad-4726-8eb0-83ab79622bf7 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:51:03.683845 ubuntu2004 systemd[1]: cronhub-task-5b3ba5f9-abad-4726-8eb0-83ab79622bf7.service: Succeeded.
+Dec 25 01:51:04.015206 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:04 launcher: op=stop attempt=5b3ba5f9-abad-4726-8eb0-83ab79622bf7 kind=- job=- account=- outcome=ok
+Dec 25 01:51:13.975901 ubuntu2004 systemd[1]: Starting CronHub task 19e19516-1f91-421d-997c-6715b3ae9d95...
+Dec 25 01:51:15.088762 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:15 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:51:15.126298 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:15 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:51:15.453993 ubuntu2004 systemd[1]: Started CronHub task 19e19516-1f91-421d-997c-6715b3ae9d95.
+Dec 25 01:51:15.489363 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:15 launcher: op=start attempt=19e19516-1f91-421d-997c-6715b3ae9d95 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:51:45.210544 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:45 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:51:45.241909 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:51:45 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:52:01.111577 ubuntu2004 systemd[1]: Starting CronHub task 5db67aea-60aa-4522-93d1-f0b213cd41f9...
+Dec 25 01:52:02.704202 ubuntu2004 systemd[1]: Started CronHub task 5db67aea-60aa-4522-93d1-f0b213cd41f9.
+Dec 25 01:52:02.725278 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:02 launcher: op=start attempt=5db67aea-60aa-4522-93d1-f0b213cd41f9 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:52:03.262274 ubuntu2004 systemd[1]: cronhub-task-5db67aea-60aa-4522-93d1-f0b213cd41f9.service: Succeeded.
+Dec 25 01:52:03.561932 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:03 launcher: op=stop attempt=5db67aea-60aa-4522-93d1-f0b213cd41f9 kind=- job=- account=- outcome=ok
+Dec 25 01:52:15.356698 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:15 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:52:15.417734 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:15 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:52:32.480468 ubuntu2004 systemd[1]: cronhub-task-19e19516-1f91-421d-997c-6715b3ae9d95.service: Succeeded.
+Dec 25 01:52:32.796938 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:32 launcher: op=stop attempt=19e19516-1f91-421d-997c-6715b3ae9d95 kind=- job=- account=- outcome=ok
+Dec 25 01:52:42.153360 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:52:42.222935 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:52:42.247731 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:52:42.367646 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:52:43.766517 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:52:44.078032 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:44 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:52:44.118532 ubuntu2004 webkit-runner[4172]: 2026/12/25 01:52:44 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:52:44.131055 ubuntu2004 webkit-runner[4931]: 2026/12/25 01:52:44 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:52:44.131055 ubuntu2004 webkit-runner[4931]: 2026/12/25 01:52:44 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:52:45.514136 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:52:45.548489 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:52:45.562421 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:52:46.083269 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:52:46.113250 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:52:46.129551 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:52:48.231197 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:52:50.008394 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:52:51.082054 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:52:53.141534 ubuntu2004 webkit-runner[4979]: 2026/12/25 01:52:53 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:52:53.259452 ubuntu2004 webkit-runner[4979]: 2026/12/25 01:52:53 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:52:53.283622 ubuntu2004 webkit-runner[4967]: 2026/12/25 01:52:53 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:52:57.177562 ubuntu2004 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 01:52:57.248269 ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 01:52:57.263614 ubuntu2004 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 01:52:57.364623 ubuntu2004 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 01:52:59.138285 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 01:53:00.140568 ubuntu2004 webkit-runner[4979]: 2026/12/25 01:53:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:53:00.178316 ubuntu2004 webkit-runner[4979]: 2026/12/25 01:53:00 launcher: op=features attempt=- kind=- job=- account=- outcome=unknown_op
+Dec 25 01:53:00.183671 ubuntu2004 webkit-runner[5005]: 2026/12/25 01:53:00 task 54659d75-5241-4299-bd4e-49739c74419e: the task launcher is unavailable ()
+Dec 25 01:53:00.198836 ubuntu2004 webkit-runner[5005]: 2026/12/25 01:53:00 task launcher available: managed scripts and root tasks are offered again
+Dec 25 01:53:30.281543 ubuntu2004 webkit-runner[4979]: 2026/12/25 01:53:30 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:53:30.315369 ubuntu2004 webkit-runner[4979]: 2026/12/25 01:53:30 launcher: op=features attempt=- kind=- job=- account=- outcome=unknown_op
+Dec 25 01:53:44.589966 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 01:53:44.662417 ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 01:53:44.684782 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 01:53:44.819433 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 01:53:48.197276 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:53:48 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 01:54:00.501152 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:54:00.530491 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:00 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:54:00.542808 ubuntu2004 webkit-runner[5005]: 2026/12/25 01:54:00 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 01:54:00.837734 ubuntu2004 systemd[1]: Starting CronHub task 58161477-6a45-435b-b22b-8cf453ef4067...
+Dec 25 01:54:02.999811 ubuntu2004 systemd[1]: Started CronHub task 58161477-6a45-435b-b22b-8cf453ef4067.
+Dec 25 01:54:03.121991 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:03 launcher: op=start attempt=58161477-6a45-435b-b22b-8cf453ef4067 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct outcome=ok
+Dec 25 01:54:03.853933 ubuntu2004 systemd[1]: cronhub-task-58161477-6a45-435b-b22b-8cf453ef4067.service: Succeeded.
+Dec 25 01:54:04.147782 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:04 launcher: op=stop attempt=58161477-6a45-435b-b22b-8cf453ef4067 kind=- job=- account=- outcome=ok
+Dec 25 01:54:09.186820 ubuntu2004 systemd[1]: Starting CronHub task d12d0baa-2c57-4c8d-85e3-094aec475f91...
+Dec 25 01:54:11.054815 ubuntu2004 systemd[1]: Started CronHub task d12d0baa-2c57-4c8d-85e3-094aec475f91.
+Dec 25 01:54:11.092472 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:11 launcher: op=start attempt=d12d0baa-2c57-4c8d-85e3-094aec475f91 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 01:54:16.256795 ubuntu2004 systemd[1]: cronhub-task-d12d0baa-2c57-4c8d-85e3-094aec475f91.service: Succeeded.
+Dec 25 01:54:16.528443 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:16 launcher: op=stop attempt=d12d0baa-2c57-4c8d-85e3-094aec475f91 kind=- job=- account=- outcome=ok
+Dec 25 01:54:30.733005 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:30 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 01:54:30.753075 ubuntu2004 webkit-runner[5044]: 2026/12/25 01:54:30 launcher: op=features attempt=- kind=- job=- account=- outcome=ok

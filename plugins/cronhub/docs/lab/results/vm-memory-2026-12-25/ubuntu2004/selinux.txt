@@ -1,0 +1,4 @@
+bash: getenforce: command not found
+bash: sestatus: command not found
+bash: ausearch: command not found
+bash: semodule: command not found

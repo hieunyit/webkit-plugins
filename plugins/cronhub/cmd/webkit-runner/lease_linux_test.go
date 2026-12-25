@@ -288,6 +288,11 @@ func TestMonitorRenewsTheLeaseAndStopsOnRefusal(t *testing.T) {
 			w := newAttemptWorker(ref)
 			var renewals atomic.Int32
 			client := testHTTPS(t, func(w2 http.ResponseWriter, req *http.Request) {
+				if strings.HasSuffix(req.URL.Path, "/check") && tc.refuse {
+					// the one check after a refusal: a genuine lease loss, not a cancel
+					_ = json.NewEncoder(w2).Encode(map[string]any{"canceled": false, "expires_at": time.Now().Add(maxLease)})
+					return
+				}
 				if !strings.HasSuffix(req.URL.Path, "/renew") {
 					t.Errorf("unexpected operation %s", req.URL.Path)
 				}
@@ -343,5 +348,91 @@ func TestUnknownRetryOutlivesTheOfferOnceTheLeaseWasRenewed(t *testing.T) {
 	renewed := r.unknownRetryDeadline(record)
 	if !renewed.After(plain) || renewed.Sub(now) != maxLease+unknownRetryGrace {
 		t.Fatalf("plain %s, renewed %s", plain.Sub(now), renewed.Sub(now))
+	}
+}
+
+// An operator cancel leaves the attempt in cancel_requested: check says canceled while renew is refused with 409
+// lease_lost. The renewal falls due on the first poll here, before any check round, so the runner learns of the cancel
+// only through the one check it makes after the refusal. Other refusals never consult the check.
+func TestRefusedRenewalConfirmedByCheckEndsCancelled(t *testing.T) {
+	canceled := func(v bool) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"canceled": v, "expires_at": time.Now().Add(maxLease)})
+		}
+	}
+	for _, tc := range []struct {
+		name, code string
+		check      func(http.ResponseWriter)
+		status     string
+		checks     int32
+	}{
+		{"lease_lost, check confirms the cancel", "lease_lost", canceled(true), "cancelled", 1},
+		{"lease_lost, check says not canceled", "lease_lost", canceled(false), "unknown", 1},
+		{"lease_lost, check fails", "lease_lost", func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }, "unknown", 1},
+		// after lease_expired the server's check also answers canceled: that must not become cancelled
+		{"lease_expired is never checked", "lease_expired", canceled(true), "unknown", 0},
+		{"lease_revoked is never checked", "lease_revoked", canceled(true), "unknown", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := testAttempt(testBinding())
+			w := newAttemptWorker(ref)
+			var checks atomic.Int32
+			client := testHTTPS(t, func(w2 http.ResponseWriter, req *http.Request) {
+				switch {
+				case strings.HasSuffix(req.URL.Path, "/renew"):
+					w2.WriteHeader(http.StatusConflict)
+					_, _ = w2.Write([]byte(`{"code":"` + tc.code + `"}`))
+				case strings.HasSuffix(req.URL.Path, "/check"):
+					checks.Add(1)
+					tc.check(w2)
+				default:
+					t.Errorf("unexpected operation %s", req.URL.Path)
+				}
+			})
+			var reads atomic.Int64
+			base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+			r := runner{client: client, config: config{LogLimitBytes: 128}, monitorTick: time.Millisecond,
+				now: func() time.Time { return base.Add(time.Duration(reads.Add(1)) * 2 * time.Second) }}
+			plan := monitorPlan{leaseExpires: r.now().Add(maxLease), run: func(ctx context.Context) outcome {
+				<-ctx.Done()
+				return canceledOutcome(ctx)
+			}}
+			result := r.monitor(t.Context(), task{TimeoutSeconds: 120}, w, plan)
+			if result.status != tc.status {
+				t.Fatalf("status=%s, want %s", result.status, tc.status)
+			}
+			if checks.Load() != tc.checks {
+				t.Fatalf("%d checks, want %d", checks.Load(), tc.checks)
+			}
+		})
+	}
+}
+
+// The local lease deadline passing with no renewal succeeding is a genuine loss: no check is made, even though the
+// server would answer canceled for an attempt it already ended.
+func TestLocalLeaseExpiryIsNeverChecked(t *testing.T) {
+	ref := testAttempt(testBinding())
+	w := newAttemptWorker(ref)
+	var checks atomic.Int32
+	client := testHTTPS(t, func(w2 http.ResponseWriter, req *http.Request) {
+		if strings.HasSuffix(req.URL.Path, "/check") {
+			checks.Add(1)
+			_ = json.NewEncoder(w2).Encode(map[string]any{"canceled": true, "expires_at": time.Now().Add(maxLease)})
+			return
+		}
+		w2.WriteHeader(http.StatusServiceUnavailable) // renewals never succeed
+	})
+	var jump atomic.Int64 // added to the clock once the task runs, after the lease timer is armed
+	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	r := runner{client: client, config: config{LogLimitBytes: 128}, monitorTick: time.Millisecond,
+		now: func() time.Time { return base.Add(time.Duration(jump.Load())) }}
+	plan := monitorPlan{leaseExpires: r.now().Add(time.Minute), run: func(ctx context.Context) outcome {
+		jump.Store(int64(2 * time.Minute))
+		<-ctx.Done()
+		return canceledOutcome(ctx)
+	}}
+	result := r.monitor(t.Context(), task{TimeoutSeconds: 120}, w, plan)
+	if result.status != "unknown" || checks.Load() != 0 {
+		t.Fatalf("status=%s checks=%d, want unknown and none", result.status, checks.Load())
 	}
 }

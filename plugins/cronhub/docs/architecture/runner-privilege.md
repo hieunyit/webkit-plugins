@@ -1,7 +1,7 @@
 # ADR: Runner privilege — no setuid capabilities in the network-facing runner
 
 **Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
-in progress: sub-PR 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) implemented, see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented, see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -502,9 +502,9 @@ Q9 decides whether `postinst` or an operator does steps 2 and 3. The README list
 **Phase 2 flip** (`webkit-runner setup --catalog-launcher`, run by `postinst` under Q9, or by an operator). Each step
 must succeed before the next:
 
-1. The launcher is installed and enabled, and answers a `list` request.
-2. No `ReadWritePaths=` remains in the runner's effective unit (`systemctl show -p ReadWritePaths webkit-runner`, run as
-   root; setup has the bus). If some remain, setup prints the paths to move into the catalog entries'
+1. The launcher units equal this release's, the socket is enabled and active, and a running launcher process runs the installed binary (read-only unit checks: the launcher serves only the runner's cgroup, so setup cannot ask it; `launcher/2` support is confirmed only by the runner's `task_launcher/1` advertisement).
+2. No `ReadWritePaths=` remains in the runner's effective unit (`systemctl show -p ReadWritePaths --value webkit-runner.service`;
+   any value is an override, since the shipped unit sets none; this covers drop-ins, the main unit file and `ReadWriteDirectories=`). If some remain, setup prints the paths to move into the catalog entries'
    `read_write_paths` and stops. The machine stays on `in_process` with its capabilities.
 3. Every catalog entry validates under the task-unit rules: no working directory or writable path under `/tmp`,
    `/var/tmp` or a home directory (`execconfig_linux.go:236-245`).
@@ -574,7 +574,27 @@ stays `in_process` until Phase 2.
 - **Configuration.** Per-entry `read_write_paths` (non-root entries only, at most 16, validated like an account's).
   Both new members make an older runner and launcher refuse the file: rollback reverts `runner.json` first (README).
 
-**Still in process, or not yet done (sub-PRs 2 to 5):**
+**Sub-PR 2 (done): packaging and setup.**
+
+- `setup` installs the launcher whenever the configuration has catalog entries, or managed scripts, root or
+  `catalog_exec: "launcher"` are set; idempotent (`setup_linux.go`).
+- `packaging/postinst` runs, in the order of §3.3: `setup`, `try-restart` of the launcher, the drain probe and runner
+  restart. When `setup` fails the binary is already replaced, so nothing is restarted and the script exits 1: a running
+  runner and launcher keep their old binaries and configuration, a stopped runner stays stopped, and the message names
+  both ways out (fix `runner.json`, or roll back). Re-running the script finishes the open steps. A missing
+  `runner.json` (first install) skips `setup` with a note. Tested with stubbed `systemctl` and `webkit-runner`
+  (`postinst_linux_test.go`).
+- `ReadWritePaths=` overrides fail closed: `setup` reads the effective `systemctl show -p ReadWritePaths --value
+  webkit-runner.service` (any value is an override; drop-ins are read only to name the files) and warns when one exists and
+  the machine has catalog entries or `catalog_exec: "launcher"`. A `BindPaths=` value is warned about too (task units do
+  not inherit it). `setup` also reloads systemd when `NeedDaemonReload` is `yes` (`setup_check_linux.go`).
+- `setup --catalog-launcher --check` (read-only; the flip is not written, TODO Phase 2) prints a pass or fail line for
+  each of: the launcher units match this release, the socket is enabled and active and a running launcher process runs the installed binary (no launcher request: it refuses peers outside the runner's cgroup); no `ReadWritePaths=`
+  override remains (a failure to read the drop-ins is a failure); every catalog entry passes the host checks of the
+  launcher model (`checkHost` with `catalog_exec` forced to `launcher`). All checks run; the exit status is non-zero
+  when any fails.
+
+**Still in process, or not yet done (sub-PRs 3 to 5):**
 
 - Every machine without `catalog_exec: "launcher"` keeps the in-process drop and `CAP_SETUID CAP_SETGID CAP_KILL`; the
   finding of §1.2 stays open there. `execute`, `runAsTaskUser`, the subreaper, `checkUnitLimits` and
@@ -585,9 +605,7 @@ stays `in_process` until Phase 2.
   sends one in that model). An in-process runner still draining when the operator switches `catalog_exec` on gets its
   `launcher/1` root catalog starts refused until it restarts; the switch needs a restart anyway.
 - Model resolution from `CAP_SETUID` and the start-time refusal of `in_process` without it (§3.1, Phase 2).
-- `setup` installs the launcher only for the opt-ins, not "whenever catalog entries exist"; `postinst` does not run
-  `setup` (Q9); `setup --catalog-launcher` with the `ReadWritePaths=` override detection and the task-unit validation
-  of every entry (§3.3) is not written.
+- `setup --catalog-launcher` itself (the flip, Phase 2); only its `--check` is written (sub-PR 2).
 - Per-job `memory_max` for catalog revisions (the launcher refuses it for catalog, the backend for catalog revisions).
 - Heartbeat compatibility tests against R1, B6 and current server stand-ins for a catalog-only launcher runner (§6).
 - Backend: the `runner_launcher_unavailable` rule for catalog targets is merged (#43, §2.5); the UI badge for the model

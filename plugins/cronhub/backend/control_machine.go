@@ -184,11 +184,12 @@ const (
 	reasonKillSwitch          = "kill_switch"
 	reasonDraining            = "draining"
 	reasonLauncherUnavailable = "launcher_unavailable"
+	reasonConfigRefused       = "config_refused"
 )
 
 // reasonErrors validates the optional reason: only the ops result and local_report carry one, the value is one of the
-// three, and the combination with the status is one the runner can send: kill_switch with failed or policy_denied,
-// launcher_unavailable with policy_denied, draining only on a Local report with skipped_overlap or missed. An empty
+// four, and the combination with the status is one the runner can send: kill_switch with failed or policy_denied,
+// launcher_unavailable and config_refused with policy_denied, draining only on a Local report with skipped_overlap or missed. An empty
 // reason is always fine.
 func reasonErrors(m machineMessage, op string) []apierr.FieldError {
 	if m.Reason == "" {
@@ -201,12 +202,12 @@ func reasonErrors(m machineMessage, op string) []apierr.FieldError {
 	switch m.Reason {
 	case reasonKillSwitch:
 		ok = m.Status == ledger.Failed || m.Status == ledger.PolicyDenied
-	case reasonLauncherUnavailable:
+	case reasonLauncherUnavailable, reasonConfigRefused:
 		ok = m.Status == ledger.PolicyDenied
 	case reasonDraining:
 		ok = op == "local_report" && (m.Status == ledger.SkippedOverlap || m.Status == ledger.Missed)
 	default:
-		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldNotInEnum, "reason must be one of kill_switch, draining, launcher_unavailable")}
+		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldNotInEnum, "reason must be one of kill_switch, draining, launcher_unavailable, config_refused")}
 	}
 	if !ok {
 		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldInvalidFormat, "This reason does not go with this status or route")}

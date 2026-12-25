@@ -30,13 +30,15 @@ V="$HERE/vm.sh"
 trap '[ -z "${VM_DOWN_ON_EXIT:-}" ] || "$V" down "$name"' EXIT
 $V ssh "$name" 'rm -rf /tmp/stage && mkdir /tmp/stage'
 $V scp "$name" "$W/bin" "$W/certs" "$LAB/r3r4" "$HERE" /tmp/stage/
+[ ! -d "$W/bin-old" ] || $V scp "$name" "$W/bin-old" /tmp/stage/   # optional: launcher of an older commit (M5)
 $V ssh "$name" 'sudo bash -s' <<'GUEST'
 set -eu
-rm -rf /opt/lab-bin /opt/lab-certs /opt/lab-r3r4 /opt/lab-vm
+rm -rf /opt/lab-bin-old /opt/lab-bin /opt/lab-certs /opt/lab-r3r4 /opt/lab-vm
 mv /tmp/stage/bin /opt/lab-bin; mv /tmp/stage/certs /opt/lab-certs; mv /tmp/stage/r3r4 /opt/lab-r3r4; mv /tmp/stage/vm /opt/lab-vm
+[ ! -d /tmp/stage/bin-old ] || mv /tmp/stage/bin-old /opt/lab-bin-old
 command -v python3 >/dev/null || dnf -y install python3 || true
 command -v pgrep >/dev/null || dnf -y install procps-ng
-command -v strace >/dev/null || dnf -y install strace || apt-get install -y strace || true
+[ -n "${LAB_NO_STRACE:-}" ] || command -v strace >/dev/null || dnf -y install strace || apt-get install -y strace || true
 id labuser >/dev/null 2>&1 || useradd -m -s /bin/sh labuser
 mkdir -p /etc/webkit-runner /srv/lab-work /opt/lab; chmod 0777 /srv/lab-work
 mkdir -p /results; chmod 0777 /results
