@@ -847,8 +847,11 @@ is in). It warns when another drop-in still empties the bounding set, and when `
 2. revert `runner.json` to members the older release knows (remove `catalog_exec` and every entry's
    `read_write_paths`), when Phase 1 members were added;
 3. `webkit-runner setup --catalog-launcher --undo --no-restart` (with the binary that is still installed);
-4. install the older binary;
-5. `systemctl try-restart cronhub-task-launcher.service`, then `systemctl start webkit-runner`.
+4. remove `/etc/systemd/system/webkit-runner.service.d/05-record-container.conf` and run `systemctl daemon-reload` (the Phase 3
+   release's container-marker drop-in; an older binary fails on its unknown `--record-container` flag, which only adds journal
+   noise because of the `-` prefix, but the file should not outlive the release; `/etc/webkit-runner/container` is harmless and can go too);
+5. install the older binary;
+6. `systemctl try-restart cronhub-task-launcher.service`, then `systemctl start webkit-runner`.
 
 Without a downgrade, `--undo` restores the capabilities, but **it does not persist**: the next package upgrade runs the
 flip again unless `"execution": { "catalog_exec": "in_process" }` is pinned in `runner.json`. A pin needs a release that knows
@@ -893,7 +896,8 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
    tmpfiles file and the socket variant, starts the runner as root). The user is left in place. To go back below Phase 3
    also run `webkit-runner setup --catalog-launcher --undo` afterwards (it is refused while the Phase 3 drop-in exists), then
-   follow the Phase 2 rollback.
+   follow the Phase 2 rollback. For a downgrade also remove `/etc/systemd/system/webkit-runner.service.d/05-record-container.conf`
+   and run `systemctl daemon-reload` (`--undo` leaves it: it belongs to plain `setup`, not to the Phase 3 switch).
 
 Prerequisites: the Phase 2 switch is done (the launcher model is required), and you created the user yourself (setup never
 creates it): `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner`.

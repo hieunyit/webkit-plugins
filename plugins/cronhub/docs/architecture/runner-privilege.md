@@ -904,6 +904,16 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | **T26** PID reuse below Linux 6.5 | Open; residual a uid 0 process in the expected cgroup | Unchanged | Launcher side **effectively closed**: the only process with the runner uid in the runner cgroup is the runner, and a reused root PID reports uid 0 (refused after the migration window). Exec side unchanged: open below 6.5, closed by `SO_PEERPIDFD`. |
 | **T10** runner process compromise | Root-equivalent on every host | Root-equivalent where (b)/(c) or empty-set root services exist. Otherwise: host secret reads, and denial of service against root daemons and PID 1 (rescue, power off, reboot; present today) | Bounded by the opt-in: catalog entries at will; root and scripts only where `allow_root`/`managed_scripts` are set (T21). |
 
+**A root pre-start step inside the runner unit (3D).** The drop-in `05-record-container.conf` adds `ExecStartPre=-+` to
+`webkit-runner.service`, so a root process, outside the sandbox and with full privilege, now runs before every runner start.
+It is not a new attack surface for the runner, and the unit-management rows above are unchanged, because its only inputs are
+root-controlled: the drop-in itself (`/etc/systemd/system`, root-owned), `/etc` and `/run/systemd/container` (root-owned), PID 1's
+environment, the systemd environment of the unit, and the root-owned `/usr/local/bin/webkit-runner`. It reads no file the runner
+user can write and takes no argument from `runner.json`, the state directory or the runner's own output; it writes only
+`/etc/webkit-runner/container`, with a fixed name, atomically, 0644. A compromised runner can neither change the drop-in nor
+the binary (both would need root), and a failing step never blocks the start (`-`). The runner treats the file it produces as
+untrusted unless root-owned, not group- or world-writable and bound to the machine's `/etc/machine-id`.
+
 **Residuals after B:** a launcher compromise is still root (T20). A compromised runner can still run any configured
 catalog entry, and any root or script work within the machine's opt-in, outside the center's schedule. T26 is open
 below Linux 6.5 on the exec socket only. On RHEL 8 (systemd 239) `RestrictSUIDSGID=` may be unavailable (VM lab check, §2.3). A runner credential theft (mTLS key) impersonates the runner to the center, as today. Hosts with
