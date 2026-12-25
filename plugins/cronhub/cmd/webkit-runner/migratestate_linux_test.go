@@ -382,38 +382,238 @@ func TestRunCLIMigrateStateFlags(t *testing.T) {
 	}
 }
 
-func TestMigrateStateRefusesWritableAndACLEntries(t *testing.T) {
+// testACL builds the xattr value of an access ACL that names uid 12345 (a user entry makes it an extended ACL).
+func testACL() []byte {
+	le := func(v ...uint32) []byte {
+		var b []byte
+		for _, x := range v {
+			b = append(b, byte(x), byte(x>>8), byte(x>>16), byte(x>>24))
+		}
+		return b
+	}
+	ent := func(tag, perm, id uint32) []byte { return le(tag|perm<<16, id) }
+	acl := le(2)
+	for _, e := range [][]byte{ent(1, 7, 0xffffffff), ent(2, 4, 12345), ent(4, 0, 0xffffffff), ent(0x10, 4, 0xffffffff), ent(0x20, 0, 0xffffffff)} {
+		acl = append(acl, e...)
+	}
+	return acl
+}
+
+func hasXattr(p, attr string) bool {
+	_, err := syscall.Getxattr(p, attr, nil)
+	return err == nil
+}
+
+// setACL sets an ACL or skips the test where the filesystem has none.
+func setACL(t *testing.T, p, attr string) {
+	t.Helper()
+	if err := syscall.Setxattr(p, attr, testACL(), 0); err != nil {
+		t.Skip("no POSIX ACL support here: ", err)
+	}
+}
+
+// A writable file or directory is repaired, not refused, and the output names each repair.
+func TestMigrateStateRepairsWritableEntries(t *testing.T) {
+	m := newMigRun(t)
+	os.Chmod(m.write("fo", 0o644), 0o666)
+	os.Chmod(m.write("fg", 0o644), 0o664)
+	m.write("d/f", 0o600)
+	os.Chmod(filepath.Join(m.dir, "d"), 0o777)
+	if err := m.run(true); err != nil {
+		t.Fatalf("%v\n%s", err, m.out.String())
+	}
+	for rel, want := range map[string]os.FileMode{"fo": 0o600, "fg": 0o600, "d": 0o700, "d/f": 0o600} {
+		if got := mode(t, filepath.Join(m.dir, rel)); got != want {
+			t.Fatalf("%s mode %o, want %o", rel, got, want)
+		}
+	}
+	out := m.out.String()
+	for _, want := range []string{"repaired fo: chmod 0666 -> 0600 (was writable", "repaired fg: chmod 0664 -> 0600", "repaired d: chmod 0777 -> 0700", "repaired 3 group- or other-writable"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// Access and default ACLs are removed (the default one only exists on a directory).
+func TestMigrateStateRepairsACLs(t *testing.T) {
+	m := newMigRun(t)
+	f := m.write("d/f", 0o640)
+	d := filepath.Join(m.dir, "d")
+	setACL(t, f, "system.posix_acl_access")
+	setACL(t, d, "system.posix_acl_access")
+	setACL(t, d, "system.posix_acl_default")
+	if err := m.run(true); err != nil {
+		t.Fatalf("%v\n%s", err, m.out.String())
+	}
+	for _, p := range []string{f, d} {
+		if hasXattr(p, "system.posix_acl_access") || hasXattr(p, "system.posix_acl_default") {
+			t.Fatalf("%s still has an ACL", p)
+		}
+	}
+	if got := mode(t, f); got != 0o600 {
+		t.Fatalf("file mode %o", got)
+	}
+	out := m.out.String()
+	for _, want := range []string{"repaired d/f: removed the POSIX ACL (system.posix_acl_access)", "repaired d: removed the POSIX ACL (system.posix_acl_default)", "3 POSIX ACL(s)"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("output lacks %q:\n%s", want, out)
+		}
+	}
+	// Idempotent.
+	m.uid, m.gid = uint32(os.Getuid()), uint32(os.Getgid())
+	m.run(true)
+	if err := m.run(true); err != nil || !strings.Contains(m.out.String(), "nothing to change") {
+		t.Fatalf("%v\n%s", err, m.out.String())
+	}
+}
+
+// A second run after a repair changes nothing and calls nothing.
+func TestMigrateStateRepairIsIdempotent(t *testing.T) {
+	m := newMigRun(t)
+	m.uid, m.gid = uint32(os.Getuid()), uint32(os.Getgid())
+	os.Chmod(m.write("f", 0o644), 0o666)
+	os.Chmod(m.write("d/g", 0o644), 0o666)
+	os.Chmod(filepath.Join(m.dir, "d"), 0o775)
+	if err := m.run(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.run(true); err != nil {
+		t.Fatal(err)
+	}
+	if out := m.out.String(); !strings.Contains(out, "nothing to change") || strings.Contains(out, "repaired") {
+		t.Fatalf("second run:\n%s", out)
+	}
+}
+
+// The repair acts on the opened descriptor. An entry swapped for a symlink before it is opened is refused and the
+// link's target is untouched; one renamed away and replaced after it is opened is repaired by inode, and the
+// replacement keeps its mode and ACL.
+func TestMigrateStateRepairsTheDescriptorNotThePath(t *testing.T) {
+	t.Run("swapped before opening", func(t *testing.T) {
+		m := newMigRun(t)
+		m.write("victim", 0o600)
+		target := filepath.Join(m.outside, "target")
+		put(t, target, "t")
+		os.Chmod(target, 0o666)
+		d := m.deps()
+		d.afterProbe = func(_ *os.File, n string) {
+			if n == "victim" {
+				os.Remove(filepath.Join(m.dir, n))
+				os.Symlink(target, filepath.Join(m.dir, n))
+			}
+		}
+		if err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out); err == nil {
+			t.Fatal("swap accepted")
+		}
+		if got := mode(t, target); got != 0o666 {
+			t.Fatalf("the link target was changed to %o", got)
+		}
+	})
+	t.Run("replaced after opening", func(t *testing.T) {
+		m := newMigRun(t)
+		orig := m.write("victim", 0o666)
+		os.Chmod(orig, 0o666)
+		setACL(t, orig, "system.posix_acl_access")
+		moved := filepath.Join(m.outside, "moved")
+		decoy := filepath.Join(m.outside, "decoy")
+		put(t, decoy, "d")
+		os.Chmod(decoy, 0o666)
+		setACL(t, decoy, "system.posix_acl_access")
+		decoyMode := mode(t, decoy)
+		d := m.deps()
+		opens := 0
+		d.afterOpen = func(_ *os.File, n string) {
+			if n != "victim" {
+				return
+			}
+			// the first open is the check pass; the swap comes in the pass that repairs
+			if opens++; opens == 2 {
+				os.Rename(orig, moved)
+				os.Rename(decoy, orig)
+			}
+		}
+		if err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out); err != nil {
+			t.Fatalf("%v\n%s", err, m.out.String())
+		}
+		if got := mode(t, moved); got != 0o600 || hasXattr(moved, "system.posix_acl_access") {
+			t.Fatalf("the opened inode: mode %o, acl %v", got, hasXattr(moved, "system.posix_acl_access"))
+		}
+		if got := mode(t, orig); got != decoyMode || !hasXattr(orig, "system.posix_acl_access") {
+			t.Fatalf("the replacement was touched: mode %o, acl %v", got, hasXattr(orig, "system.posix_acl_access"))
+		}
+	})
+}
+
+// A directory's owner and mode change before it is listed (and so before anything below it is read): when the listing
+// of the repairing pass starts, the directory already has its new mode, ACL state and owner.
+func TestMigrateStateFixesADirectoryBeforeListingIt(t *testing.T) {
+	m := newMigRun(t)
+	m.write("d/f", 0o600)
+	dir := filepath.Join(m.dir, "d")
+	os.Chmod(dir, 0o777)
+	var modes []os.FileMode
+	var chowned []bool
+	d := m.deps()
+	d.beforeList = func(f *os.File, rel string) {
+		if rel != "d" {
+			return
+		}
+		var st syscall.Stat_t
+		syscall.Fstat(int(f.Fd()), &st)
+		modes = append(modes, os.FileMode(st.Mode&0o7777))
+		chowned = append(chowned, strings.Contains(strings.Join(m.chowns, " "), "d="))
+	}
+	m.chowns = nil
+	if err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out); err != nil {
+		t.Fatal(err)
+	}
+	// Two listings: the check pass sees the directory as found, the repairing pass sees it repaired.
+	if len(modes) != 2 || modes[0] != 0o777 || modes[1] != 0o700 || chowned[0] || !chowned[1] {
+		t.Fatalf("directory state at its two listings: modes %o, chowned %v", modes, chowned)
+	}
+}
+
+// The top directory is compared again before the repairing pass.
+func TestMigrateStateRefusesATopDirectoryReplacedBetweenPasses(t *testing.T) {
+	m := newMigRun(t)
+	m.write("f", 0o666)
+	d := m.deps()
+	d.betweenPasses = func() {
+		os.Rename(m.dir, m.dir+".old")
+		os.Mkdir(m.dir, 0o700)
+	}
+	err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out)
+	if err == nil || !strings.Contains(err.Error(), "was replaced while it was examined") {
+		t.Fatalf("%v", err)
+	}
+	if got := mode(t, filepath.Join(m.dir+".old", "f")); got != 0o666 {
+		t.Fatalf("the old tree was changed: %o", got)
+	}
+}
+
+// The setup check runs while the runner may run, so it still refuses, and names migrate-state.
+func TestCheckTreeOwnedByRefusesWritableAndACLEntries(t *testing.T) {
+	uid := uint32(os.Getuid())
 	for name, build := range map[string]func(m *migRun){
 		"file writable by others": func(m *migRun) { os.Chmod(m.write("f", 0o644), 0o666) },
 		"file writable by group":  func(m *migRun) { os.Chmod(m.write("f", 0o644), 0o664) },
 		"directory writable":      func(m *migRun) { m.write("d/f", 0o600); os.Chmod(filepath.Join(m.dir, "d"), 0o775) },
+		"access ACL":              func(m *migRun) { setACL(t, m.write("f", 0o640), "system.posix_acl_access") },
+		"default ACL": func(m *migRun) {
+			m.write("d/f", 0o600)
+			setACL(t, filepath.Join(m.dir, "d"), "system.posix_acl_default")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMigRun(t)
 			build(m)
-			m.wantRefused(name, "writable by its group or by others")
+			err := checkTreeOwnedBy(m.dir, uid)
+			if err == nil || !strings.Contains(err.Error(), "refused") || !strings.Contains(err.Error(), "migrate-state --to-user") || !strings.Contains(err.Error(), "stop the runner") {
+				t.Fatalf("%v", err)
+			}
 		})
 	}
-	t.Run("POSIX ACL", func(t *testing.T) {
-		m := newMigRun(t)
-		p := m.write("f", 0o640)
-		le := func(v ...uint32) []byte {
-			var b []byte
-			for _, x := range v {
-				b = append(b, byte(x), byte(x>>8), byte(x>>16), byte(x>>24))
-			}
-			return b
-		}
-		ent := func(tag, perm, id uint32) []byte { return le(tag|perm<<16, id) }
-		acl := le(2)
-		for _, e := range [][]byte{ent(1, 6, 0xffffffff), ent(2, 4, 12345), ent(4, 0, 0xffffffff), ent(0x10, 4, 0xffffffff), ent(0x20, 0, 0xffffffff)} {
-			acl = append(acl, e...)
-		}
-		if err := syscall.Setxattr(p, "system.posix_acl_access", acl, 0); err != nil {
-			t.Skip("no POSIX ACL support here: ", err)
-		}
-		m.wantRefused("acl", "POSIX ACL")
-	})
 }
 
 func TestMigrateStateRefusesATopDirectoryItDoesNotExpect(t *testing.T) {
