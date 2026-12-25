@@ -433,6 +433,7 @@ export const HeartbeatTaskSchema = /* @__PURE__ */ (() =>
     policy_id: z.string(),
     policy_version: z.string(),
     root: z.boolean().optional(),
+    sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')).optional(),
   }))();
 
 export const CatalogItemSchema = /* @__PURE__ */ (() =>
@@ -751,6 +752,7 @@ export const LocalReportSchema = /* @__PURE__ */ (() =>
     log: z.string().max(65536).optional(),
     log_truncated: z.boolean().optional(),
     reason: z.enum(['kill_switch', 'draining', 'launcher_unavailable', 'config_refused']).optional(),
+    run_as: z.enum(['root', 'catalog']).optional(),
   }))();
 
 export const LocalReportReplySchema = /* @__PURE__ */ (() =>

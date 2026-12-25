@@ -582,7 +582,7 @@ func TestHeartbeatBodyCarriesTheAdvertisement(t *testing.T) {
 	defer mu.Unlock()
 	caps, _ := bodies[0]["capabilities"].([]any)
 	profile, _ := bodies[0]["profile"].(map[string]any)
-	if !reflect.DeepEqual(caps, []any{slotsCapability, longRunCapability, cancelSignalCapability, taskLauncherCapability, managedScriptCapability, catalogRootCapability}) {
+	if !reflect.DeepEqual(caps, []any{slotsCapability, longRunCapability, cancelSignalCapability, taskLauncherCapability, managedScriptCapability, catalogRootCapability, catalogDigestCapability}) {
 		t.Fatalf("capabilities %v", caps)
 	}
 	if profile["launcher"] != true || profile["root"] != true || profile["slots"] != float64(1) || profile["managed_scripts"] != true {

@@ -703,7 +703,7 @@ func TestLocalAdvertisesTheOverlapCapabilityOnlyWithLocalSchedule(t *testing.T) 
 	if caps := advertisedCapabilities(config{}); strings.Join(caps, ",") != "slots/1,long_run/1,cancel_signal/1" {
 		t.Fatalf("without Local: %v", caps)
 	}
-	if caps := advertisedCapabilities(config{LocalSchedule: true}); strings.Join(caps, ",") != "slots/1,long_run/1,cancel_signal/1,local_schedule/1,local_overlap/1" {
+	if caps := advertisedCapabilities(config{LocalSchedule: true}); strings.Join(caps, ",") != "slots/1,long_run/1,cancel_signal/1,local_schedule/1,local_overlap/1,local_run_as/1" {
 		t.Fatalf("with Local: %v", caps)
 	}
 }

@@ -650,6 +650,20 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		return nil, nil, invalidField("/started_at", apierr.FieldInvalidFormat, "A tick that did not start has no started_at or finished_at")
 	}
 
+	// run_as (local_run_as/1) counts only from a runner that advertises the capability, like the root marks of the
+	// heartbeat. It is left out of the fingerprint, so a replay is a duplicate whether or not the capability, or the
+	// field (a runner that stepped down), is still there.
+	var runAs string
+	if m.RunAs != "" {
+		var capable bool
+		if err := tx.QueryRow(ctx, `SELECT coalesce(b.capabilities @> ARRAY['`+localRunAsCapability+`'],false) FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner).Scan(&capable); err != nil {
+			return nil, nil, err
+		}
+		if capable {
+			runAs = m.RunAs
+		}
+	}
+	m.RunAs = ""
 	data, _ := json.Marshal(m)
 	fp := sha256.Sum256(data)
 	// Lock the job first: every writer of ownership and executions serializes here (single owner).
@@ -731,15 +745,16 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		addr.AttemptID, m.Event, m.Status, fp[:], m.ExitCode, strings.ReplaceAll(m.Log, "\x00", "?"), m.Truncated, nilIfEmpty(m.Reason)); err != nil {
 		return nil, nil, err
 	}
-	extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner)
+	extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner, runAs)
 	if err != nil {
 		return nil, nil, err
 	}
 	if started && extra != nil && extra["run_as"] == runAsRoot {
 		// A Local root run is only known at its report, which can be hours after the start (section 4.3, T1). For a
-		// catalog entry, root is what the runner's catalog says at the report, not at the start.
+		// catalog entry, root is what the report says the run was (local_run_as/1); a report without it (an older
+		// runner, a run recovered after a restart) falls back to what the runner's catalog says at the report.
 		if _, catalog := extra["code_ref"]; catalog {
-			err = recordRootCatalogStart(ctx, tx, m.Runner, addr.AttemptID, m.Revision, now)
+			err = recordRootCatalogStart(ctx, tx, m.Runner, addr.AttemptID, m.Revision, now, runAs)
 		} else {
 			err = recordRootStart(ctx, tx, m.Runner, addr.AttemptID, execution, now)
 		}

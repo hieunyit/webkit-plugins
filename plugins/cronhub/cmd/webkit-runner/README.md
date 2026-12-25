@@ -463,7 +463,11 @@ Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 re
   catalog entry that runs as uid 0, and the capability `catalog_root/1`; a
   server before root catalog reporting refuses the mark, and the runner then
   sends the full level (profile included) without the marks. A machine without
-  root catalog entries never steps down for this. Without the profile (a server that has
+  root catalog entries never steps down for this. One level above that, each catalog entry carries `sha256` (the
+  SHA-256 of its executable, at most 256 MiB, cached by file stamp) with the capability `catalog_digest/1`; a server
+  that does not know it refuses the member and the runner steps down one level, keeping the root marks. A Local report
+  of a started catalog tick carries `run_as` (`root` or `catalog`, capability `local_run_as/1`); a server that refuses
+  it gets the report again without it, and the runner stops sending it. Without the profile (a server that has
   `long_run/1` but not the slots protocol) the runner still advertises `long_run/1`,
   so that server sends `max_run_seconds` and the ceiling and runs may last up to 6 h;
   the runner keeps one Central slot and checks attempt by attempt. Without
