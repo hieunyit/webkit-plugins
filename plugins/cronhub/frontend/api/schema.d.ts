@@ -981,7 +981,7 @@ export interface components {
             revoked_at: string | null;
             disabled_at: string | null;
             enabled: boolean;
-            /** @description Capabilities the runner advertised in its last heartbeat (name/version). */
+            /** @description Capabilities the runner advertised in its last heartbeat (name/version), for example slots/1, managed_script/1, task_launcher/1 and the advisory catalog_launcher/1 (the catalog model is the launcher). */
             capabilities: string[];
             profile: components["schemas"]["RunnerProfile"];
         };

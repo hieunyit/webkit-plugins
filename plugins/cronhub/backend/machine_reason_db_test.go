@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -478,6 +479,96 @@ func TestRunnerLauncherUnavailableIncident(t *testing.T) {
 	h.beat(down, nil)
 	if st := pass(); st.Resolved != 1 {
 		t.Fatalf("an emptied profile resolved %d", st.Resolved)
+	}
+}
+
+// runner_launcher_unavailable for catalog targets (runner-privilege.md 2.5, Q6): stateless rule on capability names.
+// catalog_launcher/1 (model launcher) without task_launcher/1 (launcher reachable), on an enabled binding that targets
+// the active revision of a live catalog job, raises one warning. No profile member is involved.
+func TestRunnerLauncherUnavailableCatalogIncident(t *testing.T) {
+	h := newScriptHarness(t)
+	with := func(extra ...string) []string { return append(slices.Clone(scriptCaps), extra...) }
+	catalogJob := func(r *longRunner) uuid.UUID {
+		id, _ := h.job("job-"+r.id.String()[:8], nil, r.id)
+		return id
+	}
+	healthy := h.scriptRunner("healthy", with(catalogLauncherCapability, taskLauncherCapability), nil)
+	lost := h.scriptRunner("lost", with(catalogLauncherCapability, taskLauncherCapability), nil)
+	old := h.scriptRunner("old", scriptCaps, nil)
+	inproc := h.scriptRunner("in-process", with(taskLauncherCapability), nil)
+	archived := h.scriptRunner("archived", with(catalogLauncherCapability), nil)
+	disabled := h.scriptRunner("disabled", with(catalogLauncherCapability), nil)
+	scriptOnly := h.scriptRunner("script-only", with(catalogLauncherCapability), scriptProfile(false, "backup"))
+	for _, r := range []*longRunner{healthy, lost, old, inproc, disabled} {
+		catalogJob(r)
+	}
+	h.exec(`UPDATE cronhub.jobs SET archived_by=$2,archived_at=now(),archive_reason='gone' WHERE id=$1`, catalogJob(archived), uuid.New())
+	h.exec(`UPDATE cronhub.runner_bindings SET disabled_at=now() WHERE runner_id=$1`, disabled.id)
+	s := h.script("watch", "bash", "echo hi\n", nil)
+	h.scriptJob("on-script", governance.Manual, s.version, "backup", nil, scriptOnly.id)
+
+	// The capability is stored as sent.
+	var stored []string
+	if err := h.db.QueryRow(context.Background(), `SELECT capabilities FROM cronhub.runner_bindings WHERE runner_id=$1`, lost.id).Scan(&stored); err != nil || !slices.Contains(stored, "catalog_launcher/1") {
+		t.Fatalf("stored capabilities %v, %v", stored, err)
+	}
+	// Only "lost" drops task_launcher/1 and keeps catalog_launcher/1.
+	lost.cap = with(catalogLauncherCapability)
+	h.beat(lost, nil)
+
+	pass := func() incidentStats {
+		t.Helper()
+		var st incidentStats
+		err := h.p.deps.Tx.WithTx(context.Background(), func(tx pgx.Tx) error {
+			var now time.Time
+			if err := tx.QueryRow(context.Background(), `SELECT clock_timestamp()`).Scan(&now); err != nil {
+				return err
+			}
+			var err error
+			st, err = reconcileIncidents(context.Background(), tx, now, nil)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	open := func() []string {
+		t.Helper()
+		rows, err := h.db.Query(context.Background(), `SELECT subject_label||'|'||severity||'|'||subject_type||'|'||(subject_key=runner_id::text)::text FROM cronhub.incidents WHERE kind='runner_launcher_unavailable' AND status='open' ORDER BY 1`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	if st := pass(); st.Opened != 1 {
+		t.Fatalf("opened %d, want 1 (open: %v)", st.Opened, open())
+	}
+	if got := open(); len(got) != 1 || got[0] != "lost|warning|runner|true" {
+		t.Fatalf("open incidents: %v", got)
+	}
+	if st := pass(); st.Opened != 0 || st.Resolved != 0 {
+		t.Fatalf("a second pass changed things: %+v", st)
+	}
+	lost.cap = with(catalogLauncherCapability, taskLauncherCapability)
+	h.beat(lost, nil)
+	if st := pass(); st.Resolved != 1 || len(open()) != 0 {
+		t.Fatalf("resolved %d, open %v", st.Resolved, open())
+	}
+	// A new episode opens again.
+	lost.cap = with(catalogLauncherCapability)
+	h.beat(lost, nil)
+	if st := pass(); st.Opened != 1 {
+		t.Fatalf("a new episode opened %d", st.Opened)
 	}
 }
 
