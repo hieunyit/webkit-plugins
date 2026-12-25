@@ -10,6 +10,7 @@ import { reasonFormSchema, type ReasonValues } from '../lib/validation';
 import { argumentIssues, isRoot, manualParameters, scriptWriteProblems, toArguments, type ArgumentDraft, type ArgumentValues } from '../lib/scriptJobs';
 import { ScriptArguments } from './ScriptArguments';
 import { ScriptReview } from './ScriptReview';
+import { CatalogRootTargets } from './CatalogRootTargets';
 import { useCronHubLabels } from '../lib/labels';
 import { useScopeId } from '../lib/scope';
 import { formatDuration } from '../lib/format';
@@ -194,7 +195,10 @@ function RevisionSummary({ jobId, revisionId, activeRevisionId, approving }: { j
       <p className="font-medium">{t('job.revisionOption', { number: r.revision_number, state: L.revisionState(r.state) })}</p>
       {r.task_kind === 'script'
         ? <ScriptReview jobId={jobId} revision={r} activeRevisionId={activeRevisionId} approving={approving} />
-        : <p>{t('job.catalogOption', { task: r.catalog_id, taskVersion: r.catalog_version, policy: r.policy_id, policyVersion: r.policy_version })}</p>}
+        : <>
+          <p>{t('job.catalogOption', { task: r.catalog_id, taskVersion: r.catalog_version, policy: r.policy_id, policyVersion: r.policy_version })}</p>
+          <CatalogRootTargets root={r.root_target_ids ?? []} unreported={r.root_unreported_target_ids ?? []} />
+        </>}
       <p>{L.mode(r.mode)}{r.schedule ? ` · ${r.schedule}${r.timezone ? ` (${r.timezone})` : ''}` : ''}</p>
       <p>{t('job.targetCount', { count: r.target_ids.length })}</p>
       <p>{t('job.maxRunLine', { duration: formatDuration(r.max_run_seconds, t) })}</p>

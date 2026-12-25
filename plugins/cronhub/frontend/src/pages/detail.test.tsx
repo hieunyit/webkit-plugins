@@ -75,6 +75,48 @@ describe('JobDetailPage', () => {
     expect(rows[1]!.textContent).not.toContain('job.scriptAuthorApproved');
   });
 
+  it('shows which targets run the latest catalog revision as root, with their binding state (ADR 4.3)', async () => {
+    requestRaw.mockImplementation(async (path: string) => {
+      if (path === '/cronhub/jobs/job-1/revisions/r') return { data: { id: 'r', root_target_ids: ['x', 'z'], root_unreported_target_ids: [] } };
+      if (path === '/cronhub/runners') return { data: { items: [{ id: 'x', name: 'db-1', revoked_at: null, disabled_at: null }, { id: 'z', name: 'db-2', revoked_at: null, disabled_at: '2026-12-20T00:00:00Z' }] } };
+      if (path.endsWith('/revisions')) return { data: { items: [], total_size: 0 } };
+      return { data: job };
+    });
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    const notice = document.body.querySelector('[data-testid="catalog-root-targets"]');
+    expect(notice?.querySelector('[data-testid="root-badge"]')).not.toBeNull();
+    expect(notice?.textContent).toContain('job.catalogRoot.targets');
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/runners')).toBe(true);
+  });
+
+  it('shows no root notice for a catalog revision without root targets, nor for a script job', async () => {
+    requestRaw.mockImplementation(async (path: string) => {
+      if (path === '/cronhub/jobs/job-1/revisions/r') return { data: { id: 'r', root_target_ids: [], root_unreported_target_ids: [] } };
+      if (path.endsWith('/revisions')) return { data: { items: [], total_size: 0 } };
+      return { data: job };
+    });
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    expect(document.body.querySelector('[data-testid="catalog-root-targets"]')).toBeNull();
+    requestRaw.mockReset();
+    document.body.replaceChildren();
+    requestRaw.mockImplementation(async (path: string) => (path.endsWith('/revisions') ? { data: { items: [], total_size: 0 } } : { data: { ...job, task_kind: 'script', run_as: 'backup' } }));
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/jobs/job-1/revisions/r')).toBe(false);
+  });
+
+  it('badges a revision in the history that has root targets and not one without', async () => {
+    const rev = (id: string, n: number, root_target_ids: string[]) => ({ id, job_id: 'job-1', revision_number: n, state: 'approved', active: false, task_kind: 'catalog', root_target_ids, created_at: '2026-12-01T00:00:00Z' });
+    requestRaw.mockImplementation(async (path: string) => (path.endsWith('/revisions') ? { data: { items: [rev('r2', 2, ['x']), rev('r1', 1, [])], total_size: 2 } } : { data: job }));
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    const rows = [...document.body.querySelectorAll('table tbody tr')];
+    expect(rows[0]!.querySelector('[data-testid="root-badge"]')).not.toBeNull();
+    expect(rows[1]!.querySelector('[data-testid="root-badge"]')).toBeNull();
+  });
+
   it('shows not-found without a retry on 404', async () => {
     requestRaw.mockRejectedValue(problem(404, 'not_found'));
     await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');

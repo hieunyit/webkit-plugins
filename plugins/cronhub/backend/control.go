@@ -189,10 +189,10 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 			fields = append([]string{"version"}, scriptAuditFields[o.op]...)
 		}
 		if o.op == "approve" {
-			fields = append(fields, "approval_kind", "script_author_approved")
+			fields = append(fields, "approval_kind", "script_author_approved", "root_target_ids")
 		}
 		if o.op == "publish" {
-			fields = append(fields, "approval_kind", "script_author_approved")
+			fields = append(fields, "approval_kind", "script_author_approved", "root_target_ids")
 		}
 		// Script revisions (section 4.3): the account and the pinned version ride on every revision write and
 		// transition; a Manual run also records its values.
@@ -204,19 +204,19 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		}
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
-	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields(append([]string{"version", "revision_id", "approval_kind", "script_author_approved"}, revisionScriptAuditFields...)...))
+	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields(append([]string{"version", "revision_id", "approval_kind", "script_author_approved", "root_target_ids"}, revisionScriptAuditFields...)...))
 	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
 		fields := []string{"runner_id", "generation", "revision_id"}
 		if op == "start" {
-			fields = append(fields, "run_as", "script_digest")
+			fields = append(fields, "run_as", "script_digest", "code_ref")
 		}
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}
 	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report"} {
 		fields := []string{"runner_id", "generation", "revision_id", "job_id", "attempt_id"}
 		if op == "local_report" {
-			fields = append(fields, "run_as", "script_digest")
+			fields = append(fields, "run_as", "script_digest", "code_ref")
 		}
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}

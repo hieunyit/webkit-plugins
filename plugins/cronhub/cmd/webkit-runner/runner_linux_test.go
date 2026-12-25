@@ -64,10 +64,11 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 		calls = append(calls, action)
 		switch action {
 		case "heartbeat":
+			// The references and the root mark only (the fixture entry leaves uid at 0, managed-scripts.md 4.3).
 			tasks, ok := body["tasks"].([]any)
 			if !ok || len(tasks) != 1 {
 				t.Error("heartbeat did not advertise the catalog reference")
-			} else if ref := tasks[0].(map[string]any); len(ref) != 4 || ref["task_id"] != offer.TaskID ||
+			} else if ref := tasks[0].(map[string]any); len(ref) != 5 || ref["root"] != true || ref["task_id"] != offer.TaskID ||
 				ref["task_version"] != offer.TaskVersion || ref["policy_id"] != offer.PolicyID ||
 				ref["policy_version"] != offer.PolicyVersion {
 				t.Error("heartbeat disclosed more than catalog references or advertised an incorrect reference")
@@ -218,7 +219,7 @@ func TestRunnerRejectsCrossScopeAndRedirect(t *testing.T) {
 	if _, err := client.claim(t.Context(), nil); err == nil {
 		t.Fatal("claim accepted a different scope")
 	}
-	if err := client.heartbeat(t.Context(), []taskKey{}); err == nil || intercepted.Load() {
+	if err := client.heartbeat(t.Context(), []heartbeatTask{}); err == nil || intercepted.Load() {
 		t.Fatal("client followed a machine endpoint redirect")
 	}
 }

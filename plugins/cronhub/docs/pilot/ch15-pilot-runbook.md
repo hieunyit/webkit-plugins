@@ -605,8 +605,9 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
   signal for T1; for a Local root run it arrives with the report, possibly hours later. It is notified in every state.
 - **Act:** identify job, revision, approver and `approval_kind` (self or independent) in the audit; ask whether it was expected.
   If not: create `/etc/webkit-runner/deny-root` on the affected hosts, revoke the script version (6.4), pause the job, then
-  investigate. Root catalog tasks raise **no** such incident (they are not visible to the server): their control is the machine's
-  catalog and `allow_root`.
+  investigate. A root catalog entry (code reference `catalog:<task>@<version>/<policy>@<version>`) raises it too, at the first
+  start of each task version on a runner that marks the entry as root: there, create `deny-root`, remove or fix the entry in
+  the machine's catalog, and pause the job. The mark is the runner's own claim, so a compromised runner raises nothing.
 
 ### Playbook 6. DB saturation or 503s (R3, D5, D6)
 
@@ -637,7 +638,7 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 | **T25** | The runner still holds `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL` (a uid 0 process). A process that can see the bus reaches it through `/proc/<pid>/root` when its capabilities are a subset of the runner's; this includes ordinary non-root processes of any account. Other services and user sessions on a host do not hide the bus. Definitive fix: the **accepted ADR [runner-privilege.md](../architecture/runner-privilege.md)** (a runner without setuid capabilities), **still in progress**. Until then: give root services one capability outside the set (for example `CAP_WAKE_ALARM`) and `InaccessiblePaths=/run/dbus` where the bus is not needed. The internal host permission review finding (uid-0 runner with `CAP_SETUID`/`CAP_SETGID` reaching the bus via `/proc/<pid>/root`) is this threat |
 | **T26** | PID reuse: on kernels below 6.5 (every supported host except Ubuntu 24.04) the peer check reads the cgroup twice instead of using `SO_PEERPIDFD`; the double read narrows the window but does not close it. VM lab V6: with the launcher stalled, a reused PID that stayed inside the runner's cgroup made the launcher accept a foreign peer **16/16 on Ubuntu 20.04 and 11/11 on Rocky 8**. Needs a foreign uid 0 process and a process of the runner's unit that can fork until it gets the freed PID |
 | cgroup v1 swap | On cgroup v1 or hybrid (RHEL/Rocky/Alma 8 default, Ubuntu 20.04 default) swap is not bounded by the task memory limit (4.6) |
-| Root catalog tasks | Not visible to the server: no `root_new_digest`, no root badge. Only the machine's own catalog and `allow_root` control them (T13, [managed-scripts.md](../architecture/managed-scripts.md) 4.3 "Not covered"). |
+| Root catalog tasks | Visible to the server only as far as the runner reports them (`tasks[].root`, `catalog_root/1`): badge, audit and `root_new_digest` rest on the machine's own claim, a runner too old to report is shown as unreported, and a changed executable under the same task version raises nothing. The machine's catalog and `allow_root` stay the control (T13, [managed-scripts.md](../architecture/managed-scripts.md) 4.3 "Root catalog entries"). |
 | T1 | A holder of `cronhub:approve` and `cronhub:publish` can self-approve and publish a root script to opted-in machines; no real-time alert on the approval itself, the first signal is `root_new_digest` at the first root start |
 | T3, T4 | Arbitrary-SQL attacker or a TLS terminator trusted on both sides can forge a script: accepted for the pilot (D8) |
 | T14 | An offline Local runner keeps running a revoked version until its window ends |

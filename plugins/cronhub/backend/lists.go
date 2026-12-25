@@ -283,9 +283,10 @@ var listSpecs = []listSpec{
 		// validates them) and unique per runner, so policy_version closes the order as the tie-breaker.
 		path: "catalog", summary: "List CronHub runner catalog",
 		from: `cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id CROSS JOIN LATERAL jsonb_to_recordset(b.catalog)
- AS ref(task_id text,task_version text,policy_id text,policy_version text)`,
-		extra:   `b.revoked_at IS NULL AND b.disabled_at IS NULL`,
-		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id AS runner_id,ref.task_id,ref.task_version,ref.policy_id,ref.policy_version) x)`,
+ AS ref(task_id text,task_version text,policy_id text,policy_version text,root boolean)`,
+		extra: `b.revoked_at IS NULL AND b.disabled_at IS NULL`,
+		// root: the runner runs the entry as root (its heartbeat said so, advisory; managed-scripts.md 4.3).
+		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id AS runner_id,ref.task_id,ref.task_version,ref.policy_id,ref.policy_version,coalesce(ref.root,false) AS root) x)`,
 		keys:    []string{"r.id", "ref.task_id", "ref.task_version", "ref.policy_id", "ref.policy_version"},
 		schema: scopeSchema("r.scope_id", []query.SortTerm{
 			{Field: "runner_id", Column: "r.id"}, {Field: "task_id", Column: "ref.task_id"},

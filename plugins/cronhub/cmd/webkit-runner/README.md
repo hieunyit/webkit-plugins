@@ -459,7 +459,11 @@ Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 re
   those too, and logs the level it settled on. Only a 422 that names an unknown
   field steps down, and a runner below the full level tries the full one again
   every 10 minutes and after each credential renewal, so a server upgraded in
-  place is noticed without a restart. Without the profile (a server that has
+  place is noticed without a restart. The newest level adds `root: true` to each
+  catalog entry that runs as uid 0, and the capability `catalog_root/1`; a
+  server before root catalog reporting refuses the mark, and the runner then
+  sends the full level (profile included) without the marks. A machine without
+  root catalog entries never steps down for this. Without the profile (a server that has
   `long_run/1` but not the slots protocol) the runner still advertises `long_run/1`,
   so that server sends `max_run_seconds` and the ceiling and runs may last up to 6 h;
   the runner keeps one Central slot and checks attempt by attempt. Without

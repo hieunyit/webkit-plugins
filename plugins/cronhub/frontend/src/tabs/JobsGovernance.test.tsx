@@ -24,7 +24,9 @@ let jobs: Job[];
 let revisionAuthor: string;
 let inFlight: number;
 let activeMaxRun: number;
+let rootTargets: { root_target_ids?: string[]; root_unreported_target_ids?: string[] };
 beforeEach(() => {
+  rootTargets = {};
   document.body.replaceChildren();
   requestRaw.mockReset();
   state.granted = new Set();
@@ -35,7 +37,8 @@ beforeEach(() => {
   requestRaw.mockImplementation(async (path: string) => {
     if (path === '/cronhub/jobs') return { data: { items: jobs } };
     if (path === '/cronhub/runs') return { data: { items: [], total_size: inFlight } };
-    if (path.includes('/revisions/')) return { data: { id: path.split('/').pop(), max_run_seconds: path.endsWith('active-rev') ? activeMaxRun : 21600, job_id: 'j', revision_number: 2, state: 'submitted', active: false, catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_mode: 'pinned', target_ids: ['x'], schedule: null, timezone: null, offline_ttl_seconds: null, created_by: revisionAuthor, created_at: '2026-12-01T00:00:00Z' } };
+    if (path === '/cronhub/runners') return { data: { items: [{ id: 'x', name: 'db-1' }, { id: 'y', name: 'old-1' }] } };
+    if (path.includes('/revisions/')) return { data: { id: path.split('/').pop(), max_run_seconds: path.endsWith('active-rev') ? activeMaxRun : 21600, job_id: 'j', revision_number: 2, state: 'submitted', active: false, catalog_id: 'c', catalog_version: '1', policy_id: 'p', policy_version: '1', mode: 'central', target_mode: 'pinned', target_ids: ['x'], schedule: null, timezone: null, offline_ttl_seconds: null, created_by: revisionAuthor, created_at: '2026-12-01T00:00:00Z', ...rootTargets } };
     return { data: {} };
   });
 });
@@ -81,6 +84,33 @@ describe('approve dialog', () => {
     await settle();
     expect(document.body.querySelector('[data-testid="self-approval-notice"]')).toBeNull();
     expect(dialogText()).toContain('job.maxRunLine');
+  });
+});
+
+describe('root catalog targets (ADR 4.3)', () => {
+  it('badges the targets that run the catalog entry as root and warns about runners too old to say', async () => {
+    rootTargets = { root_target_ids: ['x'], root_unreported_target_ids: ['y'] };
+    jobs = [{ ...base, latest_state: 'approved' }];
+    await render(['cronhub:publish']);
+    await click(rowButton('actions.publish'));
+    await settle();
+    const root = document.body.querySelector('[data-testid="catalog-root-targets"]');
+    expect(root?.querySelector('[data-testid="root-badge"]')).not.toBeNull();
+    expect(root?.textContent).toContain('job.catalogRoot.targets');
+    expect(document.body.querySelector('[data-testid="catalog-root-unreported"]')?.textContent).toContain('job.catalogRoot.unreported');
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/runners')).toBe(true);
+  });
+
+  it('shows nothing when no target marks the entry and none is too old', async () => {
+    rootTargets = { root_target_ids: [], root_unreported_target_ids: [] };
+    jobs = [{ ...base, latest_state: 'submitted' }];
+    await render(['cronhub:approve']);
+    await click(rowButton('actions.approve'));
+    await settle();
+    expect(dialogText()).toContain('job.maxRunLine');
+    expect(document.body.querySelector('[data-testid="catalog-root-targets"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="catalog-root-unreported"]')).toBeNull();
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/runners')).toBe(false);
   });
 });
 

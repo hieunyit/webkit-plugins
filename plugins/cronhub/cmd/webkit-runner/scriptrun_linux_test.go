@@ -575,14 +575,14 @@ func TestHeartbeatBodyCarriesTheAdvertisement(t *testing.T) {
 	client.profile = &heartbeatProfile{Slots: 99}
 	client.advertise = s.advertisement
 	s.client = client
-	if err := client.heartbeat(t.Context(), []taskKey{}); err != nil {
+	if err := client.heartbeat(t.Context(), []heartbeatTask{}); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	caps, _ := bodies[0]["capabilities"].([]any)
 	profile, _ := bodies[0]["profile"].(map[string]any)
-	if !reflect.DeepEqual(caps, []any{slotsCapability, longRunCapability, cancelSignalCapability, taskLauncherCapability, managedScriptCapability}) {
+	if !reflect.DeepEqual(caps, []any{slotsCapability, longRunCapability, cancelSignalCapability, taskLauncherCapability, managedScriptCapability, catalogRootCapability}) {
 		t.Fatalf("capabilities %v", caps)
 	}
 	if profile["launcher"] != true || profile["root"] != true || profile["slots"] != float64(1) || profile["managed_scripts"] != true {

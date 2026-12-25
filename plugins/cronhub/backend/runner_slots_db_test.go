@@ -26,7 +26,7 @@ func (h *longRunHarness) slotRunnerWith(name string, slots int, capabilities ...
 func (r *longRunner) profile(p *runnerProfile) {
 	r.h.t.Helper()
 	m := r.base()
-	m.Tasks = []taskRef{{"system-check", "1", "standard", "1"}, {"system-check", "1", "standard", "2"}}
+	m.Tasks = tasksOf(taskRef{"system-check", "1", "standard", "1"}, taskRef{"system-check", "1", "standard", "2"})
 	m.Capabilities = r.cap
 	m.Profile = p
 	if code, _ := r.send("heartbeat", m); code != 204 {
@@ -226,7 +226,7 @@ func TestHeartbeatProfileIsValidatedStoredAndCleared(t *testing.T) {
 	}
 	for _, bad := range []runnerProfile{{Slots: ptr(0)}, {Slots: ptr(17)}, {MaxRunSeconds: ptr(59)}, {MaxRunSeconds: ptr(21601)}} {
 		m := r.base()
-		m.Tasks, m.Capabilities, m.Profile = []taskRef{}, r.cap, &bad
+		m.Tasks, m.Capabilities, m.Profile = []heartbeatTask{}, r.cap, &bad
 		if code, _ := r.send("heartbeat", m); code != 422 {
 			t.Fatalf("profile %+v: %d", bad, code)
 		}
