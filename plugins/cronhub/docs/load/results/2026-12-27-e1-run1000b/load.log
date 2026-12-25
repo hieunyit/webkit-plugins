@@ -1,0 +1,54 @@
+Webkit ref: cab60665d1f3c365026df46d9708bd38b2e1e0de (source: WEBKIT_REF override)
+Image cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-43fe7f7743e0 already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-e1-run1000b_default Creating 
+ Network cronhub-e1-run1000b_default Creating 
+ Network cronhub-e1-run1000b_default Created 
+ Network cronhub-e1-run1000b_default Created 
+ Container cronhub-e1-run1000b-redis-1 Creating 
+ Container cronhub-e1-run1000b-mailpit-1 Creating 
+ Container cronhub-e1-run1000b-db-1 Creating 
+ Container cronhub-e1-run1000b-mailpit-1 Created 
+ Container cronhub-e1-run1000b-redis-1 Created 
+ Container cronhub-e1-run1000b-db-1 Created 
+ Container cronhub-e1-run1000b-mailpit-1 Starting 
+ Container cronhub-e1-run1000b-db-1 Starting 
+ Container cronhub-e1-run1000b-redis-1 Starting 
+ Container cronhub-e1-run1000b-mailpit-1 Started 
+ Container cronhub-e1-run1000b-db-1 Started 
+ Container cronhub-e1-run1000b-redis-1 Started 
+ Container cronhub-e1-run1000b-redis-1 Running 
+ Container cronhub-e1-run1000b-db-1 Running 
+ Container cronhub-e1-run1000b-migrate-1 Creating 
+ Container cronhub-e1-run1000b-migrate-1 Created 
+ Container cronhub-e1-run1000b-webkit-1 Creating 
+ Container cronhub-e1-run1000b-webkit-1 Created 
+ Container cronhub-e1-run1000b-db-1 Waiting 
+ Container cronhub-e1-run1000b-db-1 Healthy 
+ Container cronhub-e1-run1000b-migrate-1 Starting 
+ Container cronhub-e1-run1000b-migrate-1 Started 
+ Container cronhub-e1-run1000b-migrate-1 Waiting 
+ Container cronhub-e1-run1000b-db-1 Waiting 
+ Container cronhub-e1-run1000b-redis-1 Waiting 
+ Container cronhub-e1-run1000b-redis-1 Healthy 
+ Container cronhub-e1-run1000b-db-1 Healthy 
+ Container cronhub-e1-run1000b-migrate-1 Exited 
+ Container cronhub-e1-run1000b-webkit-1 Starting 
+ Container cronhub-e1-run1000b-webkit-1 Started 
+ Container cronhub-e1-run1000b-webkit2-1 Creating 
+ Container cronhub-e1-run1000b-webkit2-1 Created 
+ Container cronhub-e1-run1000b-webkit2-1 Starting 
+ Container cronhub-e1-run1000b-webkit2-1 Started 
+ Container cronhub-e1-run1000b-webkit-run-f87f16e8021d Creating 
+ Container cronhub-e1-run1000b-webkit-run-f87f16e8021d Created 
+ Container cronhub-e1-run1000b-webkit-run-fee570612fda Creating 
+ Container cronhub-e1-run1000b-webkit-run-fee570612fda Created 
+2026/12/25 19:04:07 [run1000b] bootstrap: 1000 hosts against 2 replica(s)
+2026/12/25 19:04:17 [run1000b] bootstrap done in 9.7s (1000 enrolled)
+2026/12/25 19:04:26 [run1000b] 109 jobs published
+2026/12/25 19:04:26 [run1000b] measured window 12:08:00 .. 12:23:00
+2026/12/25 19:23:00 [run1000b] window finished: pausing 109 jobs and draining
+2026/12/25 19:24:01 [run1000b] drain: settled=true after 60.1s
+2026/12/25 19:24:34 [run1000b] done: 44 passed, 1 failed, 1 not measured; see /home/sysadmin/plugins/cronhub-dbpool/plugins/cronhub/docs/load/results/2026-12-27-e1-run1000b/summary.md
+2026/12/25 19:24:34 loadgen: one or more thresholds failed
