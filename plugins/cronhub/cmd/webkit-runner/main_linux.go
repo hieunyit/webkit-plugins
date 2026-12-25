@@ -182,6 +182,9 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if cfg, err = applyCatalogModel(cfg, processCapsFn); err != nil {
 		return err
 	}
+	if err := checkInProcessUnderSystemd(cfg.Execution.CatalogExec, os.ReadFile); err != nil {
+		return err
+	}
 	if euid != 0 && !cfg.Execution.catalogLauncher() {
 		return fmt.Errorf("%w: non-root runner (the %s user) has no uid drop and runs catalog entries through the launcher only; set execution.catalog_exec to \"launcher\"",
 			errCatalogInProcessWithoutSetuid, runnerUserName)

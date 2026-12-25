@@ -150,6 +150,8 @@ func TestSetupLauncherInstallDecisionMatrix(t *testing.T) {
 		"allow_root only":                {config{Execution: executionConfig{AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}}}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// This test is about what gets installed; the Phase 3 refusal of in_process has its own tests.
+			allowInProcessForTest(t)
 			s := newSetupRun(t)
 			if err := runSetup(tc.cfg, shippedConfigPath, s.deps(), &s.out); err != nil {
 				t.Fatal(err)

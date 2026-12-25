@@ -19,11 +19,21 @@ binary=/usr/local/bin/webkit-runner
 config=/etc/webkit-runner/runner.json
 osrelease=/etc/os-release
 dockerenv=/.dockerenv
+unitdir=/etc/systemd/system
+sbinpath=/usr/sbin:/sbin
+nologin_default=/usr/sbin/nologin
+runner_user=webkit-runner
+
+# useradd, groupadd and adduser live in sbin, which a package manager's PATH has but a plain `sh` may not.
+if [ -n "$sbinpath" ]; then
+	PATH="$PATH:$sbinpath"
+	export PATH
+fi
 
 systemctl daemon-reload || true
 
 # Order (docs/architecture/runner-privilege.md 3.3, Q9): setup, then the launcher restart, then the drain probe and the
-# runner restart. Phase 3 will create the webkit-runner user before setup. Re-running this script after a failure
+# runner restart. Phase 3 (step 2c) creates the webkit-runner user after the Phase 2 flip. Re-running this script after a failure
 # (`dpkg --configure -a`, or by hand) does everything that is still open.
 #
 # 1. `setup` validates runner.json with the NEW binary (the binary is already replaced; the old runner process keeps
@@ -87,45 +97,49 @@ fi
 #    That lab ran in containers only (cgroup v2, no SELinux); Rocky 8/9 rely on the 2026-12-24 VM lab for the helper path.
 #    SELinux and cgroup v1 are not covered by the catalog-launcher lab.
 flipped=0
+# flip_gate LABEL STAY: the checks both flips share (Phase 2 "catalog-launcher flip", Phase 3 "runner-user flip"). The
+# Phase 3 flip uses the same lab list: Phase 3 is built on the Phase 2 launcher model and its lab (lab/phase3).
 flip_gate() {
+	label=$1
+	stay=$2
 	if [ ! -e "$config" ]; then
-		echo "webkit-runner: catalog-launcher flip skipped: no $config yet" >&2
+		echo "webkit-runner: $label skipped: no $config yet" >&2
 		return 1
 	fi
 	if grep -Eq '"catalog_exec"[[:space:]]*:[[:space:]]*"in_process"' "$config"; then
-		echo "webkit-runner: catalog-launcher flip skipped: $config pins execution.catalog_exec \"in_process\" (operator opt-out)" >&2
+		echo "webkit-runner: $label skipped: $config pins execution.catalog_exec \"in_process\" (operator opt-out)" >&2
 		return 1
 	fi
 	if systemd-detect-virt --container --quiet 2>/dev/null || [ -e "$dockerenv" ]; then
-		echo "webkit-runner: catalog-launcher flip skipped: running in a container (it keeps in_process)" >&2
+		echo "webkit-runner: $label skipped: running in a container (it keeps in_process)" >&2
 		return 1
 	fi
 	if [ ! -r "$osrelease" ]; then
-		echo "webkit-runner: catalog-launcher flip skipped: cannot read $osrelease to identify the distribution" >&2
+		echo "webkit-runner: $label skipped: cannot read $osrelease to identify the distribution" >&2
 		return 1
 	fi
 	distro=$( . "$osrelease" >/dev/null 2>&1; echo "${ID:-unknown}:${VERSION_ID:-unknown}" )
 	case "$distro" in
 	ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|debian:11|debian:12|rocky:8|rocky:8.*|rocky:9|rocky:9.*) ;;
 	*)
-		echo "webkit-runner: catalog-launcher flip skipped: $distro is not in the list the Q11 latency gate passed on (ubuntu 20.04/22.04/24.04, debian 11/12, rocky 8/9); the host stays on in_process" >&2
+		echo "webkit-runner: $label skipped: $distro is not in the list the Q11 latency gate passed on (ubuntu 20.04/22.04/24.04, debian 11/12, rocky 8/9); the host $stay" >&2
 		return 1
 		;;
 	esac
 	sdver=$(systemctl --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p')
 	case "$sdver" in
 	''|*[!0-9]*)
-		echo "webkit-runner: catalog-launcher flip skipped: cannot read the systemd version" >&2
+		echo "webkit-runner: $label skipped: cannot read the systemd version" >&2
 		return 1
 		;;
 	esac
 	if [ "$sdver" -lt 239 ]; then
-		echo "webkit-runner: catalog-launcher flip skipped: systemd $sdver is older than 239" >&2
+		echo "webkit-runner: $label skipped: systemd $sdver is older than 239" >&2
 		return 1
 	fi
 	return 0
 }
-if flip_gate; then
+if flip_gate "catalog-launcher flip" "stays on in_process"; then
 	if "$binary" setup --catalog-launcher --no-restart --config "$config"; then
 		flipped=1
 	else
@@ -134,6 +148,67 @@ webkit-runner: the catalog-launcher flip did not happen (see above): a check fai
 host stays on in_process (or keeps the drop-in of an earlier flip). The package install continues. After fixing the
 cause, run '$binary setup --catalog-launcher --no-restart --config $config' (or '--check' to see the checks) and
 restart the runner through a drain.
+MSG
+	fi
+fi
+
+# 2c. The Phase 3 flip (runner-privilege.md 3.3 and 3.5, OQ2; sub-PR 3D): create the system user `webkit-runner`, then
+# `setup --runner-user --no-restart` installs the drop-in that runs the runner as that user with no capability at all;
+# the single restart of step 3 applies it. Like the Phase 2 flip it is best effort: a skip or a failed check never fails
+# the package, the host stays on Phase 2 and the reason is printed. It is idempotent. This build is released only when the
+# owner's gate (OQ2) is met: no in_process runner in the fleet view, at least 30 days after the Phase 2 release, and a
+# green Phase 3 lab.
+#
+# Skipped, with the reason on stderr, and the user is not created either:
+#  - the Phase 2 drop-in is not installed (the Phase 2 flip was skipped or failed: Phase 3 builds on it);
+#  - the checks of flip_gate: no runner.json, runner.json pins "catalog_exec": "in_process", a container (the image keeps
+#    in_process), a distribution outside the lab list, systemd < 239.
+# The user is never added to another group, has no login shell and no home directory (/nonexistent).
+phase3=0
+phase3_gate() {
+	if [ ! -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
+		echo "webkit-runner: runner-user flip skipped: the Phase 2 drop-in 10-catalog-launcher.conf is not installed (Phase 3 builds on it); the host stays on Phase 2" >&2
+		return 1
+	fi
+	flip_gate "runner-user flip" "stays on Phase 2"
+}
+# ensure_runner_user creates the group and the user when they are missing: useradd and groupadd (Debian, Ubuntu, Rocky),
+# else adduser and addgroup (Debian's tools, when the shadow ones are not there). A system uid, no login shell.
+ensure_runner_user() {
+	nologin=$(command -v nologin 2>/dev/null || echo "$nologin_default")
+	if ! getent group "$runner_user" >/dev/null 2>&1; then
+		if command -v groupadd >/dev/null 2>&1; then
+			groupadd --system "$runner_user" || return 1
+		elif command -v addgroup >/dev/null 2>&1; then
+			addgroup --system "$runner_user" || return 1
+		else
+			echo "webkit-runner: neither groupadd nor addgroup is available" >&2
+			return 1
+		fi
+	fi
+	if ! getent passwd "$runner_user" >/dev/null 2>&1; then
+		if command -v useradd >/dev/null 2>&1; then
+			useradd --system --gid "$runner_user" --no-create-home --home-dir /nonexistent --shell "$nologin" "$runner_user" || return 1
+		elif command -v adduser >/dev/null 2>&1; then
+			adduser --system --ingroup "$runner_user" --no-create-home --home /nonexistent --shell "$nologin" "$runner_user" || return 1
+		else
+			echo "webkit-runner: neither useradd nor adduser is available" >&2
+			return 1
+		fi
+	fi
+	return 0
+}
+if phase3_gate; then
+	if ! ensure_runner_user; then
+		echo "webkit-runner: could not create the user $runner_user; the host stays on Phase 2. Create it by hand (README, Phase 3) and run '$binary setup --runner-user --no-restart --config $config'." >&2
+	elif "$binary" setup --runner-user --no-restart --config "$config"; then
+		phase3=1
+	else
+		cat >&2 <<MSG
+webkit-runner: the runner-user flip did not happen (see above): a check failed, and setup took back anything it had
+written, so this host stays on Phase 2. The package install continues. After fixing the cause, run
+'$binary setup --runner-user --check --config $config' to see the checks, then
+'$binary setup --runner-user --no-restart --config $config', and restart the runner through a drain.
 MSG
 	fi
 fi
@@ -174,4 +249,7 @@ MSG
 esac
 if [ "$rc" != 0 ] && [ "$flipped" = 1 ]; then
 	echo "The catalog-launcher drop-in is installed: the runner gets it (and loses CAP_SETUID) at its next start." >&2
+fi
+if [ "$rc" != 0 ] && [ "$phase3" = 1 ]; then
+	echo "The runner-user drop-in is installed: the runner becomes the user $runner_user (no capability) at its next start. Undo with '$binary setup --runner-user --undo --config $config'." >&2
 fi

@@ -53,6 +53,9 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 				"Remove User=/Group= from the unit, or remove catalog_exec from runner.json", catalogExecInProcess, runnerUnit, userSet, causeSystemd255)
 		}
 	}
+	if err := setupInProcessRefusal(cfg, deps); err != nil {
+		return err
+	}
 	if !setupNeedsLauncher(cfg) {
 		installed := false
 		for _, path := range []string{socket, service} {

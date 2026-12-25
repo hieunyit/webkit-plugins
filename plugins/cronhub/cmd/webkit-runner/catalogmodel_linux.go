@@ -29,6 +29,48 @@ const exitCatalogModel = 8
 // errCatalogInProcessWithoutSetuid is wrapped with the cause (catalogModelCause), which names the way out.
 var errCatalogInProcessWithoutSetuid = errors.New("execution.catalog_exec is \"in_process\", but the runner does not hold CAP_SETUID: it cannot run catalog entries in process")
 
+// refuseInProcessUnderSystemd is the Phase 3 release switch of runner-privilege.md 3.1 ("Deprecating in-runner catalog
+// execution"): a runner whose own cgroup is the unit's refuses the in-process catalog model. It is a build-time
+// setting (true in the Phase 3 release, where this code ships; the package variable exists only so tests can flip it),
+// not a check of the 20-runner-user.conf drop-in. A drop-in check would leave every host that did not flip (the
+// operator pinned in_process, or a distribution outside the lab list) in a state Phase 3 exists to remove, and a file
+// that a later edit removes would silently re-enable the in-process uid drop. The container keeps in_process (Q2):
+// its cgroup is not the unit's. A host that is still in_process is caught earlier, by plain `setup` (setupInProcessRefusal), so
+// packaging/postinst never restarts the runner into this refusal; the release gate (OQ2) guarantees no fleet host
+// is in that state.
+var refuseInProcessUnderSystemd = true
+
+// runnerUnitCgroup is the cgroup of the runner's own unit.
+const runnerUnitCgroup = "/system.slice/" + runnerUnit
+
+// errCatalogInProcessUnderSystemd: exit status exitCatalogModel too (RestartPreventExitStatus=: a restart cannot help).
+var errCatalogInProcessUnderSystemd = errors.New("the catalog model is \"in_process\", which this release refuses under systemd (the runner's cgroup is " + runnerUnitCgroup + ")")
+
+// checkInProcessUnderSystemd refuses the resolved model "in_process" when the runner runs in its unit's cgroup. The
+// presence of /run/systemd/system is no test: the unit hides it.
+func checkInProcessUnderSystemd(model string, read func(string) ([]byte, error)) error {
+	if !refuseInProcessUnderSystemd || model != catalogExecInProcess || ownCgroup(read) != runnerUnitCgroup {
+		return nil
+	}
+	return fmt.Errorf("%w: set execution.catalog_exec to \"launcher\" (or remove it and run `webkit-runner setup --catalog-launcher`); only the container image keeps in_process", errCatalogInProcessUnderSystemd)
+}
+
+// setupInProcessRefusal is the early failure of plain `setup` for a host that the refusal above would stop: an
+// explicit pin, or no pin while the unit still holds CAP_SETUID (no Phase 2 drop-in), so the default is in_process.
+// Nothing is changed and postinst stops before it restarts anything.
+func setupInProcessRefusal(cfg config, deps setupDeps) error {
+	if !refuseInProcessUnderSystemd || cfg.Execution.CatalogExec == catalogExecLauncher {
+		return nil
+	}
+	way := "run `webkit-runner setup --catalog-launcher` (Phase 2) first"
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		way = "remove execution.catalog_exec from runner.json (or set \"launcher\") and run `webkit-runner setup --catalog-launcher`"
+	} else if caps, err := deps.show("CapabilityBoundingSet", runnerUnit); err != nil || !boundingSetHoldsSetuid(caps) {
+		return nil
+	}
+	return fmt.Errorf("this release refuses the in-process catalog model under systemd, and this machine would run it: %s. The running runner was not touched", way)
+}
+
 // procCaps is CAP_SETUID in this process's effective and bounding sets (/proc/self/status CapEff and CapBnd).
 type procCaps struct {
 	effSetuid, bndSetuid bool

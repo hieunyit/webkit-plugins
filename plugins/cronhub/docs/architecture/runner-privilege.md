@@ -796,6 +796,24 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     0700 and files 0600; it prints every change and is idempotent. The default directory is accepted (OQ3).
   - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,
     `STATE-REFUSE`, `ROLLBACK`, `UPGRADE`) stop skipping and become runnable.
+- **3D (release wiring): built, pending release gate (OQ2).** Merges only when the gate of OQ2 is met (no `in_process`
+  runner in the fleet view, at least 30 days after the Phase 2 release, a green Phase 3 lab; the owner's fallback date
+  only for a machine that blocks for more than 2 weeks). Checklist: `docs/release/phase3-notes.md`. Nothing in it is
+  inert after the merge, which is why it is held.
+  - `packaging/postinst` step 2c, after the Phase 2 flip and before the single drain probe and restart: when the Phase 2
+    drop-in is installed, and the shared `flip_gate` passes (runner.json exists and does not pin `in_process`, not a
+    container, a distribution of the lab list, systemd 239 or later), it creates the group and user `webkit-runner`
+    idempotently (`useradd`/`groupadd`, else `adduser`/`addgroup`; system uid, `--no-create-home`, home `/nonexistent`,
+    shell `nologin`, no other group) and runs `webkit-runner setup --runner-user --no-restart`. A skip, a failed
+    creation or a failed flip prints why and never fails the install; the host stays on Phase 2 (setup takes back what it
+    wrote, and the user is harmless). The user is not created on a host that fails a gate.
+  - The runner refuses `in_process` when its own cgroup is `/system.slice/webkit-runner.service` (exit status 8, in
+    `RestartPreventExitStatus=`). The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
+    release), not a check of the Phase 3 drop-in: a drop-in check would leave exactly the hosts that did not flip (pinned
+    `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
+    is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or
+    no pin while the unit still holds `CAP_SETUID`), so `postinst` stops before it restarts anything and the old runner
+    keeps running. That failing `setup` is the straggler outcome that OQ2 expects.
 
 ## 4. Owner decisions
 

@@ -847,12 +847,34 @@ flip again unless `"execution": { "catalog_exec": "in_process" }` is pinned in `
 older runner and launcher refuse a `runner.json` with the pin). On a host that still runs an older release, add the pin immediately before installing the new package, or upgrade first, then run `--undo` and add the pin. Writable paths that entries need in process go back into a
 `ReadWritePaths=` override of `webkit-runner.service`.
 
-### Phase 3: the runner as the user `webkit-runner` (opt-in for now)
+### Phase 3: the runner as the user `webkit-runner`
 
 `webkit-runner setup --runner-user` runs the runner as the unprivileged system user `webkit-runner` with no capability
-(`docs/architecture/runner-privilege.md` 2.3, 3.5). **Nothing runs it automatically yet**: the package does not create
-the user and `postinst` does not call it (sub-PR 3D, held until at least 30 days after the Phase 2 release, with no
-`in_process` runner left in the fleet view and a green Phase 3 lab). It is for pilot machines and the lab.
+(`docs/architecture/runner-privilege.md` 2.3, 3.5). It is opt-in by hand on a build before the Phase 3 release; **the
+Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" below). That release waits for the owner's gate
+(OQ2): no `in_process` runner in the fleet view, at least 30 days after the Phase 2 release, and a green Phase 3 lab.
+
+#### Upgrade to Phase 3 (the release with the `postinst` step)
+
+1. **Server before runners.** Deploy and approve the server (plugin) release first, then upgrade runners.
+2. Every runner must already be on Phase 2 (drop-in `10-catalog-launcher.conf`; `catalog_launcher/1` in the fleet view). A
+   host that is still `in_process` (a pin in `runner.json`, an unlisted distribution) makes plain `setup` fail early: the
+   package prints why, restarts nothing and the old runner keeps running. Fix it first: remove `catalog_exec` or set
+   `"launcher"` and run `webkit-runner setup --catalog-launcher`. A runner that keeps `in_process` under systemd refuses to
+   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only the container image keeps `in_process`.
+3. Install the package. After the Phase 2 flip, `postinst` creates the group and user `webkit-runner` if missing (system
+   uid, no login shell, no home, no other group) and runs `webkit-runner setup --runner-user --no-restart`, then restarts
+   the runner once through the drain probe. It does this only when the Phase 2 drop-in is installed, `runner.json` does
+   not pin `in_process`, the host is not a container, is on the lab list (Ubuntu 20.04/22.04/24.04, Debian 11/12,
+   Rocky 8/9) and has systemd 239 or later. Otherwise it prints "runner-user flip skipped" with the reason and the host
+   stays on Phase 2. A failed flip does not fail the install either ("runner-user flip did not happen"); fix the cause,
+   check with `webkit-runner setup --runner-user --check`, and run the flip by hand.
+4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
+   Phase 2 notes. Verify the result with the pilot runbook row P12.
+5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
+   tmpfiles file and the socket variant, starts the runner as root). The user is left in place. To go back below Phase 3
+   also run `webkit-runner setup --catalog-launcher --undo` afterwards (it is refused while the Phase 3 drop-in exists), then
+   follow the Phase 2 rollback.
 
 Prerequisites: the Phase 2 switch is done (the launcher model is required), and you created the user yourself (setup never
 creates it): `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner`.

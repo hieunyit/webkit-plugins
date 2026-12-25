@@ -455,7 +455,8 @@ func TestSetupNamesTheSystemd255CauseForUserOnTheRunnerUnit(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	f.wantCalls()
-	// Without User= nothing is said.
+	// Without User= nothing is said (the Phase 3 refusal of in_process has its own tests).
+	allowInProcessForTest(t)
 	g := newFlipRun(t)
 	g.out.Reset()
 	if err := runSetup(pinned, shippedConfigPath, g.setupRun.deps(), &g.out); err != nil || strings.Contains(g.out.String(), "User=") {
