@@ -45,7 +45,7 @@ it off is in 4.7); container runners (catalog tasks only, no launcher).
 
 Two notes on G3:
 
-- The D2 value is the [thresholds.md](../load/thresholds.md) gate, >= 99.5 %, for G3 and for the waves (the earlier "99 %" was
+- The D2 value is the [thresholds.md](../load/thresholds.md) gate, >= 99.5 %, for G3 and for the waves (HA drill: H6; the earlier "99 %" was
   approximate). The 300-host re-check on `c20e969` measured 100.00 % (G3 met).
 - Rerun4 did not clear every gate at 300 hosts: R3 failed against the 60 % gate and D2 failed. The owner has accepted R3 of
   **73-79 % at 300 hosts** for the pilot, with monitoring (section 5). That acceptance covers R3 only. Every other gate in
@@ -380,7 +380,7 @@ Per [runner README](../../cmd/webkit-runner/README.md) "Local (offline) schedule
 | Watch | Source | Healthy | Act when |
 |---|---|---|---|
 | **R3** DB CPU | DB host CPU monitoring: 10-minute mean of all postgres processes as % of one core (P2) | up to 60 % through wave 3; **73-79 % expected at 300**; see 3.3 per wave | above 79 %: investigate, add no hosts; **85 %: stop the rollout immediately** (7, playbook 6) |
-| **D2** in-minute claim | Appendix A queries Q1 (share claimed in the minute) and Q2 (`core.jobs` start lag of `cronhub.dispatch`) | >= 99.5 % | below 99.5 %: playbook 1 |
+| **D2** in-minute claim | Appendix A queries Q1 (share claimed in the minute) and Q2 (`core.jobs` start lag of `cronhub.dispatch`) | >= 99.5 % | below 99.5 %: playbook 1 (outside the HA drill; during the drill H6 applies ([thresholds.md](../load/thresholds.md) §6)) |
 | **D5** 5xx | Webkit access log; rerun4 reports 503 `plugin_unavailable` with `reason=concurrency` (cap 64 in flight) | 0 | any in normal or burst: playbook 6 |
 | **D6** 401/403, UI 503 | same | 0 | any |
 | **D1** drain | time from tick to last claim | <= 30 s | above 30 s |
@@ -565,7 +565,7 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
   (e) `jobs.concurrency` below 3 (2.3).
 - **Check:** NTP offset on app servers and DB (under 100 ms); Appendix A Q1 and Q2 (start lag of `cronhub.dispatch`); runner online; which minutes.
 - **Act:** fix the clock; do not raise the tolerance. A missed minute is never replayed ("no catch-up"); run affected jobs
-  manually if the owner decides. Stop adding hosts while D2 < 99.5 %.
+  manually if the owner decides. Stop adding hosts while D2 < 99.5 % (outside the HA drill; during the drill H6 applies ([thresholds.md](../load/thresholds.md) §6)).
 
 ### Playbook 2. CronHub `pending_approval` after a deploy
 
@@ -652,7 +652,7 @@ no open critical incident without an owner; one HA drill passed (if 2 replicas);
 **Data to collect (per wave, kept in a results directory with the rerun4 layout, no secrets):**
 
 1. Commit SHAs (plugin, Webkit pin), runner version, host spec, DB spec, and distro/kernel/systemd/cgroup per host group.
-2. Per-gate pass/fail with numbers: D1, D2 (Appendix A Q1 and the Q2 `core.jobs` start-lag series), D3-D7, latency p95 by class, R1-R5, H1-H5, with
+2. Per-gate pass/fail with numbers: D1, D2 (Appendix A Q1 and the Q2 `core.jobs` start-lag series), D3-D7, latency p95 by class, R1-R5, H1-H6, with
    `NOT MEASURED` where not measured.
 3. DB: CPU as % of one core from the DB host (P2) against the estimate of 3.3, DB ms per request, commits and WAL per request, `pg_stat_statements` top groups
    (compare with rerun4 section 4), connections.

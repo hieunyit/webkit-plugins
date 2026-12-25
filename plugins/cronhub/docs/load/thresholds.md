@@ -1,6 +1,6 @@
 # CronHub CH14 load, HA and rollback thresholds
 
-**Status: proposed — pending owner approval.** Written and committed before any measured run, as
+**Status: proposed — pending owner approval.** Revision 2026-12-25: gate H6 added (owner decision); all other gates unchanged. Written and committed before any measured run, as
 `cronhub-acceptance.md` ("Tải mô phỏng") requires. The numbers are a-priori targets derived from the plan
 (`plugin-cronhub.md` lines 155-167), the Webkit `standard` plugin tier (DB pool 4, concurrency 64, rate limit 500 req/s,
 burst 1000), the runner defaults (`webkit-runner`: heartbeat 15 s, claim poll `poll_seconds`, check every 2 s while a task
