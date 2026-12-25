@@ -78,8 +78,8 @@
       "reenroll": "Đăng ký lại runner {{name}}"
     },
     "consequence": {
-      "disable": "Runner ngừng nhận việc mới. Các lần chạy đang diễn ra không bị ngắt.",
-      "revoke": "Thông tin xác thực của runner bị vô hiệu vĩnh viễn và không thể hoàn tác; hãy đăng ký runner mới để thay thế.",
+      "disable": "Thu hồi thông tin xác thực của runner ngay lập tức. Các lần chạy đang diễn ra bị dừng trong khoảng 2 phút và kết thúc ở trạng thái không rõ (cần đối soát). Hãy rút việc khỏi máy trước. Đăng ký lại để đưa runner trở lại.",
+      "revoke": "Thông tin xác thực hiện tại của runner bị vô hiệu vĩnh viễn. Runner chỉ quay lại được bằng cách Đăng ký lại, khi đó cấp mã đăng ký mới.",
       "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
     },
     "noOwnServiceAccount": "Bạn chưa sở hữu tài khoản dịch vụ nào đang hoạt động. Để đăng ký runner, bạn phải là chủ của một tài khoản dịch vụ có quyền cronhub:runner trên không gian làm việc này. Hãy tạo mới hoặc nhờ quản trị viên.",
@@ -89,7 +89,29 @@
     "tokenCopyFailed": "Không sao chép được. Hãy chọn mã và sao chép thủ công.",
     "tokenDone": "Tôi đã lưu mã",
     "tokenReplayed": "Mã đăng ký của yêu cầu này đã được hiển thị một lần và không thể hiển thị lại. Nếu bị mất, hãy đăng ký lại runner để cấp mã mới.",
-    "reenrollForbidden": "Đăng ký lại bị từ chối. Tài khoản dịch vụ gắn với runner này phải do bạn sở hữu; hãy nhờ chủ sở hữu hoặc quản trị viên."
+    "reenrollForbidden": "Đăng ký lại bị từ chối. Tài khoản dịch vụ gắn với runner này phải do bạn sở hữu; hãy nhờ chủ sở hữu hoặc quản trị viên.",
+    "capability": {
+      "task_launcher": "Trình khởi chạy tác vụ khả dụng",
+      "catalog_launcher": "Tác vụ danh mục chạy qua trình khởi chạy tác vụ",
+      "managed_script": "Script được quản lý",
+      "long_run": "Hỗ trợ chạy dài",
+      "slots": "Số slot song song",
+      "local_schedule": "Lịch chạy cục bộ",
+      "local_overlap": "Chính sách chồng lịch cục bộ",
+      "memory_max": "Giới hạn bộ nhớ"
+    },
+    "catalogModel": {
+      "launcher": "Trình khởi chạy tác vụ (hoạt động tốt)",
+      "launcher_unavailable": "Trình khởi chạy tác vụ (không khả dụng)",
+      "in_process_launcher": "Chạy trong tiến trình runner (có trình khởi chạy cho script và root)",
+      "in_process": "Chạy trong tiến trình runner"
+    },
+    "detailTitle": "Runner {{name}}",
+    "catalogExecution": "Thực thi tác vụ danh mục",
+    "capabilities": "Khả năng",
+    "noCapabilities": "Runner này không báo khả năng nào.",
+    "launcherUnavailableBadge": "Trình khởi chạy không khả dụng",
+    "launcherUnavailableHint": "Mô hình danh mục là trình khởi chạy tác vụ nhưng không kết nối được tới nó (theo nhịp tim gần nhất của runner); công việc danh mục không thể khởi chạy trên runner này."
   },
   "job": {
     "slug": "Tên công việc",
