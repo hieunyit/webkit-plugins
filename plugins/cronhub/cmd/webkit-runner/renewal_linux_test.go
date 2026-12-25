@@ -31,6 +31,9 @@ type renewalFixture struct {
 	delays          []time.Duration
 	onSleep         func()
 	onHeartbeat     func()
+	// onClaim, when set, makes the server answer a claim with "nothing to do" and report it. A fixture without it
+	// stays strict: a claim is an unexpected request.
+	onClaim func()
 }
 
 func newRenewalFixture(t *testing.T) *renewalFixture {
@@ -54,6 +57,14 @@ func newRenewalFixture(t *testing.T) *renewalFixture {
 				f.onHeartbeat()
 			}
 			w.WriteHeader(status)
+			return
+		}
+		if f.onClaim != nil && strings.HasSuffix(req.URL.Path, "/claim") {
+			f.mu.Lock()
+			f.requests--
+			f.mu.Unlock()
+			f.onClaim()
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if req.URL.Path != "/api/v1/auth/machine-renewals" {

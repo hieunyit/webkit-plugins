@@ -31,9 +31,21 @@ type taskRef struct {
 	PolicyID      string `json:"policy_id"`
 	PolicyVersion string `json:"policy_version"`
 }
+
+// heartbeatTask is one catalog entry of a heartbeat. Root says the runner runs this entry as uid 0 through its
+// launcher (managed-scripts.md 4.3). It is advisory, like profile.root: the runner holds runner.json and a compromised
+// runner can lie. A server before this field refuses the member (strict decoding), and the runner then repeats the
+// heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, and only from a heartbeat that carries
+// catalog_root/1 (the runner sends both together), so the catalog of a runner without root entries is exactly what it
+// was before the field existed.
+type heartbeatTask struct {
+	taskRef
+	Root bool `json:"root,omitempty"`
+}
+
 type machineMessage struct {
-	Tasks    []taskRef `json:"tasks,omitempty"`
-	Sequence *int      `json:"seq,omitempty"`
+	Tasks    []heartbeatTask `json:"tasks,omitempty"`
+	Sequence *int            `json:"seq,omitempty"`
 	// RenewalNo is the lease-renewal fence: one more than the last renewal the server accepted for the attempt.
 	RenewalNo *int          `json:"renewal_no,omitempty"`
 	Protocol  int           `json:"protocol_version"`
@@ -286,8 +298,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					if len(m.Tasks) > 128 {
 						return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
 					}
+					// The same reference twice is refused whatever its root flags say, so an entry is root or not, never both.
 					seen := make(map[taskRef]bool, len(m.Tasks))
-					for i, task := range m.Tasks {
+					for i, entry := range m.Tasks {
+						task := entry.taskRef
 						if seen[task] {
 							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task")
 						}
@@ -295,6 +309,13 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
 						}
 						seen[task] = true
+					}
+					// A root mark counts only from a runner that says it marks every root entry (catalog_root/1): a
+					// target is then either reported (marks trusted as the runner's claim) or unreported, never both.
+					if !slices.Contains(m.Capabilities, catalogRootCapability) {
+						for i := range m.Tasks {
+							m.Tasks[i].Root = false
+						}
 					}
 					catalog, e := json.Marshal(m.Tasks)
 					if e != nil {
@@ -355,7 +376,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if evidence {
 					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}
 					if op == "start" {
-						extra, e := machineScriptAudit(ctx, tx, m.Revision)
+						extra, e := machineScriptAudit(ctx, tx, m.Revision, m.Runner)
 						if e != nil {
 							return e
 						}
@@ -818,9 +839,14 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 			return reply, false, err
 		}
 		ok, err := ledger.Ingest(ctx, tx, m.address(), ledger.Event{SourceID: m.Event, Status: ledger.Running, At: now}, now)
-		if err == nil && ok && rootScript {
-			// The first start of this code, account and arguments as root on this runner opens root_new_digest (4.3).
-			err = recordRootStart(ctx, tx, m.Runner, m.Attempt, m.Execution, now)
+		if err == nil && ok {
+			// The first start of this code, account and arguments as root on this runner opens root_new_digest (4.3):
+			// a root script revision, or a catalog entry this runner advertises as root.
+			if rootScript {
+				err = recordRootStart(ctx, tx, m.Runner, m.Attempt, m.Execution, now)
+			} else {
+				err = recordRootCatalogStart(ctx, tx, m.Runner, m.Attempt, m.Revision, now)
+			}
 		}
 		return reply, ok, err
 	}

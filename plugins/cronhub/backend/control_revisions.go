@@ -17,7 +17,19 @@ var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog
  ` + revisionScriptColumns + `,
  sub.submitted_at,a.decided_at,pub.published_at,
  ` + approvalKindExpr("a") + ` AS approval_kind,(CASE WHEN a.decision='approve' THEN a.script_author_approved END) AS script_author_approved,j.active_revision_id IS NOT DISTINCT FROM r.id AS active,
- ` + revisionStateExpr + ` AS state`
+ ` + revisionStateExpr + ` AS state,
+ ` + rootTargetColumns
+
+// rootTargetColumns say, for a catalog revision, which targets would run its entry as root (managed-scripts.md 4.3):
+// root_target_ids are the targets whose last heartbeat advertised the entry with root true, root_unreported_target_ids
+// the targets that opted in to root (profile.root) but run a runner too old to report root catalog entries
+// (no catalog_root/1), so the badge cannot be trusted for them. Both are null for a script revision, whose run_as says
+// it. They read the bindings as they are now: advisory, like profile.root, because the runner holds runner.json.
+const rootTargetColumns = `CASE WHEN r.task_kind='` + taskKindCatalog + `' THEN (SELECT coalesce(array_agg(b.runner_id ORDER BY b.runner_id),'{}')
+   FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND ` + catalogRootSQL + `) END AS root_target_ids,
+ CASE WHEN r.task_kind='` + taskKindCatalog + `' THEN (SELECT coalesce(array_agg(b.runner_id ORDER BY b.runner_id),'{}')
+   FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND b.profile @> '{"root":true}'::jsonb
+   AND NOT b.capabilities @> ARRAY['` + catalogRootCapability + `']) END AS root_unreported_target_ids`
 
 const revisionStateExpr = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
       WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END)`

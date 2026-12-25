@@ -128,6 +128,14 @@
     "noRevisions": "No revisions are available.",
     "compareRevision": "Compare revision with active",
     "catalogOption": "{{task}} @{{taskVersion}} · {{policy}} @{{policyVersion}}",
+    "catalogRoot": {
+      "targets_one": "Runs as root on {{names}}: that machine says it runs this catalog entry as root. Approve it as if you were giving it a root shell.",
+      "targets_other": "Runs as root on {{count}} targets ({{names}}): those machines say they run this catalog entry as root. Approve it as if you were giving it a root shell.",
+      "unreported_one": "{{names}} allows root but its runner is too old to say which catalog entries run as root: this entry may run as root there.",
+      "unreported_other": "{{count}} targets ({{names}}) allow root but their runners are too old to say which catalog entries run as root: this entry may run as root there.",
+      "disabled": "{{name}} (disabled)",
+      "revoked": "{{name}} (revoked)"
+    },
     "revisionOption": "Revision {{number}} · {{state}}",
     "runnerOption": "{{name}} · {{env}}",
     "diffChange": "{{field}}: {{from}} → {{to}}",

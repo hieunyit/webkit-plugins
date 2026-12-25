@@ -2,8 +2,8 @@
 
 **Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
 in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented; the Phase 2
-mechanism (model selection by `CAP_SETUID`, `setup --catalog-launcher` and `--undo`) implemented but not run by default
-(pending Q11 per distro), see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+mechanism (model selection by `CAP_SETUID`, `setup --catalog-launcher` and `--undo`) implemented, and the default flip
+done in `postinst` 2026-12-25 (pending release), see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -376,8 +376,8 @@ the state between the interim PR and Phase 2 below.
 
 - **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
   withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
-  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 7 with the
-  new one).
+  keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 9 with
+  `memory_max/1` and `catalog_root/1`).
 - **The model travels as a capability name, never as a profile member.** The server decodes the profile strictly
   (`backend/control_machine.go:71-83`, `runnerProfile`). A new member such as `catalog_exec` would make current and
   older servers refuse the heartbeat, and the runner would step down to a heartbeat without capabilities
@@ -405,6 +405,12 @@ the state between the interim PR and Phase 2 below.
   default, so a missing `catalog_launcher/1` is not an outage. The capability is stored like any other and offers
   nothing; it is already in `capabilities` of the runner list and detail (OpenAPI `Runner.capabilities`). The UI badge
   for the model is follow-up work with the runner part of Phase 1. Older servers store the name and ignore it.
+- **Root catalog entries (T13, managed-scripts.md §4.3).** The center learns which catalog entries run as root without
+  a profile member either: each `tasks[]` item may carry `root: true`, with the capability `catalog_root/1`. The task
+  items are decoded strictly too, so this needs its own heartbeat level above the full one (`protoRootCatalog`): an
+  older server refuses the mark with 422 `unknown_field`, and the runner repeats the full level, with the profile,
+  without the marks and without `catalog_root/1`. A heartbeat without root entries is accepted by every server that
+  takes capabilities. The mark is advisory: the runner holds `runner.json`.
 - **Runner and launcher of different versions.** The package upgrade replaces one binary, but a launcher process
   started earlier keeps its old code; `setup` restarts it only when its unit text changed (`setup_linux.go:74-80`). A
   new runner sends `launcher/2` and the old process answers `unsupported_version`, which means "launcher unavailable"
@@ -632,9 +638,19 @@ stays `in_process` until Phase 2.
   effective set still lacks `CAP_SETUID` (another drop-in) or `runner.json` sets `catalog_exec: "launcher"`.
 - Plain `setup` fails when the drop-in is installed and `runner.json` pins `in_process`, so `postinst` never restarts a
   runner into the exit-8 refusal.
-- **Not wired into `postinst`** (Q9): `postinst` is unchanged. It is to run `setup --catalog-launcher --no-restart` after
-  the launcher restart and before its drain probe, and continue without flipping on a non-zero exit, once Q11 has
-  passed for the distro (a TODO in `setup_flip_linux.go`).
+- **Default flip (done 2026-12-25; pending release).** `postinst` runs `setup --catalog-launcher --no-restart` after
+  `setup` and the launcher try-restart and before its drain probe, so the single runner restart of the drain step applies
+  the drop-in (order: daemon-reload, setup, launcher try-restart, flip, drain probe, runner restart; a failed `setup`
+  still exits 1 and restarts nothing). A failed check never fails the package: the script prints the reason and leaves
+  the host on `in_process`. It skips the flip, with the reason on stderr, when: there is no `runner.json` yet;
+  `runner.json` pins `catalog_exec: "in_process"` (the operator opt-out); the script runs in a container (`systemd-detect-virt
+  --container` or `/.dockerenv`; the image keeps `in_process`, Q2); `/etc/os-release` `ID:VERSION_ID` is not one of
+  `ubuntu:20.04`, `22.04`, `24.04`, `debian:11`, `12`, `rocky:8`, `9` (Rocky point releases such as `8.10` count), the seven
+  distros on which Q11 passed in `docs/lab/catalog-launcher-lab-2026-12-25.md` (p95 added latency 0.35 to 0.60 s, 0 failed
+  starts in 200); or `systemctl --version` reports systemd below 239 (the oldest in that list is Rocky 8). The Q11 lab ran in containers only (cgroup v2, no SELinux); Rocky 8 and 9 rely on the 2026-12-24 VM lab for the helper path, and SELinux and cgroup v1 are not covered by the catalog-launcher lab. Any other
+  distribution needs its own Q11 run before it is added to the list in `packaging/postinst`. The flip is idempotent
+  (`setup` rewrites nothing identical). **The Phase 3 clock starts at the Phase 2 release; Phase 3 follows at least 30
+  days later (Q4).**
 - **T21 on a machine switched by the drop-in alone (done).** Such a runner resolves `launcher` without
   `catalog_exec` in `runner.json`. The launcher now refuses a `launcher/1` `kind: "catalog"` start (`config_refused`)
   on any signal of the launcher model: `catalog_exec: "launcher"` (as before); the drop-in `10-catalog-launcher.conf`

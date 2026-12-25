@@ -205,7 +205,7 @@ func (r *longRunner) send(op string, m machineMessage) (int, map[string]json.Raw
 func (r *longRunner) heartbeat() {
 	r.h.t.Helper()
 	m := r.base()
-	m.Tasks = []taskRef{{"system-check", "1", "standard", "1"}, {"system-check", "1", "standard", "2"}}
+	m.Tasks = tasksOf(taskRef{"system-check", "1", "standard", "1"}, taskRef{"system-check", "1", "standard", "2"})
 	m.Capabilities = r.cap
 	if code, _ := r.send("heartbeat", m); code != 204 {
 		r.h.t.Fatalf("heartbeat: %d", code)
@@ -637,7 +637,7 @@ func TestLongRunDrainSemantics(t *testing.T) {
 		t.Fatal("publish cancelled the running attempt of the previous revision")
 	}
 	// The runner's advertised catalog changes: a started attempt keeps going (its task was trusted at claim).
-	a1.send("heartbeat", machineMessage{Runner: a1.id, Scope: h.scope, Protocol: 1, Env: "test", Tasks: []taskRef{{"other", "1", "standard", "1"}}, Capabilities: []string{longRunCapability}})
+	a1.send("heartbeat", machineMessage{Runner: a1.id, Scope: h.scope, Protocol: 1, Env: "test", Tasks: tasksOf(taskRef{"other", "1", "standard", "1"}), Capabilities: []string{longRunCapability}})
 	if code, c := a1.renew(*a); code != 200 {
 		t.Fatalf("renewal after a catalog advertisement change: %d %s", code, c)
 	}

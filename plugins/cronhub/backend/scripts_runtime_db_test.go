@@ -146,7 +146,7 @@ func (h *scriptHarness) scriptRunner(name string, caps []string, profile *runner
 func (h *scriptHarness) beat(r *longRunner, profile *runnerProfile) {
 	h.t.Helper()
 	m := r.base()
-	m.Tasks = []taskRef{{"system-check", "1", "standard", "1"}}
+	m.Tasks = tasksOf(taskRef{"system-check", "1", "standard", "1"})
 	m.Capabilities = r.cap
 	m.Profile = profile
 	if code, body := r.send("heartbeat", m); code != 204 {
