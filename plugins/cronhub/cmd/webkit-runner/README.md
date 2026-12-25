@@ -430,8 +430,9 @@ container image keeps `in_process` as well). On a host that is already flipped, 
 --catalog-launcher --undo` (removes the drop-in, reloads systemd and restarts the runner through a drain probe), then pin
 `in_process`; plain `setup` refuses to pass with the pin while the drop-in is installed, so the runner is never restarted
 into the exit-8 refusal. `--undo` alone does not persist: without the pin the next upgrade flips the host again. On a host that
-still runs a release before 0.6 (its decoder rejects `execution`), add the pin immediately before installing the new package, or
-upgrade first and then run `--undo` and add the pin. In
+still runs a release without `execution.catalog_exec` (Phase 1, the release with `launcher/2`, introduced it; an older decoder
+rejects the member), add the pin immediately before installing the new package, or upgrade first and then run `--undo` and add
+the pin. In
 Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 release) removes `in_process`.
 
 ### Upgrade notes
@@ -833,8 +834,8 @@ is in). It warns when another drop-in still empties the bounding set, and when `
 
 Without a downgrade, `--undo` restores the capabilities, but **it does not persist**: the next package upgrade runs the
 flip again unless `"execution": { "catalog_exec": "in_process" }` is pinned in `runner.json`. A pin needs a release that knows
-`execution` (0.6.0 or later; the configuration decoder rejects unknown fields). On a host that still runs a release before
-0.6, add the pin immediately before installing the new package, or upgrade first, then run `--undo` and add the pin. Writable paths that entries need in process go back into a
+`execution.catalog_exec` (Phase 1, the release with `launcher/2`; the configuration decoder rejects unknown fields, so an
+older runner and launcher refuse a `runner.json` with the pin). On a host that still runs an older release, add the pin immediately before installing the new package, or upgrade first, then run `--undo` and add the pin. Writable paths that entries need in process go back into a
 `ReadWritePaths=` override of `webkit-runner.service`.
 
 ### Kill switch
