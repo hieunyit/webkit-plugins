@@ -249,8 +249,20 @@ the request, so the runner and server clocks do not need to agree.
 | --- | --- |
 | Accepted | Lease restored to 2 minutes from the server clock; the next renewal is due in a third of that. |
 | Network error, timeout, 408, 429, 5xx, 401, unusable body | Retried with the same event and number, sooner than the regular interval (1 s growing to 15 s) but never later than half of the remaining lease. If the lease runs out first the attempt is lost. |
-| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown`. The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
+| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown` (see below for the one exception, an operator cancel). The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
 | 404 or 405 without the `not_found` code (a server without the route) | Not renewed; the attempt keeps its original 2-minute lease, as before this feature. |
+
+An operator cancel is the one exception: it leaves the attempt in
+`cancel_requested`, where renewal answers 409 `lease_lost` but check answers
+`canceled`. After a `lease_lost` the runner makes one check before it kills the
+task. The runner advertises `cancel_signal/1`, and a server that knows it adds
+`cancel_requested` to the check answer: true only for an explicit operator
+cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
+attempt that reconcile already made `unknown`, a revocation, an expired lease)
+or a failed check it ends `unknown`. A server that does not send the member
+keeps the previous rule: `canceled` alone ends `cancelled`. `lease_expired`,
+`lease_revoked` and the other refusals never consult the check. The periodic
+check is unchanged: it stops the run on `canceled`, whatever the cause.
 
 Upgrade the server first: a runner configured with tasks longer than 120 s
 needs a server that offers renewal. Older runners are unaffected by it.

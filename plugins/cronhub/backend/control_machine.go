@@ -713,7 +713,7 @@ func remainingSeconds(at, now time.Time) int {
 func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string, generation int64) (any, bool, error) {
 	var st ledger.Status
 	var until time.Time
-	var started, allowed, longRun, rootScript bool
+	var started, allowed, longRun, rootScript, cancelSignal bool
 	// The current lease is the attempt's own; the claim event keeps only the original grant (renewals move it).
 	//
 	// Drain, not kill (managed-scripts.md 2.4): once an attempt has started, a pause, the publication of another
@@ -730,14 +730,15 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
  AND (a.started_at IS NOT NULL OR (j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL
   AND `+taskOfferedSQL+`
   AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds)),false),
- r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`'
+ r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`',
+ b.capabilities @> ARRAY[$13::text]
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
  JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id JOIN cronhub.online_claims c ON c.attempt_id=a.id
  JOIN cronhub.execution_events lease ON lease.attempt_id=a.id AND lease.status='claimed'
  WHERE (a.id,t.id,t.runner_id,t.execution_id,t.revision_id,t.scope_id,t.env)=($1,$2,$3,$4,$5,$6,$7)
  FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability,
-		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second)).Scan(&st, &until, &started, &longRun, &ceiling, &allowed, &rootScript)
+		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second), cancelSignalCapability).Scan(&st, &until, &started, &longRun, &ceiling, &allowed, &rootScript, &cancelSignal)
 	if err != nil {
 		return nil, false, err
 	}
@@ -798,6 +799,12 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 		reply := map[string]any{"canceled": canceled, "expires_at": until}
 		if longRun {
 			reply["ceiling_remaining_seconds"] = remainingSeconds(ceiling, now)
+		}
+		if op == "check" && cancelSignal {
+			// An explicit operator cancel only (managed-scripts.md 2.4): canceled is also true for a revocation, an
+			// expired lease and an attempt that already ended. Sent only to a runner that advertises cancel_signal/1,
+			// because an older runner decodes check replies strictly.
+			reply["cancel_requested"] = st == ledger.CancelRequested
 		}
 		if op == "check" || canceled {
 			return reply, false, nil
