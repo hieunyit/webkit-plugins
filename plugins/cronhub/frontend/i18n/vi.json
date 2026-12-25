@@ -60,6 +60,18 @@
     "unknown": "Runner chưa rõ",
     "disabled": "Runner bị tắt hoặc thu hồi"
   },
+  "catalog": {
+    "drift": "tệp thực thi khác nhau giữa các runner",
+    "entries": "Mục danh mục",
+    "noEntries": "Runner này không công bố mục danh mục nào.",
+    "digestLabel": "Mã băm tệp thực thi (do runner báo cáo):",
+    "copyDigestOf": "Sao chép mã băm của {{task}}@{{taskVersion}}",
+    "driftHint": "Chỉ mang tính tham khảo: bình thường khi đang triển khai dần. So sánh mã băm trong chi tiết runner.",
+    "copyDigest": "Sao chép",
+    "digestCopied": "Đã sao chép mã băm",
+    "digestCopyFailed": "Không sao chép được mã băm",
+    "loadFailed": "Không tải được danh mục."
+  },
   "runner": {
     "name": "Tên runner",
     "serviceAccount": "ID tài khoản dịch vụ",

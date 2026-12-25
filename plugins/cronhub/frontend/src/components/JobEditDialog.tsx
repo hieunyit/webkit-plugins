@@ -377,7 +377,7 @@ export function JobEditDialog({ open, job, onClose }: { open: boolean; job: Job 
         <FormField label={t('job.taskPolicy')} error={form.formState.errors.task_policy?.message} required>
           <Select {...form.register('task_policy')}>
             <option value="">{t('job.taskPolicy')}</option>
-            {choices.map((x) => <option key={taskPolicyKey(x)} value={taskPolicyKey(x)}>{taskLabel(x)}</option>)}
+            {choices.map((x) => <option key={taskPolicyKey(x)} value={taskPolicyKey(x)}>{taskLabel(x)}{x.drift ? ` · ${t('catalog.drift')}` : ''}</option>)}
           </Select>
         </FormField>
       )}
