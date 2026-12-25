@@ -1,0 +1,42 @@
+{"at": "2026-12-25T03:10:32.030058Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:10:33.645501Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:15:01.468048Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:15:01.910717Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:15:08.856262Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:15:08.930205Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:15:38.940436Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:16:13.258532Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:17:00.420393Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1"]}
+{"at": "2026-12-25T03:17:18.363970Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:18:13.972492Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:18:44.290014Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:18:57.991659Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:19:01.505030Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:19:11.664244Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:19:16.699758Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:19:26.147879Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:19:29.732541Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:22:00.449207Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:22:33.510605Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:23:12.394294Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:23:12.472782Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1"]}
+{"at": "2026-12-25T03:23:38.769142Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:24:37.758651Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:24:39.378737Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:27:51.704315Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:27:51.785535Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:28:30.908216Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:28:30.971936Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:32:07.467580Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:32:18.618687Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:32:34.912507Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:32:35.141479Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:32:56.429560Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:32:56.486402Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:35:34.185207Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:35:34.264132Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:35:43.376079Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:35:45.486722Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1"]}
+{"at": "2026-12-25T03:36:54.456005Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}
+{"at": "2026-12-25T03:42:20.490486Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"]}
+{"at": "2026-12-25T03:42:20.568595Z", "capabilities": ["slots/1", "long_run/1", "local_schedule/1", "local_overlap/1", "task_launcher/1", "managed_script/1", "memory_max/1"]}

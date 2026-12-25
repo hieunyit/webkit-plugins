@@ -1,7 +1,9 @@
 # ADR: Runner privilege — no setuid capabilities in the network-facing runner
 
 **Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
-in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented, see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented; the Phase 2
+mechanism (model selection by `CAP_SETUID`, `setup --catalog-launcher` and `--undo`) implemented but not run by default
+(pending Q11 per distro), see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -517,6 +519,11 @@ must succeed before the next:
 4. Setup installs `10-catalog-launcher.conf` and reloads systemd. The new capability set takes effect at the next
    runner start, which `postinst` performs after a drain.
 
+(Implemented, §3.4: the checks also refuse a `runner.json` that pins `catalog_exec: "in_process"`; after the reload
+setup confirms that the effective `CapabilityBoundingSet=` lost `CAP_SETUID` and otherwise takes its drop-in back. Run by
+an operator, setup then restarts the runner through `postinst`'s drain probe; `--no-restart` leaves the restart to
+`postinst`.)
+
 In `postinst` the flip runs **after** the launcher restart (step 3 above) and **before** the drain probe and restart
 (step 4), so the runner restarted by step 4 comes up with the new capability set.
 
@@ -534,7 +541,8 @@ the ownership. For a non-default `state_dir`, `migrate-state --to-user` runs aft
 
 1. drain;
 2. **revert `runner.json`** to members the older release knows;
-3. remove `10-catalog-launcher.conf` (Phase 2) or reinstall the older unit (Phase 3);
+3. remove `10-catalog-launcher.conf` (Phase 2: `webkit-runner setup --catalog-launcher --undo --no-restart`) or
+   reinstall the older unit (Phase 3);
 4. install the older binary;
 5. restart the launcher, then the runner.
 
@@ -573,7 +581,8 @@ stays `in_process` until Phase 2.
   `CAP_SETUID` rule of §3.1 is a TODO for Phase 2. In the launcher model the exec socket and the launcher client exist
   without the script opt-in; every catalog entry, Central and Local, goes through `prepareManaged` and `runUnit` with
   the key (`launcher/2`); output capture, kill, timeout and `RuntimeMaxSec=` are the script path's; the in-process
-  executor is replaced by a refusal; `checkUnitLimits` is skipped. The launcher counts as available only after the
+  executor is replaced by a refusal; `checkUnitLimits` is skipped. (The `CAP_SETUID` rule of §3.1 followed with the
+  Phase 2 mechanism, below.) The launcher counts as available only after the
   sweep **and** a `launcher/2` `features` reply; an `unsupported_version` answer (an old launcher process) or a start
   refused with it makes it unavailable at once and withholds the catalog keys. `job_id` is optional for non-root
   catalog. `webkit-runner setup` installs the launcher when `catalog_exec` is `launcher`. Advertisement as in §2.5.
@@ -594,11 +603,56 @@ stays `in_process` until Phase 2.
   webkit-runner.service` (any value is an override; drop-ins are read only to name the files) and warns when one exists and
   the machine has catalog entries or `catalog_exec: "launcher"`. A `BindPaths=` value is warned about too (task units do
   not inherit it). `setup` also reloads systemd when `NeedDaemonReload` is `yes` (`setup_check_linux.go`).
-- `setup --catalog-launcher --check` (read-only; the flip is not written, TODO Phase 2) prints a pass or fail line for
+- `setup --catalog-launcher --check` (read-only; the flip itself followed in Phase 2, below) prints a pass or fail line for
   each of: the launcher units match this release, the socket is enabled and active and a running launcher process runs the installed binary (no launcher request: it refuses peers outside the runner's cgroup); no `ReadWritePaths=`
   override remains (a failure to read the drop-ins is a failure); every catalog entry passes the host checks of the
   launcher model (`checkHost` with `catalog_exec` forced to `launcher`). All checks run; the exit status is non-zero
   when any fails.
+
+**Phase 2 mechanism (done; the default flip is pending Q11).** Built and tested, but nothing runs it by itself:
+
+- **Model selection at start** (`catalogmodel_linux.go`): `execution.catalog_exec` if set; otherwise `launcher` when
+  the process lacks `CAP_SETUID` (`CapEff` of `/proc/self/status`); otherwise `in_process`. The resolved model is
+  written into the runner's in-memory configuration, so the launcher client, `launcher/2`, the unit-limit check, the host
+  checks and the advertisement follow it; `runner.json` is not changed. `in_process` without `CAP_SETUID` refuses to
+  start with exit status 8, listed in `RestartPreventExitStatus=3 7 8` (a restart gets the same capability set). A probe
+  that cannot read the capabilities fails the start with status 1 (restarted), never guesses.
+- **systemd 255 state** (owner decision 2026-12-25, M1): the bounding set (`CapBnd`) holds `CAP_SETUID` but the
+  effective set does not, and the drop-in is absent: systemd 255 starts a unit with `User=` (even `root`),
+  `NoNewPrivileges=` and a seccomp filter that way. `in_process` cannot work there, and Q11 passed on all seven
+  distros, so the runner still selects `launcher`, but logs a warning at every start naming the cause and the fix
+  (remove `User=`/`Group=` from the unit). The exit-8 message names the same cause instead of `--undo`, and plain
+  `setup` warns about `User=` (PR #55's `warnRunnerUser`) and fails when `in_process` is pinned with it. PR #55
+  removed `User=`/`Group=` from the shipped units.
+- **`webkit-runner setup --catalog-launcher`** (`setup_flip_linux.go`): runs the `--check` checks (now also: `runner.json`
+  must not pin `catalog_exec: "in_process"`); on any FAIL writes nothing and exits non-zero. On PASS installs
+  `webkit-runner.service.d/10-catalog-launcher.conf` (`CapabilityBoundingSet=` and `AmbientCapabilities=` empty),
+  `daemon-reload`, confirms the effective `CapabilityBoundingSet=` no longer holds `CAP_SETUID` (else removes its
+  drop-in, reloads and fails; a value that names no capability counts as holding it), then restarts only through
+  `postinst`'s rule (and afterwards reads the new main process's `CapEff`, warning when it does not match): `drain --wait --timeout 0` and
+  `systemctl try-restart` when nothing is in flight; otherwise exit 4 (5 for a runner before 0.6) with the drop-in kept
+  and the drain commands printed. A stopped runner is not started; `--no-restart` stops after the check of the
+  effective set. Idempotent: no rewrite of an identical drop-in, a reload only on change or `NeedDaemonReload`, no
+  restart of a runner whose running process already lacks `CAP_SETUID`.
+- **`--undo`** removes the drop-in, reloads and restarts through the same probe; it runs no check. It warns when the
+  effective set still lacks `CAP_SETUID` (another drop-in) or `runner.json` sets `catalog_exec: "launcher"`.
+- Plain `setup` fails when the drop-in is installed and `runner.json` pins `in_process`, so `postinst` never restarts a
+  runner into the exit-8 refusal.
+- **Not wired into `postinst`** (Q9): `postinst` is unchanged. It is to run `setup --catalog-launcher --no-restart` after
+  the launcher restart and before its drain probe, and continue without flipping on a non-zero exit, once Q11 has
+  passed for the distro (a TODO in `setup_flip_linux.go`).
+- **T21 on a machine switched by the drop-in alone (done).** Such a runner resolves `launcher` without
+  `catalog_exec` in `runner.json`. The launcher now refuses a `launcher/1` `kind: "catalog"` start (`config_refused`)
+  on any signal of the launcher model: `catalog_exec: "launcher"` (as before); the drop-in `10-catalog-launcher.conf`
+  exists, or its presence cannot be checked; or the requesting runner process lacks `CAP_SETUID` in `CapEff` of
+  `/proc/<pid>/status`, or that cannot be read. The PID is the one the peer check authenticated, read in the same window
+  as its cgroup: under `SO_PEERPIDFD` while the pidfd pins it; without it (T26) the cgroup recheck after the request
+  refuses a PID that left the runner's cgroup, and a false "holds `CAP_SETUID`" would need the PID to be reused twice
+  within one request (no process inside the switched unit can hold the capability). The drop-in signal does not depend
+  on PIDs at all. `launcher/2` and script starts are unaffected.
+- Lab, before the default flip: the drop-in on every distro of §3.2 (systemd 239 to 255: an empty
+  `CapabilityBoundingSet=` and what `systemctl show` prints for it), a runner start without capabilities under the
+  shipped sandbox, and the Q11 gate.
 
 **Still in process, or not yet done (sub-PRs 3 to 5):**
 
@@ -610,8 +664,10 @@ stays `in_process` until Phase 2.
   launcher refuses every `launcher/1` `kind: "catalog"` start with `config_refused` (T21 closed there; the runner never
   sends one in that model). An in-process runner still draining when the operator switches `catalog_exec` on gets its
   `launcher/1` root catalog starts refused until it restarts; the switch needs a restart anyway.
-- Model resolution from `CAP_SETUID` and the start-time refusal of `in_process` without it (§3.1, Phase 2).
-- `setup --catalog-launcher` itself (the flip, Phase 2); only its `--check` is written (sub-PR 2).
+- Model resolution from `CAP_SETUID` and the start-time refusal of `in_process` without it (§3.1): **done** (Phase 2
+  mechanism, above).
+- `setup --catalog-launcher` itself (the flip) and `--undo`: **done** (Phase 2 mechanism, above); not run by `postinst`
+  and not the default until Q11 passes per distro.
 - Per-job `memory_max` for catalog revisions (the launcher refuses it for catalog, the backend for catalog revisions).
 - Heartbeat compatibility tests against R1, B6 and current server stand-ins for a catalog-only launcher runner (§6).
 - Backend: the `runner_launcher_unavailable` rule for catalog targets is merged (#43, §2.5); the UI badge for the model

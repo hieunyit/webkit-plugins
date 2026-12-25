@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // deps is the fake host of one setup run: unit files in a temporary directory, and a systemd whose `show` answers from
@@ -57,6 +58,15 @@ func (s *setupRun) deps() setupDeps {
 		binary:  s.binary,
 		selfExe: func() (string, error) { return s.binary, nil },
 		host:    s.host,
+		// The drain probe reads s.stateDir; the runner process is "running" and drain-capable unless a test says
+		// otherwise. A sleep would mean the probe waited: it must not.
+		drain: drainDeps{
+			sleep:   func(context.Context, time.Duration) error { s.t.Fatal("the drain probe must not wait"); return nil },
+			now:     time.Now,
+			running: func(string) bool { return !s.runnerGone },
+			capable: func(string) bool { return !s.runnerOld },
+		},
+		stateDirOK: func(string) error { return s.stateDirErr },
 	}
 }
 
@@ -237,7 +247,7 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 		if err := s.check(cfg); err != nil {
 			t.Fatalf("%v\n%s", err, s.out.String())
 		}
-		if got := s.out.String(); strings.Contains(got, "FAIL") || strings.Count(got, "[PASS]") != 3 || !strings.Contains(got, "result: PASS") {
+		if got := s.out.String(); strings.Contains(got, "FAIL") || strings.Count(got, "[PASS]") != 4 || !strings.Contains(got, "result: PASS") {
 			t.Fatalf("report:\n%s", got)
 		}
 		if len(s.calls) != 0 {
@@ -336,7 +346,7 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 		s.override("/srv/data", dropInDir+"rw.conf")
 		err := s.check(cfg)
 		got := s.out.String()
-		if err == nil || !strings.Contains(got, "[FAIL] ReadWritePaths=") || !strings.Contains(got, "/srv/data") || strings.Count(got, "[PASS]") != 2 {
+		if err == nil || !strings.Contains(got, "[FAIL] ReadWritePaths=") || !strings.Contains(got, "/srv/data") || strings.Count(got, "[PASS]") != 3 {
 			t.Fatalf("%v\n%s", err, got)
 		}
 	})
@@ -354,7 +364,7 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 		}
 		var out bytes.Buffer
 		err := runCatalogLauncherCheck(context.Background(), cfg, shippedConfigPath, d, &out)
-		if got := out.String(); err == nil || !strings.Contains(got, "[FAIL] ReadWritePaths=: cannot tell") || strings.Count(got, "[PASS]") != 2 {
+		if got := out.String(); err == nil || !strings.Contains(got, "[FAIL] ReadWritePaths=: cannot tell") || strings.Count(got, "[PASS]") != 3 {
 			t.Fatalf("%v\n%s", err, got)
 		}
 	})
@@ -430,28 +440,33 @@ func TestSetupWarnsAboutBindPathsAndReloadsWhenSystemdAsks(t *testing.T) {
 func TestDispatchSetup(t *testing.T) {
 	cfg := config{Tasks: []task{catalogTask("a")}}
 	for name, tc := range map[string]struct {
-		catalogLauncher, check bool
-		err                    string // "" = no error
-		installs               bool   // runSetup ran (it writes the units)
-		reports                bool   // the check ran
+		flags    setupFlags
+		err      string // "" = no error
+		installs bool   // runSetup ran (it writes the units)
+		reports  bool   // the checks ran
 	}{
-		"plain":                    {false, false, "", true, false},
-		"catalog-launcher --check": {true, true, "catalog-launcher check failed", false, true}, // not installed: the check fails
-		"catalog-launcher alone":   {true, false, "only supports --check", false, false},
-		"--check alone":            {false, true, "belongs to --catalog-launcher", false, false},
+		"plain":                         {setupFlags{}, "", true, false},
+		"catalog-launcher --check":      {setupFlags{catalogLauncher: true, check: true}, "catalog-launcher check failed", false, true}, // not installed: the check fails
+		"catalog-launcher (the switch)": {setupFlags{catalogLauncher: true}, "switch refused", false, true},                             // the same checks fail: nothing written
+		"catalog-launcher --undo":       {setupFlags{catalogLauncher: true, undo: true}, "", false, false},
+		"--check alone":                 {setupFlags{check: true}, "belong to --catalog-launcher", false, false},
+		"--undo alone":                  {setupFlags{undo: true}, "belong to --catalog-launcher", false, false},
+		"--no-restart alone":            {setupFlags{noRestart: true}, "belong to --catalog-launcher", false, false},
+		"--check --undo":                {setupFlags{catalogLauncher: true, check: true, undo: true}, "only reports", false, false},
+		"--check --no-restart":          {setupFlags{catalogLauncher: true, check: true, noRestart: true}, "only reports", false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSetupRun(t)
 			s.host = fakeHost(nil, nil)
-			err := dispatchSetup(context.Background(), cfg, shippedConfigPath, tc.catalogLauncher, tc.check, s.deps(), &s.out)
+			err := dispatchSetup(context.Background(), cfg, shippedConfigPath, tc.flags, s.deps(), &s.out)
 			if tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
 				t.Fatalf("err %v, want %q", err, tc.err)
 			}
 			if got := len(s.files()) > 0; got != tc.installs {
-				t.Fatalf("units written %v, want %v", got, tc.installs)
+				t.Fatalf("units written %v (%v), want %v", got, s.files(), tc.installs)
 			}
-			if got := strings.Contains(s.out.String(), "catalog-launcher check"); got != tc.reports {
-				t.Fatalf("check ran %v, want %v: %q", got, tc.reports, s.out.String())
+			if got := strings.Contains(s.out.String(), "[FAIL]") || strings.Contains(s.out.String(), "[PASS]"); got != tc.reports {
+				t.Fatalf("checks ran %v, want %v: %q", got, tc.reports, s.out.String())
 			}
 		})
 	}
@@ -462,7 +477,7 @@ func TestDispatchSetup(t *testing.T) {
 // launcher.serve to the real client, with the peer in an admin session's cgroup, then in the runner's.
 func TestLauncherRefusesTheFeaturesProbeFromAnAdminShell(t *testing.T) {
 	newLauncher := func(cgroup string) *launcher {
-		return &launcher{peer: func(*net.UnixConn) (string, func() (string, error), error) { return cgroup, nil, nil }, conns: make(chan struct{}, 1)}
+		return &launcher{peer: func(*net.UnixConn) (peerInfo, error) { return peerInfo{cgroup: cgroup, setuid: true}, nil }, conns: make(chan struct{}, 1)}
 	}
 	listen := func() (*net.UnixListener, string) {
 		sock := filepath.Join(t.TempDir(), "l.sock")

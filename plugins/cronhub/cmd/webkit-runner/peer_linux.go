@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,11 +78,39 @@ func readCgroup(pid int) (string, error) {
 // the peer's request, so a PID that exited and was reused in between gives another answer (or none) and is refused.
 type peerIdentify func(conn *net.UnixConn) (cgroup string, recheck func() (string, error), err error)
 
-// identifyPeer is the production peerIdentify.
+// identifyPeer is the production peerIdentify (the runner's exec socket).
 func identifyPeer(conn *net.UnixConn) (string, func() (string, error), error) {
+	p, err := inspectPeer(conn)
+	return p.cgroup, p.recheck, err
+}
+
+// peerInfo is what the launcher learns about an authenticated peer: its cgroup (and the recheck, as for
+// peerIdentify), and whether the peer process holds CAP_SETUID in its effective set. capsErr is set when the
+// capabilities could not be read; the connection is not refused for that, but every decision that depends on them
+// fails closed (runner-privilege.md 3.1: a runner without CAP_SETUID runs the launcher model).
+type peerInfo struct {
+	cgroup  string
+	recheck func() (string, error)
+	setuid  bool
+	capsErr error
+}
+
+// peerInspect is the launcher's peer check (inspectPeer in production).
+type peerInspect func(conn *net.UnixConn) (peerInfo, error)
+
+// inspectPeer authenticates the peer as identifyPeer always has, and reads its capabilities from the same PID in the
+// same window as the cgroup.
+//
+// With SO_PEERPIDFD both reads happen while the pidfd pins the process, and the liveness check after them covers both.
+// Without it (T26) the PID could be reused between the reads; the cgroup recheck after the request still refuses a
+// PID that left the runner's cgroup. A wrong "holds CAP_SETUID" needs a status read of a process outside that cgroup
+// (no process inside it holds CAP_SETUID once the unit's bounding set is empty: the set is inherited and
+// NoNewPrivileges blocks set-uid gains) while both cgroup reads see the runner's: two reuses of the same PID within one
+// request. The launcher also refuses on the drop-in file, which no PID race affects.
+func inspectPeer(conn *net.UnixConn) (peerInfo, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
-		return "", nil, err
+		return peerInfo{}, err
 	}
 	var cred *syscall.Ucred
 	pidfd := -1
@@ -94,38 +123,59 @@ func identifyPeer(conn *net.UnixConn) (string, func() (string, error), error) {
 			}
 		}
 	}); err != nil {
-		return "", nil, err
+		return peerInfo{}, err
 	}
 	if credErr != nil {
-		return "", nil, credErr
+		return peerInfo{}, credErr
 	}
 	if pidfd >= 0 {
 		defer syscall.Close(pidfd)
 	}
 	if cred.Uid != 0 {
-		return "", nil, fmt.Errorf("peer uid %d is not 0", cred.Uid)
-	}
-	if pidfd >= 0 {
-		pid, err := pidfdPID(pidfd)
-		if err != nil {
-			return "", nil, err
-		}
-		cgroup, err := readCgroup(pid)
-		if err != nil {
-			return "", nil, err
-		}
-		// The pidfd pins the process: if it is still alive after the read, the cgroup read was of the peer itself.
-		if !pidfdAlive(pidfd) {
-			return "", nil, errors.New("peer exited while its cgroup was read")
-		}
-		return cgroup, nil, nil
+		return peerInfo{}, fmt.Errorf("peer uid %d is not 0", cred.Uid)
 	}
 	pid := int(cred.Pid)
-	cgroup, err := readCgroup(pid)
-	if err != nil {
-		return "", nil, err
+	if pidfd >= 0 {
+		if pid, err = pidfdPID(pidfd); err != nil {
+			return peerInfo{}, err
+		}
 	}
-	return cgroup, func() (string, error) { return readCgroup(pid) }, nil
+	info, err := describePeer("/proc", pid)
+	if err != nil {
+		return peerInfo{}, err
+	}
+	if pidfd >= 0 {
+		// The pidfd pins the process: if it is still alive after the reads, they were of the peer itself.
+		if !pidfdAlive(pidfd) {
+			return peerInfo{}, errors.New("peer exited while its cgroup was read")
+		}
+		return info, nil
+	}
+	info.recheck = func() (string, error) { return readCgroup(pid) }
+	return info, nil
+}
+
+// describePeer reads the cgroup and the capabilities of one PID under procDir ("/proc" in production).
+func describePeer(procDir string, pid int) (peerInfo, error) {
+	data, err := os.ReadFile(filepath.Join(procDir, strconv.Itoa(pid), "cgroup"))
+	if err != nil {
+		return peerInfo{}, err
+	}
+	cgroup, err := cgroupOf(string(data), cgroupV1())
+	if err != nil {
+		return peerInfo{}, err
+	}
+	info := peerInfo{cgroup: cgroup}
+	info.setuid, info.capsErr = readPeerSetuid(procDir, pid)
+	return info, nil
+}
+
+func readPeerSetuid(procDir string, pid int) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(procDir, strconv.Itoa(pid), "status"))
+	if err != nil {
+		return false, err
+	}
+	return statusHasCap(data, capSetuid)
 }
 
 // pidfdPID reads the PID a pidfd refers to from /proc/self/fdinfo.

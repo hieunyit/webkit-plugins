@@ -747,8 +747,10 @@ changed after approval and a forged or stale advertisement.
 **Decision: B for every managed script and every root task.** Catalog non-root tasks keep today's `exec` inside the
 unit (unchanged behaviour), subject to the drop-in rule of §3.4. *(Superseded in part by
 [runner-privilege.md](runner-privilege.md): with the opt-in `execution.catalog_exec: "launcher"` every catalog entry
-runs in a task unit through `launcher/2`, pinned to the entry by the launcher and the helper; Phase 1 sub-PR 1, see
-runner-privilege.md §3.4 for what still runs in process.)* B gives no security gain against a compromised runner,
+runs in a task unit through `launcher/2`, pinned to the entry by the launcher and the helper; Phase 1 sub-PR 1. The same
+model is selected without that member when the runner lacks `CAP_SETUID`, after `webkit-runner setup --catalog-launcher`
+installed the Phase 2 drop-in (an operator step until the Q11 gate passes); see runner-privilege.md §3.4 for what
+still runs in process.)* B gives no security gain against a compromised runner,
 which is root-equivalent once root or scripts are enabled. It is chosen for the per-task resource, OOM and kill
 semantics. If the launcher is unavailable the runner neither claims nor fires script or root work (see "Launcher
 unavailable" below); it never falls back to A.
@@ -1229,6 +1231,10 @@ catalog tasks once they run through the launcher):
   (the default, a percentage) refuses the start with the launcher error `memory_cap_unknown` and a log line: there is no
   silent fixed fallback. A default or percentage cap below 64 MiB is refused the same way; a fixed byte value below
   64 MiB is kept (refusing it would stop a runner that works today) and the runner logs a warning at start.
+  The runner reports `memory_cap_unknown` like the other host-configuration refusals: nothing started, `policy_denied`
+  with reason `config_refused` and the log line `not started: … (config_refused): <why>` (a Central attempt already
+  started ends `failed` with that log). Follow-up, not implemented: the launcher's `features` probe could report an
+  uncomputable cap, so that the runner stops offering managed scripts up front.
 - **Swap is allowed.** `MemorySwapMax=` is not set on any host, so a task over `MemoryMax=` is pushed to swap before it
   is killed. On cgroup v1 and hybrid hosts (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set to the same value next to
   `MemoryMax=`; it bounds resident memory only and never limited swap, so nothing changes there.
