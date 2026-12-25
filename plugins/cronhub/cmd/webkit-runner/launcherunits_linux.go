@@ -31,8 +31,11 @@ After=cronhub-task-launcher.socket
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/webkit-runner launcher --config /etc/webkit-runner/runner.json
-User=root
-Group=root
+# No User= or Group= here, on purpose: a system service runs as root by default. On systemd 255 (Ubuntu 24.04), User=
+# (even User=root) with NoNewPrivileges=yes and a seccomp-based setting drops CAP_SETUID from the permitted set. The
+# launcher itself never calls setuid or setgid (its bounding set is CAP_WAKE_ALARM only; the task-exec helper of a
+# non-root task unit does the drop, in a transient unit that sets no User=). The line is left out so that the units
+# stay consistent and nobody adds it back (TestShippedUnitsSetNoUserOrGroup; managed-scripts.md 4.4).
 CapabilityBoundingSet=CAP_WAKE_ALARM
 AmbientCapabilities=
 NoNewPrivileges=yes

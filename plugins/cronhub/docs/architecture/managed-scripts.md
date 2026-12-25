@@ -160,19 +160,30 @@ a second renewal seen by the second pass).
 revision. It is also authorized when the runner binding changes to another catalog, as long as the attempt's own task
 was trusted at claim. It continues to its own `max_run_seconds`.
 
-The things that revoke a running attempt (`lease_revoked`, then SIGKILL) are listed below. The outcome depends on how
-the runner learns of it:
+How the runner learns of a cancel or a revocation decides the outcome:
 
 - An explicit operator cancel sets `cancel_requested`. `check` then answers `canceled: true` while a renewal is refused
-  with 409 `lease_lost`. On `lease_lost` the runner makes one `check` before it kills, and a confirmed cancel ends
-  `cancelled` (without it the outcome depended on which poll came first).
+  with 409 `lease_lost`. On `lease_lost` the runner makes one `check` before it kills (without it the outcome depended
+  on which poll came first).
+- `canceled` alone cannot tell a cancel from other causes: it is also true for a revocation (`!allowed`), for an expired
+  lease (`!now.Before(until)`) and for an attempt that already ended, and `lease_lost` also covers an attempt that
+  reconcile turned `unknown` after the lease expired. So **`check` carries `cancel_requested: bool`**, true only while
+  the attempt is in `cancel_requested`. It is sent to the single and the batched check (not to start, renew or claim)
+  and **only to a runner that advertises `cancel_signal/1`**, because the 0.5 and early 0.6 runners decode these replies
+  strictly and would refuse an unknown member (same rule as `ceiling_remaining_seconds`, below). After `lease_lost` the
+  runner ends `cancelled` only when `cancel_requested` is true; with it false (or the check failing) the attempt ends
+  `unknown`. A server without the field (old server, new runner) keeps the previous rule: `canceled` alone ends
+  `cancelled`. No reason enum (`cancel`, `revoked`, `lease_expired`) was added: nothing consumes it, and the runner
+  decides on the one distinction that matters, cancel or not. It can be added later behind the same capability.
 - Every other renewal refusal (`lease_expired`, `lease_limit`, `renewal_order`, `not_found`, `lease_revoked`, so also
   the revocations below) and a local lease expiry end `unknown`: the check is not consulted, because after
-  `lease_expired` it also answers `canceled`.
-- The check path (the periodic check seeing `canceled`) reports `cancelled` for both cancels and revocations.
+  `lease_expired` it also answers `canceled`. A revocation is a security event, not an operator cancel, so on the
+  renewal path it stays `unknown` and never `cancelled`.
+- The periodic check path (a check seeing `canceled`) is unchanged: it kills and reports `cancelled` for cancels and
+  revocations alike. This remains the one inconsistency between the paths. Making it follow `cancel_requested` would
+  turn revocations seen by check into `unknown`; that is a behaviour change left to the owner's decision.
 
-This is a pre-existing inconsistency between the two paths. Follow-up: a server-side signal that tells a cancel from a
-revocation or an expiry (a distinct renew code, or a `cancel_requested` field on check).
+The things that revoke a running attempt (`lease_revoked`, then SIGKILL) are listed below:
 
 - an explicit `cancel`
 - archiving the job
@@ -735,7 +746,7 @@ is limited to standard streams on older systemd, so no descriptor is handed to s
 
 1. The runner listens on `/run/webkit-runner/exec.sock` (`RuntimeDirectory=webkit-runner`, mode 0700, root).
 2. It asks the launcher (below) to start `cronhub-task-<attempt_uuid>.service`. The launcher builds the unit with `ExecStart=/usr/local/bin/webkit-runner task-exec
-   --attempt <attempt_uuid>`, `User=root`, `BindsTo=` and `After=webkit-runner.service`, `CollectMode=inactive` (see step 7),
+   --attempt <attempt_uuid>`, no `User=` or `Group=` (the unit starts as root by default; see "systemd 255" below), `BindsTo=` and `After=webkit-runner.service`, `CollectMode=inactive` (see step 7),
    `RuntimeMaxSec=<deadline + 60 s>` (a second deadline enforced by systemd if the runner dies), `KillMode=control-group`,
    `MemoryMax=`/`TasksMax=` from the machine's `execution.limits` (per account kind; `MemoryMax=` defaults to 80 % of the host's RAM and is lowered to the job's `memory_max`, §4.8), `NoNewPrivileges=yes` and a
    sandbox profile chosen **by the machine** for root versus non-root (root: full capabilities, writable file system,
@@ -850,8 +861,23 @@ only control:
   Debian 12+, and polkit 0.105 on Ubuntu 20.04/22.04 and Debian 11 has no JavaScript rules. Giving the runner the bus
   back would undo the line above, so the right is exercised by a separate, minimal service:
 
+- **systemd 255: no `User=` or `Group=` in any CronHub unit (found on Ubuntu 24.04.5, systemd 255.4, kernel 6.8, 2026-12-25).**
+  The runner's in-process catalog uid drop failed there with `setresuid failed: Operation not permitted`. A bisect with
+  transient units using the shipped sandbox showed `CapPrm 0x60` (no `CAP_SETUID`) with the full settings and `0xe0` once
+  `User=root` was removed (`Group=root` alone does not matter). On systemd 255, `User=` (even `User=root`) with
+  `NoNewPrivileges=yes` and any seccomp-based setting (`SystemCallFilter=`, `RestrictNamespaces=`, `LockPersonality=`,
+  `RestrictSUIDSGID=`) drops `CAP_SETUID` (bit 7) from the permitted set, although `CapabilityBoundingSet=` still holds it; without
+  the bounding set the permitted set is `0x1ffffffff7f`, so only that bit goes. The bisect measured systemd 255 only; the problem was not observed on Debian 12 (252), Ubuntu 22.04 (249) and RHEL 8/9
+  (239, 252) in earlier container labs. Root is the default for a system service, so `webkit-runner.service` and
+  `cronhub-task-launcher.service` set neither key, and `TestShippedUnitsSetNoUserOrGroup` fails if one comes back. The launcher
+  never calls `setuid` or `setgid` (bounding set `CAP_WAKE_ALARM`); it drops the lines for consistency and so that nobody copies the
+  trap. The transient task units set no `User=` either (the `task-exec` helper drops to the entry's uid itself, with `CAP_SETUID`
+  and `CAP_SETGID` in the unit's bounding set, lab L8). The `setfsuid` filter (T25) and the bounding sets are unchanged. Verify on a
+  host: `grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status` must show bit 7 (`...e0` with the shipped
+  bounding set).
 - **Units.** `cronhub-task-launcher.socket` (`ListenStream=/run/cronhub-task-launcher.sock`, `SocketMode=0600`, root)
-  activates `cronhub-task-launcher.service`, which stays running once started. The service runs as root with
+  activates `cronhub-task-launcher.service`, which stays running once started. The service runs as root (the default; it sets no
+  `User=` or `Group=`, see "systemd 255" below) with
   `CapabilityBoundingSet=CAP_WAKE_ALARM`. The bus checks the uid, and the launcher needs no capability (lab P14 starts
   and kills root and account units with an empty set). `CAP_WAKE_ALARM` is harmless and lies outside the runner's set,
   so it only serves to keep the launcher unreadable by the runner (next item). Its other settings are `NoNewPrivileges=yes`, `PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`,

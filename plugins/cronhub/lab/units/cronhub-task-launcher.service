@@ -7,7 +7,7 @@ After=cronhub-task-launcher.socket
 [Service]
 Type=simple
 ExecStart=/opt/lab/launcher-proto launcher
-User=root
+# No User= or Group= (systemd 255 drops CAP_SETUID with User= + NoNewPrivileges + seccomp; see packaging copy).
 CapabilityBoundingSet=CAP_SYS_ADMIN
 NoNewPrivileges=yes
 PrivateNetwork=yes

@@ -36,7 +36,9 @@ const (
 	// without it accepts a revision only when max_run_seconds is exactly longRunThresholdSeconds (the old 1 h limit):
 	// its own catalog timeout runs up to 1 h from the start and it does not know the ceiling, so a longer value could
 	// outlive its timeout and a shorter one would end its lease (lease_limit_reached, SIGKILL, unknown) before it.
-	longRunCapability       = "long_run/1"
+	longRunCapability = "long_run/1"
+	// cancelSignalCapability: the runner reads cancel_requested in check replies (a strict decoder would refuse it).
+	cancelSignalCapability  = "cancel_signal/1"
 	longRunThresholdSeconds = int(ledger.LongRunThreshold / time.Second)
 )
 

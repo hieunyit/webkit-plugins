@@ -1,0 +1,6 @@
+{
+ "exit_code": 0,
+ "log": "uid=0\nCapEff:\t00000008a82425fb\n/etc=writable\n",
+ "log_truncated": false,
+ "status": "succeeded"
+}

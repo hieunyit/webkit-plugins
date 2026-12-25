@@ -249,8 +249,20 @@ the request, so the runner and server clocks do not need to agree.
 | --- | --- |
 | Accepted | Lease restored to 2 minutes from the server clock; the next renewal is due in a third of that. |
 | Network error, timeout, 408, 429, 5xx, 401, unusable body | Retried with the same event and number, sooner than the regular interval (1 s growing to 15 s) but never later than half of the remaining lease. If the lease runs out first the attempt is lost. |
-| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown`. The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
+| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown` (see below for the one exception, an operator cancel). The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
 | 404 or 405 without the `not_found` code (a server without the route) | Not renewed; the attempt keeps its original 2-minute lease, as before this feature. |
+
+An operator cancel is the one exception: it leaves the attempt in
+`cancel_requested`, where renewal answers 409 `lease_lost` but check answers
+`canceled`. After a `lease_lost` the runner makes one check before it kills the
+task. The runner advertises `cancel_signal/1`, and a server that knows it adds
+`cancel_requested` to the check answer: true only for an explicit operator
+cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
+attempt that reconcile already made `unknown`, a revocation, an expired lease)
+or a failed check it ends `unknown`. A server that does not send the member
+keeps the previous rule: `canceled` alone ends `cancelled`. `lease_expired`,
+`lease_revoked` and the other refusals never consult the check. The periodic
+check is unchanged: it stops the run on `canceled`, whatever the cause.
 
 Upgrade the server first: a runner configured with tasks longer than 120 s
 needs a server that offers renewal. Older runners are unaffected by it.
@@ -468,10 +480,10 @@ check fails and changes nothing. The switch itself is not part of this release.
        -p User=<task-user> <executable> <args>
      ```
 
-  The package replaces the unit file, so `systemctl daemon-reload` is part of
-  the usual drain, install and start. A copied unit under
-  `/etc/systemd/system/` overrides the packaged one and needs the lines added
-  by hand. The runner refuses to start without them (status 7).
+  The runner unit is installed by hand or by configuration management (nothing
+  replaces it on upgrade), so replace it with this release's copy and run
+  `systemctl daemon-reload` as part of the usual drain, install and start. An
+  older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 
@@ -751,6 +763,20 @@ attempt as `failed`, `killed` or `unknown`; it can never report a success it did
 systemd 239 or later. Proven in containers on Ubuntu 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 with cgroup v2
 (`docs/lab/r3r4-lab-2026-12-24.md`); cgroup v1 or hybrid hosts (Rocky 8 default, Ubuntu 20.04 default) and SELinux
 enforcing still need a VM proof. A host without systemd (containers) runs catalog tasks only.
+
+### systemd 255 note (Ubuntu 24.04)
+
+The shipped units must not set `User=` or `Group=` (`webkit-runner.service`, `cronhub-task-launcher.service`). On systemd 255
+(Ubuntu 24.04), `User=`, even `User=root`, together with `NoNewPrivileges=yes` and any seccomp-based setting drops `CAP_SETUID`
+from the runner's permitted set, and the catalog uid drop fails with `setresuid failed: Operation not permitted`. A system
+service runs as root without it. If you keep your own copy of the unit or a drop-in, do not add `User=`. Check the running
+runner (bit 7, `CAP_SETUID`, must be set; `...e0` with the shipped bounding set):
+
+```sh
+grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status
+```
+
+A host with the old units: the runner unit is the one that matters, and no post-install step replaces it (it is installed by hand or by your configuration-management tool under `/etc/systemd/system/`). Replace `/etc/systemd/system/webkit-runner.service` with this release's copy, run `systemctl daemon-reload`, then restart the runner through a drain (Drain and upgrade runbook). The launcher units are rewritten by `webkit-runner setup --config /etc/webkit-runner/runner.json`, which the package's post-install script runs; `webkit-runner setup --catalog-launcher --check` reports a launcher unit that differs from this release. Then check `CapPrm` as above. Plain `setup` also warns when the runner unit sets `User=`.
 
 ### Known limits on cgroup v1 and older kernels
 

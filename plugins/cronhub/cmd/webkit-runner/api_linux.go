@@ -149,6 +149,10 @@ type startRequest struct {
 type lease struct {
 	Canceled  *bool     `json:"canceled"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// CancelRequested is true only for an explicit operator cancel (the attempt is in cancel_requested), where canceled
+	// is also true for a revocation, an expired lease and an ended attempt. Check answers only; sent by a server that
+	// knows cancel_signal/1 to a runner that advertises it, nil from any other server.
+	CancelRequested *bool `json:"cancel_requested,omitempty"`
 	// RemainingSeconds is the lease left on the server clock when it answered a renewal. Other answers omit it.
 	RemainingSeconds *int `json:"remaining_seconds,omitempty"`
 	// RenewalNo echoes the accepted renewal number (renewal answers only).
@@ -355,7 +359,7 @@ func newHTTPClient(roots *x509.CertPool, certificates []tls.Certificate) *http.C
 // advertisedCapabilities is what the heartbeat tells the center this runner can do. local_overlap/1 comes with
 // local_schedule/1 only: it is the overlap state of the Local scheduler (PR R2), not a separate switch.
 func advertisedCapabilities(c config) []string {
-	caps := []string{slotsCapability, longRunCapability}
+	caps := []string{slotsCapability, longRunCapability, cancelSignalCapability}
 	if c.LocalSchedule {
 		caps = append(caps, localCapability, localOverlapCapability)
 	}

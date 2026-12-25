@@ -872,7 +872,7 @@ func TestLauncherUnitsCarryTheirHardening(t *testing.T) {
 	for key, want := range map[string]string{
 		"CapabilityBoundingSet": "CAP_WAKE_ALARM", "NoNewPrivileges": "yes", "PrivateNetwork": "yes", "RestrictAddressFamilies": "AF_UNIX",
 		"ProtectSystem": "strict", "ProtectHome": "yes", "ProtectControlGroups": "yes", "ProtectKernelTunables": "yes",
-		"MemoryDenyWriteExecute": "yes", "SystemCallFilter": "@system-service", "User": "root", "Type": "simple",
+		"MemoryDenyWriteExecute": "yes", "SystemCallFilter": "@system-service", "Type": "simple",
 		// L3, defence in depth.
 		"PrivateDevices": "yes", "ProtectKernelLogs": "yes", "ProtectHostname": "yes", "SystemCallArchitectures": "native",
 	} {

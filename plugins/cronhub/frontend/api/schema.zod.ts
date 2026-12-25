@@ -562,6 +562,7 @@ export const AttemptsCheckReplySchema = /* @__PURE__ */ (() =>
       attempt_id: z.uuid(),
       canceled: z.boolean(),
       expires_at: z.iso.datetime({ offset: true }).optional(),
+      cancel_requested: z.boolean().optional(),
       ceiling_remaining_seconds: z.int().optional(),
       code: z.string().optional(),
     })),
@@ -784,6 +785,7 @@ export const LeaseSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     canceled: z.boolean(),
     expires_at: z.iso.datetime({ offset: true }),
+    cancel_requested: z.boolean().optional(),
     ceiling_remaining_seconds: z.int().optional(),
   }))();
 

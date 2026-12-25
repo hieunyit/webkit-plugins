@@ -1,0 +1,6 @@
+{
+ "exit_code": 0,
+ "log": "out-1\nerr-1\nout-2\nuid=1001 gid=1001 pwd=/srv/labacct\nLANG=C.UTF-8\nPATH=/usr/bin:/bin\nPWD=/srv/labacct\n",
+ "log_truncated": false,
+ "status": "succeeded"
+}
