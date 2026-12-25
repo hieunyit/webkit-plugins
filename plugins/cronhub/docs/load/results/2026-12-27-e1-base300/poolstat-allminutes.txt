@@ -1,0 +1,5 @@
+window 2026-12-25T20:30:00+07:00 2026-12-25T20:40:00+07:00 {'rej': 0.0, 'wait_count': 39.0, 'wait_s': 0.25, 'max_inflight': 8.0, 'max_acquired': 4.0, 'max_total_conns': 8.0, 'pool_max_each': 4.0}
+13:26 {'rej': 0.0, 'wait_count': 214.0, 'wait_s': 0.61, 'max_inflight': 8.0, 'max_acquired': 3.0, 'max_total_conns': 7.0, 'pool_max_each': 4.0}
+13:27 {'rej': 0.0, 'wait_count': 1.0, 'wait_s': 0.0, 'max_inflight': 2.0, 'max_acquired': 3.0, 'max_total_conns': 7.0, 'pool_max_each': 4.0}
+13:35 {'rej': 0.0, 'wait_count': 2.0, 'wait_s': 0.0, 'max_inflight': 2.0, 'max_acquired': 3.0, 'max_total_conns': 7.0, 'pool_max_each': 4.0}
+13:37 {'rej': 0.0, 'wait_count': 4.0, 'wait_s': 0.12, 'max_inflight': 3.0, 'max_acquired': 2.0, 'max_total_conns': 8.0, 'pool_max_each': 4.0}

@@ -61,7 +61,7 @@ first (checklist above). The digest is advisory (a compromised runner can hide i
 
 ## Operator notes
 
-- Upgrade, verify and rollback: runner README "Phase 3", pilot runbook row P12.
+- Upgrade, verify and rollback: runner README "Phase 3", pilot runbook row P13.
 - The user is never added to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`...). Group membership that comes from
   NSS (sssd, LDAP) is not seen by the reserved-group check; the post-restart check of `setup --runner-user` reads `Groups:`
   and fails when the runner has any.

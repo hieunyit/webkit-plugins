@@ -898,7 +898,7 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    nothing is restarted. A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
    with `webkit-runner setup --runner-user --check`, and run the flip by hand.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
-   Phase 2 notes. Verify the result with the pilot runbook row P12.
+   Phase 2 notes. Verify the result with the pilot runbook row P13.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
    tmpfiles file and the socket variant, starts the runner as root). The user is left in place. To go back below Phase 3
    also run `webkit-runner setup --catalog-launcher --undo` afterwards (it is refused while the Phase 3 drop-in exists), then

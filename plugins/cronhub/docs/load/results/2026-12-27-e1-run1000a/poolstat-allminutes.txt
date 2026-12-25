@@ -1,0 +1,11 @@
+window 2026-12-25T18:37:00+07:00 2026-12-25T18:52:00+07:00 {'rej': 0.0, 'wait_count': 68.0, 'wait_s': 0.6, 'max_inflight': 22.0, 'max_acquired': 14.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:32 {'rej': 0.0, 'wait_count': 236.0, 'wait_s': 0.81, 'max_inflight': 12.0, 'max_acquired': 9.0, 'max_total_conns': 15.0, 'pool_max_each': 8.0}
+11:33 {'rej': 0.0, 'wait_count': 7.0, 'wait_s': 0.01, 'max_inflight': 5.0, 'max_acquired': 5.0, 'max_total_conns': 15.0, 'pool_max_each': 8.0}
+11:34 {'rej': 0.0, 'wait_count': 1.0, 'wait_s': 0.04, 'max_inflight': 6.0, 'max_acquired': 6.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:35 {'rej': 5164.0, 'wait_count': 13.0, 'wait_s': 0.09, 'max_inflight': 128.0, 'max_acquired': 14.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:40 {'rej': 0.0, 'wait_count': 40.0, 'wait_s': 0.08, 'max_inflight': 20.0, 'max_acquired': 14.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:42 {'rej': 0.0, 'wait_count': 7.0, 'wait_s': 0.15, 'max_inflight': 7.0, 'max_acquired': 6.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:45 {'rej': 0.0, 'wait_count': 1.0, 'wait_s': 0.02, 'max_inflight': 12.0, 'max_acquired': 11.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:47 {'rej': 0.0, 'wait_count': 8.0, 'wait_s': 0.31, 'max_inflight': 6.0, 'max_acquired': 5.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:50 {'rej': 0.0, 'wait_count': 12.0, 'wait_s': 0.03, 'max_inflight': 22.0, 'max_acquired': 12.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}
+11:52 {'rej': 0.0, 'wait_count': 55.0, 'wait_s': 0.08, 'max_inflight': 6.0, 'max_acquired': 6.0, 'max_total_conns': 16.0, 'pool_max_each': 8.0}

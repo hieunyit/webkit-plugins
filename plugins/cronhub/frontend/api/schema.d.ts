@@ -1020,10 +1020,10 @@ export interface components {
                 attempt_id?: string;
                 runner_name?: string;
                 /**
-                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; not_reported is a runner before that capability whose profile says root false (root script jobs only).
+                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner with the capability that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only); not_reported is a runner before the capability whose profile says root false (root script jobs only).
                  * @enum {string}
                  */
-                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "not_reported";
+                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "root_off" | "not_reported";
             };
         };
         IncidentList: {
