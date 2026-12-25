@@ -24,3 +24,7 @@ Images (`vm.sh up` checks these SHA-256 values and fails on mismatch; not commit
 
 (`latest` and `release` move; the checksums are of the files used.) `run-proofs.sh` runs inside the guest and appends
 `extra-proofs.sh` to `proofs.sh` so both share helpers. `pidreuse.py` is the V6 PID-reuse attempt.
+
+Memory policy proofs (M1 to M5, M4S, M7; `memory-proofs.sh`, appended by `run-proofs.sh`): a script claim carries `memory_max`
+when `LAB_MEMORY_MAX` (bytes) is set (`labctl.py claim`). M5 needs the launcher of an older commit in `$VM_WORK/stage/bin-old/webkit-runner`
+(`run.sh` copies it to `/opt/lab-bin-old` when present). Report: `docs/lab/vm-lab-2026-12-24.md`, "Re-verification 2026-12-25".

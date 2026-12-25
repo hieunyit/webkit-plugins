@@ -5,5 +5,5 @@ set -u
 export PATH=/usr/local/bin:$PATH   # sudo secure_path on RHEL has no /usr/local/bin
 D=/opt/lab-vm
 head -n -1 /opt/lab-r3r4/proofs.sh > /tmp/proofs-all.sh      # drop the final 'echo === done'
-cat $D/extra-proofs.sh >> /tmp/proofs-all.sh; echo 'echo "=== done"' >> /tmp/proofs-all.sh
+cat $D/extra-proofs.sh $D/memory-proofs.sh >> /tmp/proofs-all.sh; echo 'echo "=== done"' >> /tmp/proofs-all.sh
 exec bash /tmp/proofs-all.sh "$@"

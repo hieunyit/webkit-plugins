@@ -1,0 +1,234 @@
+Dec 25 00:36:39.924658 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:41: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:36:39.925270 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:42: Unknown lvalue 'ProtectHostname' in section 'Service'
+Dec 25 00:36:43.581414 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 00:36:43.644614 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 00:36:48.720595 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:36:48.731949 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:61: Unknown lvalue 'OOMPolicy' in section 'Service'
+Dec 25 00:36:48.896294 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:36:51.143927 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:36:51.896118 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 25 00:36:54.586250 rocky8 webkit-runner[14115]: 2026/12/25 00:36:54 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 25 00:36:54.809189 rocky8 webkit-runner[14115]: 2026/12/25 00:36:54 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:36:54.848469 rocky8 webkit-runner[14115]: 2026/12/25 00:36:54 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:36:54.852448 rocky8 webkit-runner[14104]: 2026/12/25 00:36:54 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:36:54.866546 rocky8 webkit-runner[14104]: 2026/12/25 00:36:54 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:37:15.583188 rocky8 systemd[1]: Started CronHub task 9a0a91ff-3292-4305-bbbe-669af9ab0af3.
+Dec 25 00:37:15.600584 rocky8 webkit-runner[14115]: 2026/12/25 00:37:15 launcher: op=start attempt=9a0a91ff-3292-4305-bbbe-669af9ab0af3 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:37:20.424560 rocky8 systemd[1]: cronhub-task-9a0a91ff-3292-4305-bbbe-669af9ab0af3.service: Succeeded.
+Dec 25 00:37:20.830414 rocky8 webkit-runner[14115]: 2026/12/25 00:37:20 launcher: op=stop attempt=9a0a91ff-3292-4305-bbbe-669af9ab0af3 kind=- job=- account=- outcome=ok
+Dec 25 00:37:25.100037 rocky8 webkit-runner[14115]: 2026/12/25 00:37:25 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:37:25.156372 rocky8 webkit-runner[14115]: 2026/12/25 00:37:25 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:37:51.210622 rocky8 systemd[1]: Started CronHub task 64622ce4-2061-47ca-89db-0dee2b47629d.
+Dec 25 00:37:51.649469 rocky8 webkit-runner[14115]: 2026/12/25 00:37:51 launcher: op=start attempt=64622ce4-2061-47ca-89db-0dee2b47629d kind=script job=44444444-4444-4444-8444-444444444444 account=root outcome=ok
+Dec 25 00:37:53.777456 rocky8 systemd[1]: cronhub-task-64622ce4-2061-47ca-89db-0dee2b47629d.service: Succeeded.
+Dec 25 00:37:54.252557 rocky8 webkit-runner[14115]: 2026/12/25 00:37:54 launcher: op=stop attempt=64622ce4-2061-47ca-89db-0dee2b47629d kind=- job=- account=- outcome=ok
+Dec 25 00:37:55.413070 rocky8 webkit-runner[14115]: 2026/12/25 00:37:55 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:37:55.454391 rocky8 webkit-runner[14115]: 2026/12/25 00:37:55 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:09.189188 rocky8 webkit-runner[14104]: 2026/12/25 00:38:09 task 5e055152-cc30-4fb6-aa41-3fd507a29245: root is not allowed for this job on this machine
+Dec 25 00:38:25.091264 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:41: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:38:25.092465 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:42: Unknown lvalue 'ProtectHostname' in section 'Service'
+Dec 25 00:38:27.126395 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:38:27.134057 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:61: Unknown lvalue 'OOMPolicy' in section 'Service'
+Dec 25 00:38:29.362434 rocky8 webkit-runner[14115]: 2026/12/25 00:38:29 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:29.416293 rocky8 webkit-runner[14115]: 2026/12/25 00:38:29 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:29.973054 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:38:30.090432 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:38:30.147273 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:38:30.313453 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:38:32.384417 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:38:33.326006 rocky8 webkit-runner[14115]: 2026/12/25 00:38:33 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:33.392092 rocky8 webkit-runner[14115]: 2026/12/25 00:38:33 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:33.446041 rocky8 webkit-runner[14270]: 2026/12/25 00:38:33 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:38:33.446041 rocky8 webkit-runner[14270]: 2026/12/25 00:38:33 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:38:38.786563 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:38:38.866776 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:38:38.884958 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:38:39.020515 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:38:40.978401 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:38:41.567275 rocky8 webkit-runner[14115]: 2026/12/25 00:38:41 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:41.601586 rocky8 webkit-runner[14115]: 2026/12/25 00:38:41 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:38:41.615122 rocky8 webkit-runner[14288]: 2026/12/25 00:38:41 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:38:41.623808 rocky8 webkit-runner[14288]: 2026/12/25 00:38:41 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:39:02.065373 rocky8 systemd[1]: Started CronHub task ea6f136b-6ebb-4ede-a62b-da7c86ce1244.
+Dec 25 00:39:02.105387 rocky8 webkit-runner[14115]: 2026/12/25 00:39:02 launcher: op=start attempt=ea6f136b-6ebb-4ede-a62b-da7c86ce1244 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:39:11.790987 rocky8 webkit-runner[14115]: 2026/12/25 00:39:11 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:11.807999 rocky8 webkit-runner[14115]: 2026/12/25 00:39:11 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:13.696528 rocky8 systemd[1]: cronhub-task-ea6f136b-6ebb-4ede-a62b-da7c86ce1244.service: Succeeded.
+Dec 25 00:39:14.112014 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:39:14.176348 rocky8 webkit-runner[14115]: 2026/12/25 00:39:14 launcher: op=stop attempt=ea6f136b-6ebb-4ede-a62b-da7c86ce1244 kind=- job=- account=- outcome=ok
+Dec 25 00:39:14.308981 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:39:14.346559 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:39:14.549454 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:39:16.768188 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:39:17.380225 rocky8 webkit-runner[14115]: 2026/12/25 00:39:17 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:17.514020 rocky8 webkit-runner[14115]: 2026/12/25 00:39:17 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:17.531239 rocky8 webkit-runner[14364]: 2026/12/25 00:39:17 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:39:17.531239 rocky8 webkit-runner[14364]: 2026/12/25 00:39:17 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:39:37.547393 rocky8 systemd[1]: Started CronHub task b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b.
+Dec 25 00:39:37.582388 rocky8 webkit-runner[14115]: 2026/12/25 00:39:37 launcher: op=start attempt=b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:39:47.900408 rocky8 webkit-runner[14115]: 2026/12/25 00:39:47 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:48.024129 rocky8 webkit-runner[14115]: 2026/12/25 00:39:47 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:48.420559 rocky8 systemd[1]: Stopping CronHub task b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b...
+Dec 25 00:39:48.515908 rocky8 systemd[1]: cronhub-task-b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b.service: Succeeded.
+Dec 25 00:39:48.555919 rocky8 systemd[1]: Stopped CronHub task b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b.
+Dec 25 00:39:48.660238 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:39:48.717343 rocky8 webkit-runner[14364]: 2026/12/25 00:39:48 local schedule sync failed (running on the cached grant until it expires): context canceled
+Dec 25 00:39:48.843899 rocky8 webkit-runner[14115]: 2026/12/25 00:39:48 launcher: op=status attempt=b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b kind=- job=- account=- outcome=ok
+Dec 25 00:39:49.271885 rocky8 webkit-runner[14115]: 2026/12/25 00:39:49 launcher: op=stop attempt=b9a1f376-fe40-4d67-af7a-d7f2b1bb1f5b kind=- job=- account=- outcome=ok
+Dec 25 00:39:49.445258 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:39:49.480722 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:39:49.764683 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:39:52.086678 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:39:53.054530 rocky8 webkit-runner[14115]: 2026/12/25 00:39:53 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:53.083401 rocky8 webkit-runner[14115]: 2026/12/25 00:39:53 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:39:53.102600 rocky8 webkit-runner[14434]: 2026/12/25 00:39:53 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:39:53.102600 rocky8 webkit-runner[14434]: 2026/12/25 00:39:53 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:40:12.220025 rocky8 systemd[1]: Started CronHub task 47857d9c-0efc-4279-8462-1454f6997146.
+Dec 25 00:40:12.270561 rocky8 webkit-runner[14115]: 2026/12/25 00:40:12 launcher: op=start attempt=47857d9c-0efc-4279-8462-1454f6997146 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:40:23.358521 rocky8 webkit-runner[14115]: 2026/12/25 00:40:23 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:40:23.426080 rocky8 webkit-runner[14115]: 2026/12/25 00:40:23 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:40:25.095255 rocky8 systemd[1]: cronhub-task-47857d9c-0efc-4279-8462-1454f6997146.service: Succeeded.
+Dec 25 00:40:25.687218 rocky8 webkit-runner[14115]: 2026/12/25 00:40:25 launcher: op=stop attempt=47857d9c-0efc-4279-8462-1454f6997146 kind=- job=- account=- outcome=ok
+Dec 25 00:40:27.739319 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:40:27.849871 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:40:27.882591 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:40:28.097331 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:40:29.795468 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:40:30.280242 rocky8 webkit-runner[14115]: 2026/12/25 00:40:30 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:40:30.306849 rocky8 webkit-runner[14115]: 2026/12/25 00:40:30 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:40:30.318983 rocky8 webkit-runner[14508]: 2026/12/25 00:40:30 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:40:30.318983 rocky8 webkit-runner[14508]: 2026/12/25 00:40:30 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:40:54.832588 rocky8 systemd[1]: Started CronHub task 4fa2422e-1365-410c-934b-b84b4f7fc2b7.
+Dec 25 00:40:54.857263 rocky8 webkit-runner[14115]: 2026/12/25 00:40:54 launcher: op=start attempt=4fa2422e-1365-410c-934b-b84b4f7fc2b7 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:41:00.519238 rocky8 webkit-runner[14115]: 2026/12/25 00:41:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:00.557483 rocky8 webkit-runner[14115]: 2026/12/25 00:41:00 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:06.224234 rocky8 systemd[1]: Stopping CronHub task 4fa2422e-1365-410c-934b-b84b4f7fc2b7...
+Dec 25 00:41:06.344224 rocky8 systemd[1]: cronhub-task-4fa2422e-1365-410c-934b-b84b4f7fc2b7.service: Succeeded.
+Dec 25 00:41:06.397033 rocky8 systemd[1]: Stopped CronHub task 4fa2422e-1365-410c-934b-b84b4f7fc2b7.
+Dec 25 00:41:06.552575 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:41:06.715048 rocky8 webkit-runner[14115]: 2026/12/25 00:41:06 launcher: op=status attempt=4fa2422e-1365-410c-934b-b84b4f7fc2b7 kind=- job=- account=- outcome=ok
+Dec 25 00:41:07.047539 rocky8 webkit-runner[14115]: 2026/12/25 00:41:07 launcher: op=stop attempt=4fa2422e-1365-410c-934b-b84b4f7fc2b7 kind=- job=- account=- outcome=ok
+Dec 25 00:41:07.228955 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:41:07.293603 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:41:07.555280 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:41:10.399014 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:41:10.938311 rocky8 webkit-runner[14115]: 2026/12/25 00:41:10 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:10.980248 rocky8 webkit-runner[14115]: 2026/12/25 00:41:10 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:11.018804 rocky8 webkit-runner[14577]: 2026/12/25 00:41:11 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:41:11.018804 rocky8 webkit-runner[14577]: 2026/12/25 00:41:11 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:41:33.308513 rocky8 systemd[1]: Started CronHub task ce7ed21a-4c36-4c7e-b381-cdcb94850431.
+Dec 25 00:41:33.338130 rocky8 webkit-runner[14115]: 2026/12/25 00:41:33 launcher: op=start attempt=ce7ed21a-4c36-4c7e-b381-cdcb94850431 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:41:41.313075 rocky8 webkit-runner[14115]: 2026/12/25 00:41:41 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:41.360473 rocky8 webkit-runner[14115]: 2026/12/25 00:41:41 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:44.742328 rocky8 systemd[1]: Stopping CronHub task ce7ed21a-4c36-4c7e-b381-cdcb94850431...
+Dec 25 00:41:45.117353 rocky8 systemd[1]: cronhub-task-ce7ed21a-4c36-4c7e-b381-cdcb94850431.service: Succeeded.
+Dec 25 00:41:45.145501 rocky8 systemd[1]: Stopped CronHub task ce7ed21a-4c36-4c7e-b381-cdcb94850431.
+Dec 25 00:41:45.189579 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:41:45.275135 rocky8 webkit-runner[14115]: 2026/12/25 00:41:45 launcher: op=status attempt=ce7ed21a-4c36-4c7e-b381-cdcb94850431 kind=- job=- account=- outcome=ok
+Dec 25 00:41:45.706102 rocky8 webkit-runner[14115]: 2026/12/25 00:41:45 launcher: op=stop attempt=ce7ed21a-4c36-4c7e-b381-cdcb94850431 kind=- job=- account=- outcome=ok
+Dec 25 00:41:45.849429 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:41:45.880567 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:41:46.229340 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:41:49.344354 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:41:49.819159 rocky8 webkit-runner[14115]: 2026/12/25 00:41:49 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:49.849197 rocky8 webkit-runner[14115]: 2026/12/25 00:41:49 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:41:49.864554 rocky8 webkit-runner[14648]: 2026/12/25 00:41:49 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:41:49.864554 rocky8 webkit-runner[14648]: 2026/12/25 00:41:49 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:42:05.662918 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:42:05.837046 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:42:05.880455 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:42:06.190493 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:42:08.461076 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:42:09.664252 rocky8 webkit-runner[14115]: 2026/12/25 00:42:09 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:42:09.710051 rocky8 webkit-runner[14115]: 2026/12/25 00:42:09 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:42:09.733998 rocky8 webkit-runner[14680]: 2026/12/25 00:42:09 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:42:09.760870 rocky8 webkit-runner[14680]: 2026/12/25 00:42:09 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:42:26.929315 rocky8 systemd[1]: Started CronHub task 1a113d7d-0d3b-4274-8711-1c9f6169f503.
+Dec 25 00:42:26.941128 rocky8 webkit-runner[14115]: 2026/12/25 00:42:26 launcher: op=start attempt=1a113d7d-0d3b-4274-8711-1c9f6169f503 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:42:38.307507 rocky8 kernel: platform-python invoked oom-killer: gfp_mask=0x6000c0(GFP_KERNEL), order=0, oom_score_adj=0
+Dec 25 00:42:38.354945 rocky8 kernel:  oom_kill_process.cold.33+0xb/0x10
+Dec 25 00:42:38.431361 rocky8 kernel: Memory cgroup stats for /system.slice/cronhub-task-1a113d7d-0d3b-4274-8711-1c9f6169f503.service:
+Dec 25 00:42:38.455117 rocky8 kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+Dec 25 00:42:38.457263 rocky8 kernel: [  14710]  1001 14710   316754     2867   106496        0             0 webkit-runner
+Dec 25 00:42:38.463098 rocky8 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/system.slice/cronhub-task-1a113d7d-0d3b-4274-8711-1c9f6169f503.service,task_memcg=/system.slice/cronhub-task-1a113d7d-0d3b-4274-8711-1c9f6169f503.service,task=platform-python,pid=14717,uid=1001
+Dec 25 00:42:38.466395 rocky8 kernel: Memory cgroup out of memory: Killed process 14717 (platform-python) total-vm:709908kB, anon-rss:254384kB, file-rss:6028kB, shmem-rss:0kB, UID:1001 pgtables:608kB oom_score_adj:0
+Dec 25 00:42:38.539418 rocky8 systemd[1]: cronhub-task-1a113d7d-0d3b-4274-8711-1c9f6169f503.service: Succeeded.
+Dec 25 00:42:38.836396 rocky8 webkit-runner[14115]: 2026/12/25 00:42:38 launcher: op=stop attempt=1a113d7d-0d3b-4274-8711-1c9f6169f503 kind=- job=- account=- outcome=ok
+Dec 25 00:42:39.964571 rocky8 webkit-runner[14115]: 2026/12/25 00:42:39 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:42:39.994260 rocky8 webkit-runner[14115]: 2026/12/25 00:42:39 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:42:50.410685 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:42:50.513035 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:42:50.538486 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:42:50.797311 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:42:52.670288 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:42:53.201385 rocky8 webkit-runner[14115]: 2026/12/25 00:42:53 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:42:53.246954 rocky8 webkit-runner[14115]: 2026/12/25 00:42:53 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:42:53.250433 rocky8 webkit-runner[14743]: 2026/12/25 00:42:53 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:42:53.250433 rocky8 webkit-runner[14743]: 2026/12/25 00:42:53 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:43:23.513551 rocky8 webkit-runner[14115]: 2026/12/25 00:43:23 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:43:23.548930 rocky8 webkit-runner[14115]: 2026/12/25 00:43:23 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:43:51.645426 rocky8 systemd[1]: Started CronHub task be74e9d9-fae2-4ac5-b30a-0d5f925ed76a.
+Dec 25 00:43:51.667236 rocky8 webkit-runner[14115]: 2026/12/25 00:43:51 launcher: op=start attempt=be74e9d9-fae2-4ac5-b30a-0d5f925ed76a kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:43:53.859269 rocky8 webkit-runner[14115]: 2026/12/25 00:43:53 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:43:53.886263 rocky8 webkit-runner[14115]: 2026/12/25 00:43:53 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:44:24.114168 rocky8 webkit-runner[14115]: 2026/12/25 00:44:24 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:44:24.198458 rocky8 webkit-runner[14115]: 2026/12/25 00:44:24 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:44:54.347181 rocky8 webkit-runner[14115]: 2026/12/25 00:44:54 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:44:54.402373 rocky8 webkit-runner[14115]: 2026/12/25 00:44:54 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:45:24.664375 rocky8 webkit-runner[14115]: 2026/12/25 00:45:24 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:45:24.697248 rocky8 webkit-runner[14115]: 2026/12/25 00:45:24 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:45:49.844360 rocky8 systemd[1]: cronhub-task-be74e9d9-fae2-4ac5-b30a-0d5f925ed76a.service: Succeeded.
+Dec 25 00:45:50.244487 rocky8 webkit-runner[14115]: 2026/12/25 00:45:50 launcher: op=stop attempt=be74e9d9-fae2-4ac5-b30a-0d5f925ed76a kind=- job=- account=- outcome=ok
+Dec 25 00:45:54.785900 rocky8 webkit-runner[14115]: 2026/12/25 00:45:54 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:45:54.825845 rocky8 webkit-runner[14115]: 2026/12/25 00:45:54 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:46:01.990369 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:46:02.075360 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:46:02.098513 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:46:02.244959 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:46:04.221449 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:46:04.760101 rocky8 webkit-runner[14115]: 2026/12/25 00:46:04 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:46:04.782868 rocky8 webkit-runner[14115]: 2026/12/25 00:46:04 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:46:04.791911 rocky8 webkit-runner[14807]: 2026/12/25 00:46:04 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:46:04.791911 rocky8 webkit-runner[14807]: 2026/12/25 00:46:04 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:46:08.589135 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:46:08.685439 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:46:08.719477 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:46:08.837199 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:46:08.857139 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:61: Unknown lvalue 'OOMPolicy' in section 'Service'
+Dec 25 00:46:08.959130 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:46:08.965705 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:61: Unknown lvalue 'OOMPolicy' in section 'Service'
+Dec 25 00:46:09.596243 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 25 00:46:09.640086 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 00:46:09.655558 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 25 00:46:16.145268 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:27: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+Dec 25 00:46:16.148299 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:61: Unknown lvalue 'OOMPolicy' in section 'Service'
+Dec 25 00:46:16.269389 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:46:17.759433 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:46:18.811997 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 25 00:46:22.077552 rocky8 webkit-runner[14840]: 2026/12/25 00:46:22 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 25 00:46:22.314084 rocky8 webkit-runner[14840]: 2026/12/25 00:46:22 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:46:22.335385 rocky8 webkit-runner[14830]: 2026/12/25 00:46:22 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:46:25.798321 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+Dec 25 00:46:25.892733 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+Dec 25 00:46:25.904839 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+Dec 25 00:46:26.000327 rocky8 systemd[1]: Starting Webkit CronHub runner...
+Dec 25 00:46:28.046443 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 25 00:46:29.554535 rocky8 webkit-runner[14840]: 2026/12/25 00:46:29 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:46:29.580382 rocky8 webkit-runner[14840]: 2026/12/25 00:46:29 launcher: op=features attempt=- kind=- job=- account=- outcome=unknown_op
+Dec 25 00:46:29.602066 rocky8 webkit-runner[14858]: 2026/12/25 00:46:29 task launcher available: managed scripts and root tasks are offered again
+Dec 25 00:46:59.848021 rocky8 webkit-runner[14840]: 2026/12/25 00:46:59 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:46:59.873893 rocky8 webkit-runner[14840]: 2026/12/25 00:46:59 launcher: op=features attempt=- kind=- job=- account=- outcome=unknown_op
+Dec 25 00:47:18.656861 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 25 00:47:18.798149 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+Dec 25 00:47:18.830493 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 25 00:47:19.118201 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 25 00:47:22.037370 rocky8 webkit-runner[14889]: 2026/12/25 00:47:22 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 239)
+Dec 25 00:47:30.218913 rocky8 webkit-runner[14889]: 2026/12/25 00:47:30 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:47:30.348444 rocky8 webkit-runner[14889]: 2026/12/25 00:47:30 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:47:30.362638 rocky8 webkit-runner[14858]: 2026/12/25 00:47:30 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 00:47:47.848467 rocky8 systemd[1]: Started CronHub task 00596c10-09ba-40c3-9181-48c3b3b73a6a.
+Dec 25 00:47:47.867233 rocky8 webkit-runner[14889]: 2026/12/25 00:47:47 launcher: op=start attempt=00596c10-09ba-40c3-9181-48c3b3b73a6a kind=script job=44444444-4444-4444-8444-444444444444 account=labacct outcome=ok
+Dec 25 00:47:57.765113 rocky8 systemd[1]: cronhub-task-00596c10-09ba-40c3-9181-48c3b3b73a6a.service: Succeeded.
+Dec 25 00:47:58.553110 rocky8 webkit-runner[14889]: 2026/12/25 00:47:58 launcher: op=stop attempt=00596c10-09ba-40c3-9181-48c3b3b73a6a kind=- job=- account=- outcome=ok
+Dec 25 00:48:00.716071 rocky8 webkit-runner[14889]: 2026/12/25 00:48:00 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+Dec 25 00:48:00.757443 rocky8 webkit-runner[14889]: 2026/12/25 00:48:00 launcher: op=features attempt=- kind=- job=- account=- outcome=ok
