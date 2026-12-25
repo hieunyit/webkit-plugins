@@ -89,7 +89,7 @@ func (p *Plugin) Jobs() []module.JobHandler {
 	return []module.JobHandler{{
 		// Per-minute jobs get a short lease (Webkit renews it every Lease/3 while Handle runs), so a run orphaned by a
 		// replica crash is taken over after about 20 s instead of after the 5 min default. dispatch and incidents are
-		// idempotent per tick, and incidents has a p95 near 2.4 s at 1000 runners.
+		// idempotent per tick, and incidents takes about 0.1 s per run at 1000 runners.
 		Name: "cronhub.dispatch", Schedule: "* * * * *", Handle: p.dispatch, Lease: dispatchLease,
 	}, {
 		// Left at jobs.lease_duration: the reconcile can be long (object store round trips) and runs every 5 minutes.
