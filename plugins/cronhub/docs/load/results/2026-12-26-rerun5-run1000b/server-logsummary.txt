@@ -1,0 +1,284 @@
+source: compose.log; kept lines: 69076 (gzipped in server-logs.log.gz)
+job failed: 0
+job panicked: 0
+job lease lost: 0
+plugin_unavailable: 0
+audit/backpressure/not chained: 23
+http 5xx request lines: 5587
+other WARN/ERROR: 63466
+
+message counts per replica (all lines):
+  169444 webkit http request
+  160242 webkit2 http request
+    3874 webkit human_tx authorized
+      20 webkit cronhub: request answered 503
+      12 webkit2 best-effort step failed
+      11 webkit2 cronhub: request answered 503
+       9 webkit2 plugin audit entries not chained yet
+       3 webkit2 machine_tx denied
+       2 webkit db connection budget
+       2 webkit listening
+       2 webkit ops listening
+       2 webkit2 db connection budget
+       2 webkit2 listening
+       2 webkit2 ops listening
+       2 webkit plugin audit entries not chained yet
+       2 webkit machine_tx denied
+       1 webkit security alert: bulk read over 20000 records/hour
+       1 webkit2 plugin state refresh failed
+       1 webkit2 http: TLS handshake error from 172.21.0.1:42880: write tcp 172.21.0.6:8080->172.21.0.1:42880: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49740: write tcp 172.21.0.6:8080->172.21.0.1:49740: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:42866: write tcp 172.21.0.6:8080->172.21.0.1:42866: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:42862: write tcp 172.21.0.6:8080->172.21.0.1:42862: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49764: write tcp 172.21.0.6:8080->172.21.0.1:49764: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49760: write tcp 172.21.0.6:8080->172.21.0.1:49760: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:42874: write tcp 172.21.0.6:8080->172.21.0.1:42874: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49826: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49830: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49840: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49846: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49852: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49858: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49866: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49870: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49872: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49884: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49888: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49896: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49908: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49924: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49936: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49956: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49948: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49962: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49976: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49978: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49992: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50002: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50014: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50030: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50042: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50046: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50048: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:50058: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49854: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49856: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49868: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49882: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49886: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49894: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49904: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49910: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49922: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49938: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33698: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33692: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33710: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33720: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33732: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49808: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33744: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49782: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49806: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49812: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49824: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33746: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33762: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33770: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33774: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33780: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33794: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33802: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33814: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49796: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49774: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49770: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:42886: write tcp 172.21.0.6:8080->172.21.0.1:42886: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:49746: write tcp 172.21.0.6:8080->172.21.0.1:49746: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33824: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33838: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33854: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33862: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33878: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33882: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33910: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33894: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33916: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33942: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33954: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33972: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33980: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33968: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33988: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:33990: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34006: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34008: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34020: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34038: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34046: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34056: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34084: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34110: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34116: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34120: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34154: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34148: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34158: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34174: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34184: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34228: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34274: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34260: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34290: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34294: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34310: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34314: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34322: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34324: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34342: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34346: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34348: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:34844: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35156: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35198: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35222: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35418: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35200: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35234: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35598: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35918: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:35930: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:36156: EOF
+       1 webkit2 plugin circuit breaker tripped
+       1 webkit2 http: TLS handshake error from 172.21.0.1:53820: write tcp 172.21.0.6:8080->172.21.0.1:53820: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:53834: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:53848: EOF
+       1 webkit2 http: TLS handshake error from 172.21.0.1:60310: write tcp 172.21.0.6:8080->172.21.0.1:60310: i/o timeout
+       1 webkit2 http: TLS handshake error from 172.21.0.1:53858: EOF
+       1 webkit plugin state refresh failed
+       1 webkit http: TLS handshake error from 172.21.0.1:41512: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:41520: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:41536: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45920: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45934: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45942: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45958: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45962: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45964: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45974: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45988: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:46002: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:46010: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:46024: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:46040: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:39012: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:39014: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:39016: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36182: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36190: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36194: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36206: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36216: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36220: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36254: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36266: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36274: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36472: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45026: read tcp 172.21.0.5:8080->172.21.0.1:45026: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44944: write tcp 172.21.0.5:8080->172.21.0.1:44944: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44902: write tcp 172.21.0.5:8080->172.21.0.1:44902: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44930: write tcp 172.21.0.5:8080->172.21.0.1:44930: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44952: write tcp 172.21.0.5:8080->172.21.0.1:44952: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44880: write tcp 172.21.0.5:8080->172.21.0.1:44880: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44864: write tcp 172.21.0.5:8080->172.21.0.1:44864: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44842: write tcp 172.21.0.5:8080->172.21.0.1:44842: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44822: write tcp 172.21.0.5:8080->172.21.0.1:44822: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44984: write tcp 172.21.0.5:8080->172.21.0.1:44984: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44782: write tcp 172.21.0.5:8080->172.21.0.1:44782: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44834: write tcp 172.21.0.5:8080->172.21.0.1:44834: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44800: write tcp 172.21.0.5:8080->172.21.0.1:44800: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44918: write tcp 172.21.0.5:8080->172.21.0.1:44918: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44994: write tcp 172.21.0.5:8080->172.21.0.1:44994: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44890: write tcp 172.21.0.5:8080->172.21.0.1:44890: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44732: write tcp 172.21.0.5:8080->172.21.0.1:44732: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44894: write tcp 172.21.0.5:8080->172.21.0.1:44894: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44874: write tcp 172.21.0.5:8080->172.21.0.1:44874: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:44972: write tcp 172.21.0.5:8080->172.21.0.1:44972: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:45004: write tcp 172.21.0.5:8080->172.21.0.1:45004: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:45042: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45020: write tcp 172.21.0.5:8080->172.21.0.1:45020: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:45048: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45044: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:44856: write tcp 172.21.0.5:8080->172.21.0.1:44856: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:45052: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45060: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:44810: write tcp 172.21.0.5:8080->172.21.0.1:44810: i/o timeout
+       1 webkit http: TLS handshake error from 172.21.0.1:45062: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45066: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45074: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45088: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45098: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45112: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45122: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45124: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45138: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45154: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45156: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45174: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45168: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:45180: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36920: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36924: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36928: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36944: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36958: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36970: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36976: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36978: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:36992: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37004: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37008: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37006: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37026: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37036: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37038: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37052: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37056: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37064: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37076: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37092: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37104: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37112: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37118: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37126: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37130: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37136: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37148: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37154: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37168: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37156: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:37170: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:42540: EOF
+       1 webkit http: TLS handshake error from 172.21.0.1:42996: EOF
+       1 webkit plugin circuit breaker recovered: plugin returned to service
+
+http request status per replica (compose.log only):
+   12686 webkit 200
+    2004 webkit 201
+  131186 webkit 204
+   18587 webkit 401
+      63 webkit 403
+     833 webkit 404
+     230 webkit 409
+       3 webkit 422
+     467 webkit 500
+    3385 webkit 503
+   14888 webkit2 200
+   99910 webkit2 204
+   43554 webkit2 401
+      63 webkit2 403
+       4 webkit2 404
+      84 webkit2 409
+       4 webkit2 422
+      74 webkit2 500
+    1661 webkit2 503

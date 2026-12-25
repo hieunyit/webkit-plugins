@@ -1,0 +1,13 @@
+10:01:00.439 minute 10:01:00: dispatch under prefix 1784ac8b (no kill yet)
+10:02:00.420 minute 10:02:00: dispatch under prefix 1784ac8b (no kill yet)
+10:03:00.420 minute 10:03:00: dispatch under prefix 1784ac8b (no kill yet)
+10:04:00.475 minute 10:04:00: dispatch under prefix 1784ac8b (no kill yet)
+10:05:00.503 minute 10:05:00: dispatch under prefix 1784ac8b (no kill yet)
+10:06:00.473 minute 10:06:00: dispatch 01a2acaa-203e-7402-8afa-97fe892194ca running under prefix 1784ac8b (mapped=no); KILL cronhub-ch14r6-ha300t-webkit2-1
+10:06:01.111 killed cronhub-ch14r6-ha300t-webkit2-1
+10:07:00.450 check: prefix 1784ac8b still runs dispatch -> MISS (cronhub-ch14r6-ha300t-webkit2-1 was not its owner)
+10:07:00.474 minute 10:07:00: dispatch under prefix 1784ac8b (no kill yet)
+10:07:29 direct kill of cronhub-ch14r6-ha300t-webkit-1 at 10:08:00+0.30 (learned: prefix 1784ac8b is webkit-1; the first kill used the slow query path and missed)
+10:07:35.091 started cronhub-ch14r6-ha300t-webkit2-1 (by hand; the killer's restart job died with the killer)
+10:08:00.987 killed cronhub-ch14r6-ha300t-webkit-1
+10:09:31.738 started cronhub-ch14r6-ha300t-webkit-1

@@ -90,6 +90,11 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 	if isScript && !e.ManagedScripts {
 		return managedRequest{}, denied("")
 	}
+	if r.managed.usable() && p.root() && !r.managed.usableFor(true) {
+		// Only the root class's cap is uncomputable: the launcher works, so this is a host-configuration refusal
+		// (config_refused), not "launcher unavailable"; non-root work is not affected.
+		return managedRequest{}, configRefused(p.id, "the launcher cannot compute the memory cap of the root class (host RAM unreadable or the cap is below 64 MiB); set execution.limits.root.memory_max to a fixed size in runner.json")
+	}
 	if !r.managed.usable() {
 		log.Printf("task %s: the task launcher is unavailable (%s)", p.id, r.managed.unavailableCause())
 		return managedRequest{}, denied(reasonLauncherUnavailable)
@@ -312,7 +317,7 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 		}
 	}
 	scripts := e.ManagedScripts && !denyScripts
-	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == ""
+	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == "" && !r.managed.capUnknownRoot.Load()
 	profile.Accounts, profile.Interpreters = accounts, interpreters
 	profile.ManagedScripts, profile.Root, profile.Launcher = &scripts, &root, &launcher
 	if launcher {
@@ -343,7 +348,7 @@ func (r *runner) catalogUsable(t task) bool {
 	if !r.catalogViaLauncher(t) {
 		return true
 	}
-	if r.managed == nil || !r.managed.usable() {
+	if r.managed == nil || !r.managed.usableFor(t.root()) {
 		return false
 	}
 	if t.root() {

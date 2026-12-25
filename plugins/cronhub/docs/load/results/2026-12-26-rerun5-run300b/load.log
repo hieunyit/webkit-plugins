@@ -1,0 +1,54 @@
+Webkit ref: cab60665d1f3c365026df46d9708bd38b2e1e0de (source: WEBKIT_REF override)
+Image cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-59d4a2c5d007 already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-ch14r6-run300b_default Creating 
+ Network cronhub-ch14r6-run300b_default Creating 
+ Network cronhub-ch14r6-run300b_default Created 
+ Network cronhub-ch14r6-run300b_default Created 
+ Container cronhub-ch14r6-run300b-db-1 Creating 
+ Container cronhub-ch14r6-run300b-mailpit-1 Creating 
+ Container cronhub-ch14r6-run300b-redis-1 Creating 
+ Container cronhub-ch14r6-run300b-mailpit-1 Created 
+ Container cronhub-ch14r6-run300b-redis-1 Created 
+ Container cronhub-ch14r6-run300b-db-1 Created 
+ Container cronhub-ch14r6-run300b-mailpit-1 Starting 
+ Container cronhub-ch14r6-run300b-db-1 Starting 
+ Container cronhub-ch14r6-run300b-redis-1 Starting 
+ Container cronhub-ch14r6-run300b-mailpit-1 Started 
+ Container cronhub-ch14r6-run300b-db-1 Started 
+ Container cronhub-ch14r6-run300b-redis-1 Started 
+ Container cronhub-ch14r6-run300b-db-1 Running 
+ Container cronhub-ch14r6-run300b-redis-1 Running 
+ Container cronhub-ch14r6-run300b-migrate-1 Creating 
+ Container cronhub-ch14r6-run300b-migrate-1 Created 
+ Container cronhub-ch14r6-run300b-webkit-1 Creating 
+ Container cronhub-ch14r6-run300b-webkit-1 Created 
+ Container cronhub-ch14r6-run300b-db-1 Waiting 
+ Container cronhub-ch14r6-run300b-db-1 Healthy 
+ Container cronhub-ch14r6-run300b-migrate-1 Starting 
+ Container cronhub-ch14r6-run300b-migrate-1 Started 
+ Container cronhub-ch14r6-run300b-db-1 Waiting 
+ Container cronhub-ch14r6-run300b-redis-1 Waiting 
+ Container cronhub-ch14r6-run300b-migrate-1 Waiting 
+ Container cronhub-ch14r6-run300b-redis-1 Healthy 
+ Container cronhub-ch14r6-run300b-db-1 Healthy 
+ Container cronhub-ch14r6-run300b-migrate-1 Exited 
+ Container cronhub-ch14r6-run300b-webkit-1 Starting 
+ Container cronhub-ch14r6-run300b-webkit-1 Started 
+ Container cronhub-ch14r6-run300b-webkit2-1 Creating 
+ Container cronhub-ch14r6-run300b-webkit2-1 Created 
+ Container cronhub-ch14r6-run300b-webkit2-1 Starting 
+ Container cronhub-ch14r6-run300b-webkit2-1 Started 
+ Container cronhub-ch14r6-run300b-webkit-run-a85e8ea29fff Creating 
+ Container cronhub-ch14r6-run300b-webkit-run-a85e8ea29fff Created 
+ Container cronhub-ch14r6-run300b-webkit-run-4907e9b5e461 Creating 
+ Container cronhub-ch14r6-run300b-webkit-run-4907e9b5e461 Created 
+2026/12/25 17:23:27 [run300b] bootstrap: 300 hosts against 2 replica(s)
+2026/12/25 17:23:33 [run300b] bootstrap done in 5.4s (300 enrolled)
+2026/12/25 17:23:40 [run300b] 34 jobs published
+2026/12/25 17:23:40 [run300b] measured window 10:27:00 .. 10:37:00
+2026/12/25 17:37:00 [run300b] window finished: pausing 34 jobs and draining
+2026/12/25 17:38:00 [run300b] drain: settled=true after 60.1s
+2026/12/25 17:38:25 [run300b] done: 42 passed, 1 failed, 3 not measured; see /home/sysadmin/plugins/cronhub-pin5/plugins/cronhub/docs/load/results/2026-12-26-rerun5-run300b/summary.md
+2026/12/25 17:38:25 loadgen: one or more thresholds failed
