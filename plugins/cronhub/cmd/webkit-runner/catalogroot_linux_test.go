@@ -407,6 +407,40 @@ func TestAdvertisementSaysWhyRootIsWithheld(t *testing.T) {
 	}
 }
 
+// Every combination of the three causes reports the first of the precedence: deny_root, root_dir_refused,
+// memory_cap_unknown (rootWithheldOrder, managed-scripts.md 4.3).
+func TestRootWithheldPrecedenceOverEveryCombination(t *testing.T) {
+	for mask := 0; mask < 8; mask++ {
+		deny, dir, capUnknown := mask&1 != 0, mask&2 != 0, mask&4 != 0
+		want := ""
+		switch {
+		case deny:
+			want = rootWithheldDenyRoot
+		case dir:
+			want = rootWithheldRootDir
+		case capUnknown:
+			want = rootWithheldMemoryCap
+		}
+		t.Run(fmt.Sprintf("deny=%v dir=%v cap=%v", deny, dir, capUnknown), func(t *testing.T) {
+			s := rootCatalogRunner(t)
+			if deny {
+				s.switches.state.Store(1)
+			}
+			if dir {
+				s.config.refused.rootDir = "not owned by root"
+			}
+			s.managed.capUnknownRoot.Store(capUnknown)
+			if got := s.rootWithheld(true, deny); got != want {
+				t.Fatalf("rootWithheld = %q, want %q", got, want)
+			}
+			_, profile := s.advertisement()
+			if profile.RootWithheld != want || (want == "") != (profile.Root != nil && *profile.Root) {
+				t.Fatalf("advertised %q root %v, want %q", profile.RootWithheld, profile.Root, want)
+			}
+		})
+	}
+}
+
 // The digest is sent for every entry, root or not, so unlike the root flag it costs a machine without root entries one
 // step down against a server that does not know it (a 422 at the first heartbeat and at each probe), never more.
 func TestHeartbeatWithoutRootEntriesStepsDownOnlyForTheDigest(t *testing.T) {

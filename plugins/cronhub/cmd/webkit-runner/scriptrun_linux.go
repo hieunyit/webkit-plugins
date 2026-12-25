@@ -336,19 +336,37 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	return caps, profile
 }
 
+// rootWithheldOrder is the precedence when several causes hold at once; the runner reports the first that holds
+// (managed-scripts.md 4.3). It is one list so the order is a decision, not an accident of an if chain:
+//  1. deny_root: an explicit administrator act (the kill switch file), usually mid-incident. It names the intent, and
+//     removing the file is never the whole fix if the other causes hold, so the operator must read it first.
+//  2. root_dir_refused: a host-state fault that outlasts a restart and needs a change on disk (the directory's owner or
+//     mode), then a runner restart.
+//  3. memory_cap_unknown: a one-line runner.json setting (execution.limits.root.memory_max) or a host memory fix.
+//
+// Both faults block root even after the other is fixed, so the order among them only sets what the operator sees
+// first: the one that needs the slower fix goes first, so the quick setting is not fixed in vain while the real
+// blocker stays hidden behind it. The reported cause changes as each is fixed, until root is offered.
+var rootWithheldOrder = []struct {
+	cause string
+	holds func(r *runner, denyRoot bool) bool
+}{
+	{rootWithheldDenyRoot, func(_ *runner, denyRoot bool) bool { return denyRoot }},
+	{rootWithheldRootDir, func(r *runner, _ bool) bool { return r.config.refused.rootDir != "" }},
+	{rootWithheldMemoryCap, func(r *runner, _ bool) bool { return r.managed.capUnknownRoot.Load() }},
+}
+
 // rootWithheld says why a machine that opted in to root and whose launcher works still offers none, or "" (root is
 // offered, never was, or the launcher is down: profile.launcher false says that one). Several causes at once report
-// the one the administrator can see first: the kill switch, then the refused directory, then the memory cap.
+// the first of rootWithheldOrder.
 func (r *runner) rootWithheld(launcher, denyRoot bool) string {
-	switch {
-	case r.config.Execution.AllowRoot == nil || !launcher:
+	if r.config.Execution.AllowRoot == nil || !launcher {
 		return ""
-	case denyRoot:
-		return rootWithheldDenyRoot
-	case r.config.refused.rootDir != "":
-		return rootWithheldRootDir
-	case r.managed.capUnknownRoot.Load():
-		return rootWithheldMemoryCap
+	}
+	for _, c := range rootWithheldOrder {
+		if c.holds(r, denyRoot) {
+			return c.cause
+		}
 	}
 	return ""
 }

@@ -1199,7 +1199,10 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
     works can still offer none: `memory_cap_unknown` (the launcher cannot compute the root memory cap and `runner.json`
     sets none, see the memory cap above), `deny_root` (the deny-root kill switch) and `root_dir_refused` (the host checks
     refused the root working directory, §4.7). With several at once the runner reports `deny_root`, then
-    `root_dir_refused`, then `memory_cap_unknown`. A launcher that is down is not a cause here:
+    `root_dir_refused`, then `memory_cap_unknown` (one ordered list, `rootWithheldOrder`): `deny_root` is an explicit
+    administrator act and names the intent, `root_dir_refused` needs an on-disk fix and a restart, and
+    `memory_cap_unknown` is a one-line `runner.json` setting; each blocks root even after the others are fixed, so the
+    cause shown changes as they are cleared. A launcher that is down is not a cause here:
     `profile.launcher` false says it and `runner_launcher_unavailable` has it. A machine that never opted in to root
     reports nothing either.
   - **Heartbeat.** A new top level (`protoRootWithheld`, above the digest level) carries the capability `root_withheld/1`
