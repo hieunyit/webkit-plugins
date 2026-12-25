@@ -374,9 +374,10 @@ func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *at
 			return *refused
 		}
 		catalogTask, limit = t, r.runLimit(t, offer)
-		if r.rootCatalog(t) {
-			// A root catalog entry runs through the launcher like a script (4.4), under the same opt-in and kill switch.
-			q, refused := r.prepareManaged(ctx, managedPlan{id: offer.AttemptID, jobID: offer.JobID, runAs: runAsRoot, catalog: &t, limit: limit})
+		if r.catalogViaLauncher(t) {
+			// A root catalog entry runs through the launcher like a script (4.4), under the same opt-in and kill switch;
+			// with catalog_exec "launcher" every entry does, through launcher/2 (runner-privilege.md 2.1).
+			q, refused := r.prepareManaged(ctx, managedPlan{id: offer.AttemptID, jobID: offer.JobID, runAs: catalogRunAs(t), catalog: &t, limit: limit})
 			if refused != nil {
 				return *refused
 			}

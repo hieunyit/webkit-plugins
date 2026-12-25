@@ -83,6 +83,11 @@ type executionConfig struct {
 	// tasks). Off by default: the revision field capture_output of the ADR is not on the wire yet, and output can be
 	// sensitive, so the machine decides.
 	CaptureScriptOutput bool `json:"capture_script_output,omitempty"`
+	// CatalogExec is how catalog entries run (runner-privilege.md 3.1): "in_process" (the default, the runner drops to
+	// the entry's uid itself) or "launcher" (every entry runs in a cronhub-task unit that the task launcher starts
+	// through launcher/2, pinned to the entry by the launcher and the helper). An older runner or launcher refuses a
+	// runner.json with this member (decodeJSON): a rollback reverts runner.json first.
+	CatalogExec string `json:"catalog_exec,omitempty"`
 }
 
 func (e executionConfig) central() int { return orDefault(e.CentralSlots, defaultCentralSlots) }
@@ -100,6 +105,11 @@ func orDefault(value, fallback int) int {
 }
 
 func (e executionConfig) validate() error {
+	switch e.CatalogExec {
+	case "", catalogExecInProcess, catalogExecLauncher:
+	default:
+		return fmt.Errorf("execution.catalog_exec must be %q or %q", catalogExecInProcess, catalogExecLauncher)
+	}
 	for _, f := range []struct {
 		name          string
 		value, lo, hi int
@@ -117,8 +127,12 @@ func (e executionConfig) validate() error {
 }
 
 // needsUnitLimits reports whether this configuration runs catalog tasks in parallel or for long, which the
-// shipped unit limits (MemoryMax=256M, TasksMax=64) were not sized for (managed-scripts.md 3.4, Resources).
+// shipped unit limits (MemoryMax=256M, TasksMax=64) were not sized for (managed-scripts.md 3.4, Resources). With
+// catalog_exec "launcher" no catalog task runs in the runner's cgroup: each has its own unit and limits.
 func (c config) needsUnitLimits() bool {
+	if c.Execution.catalogLauncher() {
+		return false
+	}
 	if c.Execution.central() > 1 {
 		return true
 	}
@@ -142,6 +156,9 @@ type task struct {
 	GID            uint32   `json:"gid"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 	CaptureOutput  bool     `json:"capture_output,omitempty"`
+	// ReadWritePaths are the ReadWritePaths= of the entry's task unit when catalog_exec is "launcher" (non-root entries
+	// only; validated like an account's). In process they have no effect: the runner unit's own overrides apply.
+	ReadWritePaths []string `json:"read_write_paths,omitempty"`
 }
 
 type taskKey struct {
@@ -214,9 +231,21 @@ func (c *config) validate() error {
 		return errors.New("at most 128 catalog entries are allowed")
 	}
 	seen := make(map[taskKey]bool, len(c.Tasks))
+	protected := c.protectedPaths()
 	for _, task := range c.Tasks {
 		if err := task.validate(); err != nil {
 			return fmt.Errorf("invalid catalog entry %q: %w", task.ID, err)
+		}
+		if len(task.ReadWritePaths) > 0 && task.root() {
+			return fmt.Errorf("invalid catalog entry %q: read_write_paths is for non-root entries (a root unit writes everywhere)", task.ID)
+		}
+		if len(task.ReadWritePaths) > maxRWPaths {
+			return fmt.Errorf("invalid catalog entry %q: at most %d read_write_paths are allowed", task.ID, maxRWPaths)
+		}
+		for _, p := range task.ReadWritePaths {
+			if err := writablePathProblem(p, protected); err != nil {
+				return fmt.Errorf("invalid catalog entry %q: %w", task.ID, err)
+			}
 		}
 		if task.root() && c.Execution.AllowRoot == nil {
 			// The same opt-in covers pre-placed tasks (managed-scripts.md 4.1).

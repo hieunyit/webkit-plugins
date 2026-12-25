@@ -244,7 +244,10 @@ type apiClient struct {
 	advertise func() ([]string, *heartbeatProfile)
 	// noReason: the server refused the reason field of a result or Local report (a release before it existed).
 	noReason atomic.Bool
-	proto    atomic.Int32
+	// noConfigRefused: the server knows the reason field but refused the value config_refused as outside its enum (a
+	// release before migration 00030): that one value is then reported as a result without a reason.
+	noConfigRefused atomic.Bool
+	proto           atomic.Int32
 	// reprobeAt (unix nanoseconds) is when a runner that stepped down tries the full heartbeat again; clock replaces
 	// time.Now in tests.
 	reprobeAt atomic.Int64
@@ -525,30 +528,60 @@ func (a *apiClient) readLease(ctx context.Context, ref attemptRef, operation str
 }
 
 // report delivers a result. A server that predates the reason field refuses it as an unknown field (422): the result
-// is then delivered without it, and the field is not sent again by this client.
+// is then delivered without it, and the field is not sent again by this client. A server that knows the field but
+// predates the value config_refused refuses that value as not_in_enum: the result is then delivered without the
+// reason, and the value is not sent again by this client. Each refusal is retried once, without the reason.
 func (a *apiClient) report(ctx context.Context, report resultReport) error {
-	report.Reason = serverReason(report.Reason)
-	if a.noReason.Load() {
-		report.Reason = ""
-	}
+	report.Reason = a.wireReason(report.Reason)
 	_, err := a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
-	if report.Reason != "" && unknownFieldRefusal(err) {
-		a.noReason.Store(true)
-		log.Printf("the server does not know the result reason field; results are reported without it")
+	if report.Reason != "" && a.reasonRefused(report.Reason, err, "results", "result") {
 		report.Reason = ""
 		_, err = a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
 	}
 	return err
 }
 
-// serverReason is the reason as sent: only the values the server accepts (its enum and the attempt_results CHECK),
-// so a runner-only reason such as config_refused never turns a result into a 422.
+// wireReason is the reason as sent to this server: serverReason, minus what this client learned the server refuses.
+func (a *apiClient) wireReason(reason string) string {
+	reason = serverReason(reason)
+	if a.noReason.Load() || (reason == reasonConfigRefused && a.noConfigRefused.Load()) {
+		return ""
+	}
+	return reason
+}
+
+// reasonRefused tells whether err is the server refusing the reason that was sent, and remembers what it says: an
+// unknown field is the whole field (noReason), not_in_enum on config_refused is that value only (noConfigRefused).
+// Any other refusal, and not_in_enum for another value, says nothing about the server and is not retried.
+func (a *apiClient) reasonRefused(sent string, err error, what, noun string) bool {
+	switch {
+	case unknownFieldRefusal(err):
+		a.noReason.Store(true)
+		log.Printf("the server does not know the %s reason field; %s are reported without it", noun, what)
+		return true
+	case sent == reasonConfigRefused && reasonValueRefusal(err):
+		a.noConfigRefused.Store(true)
+		log.Printf("the server does not know the reason %s; it is reported without a reason", reasonConfigRefused)
+		return true
+	}
+	return false
+}
+
+// serverReason is the reason as sent: only the values a server of this release accepts (its enum and the
+// attempt_results CHECK), so a value that exists only in the runner never turns a result into a 422. config_refused
+// is accepted since migration 00030; an older server refuses it and wireReason then drops it for good.
 func serverReason(reason string) string {
 	switch reason {
-	case reasonKillSwitch, reasonDraining, reasonLauncherUnavailable:
+	case reasonKillSwitch, reasonDraining, reasonLauncherUnavailable, reasonConfigRefused:
 		return reason
 	}
 	return ""
+}
+
+// reasonValueRefusal: a 422 that names /reason as not_in_enum.
+func reasonValueRefusal(err error) bool {
+	var refused *statusError
+	return errors.As(err, &refused) && refused.status == http.StatusUnprocessableEntity && refused.reasonNotInEnum
 }
 
 func unknownFieldRefusal(err error) bool {
@@ -603,14 +636,9 @@ func (a *apiClient) localSync(ctx context.Context, holdings []localHolding) (loc
 
 func (a *apiClient) localReport(ctx context.Context, report localReport) error {
 	var reply localReportReply
-	report.Reason = serverReason(report.Reason)
-	if a.noReason.Load() {
-		report.Reason = ""
-	}
+	report.Reason = a.wireReason(report.Reason)
 	_, err := a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
-	if report.Reason != "" && unknownFieldRefusal(err) {
-		a.noReason.Store(true)
-		log.Printf("the server does not know the report reason field; Local reports are sent without it")
+	if report.Reason != "" && a.reasonRefused(report.Reason, err, "Local reports", "report") {
 		report.Reason = ""
 		_, err = a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
 	}
@@ -670,18 +698,20 @@ func (a *apiClient) postLimit(ctx context.Context, path string, payload, respons
 	var problem struct {
 		Code   string `json:"code"`
 		Errors []struct {
-			Code string `json:"code"`
+			Pointer string `json:"pointer"`
+			Code    string `json:"code"`
 		} `json:"errors"`
 	}
 	_ = json.Unmarshal(head, &problem)
 	if !namePattern.MatchString(problem.Code) {
 		problem.Code = ""
 	}
-	unknown := false
+	unknown, notInEnum := false, false
 	for _, e := range problem.Errors {
 		unknown = unknown || e.Code == "unknown_field"
+		notInEnum = notInEnum || (e.Pointer == "/reason" && e.Code == "not_in_enum")
 	}
-	failure := &statusError{status: resp.StatusCode, code: problem.Code, unknownField: unknown}
+	failure := &statusError{status: resp.StatusCode, code: problem.Code, unknownField: unknown, reasonNotInEnum: notInEnum}
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
 		failure.retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), a.now())
 	}

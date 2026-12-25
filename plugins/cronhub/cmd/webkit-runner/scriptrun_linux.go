@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 )
@@ -17,17 +18,23 @@ import (
 const (
 	managedScriptCapability = "managed_script/1"
 	// taskLauncherCapability says the launcher works, whatever the script settings and kill switches: the center then
-	// sends job_id in every claim, which a root catalog task needs for allow_root.job_ids (security review, P1-1).
+	// sends job_id in every claim, which a root catalog task needs for allow_root.job_ids (security review, P1-1). With
+	// catalog_exec "launcher" it also needs launcher/2 (runner-privilege.md 2.5).
 	taskLauncherCapability = "task_launcher/1"
+	// catalogLauncherCapability says this runner's catalog model is the launcher (catalog_exec "launcher"), whether the
+	// launcher is up or not: the center tells an outage (the catalog keys withheld) from an in-process runner by it
+	// (runner-privilege.md 2.5, Q6 and Q10).
+	catalogLauncherCapability = "catalog_launcher/1"
 )
 
-// managedPlan is a task that must run through the launcher: a managed script, or a catalog entry with uid 0.
+// managedPlan is a task that must run through the launcher: a managed script, a catalog entry with uid 0, or with
+// catalog_exec "launcher" any catalog entry.
 type managedPlan struct {
 	id, jobID string
 	script    *scriptRef
 	runAs     string
 	args      map[string]any
-	catalog   *task // a root catalog entry (its executable already checked by catalogTask)
+	catalog   *task // a catalog entry (its executable already checked by catalogTask)
 	ids       map[string]string
 	limit     time.Duration
 	// memory is the job's memory_max in bytes (script only, 0: none); the launcher lowers the machine cap to it.
@@ -43,8 +50,8 @@ func (p managedPlan) root() bool { return p.runAs == runAsRoot }
 // denied is a refusal before anything started: policy_denied with an optional reason.
 func denied(reason string) *outcome { return &outcome{status: "policy_denied", reason: reason} }
 
-// configRefused is a refusal by the host checks (L2) before anything started. The log says why, so that the center
-// shows it: the reason itself is not one the server accepts yet.
+// configRefused is a refusal by the host checks (L2) before anything started. The log says why on every server;
+// the reason is sent too when the server accepts it (migration 00030), see apiClient.wireReason.
 func configRefused(id, why string) *outcome {
 	log.Printf("task %s: refused by the machine's host checks: %s", id, why)
 	return &outcome{status: "policy_denied", reason: reasonConfigRefused,
@@ -65,8 +72,15 @@ func (r *runner) refusedEntry(id string, t task) *outcome {
 func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequest, *outcome) {
 	e := r.config.Execution
 	isScript := p.script != nil
-	if r.managed == nil || !e.optedIn() {
+	// pinned: a catalog entry through launcher/2, which needs neither managed_scripts nor allow_root (unless uid 0).
+	pinned := p.catalog != nil && e.catalogLauncher()
+	if r.managed == nil || (!e.optedIn() && !pinned) {
 		log.Printf("task %s: this machine does not run managed scripts or root tasks", p.id)
+		return managedRequest{}, denied("")
+	}
+	if p.catalog != nil && !p.root() && !pinned {
+		// A non-root entry goes through the launcher only as launcher/2; in process it never comes here.
+		log.Printf("task %s: a non-root catalog entry runs through the launcher only with execution.catalog_exec \"launcher\"", p.id)
 		return managedRequest{}, denied("")
 	}
 	if r.switches.blocks(isScript, p.root()) {
@@ -80,8 +94,9 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 		log.Printf("task %s: the task launcher is unavailable (%s)", p.id, r.managed.unavailableCause())
 		return managedRequest{}, denied(reasonLauncherUnavailable)
 	}
-	if p.jobID == "" {
-		// The launcher needs the job id (allow_root.job_ids); a server before 0.6 R3 does not send it in a claim.
+	if p.jobID == "" && (isScript || p.root()) {
+		// The launcher needs the job id of a script or root task (allow_root.job_ids); a server before 0.6 R3 does not
+		// send it in a claim. A non-root catalog entry has no use for it (runner-privilege.md 2.1).
 		log.Printf("task %s: the assignment carries no job id; this server cannot hand managed tasks to this runner", p.id)
 		return managedRequest{}, denied("")
 	}
@@ -96,7 +111,7 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 			return managedRequest{}, configRefused(p.id, why)
 		}
 		q.dir, home = e.AllowRoot.rootDir(), e.AllowRoot.rootDir()
-	} else {
+	} else if p.catalog == nil {
 		a, ok := e.account(p.runAs)
 		if !ok {
 			log.Printf("task %s: the account %q is not configured on this machine", p.id, p.runAs)
@@ -119,8 +134,12 @@ func (r *runner) prepareManaged(ctx context.Context, p managedPlan) (managedRequ
 		}
 		q.path, q.args = p.catalog.Executable, p.catalog.Args
 		q.dir = p.catalog.WorkingDir
-		q.env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
+		q.env = slices.Clone(catalogEnvironment)
 		q.capture = p.catalog.CaptureOutput
+		if pinned {
+			key := p.catalog.key()
+			q.task = &key
+		}
 		return checkExecSize(q)
 	}
 	path, err := r.interpreterPath(p.script.Interpreter)
@@ -259,15 +278,26 @@ func (r *runner) referencedScripts() map[string]bool {
 // advertisement is what the heartbeat says about this machine (4.2, 4.4, 4.5). Managed scripts and root are offered
 // only while the launcher works and their kill switch is off; the profile's script fields are sent only by a machine
 // that opted in (an older server refuses them, and a machine that did not opt in has nothing to say).
+//
+// Catalog through the launcher (runner-privilege.md 2.5): catalog_launcher/1 whenever that is the model, and
+// task_launcher/1 while the launcher works (with launcher/2), with no profile member on a machine that did not opt in.
+// On an in-process machine task_launcher/1 keeps its meaning of the managed-scripts release: opted in and the launcher
+// answers, so root catalog claims keep their job_id.
 func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	caps := advertisedCapabilities(r.config)
 	profile := &heartbeatProfile{Slots: r.config.Execution.central(), MaxRunSeconds: r.config.Execution.maxRun()}
 	e := r.config.Execution
+	launcher := r.managed != nil && r.managed.available.Load()
+	if e.catalogLauncher() {
+		caps = append(caps, catalogLauncherCapability)
+	}
 	if !e.optedIn() {
+		if e.catalogLauncher() && launcher {
+			caps = append(caps, taskLauncherCapability)
+		}
 		return caps, profile
 	}
 	denyRoot, denyScripts := r.switches.last()
-	launcher := r.managed != nil && r.managed.available.Load()
 	interpreters := []string{}
 	for name := range e.Interpreters {
 		if _, err := r.interpreterPath(name); err == nil {
@@ -298,20 +328,37 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	return caps, profile
 }
 
-// rootCatalog: a catalog entry with uid 0, which runs through the launcher. Configuration validation allows uid 0 only
-// together with execution.allow_root.
-func (r *runner) rootCatalog(t task) bool { return t.root() && r.config.Execution.AllowRoot != nil }
+// catalogViaLauncher: a catalog entry that runs through the launcher, every entry with catalog_exec "launcher" and
+// otherwise one with uid 0 (configuration validation allows uid 0 only together with execution.allow_root).
+func (r *runner) catalogViaLauncher(t task) bool {
+	return r.config.Execution.catalogLauncher() || (t.root() && r.config.Execution.AllowRoot != nil)
+}
 
-// catalogUsable reports whether a catalog entry can run now: a root entry needs the launcher and no deny-root.
+// catalogUsable reports whether a catalog entry can run now: one through the launcher needs the launcher, and a root
+// entry no deny-root.
 func (r *runner) catalogUsable(t task) bool {
 	if _, refused := r.config.refused.entry(t.key()); refused {
 		return false // disabled by the host checks (L2)
 	}
-	if !r.rootCatalog(t) {
+	if !r.catalogViaLauncher(t) {
 		return true
 	}
-	denyRoot, _ := r.switches.last()
-	return r.managed != nil && r.managed.available.Load() && !denyRoot
+	if r.managed == nil || !r.managed.available.Load() {
+		return false
+	}
+	if t.root() {
+		denyRoot, _ := r.switches.last()
+		return !denyRoot
+	}
+	return true
+}
+
+// catalogRunAs is the managedPlan.runAs of a catalog entry through the launcher: root, or none (the entry's own uid).
+func catalogRunAs(t task) string {
+	if t.root() {
+		return runAsRoot
+	}
+	return ""
 }
 
 // killSwitchLoop reads the kill-switch files every two seconds, on its own clock and without the network (4.5): it

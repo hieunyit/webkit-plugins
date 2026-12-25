@@ -129,5 +129,5 @@ go test -race -p 1 ./backend/...
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
 - Lists are capped at 500 rows without pagination.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
-- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `3433d0d` (master after PR #171 jobs tick alignment and Redis dispatch claim takeover, #175 `module.NoReplayStore()`, #176 machine-auth DB cost); the harness checks out the same commit.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `c20e969` (master after PR #178 Redis stream entry release backoff, on top of #171 jobs tick alignment and Redis dispatch claim takeover, #175 `module.NoReplayStore()`, #176 machine-auth DB cost); the harness checks out the same commit.
 - End-to-end coverage (UI to runner) is in `scripts/e2e.sh`; see "End-to-end tests" above for what it covers and the plan items still open.

@@ -1,0 +1,4 @@
+## 2026-12-25-recheck-c20e969-run300 (36 distinct core.jobs rows of cronhub.*)
+- cronhub.dispatch: 16 jobs, 16 finished, 0 unfinished at the last dump; minute->created p50 0.255 s max 0.279; created->started p50 0.013 s p95 0.028 s max 0.0 s; run time p50 0.61 s p95 2.74 s max 2.74 s; started >1 s late: 0 of 16 []; started >2 s late: 0; retried (attempt>1): 1
+- cronhub.incidents: 16 jobs, 16 finished, 0 unfinished at the last dump; minute->created p50 0.255 s max 0.285; created->started p50 0.011 s p95 0.056 s max 0.1 s; run time p50 0.07 s p95 0.12 s max 0.12 s; started >1 s late: 0 of 16 []; started >2 s late: 0; retried (attempt>1): 0
+- cronhub.archive_reconcile: 4 jobs, 4 finished, 0 unfinished at the last dump; minute->created p50 0.268 s max 0.272; created->started p50 0.014 s p95 0.032 s max 0.0 s; run time p50 0.03 s p95 0.03 s max 0.03 s; started >1 s late: 0 of 4 []; started >2 s late: 0; retried (attempt>1): 0

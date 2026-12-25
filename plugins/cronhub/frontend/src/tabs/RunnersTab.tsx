@@ -7,9 +7,11 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi, type Runner } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { FilterProblems } from '../components/FilterProblems';
+import { RunnerDetailDialog } from '../components/RunnerDetailDialog';
 import { RunnerRegisterDialog } from '../components/RunnerRegisterDialog';
 import { EnrollmentTokenDialog } from '../components/EnrollmentTokenDialog';
 import { useEnrollmentToken } from '../hooks/useEnrollmentToken';
+import { launcherUnavailable } from '../lib/capabilities';
 import { BOOLEANS, ENVIRONMENTS, filterProblems, searchParam, toBoolean } from '../lib/filters';
 import { useCronHubLabels } from '../lib/labels';
 import { runnerActionsFor } from '../lib/rules';
@@ -36,6 +38,7 @@ export default function RunnersTab() {
   const { can } = useCronHubPermissions(scopeId);
   const [url, setUrl] = useUrlState(URL_SPEC);
   const [registering, setRegistering] = useState(false);
+  const [opened, setOpened] = useState<Runner | null>(null);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const enrollment = useEnrollmentToken();
   const filterKey = [url.q, url.enabled, url.revoked, url.env].join('|');
@@ -87,7 +90,9 @@ export default function RunnersTab() {
   const handlers = useRef({ rowActions, ask });
   handlers.current = { rowActions, ask };
   const columns = useMemo<Columns<Runner>>(() => [
-    { id: 'name', accessorKey: 'name', header: L.column('name') },
+    { id: 'name', accessorKey: 'name', header: L.column('name'), cell: ({ row }: CellContext<Runner>) => (
+      <span className="inline-flex flex-wrap items-center gap-2">{row.original.name}{row.original.enabled && !row.original.revoked_at && launcherUnavailable(row.original) && <Badge variant="warning" data-testid="launcher-unavailable-badge">{t('runner.launcherUnavailableBadge')}</Badge>}</span>
+    ) },
     { id: 'env', accessorKey: 'env', header: L.column('env'), cell: ({ getValue }: CellContext<Runner>) => L.env(String(getValue())), meta: { hideOnMobile: true } },
     { id: 'enabled', accessorKey: 'enabled', header: L.column('enabled'), cell: ({ getValue }: CellContext<Runner>) => <Badge dot variant={getValue() ? 'success' : 'default'}>{L.yesNo(Boolean(getValue()))}</Badge> },
     { id: 'last_seen_at', accessorKey: 'last_seen_at', header: L.column('last_seen_at'), cell: ({ getValue }: CellContext<Runner>) => L.dateTime(getValue() as string | null), meta: { hideOnMobile: true } },
@@ -116,6 +121,7 @@ export default function RunnersTab() {
           filtered: Boolean(searchParam(url.q) || url.enabled || url.revoked || url.env),
           onRetry: () => void runners.refetch(),
           getRowLabel: (row: Runner) => row.name,
+          onRowClick: (row: Runner) => setOpened(row),
           totalSize: runners.data?.total_size,
           ...pagerProps(paging),
           ...pageSizeProps(url.page_size, setUrl),
@@ -123,6 +129,7 @@ export default function RunnersTab() {
           emptyDescription: can.manage ? t('runner.emptyHint') : undefined,
         }}
       />
+      <RunnerDetailDialog runner={opened} onClose={() => setOpened(null)} />
       <RunnerRegisterDialog open={registering} onClose={() => setRegistering(false)} onRegistered={enrollment.show} />
       <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r, action) => { if (action.kind === 'reenrollRunner') enrollment.show(r?.enrollment_token ?? ''); }} />
       <EnrollmentTokenDialog token={enrollment.token} replayed={enrollment.replayed} onClose={enrollment.clear} />

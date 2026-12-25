@@ -1,0 +1,15 @@
+start 2026-12-25T00:41:12Z waited 0s
+ 07:41:12 up 72 days, 17:44,  8 users,  load average: 9.08, 11.33, 16.05
+idle: 73 %
+cronhub-cfgr-pg2 Up 4 minutes
+cronhub-vm-rocky8 Up 37 minutes
+webkit-redis-1 Up 10 days (healthy)
+webkit-mailpit-1 Up 13 days (healthy)
+webkit-db-1 Up 13 days (healthy)
+cronhub-cfgr-pg2 cpu=70.97%
+cronhub-vm-rocky8 cpu=268.12%
+webkit-redis-1 cpu=12.13%
+webkit-mailpit-1 cpu=0.00%
+webkit-db-1 cpu=31.39%
+end 2026-12-25T01:00:34Z rc=1
+ 08:00:35 up 72 days, 18:04,  8 users,  load average: 8.17, 10.79, 14.08

@@ -31,12 +31,12 @@ const job = {
 const execution = {
   id: 'exec-1', scope_id: 's', env: 'prod', job_id: 'job-1', slug: 'nightly', revision_id: 'rev-1', trigger_kind: 'manual', scheduled_for_utc: null, parent_id: null, created_at: '2026-12-22T00:00:00Z',
   targets: [{ id: 't1', runner_id: 'r1', runner_name: 'run-1', revision_id: 'rev-1', attempts: [
-    { id: 'att-1', attempt_no: 1, status: 'failed', version: 5, started_at: null, finished_at: null },
-    { id: 'att-2', attempt_no: 2, status: 'running', version: 7, started_at: null, finished_at: null },
+    { id: 'att-1', attempt_no: 1, status: 'failed', version: 5, started_at: null, finished_at: null, reason: null },
+    { id: 'att-2', attempt_no: 2, status: 'running', version: 7, started_at: null, finished_at: null, reason: null },
   ] }],
 };
 const withAttempts = (attempts: Array<Record<string, unknown>>) => ({ ...execution, targets: [{ ...execution.targets[0]!, attempts }] });
-const attempt = (id: string, status: string, started_at: string | null = null) => ({ id, attempt_no: 1, status, version: 3, started_at, finished_at: null });
+const attempt = (id: string, status: string, started_at: string | null = null) => ({ id, attempt_no: 1, status, version: 3, started_at, finished_at: null, reason: null });
 const rowButtons = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].filter((b) => b.textContent === label);
 const retry = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'app.retry');
 
@@ -230,7 +230,7 @@ describe('ExecutionDetailPage timeline', () => {
   it('lists the planned instant, creation and the attempt start and finish in order', async () => {
     requestRaw.mockResolvedValue({ data: {
       ...execution, scheduled_for_utc: '2026-12-22T00:00:00Z', created_at: '2026-12-22T00:00:05Z',
-      targets: [{ ...execution.targets[0]!, attempts: [{ id: 'att-1', attempt_no: 1, status: 'failed', version: 5, started_at: '2026-12-22T00:00:10Z', finished_at: '2026-12-22T00:01:00Z' }] }],
+      targets: [{ ...execution.targets[0]!, attempts: [{ id: 'att-1', attempt_no: 1, status: 'failed', version: 5, started_at: '2026-12-22T00:00:10Z', finished_at: '2026-12-22T00:01:00Z', reason: null }] }],
     } });
     await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
     await settle();
@@ -247,3 +247,19 @@ describe('ExecutionDetailPage timeline', () => {
     ]);
   });
 });
+
+describe('ExecutionDetailPage attempt reason', () => {
+  const reasonCells = () => [...document.body.querySelectorAll('table tbody tr')].map((tr) => tr.querySelector('td:nth-child(4)')?.textContent ?? '');
+  it('shows why each attempt ended as it did, config_refused included, and nothing when the runner gave none', async () => {
+    requestRaw.mockResolvedValue({ data: withAttempts([
+      { ...attempt('att-1', 'policy_denied'), reason: 'config_refused' },
+      { ...attempt('att-2', 'policy_denied'), attempt_no: 2, reason: 'launcher_unavailable' },
+      { ...attempt('att-3', 'failed'), attempt_no: 3 },
+    ]) });
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(document.body.textContent).toContain('columns.reason');
+    expect(reasonCells()).toEqual(['reason.config_refused', 'reason.launcher_unavailable', '']);
+  });
+});
+
