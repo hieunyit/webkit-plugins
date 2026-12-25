@@ -1,0 +1,17 @@
+[PASS] BASE-P1: current product unit (CapabilityBoundingSet=SETUID SETGID KILL, uid 0): all as expected; uid=0 CapBnd=00000000000000e0 CapEff=00000000000000e0 NoNewPrivs=1 Seccomp=2 chmod_u_s_statefile=EPERM connect_bus=EACCES connect_bus_via_proc_root=EACCES connect_docker_sock=ok connect_journal_varlink=ok connect_systemd_private=ENOENT kill0_all_minus1=ok kill0_pid1=ok kill0_root_process=ok open_w_rootfile_via_proc_root=EACCES open_w_userfile_via_proc_root=EACCES read_shadow=ok read_ssh_host_key=ok
+[PASS] BASE-P2: Phase 2 unit (empty CapabilityBoundingSet=, uid 0): all as expected; uid=0 CapBnd=0000000000000000 CapEff=0000000000000000 NoNewPrivs=1 Seccomp=2 chmod_u_s_statefile=EPERM connect_bus=EACCES connect_bus_via_proc_root=EACCES connect_docker_sock=ok connect_journal_varlink=ok connect_systemd_private=ENOENT kill0_all_minus1=ok kill0_pid1=ok kill0_root_process=ok open_w_rootfile_via_proc_root=EACCES open_w_userfile_via_proc_root=EACCES read_shadow=ok read_ssh_host_key=ok
+[PASS] F3-FIX: FIXTURE Phase 3 unit (User=webkit-runner, empty bounding set): privileged probes denied (docker.sock, ssh host key, shadow, bus, proc-root routes, journal connect-only). all denied; uid=997 CapBnd=0000000000000000 CapEff=0000000000000000 NoNewPrivs=1 Seccomp=2 chmod_u_s_statefile=EPERM connect_bus=EACCES connect_bus_via_proc_root=EACCES connect_docker_sock=EACCES connect_journal_varlink=EACCES connect_systemd_private=ENOENT kill0_all_minus1=ok kill0_pid1=EPERM kill0_root_process=EPERM kill_pid1_rtmin22=EPERM open_w_rootfile_via_proc_root=EACCES open_w_userfile_via_proc_root=EACCES read_shadow=EACCES read_ssh_host_key=EACCES
+[PASS] F4-FIX: FIXTURE Phase 3 unit: kill(1,0) kill(1,SIGRTMIN+22; sent only after the EPERM) kill(root fixture,0) = EPERM EPERM EPERM (expected EPERM x3)
+[PASS] L255-FIX: FIXTURE: User=webkit-runner with an empty bounding set starts and shows uid CapBnd CapEff CapPrm NoNewPrivs Seccomp = 997 0000000000000000 0000000000000000 0000000000000000 1 2 on systemd 247 (247.3-7+deb11u8)
+[SKIP] F3: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[SKIP] F4: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[SKIP] L255: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[PASS] SOCK-FIX: FIXTURE (tmpfiles 2750 + stand-in listener as webkit-runner): dir=/run/webkit-runner 2750 webkit-runner:root socket=660 webkit-runner:root helper(uid0, bounded)=ok labuser=EACCES other-root-service=ok (its refusal comes from the peer check, not DAC)
+[SKIP] SOCK: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[PASS] STATE-FIX: systemd 247 (247.3-7+deb11u8): fresh dir -> webkit-runner; after a root-created file/subdir inside the runner-owned top and a restart (shortcut: nothing re-chowned) -> top=webkit-runner rootfile=root sub/rootfile2=root; back under a unit without User= (recursive chown to root) -> top=root rootfile=root runnerfile=root
+[SKIP] STATE-REFUSE: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[SKIP] MIG: SKIP: needs 3A/3B/3C (runner has no migrate-state)
+[SKIP] ROLLBACK: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[SKIP] UPGRADE: SKIP: needs 3A/3B/3C (runner has no setup --runner-user)
+[SKIP] SELINUX: SKIP: SELinux is not enforcing here (use the Rocky VM: lab/vm)
+=== done

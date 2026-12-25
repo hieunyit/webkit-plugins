@@ -29,12 +29,12 @@ V="$HERE/vm.sh"
 # a failed run leaves the VM container up: stop it with `vm.sh down <name>` (or set VM_DOWN_ON_EXIT=1 to do it here)
 trap '[ -z "${VM_DOWN_ON_EXIT:-}" ] || "$V" down "$name"' EXIT
 $V ssh "$name" 'rm -rf /tmp/stage && mkdir /tmp/stage'
-$V scp "$name" "$W/bin" "$W/certs" "$LAB/r3r4" "$HERE" /tmp/stage/
+$V scp "$name" "$W/bin" "$W/certs" "$LAB/r3r4" "$HERE" "$LAB/phase3" "$LAB/units" /tmp/stage/
 [ ! -d "$W/bin-old" ] || $V scp "$name" "$W/bin-old" /tmp/stage/   # optional: launcher of an older commit (M5)
 $V ssh "$name" 'sudo bash -s' <<'GUEST'
 set -eu
-rm -rf /opt/lab-bin-old /opt/lab-bin /opt/lab-certs /opt/lab-r3r4 /opt/lab-vm
-mv /tmp/stage/bin /opt/lab-bin; mv /tmp/stage/certs /opt/lab-certs; mv /tmp/stage/r3r4 /opt/lab-r3r4; mv /tmp/stage/vm /opt/lab-vm
+rm -rf /opt/lab-bin-old /opt/lab-bin /opt/lab-certs /opt/lab-r3r4 /opt/lab-vm /opt/lab-p3 /opt/lab-p3-units
+mv /tmp/stage/bin /opt/lab-bin; mv /tmp/stage/certs /opt/lab-certs; mv /tmp/stage/r3r4 /opt/lab-r3r4; mv /tmp/stage/vm /opt/lab-vm; mv /tmp/stage/phase3 /opt/lab-p3; mv /tmp/stage/units /opt/lab-p3-units
 [ ! -d /tmp/stage/bin-old ] || mv /tmp/stage/bin-old /opt/lab-bin-old
 command -v python3 >/dev/null || dnf -y install python3 || true
 command -v pgrep >/dev/null || dnf -y install procps-ng
