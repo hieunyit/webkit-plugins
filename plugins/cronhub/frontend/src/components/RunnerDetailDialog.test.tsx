@@ -72,7 +72,7 @@ describe('RunnerDetailDialog', () => {
       const code = entries()[0]!.querySelector('code')!;
       expect(code.textContent).toBe('a'.repeat(12));
       expect(code.getAttribute('title')).toBe(A);
-      expect(entries()[0]!.textContent).toContain('catalog.reportedByRunner');
+      expect(entries()[0]!.textContent).toContain('catalog.digestLabel');
       expect(document.body.textContent).not.toContain(A);
     });
 
@@ -81,7 +81,7 @@ describe('RunnerDetailDialog', () => {
       await open([]);
       expect(entries()).toHaveLength(1);
       expect(entries()[0]!.querySelector('code')).toBeNull();
-      expect(entries()[0]!.textContent).not.toContain('catalog.reportedByRunner');
+      expect(entries()[0]!.textContent).not.toContain('catalog.digestLabel');
       expect(entries()[0]!.querySelector('button')).toBeNull();
       expect(drift(entries()[0]!)).toBeNull();
     });
@@ -101,7 +101,21 @@ describe('RunnerDetailDialog', () => {
       await open([]);
       expect(entries()).toHaveLength(2);
       expect(drift(entries()[0]!)?.textContent).toBe('catalog.drift');
+      expect(drift(entries()[0]!)?.getAttribute('title')).toBe('catalog.driftHint');
       expect(drift(entries()[1]!)).toBeNull();
+    });
+
+    it('does not flag two policies of one task version that point at different executables', async () => {
+      items = [{ ...entry('r1', 'backup', A), policy_id: 'fast' }, { ...entry('r1', 'backup', B), policy_id: 'slow' }, { ...entry('r2', 'backup', A), policy_id: 'fast' }];
+      await open([]);
+      expect(entries()).toHaveLength(2);
+      for (const e of entries()) expect(drift(e)).toBeNull();
+    });
+
+    it('labels the copy button with the entry through interpolation', async () => {
+      items = [entry('r1', 'backup', A)];
+      await open([]);
+      expect(entries()[0]!.querySelector('button')!.getAttribute('aria-label')).toBe('catalog.copyDigestOf');
     });
 
     it('does not flag a runner that reports no digest against one that does', async () => {

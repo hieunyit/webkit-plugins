@@ -789,9 +789,10 @@ changed after approval and a forged or stale advertisement.
     could not digest, shows nothing. No migration; the digest is read from `runner_bindings.catalog`. The runner detail
     dialog lists the runner's catalog entries with the first 12 characters of the digest (the full value as the title
     and through a copy button), labelled "reported by runner". **Fleet drift:** a task version
-    (`task_id@task_version`, whatever the policy) that two or more runners report with different digests is marked
-    "binary differs between runners", in the dialog and on the task options of the job form and of the settings
-    picker. One pass over the scope's catalog computes it (a set of keys), so the per-row cost is one set lookup. An
+    entry (`task_id@task_version` with `policy_id@policy_version`; two policies of one task are different entries) that
+    two or more runners report with different digests is marked "binary differs between runners" (with the hint that
+    this is advisory and expected during a rollout), in the dialog and on the task options of the job form and of the
+    settings picker. One pass over the scope's catalog computes it (a set of keys), so the per-row cost is one set lookup. An
     entry without a digest takes no part in the comparison: a fleet that reports only in part is never flagged for what
     is not known. The mark says that the binaries differ, not which one is right, and a compromised runner can report
     any value; the control stays the root-first-start incident above. Everything is rendered as text.

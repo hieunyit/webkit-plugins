@@ -558,10 +558,13 @@ func TestCatalogReadCarriesTheDigestOnlyWithTheCapability(t *testing.T) {
 	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
 		t.Fatalf("sha256 %q served without catalog_digest/1 in the capabilities", got)
 	}
-	// A stored value of the wrong shape is never served, even with the capability.
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities=$2, catalog=$3::jsonb WHERE runner_id=$1`, r.id, withCaps,
-		`[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1","sha256":"NOT-HEX"}]`)
-	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
-		t.Fatalf("malformed stored digest %q served", got)
+	// A stored value of the wrong shape is never served, even with the capability: too short, too long, not hex,
+	// uppercase, a non-hex character inside 64, and a trailing newline.
+	for _, bad := range []string{"NOT-HEX", "abc", digestA + "a", strings.ToUpper(digestA), digestA[:63] + "g", digestA[:63] + "\n"} {
+		blob, _ := json.Marshal([]map[string]string{{"task_id": "system-check", "task_version": "1", "policy_id": "standard", "policy_version": "1", "sha256": bad}})
+		h.exec(`UPDATE cronhub.runner_bindings SET capabilities=$2, catalog=$3::jsonb WHERE runner_id=$1`, r.id, withCaps, string(blob))
+		if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
+			t.Fatalf("malformed stored digest %q served as %q", bad, got)
+		}
 	}
 }

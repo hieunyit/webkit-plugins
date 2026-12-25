@@ -290,7 +290,7 @@ var listSpecs = []listSpec{
 		// member is absent (jsonb_strip_nulls) unless the runner advertises the capability now and the stored value has
 		// the digest shape, so a runner that stepped down or a stored value of another shape never reaches the UI.
 		payload: `(SELECT jsonb_strip_nulls(to_jsonb(x)) FROM (SELECT r.id AS runner_id,ref.task_id,ref.task_version,ref.policy_id,ref.policy_version,coalesce(ref.root,false) AS root,
- CASE WHEN b.capabilities @> ARRAY['` + catalogDigestCapability + `'] AND ref.sha256 ~ '^[0-9a-f]{64}$' THEN ref.sha256 END AS sha256) x)`,
+ CASE WHEN b.capabilities @> ARRAY['` + catalogDigestCapability + `'] AND length(ref.sha256)=64 AND ref.sha256 !~ '[^0-9a-f]' THEN ref.sha256 END AS sha256) x)`,
 		keys: []string{"r.id", "ref.task_id", "ref.task_version", "ref.policy_id", "ref.policy_version"},
 		schema: scopeSchema("r.scope_id", []query.SortTerm{
 			{Field: "runner_id", Column: "r.id"}, {Field: "task_id", Column: "ref.task_id"},

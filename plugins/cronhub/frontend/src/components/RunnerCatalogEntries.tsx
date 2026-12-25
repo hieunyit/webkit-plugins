@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, useToast } from '@hieunyit/webkit-ui';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type CatalogItem } from '../api/client';
-import { driftingTaskVersions, taskVersionKey } from '../lib/catalog';
+import { driftingTaskVersions, entryKey } from '../lib/catalog';
 import { MAX_PAGE_SIZE, collectAll } from '../lib/pages';
 import { Digest } from './Digest';
 
@@ -47,12 +47,12 @@ export function RunnerCatalogEntries({ runnerId, scopeId }: { runnerId: string; 
               <span>{t('job.catalogOption', { task: x.task_id, taskVersion: x.task_version, policy: x.policy_id, policyVersion: x.policy_version })}</span>
               {x.sha256 && (
                 <>
-                  <span className="text-xs text-[var(--wk-muted-fg)]">{t('catalog.digest')} ({t('catalog.reportedByRunner')}):</span>
+                  <span className="text-xs text-[var(--wk-muted-fg)]">{t('catalog.digestLabel')}</span>
                   <Digest value={x.sha256} />
-                  <Button size="sm" variant="outline" aria-label={`${t('catalog.copyDigest')} ${x.task_id}@${x.task_version}`} onClick={() => void copy(x.sha256!)}>{t('catalog.copyDigest')}</Button>
+                  <Button size="sm" variant="outline" aria-label={t('catalog.copyDigestOf', { task: x.task_id, taskVersion: x.task_version })} onClick={() => void copy(x.sha256!)}>{t('catalog.copyDigest')}</Button>
                 </>
               )}
-              {drifting.has(taskVersionKey(x)) && <Badge variant="warning" data-testid="catalog-drift">{t('catalog.drift')}</Badge>}
+              {drifting.has(entryKey(x)) && <Badge variant="warning" data-testid="catalog-drift" title={t('catalog.driftHint')}>{t('catalog.drift')}</Badge>}
             </li>
           ))}
         </ul>
