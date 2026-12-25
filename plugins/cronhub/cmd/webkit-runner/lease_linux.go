@@ -32,9 +32,22 @@ const codeNotFound = "not_found"
 
 // errLeaseLost ends an attempt: the server refused the renewal for good, or
 // the lease ran out on the runner clock before a renewal succeeded. The
-// process group is killed and the attempt is reported as unknown (evidence is
-// kept in the spool, a late result can still resolve it).
+// process group is killed. A genuine loss is reported as unknown (evidence is
+// kept in the spool, a late result can still resolve it). The refusal 409
+// lease_lost is also what the server answers once an operator cancel has put
+// the attempt in cancel_requested, so for that code alone monitor asks one
+// check before it picks the outcome: a confirmed cancel ends cancelled,
+// anything else unknown.
 var errLeaseLost = errors.New("lease lost")
+
+// errRenewalCancelable marks the errLeaseLost that came from a 409 lease_lost, the answer the server gives an
+// attempt in cancel_requested (an explicit operator cancel). Only that refusal is worth one check. Every other
+// refusal (lease_expired, lease_limit, renewal_order, not_found, lease_revoked) and the local clock running out stay
+// unknown: after a lease_expired the check also answers canceled, which would be a false cancelled.
+var errRenewalCancelable = errors.New("renewal refused as lease_lost")
+
+// codeLeaseLost is the refusal code of an attempt whose cancel was requested.
+const codeLeaseLost = "lease_lost"
 
 // leaseRenewer keeps one running attempt's lease alive. All time comes from
 // the runner's injectable clock, and every deadline is derived from a duration
@@ -97,6 +110,9 @@ func (l *leaseRenewer) step(ctx context.Context, call func(eventID string, numbe
 		return false, nil
 	}
 	if status, definitive := rejected(err); definitive {
+		if refused != nil && refused.code == codeLeaseLost {
+			return false, fmt.Errorf("%w: %w: the server refused the renewal with status %d: %v", errLeaseLost, errRenewalCancelable, status, err)
+		}
 		return false, fmt.Errorf("%w: the server refused the renewal with status %d: %v", errLeaseLost, status, err)
 	}
 	// Network error, 5xx, 429 or a credential problem: not a verdict on the
