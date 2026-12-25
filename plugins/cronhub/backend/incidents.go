@@ -96,7 +96,7 @@ var incidentKindLabels = map[string][2]string{
 // fallback cannot see catalog entries (a withheld one is not in the catalog and only a root_withheld member names it).
 // Its cause depends on the runner: a runner with the capability that sends no member says the admin turned root off
 // (owner decision G1 2026-12-25), cause root_off; a runner before the capability cannot say, cause not_reported. A
-// member always takes precedence, so one runner never fires twice. Both ways exclude launcher false, so
+// member always decides the cause; one SELECT row per binding is what keeps one runner to one incident. Both ways exclude launcher false, so
 // runner_launcher_unavailable and this incident never both fire for one runner.
 // The name of the capability is spelled as a literal, like the launcher rule's.
 const incidentRootWithheldBranch = `SELECT r.scope_id, r.env, 'runner_root_withheld', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name

@@ -613,7 +613,8 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
   in `runner.json` (for example `"2G"`) or fix the host memory reading, then restart the runner.
 - **Cause `root_off`:** the runner is current and reports no reason, only `root: false`: root is no longer offered (for
   example the `allow_root` opt-in was removed from `runner.json`). Offer root again, or archive or retarget the root script jobs and the
-  incident resolves itself.
+  incident resolves itself. A runner that also left the `managed_scripts` opt-in reports no `root` at all and raises nothing,
+  even while root script jobs still target it: check those runners in the runner list instead.
 - **Cause `not_reported`:** the runner is older than `root_withheld/1` and says only `root: false`; read its journal for the
   cause, or upgrade it. A launcher that is down is playbook 4 instead.
 - **Resolves** by itself at the next pass after the heartbeat that offers root again.
