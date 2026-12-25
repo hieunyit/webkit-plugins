@@ -847,6 +847,58 @@ flip again unless `"execution": { "catalog_exec": "in_process" }` is pinned in `
 older runner and launcher refuse a `runner.json` with the pin). On a host that still runs an older release, add the pin immediately before installing the new package, or upgrade first, then run `--undo` and add the pin. Writable paths that entries need in process go back into a
 `ReadWritePaths=` override of `webkit-runner.service`.
 
+### Phase 3: the runner as the user `webkit-runner` (opt-in for now)
+
+`webkit-runner setup --runner-user` runs the runner as the unprivileged system user `webkit-runner` with no capability
+(`docs/architecture/runner-privilege.md` 2.3, 3.5). **Nothing runs it automatically yet**: the package does not create
+the user and `postinst` does not call it (sub-PR 3D, held until at least 30 days after the Phase 2 release, with no
+`in_process` runner left in the fleet view and a green Phase 3 lab). It is for pilot machines and the lab.
+
+Prerequisites: the Phase 2 switch is done (the launcher model is required), and you created the user yourself (setup never
+creates it): `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner`.
+Never add it to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`, `systemd-journal`...), and keep `/proc` free of `hidepid`
+unless the mount has `gid=` for its group.
+
+    webkit-runner setup --runner-user --check      # report only: PASS or FAIL per check, nothing changed
+    webkit-runner setup --runner-user [--no-restart]
+
+1. **Checks (all run, nothing is written if one fails):** the user exists, is not uid 0, has a group of its own and no
+   privileged group; the Phase 2 drop-in is installed and in effect; the launcher units match; `runner.json` does not pin
+   `in_process`; no `ReadWritePaths=` override besides the `-/run/webkit-runner` that the Phase 3 drop-in sets; no catalog
+   entry or account uses the reserved identity; the state directory is the runner's with nothing foreign in it, checked by a
+   descriptor walk that never follows or opens what the runner planted (or the default directory while the effective
+   `StateDirectory=` is `webkit-runner`, which systemd then hands over at the next start; any other root-owned directory needs
+   `migrate-state --to-user` first); `/proc` is not hidden; and a **probe run as the runner user** can read `runner.json`, the CA file and every catalog
+   executable (a read as root would pass on files the runner cannot open).
+2. It installs `/etc/tmpfiles.d/webkit-runner.conf`, runs `systemd-tmpfiles --create` and verifies that
+   `/run/webkit-runner` is `2750`, owned by `webkit-runner`, group `root`.
+3. It installs the runner-group variant of the launcher socket (`SocketGroup=webkit-runner`, `SocketMode=0660`) and
+   restarts the socket, before the runner changes, so a draining root runner keeps its launcher.
+4. It installs `webkit-runner.service.d/20-runner-user.conf` (`User=`, `Group=`, empty `CapabilityBoundingSet=` and
+   `AmbientCapabilities=`, a reset `RuntimeDirectory=`, `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), reloads
+   systemd and verifies the effective unit (User, Group, empty bounding set, `RuntimeDirectory=` and `SupplementaryGroups=`,
+   the runtime directory in `ReadWritePaths=`). If anything in steps 2 to 4 fails, everything this run wrote is taken back (the
+   drop-in, the socket variant with a socket restart, the tmpfiles file, and the owner and mode of `/run/webkit-runner`).
+5. It restarts the runner only through the drain probe (exit 4 with attempts in flight, 5 for a runner before 0.6), then
+   reads the new main process: it succeeds only for the runner's uid with an empty `CapEff` and no supplementary group
+   (`Groups:`, which also catches NSS membership), and **exits non-zero otherwise**. `--no-restart` stops after step 4.
+   Plain `webkit-runner setup` keeps the runner-group socket while the drop-in exists, so an upgrade does not revert it.
+
+It is idempotent. systemd 255's `User=` with `NoNewPrivileges=yes` and seccomp drops `CAP_SETUID`; that does not matter
+here because the runner holds no capability at all.
+
+`webkit-runner migrate-state --to-user|--to-root [--config PATH]` hands the state directory to the runner user or back to
+root. It is the only root process that writes into a tree the runner owns, so it refuses unless the runner unit is
+inactive, no process of the runner's uid (or, when the user is gone, of the directory owner) exists and `runner.lock` is free (it then holds the lock for the whole run); the top directory must be 0700 and owned by root or the runner; it walks with `openat(O_NOFOLLOW)` and refuses
+symlinks, FIFOs, sockets, devices, hard-linked files, setuid or setgid files, group- or other-writable entries and POSIX ACLs (nothing is changed when it refuses); it
+sets directories to 0700 and files to 0600, prints each change, and is idempotent. It also serves the default directory, as a
+repair tool.
+
+**Rollback:** `webkit-runner setup --runner-user --undo` drains, stops the runner, runs `migrate-state --to-root`, removes the
+drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
+as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
+(a non-root runner cannot be in process): undo Phase 3 first.
+
 ### Kill switch
 
 Create `/etc/webkit-runner/deny-scripts` or `/etc/webkit-runner/deny-root` (any content, owner or mode; a file that
