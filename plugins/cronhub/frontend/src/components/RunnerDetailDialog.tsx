@@ -3,6 +3,7 @@ import { Badge, Button, Dialog } from '@hieunyit/webkit-ui';
 import type { Runner } from '../api/client';
 import { catalogModel } from '../lib/capabilities';
 import { useCronHubLabels } from '../lib/labels';
+import { RunnerCatalogEntries } from './RunnerCatalogEntries';
 
 /** What a runner reports about itself: its catalog execution model (ADR runner-privilege 3.1) and its capabilities. */
 export function RunnerDetailDialog({ runner, onClose }: { runner: Runner | null; onClose: () => void }) {
@@ -28,6 +29,7 @@ export function RunnerDetailDialog({ runner, onClose }: { runner: Runner | null;
             </ul>
           )}
         </section>
+        {runner && <RunnerCatalogEntries runnerId={runner.id} scopeId={runner.scope_id} />}
       </div>
     </Dialog>
   );

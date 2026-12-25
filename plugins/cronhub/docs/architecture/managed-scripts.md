@@ -783,9 +783,23 @@ changed after approval and a forged or stale advertisement.
     a started catalog tick behind `local_run_as/1` (above), so the report-time gap closes for an honest runner; (2) each
     catalog entry advertises the SHA-256 of its executable behind `catalog_digest/1`, folded into the `code_ref`, so a
     changed executable under the same version is new code to the center. Not done yet: the digest in the Local report (the
-    Local code reference uses the catalog at report time) and a catalog UI that shows the digest (later follow-ups). Both are advisory, need no migration (the
+    Local code reference uses the catalog at report time), a later follow-up. Both are advisory, need no migration (the
     digest lives in `runner_bindings.catalog` jsonb, the reference in `root_first_starts.code_ref` text), and step down
     one level against an older server.
+  - **Digest in the UI (owner decision D3).** `GET /cronhub/catalog` returns `sha256` per catalog entry per runner, as
+    the runner reported it: read-only and advisory (it is what the runner says about itself, not a server check). The
+    member is **absent** (never null) unless the runner advertises `catalog_digest/1` in its last heartbeat and the
+    entry carries a digest of the stored shape (64 lowercase hex), so a runner that stepped down, or an entry the runner
+    could not digest, shows nothing. No migration; the digest is read from `runner_bindings.catalog`. The runner detail
+    dialog lists the runner's catalog entries with the first 12 characters of the digest (the full value as the title
+    and through a copy button), labelled "reported by runner". **Fleet drift:** a task version
+    entry (`task_id@task_version` with `policy_id@policy_version`; two policies of one task are different entries) that
+    two or more runners report with different digests is marked "binary differs between runners" (with the hint that
+    this is advisory and expected during a rollout), in the dialog and on the task options of the job form and of the
+    settings picker. One pass over the scope's catalog computes it (a set of keys), so the per-row cost is one set lookup. An
+    entry without a digest takes no part in the comparison: a fleet that reports only in part is never flagged for what
+    is not known. The mark says that the binaries differ, not which one is right, and a compromised runner can report
+    any value; the control stays the root-first-start incident above. Everything is rendered as text.
 
 ### 4.4 How managed scripts and root tasks are launched (finding 4)
 
