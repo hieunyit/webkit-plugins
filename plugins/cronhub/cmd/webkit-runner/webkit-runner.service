@@ -6,8 +6,11 @@ After=network-online.target
 [Service]
 Type=exec
 ExecStart=/usr/local/bin/webkit-runner run --config /etc/webkit-runner/runner.json
-User=root
-Group=root
+# No User= or Group= here, on purpose: a system service runs as root by default. On systemd 255 (Ubuntu 24.04), User=
+# (even User=root) together with NoNewPrivileges=yes and any seccomp-based setting (SystemCallFilter, RestrictNamespaces,
+# LockPersonality, RestrictSUIDSGID) drops CAP_SETUID from the permitted set, and the runner's in-process uid drop for
+# catalog tasks then fails with "setresuid: operation not permitted". Debian 12, Ubuntu 22.04 and RHEL 8/9 were not seen to be
+# affected (only systemd 255 was bisected). A test keeps these two lines out (TestShippedUnitsSetNoUserOrGroup; docs/architecture/managed-scripts.md 4.4).
 StateDirectory=webkit-runner
 StateDirectoryMode=0700
 # /run/webkit-runner/exec.sock: the task-exec helpers of managed scripts and root tasks connect here (managed-scripts.md

@@ -96,6 +96,7 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		}
 	}
 	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
+	warnRunnerUser(deps, out)
 	warnReadWriteOverrides(cfg, deps, out)
 	return nil
 }
