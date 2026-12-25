@@ -180,7 +180,7 @@ are no pilot-specific thresholds. Latencies are client-side in the lab. In produ
 | R1 | Webkit replica CPU mean <= 50 % of one core at the 100-host gate (1 000 hosts: <= 150 % mean, <= 300 % p95) | rerun4: R1 passed at every size (1 000 hosts: mean 88-93 %) |
 | R2 | Webkit replica RSS <= 1 GiB; growth from end of warm-up <= 25 % | rerun4 at 1 000 hosts: <= 114 MiB; growth was NOT MEASURED |
 | D7 | rejections by code are listed; an unexplained code fails the run | list `lease_revoked`, `conflict`, `not_found`, rate-limit codes from the Webkit access log |
-| H1-H5 | HA drill with 2 replicas: C1-C6 hold, the survivor takes over within 30 s, single owner of the scheduler and incident pass, leases renewed on replica A are accepted on B, in-flight attempts end by their host or `unknown` within lease + 90 s | run once in wave 4 (3.2) |
+| H1-H6 | HA drill with 2 replicas: C1-C6 hold, the survivor takes over within 30 s, single owner of the scheduler and incident pass, leases renewed on replica A are accepted on B, in-flight attempts end by their host or `unknown` within lease + 90 s; per kill at most one minute of Central ticks lost, all recorded `missed` (H6, owner decision 2026-12-25) | run once in wave 4 (3.2) |
 | R3 | DB CPU mean <= 60 % (100-host gate). **Accepted for the pilot at 300 hosts: 73-79 %** (above 79 %: investigate and add no hosts; **85 %: stop the rollout immediately**) | monitor, section 5; expected values per wave in 3.3 |
 | R3 connections | <= 80 % of `max_connections` | |
 | R4 | no replica restart not requested, no `deadlock detected`, no lock timeout | |
@@ -198,7 +198,7 @@ repository itself fixes metrics and thresholds, not soak durations.
 | 1 | 10 | Wave 0. Mixed distros. Catalog tasks only at first; opt in scripts or root on at most 2 hosts | 24 h, including at least one 5-minute synchronized tick window and one runner credential renewal (24 h credential, renewal from 11 h left) | All gates of 3.1 hold; R3 <= 60 %; 0 open `attempt_unknown` older than 15 min; 0 `runner_offline` not explained; every `tick_missed` explained (clock, deploy, planned stop) |
 | 2 | 50 | Wave 1 exit; no open critical incident | 24 h | Same; R3 <= 60 %; D2 >= 99.5 %; claim p95 normal <= 250 ms |
 | 3 | 150 | Wave 2 exit; DB headroom confirmed (section 2.4) | 48 h, including one planned drain and upgrade of a subset (6.3) and one replica restart | Same; R3 compared with the estimate of 3.3 (60 % is the gate; the pilot accepts 73-79 % only at 300); D5 = 0, D6 = 0 |
-| 4 | 300 | Wave 3 exit; owner informed that R3 will be 73-79 % | 72 h, including the HA drill (kill one replica, [thresholds.md](../load/thresholds.md) H1-H4; the pilot has 2 replicas) | Same, with R3 **<= 79 %** (owner acceptance, rerun4 measured 73 and 79 %), no latency or error symptoms, D2 >= 99.5 % (G3 repeated on real traffic) |
+| 4 | 300 | Wave 3 exit; owner informed that R3 will be 73-79 % | 72 h, including the HA drill (kill one replica, [thresholds.md](../load/thresholds.md) H1-H6; the pilot has 2 replicas) | Same, with R3 **<= 79 %** (owner acceptance, rerun4 measured 73 and 79 %), no latency or error symptoms, D2 >= 99.5 % (G3 repeated on real traffic) outside the HA drill; during the drill H6 applies |
 
 **R3 rule (owner decision 2026-12-25), one rule everywhere in this document:**
 
@@ -669,12 +669,10 @@ threshold for the target size. The 1 000-host decision is the owner's; this docu
 
 ## 10. To confirm
 
-G2 and G3 were met on 2026-12-25 (plugin PR #49, pin `c20e9696dc9c`; D2 100.00 % at 300 hosts).
-
-1. HA criterion for the wave 4 drill. The HA re-check at 300 hosts measured D2 98.05 %: one replica kill during
-   `cronhub.dispatch` lost one minute of Central ticks, all recorded `missed`, with no silent loss and no duplicates
-   (see the [re-check report](../load/report-2026-12-25-recheck-c20e969.md)). A dedicated HA criterion for that case is
-   proposed there and awaits the owner's decision; until then the wave 4 D2 >= 99.5 % exit applies to the HA drill as written.
+Nothing open. G2 and G3 were met on 2026-12-25 (plugin PR #49, pin `c20e9696dc9c`; D2 100.00 % at 300 hosts). The HA
+criterion for a replica kill was decided by the owner on 2026-12-25 and is gate H6 in
+[thresholds.md](../load/thresholds.md): per kill at most one minute of Central ticks lost, all recorded `missed`, no silent
+loss, no duplicates, normal dispatch from the next minute.
 
 ## Appendix A. Production measurement queries (read-only)
 

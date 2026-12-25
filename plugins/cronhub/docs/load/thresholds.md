@@ -80,6 +80,7 @@ serving again).
 | H3 | Scheduler and `cronhub.incidents` pass are single-owner: 0 duplicate ticks; no second concurrent pass (row lock `incident_pass_lock`); `cronhub.dispatch` runs at most once per minute across replicas (job runs table) |
 | H4 | Leases renewed through replica A are accepted by replica B (renew counter continues, no `lease_revoked` for a live task) |
 | H5 | Attempts in flight on the killed replica end `succeeded`/`failed` by their host or `unknown` by lease expiry within lease + 90 s; none stay open |
+| H6 | Owner decision 2026-12-25: during a replica kill, D2 is judged by this criterion instead of the >= 99.5 % gate. Per kill, at most one minute of Central ticks is lost; every lost tick is recorded `missed` (no silent loss, 0 duplicates, C1-C6 hold); dispatch is normal from the next minute. Cause: Webkit's fixed 5-minute job lease prevents an in-minute re-run of a `cronhub.dispatch` that ran on the killed replica ([re-check report](report-2026-12-25-recheck-c20e969.md)). |
 
 ## 7. CH12 incident pass at 1 000 hosts with 24 h of attempts
 
