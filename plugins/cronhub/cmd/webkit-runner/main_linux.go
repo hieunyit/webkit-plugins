@@ -32,28 +32,33 @@ func main() {
 	defer stop()
 	if err := runCLI(ctx, os.Args[1:], os.Stdin); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		if errors.Is(err, errReenrollRequired) {
-			os.Exit(exitReenrollRequired)
-		}
-		if errors.Is(err, errDrainPending) {
-			os.Exit(exitDrainPending)
-		}
-		if errors.Is(err, errDrainUnsupported) {
-			os.Exit(exitDrainUnsupported)
-		}
-		if errors.Is(err, errBusReachableAtStart) {
-			os.Exit(exitBusReachableAtStart)
-		}
-		if errors.Is(err, errBusReachable) {
-			os.Exit(exitBusReachable)
-		}
-		os.Exit(1)
+		os.Exit(exitStatus(err))
 	}
+}
+
+// exitStatus maps an error of runCLI to the process exit status (the unit's RestartPreventExitStatus= lists 3, 7, 8).
+func exitStatus(err error) int {
+	for _, m := range []struct {
+		err  error
+		code int
+	}{
+		{errReenrollRequired, exitReenrollRequired},
+		{errDrainPending, exitDrainPending},
+		{errDrainUnsupported, exitDrainUnsupported},
+		{errBusReachableAtStart, exitBusReachableAtStart},
+		{errBusReachable, exitBusReachable},
+		{errCatalogInProcessWithoutSetuid, exitCatalogModel},
+	} {
+		if errors.Is(err, m.err) {
+			return m.code
+		}
+	}
+	return 1
 }
 
 func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup") {
-		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher --check]); " +
+		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher [--check | --undo] [--no-restart]]); " +
 			"webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -63,11 +68,14 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		token = flags.String("token", "", "one-time enrollment token, or - to read standard input")
 		tokenFile = flags.String("token-file", "", "protected file containing the one-time enrollment token")
 	}
-	var wait, catalogLauncher, check *bool
+	var wait *bool
+	var sf setupFlags
 	var timeout *time.Duration
 	if args[0] == "setup" {
-		catalogLauncher = flags.Bool("catalog-launcher", false, "Phase 2 preparation: with --check, report whether catalog entries can run in task units")
-		check = flags.Bool("check", false, "with --catalog-launcher: only report, change nothing; exit non-zero when a check fails")
+		flags.BoolVar(&sf.catalogLauncher, "catalog-launcher", false, "Phase 2 switch: check, then install the drop-in 10-catalog-launcher.conf (empty CapabilityBoundingSet=) and restart the runner after a drain probe")
+		flags.BoolVar(&sf.check, "check", false, "with --catalog-launcher: only report, change nothing; exit non-zero when a check fails")
+		flags.BoolVar(&sf.undo, "undo", false, "with --catalog-launcher: remove the drop-in (rollback) and restart the runner after a drain probe")
+		flags.BoolVar(&sf.noRestart, "no-restart", false, "with --catalog-launcher or --undo: change the drop-in and reload systemd, but leave the runner restart to the caller")
 	}
 	if args[0] == "drain" {
 		wait = flags.Bool("wait", false, "wait until no attempt is in flight")
@@ -90,7 +98,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		return err
 	}
 	if args[0] == "setup" {
-		return dispatchSetup(ctx, cfg, *path, *catalogLauncher, *check, realSetupDeps(), os.Stdout)
+		return dispatchSetup(ctx, cfg, *path, sf, realSetupDeps(), os.Stdout)
 	}
 	if args[0] == "drain" {
 		if err := trustedDirectories(cfg.StateDir); err != nil {
@@ -125,6 +133,11 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	signal.Notify(drainSignal, syscall.SIGUSR1)
 	defer signal.Stop(drainSignal)
 	if err := requireNoNewPrivileges(); err != nil {
+		return err
+	}
+	// The catalog model is fixed for the life of the process (runner-privilege.md 3.1): runner.json, else the
+	// capability set the unit gave the runner. Everything below reads the resolved value.
+	if cfg, err = applyCatalogModel(cfg, processCaps); err != nil {
 		return err
 	}
 	// The unit hides systemd's unit-management endpoints. Reachable at start means the unit does not hide them: refuse
@@ -205,10 +218,9 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 func newServiceRunner(cfg config, client *apiClient, state *stateStore, patterns []*regexp.Regexp, configPath string) *runner {
 	cfg = prepareRunConfig(cfg)
 	runTask := runAsTaskUser
+	// cfg.Execution.CatalogExec is the model runCLI resolved at start (resolveCatalogModel), not only runner.json's.
 	if cfg.Execution.catalogLauncher() {
-		// TODO(runner-privilege.md 3.1, Phase 2): also select the launcher model when catalog_exec is unset and the
-		// process lacks CAP_SETUID, and refuse in_process without it. Phase 1 selects it by catalog_exec only.
-		log.Printf("catalog model: launcher (execution.catalog_exec); catalog entries run in cronhub-task units through launcher/2")
+		log.Printf("catalog model: launcher; catalog entries run in cronhub-task units through launcher/2")
 		runTask = refuseInProcess
 	} else if len(cfg.Tasks) > 0 {
 		log.Printf("catalog model: in_process; catalog entries run in the runner's own cgroup")

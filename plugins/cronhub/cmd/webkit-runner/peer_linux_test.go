@@ -3,6 +3,7 @@ package main
 import (
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -133,5 +134,72 @@ func TestPidfdHelpersOnOurOwnProcess(t *testing.T) {
 	}
 	if !pidfdAlive(int(fd)) {
 		t.Fatal("this process is alive")
+	}
+}
+
+// The capability read of the launcher's peer check: CapEff of the PID, as for the runner's own start-time probe.
+func TestReadPeerSetuidOnOurOwnProcess(t *testing.T) {
+	got, err := readPeerSetuid("/proc", os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := processHasSetuid()
+	if err != nil || got != want {
+		t.Fatalf("readPeerSetuid %v, processHasSetuid %v %v", got, want, err)
+	}
+	if _, err := readPeerSetuid("/proc", 1<<30); err == nil {
+		t.Fatal("a PID that does not exist must be an error")
+	}
+}
+
+func TestInspectPeerOnARootPeerReportsItsCapabilities(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs a uid 0 peer")
+	}
+	_, server := unixPair(t)
+	p, err := inspectPeer(server)
+	if err != nil || p.capsErr != nil {
+		t.Fatalf("%v %v", err, p.capsErr)
+	}
+	if want, _ := processHasSetuid(); p.setuid != want {
+		t.Fatalf("setuid %v, want %v", p.setuid, want)
+	}
+}
+
+// describePeer over a fake /proc: the cgroup and CAP_SETUID of the PID, and a capability read that fails is reported
+// (capsErr), not hidden.
+func TestDescribePeerReadsCgroupAndCapabilities(t *testing.T) {
+	proc := t.TempDir()
+	write := func(pid, name, text string) {
+		if err := os.MkdirAll(filepath.Join(proc, pid), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(proc, pid, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cgroup := "1:name=systemd:" + runnerCgroup + "\n0::" + runnerCgroup + "\n"
+	for pid, tc := range map[string]struct {
+		capEff string
+		setuid bool
+	}{
+		"100": {"00000000000000e0", true},  // the shipped unit
+		"101": {"0000000000000040", false}, // CAP_SETGID alone
+		"102": {"0000000000000000", false}, // after the switch
+	} {
+		write(pid, "cgroup", cgroup)
+		write(pid, "status", "Name:\twebkit-runner\nCapEff:\t"+tc.capEff+"\n")
+		n, _ := strconv.Atoi(pid)
+		p, err := describePeer(proc, n)
+		if err != nil || p.cgroup != runnerCgroup || p.capsErr != nil || p.setuid != tc.setuid {
+			t.Errorf("pid %s: %+v %v, want setuid %v", pid, p, err, tc.setuid)
+		}
+	}
+	write("103", "cgroup", cgroup) // no status file
+	if p, err := describePeer(proc, 103); err != nil || p.capsErr == nil || p.setuid {
+		t.Fatalf("unreadable capabilities: %+v %v", p, err)
+	}
+	if _, err := describePeer(proc, 104); err == nil {
+		t.Fatal("no cgroup file must be an error")
 	}
 }

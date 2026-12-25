@@ -30,6 +30,9 @@ type setupDeps struct {
 	binary    string                                 // the unit's ExecStart= binary
 	selfExe   func() (string, error)                 // the binary that runs this setup (may differ from binary)
 	host      hostView
+	// The Phase 2 switch restarts the runner only after the drain probe of `drain --wait --timeout 0` (setup_flip_linux.go).
+	drain      drainDeps
+	stateDirOK func(dir string) error // trustedDirectories in production
 }
 
 // rwOverride is what the runner unit sets that its catalog task units do not inherit.
@@ -135,13 +138,24 @@ func warnReadWriteOverrides(cfg config, deps setupDeps, out io.Writer) {
 }
 
 // runCatalogLauncherCheck reports whether this machine could switch catalog entries to task units (Phase 2). It
-// changes nothing. All checks run, so one report names everything to fix. TODO(Phase 2): the switch itself (installing
-// the 10-catalog-launcher.conf drop-in with an empty CapabilityBoundingSet=) follows these checks in this order, and is
-// not implemented in this release.
+// changes nothing. All checks run, so one report names everything to fix. `setup --catalog-launcher` without --check
+// runs the same checks before it switches (runCatalogLauncherFlip).
 func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, deps setupDeps, out io.Writer) error {
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("the check reads /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	fmt.Fprintln(out, "catalog-launcher check (read-only: no unit, file or setting is modified):")
+	if failed := catalogLauncherChecks(cfg, deps, out); failed > 0 {
+		fmt.Fprintf(out, "result: FAIL (%d failed); the machine keeps catalog_exec as it is\n", failed)
+		return fmt.Errorf("catalog-launcher check failed (%d)", failed)
+	}
+	fmt.Fprintln(out, "result: PASS; `webkit-runner setup --catalog-launcher` would switch this machine")
+	return nil
+}
+
+// catalogLauncherChecks prints one PASS or FAIL line per check of runner-privilege.md 3.3 (steps 1 to 3) and returns
+// the number that failed. It changes nothing.
+func catalogLauncherChecks(cfg config, deps setupDeps, out io.Writer) int {
 	failed := 0
 	report := func(ok bool, format string, args ...any) {
 		tag := "PASS"
@@ -151,8 +165,6 @@ func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, d
 		}
 		fmt.Fprintf(out, "  [%s] %s\n", tag, fmt.Sprintf(format, args...))
 	}
-	fmt.Fprintln(out, "catalog-launcher check (read-only: no unit, file or setting is modified):")
-
 	// 1. The launcher is installed, enabled, active, and runs this binary.
 	var problems []string
 	for _, unit := range []string{launcherSocketUnit, launcherServiceUnit} {
@@ -224,12 +236,13 @@ func runCatalogLauncherCheck(_ context.Context, cfg config, configPath string, d
 	for _, w := range warnings {
 		fmt.Fprintf(out, "  [note] %s\n", w)
 	}
-	if failed > 0 {
-		fmt.Fprintf(out, "result: FAIL (%d failed); the machine keeps catalog_exec as it is\n", failed)
-		return fmt.Errorf("catalog-launcher check failed (%d)", failed)
+	// 4. runner.json does not pin the in-process model: without CAP_SETUID the runner refuses to start with it (3.1).
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		report(false, "runner.json: execution.catalog_exec is %q, which needs CAP_SETUID: the runner would refuse to start after the switch; remove the member (the runner then follows the unit) or set %q", catalogExecInProcess, catalogExecLauncher)
+	} else {
+		report(true, "runner.json: execution.catalog_exec does not pin %q", catalogExecInProcess)
 	}
-	fmt.Fprintln(out, "result: PASS; the switch itself is not part of this release")
-	return nil
+	return failed
 }
 
 // launcherBinaryProblem compares the binary the launcher's main process runs with the one that runs setup. A launcher
@@ -265,15 +278,22 @@ func launcherBinaryProblem(deps setupDeps) (problem, note string) {
 	return "", ", the process runs the installed binary" + note
 }
 
+// setupFlags are the flags of `webkit-runner setup`.
+type setupFlags struct {
+	catalogLauncher, check, undo, noRestart bool
+}
+
 // dispatchSetup is the flag handling of `webkit-runner setup`.
-func dispatchSetup(ctx context.Context, cfg config, path string, catalogLauncher, check bool, deps setupDeps, out io.Writer) error {
+func dispatchSetup(ctx context.Context, cfg config, path string, f setupFlags, deps setupDeps, out io.Writer) error {
 	switch {
-	case catalogLauncher && check:
+	case !f.catalogLauncher && (f.check || f.undo || f.noRestart):
+		return errors.New("--check, --undo and --no-restart belong to --catalog-launcher")
+	case f.check && (f.undo || f.noRestart):
+		return errors.New("--check only reports: it takes neither --undo nor --no-restart")
+	case f.catalogLauncher && f.check:
 		return runCatalogLauncherCheck(ctx, cfg, path, deps, out)
-	case catalogLauncher:
-		return errors.New("setup --catalog-launcher only supports --check in this release (the switch is Phase 2)")
-	case check:
-		return errors.New("--check belongs to --catalog-launcher")
+	case f.catalogLauncher:
+		return runCatalogLauncherFlip(ctx, cfg, path, f.undo, f.noRestart, deps, out)
 	}
 	return runSetup(cfg, path, deps, out)
 }

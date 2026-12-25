@@ -36,6 +36,20 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
+	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
+	// that refusal.
+	userSet := runnerUnitUser(deps)
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		if _, err := os.Lstat(catalogLauncherDropInPath(unitDir)); err == nil {
+			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s is installed: the runner has no CAP_SETUID and would refuse to start. "+
+				"Remove catalog_exec from runner.json, or roll the switch back with `webkit-runner setup --catalog-launcher --undo`", catalogExecInProcess, catalogLauncherDropInPath(unitDir))
+		}
+		if userSet != "" {
+			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s sets %s: %s, and the runner would refuse to start (exit status 8). "+
+				"Remove User=/Group= from the unit, or remove catalog_exec from runner.json", catalogExecInProcess, runnerUnit, userSet, causeSystemd255)
+		}
+	}
 	if !setupNeedsLauncher(cfg) {
 		installed := false
 		for _, path := range []string{socket, service} {
@@ -101,6 +115,19 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	return nil
 }
 
+// runnerUnitUser returns "User=<name>" when the runner unit sets User= (as systemd resolved it), "" when it does not or
+// systemd cannot be asked. warnRunnerUser (setup_check_linux.go) prints the full explanation; this is the guard's test.
+func runnerUnitUser(deps setupDeps) string {
+	v, err := deps.show("User", runnerUnit)
+	if err != nil {
+		return ""
+	}
+	if v = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "User=")); v != "" {
+		return "User=" + v
+	}
+	return ""
+}
+
 func writeUnitFile(path, text string) error {
 	tmp := path + ".webkit-runner-new"
 	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
@@ -119,15 +146,17 @@ func writeUnitFile(path, text string) error {
 
 func realSetupDeps() setupDeps {
 	return setupDeps{
-		unitDir:   defaultUnitDir,
-		systemctl: execSystemctl,
-		show:      execSystemctlShow,
-		readFile:  os.ReadFile,
-		stat:      os.Stat,
-		procDir:   "/proc",
-		binary:    installedBinary,
-		selfExe:   selfExecutable,
-		host:      systemHost,
+		unitDir:    defaultUnitDir,
+		systemctl:  execSystemctl,
+		show:       execSystemctlShow,
+		readFile:   os.ReadFile,
+		stat:       os.Stat,
+		procDir:    "/proc",
+		binary:     installedBinary,
+		selfExe:    selfExecutable,
+		host:       systemHost,
+		drain:      realDrainDeps(),
+		stateDirOK: trustedDirectories,
 	}
 }
 

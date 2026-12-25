@@ -695,8 +695,10 @@ changed after approval and a forged or stale advertisement.
 **Decision: B for every managed script and every root task.** Catalog non-root tasks keep today's `exec` inside the
 unit (unchanged behaviour), subject to the drop-in rule of §3.4. *(Superseded in part by
 [runner-privilege.md](runner-privilege.md): with the opt-in `execution.catalog_exec: "launcher"` every catalog entry
-runs in a task unit through `launcher/2`, pinned to the entry by the launcher and the helper; Phase 1 sub-PR 1, see
-runner-privilege.md §3.4 for what still runs in process.)* B gives no security gain against a compromised runner,
+runs in a task unit through `launcher/2`, pinned to the entry by the launcher and the helper; Phase 1 sub-PR 1. The same
+model is selected without that member when the runner lacks `CAP_SETUID`, after `webkit-runner setup --catalog-launcher`
+installed the Phase 2 drop-in (an operator step until the Q11 gate passes); see runner-privilege.md §3.4 for what
+still runs in process.)* B gives no security gain against a compromised runner,
 which is root-equivalent once root or scripts are enabled. It is chosen for the per-task resource, OOM and kill
 semantics. If the launcher is unavailable the runner neither claims nor fires script or root work (see "Launcher
 unavailable" below); it never falls back to A.

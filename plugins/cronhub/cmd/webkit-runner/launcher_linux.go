@@ -101,6 +101,9 @@ type launcherRequest struct {
 	// Task is the catalog key of a launcher/2 catalog start, and nothing else: no executable, arguments, identity,
 	// directory or writable path travels in the request (runner-privilege.md 2.1).
 	Task *taskKey `json:"task,omitempty"`
+	// peer is what the launcher's peer check learned about the sender (never on the wire); the launcher/1 catalog
+	// refusal reads its capabilities.
+	peer peerInfo
 }
 
 type launcherReply struct {
@@ -122,7 +125,10 @@ type launcher struct {
 	load    func(path string) (config, error)
 	manager unitManager
 	helper  string
-	peer    peerIdentify
+	peer    peerInspect
+	// dropIn is the Phase 2 drop-in of the runner unit (catalogLauncherDropInPath); while it exists the runner runs the
+	// launcher model and launcher/1 catalog starts are refused.
+	dropIn string
 	// version is the systemd major version, read once at start; 0 if it could not be read (then the properties of
 	// the oldest supported version, 239, are used: Type=simple and no OOMPolicy).
 	version int
@@ -138,8 +144,42 @@ type launcher struct {
 	conns chan struct{}
 }
 
+// launcherModel says why the requesting runner runs the launcher model (runner-privilege.md 3.1), or "" when it does
+// not. Any one signal is enough, and a signal that cannot be read counts as present:
+//   - runner.json sets execution.catalog_exec "launcher";
+//   - the Phase 2 drop-in is installed (a file: no PID race, T26);
+//   - the peer process lacks CAP_SETUID, or its capabilities could not be read (the runner resolves "launcher"
+//     without it; an in-process runner always holds it).
+func (l *launcher) launcherModel(cfg config, peer peerInfo) string {
+	if cfg.Execution.catalogLauncher() {
+		return "execution.catalog_exec is launcher"
+	}
+	if l.dropIn != "" {
+		if _, err := os.Lstat(l.dropIn); err == nil {
+			return l.dropIn + " is installed"
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Sprintf("cannot tell whether %s is installed (%v)", l.dropIn, err)
+		}
+	}
+	if peer.capsErr != nil {
+		return fmt.Sprintf("the runner's capabilities cannot be read (%v)", peer.capsErr)
+	}
+	if !peer.setuid {
+		return "the runner does not hold CAP_SETUID"
+	}
+	return ""
+}
+
 func (l *launcher) denyFile(name string) string {
 	return filepath.Join(filepath.Dir(l.configPath), name)
+}
+
+// newProductionLauncher is the launcher of `webkit-runner launcher`, apart from its systemd version (read at start). A
+// function of its own so that a test can check the wiring of the peer check and the drop-in path (T21).
+func newProductionLauncher(configPath, helper string) *launcher {
+	return &launcher{configPath: configPath, load: loadConfig, manager: newSystemdBus(), helper: helper, peer: inspectPeer, unified: cgroupUnified,
+		dropIn: catalogLauncherDropInPath(defaultUnitDir),
+		conns:  make(chan struct{}, maxLauncherConns)}
 }
 
 // runLauncher is `webkit-runner launcher`. It never opens a network socket.
@@ -165,8 +205,7 @@ func runLauncher(args []string) error {
 	if err != nil {
 		return err
 	}
-	l := &launcher{configPath: args[1], load: loadConfig, manager: newSystemdBus(), helper: helper, peer: identifyPeer, unified: cgroupUnified,
-		conns: make(chan struct{}, maxLauncherConns)}
+	l := newProductionLauncher(args[1], helper)
 	if v, err := l.manager.Version(); err != nil {
 		log.Printf("launcher: cannot read the systemd version (%v); using the systemd 239 property set", err)
 	} else {
@@ -243,7 +282,8 @@ func (l *launcher) handle(conn *net.UnixConn) (reply launcherReply, req launcher
 			reply.V = launcherSchemaV2
 		}
 	}()
-	cgroup, recheck, err := l.peer(conn)
+	peer, err := l.peer(conn)
+	cgroup, recheck := peer.cgroup, peer.recheck
 	if err == nil && cgroup != runnerCgroup {
 		err = fmt.Errorf("peer cgroup %q is not %q", cgroup, runnerCgroup)
 	}
@@ -266,7 +306,7 @@ func (l *launcher) handle(conn *net.UnixConn) (reply launcherReply, req launcher
 			return launcherReply{Error: launcherErrPeer}, req
 		}
 	}
-	reply = l.process(raw, &req)
+	reply = l.process(raw, &req, peer)
 	outcome := "ok"
 	if !reply.OK {
 		outcome = reply.Error
@@ -293,7 +333,7 @@ func logToken(s string) string {
 
 // process decodes and runs one request. The caller has authenticated the peer. *req is set only when the request
 // decoded completely.
-func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
+func (l *launcher) process(raw []byte, req *launcherRequest, peer peerInfo) launcherReply {
 	// encoding/json matches member names case-insensitively and keeps the last of duplicate members; launcher/1 and 2
 	// take neither, so the names are checked exactly, once each, before the decode (and inside the task member too).
 	if err := exactMembers(raw, launcherMembers); err != nil {
@@ -313,6 +353,7 @@ func (l *launcher) process(raw []byte, req *launcherRequest) launcherReply {
 		return launcherReply{Error: launcherErrMalformed}
 	}
 	*req = decoded
+	req.peer = peer
 	switch req.V {
 	case launcherSchema:
 		// launcher/1 is unchanged: the catalog key is not one of its members.
@@ -493,13 +534,15 @@ func (l *launcher) start(req *launcherRequest) launcherReply {
 	if req.Task != nil {
 		return l.startCatalog(req, cfg)
 	}
-	if req.Kind == "catalog" && cfg.Execution.catalogLauncher() {
-		// T21: in the launcher model every catalog entry starts through launcher/2, pinned to runner.json. A launcher/1
-		// catalog start lets the runner name the executable, so on such a machine it can only come from a compromised
-		// or stale runner (an in-process runner still draining after the operator flipped runner.json; the flip needs a
-		// runner restart anyway). It is refused.
-		log.Printf("launcher: refused launcher/1 catalog start %s: execution.catalog_exec is launcher, catalog entries start through launcher/2 only", req.AttemptID)
-		return launcherReply{Error: launcherErrConfigRefused}
+	if req.Kind == "catalog" {
+		if why := l.launcherModel(cfg, req.peer); why != "" {
+			// T21: in the launcher model every catalog entry starts through launcher/2, pinned to runner.json. A
+			// launcher/1 catalog start lets the runner name the executable, so on such a machine it can only come from a
+			// compromised or stale runner (an in-process runner still draining after the switch; the switch needs a
+			// runner restart anyway). It is refused.
+			log.Printf("launcher: refused launcher/1 catalog start %s: %s, catalog entries start through launcher/2 only", req.AttemptID, why)
+			return launcherReply{Error: launcherErrConfigRefused}
+		}
 	}
 	e := cfg.Execution
 	if req.Kind == "script" {
