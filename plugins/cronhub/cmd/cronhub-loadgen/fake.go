@@ -146,7 +146,10 @@ type fakeRunner struct {
 	bearer string
 	client *http.Client
 	ep     int
-	rng    *mrand.Rand
+	// home is the endpoint this runner is spread to; after homeRetryAfter answered requests on a fallback it tries home again.
+	home       int
+	fallbackOK int
+	rng        *mrand.Rand
 
 	nextHeartbeat time.Time
 	failures      int
@@ -165,7 +168,7 @@ type resultReport struct {
 
 func newFake(w *world, idx int, prof profile, id, scope, env, enrollToken string) *fakeRunner {
 	return &fakeRunner{w: w, idx: idx, prof: prof, id: id, scope: scope, env: env, token: enrollToken,
-		ep: idx % len(w.endpoints), rng: mrand.New(mrand.NewPCG(uint64(idx)+1, 0x9e3779b97f4a7c15))}
+		ep: idx % len(w.endpoints), home: idx % len(w.endpoints), rng: mrand.New(mrand.NewPCG(uint64(idx)+1, 0x9e3779b97f4a7c15))}
 }
 
 func (r *fakeRunner) binding() binding {
@@ -202,6 +205,26 @@ func (r *fakeRunner) post(ctx context.Context, op, path string, payload, out any
 	return r.postWith(ctx, r.client, op, path, r.bearer, payload, out, accepted...)
 }
 
+// homeRetryAfter is the number of answered requests on a fallback replica after which a runner tries its home replica
+// again, like a health-checked load balancer that puts a recovered backend back into rotation. Counting requests keeps
+// it deterministic and independent of the clock, and the fleet stays spread by home = idx % replicas.
+const homeRetryAfter = 20
+
+// noteAnswered records that endpoint ep answered; after homeRetryAfter answers on a fallback the runner moves home.
+// A failed attempt on home moves it on again (postWith) and the count starts over.
+func (r *fakeRunner) noteAnswered(ep int) {
+	if r.ep != r.home && ep == r.ep {
+		r.fallbackOK++
+		if r.fallbackOK >= homeRetryAfter {
+			r.ep = r.home
+			r.fallbackOK = 0
+			if r.client != nil {
+				r.client.CloseIdleConnections()
+			}
+		}
+	}
+}
+
 func (r *fakeRunner) postWith(ctx context.Context, client *http.Client, op, path, bearer string, payload, out any, accepted ...int) (int, *callError) {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
@@ -233,6 +256,7 @@ func (r *fakeRunner) postWith(ctx context.Context, client *http.Client, op, path
 		r.w.rec.add(op, sample{at: start.UnixMilli(), ms: ms, status: 0, code: code, ep: uint8(ep)})
 		if len(r.w.endpoints) > 1 {
 			r.ep = (r.ep + 1) % len(r.w.endpoints)
+			r.fallbackOK = 0
 			r.w.failovers.Add(1)
 			client.CloseIdleConnections()
 		}
@@ -249,6 +273,7 @@ func (r *fakeRunner) postWith(ctx context.Context, client *http.Client, op, path
 		code = p.Code
 	}
 	r.w.rec.add(op, sample{at: start.UnixMilli(), ms: ms, status: int16(resp.StatusCode), code: code, ep: uint8(ep)})
+	r.noteAnswered(ep)
 	for _, a := range accepted {
 		if resp.StatusCode == a {
 			if out != nil && a != http.StatusNoContent {
