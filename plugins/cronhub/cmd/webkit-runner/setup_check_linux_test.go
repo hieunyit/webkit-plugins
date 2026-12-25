@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -51,13 +52,10 @@ func (s *setupRun) deps() setupDeps {
 			}
 			return nil, fs.ErrNotExist
 		},
-		readlink: func(path string) (string, error) {
-			if v, ok := s.exe[path]; ok {
-				return v, nil
-			}
-			return "", fs.ErrNotExist
-		},
-		selfExe: func() (string, error) { return "/usr/local/bin/webkit-runner", nil },
+		stat:    os.Stat,
+		procDir: s.procDir,
+		binary:  s.binary,
+		selfExe: func() (string, error) { return s.binary, nil },
 		host:    s.host,
 	}
 }
@@ -273,21 +271,48 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 			}
 		}
 	})
-	t.Run("launcher process runs another binary", func(t *testing.T) {
+	t.Run("launcher process binary", func(t *testing.T) {
 		s := newSetupRun(t)
 		s.install(cfg)
+		s.procDir, s.binary = t.TempDir(), filepath.Join(t.TempDir(), "webkit-runner")
+		os.WriteFile(s.binary, []byte("new"), 0o755)
 		s.setProp("MainPID "+launcherServiceUnit, "4242")
-		s.exe = map[string]string{"/proc/4242/exe": "/usr/local/bin/webkit-runner (deleted)"}
-		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "runs /usr/local/bin/webkit-runner (deleted)") {
-			t.Fatalf("%v\n%s", err, s.out.String())
-		}
-		s.exe["/proc/4242/exe"] = "/usr/local/bin/webkit-runner"
+		pidDir := filepath.Join(s.procDir, "4242")
+		os.Mkdir(pidDir, 0o755)
+		exe := filepath.Join(pidDir, "exe")
+		// The process runs the file that is installed now.
+		os.Symlink(s.binary, exe)
 		if err := s.check(cfg); err != nil || !strings.Contains(s.out.String(), "runs the installed binary") {
 			t.Fatalf("%v\n%s", err, s.out.String())
 		}
-		delete(s.exe, "/proc/4242/exe")
+		// The binary was replaced by a rename: the path exists, but it is another file than the process runs.
+		old := filepath.Join(t.TempDir(), "old")
+		os.WriteFile(old, []byte("old"), 0o755)
+		os.Remove(exe)
+		os.Symlink(old, exe)
+		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "replaced since it started") {
+			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+		// The process image is gone or unreadable.
+		os.Remove(exe)
 		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "cannot read the executable") {
 			t.Fatalf("%v\n%s", err, s.out.String())
+		}
+	})
+	t.Run("setup runs from another binary than the installed one", func(t *testing.T) {
+		s := newSetupRun(t)
+		s.install(cfg)
+		s.procDir, s.binary = t.TempDir(), filepath.Join(t.TempDir(), "webkit-runner")
+		os.WriteFile(s.binary, []byte("x"), 0o755)
+		s.setProp("MainPID "+launcherServiceUnit, "7")
+		os.Mkdir(filepath.Join(s.procDir, "7"), 0o755)
+		os.Symlink(s.binary, filepath.Join(s.procDir, "7", "exe"))
+		other := filepath.Join(t.TempDir(), "other")
+		os.WriteFile(other, []byte("y"), 0o755)
+		d := s.deps()
+		d.selfExe = func() (string, error) { return other, nil }
+		if problem, note := launcherBinaryProblem(d); problem != "" || !strings.Contains(note, "this setup runs "+other) {
+			t.Fatalf("%q %q", problem, note)
 		}
 	})
 	t.Run("the report never claims launcher/2 and says where it is confirmed", func(t *testing.T) {
@@ -315,12 +340,22 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 			t.Fatalf("%v\n%s", err, got)
 		}
 	})
-	t.Run("override cannot be read", func(t *testing.T) {
+	t.Run("override cannot be read (fail closed)", func(t *testing.T) {
 		s := newSetupRun(t)
 		s.install(cfg)
-		s.showErr = errors.New("boom")
-		if err := s.check(cfg); err == nil || !strings.Contains(s.out.String(), "cannot tell") {
-			t.Fatalf("%v\n%s", err, s.out.String())
+		s.host = fakeHost(nil, nil)
+		d := s.deps()
+		show := d.show
+		d.show = func(property, unit string) (string, error) {
+			if property == "ReadWritePaths" {
+				return "", errors.New("boom")
+			}
+			return show(property, unit)
+		}
+		var out bytes.Buffer
+		err := runCatalogLauncherCheck(context.Background(), cfg, shippedConfigPath, d, &out)
+		if got := out.String(); err == nil || !strings.Contains(got, "[FAIL] ReadWritePaths=: cannot tell") || strings.Count(got, "[PASS]") != 2 {
+			t.Fatalf("%v\n%s", err, got)
 		}
 	})
 	t.Run("an entry invalid for task units", func(t *testing.T) {
@@ -426,33 +461,48 @@ func TestDispatchSetup(t *testing.T) {
 // (an admin shell running setup) is refused, and the old probe could never pass on a real host. This wires the real
 // launcher.serve to the real client, with the peer in an admin session's cgroup, then in the runner's.
 func TestLauncherRefusesTheFeaturesProbeFromAnAdminShell(t *testing.T) {
-	probe := func(cgroup string) launcherReply {
-		t.Helper()
+	newLauncher := func(cgroup string) *launcher {
+		return &launcher{peer: func(*net.UnixConn) (string, func() (string, error), error) { return cgroup, nil, nil }, conns: make(chan struct{}, 1)}
+	}
+	listen := func() (*net.UnixListener, string) {
 		sock := filepath.Join(t.TempDir(), "l.sock")
 		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer ln.Close()
-		l := &launcher{peer: func(*net.UnixConn) (string, func() (string, error), error) { return cgroup, nil, nil }, conns: make(chan struct{}, 1)}
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			if c, err := ln.AcceptUnix(); err == nil {
-				l.serve(c)
-			}
-		}()
-		reply, err := socketLauncher{path: sock}.call(context.Background(), launcherRequest{V: launcherSchemaV2, Op: "features"})
-		<-done
+		t.Cleanup(func() { ln.Close() })
+		return ln, sock
+	}
+	// An admin shell: the launcher's own decision, read from the server side (the client may see it as a reset or a
+	// broken pipe, which depends on timing, so the client is not asserted).
+	ln, sock := listen()
+	replies := make(chan launcherReply, 1)
+	go func() {
+		c, err := ln.AcceptUnix()
 		if err != nil {
-			reply.Error = "client error: " + err.Error()
+			replies <- launcherReply{Error: err.Error()}
+			return
 		}
-		return reply
+		defer c.Close()
+		reply, _ := newLauncher("/user.slice/user-0.slice/session-3.scope").handle(c)
+		replies <- reply
+	}()
+	client, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if r := probe("/user.slice/user-0.slice/session-3.scope"); r.OK || r.Error != launcherErrPeer && !strings.Contains(r.Error, "connection reset") {
-		t.Fatalf("an admin shell was served: %+v", r)
+	client.Close()
+	if r := <-replies; r.OK || r.Error != launcherErrPeer {
+		t.Fatalf("an admin shell was not refused as a foreign peer: %+v", r)
 	}
-	if r := probe(runnerCgroup); !r.OK {
-		t.Fatalf("the runner's cgroup is refused, so the test proves nothing: %+v", r)
+	// The runner's cgroup is served over the same real path, so the refusal above is about the peer and nothing else.
+	ln2, sock2 := listen()
+	go func() {
+		if c, err := ln2.AcceptUnix(); err == nil {
+			newLauncher(runnerCgroup).serve(c)
+		}
+	}()
+	if r, err := (socketLauncher{path: sock2}).call(context.Background(), launcherRequest{V: launcherSchemaV2, Op: "features"}); err != nil || !r.OK {
+		t.Fatalf("the runner's cgroup is refused: %+v %v", r, err)
 	}
 }

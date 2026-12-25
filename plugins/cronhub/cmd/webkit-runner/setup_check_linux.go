@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -24,8 +25,10 @@ type setupDeps struct {
 	systemctl func(args ...string) error
 	show      func(property, unit string) (string, error) // `systemctl show -p property --value unit`
 	readFile  func(path string) ([]byte, error)
-	readlink  func(path string) (string, error)
-	selfExe   func() (string, error) // the installed binary that runs setup
+	stat      func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
+	procDir   string                                 // "/proc"
+	binary    string                                 // the unit's ExecStart= binary
+	selfExe   func() (string, error)                 // the binary that runs this setup (may differ from binary)
 	host      hostView
 }
 
@@ -60,7 +63,6 @@ func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
 		return res, err
 	}
 	res.Paths = paths
-	_ = 0
 	if len(paths) == 0 {
 		return res, nil
 	}
@@ -230,18 +232,23 @@ func launcherBinaryProblem(deps setupDeps) (problem, note string) {
 	if strings.Trim(pid, "0123456789") != "" {
 		return fmt.Sprintf("unexpected MainPID %q", pid), ""
 	}
-	exe, err := deps.readlink("/proc/" + pid + "/exe")
+	running, err := deps.stat(filepath.Join(deps.procDir, pid, "exe"))
 	if err != nil {
-		return fmt.Sprintf("cannot read the executable of launcher process %s: %v", pid, err), ""
+		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), ""
 	}
-	self, err := deps.selfExe()
+	installed, err := deps.stat(deps.binary)
 	if err != nil {
-		return fmt.Sprintf("cannot tell the installed binary: %v", err), ""
+		return fmt.Sprintf("cannot stat the installed binary %s: %v", deps.binary, err), ""
 	}
-	if exe != self {
-		return fmt.Sprintf("the launcher process %s runs %s, not the installed %s", pid, exe, self), ""
+	if !os.SameFile(running, installed) {
+		return fmt.Sprintf("the launcher process %s does not run the installed %s (replaced since it started)", pid, deps.binary), ""
 	}
-	return "", ", the process runs the installed binary"
+	if self, err := deps.selfExe(); err == nil {
+		if st, err := deps.stat(self); err == nil && !os.SameFile(st, installed) {
+			note = fmt.Sprintf(" (note: this setup runs %s, not the installed %s)", self, deps.binary)
+		}
+	}
+	return "", ", the process runs the installed binary" + note
 }
 
 // dispatchSetup is the flag handling of `webkit-runner setup`.

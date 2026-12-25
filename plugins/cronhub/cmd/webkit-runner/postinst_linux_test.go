@@ -66,7 +66,7 @@ exit 0
 	}
 	// Every command must resolve through the stubs on PATH: an absolute path (other than the two rewritten above) would
 	// run the real systemctl or binary of the machine that runs the tests.
-	absolute := regexp.MustCompile(`(^|[\s"'=(])/(usr|bin|sbin|etc|opt|run|var)/`)
+	absolute := regexp.MustCompile(`(^|[\s"'=(])/(usr|bin|sbin|lib|etc|opt|run|var)/`)
 	for n, line := range strings.Split(script, "\n") {
 		if code := strings.TrimSpace(line); strings.HasPrefix(code, "#") {
 			continue

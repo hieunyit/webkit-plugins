@@ -23,7 +23,8 @@ type setupRun struct {
 	dropList []string
 	showErr  error
 	props    map[string]string // systemctl show values, by "property" or "property unit"
-	exe      map[string]string // /proc/<pid>/exe link targets
+	procDir  string            // a fake /proc and the installed binary, real files (SameFile needs them)
+	binary   string
 	host     hostView
 }
 

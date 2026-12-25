@@ -122,11 +122,16 @@ func realSetupDeps() setupDeps {
 		systemctl: execSystemctl,
 		show:      execSystemctlShow,
 		readFile:  os.ReadFile,
-		readlink:  os.Readlink,
+		stat:      os.Stat,
+		procDir:   "/proc",
+		binary:    installedBinary,
 		selfExe:   selfExecutable,
 		host:      systemHost,
 	}
 }
+
+// installedBinary is the ExecStart= binary of the shipped units.
+const installedBinary = "/usr/local/bin/webkit-runner"
 
 func selfExecutable() (string, error) { return os.Readlink("/proc/self/exe") }
 
