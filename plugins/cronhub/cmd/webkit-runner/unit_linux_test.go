@@ -107,3 +107,26 @@ func TestShippedUnitContinuesAfterAnOOMKill(t *testing.T) {
 		t.Fatalf("catalog-concurrency.conf sets OOMPolicy=%v; the unit carries it", got)
 	}
 }
+
+// systemd 255 (Ubuntu 24.04) drops CAP_SETUID from the permitted set of a service that has User= (even User=root) and
+// NoNewPrivileges=yes and any seccomp-based setting. The runner's in-process uid drop then fails with "setresuid:
+// operation not permitted". Debian 12, Ubuntu 22.04 and RHEL 8/9 are fine, so only a real 24.04 host shows it. Root is
+// the default for a system service: the units must not set User= or Group= (managed-scripts.md 4.4, runner README
+// "systemd 255 note").
+func TestShippedUnitsSetNoUserOrGroup(t *testing.T) {
+	for _, path := range []string{"webkit-runner.service", "packaging/cronhub-task-launcher.service", "packaging/catalog-concurrency.conf", "../../lab/units/webkit-runner.service", "../../lab/units/cronhub-task-launcher.service"} {
+		settings := serviceSettings(t, path)
+		for _, key := range []string{"User", "Group"} {
+			if values, ok := settings[key]; ok {
+				t.Errorf("%s sets %s=%q: on systemd 255 User= with NoNewPrivileges=yes and seccomp drops CAP_SETUID (leave root as the default)", path, key, values)
+			}
+		}
+	}
+	// The unit text setup writes and `setup --check` compares is embedded in the binary.
+	for _, line := range strings.Split(launcherServiceText, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "User=") || strings.HasPrefix(line, "Group=") {
+			t.Errorf("launcherServiceText has %q", line)
+		}
+	}
+}

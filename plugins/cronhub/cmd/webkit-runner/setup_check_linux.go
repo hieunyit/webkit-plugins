@@ -95,6 +95,20 @@ func (o rwOverride) describe() string {
 	return fmt.Sprintf("%s (%s)", strings.Join(o.Paths, ", "), where)
 }
 
+// warnRunnerUser warns when the runner unit sets User=. On systemd 255 (Ubuntu 24.04) User=, even User=root, with
+// NoNewPrivileges=yes and seccomp drops CAP_SETUID from the permitted set and the catalog uid drop fails (managed-scripts.md
+// 4.4, "systemd 255"). It never fails setup.
+func warnRunnerUser(deps setupDeps, out io.Writer) {
+	value, err := deps.show("User", runnerUnit)
+	if err != nil {
+		fmt.Fprintf(out, "warning: could not check %s for User=: %v\n", runnerUnit, err)
+		return
+	}
+	if user := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(value), "User=")); user != "" {
+		fmt.Fprintf(out, "warning: %s sets User=%s. On systemd 255 (Ubuntu 24.04) User=, even User=root, with NoNewPrivileges=yes and seccomp drops CAP_SETUID, and the catalog uid drop fails (setresuid: operation not permitted). Remove User= and Group= from the unit and its drop-ins (the runner is root by default), run `systemctl daemon-reload`, restart through a drain, then check `grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status` (bit 7 set).\n", runnerUnit, user)
+	}
+}
+
 // warnReadWriteOverrides is the Phase 1 warning of setup. It never fails setup: the override still works for the
 // in-process model, and detection that fails is itself only reported.
 func warnReadWriteOverrides(cfg config, deps setupDeps, out io.Writer) {

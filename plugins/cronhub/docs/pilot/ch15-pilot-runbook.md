@@ -64,6 +64,7 @@ Two notes on G3:
 | P7 | `pg_stat_statements` is enabled | `SELECT count(*) FROM pg_stat_statements;` | |
 | P8 | The monitoring role of Appendix A is created and its queries run | operator step with a DB superuser, see Appendix A | |
 | P9 | Runner binary, `runner.json` and kill-switch files are ready in the organisation's configuration-management tool (4.2) | | |
+| P10 | Ubuntu 24.04 hosts (systemd 255) run a runner build whose units set no `User=` or `Group=` | On systemd 255, `User=` (even `User=root`) with `NoNewPrivileges=yes` and seccomp drops `CAP_SETUID`, so the catalog uid drop fails (`setresuid failed: Operation not permitted`). A host with an older unit must replace `/etc/systemd/system/webkit-runner.service` with this release's copy (postinst does not install it), run `systemctl daemon-reload` and restart through a drain (6.3); the launcher units follow from `webkit-runner setup`, which postinst runs. Verify: `grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status` must have bit 7 set (`...e0` with the shipped bounding set; `...60` is the bug). See the runner README "systemd 255 note" | |
 
 If the production PostgreSQL has **fewer CPUs or less RAM than the lab DB** (P1), wave 1 stays at 10 hosts and R3 is measured
 and compared with the estimate of 3.3 before wave 2 (owner decision 2026-12-25).

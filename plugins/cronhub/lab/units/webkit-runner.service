@@ -6,8 +6,7 @@ Description=Webkit CronHub runner (LAB simulation)
 [Service]
 Type=exec
 ExecStart=/opt/lab/launcher-proto runner-sim
-User=root
-Group=root
+# No User= or Group= (systemd 255 drops CAP_SETUID with User= + NoNewPrivileges + seccomp; see cmd/webkit-runner/webkit-runner.service).
 StateDirectory=webkit-runner
 StateDirectoryMode=0700
 RuntimeDirectory=webkit-runner

@@ -464,10 +464,10 @@ check fails and changes nothing. The switch itself is not part of this release.
        -p User=<task-user> <executable> <args>
      ```
 
-  The package replaces the unit file, so `systemctl daemon-reload` is part of
-  the usual drain, install and start. A copied unit under
-  `/etc/systemd/system/` overrides the packaged one and needs the lines added
-  by hand. The runner refuses to start without them (status 7).
+  The runner unit is installed by hand or by configuration management (nothing
+  replaces it on upgrade), so replace it with this release's copy and run
+  `systemctl daemon-reload` as part of the usual drain, install and start. An
+  older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 
@@ -747,6 +747,20 @@ attempt as `failed`, `killed` or `unknown`; it can never report a success it did
 systemd 239 or later. Proven in containers on Ubuntu 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 with cgroup v2
 (`docs/lab/r3r4-lab-2026-12-24.md`); cgroup v1 or hybrid hosts (Rocky 8 default, Ubuntu 20.04 default) and SELinux
 enforcing still need a VM proof. A host without systemd (containers) runs catalog tasks only.
+
+### systemd 255 note (Ubuntu 24.04)
+
+The shipped units must not set `User=` or `Group=` (`webkit-runner.service`, `cronhub-task-launcher.service`). On systemd 255
+(Ubuntu 24.04), `User=`, even `User=root`, together with `NoNewPrivileges=yes` and any seccomp-based setting drops `CAP_SETUID`
+from the runner's permitted set, and the catalog uid drop fails with `setresuid failed: Operation not permitted`. A system
+service runs as root without it. If you keep your own copy of the unit or a drop-in, do not add `User=`. Check the running
+runner (bit 7, `CAP_SETUID`, must be set; `...e0` with the shipped bounding set):
+
+```sh
+grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status
+```
+
+A host with the old units: the runner unit is the one that matters, and no post-install step replaces it (it is installed by hand or by your configuration-management tool under `/etc/systemd/system/`). Replace `/etc/systemd/system/webkit-runner.service` with this release's copy, run `systemctl daemon-reload`, then restart the runner through a drain (Drain and upgrade runbook). The launcher units are rewritten by `webkit-runner setup --config /etc/webkit-runner/runner.json`, which the package's post-install script runs; `webkit-runner setup --catalog-launcher --check` reports a launcher unit that differs from this release. Then check `CapPrm` as above. Plain `setup` also warns when the runner unit sets `User=`.
 
 ### Known limits on cgroup v1 and older kernels
 
