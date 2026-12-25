@@ -105,7 +105,9 @@ func runnerUserChecks(ctx context.Context, cfg config, configPath string, deps s
 	case id.uid == 0:
 		report(false, "user: %s has uid 0: it must be an unprivileged account", runnerUserName)
 	default:
-		if problem := runnerGroupsProblem(deps, id); problem != "" {
+		if problem := runnerAccountProblem(deps, id); problem != "" {
+			report(false, "user: %s", problem)
+		} else if problem := runnerGroupsProblem(deps, id); problem != "" {
 			report(false, "user: %s", problem)
 		} else {
 			report(true, "user: %s uid %d gid %d, its own group and no privileged group", runnerUserName, id.uid, id.gid)
@@ -217,6 +219,72 @@ func indent(text string) string {
 
 // runnerGroupsProblem: a group of its own named webkit-runner with the primary gid, and no membership of a group that
 // gives root or the logs. "" when fine.
+// runnerAccountProblem refuses to adopt an existing account of the name webkit-runner that is not a plain system account
+// (3D: the package creates the user only when it is missing, so a pre-existing one of the same name would otherwise be
+// trusted as it is). It must have: a nologin or false shell, a locked password in /etc/shadow (`!` or `*`, possibly
+// followed by a hash), a uid below UID_MIN (/etc/login.defs, default 1000), no home or /nonexistent, a group without
+// listed members, and a gid that no other passwd entry uses as its primary group. The files are read directly (not through
+// NSS), as the rest of the reserved identity is.
+func runnerAccountProblem(deps setupDeps, id runnerIdentity) string {
+	passwd, err := deps.readFile("/etc/passwd")
+	if err != nil {
+		return fmt.Sprintf("cannot read /etc/passwd: %v", err)
+	}
+	for _, line := range strings.Split(string(passwd), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) < 7 {
+			continue
+		}
+		if f[0] != runnerUserName {
+			if g, err := strconv.ParseUint(f[3], 10, 32); err == nil && uint32(g) == id.gid {
+				return fmt.Sprintf("the account %s uses the primary group of %s (gid %d): the group must be the runner's alone", f[0], runnerUserName, id.gid)
+			}
+			continue
+		}
+		if home := f[5]; home != "" && home != "/nonexistent" {
+			return fmt.Sprintf("an existing account %s has the home directory %s: refused (expected /nonexistent or none)", runnerUserName, home)
+		}
+		if base := filepath.Base(f[6]); base != "nologin" && base != "false" {
+			return fmt.Sprintf("an existing account %s has the login shell %q: refused (expected nologin or false)", runnerUserName, f[6])
+		}
+	}
+	shadow, err := deps.readFile("/etc/shadow")
+	if err != nil {
+		return fmt.Sprintf("cannot read /etc/shadow to check that the password of %s is locked: %v", runnerUserName, err)
+	}
+	locked := false
+	for _, line := range strings.Split(string(shadow), "\n") {
+		if f := strings.Split(line, ":"); len(f) > 1 && f[0] == runnerUserName {
+			locked = strings.HasPrefix(f[1], "!") || f[1] == "*"
+			break
+		}
+	}
+	if !locked {
+		return fmt.Sprintf("an existing account %s has no locked password in /etc/shadow (expected ! or *): refused", runnerUserName)
+	}
+	uidMin := uint32(1000)
+	if defs, err := deps.readFile("/etc/login.defs"); err == nil {
+		for _, line := range strings.Split(string(defs), "\n") {
+			if f := strings.Fields(line); len(f) == 2 && f[0] == "UID_MIN" {
+				if v, err := strconv.ParseUint(f[1], 10, 32); err == nil {
+					uidMin = uint32(v)
+				}
+			}
+		}
+	}
+	if id.uid >= uidMin {
+		return fmt.Sprintf("an existing account %s has uid %d, not below UID_MIN %d: it is not a system account, refused", runnerUserName, id.uid, uidMin)
+	}
+	if groups, err := deps.readFile("/etc/group"); err == nil {
+		for _, g := range parseGroups(groups) {
+			if g.gid == id.gid && len(g.members) > 0 {
+				return fmt.Sprintf("the group %s lists members (%s): the runner's group must have none", g.name, strings.Join(g.members, ","))
+			}
+		}
+	}
+	return ""
+}
+
 func runnerGroupsProblem(deps setupDeps, id runnerIdentity) string {
 	data, err := deps.readFile("/etc/group")
 	if err != nil {

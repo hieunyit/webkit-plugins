@@ -24,7 +24,10 @@ sbinpath=/usr/sbin:/sbin
 nologin_default=/usr/sbin/nologin
 runner_user=webkit-runner
 
-# useradd, groupadd and adduser live in sbin, which a package manager's PATH has but a plain `sh` may not.
+# useradd, groupadd and adduser live in sbin, which a package manager's PATH has but a plain `sh` may not. The tools are
+# found through PATH (root's, plus sbin); an operator or a hook that puts another directory first on PATH decides which
+# getent/useradd run, as for every other command of a maintainer script. `getent` reads NSS too: an account that exists
+# only in LDAP or sssd counts as existing, and `setup --runner-user` then refuses it (it reads /etc/passwd directly).
 if [ -n "$sbinpath" ]; then
 	PATH="$PATH:$sbinpath"
 	export PATH
@@ -97,6 +100,11 @@ fi
 #    That lab ran in containers only (cgroup v2, no SELinux); Rocky 8/9 rely on the 2026-12-24 VM lab for the helper path.
 #    SELinux and cgroup v1 are not covered by the catalog-launcher lab.
 flipped=0
+# Whether the Phase 2 drop-in was already there before this run (the Phase 3 step needs a run of its own: see 2c).
+phase2_before=0
+if [ -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
+	phase2_before=1
+fi
 # flip_gate LABEL STAY: the checks both flips share (Phase 2 "catalog-launcher flip", Phase 3 "runner-user flip"). The
 # Phase 3 flip uses the same lab list: Phase 3 is built on the Phase 2 launcher model and its lab (lab/phase3).
 flip_gate() {
@@ -160,12 +168,18 @@ fi
 # green Phase 3 lab.
 #
 # Skipped, with the reason on stderr, and the user is not created either:
-#  - the Phase 2 drop-in is not installed (the Phase 2 flip was skipped or failed: Phase 3 builds on it);
+#  - the Phase 2 drop-in is not installed, or this run has just installed it (Phase 3 follows at the next upgrade);
 #  - the checks of flip_gate: no runner.json, runner.json pins "catalog_exec": "in_process", a container (the image keeps
 #    in_process), a distribution outside the lab list, systemd < 239.
 # The user is never added to another group, has no login shell and no home directory (/nonexistent).
 phase3=0
 phase3_gate() {
+	# Q4: the Phase 3 release comes at least 30 days after Phase 2's. A host that this very run moved to Phase 2 (the drop-in
+	# did not exist before step 2b) gets Phase 3 at the next upgrade, not in the same restart.
+	if [ "$flipped" = 1 ] && [ "$phase2_before" = 0 ]; then
+		echo "webkit-runner: runner-user flip skipped: this run just switched the host to Phase 2 (Q4: one phase per release); Phase 3 follows at the next upgrade" >&2
+		return 1
+	fi
 	if [ ! -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
 		echo "webkit-runner: runner-user flip skipped: the Phase 2 drop-in 10-catalog-launcher.conf is not installed (Phase 3 builds on it); the host stays on Phase 2" >&2
 		return 1

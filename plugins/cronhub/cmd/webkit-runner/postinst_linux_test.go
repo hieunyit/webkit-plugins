@@ -120,7 +120,7 @@ exit "${STUB_ADD_RC:-0}"
 	binary := filepath.Join(dir, "webkit-runner")
 	stub(binary, `echo "runner $*" >> "$LOG"
 case "$1 $2" in
-"setup --catalog-launcher") exit "${STUB_FLIP_RC:-0}" ;;
+"setup --catalog-launcher") [ -z "${STUB_FLIP_CREATES:-}" ] || : > "$STUB_FLIP_CREATES"; exit "${STUB_FLIP_RC:-0}" ;;
 "setup --runner-user") exit "${STUB_USER_FLIP_RC:-0}" ;;
 esac
 case "$1" in

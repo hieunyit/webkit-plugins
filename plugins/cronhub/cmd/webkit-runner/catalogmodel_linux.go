@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -34,41 +35,115 @@ var errCatalogInProcessWithoutSetuid = errors.New("execution.catalog_exec is \"i
 // setting (true in the Phase 3 release, where this code ships; the package variable exists only so tests can flip it),
 // not a check of the 20-runner-user.conf drop-in. A drop-in check would leave every host that did not flip (the
 // operator pinned in_process, or a distribution outside the lab list) in a state Phase 3 exists to remove, and a file
-// that a later edit removes would silently re-enable the in-process uid drop. The container keeps in_process (Q2):
-// its cgroup is not the unit's. A host that is still in_process is caught earlier, by plain `setup` (setupInProcessRefusal), so
-// packaging/postinst never restarts the runner into this refusal; the release gate (OQ2) guarantees no fleet host
-// is in that state.
+// that a later edit removes would silently re-enable the in-process uid drop.
+//
+// The refusal applies only to a runner that has catalog entries (len(Tasks) > 0), the same population as the OQ2 gate
+// (the fleet view counts runners with catalog entries that lack catalog_launcher/1). A runner without entries never
+// runs a catalog task, so its model is inert: refusing it would stop a runner that no gate counts and that Phase 3 does not
+// need to change. It is also exempt in a container, the image or a system container (LXC, LXD, Proxmox, nspawn), where
+// `systemd-detect-virt --container` reports one (owner decision, 2026-12-25): those hosts stay in_process, and are not
+// counted by the gate. A host that is still in_process is caught earlier, by plain `setup` (setupInProcessRefusal), so
+// packaging/postinst never restarts the runner into this refusal.
 var refuseInProcessUnderSystemd = true
 
-// runnerUnitCgroup is the cgroup of the runner's own unit.
-const runnerUnitCgroup = "/system.slice/" + runnerUnit
+// unitCgroupName is the last component of the runner unit's cgroup path.
+const unitCgroupName = runnerUnit
 
 // errCatalogInProcessUnderSystemd: exit status exitCatalogModel too (RestartPreventExitStatus=: a restart cannot help).
-var errCatalogInProcessUnderSystemd = errors.New("the catalog model is \"in_process\", which this release refuses under systemd (the runner's cgroup is " + runnerUnitCgroup + ")")
+var errCatalogInProcessUnderSystemd = errors.New("the catalog model is \"in_process\", which this release refuses under systemd (the runner runs in the cgroup of " + unitCgroupName + ")")
 
-// checkInProcessUnderSystemd refuses the resolved model "in_process" when the runner runs in its unit's cgroup. The
-// presence of /run/systemd/system is no test: the unit hides it.
-func checkInProcessUnderSystemd(model string, read func(string) ([]byte, error)) error {
-	if !refuseInProcessUnderSystemd || model != catalogExecInProcess || ownCgroup(read) != runnerUnitCgroup {
-		return nil
+// ownCgroupIsUnit reports whether /proc/self/cgroup puts this process in the runner unit's cgroup. It fails closed: any of
+// the cgroup v2 line ("0::") or the cgroup v1 `name=systemd` line (a pure v1 host, or hybrid) ending in the unit name
+// counts, and the match is on the last path component so that a custom Slice= (/foo.slice/webkit-runner.service) is
+// covered too.
+func ownCgroupIsUnit(read func(string) ([]byte, error)) bool {
+	data, err := read("/proc/self/cgroup")
+	if err != nil {
+		return false
 	}
-	return fmt.Errorf("%w: set execution.catalog_exec to \"launcher\" (or remove it and run `webkit-runner setup --catalog-launcher`); only the container image keeps in_process", errCatalogInProcessUnderSystemd)
+	for _, line := range strings.Split(string(data), "\n") {
+		parts := strings.SplitN(line, ":", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		v2 := parts[0] == "0" && parts[1] == ""
+		v1 := false
+		for _, c := range strings.Split(parts[1], ",") {
+			if c == "name=systemd" {
+				v1 = true
+			}
+		}
+		if (v2 || v1) && filepath.Base(strings.TrimSuffix(parts[2], "/")) == unitCgroupName && strings.HasPrefix(parts[2], "/") {
+			return true
+		}
+	}
+	return false
 }
 
-// setupInProcessRefusal is the early failure of plain `setup` for a host that the refusal above would stop: an
-// explicit pin, or no pin while the unit still holds CAP_SETUID (no Phase 2 drop-in), so the default is in_process.
-// Nothing is changed and postinst stops before it restarts anything.
-func setupInProcessRefusal(cfg config, deps setupDeps) error {
-	if !refuseInProcessUnderSystemd || cfg.Execution.CatalogExec == catalogExecLauncher {
+// containerHost reports a container the way flip_gate does (`systemd-detect-virt --container`, /.dockerenv): systemd
+// writes the container type to /run/systemd/container (visible to setup, hidden from the runner by the unit's
+// TemporaryFileSystem=/run/systemd), and PID 1 keeps container= in its environment (a root runner reads it; a
+// non-root runner never runs in process anyway). Unreadable means "not a container" (fail closed).
+func containerHost(read func(string) ([]byte, error), exists func(string) bool) bool {
+	if data, err := read("/run/systemd/container"); err == nil && strings.TrimSpace(string(data)) != "" {
+		return true
+	}
+	if exists("/.dockerenv") {
+		return true
+	}
+	if data, err := read("/proc/1/environ"); err == nil {
+		for _, kv := range strings.Split(string(data), "\x00") {
+			if v, ok := strings.CutPrefix(kv, "container="); ok && v != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func osExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// checkInProcessUnderSystemd refuses the resolved model "in_process" when the runner has catalog entries and runs in
+// its unit's cgroup outside a container. The presence of /run/systemd/system is no test: the unit hides it.
+func checkInProcessUnderSystemd(model string, tasks int, read func(string) ([]byte, error), exists func(string) bool) error {
+	if !refuseInProcessUnderSystemd || model != catalogExecInProcess || tasks == 0 || !ownCgroupIsUnit(read) || containerHost(read, exists) {
 		return nil
 	}
-	way := "run `webkit-runner setup --catalog-launcher` (Phase 2) first"
+	return fmt.Errorf("%w: set execution.catalog_exec to \"launcher\" (or remove it and run `webkit-runner setup --catalog-launcher`); only containers keep in_process", errCatalogInProcessUnderSystemd)
+}
+
+// setupWouldRunInProcess: this machine would end in the refusal above once the runner restarts: it has catalog entries,
+// is not a container, and runs (or will run) in_process, either pinned or by default because the unit still holds
+// CAP_SETUID. It fails closed: when `systemctl show` fails the bounding set is unknown and counts as holding it.
+func setupWouldRunInProcess(cfg config, deps setupDeps) (bool, string) {
+	if !refuseInProcessUnderSystemd || len(cfg.Tasks) == 0 || cfg.Execution.CatalogExec == catalogExecLauncher ||
+		containerHost(deps.readFile, func(p string) bool { _, err := deps.stat(p); return err == nil }) {
+		return false, ""
+	}
 	if cfg.Execution.CatalogExec == catalogExecInProcess {
-		way = "remove execution.catalog_exec from runner.json (or set \"launcher\") and run `webkit-runner setup --catalog-launcher`"
-	} else if caps, err := deps.show("CapabilityBoundingSet", runnerUnit); err != nil || !boundingSetHoldsSetuid(caps) {
-		return nil
+		return true, "remove execution.catalog_exec from runner.json (or set \"launcher\") and run `webkit-runner setup --catalog-launcher`"
 	}
-	return fmt.Errorf("this release refuses the in-process catalog model under systemd, and this machine would run it: %s. The running runner was not touched", way)
+	caps, err := deps.show("CapabilityBoundingSet", runnerUnit)
+	if err != nil || boundingSetHoldsSetuid(caps) {
+		return true, "run `webkit-runner setup --catalog-launcher` (Phase 2) first"
+	}
+	return false, ""
+}
+
+// undoWouldRunInProcess: after `setup --catalog-launcher --undo` the unit holds CAP_SETUID again, so unless runner.json
+// pins "launcher" the model is in_process.
+func undoWouldRunInProcess(cfg config, deps setupDeps) bool {
+	return refuseInProcessUnderSystemd && len(cfg.Tasks) > 0 && cfg.Execution.CatalogExec != catalogExecLauncher &&
+		!containerHost(deps.readFile, func(p string) bool { _, err := deps.stat(p); return err == nil })
+}
+
+// setupInProcessRefusal is the early failure of plain `setup` for such a machine. Nothing is changed and postinst stops
+// before it restarts anything.
+func setupInProcessRefusal(cfg config, deps setupDeps) error {
+	if bad, way := setupWouldRunInProcess(cfg, deps); bad {
+		return fmt.Errorf("this release refuses the in-process catalog model under systemd (outside containers), and this machine would run it: %s. The running runner was not touched", way)
+	}
+	return nil
 }
 
 // procCaps is CAP_SETUID in this process's effective and bounding sets (/proc/self/status CapEff and CapBnd).

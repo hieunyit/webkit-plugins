@@ -348,6 +348,7 @@ func TestCatalogLauncherFlipRefusesAnUntrustedStateDirectory(t *testing.T) {
 
 // --undo removes the drop-in, reloads, and restarts through the probe; again it changes nothing. It runs no check.
 func TestCatalogLauncherUndo(t *testing.T) {
+	allowInProcessForTest(t)
 	f := newFlipRun(t)
 	if err := f.flip(false, false); err != nil {
 		t.Fatal(err)
@@ -461,5 +462,37 @@ func TestSetupNamesTheSystemd255CauseForUserOnTheRunnerUnit(t *testing.T) {
 	g.out.Reset()
 	if err := runSetup(pinned, shippedConfigPath, g.setupRun.deps(), &g.out); err != nil || strings.Contains(g.out.String(), "User=") {
 		t.Fatalf("%v\n%s", err, g.out.String())
+	}
+}
+
+// 3D: --undo restarts the runner with CAP_SETUID back, which this release refuses under systemd for a runner with entries.
+func TestCatalogLauncherUndoRefusedWhereItWouldRestartIntoTheRefusal(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare   func(f *flipRun)
+		noRestart bool
+		refuse    bool
+	}{
+		"entries, restart":      {func(f *flipRun) { f.cfg.Tasks = []task{catalogTask("a")} }, false, true},
+		"entries, --no-restart": {func(f *flipRun) { f.cfg.Tasks = []task{catalogTask("a")} }, true, false},
+		"entries, launcher pinned": {func(f *flipRun) {
+			f.cfg.Tasks = []task{catalogTask("a")}
+			f.cfg.Execution.CatalogExec = catalogExecLauncher
+		}, false, false},
+		"no entries": {func(f *flipRun) { f.cfg.Tasks = nil }, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlipRun(t)
+			if err := f.flip(false, true); err != nil {
+				t.Fatal(err)
+			}
+			tc.prepare(f)
+			err := f.flip(true, tc.noRestart)
+			if tc.refuse != (err != nil) {
+				t.Fatalf("refuse %v err %v", tc.refuse, err)
+			}
+			if tc.refuse && !fileExists(f.dropIn()) {
+				t.Fatal("the drop-in was removed although the undo was refused")
+			}
+		})
 	}
 }

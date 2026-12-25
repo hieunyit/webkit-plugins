@@ -137,7 +137,7 @@ func TestPostinstPhase3Gates(t *testing.T) {
 		flip    bool
 		wanted  string
 	}{
-		"Phase 2 drop-in absent":     {func(r *postinstRun) { r.phase2DropIn(false) }, nil, true, "Phase 2 drop-in 10-catalog-launcher.conf is not installed"},
+		"Phase 2 drop-in absent":     {func(r *postinstRun) { r.phase2DropIn(false) }, []string{"STUB_FLIP_RC=1"}, true, "Phase 2 drop-in 10-catalog-launcher.conf is not installed"},
 		"catalog_exec in_process":    {func(r *postinstRun) { r.setConfig(`{"execution": {"catalog_exec" :  "in_process"}}`) }, nil, false, "operator opt-out"},
 		"container":                  {nil, []string{"STUB_CONTAINER=1"}, false, "container"},
 		"dockerenv":                  {func(r *postinstRun) { _ = os.WriteFile(filepath.Join(r.dir, "dockerenv"), nil, 0o644) }, nil, false, "container"},
@@ -247,5 +247,25 @@ func TestPostinstNeverAddsTheRunnerUserToAGroup(t *testing.T) {
 				t.Errorf("postinst line %d: %q", n+1, line)
 			}
 		}
+	}
+}
+
+// Q4: a host that this run has just moved to Phase 2 gets Phase 3 at the next upgrade; a host that already had the
+// drop-in gets it in this run.
+func TestPostinstPhase3WaitsForTheNextUpgradeAfterAFreshPhase2Flip(t *testing.T) {
+	r := phase3Run(t)
+	r.phase2DropIn(false)
+	dropIn := filepath.Join(r.dir, "units", "webkit-runner.service.d", "10-catalog-launcher.conf")
+	rc, calls, stderr := r.run("STUB_FLIP_CREATES=" + dropIn)
+	want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}
+	if rc != 0 || !reflect.DeepEqual(calls, want) || !strings.Contains(stderr, "Phase 3 follows at the next upgrade") {
+		t.Fatalf("rc %d calls %v stderr %q", rc, calls, stderr)
+	}
+	// The next upgrade: the drop-in exists before step 2b, so Phase 3 runs (the Phase 2 flip is idempotent).
+	_ = os.Remove(filepath.Join(r.dir, "log"))
+	rc, calls, stderr = r.run("STUB_FLIP_CREATES=" + dropIn)
+	want = []string{cReload, cSetup, cLaunch, cFlip, cGroupAdd, cUserAdd, cUserFlip, cActive, cDrain, cRestart}
+	if rc != 0 || !reflect.DeepEqual(calls, want) {
+		t.Fatalf("second run: rc %d calls %v stderr %q", rc, calls, stderr)
 	}
 }

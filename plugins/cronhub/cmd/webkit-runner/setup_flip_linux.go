@@ -125,6 +125,15 @@ func undoCatalogLauncher(ctx context.Context, cfg config, deps setupDeps, noRest
 	if userDropIn := runnerUserDropInPath(deps.unitDir); fileExists(userDropIn) {
 		return fmt.Errorf("%s is installed: the runner is the user %s and needs the launcher model; roll Phase 3 back first with `webkit-runner setup --runner-user --undo`, then this", userDropIn, runnerUserName)
 	}
+	// In this release a runner with catalog entries that has CAP_SETUID again would be in_process under systemd, which it
+	// refuses at start (exit status 8): the restart below would stop it for good. Refuse before anything is removed, unless
+	// the restart is left to the caller (the downgrade path installs the older binary first) or runner.json pins "launcher".
+	if !noRestart {
+		if undoWouldRunInProcess(cfg, deps) {
+			return fmt.Errorf("--undo would restart the runner with CAP_SETUID and the in_process catalog model, which this release refuses under systemd (exit status 8). " +
+				"Pin execution.catalog_exec \"launcher\" in runner.json first, or, for a downgrade, run it with --no-restart, install the older binary, then start the runner (README, Phase 2 rollback)")
+		}
+	}
 	path := catalogLauncherDropInPath(deps.unitDir)
 	removed := false
 	switch err := os.Remove(path); {

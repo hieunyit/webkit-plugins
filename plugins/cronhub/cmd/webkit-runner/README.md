@@ -433,7 +433,9 @@ into the exit-8 refusal. `--undo` alone does not persist: without the pin the ne
 still runs a release without `execution.catalog_exec` (Phase 1, the release with `launcher/2`, introduced it; an older decoder
 rejects the member), add the pin immediately before installing the new package, or upgrade first and then run `--undo` and add
 the pin. In
-Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 release) removes `in_process`.
+Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 release) removes `in_process` under systemd for a
+runner with catalog entries; the container image and system containers (LXC, LXD, Proxmox, nspawn) keep it. In a build that
+contains the Phase 3 release the pin makes plain `setup` fail for such a runner (nothing is restarted), so do not rely on it.
 
 ### Upgrade notes
 
@@ -708,7 +710,8 @@ drain: running task units are separate units held by the runner.
 
 ### Catalog tasks through the launcher (opt-in)
 
-By default the runner starts catalog entries itself: it drops to the entry's uid and gid in its own process tree,
+(From the Phase 3 release, `in_process` under systemd is refused for a runner with catalog entries; see "Phase 3".) By default
+the runner starts catalog entries itself: it drops to the entry's uid and gid in its own process tree,
 which is why `webkit-runner.service` holds `CAP_SETUID` and `CAP_SETGID` (`docs/architecture/runner-privilege.md`
 explains why that has to end). A pilot machine can instead run every catalog entry in its own `cronhub-task-<id>`
 unit, exactly as root entries and scripts run:
@@ -828,7 +831,9 @@ the runner names the executable (`config_refused`) on such a machine too: while 
 requesting runner process lacks `CAP_SETUID` (or either cannot be checked), not only when `runner.json` sets
 `catalog_exec: "launcher"`.
 
-**Rollback** of the switch: `webkit-runner setup --catalog-launcher --undo` removes the drop-in, reloads systemd and
+**Rollback** of the switch (in the Phase 3 release, `--undo` is **refused** for a runner with catalog entries outside a
+container unless it is run with `--no-restart` or `runner.json` pins `"launcher"`: its restart would run `in_process`, which that
+release refuses with exit status 8; use the downgrade order below): `webkit-runner setup --catalog-launcher --undo` removes the drop-in, reloads systemd and
 restarts the runner through the same drain probe (idempotent; it runs no check, so it works whatever state the machine
 is in). It warns when another drop-in still empties the bounding set, and when `runner.json` sets `catalog_exec:
 "launcher"` (the runner then keeps the launcher model). For a downgrade to a release before the switch, the order is
@@ -858,17 +863,21 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
 
 1. **Server before runners.** Deploy and approve the server (plugin) release first, then upgrade runners.
 2. Every runner must already be on Phase 2 (drop-in `10-catalog-launcher.conf`; `catalog_launcher/1` in the fleet view). A
-   host that is still `in_process` (a pin in `runner.json`, an unlisted distribution) makes plain `setup` fail early: the
+   host with catalog entries that is still `in_process` (a pin in `runner.json`, an unlisted distribution) makes plain `setup` fail early: the
    package prints why, restarts nothing and the old runner keeps running. Fix it first: remove `catalog_exec` or set
    `"launcher"` and run `webkit-runner setup --catalog-launcher`. A runner that keeps `in_process` under systemd refuses to
-   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only the container image keeps `in_process`.
+   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (`systemd-detect-virt --container`, owner decision 2026-12-25).
+   A runner without catalog entries is not affected.
 3. Install the package. After the Phase 2 flip, `postinst` creates the group and user `webkit-runner` if missing (system
-   uid, no login shell, no home, no other group) and runs `webkit-runner setup --runner-user --no-restart`, then restarts
-   the runner once through the drain probe. It does this only when the Phase 2 drop-in is installed, `runner.json` does
-   not pin `in_process`, the host is not a container, is on the lab list (Ubuntu 20.04/22.04/24.04, Debian 11/12,
-   Rocky 8/9) and has systemd 239 or later. Otherwise it prints "runner-user flip skipped" with the reason and the host
-   stays on Phase 2. A failed flip does not fail the install either ("runner-user flip did not happen"); fix the cause,
-   check with `webkit-runner setup --runner-user --check`, and run the flip by hand.
+   uid, no login shell, no home, no other group; an existing account of that name is adopted only if `setup --runner-user`
+   finds it a plain locked system account) and runs `webkit-runner setup --runner-user --no-restart`, then restarts
+   the runner once through the drain probe. It does this in a run of its own: a host whose Phase 2 drop-in this run has just
+   installed gets Phase 3 at the next upgrade. It prints "runner-user flip skipped" with the reason when the Phase 2 drop-in is
+   absent or fresh, or when the host is on no lab distribution, has systemd older than 239, is a container, or has no
+   catalog entries and pins `in_process`; the host then stays on Phase 2. The reasons that make plain `setup` fail
+   (in_process with catalog entries, outside a container) stop the install earlier: `postinst` exits 1 before this step and
+   nothing is restarted. A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
+   with `webkit-runner setup --runner-user --check`, and run the flip by hand.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P12.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the

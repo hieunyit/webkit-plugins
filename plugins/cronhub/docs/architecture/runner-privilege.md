@@ -1,9 +1,10 @@
 # ADR: Runner privilege — no setuid capabilities in the network-facing runner
 
-**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
-in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented; the Phase 2
-mechanism (model selection by `CAP_SETUID`, `setup --catalog-launcher` and `--undo`) implemented, and the default flip
-done in `postinst` 2026-12-25 (pending release), see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1; OQ1–OQ3 and
+the system-container exemption owner-approved 2026-12-25, §4). Phase 1 and Phase 2 are implemented (the Phase 2 default flip
+is wired in `postinst`, pending release, §3.4). **Phase 3 (Option B) is implemented as sub-PRs 3A to 3D and unreleased:** 3A to
+3C are merged or mergeable as inert code, and 3D (the `postinst` step and the `in_process` refusal) is built and held for the
+release gate OQ2, §3.5 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -807,13 +808,24 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     shell `nologin`, no other group) and runs `webkit-runner setup --runner-user --no-restart`. A skip, a failed
     creation or a failed flip prints why and never fails the install; the host stays on Phase 2 (setup takes back what it
     wrote, and the user is harmless). The user is not created on a host that fails a gate.
-  - The runner refuses `in_process` when its own cgroup is `/system.slice/webkit-runner.service` (exit status 8, in
-    `RestartPreventExitStatus=`). The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
+  - The runner refuses `in_process` when it has catalog entries, is not in a container (the marker `/run/systemd/container`,
+    `/.dockerenv`, or `container=` in PID 1's environment; the container exemption is decided, §4) and its own cgroup is the
+    unit's (the last path component is `webkit-runner.service`, so a custom `Slice=` counts; on cgroup v1 the `name=systemd`
+    line is read; exit status 8, in `RestartPreventExitStatus=`). Detection fails closed: unreadable means "not a container". The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
     release), not a check of the Phase 3 drop-in: a drop-in check would leave exactly the hosts that did not flip (pinned
     `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
     is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or
-    no pin while the unit still holds `CAP_SETUID`), so `postinst` stops before it restarts anything and the old runner
-    keeps running. That failing `setup` is the straggler outcome that OQ2 expects.
+    no pin while the unit still holds `CAP_SETUID`; a failing `systemctl show` counts as "holds"), so `postinst` stops before it
+    restarts anything and the old runner keeps running. That failing `setup` is the straggler outcome that OQ2 expects.
+    `setup --catalog-launcher --undo` is refused for such a machine unless `--no-restart` is given (the downgrade path) or
+    `runner.json` pins `"launcher"`, because its restart would run into the refusal.
+  - The OQ2 gate query is the same population: runners **with catalog entries** that do not advertise `catalog_launcher/1`,
+    excluding containers.
+  - `setup --runner-user` adopts an existing `webkit-runner` account only if it is a plain locked system account (nologin or
+    false shell, shadow password `!`/`*`, uid below `UID_MIN`, home `/nonexistent` or none, a group without listed members and
+    not the primary group of another account); otherwise the check fails and `postinst` leaves the host on Phase 2.
+  - `postinst` runs the Phase 3 step only in a run of its own: a host whose Phase 2 drop-in this run has just installed
+    gets Phase 3 at the next upgrade (Q4: one phase per release).
 
 ## 4. Owner decisions
 
@@ -841,6 +853,10 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 - **OQ2: release gate.** Phase 3 is released when the fleet view shows no `in_process` runner, at least 30 days after the
   Phase 2 release, and the Phase 3 lab is green. A fallback date applies only if one machine blocks for more than 2 weeks.
   Enforced in 3D (`postinst`), not by `setup --runner-user`.
+- **Containers and the `in_process` refusal (owner, 2026-12-25).** Hosts where `systemd-detect-virt --container` reports a
+  container, system containers (LXC, LXD, Proxmox, nspawn) as well as the container image, stay `in_process`. They are exempt
+  from the runtime refusal and from the early failure of `setup`, and are **not counted** as stragglers by OQ2. The refusal
+  and the gate both concern only runners with catalog entries (a runner without entries never runs a catalog task).
 - **OQ3: `migrate-state` on the default directory.** Allowed, as a repair tool, with the same refusals (the unit inactive).
 
 ## 5. Effect on the threat rows of managed-scripts.md §10

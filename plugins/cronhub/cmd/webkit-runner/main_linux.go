@@ -22,6 +22,9 @@ var (
 	loadConfigFn             = loadConfig
 	requireNoNewPrivilegesFn = requireNoNewPrivileges
 	processCapsFn            = processCaps
+	// The reads of the in_process refusal (catalogmodel_linux.go): /proc/self/cgroup and the container markers.
+	inProcessReadFn   = os.ReadFile
+	inProcessExistsFn = osExists
 )
 
 func main() {
@@ -182,7 +185,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if cfg, err = applyCatalogModel(cfg, processCapsFn); err != nil {
 		return err
 	}
-	if err := checkInProcessUnderSystemd(cfg.Execution.CatalogExec, os.ReadFile); err != nil {
+	if err := checkInProcessUnderSystemd(cfg.Execution.CatalogExec, len(cfg.Tasks), inProcessReadFn, inProcessExistsFn); err != nil {
 		return err
 	}
 	if euid != 0 && !cfg.Execution.catalogLauncher() {

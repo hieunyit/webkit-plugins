@@ -182,6 +182,7 @@ func TestSetupInstallForCatalogEntriesIsIdempotentAndRemovedWhenTheyGo(t *testin
 }
 
 func TestSetupWarnsAboutReadWritePathsOverrides(t *testing.T) {
+	allowInProcessForTest(t)
 	tasks := []task{catalogTask("a")}
 	for name, tc := range map[string]struct {
 		cfg      config
@@ -440,6 +441,7 @@ func TestSetupWarnsAboutBindPathsAndReloadsWhenSystemdAsks(t *testing.T) {
 
 // The flag combinations of `webkit-runner setup`.
 func TestDispatchSetup(t *testing.T) {
+	allowInProcessForTest(t)
 	cfg := config{Tasks: []task{catalogTask("a")}}
 	for name, tc := range map[string]struct {
 		flags    setupFlags
