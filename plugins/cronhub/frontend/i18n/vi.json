@@ -60,6 +60,18 @@
     "unknown": "Runner chưa rõ",
     "disabled": "Runner bị tắt hoặc thu hồi"
   },
+  "catalog": {
+    "drift": "tệp thực thi khác nhau giữa các runner",
+    "reportedByRunner": "do runner báo cáo",
+    "digest": "Mã băm tệp thực thi",
+    "entries": "Mục danh mục",
+    "noEntries": "Runner này không công bố mục danh mục nào.",
+    "noDigest": "chưa báo mã băm",
+    "copyDigest": "Sao chép",
+    "digestCopied": "Đã sao chép mã băm",
+    "digestCopyFailed": "Không sao chép được mã băm",
+    "loadFailed": "Không tải được danh mục."
+  },
   "runner": {
     "name": "Tên runner",
     "serviceAccount": "ID tài khoản dịch vụ",

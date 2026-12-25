@@ -60,6 +60,18 @@
     "unknown": "Runners not seen yet",
     "disabled": "Runners disabled or revoked"
   },
+  "catalog": {
+    "drift": "binary differs between runners",
+    "reportedByRunner": "reported by runner",
+    "digest": "Executable digest",
+    "entries": "Catalog entries",
+    "noEntries": "This runner advertises no catalog entries.",
+    "noDigest": "no digest reported",
+    "copyDigest": "Copy",
+    "digestCopied": "Digest copied",
+    "digestCopyFailed": "Could not copy the digest",
+    "loadFailed": "The catalog could not be loaded."
+  },
   "runner": {
     "name": "Runner name",
     "serviceAccount": "Service account ID",

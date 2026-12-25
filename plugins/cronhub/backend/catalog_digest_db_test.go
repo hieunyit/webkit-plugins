@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/ledger"
+	"github.com/hieunyit/webkit/go/platform/pagination"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -490,5 +494,74 @@ func TestCatalogDigestBaselineIsSerializedPerRunner(t *testing.T) {
 	}
 	if silent != 1 || loud != 1 {
 		t.Fatalf("%d silent and %d alerting digested starts, want 1 and 1", silent, loud)
+	}
+}
+
+// catalogRead returns GET /cronhub/catalog of the harness scope, decoded to raw members per item.
+func catalogRead(t *testing.T, h *longRunHarness) []map[string]json.RawMessage {
+	t.Helper()
+	h.p.deps.Authz = &mockAuthz{}
+	h.p.deps.Pages = pagination.NewKeysetCodec([]byte("0123456789abcdef0123456789abcdef"))
+	var handler http.HandlerFunc
+	for _, spec := range listSpecs {
+		if spec.path == "catalog" {
+			handler = h.p.listHandler(spec)
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequest(http.MethodGet, "/?"+url.Values{"scope_id": {h.scope.String()}}.Encode(), nil))
+	if rec.Code != 200 {
+		t.Fatalf("catalog: %d %s", rec.Code, rec.Body.String())
+	}
+	var page struct {
+		Items []map[string]json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	return page.Items
+}
+
+// The catalog read (GET /cronhub/catalog) carries sha256 per entry only while the runner advertises catalog_digest/1
+// now and the stored value has the digest shape; otherwise the member is absent (not null, not empty).
+func TestCatalogReadCarriesTheDigestOnlyWithTheCapability(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("digest-read", longRunCapability)
+	withCaps := []string{longRunCapability, catalogDigestCapability}
+	other := taskRef{"other", "1", "standard", "1"}
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Digest: digestA}, {taskRef: other}}, withCaps, nil)
+	digestOf := func(items []map[string]json.RawMessage, task string) (string, bool) {
+		for _, it := range items {
+			if string(it["task_id"]) == `"`+task+`"` {
+				raw, ok := it["sha256"]
+				return strings.Trim(string(raw), `"`), ok
+			}
+		}
+		t.Fatalf("no catalog item %s in %v", task, items)
+		return "", false
+	}
+	items := catalogRead(t, h)
+	if got, ok := digestOf(items, systemCheck.TaskID); !ok || got != digestA {
+		t.Fatalf("digest of the digested entry: %q present=%v", got, ok)
+	}
+	if got, ok := digestOf(items, other.TaskID); ok {
+		t.Fatalf("an entry the runner did not digest carries sha256 %q", got)
+	}
+	// The runner steps down (heartbeat without the capability): the digest is gone from the read.
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Digest: digestA}}, []string{longRunCapability}, nil)
+	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
+		t.Fatalf("sha256 %q read without catalog_digest/1", got)
+	}
+	// A well-formed digest stored next to capabilities without catalog_digest/1 (the heartbeat never writes this) is not served.
+	h.exec(`UPDATE cronhub.runner_bindings SET capabilities=$2, catalog=$3::jsonb WHERE runner_id=$1`, r.id, []string{longRunCapability},
+		`[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1","sha256":"`+digestA+`"}]`)
+	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
+		t.Fatalf("sha256 %q served without catalog_digest/1 in the capabilities", got)
+	}
+	// A stored value of the wrong shape is never served, even with the capability.
+	h.exec(`UPDATE cronhub.runner_bindings SET capabilities=$2, catalog=$3::jsonb WHERE runner_id=$1`, r.id, withCaps,
+		`[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1","sha256":"NOT-HEX"}]`)
+	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
+		t.Fatalf("malformed stored digest %q served", got)
 	}
 }

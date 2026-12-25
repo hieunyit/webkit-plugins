@@ -444,6 +444,13 @@ export const CatalogItemSchema = /* @__PURE__ */ (() =>
     policy_id: z.string(),
     policy_version: z.string(),
     root: z.boolean(),
+    sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')).optional(),
+  }))();
+
+/** CatalogItem phía request (bỏ trường readOnly). */
+export const CatalogItemInputSchema = /* @__PURE__ */ (() =>
+  CatalogItemSchema.omit({
+    sha256: true,
   }))();
 
 export const CalendarJobSchema = /* @__PURE__ */ (() =>
