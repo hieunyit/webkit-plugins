@@ -518,7 +518,7 @@ func (r *runner) monitor(ctx context.Context, t task, w *attemptWorker, plan mon
 			})
 			if err != nil {
 				log.Printf("stopping the task of attempt %s: %v", w.id, err)
-				cancel(errLease)
+				cancel(r.causeOfRefusedRenewal(ctx, w, err))
 				return <-results
 			}
 			if changed && !renewed {
@@ -530,6 +530,28 @@ func (r *runner) monitor(ctx context.Context, t task, w *attemptWorker, plan mon
 			leaseTimer.Reset(renewer.deadline.Sub(r.nowFunc()()))
 		}
 	}
+}
+
+// preKillCheckTimeout caps the one check made before a task is killed on a refused renewal.
+const preKillCheckTimeout = 3 * time.Second
+
+// causeOfRefusedRenewal picks why a task stops after the server refused its renewal. An operator cancel puts the
+// attempt in cancel_requested, where check answers canceled but renew answers 409 lease_lost; which of the two the
+// runner polls first is a race. For that refusal alone, one immediate check settles it: canceled ends the attempt as
+// cancelled, anything else (not canceled, or the check failed) keeps the lease-loss outcome. Other refusals
+// (lease_expired, revocations, ...) never consult the check: after lease_expired it also answers canceled, which
+// would be a false cancelled. The check has no retries and runs before the kill, bounded by preKillCheckTimeout.
+func (r *runner) causeOfRefusedRenewal(ctx context.Context, w *attemptWorker, err error) error {
+	if !errors.Is(err, errRenewalCancelable) {
+		return errLease
+	}
+	checkCtx, stop := context.WithTimeout(ctx, preKillCheckTimeout)
+	defer stop()
+	active, checkErr := r.api().check(checkCtx, w.ref)
+	if checkErr == nil && active.Canceled != nil && *active.Canceled {
+		return errCancelled
+	}
+	return errLease
 }
 
 // checkLoop asks about the running attempts until ctx ends.

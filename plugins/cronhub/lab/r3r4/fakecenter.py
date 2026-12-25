@@ -4,7 +4,7 @@
 #
 # Control directory (CTL, default /run/lab-center):
 #   queue/<n>.json      claim offers, popped in name order (fields beyond the envelope are copied into the reply)
-#   cancel/<attempt>    the next check/renew of that attempt answers canceled / lease_revoked
+#   cancel/<attempt>    the next check/renew of that attempt answers canceled / (renew) lease_lost
 #   scripts/<version>   {"content": ..., "interpreter": ..., "sha256": optional override}
 #   grants.json         Local sync grants (list), answered on every sync
 # Output (OUT, default /results/center):
@@ -98,7 +98,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"canceled": cancel, "expires_at": iso(now() + timedelta(seconds=120)), "ceiling_remaining_seconds": 21000})
             if op == "renew":
                 if cancel:
-                    return self.send(409, {"code": "lease_revoked"})
+                    # production answers an explicit cancel's renewal 409 lease_lost (check says canceled)
+                    return self.send(409, {"code": "lease_lost"})
                 return self.send(200, {"expires_at": iso(now() + timedelta(seconds=120)), "remaining_seconds": 120, "renewal_no": body.get("renewal_no")})
             if op == "result":
                 body["at"] = iso(now())

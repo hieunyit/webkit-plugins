@@ -160,7 +160,19 @@ a second renewal seen by the second pass).
 revision. It is also authorized when the runner binding changes to another catalog, as long as the attempt's own task
 was trusted at claim. It continues to its own `max_run_seconds`.
 
-The things that revoke a running attempt (`lease_revoked`, then SIGKILL, then `unknown`) are:
+The things that revoke a running attempt (`lease_revoked`, then SIGKILL) are listed below. The outcome depends on how
+the runner learns of it:
+
+- An explicit operator cancel sets `cancel_requested`. `check` then answers `canceled: true` while a renewal is refused
+  with 409 `lease_lost`. On `lease_lost` the runner makes one `check` before it kills, and a confirmed cancel ends
+  `cancelled` (without it the outcome depended on which poll came first).
+- Every other renewal refusal (`lease_expired`, `lease_limit`, `renewal_order`, `not_found`, `lease_revoked`, so also
+  the revocations below) and a local lease expiry end `unknown`: the check is not consulted, because after
+  `lease_expired` it also answers `canceled`.
+- The check path (the periodic check seeing `canceled`) reports `cancelled` for both cancels and revocations.
+
+This is a pre-existing inconsistency between the two paths. Follow-up: a server-side signal that tells a cancel from a
+revocation or an expiry (a distinct renew code, or a `cancel_requested` field on check).
 
 - an explicit `cancel`
 - archiving the job
