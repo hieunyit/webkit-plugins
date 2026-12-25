@@ -1,0 +1,121 @@
+Webkit ref: cab60665d1f3c365026df46d9708bd38b2e1e0de (source: WEBKIT_REF override)
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 583 packages, and audited 590 packages in 23s
+
+142 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.25.12 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+✨ openapi-typescript 7.13.0
+🚀 /tmp/claude-1000/s/657254658350/scratchpad/e1/cache/cab60665d1f3c365026df46d9708bd38b2e1e0de-1fb2a7846e02/webkit.partial/plugins/cronhub/api/cronhub.openapi.yaml → /tmp/wk-api-5UFXCn/0.d.ts [588.1ms]
+✨ openapi-typescript 7.13.0
+🚀 /tmp/claude-1000/s/657254658350/scratchpad/e1/cache/cab60665d1f3c365026df46d9708bd38b2e1e0de-1fb2a7846e02/webkit.partial/plugins/inventory/api/inventory.openapi.yaml → /tmp/wk-api-5UFXCn/1.d.ts [407.5ms]
+plugins.capabilities.json:
+  cronhub: new plugin, needs approval (sha256v2:3ffa608cb…)
+      + audit_actions: cronhub.*  [L1]
+      + can_disable: true
+      + core_read: group_members_public  [L2; personal data: membership]
+      + core_read: groups_public  [L1]
+      + datasets: cronhub.execution_daily
+      + datasets: cronhub.runner_health
+      + datasets_read: cronhub.execution_daily  [sensitive] !
+      + datasets_read: cronhub.runner_health  [sensitive] !
+      + default_enabled: true
+      + dependencies: github.com/google/uuid
+      + dependencies: github.com/jackc/pgx/v5
+      + human_tx: true  [L3] !
+      + isolation: isolated
+      + jobs: cronhub.archive_reconcile  [L1]
+      + jobs: cronhub.dispatch  [L1]
+      + jobs: cronhub.incidents  [L1]
+      + limits.job_workers: 3
+      + limits.timeout: 30s
+      + machine_tx: true  [L3] !
+      + mcp_tools: cronhub.get_incident
+      + mcp_tools: cronhub.get_revision_summary
+      + mcp_tools: cronhub.list_failing_runs
+      + mcp_tools: cronhub.list_incidents
+      + mcp_tools: cronhub.list_offline_runners
+      + mcp_tools: cronhub.list_scripts
+      + notify: true  [L2]
+      + permissions: cronhub:approve
+      + permissions: cronhub:cancel
+      + permissions: cronhub:download
+      + permissions: cronhub:logs
+      + permissions: cronhub:manage
+      + permissions: cronhub:publish
+      + permissions: cronhub:read
+      + permissions: cronhub:run
+      + permissions: cronhub:runner
+      + permissions: cronhub:write
+      + routes: /cronhub
+      + storage: {"max_object_mb":16,"max_objects":100000,"quota_mb":1024}
+      + tier: standard
+      + webkit_compat: >=1.0.0 <2.0.0
+warning: web/package-lock.json has no workspace ../plugins/cronhub/frontend: run `npm install` in web/ and commit the lockfile
+webkit-plugin sync: 2 plugin(s) (cronhub, inventory); updated plugins/cronhub/manifest.go, cmd/server/plugins_gen.go, web/apps/demo/src/plugins_gen.ts, web/apps/demo/tailwind.config.js, web/package.json, plugins.capabilities.json, plugins.lock
+
+up to date, audited 592 packages in 3s
+
+142 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+sha256:6ff68969d08d4ad7709390fc0a7f10f83cb375ab2830d8d594b5478a6ed9faec
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-e1-base1000_default Creating 
+ Network cronhub-e1-base1000_default Creating 
+ Network cronhub-e1-base1000_default Created 
+ Network cronhub-e1-base1000_default Created 
+ Container cronhub-e1-base1000-mailpit-1 Creating 
+ Container cronhub-e1-base1000-db-1 Creating 
+ Container cronhub-e1-base1000-redis-1 Creating 
+ Container cronhub-e1-base1000-redis-1 Created 
+ Container cronhub-e1-base1000-mailpit-1 Created 
+ Container cronhub-e1-base1000-db-1 Created 
+ Container cronhub-e1-base1000-redis-1 Starting 
+ Container cronhub-e1-base1000-mailpit-1 Starting 
+ Container cronhub-e1-base1000-db-1 Starting 
+ Container cronhub-e1-base1000-redis-1 Started 
+ Container cronhub-e1-base1000-mailpit-1 Started 
+ Container cronhub-e1-base1000-db-1 Started 
+ Container cronhub-e1-base1000-db-1 Running 
+ Container cronhub-e1-base1000-redis-1 Running 
+ Container cronhub-e1-base1000-migrate-1 Creating 
+ Container cronhub-e1-base1000-migrate-1 Created 
+ Container cronhub-e1-base1000-webkit-1 Creating 
+ Container cronhub-e1-base1000-webkit-1 Created 
+ Container cronhub-e1-base1000-db-1 Waiting 
+ Container cronhub-e1-base1000-db-1 Healthy 
+ Container cronhub-e1-base1000-migrate-1 Starting 
+ Container cronhub-e1-base1000-migrate-1 Started 
+ Container cronhub-e1-base1000-migrate-1 Waiting 
+ Container cronhub-e1-base1000-db-1 Waiting 
+ Container cronhub-e1-base1000-redis-1 Waiting 
+ Container cronhub-e1-base1000-redis-1 Healthy 
+ Container cronhub-e1-base1000-db-1 Healthy 
+ Container cronhub-e1-base1000-migrate-1 Exited 
+ Container cronhub-e1-base1000-webkit-1 Starting 
+ Container cronhub-e1-base1000-webkit-1 Started 
+ Container cronhub-e1-base1000-webkit2-1 Creating 
+ Container cronhub-e1-base1000-webkit2-1 Created 
+ Container cronhub-e1-base1000-webkit2-1 Starting 
+ Container cronhub-e1-base1000-webkit2-1 Started 
+ Container cronhub-e1-base1000-webkit-run-fb2c2338fe11 Creating 
+ Container cronhub-e1-base1000-webkit-run-fb2c2338fe11 Created 
+ Container cronhub-e1-base1000-webkit-run-d80a97916cc4 Creating 
+ Container cronhub-e1-base1000-webkit-run-d80a97916cc4 Created 
+2026/12/25 19:58:39 [base1000] bootstrap: 1000 hosts against 2 replica(s)
+2026/12/25 19:58:53 [base1000] bootstrap done in 14.2s (1000 enrolled)
+2026/12/25 19:59:04 [base1000] 109 jobs published
+2026/12/25 19:59:04 [base1000] measured window 13:03:00 .. 13:18:00
+2026/12/25 20:18:00 [base1000] window finished: pausing 109 jobs and draining
+2026/12/25 20:19:02 [base1000] drain: settled=true after 60.1s
+2026/12/25 20:19:35 [base1000] done: 43 passed, 2 failed, 1 not measured; see /home/sysadmin/plugins/cronhub-dbpool/plugins/cronhub/docs/load/results/2026-12-27-e1-base1000/summary.md
+2026/12/25 20:19:35 loadgen: one or more thresholds failed
