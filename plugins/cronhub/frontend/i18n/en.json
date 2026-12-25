@@ -60,6 +60,18 @@
     "unknown": "Runners not seen yet",
     "disabled": "Runners disabled or revoked"
   },
+  "catalog": {
+    "drift": "binary differs between runners",
+    "entries": "Catalog entries",
+    "noEntries": "This runner advertises no catalog entries.",
+    "digestLabel": "Executable digest (reported by runner):",
+    "copyDigestOf": "Copy digest of {{task}}@{{taskVersion}}",
+    "driftHint": "Advisory: expected while a rollout is in progress. Compare the digests in runner details.",
+    "copyDigest": "Copy",
+    "digestCopied": "Digest copied",
+    "digestCopyFailed": "Could not copy the digest",
+    "loadFailed": "The catalog could not be loaded."
+  },
   "runner": {
     "name": "Runner name",
     "serviceAccount": "Service account ID",
@@ -676,10 +688,18 @@
       "local_offline_expired": "Local schedule past its offline limit",
       "pause_unacknowledged": "Pause not acknowledged by the runner",
       "root_new_digest": "New code started as root",
-      "runner_launcher_unavailable": "Runner task launcher unavailable"
+      "runner_launcher_unavailable": "Runner task launcher unavailable",
+      "runner_root_withheld": "Runner withholds root work"
+    },
+    "cause": {
+      "memory_cap_unknown": "The root memory cap cannot be computed (set execution.limits.root.memory_max in runner.json)",
+      "deny_root": "The deny-root kill switch is on",
+      "root_dir_refused": "The host checks refused the root working directory",
+      "not_reported": "Root is not offered and the runner is too old to say why"
     },
     "fields": {
       "kind": "Kind",
+      "cause": "Cause",
       "subject": "Subject",
       "env": "Environment",
       "first_seen_at": "First seen",

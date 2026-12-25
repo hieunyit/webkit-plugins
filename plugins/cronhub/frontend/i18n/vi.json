@@ -60,6 +60,18 @@
     "unknown": "Runner chưa rõ",
     "disabled": "Runner bị tắt hoặc thu hồi"
   },
+  "catalog": {
+    "drift": "tệp thực thi khác nhau giữa các runner",
+    "entries": "Mục danh mục",
+    "noEntries": "Runner này không công bố mục danh mục nào.",
+    "digestLabel": "Mã băm tệp thực thi (do runner báo cáo):",
+    "copyDigestOf": "Sao chép mã băm của {{task}}@{{taskVersion}}",
+    "driftHint": "Chỉ mang tính tham khảo: bình thường khi đang triển khai dần. So sánh mã băm trong chi tiết runner.",
+    "copyDigest": "Sao chép",
+    "digestCopied": "Đã sao chép mã băm",
+    "digestCopyFailed": "Không sao chép được mã băm",
+    "loadFailed": "Không tải được danh mục."
+  },
   "runner": {
     "name": "Tên runner",
     "serviceAccount": "ID tài khoản dịch vụ",
@@ -676,10 +688,18 @@
       "local_offline_expired": "Lịch cục bộ quá giới hạn offline",
       "pause_unacknowledged": "Runner chưa xác nhận tạm dừng",
       "root_new_digest": "Mã mới chạy với quyền root",
-      "runner_launcher_unavailable": "Runner thiếu trình khởi chạy tác vụ"
+      "runner_launcher_unavailable": "Runner thiếu trình khởi chạy tác vụ",
+      "runner_root_withheld": "Runner không nhận việc chạy với quyền root"
+    },
+    "cause": {
+      "memory_cap_unknown": "Không tính được giới hạn bộ nhớ của root (đặt execution.limits.root.memory_max trong runner.json)",
+      "deny_root": "Công tắc chặn root đang bật",
+      "root_dir_refused": "Kiểm tra của máy từ chối thư mục làm việc của root",
+      "not_reported": "Runner không cung cấp quyền root và quá cũ để cho biết lý do"
     },
     "fields": {
       "kind": "Loại",
+      "cause": "Nguyên nhân",
       "subject": "Đối tượng",
       "env": "Môi trường",
       "first_seen_at": "Thấy lần đầu",

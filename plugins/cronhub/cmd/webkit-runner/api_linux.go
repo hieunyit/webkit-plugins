@@ -265,11 +265,25 @@ type apiClient struct {
 
 // Heartbeat protocol levels, from the newest to the oldest server this runner still talks to.
 const (
-	protoCatalogDigest = iota // executable digests on catalog entries and catalog_digest/1 (managed-scripts.md 4.3), with the root level
+	protoRootWithheld  = iota // profile.root_withheld and root_withheld/1 (managed-scripts.md 4.3, why root is withheld), with the digest level
+	protoCatalogDigest        // executable digests on catalog entries and catalog_digest/1 (managed-scripts.md 4.3), with the root level
 	protoRootCatalog          // root flags on catalog entries and catalog_root/1 (managed-scripts.md 4.3), with the full level
 	protoFull                 // capabilities and profile (a server with the 0.6 slots protocol)
 	protoCapabilities         // capabilities only (a 0.6 server before the slots protocol, or 0.4/0.5 with local mode)
 	protoBare                 // neither (a server older than local mode)
+)
+
+// rootWithheldCapability says that this heartbeat tells why the machine withholds root work (profile.root_withheld,
+// present only while it does). It is sent at protoRootWithheld only, so a server never reads the absence of the member
+// from a heartbeat that stepped down: without the capability the center knows it was not told.
+const rootWithheldCapability = "root_withheld/1"
+
+// Reasons a runner that opted in to root withholds it while its launcher works (heartbeatProfile.RootWithheld). A
+// launcher that is down is not one of them: profile.launcher false says that, and has its own incident.
+const (
+	rootWithheldMemoryCap = "memory_cap_unknown"
+	rootWithheldDenyRoot  = "deny_root"
+	rootWithheldRootDir   = "root_dir_refused"
 )
 
 // catalogDigestCapability says that this heartbeat carries the SHA-256 of the executable of every catalog entry it
@@ -293,16 +307,16 @@ const catalogRootCapability = "catalog_root/1"
 type heartbeatTask struct {
 	taskKey
 	Root bool `json:"root,omitempty"`
-	// SHA256 is the hex SHA-256 of the entry's executable, at protoCatalogDigest only. Advisory like Root: it is what
+	// SHA256 is the hex SHA-256 of the entry's executable, from protoCatalogDigest up. Advisory like Root: it is what
 	// this machine says about its own file. Empty when the file could not be read within the bound.
 	SHA256 string `json:"sha256,omitempty"`
 }
 
-// heartbeatTasks is the task list of a heartbeat at level: the digests only at protoCatalogDigest, the root flags
+// heartbeatTasks is the task list of a heartbeat at level: the digests from protoCatalogDigest up, the root flags
 // from protoRootCatalog up. A server before a member refuses it (it decodes strictly), so each lower level carries
 // exactly what that server knows.
 func heartbeatTasks(tasks []heartbeatTask, level int32) []heartbeatTask {
-	if level == protoCatalogDigest || tasks == nil {
+	if level <= protoCatalogDigest || tasks == nil {
 		return tasks
 	}
 	out := make([]heartbeatTask, len(tasks))
@@ -327,7 +341,17 @@ type heartbeatProfile struct {
 	Interpreters   []string `json:"interpreters,omitempty"`
 	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
 	Launcher       *bool    `json:"launcher,omitempty"`
+	// RootWithheld says why root work is withheld although the machine opted in to root and its launcher works
+	// (managed-scripts.md 4.3), at protoRootWithheld only and empty while root is offered or never was.
+	RootWithheld string `json:"root_withheld,omitempty"`
+	// RootWithheldTasks are the root catalog entries this machine does not advertise because root is withheld (a
+	// withheld entry leaves the heartbeat's catalog, so the center could not otherwise tell that a job targets one).
+	// Sent with RootWithheld only, at most maxHeartbeatTasks.
+	RootWithheldTasks []taskKey `json:"root_withheld_tasks,omitempty"`
 }
+
+// maxHeartbeatTasks is the server's bound on tasks and profile.root_withheld_tasks in one heartbeat.
+const maxHeartbeatTasks = 128
 
 // advertised returns the capabilities and profile of the next heartbeat.
 func (a *apiClient) advertised() ([]string, *heartbeatProfile) {
@@ -440,8 +464,8 @@ func (a *apiClient) now() time.Time {
 func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error {
 	start := a.proto.Load()
 	probing := false
-	if start > protoCatalogDigest && a.now().UnixNano() >= a.reprobeAt.Load() {
-		start, probing = protoCatalogDigest, true
+	if start > protoRootWithheld && a.now().UnixNano() >= a.reprobeAt.Load() {
+		start, probing = protoRootWithheld, true
 	}
 	for level := start; ; level++ {
 		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, level), nil, http.StatusNoContent)
@@ -450,7 +474,7 @@ func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error 
 			if previous != level {
 				log.Printf("heartbeat protocol level is now %d (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)", level)
 			}
-			if level > protoCatalogDigest && (probing || previous != level) {
+			if level > protoRootWithheld && (probing || previous != level) {
 				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
 			}
 			if previous > protoFull && level <= protoFull {
@@ -470,7 +494,8 @@ func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error 
 	}
 }
 
-// heartbeatBody is the heartbeat of one protocol level: digests and catalog_digest/1 at protoCatalogDigest, root flags
+// heartbeatBody is the heartbeat of one protocol level: profile.root_withheld and root_withheld/1 at protoRootWithheld,
+// digests and catalog_digest/1 from protoCatalogDigest up, root flags
 // and catalog_root/1 from protoRootCatalog up, the profile up to protoFull, the capabilities up to protoCapabilities.
 func (a *apiClient) heartbeatBody(tasks []heartbeatTask, level int32) any {
 	body := struct {
@@ -486,11 +511,19 @@ func (a *apiClient) heartbeatBody(tasks []heartbeatTask, level int32) any {
 	if level <= protoRootCatalog {
 		body.Capabilities = append(slices.Clip(caps), catalogRootCapability)
 	}
-	if level == protoCatalogDigest {
+	if level <= protoCatalogDigest {
 		body.Capabilities = append(body.Capabilities, catalogDigestCapability)
+	}
+	if level == protoRootWithheld {
+		body.Capabilities = append(body.Capabilities, rootWithheldCapability)
 	}
 	if level <= protoFull {
 		body.Profile = profile
+		if level > protoRootWithheld && profile != nil && profile.RootWithheld != "" {
+			stripped := *profile
+			stripped.RootWithheld, stripped.RootWithheldTasks = "", nil // a server before the members refuses them (strict decoding)
+			body.Profile = &stripped
+		}
 	}
 	return body
 }

@@ -56,7 +56,7 @@ export default function SettingsTab() {
                   <option value="">{t('settings.catalogChoice')}</option>
                   {choices.map((c) => (
                     <option key={taskPolicyKey(c)} value={taskPolicyKey(c)}>
-                      {t('job.catalogOption', { task: c.task_id, taskVersion: c.task_version, policy: c.policy_id, policyVersion: c.policy_version })}
+                      {t('job.catalogOption', { task: c.task_id, taskVersion: c.task_version, policy: c.policy_id, policyVersion: c.policy_version })}{c.drift ? ` · ${t('catalog.drift')}` : ''}
                     </option>
                   ))}
                 </Select>

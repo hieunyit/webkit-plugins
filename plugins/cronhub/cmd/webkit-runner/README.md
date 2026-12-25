@@ -465,7 +465,7 @@ Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 re
   sends the full level (profile included) without the marks. A machine without
   root catalog entries never steps down for this. One level above that, each catalog entry carries `sha256` (the
   SHA-256 of its executable, at most 256 MiB, cached by file stamp) with the capability `catalog_digest/1`; a server
-  that does not know it refuses the member and the runner steps down one level, keeping the root marks. A Local report
+  that does not know it refuses the member and the runner steps down one level, keeping the root marks. The top level adds, only while root is withheld, `profile.root_withheld` and `profile.root_withheld_tasks` with the capability `root_withheld/1` (always sent at that level); a server before it refuses the member and the runner steps down one level, keeping digests and marks, and a machine that does not withhold root never steps down for it. A Local report
   of a started catalog tick carries `run_as` (`root` or `catalog`, capability `local_run_as/1`); a server that refuses
   it gets the report again without it, and the runner stops sending it. Upgrade the server before the runners: the server treats the first digested reference of an already-started root entry as a silent baseline. Without the profile (a server that has
   `long_run/1` but not the slots protocol) the runner still advertises `long_run/1`,
@@ -657,6 +657,12 @@ the explanation there. A refused attempt that already started at the center ends
   still fires), refuses managed and launcher catalog starts, and logs one line saying to set a
   fixed `memory_max` or fix the host memory reading. In-process catalog entries are unaffected. The next probe restores
   the capabilities when the cap is computable.
+  If only the root class is uncomputable (`allow_root` set, a fixed or computable non-root cap, none for root), the
+  launcher sends `memory_cap_unknown_root` as well (older runners read `memory_cap_unknown` and withdraw everything, a
+  newer runner narrows). The runner then keeps `task_launcher/1`, `managed_script/1`, `memory_max/1` and non-root
+  managed and catalog work, and withholds root: `root: false` in the profile, root catalog entries left out of
+  `tasks[]`, root starts refused as `config_refused` (set `execution.limits.root.memory_max`), one log line at the change.
+  The unavailable-launcher incident does not fire, since the launcher works. Instead the heartbeat says why root is withheld (`profile.root_withheld`, capability `root_withheld/1`: `memory_cap_unknown`, `deny_root` or `root_dir_refused`) and the center raises `runner_root_withheld` while a root job targets this runner. A server before that release refuses the member and the runner steps down one heartbeat level (see the upgrade notes).
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.

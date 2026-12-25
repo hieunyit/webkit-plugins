@@ -16,7 +16,7 @@ export const INCIDENT_STATUSES = ['open', 'acknowledged', 'resolved'] as const;
 export const INCIDENT_SEVERITIES = ['critical', 'warning'] as const;
 export const INCIDENT_KINDS = [
   'attempt_failed', 'attempt_unknown', 'tick_missed', 'runner_offline', 'runner_reenroll_required', 'local_offline_expired',
-  'pause_unacknowledged', 'root_new_digest', 'runner_launcher_unavailable',
+  'pause_unacknowledged', 'root_new_digest', 'runner_launcher_unavailable', 'runner_root_withheld',
 ] as const;
 export const TRIGGER_KINDS = ['schedule', 'manual', 'rerun'] as const;
 export const SCRIPT_INTERPRETERS = ['bash', 'sh', 'python3'] as const;
