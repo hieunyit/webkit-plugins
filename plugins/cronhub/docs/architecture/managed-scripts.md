@@ -870,8 +870,9 @@ only control:
 - **Configuration freshness.** The launcher re-reads and re-validates `runner.json` and the `deny-*` files on **every**
   request; it caches nothing. Removing `allow_root`, adding `deny-root` or changing an account takes effect at the next
   start without restarting the launcher, and a file that fails the trusted-file rules refuses the request.
-- **Opt-in packaging.** `webkit-runner setup` installs and enables the socket only when `runner.json` has
-  `execution.managed_scripts: true` or an `allow_root` block, and disables and removes it when neither is present.
+- **Opt-in packaging.** `webkit-runner setup` installs and enables the socket when `runner.json` has
+  `execution.managed_scripts: true`, an `allow_root` block, catalog entries or `catalog_exec: "launcher"` (runner-privilege.md
+  3.3), and disables and removes it when none is present. `packaging/postinst` runs `setup` before it restarts anything.
   Without the launcher the runner advertises neither `managed_script/1` nor root, so revisions that need them cannot
   target it. **No polkit rule is shipped.** A D-Bus `AccessDenied` is never the expected result: the runner cannot
   connect at all. Already shipped with the hardening:

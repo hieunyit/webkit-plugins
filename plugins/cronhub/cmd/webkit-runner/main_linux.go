@@ -53,7 +53,7 @@ func main() {
 
 func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup") {
-		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]); " +
+		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher --check]); " +
 			"webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -63,8 +63,12 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		token = flags.String("token", "", "one-time enrollment token, or - to read standard input")
 		tokenFile = flags.String("token-file", "", "protected file containing the one-time enrollment token")
 	}
-	var wait *bool
+	var wait, catalogLauncher, check *bool
 	var timeout *time.Duration
+	if args[0] == "setup" {
+		catalogLauncher = flags.Bool("catalog-launcher", false, "Phase 2 preparation: with --check, report whether catalog entries can run in task units")
+		check = flags.Bool("check", false, "with --catalog-launcher: only report, change nothing; exit non-zero when a check fails")
+	}
 	if args[0] == "drain" {
 		wait = flags.Bool("wait", false, "wait until no attempt is in flight")
 		timeout = flags.Duration("timeout", -1, "with --wait: give up after this long; 0 only reports and asks for nothing; default no limit")
@@ -86,7 +90,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		return err
 	}
 	if args[0] == "setup" {
-		return runSetup(cfg, *path, defaultUnitDir, execSystemctl, os.Stdout)
+		return dispatchSetup(ctx, cfg, *path, *catalogLauncher, *check, realSetupDeps(), os.Stdout)
 	}
 	if args[0] == "drain" {
 		if err := trustedDirectories(cfg.StateDir); err != nil {
