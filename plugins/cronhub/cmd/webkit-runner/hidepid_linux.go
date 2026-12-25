@@ -98,3 +98,12 @@ func blockOnHidepid(m *managedExec, why string) {
 	log.Printf("proc_hidepid: %s", why)
 	m.block("proc_hidepid: " + why)
 }
+
+// wireManaged connects the managed executor to the runner: catalog entries need launcher/2, a change of availability
+// sends a heartbeat at once, and a hidden /proc (why, from hostProcHidden) withholds everything (fail closed: the
+// helpers cannot be authenticated).
+func wireManaged(r *runner, m *managedExec, needV2 bool, hiddenWhy string) {
+	m.needV2 = needV2
+	m.onChange = r.heartbeatSoon
+	blockOnHidepid(m, hiddenWhy)
+}

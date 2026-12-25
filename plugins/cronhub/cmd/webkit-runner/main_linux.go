@@ -193,9 +193,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		}
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
-		service.managed.needV2 = cfg.Execution.catalogLauncher()
-		// Fail closed on a hidden /proc: the helpers cannot be authenticated, so nothing is offered or started.
-		blockOnHidepid(service.managed, hostProcHidden())
+		wireManaged(service, service.managed, cfg.Execution.catalogLauncher(), hostProcHidden())
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}
 	go func() {

@@ -434,3 +434,27 @@ func TestReservedGroupAliasesByGID(t *testing.T) {
 		t.Fatalf("an unrelated group: %q", why)
 	}
 }
+
+// runCLI wires the managed executor through wireManaged: availability changes reach the heartbeat, and needV2 is set.
+func TestWireManagedSetsOnChangeAndNeedV2(t *testing.T) {
+	r := &runner{}
+	m := newManagedExec(&fakeLauncher{}, nil)
+	wireManaged(r, m, true, "")
+	if m.onChange == nil || !m.needV2 {
+		t.Fatalf("onChange nil %v, needV2 %v", m.onChange == nil, m.needV2)
+	}
+	if r.heartbeatNow.Load() {
+		t.Fatal("no heartbeat requested yet")
+	}
+	m.setAvailable(true, "")
+	if !r.heartbeatNow.Load() {
+		t.Fatal("an availability change must request a heartbeat")
+	}
+	// A hidden /proc blocks, and the change callback is still wired.
+	r2 := &runner{}
+	m2 := newManagedExec(&fakeLauncher{}, nil)
+	wireManaged(r2, m2, false, "hidden")
+	if m2.onChange == nil || m2.blocked.Load() == nil {
+		t.Fatal("blocked and wired")
+	}
+}
