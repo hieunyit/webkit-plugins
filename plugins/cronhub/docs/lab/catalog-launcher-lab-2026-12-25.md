@@ -139,6 +139,16 @@ the simple explanation "NoNewPrivileges plus seccomp drops CAP_SETUID" is contra
 the container, the systemd 255 executor, or something in the runner unit; it is not shown to be harmless to the product.
 **Verification on a real Ubuntu 24.04 host (VM lab) is required before the pilot.**
 
+**Root cause (found 2026-12-25 on a real Ubuntu 24.04.5 host, systemd 255.4-1ubuntu8.18, kernel 6.8.0-85).** The unexplained
+property above is `User=`. A bisect with transient units using the shipped sandbox: the full settings give `CapPrm 0x60`
+(`CAP_SETUID` missing, `CapBnd 0xe0`); without `User=root` `0xe0`; `Group=root` alone makes no difference; without
+`NoNewPrivileges=` `0xe0`; `User=root` + NNP + `CapabilityBoundingSet=` and no seccomp `0xe0`; removing any single seccomp-based
+setting still gives `0x60`; without `CapabilityBoundingSet=` `0x1ffffffff7f` (only bit 7 is dropped). So on systemd 255, `User=`
+(even `User=root`) with `NoNewPrivileges=yes` and any seccomp filter drops `CAP_SETUID` from the permitted set. The launcher task
+unit does not set `User=`, which is why L8 passed. Fixed by removing `User=` and `Group=` from the shipped units (a test keeps
+them out); see `docs/architecture/managed-scripts.md` 4.4 "systemd 255". The "Verification on a real host" requirement above is
+met by that bisect for this cause.
+
 For this one distro the `in_process` baseline ran with a lab drop-in `AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL`
 on the runner unit (`env.txt` says so; task processes lose them at their own `setuid`). The other six distros used the
 shipped unit unchanged. The launcher numbers use the shipped unit on all distros; only the 24.04 baseline differs.
