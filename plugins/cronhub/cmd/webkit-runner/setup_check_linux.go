@@ -341,7 +341,10 @@ func launcherBinaryOnce(deps setupDeps) (problem, note string, transient bool) {
 	if err != nil {
 		// A permission error is final: a non-root `--check` can never read root's /proc/PID/exe, and waiting would not
 		// change that. Only a missing or not-yet-matching image (the systemd 255 executor window) is worth the wait.
-		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), "", !errors.Is(err, fs.ErrPermission)
+		if errors.Is(err, fs.ErrPermission) {
+			return fmt.Sprintf("cannot read the executable of launcher process %s (permission denied: run --check as root): %v", pid, err), "", false
+		}
+		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), "", true
 	}
 	installed, err := deps.stat(deps.binary)
 	if err != nil {

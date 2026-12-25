@@ -367,7 +367,7 @@ func TestCatalogLauncherCheckReport(t *testing.T) {
 					return os.Stat(path)
 				}
 				problem, _ := launcherBinaryProblem(d)
-				if !strings.Contains(problem, "cannot read the executable of launcher process 10") || strings.Contains(problem, "after waiting") {
+				if !strings.Contains(problem, "cannot read the executable of launcher process 10") || strings.Contains(problem, "after waiting") || !strings.Contains(problem, "run --check as root") {
 					t.Fatalf("%v: problem %q", errno, problem)
 				}
 				if s.slept != 0 || !s.clock.Equal(start) {

@@ -337,23 +337,19 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 }
 
 // rootWithheldOrder is the precedence when several causes hold at once; the runner reports the first that holds
-// (managed-scripts.md 4.3). It is one list so the order is a decision, not an accident of an if chain:
-//  1. deny_root: an explicit administrator act (the kill switch file), usually mid-incident. It names the intent, and
-//     removing the file is never the whole fix if the other causes hold, so the operator must read it first.
-//  2. root_dir_refused: a host-state fault that outlasts a restart and needs a change on disk (the directory's owner or
-//     mode), then a runner restart.
-//  3. memory_cap_unknown: a one-line runner.json setting (execution.limits.root.memory_max) or a host memory fix.
-//
-// Both faults block root even after the other is fixed, so the order among them only sets what the operator sees
-// first: the one that needs the slower fix goes first, so the quick setting is not fixed in vain while the real
-// blocker stays hidden behind it. The reported cause changes as each is fixed, until root is offered.
+// (managed-scripts.md 4.3). The rule: a cause that blocks every root job (scripts and catalog entries) ranks above one
+// that blocks root scripts only, so the single reported cause always blocks every job the incident cites.
+//  1. deny_root: an explicit administrator act (the kill switch file); it blocks all root work.
+//  2. memory_cap_unknown: blocks all root work (scripts and root catalog entries, usableFor(true)).
+//  3. root_dir_refused: blocks root scripts only; root catalog entries stay advertised (scriptrun_linux.go applies
+//     refused.rootDir only to scripts), so it must not mask a cause that also withholds the catalog entries.
 var rootWithheldOrder = []struct {
 	cause string
 	holds func(r *runner, denyRoot bool) bool
 }{
 	{rootWithheldDenyRoot, func(_ *runner, denyRoot bool) bool { return denyRoot }},
-	{rootWithheldRootDir, func(r *runner, _ bool) bool { return r.config.refused.rootDir != "" }},
 	{rootWithheldMemoryCap, func(r *runner, _ bool) bool { return r.managed.capUnknownRoot.Load() }},
+	{rootWithheldRootDir, func(r *runner, _ bool) bool { return r.config.refused.rootDir != "" }},
 }
 
 // rootWithheld says why a machine that opted in to root and whose launcher works still offers none, or "" (root is
