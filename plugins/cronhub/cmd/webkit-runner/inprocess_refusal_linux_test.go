@@ -102,7 +102,7 @@ func TestRunCLIRefusesInProcessUnderSystemd(t *testing.T) {
 			// The production container signal (the marker of setup) is used, not a stub.
 			marker := markerHost(t)
 			if tc.marker {
-				if err := os.WriteFile(marker, []byte("lxc\n"), 0o644); err != nil {
+				if err := os.WriteFile(marker, []byte(markerText("lxc", testMachineID)), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				_ = os.Chmod(marker, 0o644)
@@ -192,11 +192,16 @@ func TestSetupRefusesAMachineThatWouldRunInProcess(t *testing.T) {
 // ---- the container marker (3D, B2): one signal for setup and for the runner
 
 // markerHost points the marker at a temporary directory and makes the test user stand for root.
+const testMachineID = "0123456789abcdef"
+
 func markerHost(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	op, oo, od := containerMarkerPath, containerMarkerOwner, containerMarkerDirCheck
 	containerMarkerPath = dir + "/container"
+	oid := machineIDFn
+	machineIDFn = func() string { return testMachineID }
+	t.Cleanup(func() { machineIDFn = oid })
 	containerMarkerOwner = uint32(os.Getuid())
 	containerMarkerDirCheck = func(string) error { return nil }
 	t.Cleanup(func() { containerMarkerPath, containerMarkerOwner, containerMarkerDirCheck = op, oo, od })
@@ -223,6 +228,9 @@ func TestContainerVerdictOfSetupAndRunnerAgree(t *testing.T) {
 			d.containerMarker = marker
 			base := d.readFile
 			d.readFile = func(p string) ([]byte, error) {
+				if p == machineIDPath {
+					return []byte(testMachineID + "\n"), nil
+				}
 				if v, ok := tc.setupSees[p]; ok {
 					return []byte(v), nil
 				}
@@ -250,6 +258,9 @@ func TestContainerMarkerIsWrittenOnContainersAndRemovedOtherwise(t *testing.T) {
 	base := d.readFile
 	inContainer := true
 	d.readFile = func(p string) ([]byte, error) {
+		if p == machineIDPath {
+			return []byte(testMachineID + "\n"), nil
+		}
 		if p == "/run/systemd/container" {
 			if inContainer {
 				return []byte("lxc\n"), nil
@@ -264,7 +275,7 @@ func TestContainerMarkerIsWrittenOnContainersAndRemovedOtherwise(t *testing.T) {
 	}
 	info, err := os.Lstat(marker)
 	data, _ := os.ReadFile(marker)
-	if err != nil || info.Mode().Perm() != 0o644 || string(data) != "lxc\n" {
+	if err != nil || info.Mode().Perm() != 0o644 || string(data) != markerText("lxc", testMachineID) {
 		t.Fatalf("marker %v %v %q", info, err, data)
 	}
 	if !containerAtRuntime() {
@@ -302,7 +313,7 @@ func TestContainerMarkerMustBeRootOwnedAndNotWritable(t *testing.T) {
 	marker := markerHost(t)
 	write := func(mode os.FileMode) {
 		_ = os.Remove(marker)
-		if err := os.WriteFile(marker, []byte("lxc\n"), mode); err != nil {
+		if err := os.WriteFile(marker, []byte(markerText("lxc", testMachineID)), mode); err != nil {
 			t.Fatal(err)
 		}
 		_ = os.Chmod(marker, mode)
@@ -370,5 +381,88 @@ func TestContainerMarkerRemovalFailureFails(t *testing.T) {
 	d.readFile = func(string) ([]byte, error) { return nil, os.ErrNotExist }
 	if _, err := syncContainerMarker(d, &strings.Builder{}); err == nil {
 		t.Fatal("a failed removal must be an error")
+	}
+}
+
+// Bound to the machine: a marker that came along in a cloned image (another machine-id) is ignored, and setup rewrites it.
+func TestContainerMarkerIsBoundToTheMachineID(t *testing.T) {
+	marker := markerHost(t)
+	write := func(text string) {
+		if err := os.WriteFile(marker, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chmod(marker, 0o644)
+	}
+	write(markerText("lxc", testMachineID))
+	if !containerAtRuntime() {
+		t.Fatal("the marker of this machine is refused")
+	}
+	for name, text := range map[string]string{
+		"another machine":    markerText("lxc", "ffffffffffffffff"),
+		"no id (old format)": "lxc\n",
+		"empty id":           "lxc\n\n",
+		"no type":            "\n" + testMachineID + "\n",
+	} {
+		write(text)
+		if containerAtRuntime() {
+			t.Fatalf("%s: the marker was accepted", name)
+		}
+	}
+	// A machine without an id matches only a marker without one.
+	machineIDFn = func() string { return "" }
+	write(markerText("lxc", ""))
+	if !containerAtRuntime() {
+		t.Fatal("an empty machine id does not match its own marker")
+	}
+	// Setup on the clone rewrites the marker with the new id.
+	machineIDFn = func() string { return "ffffffffffffffff" }
+	write(markerText("lxc", testMachineID))
+	if containerAtRuntime() {
+		t.Fatal("the cloned marker was accepted")
+	}
+	s := newSetupRun(t)
+	d := s.deps()
+	d.containerMarker = marker
+	d.readFile = func(p string) ([]byte, error) {
+		switch p {
+		case machineIDPath:
+			return []byte("ffffffffffffffff\n"), nil
+		case "/run/systemd/container":
+			return []byte("lxc\n"), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	if _, err := syncContainerMarker(d, &strings.Builder{}); err != nil || !containerAtRuntime() {
+		t.Fatalf("setup did not re-bind the marker: %v", err)
+	}
+}
+
+// The refusal tells the operator how a container records itself.
+func TestInProcessRefusalMessageNamesSetupForContainers(t *testing.T) {
+	err := checkInProcessUnderSystemd(catalogExecInProcess, 1, fakeReads(map[string]string{"/proc/self/cgroup": unitV2}), func() bool { return false })
+	if err == nil || !strings.Contains(err.Error(), "run `webkit-runner setup` as root to record it") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// runSetup-level: on a container whose marker cannot be written, setup fails before it writes or runs anything.
+func TestSetupFailsWithoutWritingWhenTheContainerMarkerCannotBeWritten(t *testing.T) {
+	s := newSetupRun(t)
+	d := s.deps()
+	d.containerMarker = t.TempDir() + "/no-such-dir/container"
+	base := d.readFile
+	d.readFile = func(p string) ([]byte, error) {
+		if p == "/run/systemd/container" {
+			return []byte("lxc\n"), nil
+		}
+		return base(p)
+	}
+	cfg := config{Tasks: []task{catalogTask("a")}, Execution: executionConfig{CatalogExec: catalogExecInProcess}}
+	err := runSetup(cfg, shippedConfigPath, d, &s.out)
+	if err == nil || !strings.Contains(err.Error(), "record that this host is a container") {
+		t.Fatalf("err %v", err)
+	}
+	if files := s.files(); len(files) != 0 || len(s.calls) != 0 {
+		t.Fatalf("setup wrote %v and ran %v before failing", files, s.calls)
 	}
 }

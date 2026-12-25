@@ -125,9 +125,33 @@ var containerExistsFn = osExists
 
 func osExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// containerAtRuntime is the runner's verdict: the trusted marker written by setup, or /.dockerenv.
+// machineIDPath binds the marker to the machine: the marker holds the container type and, on a second line, the content of
+// /etc/machine-id. The runner ignores a marker whose id is not this machine's, so an image cloned from a container
+// (marker included) onto a host or another machine does not carry the exemption along; `setup` rewrites the marker with the new
+// id. An unreadable or empty machine-id is recorded as an empty id, which matches only another empty id.
+const machineIDPath = "/etc/machine-id"
+
+// machineIDFn reads this machine's id (a variable for the tests).
+var machineIDFn = func() string {
+	data, err := os.ReadFile(machineIDPath)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
+}
+
+// markerText is the content of the marker for a container type and a machine id.
+func markerText(kind, id string) string { return kind + "\n" + id + "\n" }
+
+// markerMatches: the marker names a container type and the id on its second line is this machine's.
+func markerMatches(data []byte, id string) bool {
+	lines := strings.Split(string(data), "\n")
+	return strings.TrimSpace(lines[0]) != "" && len(lines) > 1 && strings.TrimSpace(lines[1]) == id
+}
+
+// containerAtRuntime is the runner's verdict: the trusted marker written by setup for this machine, or /.dockerenv.
 func containerAtRuntime() bool {
-	if data, err := readTrustedFileOwned(containerMarkerPath, 64, false, containerMarkerOwner, containerMarkerDirCheck); err == nil && strings.TrimSpace(string(data)) != "" {
+	if data, err := readTrustedFileOwned(containerMarkerPath, 128, false, containerMarkerOwner, containerMarkerDirCheck); err == nil && markerMatches(data, machineIDFn()) {
 		return true
 	}
 	return containerExistsFn("/.dockerenv")
@@ -155,7 +179,11 @@ func syncContainerMarker(deps setupDeps, out io.Writer) (kind string, err error)
 		}
 		return kind, nil
 	}
-	want := kind + "\n"
+	id := ""
+	if data, err := deps.readFile(machineIDPath); err == nil {
+		id = strings.TrimSpace(string(data))
+	}
+	want := markerText(kind, id)
 	if have, err := os.ReadFile(deps.containerMarker); err == nil && string(have) == want {
 		if info, err := os.Lstat(deps.containerMarker); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0o644 {
 			return kind, nil
@@ -174,7 +202,8 @@ func checkInProcessUnderSystemd(model string, tasks int, read func(string) ([]by
 	if !refuseInProcessUnderSystemd || model != catalogExecInProcess || tasks == 0 || !ownCgroupIsUnit(read) || container() {
 		return nil
 	}
-	return fmt.Errorf("%w: set execution.catalog_exec to \"launcher\" (or remove it and run `webkit-runner setup --catalog-launcher`); only containers keep in_process", errCatalogInProcessUnderSystemd)
+	return fmt.Errorf("%w: set execution.catalog_exec to \"launcher\" (or remove it and run `webkit-runner setup --catalog-launcher`); "+
+		"if this host is a container (LXC, LXD, Proxmox, nspawn), run `webkit-runner setup` as root to record it, and in_process stays allowed", errCatalogInProcessUnderSystemd)
 }
 
 // setupWouldRunInProcess: this machine would end in the refusal above once the runner restarts: it has catalog entries,

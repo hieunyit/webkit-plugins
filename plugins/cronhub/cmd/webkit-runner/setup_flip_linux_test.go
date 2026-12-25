@@ -500,3 +500,29 @@ func TestCatalogLauncherUndoRefusedWhereItWouldRestartIntoTheRefusal(t *testing.
 		})
 	}
 }
+
+// A container keeps in_process, so `--undo` (whose restart brings CAP_SETUID back) is allowed there even with entries and
+// no pin.
+func TestCatalogLauncherUndoAllowedOnAContainer(t *testing.T) {
+	f := newFlipRun(t)
+	if err := f.flip(false, true); err != nil {
+		t.Fatal(err)
+	}
+	f.cfg.Tasks = []task{catalogTask("a")}
+	f.cfg.Execution.CatalogExec = ""
+	d := f.deps()
+	base := d.readFile
+	d.readFile = func(p string) ([]byte, error) {
+		if p == "/run/systemd/container" {
+			return []byte("lxc\n"), nil
+		}
+		return base(p)
+	}
+	f.out.Reset()
+	if err := runCatalogLauncherFlip(context.Background(), f.cfg, shippedConfigPath, true, false, d, &f.out); err != nil {
+		t.Fatalf("%v\n%s", err, f.out.String())
+	}
+	if fileExists(f.dropIn()) {
+		t.Fatal("the drop-in is still there")
+	}
+}

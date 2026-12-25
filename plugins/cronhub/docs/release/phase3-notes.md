@@ -14,7 +14,7 @@ gate (OQ2, `docs/architecture/runner-privilege.md` section 4) is met. Owner, 202
 - A runner under systemd refuses the `in_process` catalog model (exit status 8) when it **has catalog entries** and is not
   in a container. The container image and system containers (LXC, LXD, Proxmox, nspawn; `systemd-detect-virt --container`)
   keep it (owner decision, 2026-12-25), and so does a runner without catalog entries. `setup` records the container verdict in
-  `/etc/webkit-runner/container` for the runner (the runner cannot detect a system container from inside its unit).
+  `/etc/webkit-runner/container` (bound to `/etc/machine-id`) for the runner (the runner cannot detect a system container from inside its unit).
 - Plain `setup` fails early, restarting nothing, for a machine that would end in that refusal; `setup --catalog-launcher
   --undo` is refused there unless `--no-restart` or a pinned `"launcher"`.
 - Phase 3 follows Phase 2 in a **separate** upgrade: a host that this install has just moved to Phase 2 gets Phase 3 at the

@@ -820,7 +820,7 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     last path component is `webkit-runner.service`, so a custom `Slice=` counts; on cgroup v1 the `name=systemd` line is read;
     exit status 8, in `RestartPreventExitStatus=`). The container exemption is decided (§4) and has **one signal**: plain
     `setup`, which runs as root outside the sandbox, records the verdict (`/run/systemd/container`, `/.dockerenv`, or
-    `container=` in PID 1's environment) in `/etc/webkit-runner/container` (root-owned, 0644, the container type inside) and
+    `container=` in PID 1's environment) in `/etc/webkit-runner/container` (root-owned, 0644; the container type on the first line and the content of `/etc/machine-id` on the second, so the runner ignores a marker that came along in a cloned image until `setup` rewrites it) and
     removes the file on a host that is not a container; setup fails if it cannot write it for a container. The runner reads the file
     with the trusted-file rules (root-owned regular file, not writable by others, root-owned directories), so a non-root runner
     cannot forge it, plus `/.dockerenv` for the image. The live signals cannot be used inside the unit (`/run/systemd` is hidden,
