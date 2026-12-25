@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -33,7 +34,8 @@ const (
 // execRequest is what the runner sends with the descriptors: for a script the sealed memfd (fd 3 in the task) and the
 // write end of the output pipe, for a catalog task the pipe only. It carries no identity: the helper takes the uid and
 // gid from its own ExecStart arguments, set by the launcher, and ignores any other member (a uid, gid or groups member
-// sent by a buggy runner is not even decoded).
+// sent by a buggy runner is not even decoded). In a launcher/2 catalog unit the helper also takes the executable,
+// arguments, directory and environment from runner.json (pinnedCatalog): the request must agree with them.
 type execRequest struct {
 	V    int      `json:"v"`
 	Kind string   `json:"kind"`
@@ -126,29 +128,73 @@ func sendExecStatus(conn *net.UnixConn, st execStatus) {
 	_, _ = conn.Write(data)
 }
 
-// runTaskExec is `webkit-runner task-exec --attempt <uuid> --uid <n> --gid <n>`. Its exit status only matters to
-// systemd: the runner learns the outcome from the final status message.
+// catalogEnvironment is the whole environment of a catalog task, in process and in a task unit alike.
+var catalogEnvironment = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
+
+// runTaskExec is `webkit-runner task-exec --attempt <uuid> --uid <n> --gid <n>`, with `--config <path> --task-id <id>
+// --task-version <v> --policy-id <id> --policy-version <v>` in a launcher/2 catalog unit. Its exit status only matters
+// to systemd: the runner learns the outcome from the final status message.
 func runTaskExec(args []string) error {
 	if err := setNonDumpable(); err != nil {
 		return err
 	}
-	flags := flag.NewFlagSet("task-exec", flag.ContinueOnError)
-	attempt := flags.String("attempt", "", "attempt UUID (the unit name)")
-	uid := flags.Int("uid", -1, "uid to drop to (0: stay root)")
-	gid := flags.Int("gid", -1, "gid to drop to")
-	if err := flags.Parse(args); err != nil {
+	a, err := parseTaskExecArgs(args)
+	if err != nil {
 		return err
-	}
-	if flags.NArg() != 0 || !validUUID(*attempt) || *uid < 0 || *gid < 0 || *uid > 1<<31-1 || *gid > 1<<31-1 || (*uid == 0) != (*gid == 0) {
-		return errors.New("usage: webkit-runner task-exec --attempt UUID --uid N --gid N")
 	}
 	conn, err := net.DialUnix("unixpacket", nil, &net.UnixAddr{Name: execSocketPath, Net: "unixpacket"})
 	if err != nil {
 		return fmt.Errorf("connect to the runner: %w", err)
 	}
 	defer conn.Close()
-	h := taskHelper{conn: conn, uid: *uid, gid: *gid, drop: dropIdentity}
+	h := taskHelper{conn: conn, uid: a.uid, gid: a.gid, drop: dropIdentity}
+	if a.catalog != nil {
+		path := a.config
+		h.catalog = a.catalog
+		h.load = func() (config, error) { return loadConfig(path) }
+		h.trusted = trustedExecutable
+	}
 	return h.run()
+}
+
+// taskExecArgs are the helper's ExecStart= arguments, set by the launcher.
+type taskExecArgs struct {
+	attempt  string
+	uid, gid int
+	// config and catalog are set together (a launcher/2 catalog unit) or not at all.
+	config  string
+	catalog *taskKey
+}
+
+var errTaskExecUsage = errors.New("usage: webkit-runner task-exec --attempt UUID --uid N --gid N [--config PATH --task-id ID --task-version V --policy-id ID --policy-version V]")
+
+// parseTaskExecArgs reads the helper's arguments. Any one of --config and the four key flags makes the unit a pinned
+// catalog unit, and then all five must be present and valid: a partial set is a usage error, never an unpinned run.
+func parseTaskExecArgs(args []string) (taskExecArgs, error) {
+	flags := flag.NewFlagSet("task-exec", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	attempt := flags.String("attempt", "", "attempt UUID (the unit name)")
+	uid := flags.Int("uid", -1, "uid to drop to (0: stay root)")
+	gid := flags.Int("gid", -1, "gid to drop to")
+	configPath := flags.String("config", "", "runner.json, read for a catalog entry (launcher/2)")
+	var key taskKey
+	flags.StringVar(&key.ID, "task-id", "", "catalog task id (launcher/2)")
+	flags.StringVar(&key.Version, "task-version", "", "catalog task version (launcher/2)")
+	flags.StringVar(&key.PolicyID, "policy-id", "", "catalog policy id (launcher/2)")
+	flags.StringVar(&key.PolicyVersion, "policy-version", "", "catalog policy version (launcher/2)")
+	if err := flags.Parse(args); err != nil {
+		return taskExecArgs{}, err
+	}
+	pinned := *configPath != "" || key != (taskKey{})
+	if flags.NArg() != 0 || !validUUID(*attempt) || *uid < 0 || *gid < 0 || *uid > 1<<31-1 || *gid > 1<<31-1 || (*uid == 0) != (*gid == 0) ||
+		(pinned && (!cleanAbs(*configPath) || !key.valid())) {
+		return taskExecArgs{}, errTaskExecUsage
+	}
+	a := taskExecArgs{attempt: *attempt, uid: *uid, gid: *gid}
+	if pinned {
+		a.config, a.catalog = *configPath, &key
+	}
+	return a, nil
 }
 
 // taskHelper runs one task for one exec connection. drop changes the process identity (tests replace it).
@@ -158,6 +204,47 @@ type taskHelper struct {
 	drop     func(uid, gid int) error
 	// statusWait bounds how long the helper stays alive after its final status (0: execStatusWait).
 	statusWait time.Duration
+	// catalog is set in a launcher/2 catalog unit: the entry whose executable, arguments, directory and environment the
+	// helper runs, read with load from runner.json (as uid 0, before the drop) and checked with trusted.
+	catalog *taskKey
+	load    func() (config, error)
+	trusted func(path string) (string, error)
+}
+
+// execSpec is what the helper starts: from the request, or from runner.json for a pinned catalog entry.
+type execSpec struct {
+	path, dir string
+	args, env []string
+}
+
+// pinnedCatalog looks the unit's catalog entry up in runner.json and returns what to run (runner-privilege.md 2.1,
+// helper pinning). The entry's uid and gid must be those of the helper's own arguments (set by the launcher from the
+// same file), its executable must pass trustedExecutable, and the runner's request must name exactly that executable,
+// arguments, directory and the fixed catalog environment: a runner that asks for anything else is refused, so a
+// compromised runner can run a configured entry only as configured (T21).
+func (h taskHelper) pinnedCatalog(req execRequest) (execSpec, error) {
+	if req.Kind != "catalog" {
+		return execSpec{}, errors.New("a catalog unit runs its catalog entry only")
+	}
+	cfg, err := h.load()
+	if err != nil {
+		return execSpec{}, fmt.Errorf("read the runner configuration: %v", err)
+	}
+	entry, ok := cfg.catalogEntry(*h.catalog)
+	if !ok {
+		return execSpec{}, errors.New("the catalog entry of this unit is not in the runner configuration")
+	}
+	if int(entry.UID) != h.uid || int(entry.GID) != h.gid {
+		return execSpec{}, errors.New("the catalog entry's uid and gid are not those of this unit")
+	}
+	path, err := h.trusted(entry.Executable)
+	if err != nil {
+		return execSpec{}, fmt.Errorf("the catalog executable is not trusted: %v", err)
+	}
+	if req.Path != path || !slices.Equal(req.Args, entry.Args) || req.Dir != entry.WorkingDir || !slices.Equal(req.Env, catalogEnvironment) {
+		return execSpec{}, errors.New("the exec request does not match the catalog entry in the runner configuration")
+	}
+	return execSpec{path: path, dir: entry.WorkingDir, args: slices.Clone(entry.Args), env: slices.Clone(catalogEnvironment)}, nil
 }
 
 // execStatusWait is how long the helper waits, after sending its final status, for the runner to close the exec
@@ -247,6 +334,13 @@ func (h taskHelper) run() error {
 	if err := req.validate(len(files)); err != nil {
 		return h.fail(err.Error())
 	}
+	spec := execSpec{path: req.Path, dir: req.Dir, args: req.Args, env: req.Env}
+	if h.catalog != nil {
+		// Read as uid 0, before the drop: runner.json may be readable by root only.
+		if spec, err = h.pinnedCatalog(req); err != nil {
+			return h.fail(err.Error())
+		}
+	}
 	output := files[len(files)-1]
 	devnull, err := os.Open(os.DevNull)
 	if err != nil {
@@ -258,15 +352,15 @@ func (h taskHelper) run() error {
 	}
 	syscall.Umask(0o077)
 
-	argv := req.Args
+	argv := spec.args
 	var extra []*os.File
 	if req.Kind == "script" {
-		argv = append(append([]string{}, req.Args...), scriptDescriptor)
+		argv = append(append([]string{}, spec.args...), scriptDescriptor)
 		extra = []*os.File{files[0]} // descriptor 3 of the interpreter
 	}
-	cmd := exec.Command(req.Path, argv...)
-	cmd.Dir = req.Dir
-	cmd.Env = req.Env
+	cmd := exec.Command(spec.path, argv...)
+	cmd.Dir = spec.dir
+	cmd.Env = spec.env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, output, output
 	cmd.ExtraFiles = extra
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}

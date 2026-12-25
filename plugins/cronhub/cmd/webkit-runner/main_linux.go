@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/signal"
 	"regexp"
@@ -163,15 +164,18 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	defer func() { service.client.http.CloseIdleConnections() }()
 	client.advertise = service.advertisement
 	go service.killSwitchLoop(ctx, killSwitchInterval)
-	if cfg.Execution.optedIn() {
-		// Scripts and root tasks run through the task launcher (managed-scripts.md 4.4). Until the launcher answers and
-		// the startup sweep has stopped every task unit left by an earlier process, none is advertised or started.
+	if cfg.Execution.needsLauncher() {
+		// Scripts and root tasks run through the task launcher (managed-scripts.md 4.4), and with catalog_exec
+		// "launcher" every catalog entry (runner-privilege.md 2.1). Until the launcher answers (launcher/2 for the
+		// catalog) and the startup sweep has stopped every task unit left by an earlier process, none is advertised
+		// or started.
 		server := newExecServer(execSocketPath, identifyPeer)
 		if err := server.listen(); err != nil {
 			return fmt.Errorf("open the exec socket %s: %w", execSocketPath, err)
 		}
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
+		service.managed.needV2 = cfg.Execution.catalogLauncher()
 		service.managed.onChange = service.heartbeatSoon
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}
@@ -196,8 +200,24 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 // makes unsafe is disabled, the rest runs. A function of its own so that a test can prove `run` applies them.
 func newServiceRunner(cfg config, client *apiClient, state *stateStore, patterns []*regexp.Regexp, configPath string) *runner {
 	cfg = prepareRunConfig(cfg)
-	return &runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runAsTaskUser,
+	runTask := runAsTaskUser
+	if cfg.Execution.catalogLauncher() {
+		// TODO(runner-privilege.md 3.1, Phase 2): also select the launcher model when catalog_exec is unset and the
+		// process lacks CAP_SETUID, and refuse in_process without it. Phase 1 selects it by catalog_exec only.
+		log.Printf("catalog model: launcher (execution.catalog_exec); catalog entries run in cronhub-task units through launcher/2")
+		runTask = refuseInProcess
+	} else if len(cfg.Tasks) > 0 {
+		log.Printf("catalog model: in_process; catalog entries run in the runner's own cgroup")
+	}
+	return &runner{client: client, state: state, config: cfg, patterns: patterns, runTask: runTask,
 		switches: newKillSwitches(configPath), cache: newScriptCache(cfg.StateDir, time.Now), spreadStart: true}
+}
+
+// refuseInProcess replaces the in-process drop in the launcher model: every catalog entry is routed to the launcher
+// (catalogViaLauncher), so reaching this is a bug, and the entry is never run in the runner's process tree.
+func refuseInProcess(_ context.Context, t task, _ int, _ []*regexp.Regexp) outcome {
+	log.Printf("catalog entry %q reached the in-process path in the launcher model; it is not run", t.ID)
+	return outcome{status: "failed"}
 }
 
 func readEnrollmentToken(token, file string, input io.Reader) (string, error) {

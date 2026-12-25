@@ -37,6 +37,16 @@ const (
 	maxJobMemory         = 1 << 40
 
 	defaultRootWorkingDir = "/root"
+
+	// The values of execution.catalog_exec (runner-privilege.md 3.1).
+	catalogExecInProcess = "in_process"
+	catalogExecLauncher  = "launcher"
+
+	// runnerUserName is the dedicated runner user of runner-privilege.md 2.3 (Phase 3). Its uid and gid are reserved:
+	// no account or catalog entry may use them, because such a task would own the runner's state and could connect to
+	// the launcher as the runner. Resolved from /etc/passwd and /etc/group; when the user does not exist the check is
+	// skipped (runner-privilege.md 2.3, "The runner identity is reserved").
+	runnerUserName = "webkit-runner"
 )
 
 var accountNamePattern = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
@@ -92,6 +102,16 @@ func (a *allowRoot) jobAllowed(job string) bool {
 
 // optedIn reports whether the machine opted in to managed scripts or root, which is what installs the launcher.
 func (e executionConfig) optedIn() bool { return e.ManagedScripts || e.AllowRoot != nil }
+
+// catalogLauncher reports whether catalog entries run through the task launcher (execution.catalog_exec "launcher").
+//
+// TODO(runner-privilege.md 3.1, Phase 2): when catalog_exec is not set, select "launcher" if the process does not hold
+// CAP_SETUID, and refuse "in_process" without it. Phase 1 (this release) selects the model from catalog_exec only.
+func (e executionConfig) catalogLauncher() bool { return e.CatalogExec == catalogExecLauncher }
+
+// needsLauncher reports whether the runner needs the task launcher at all: managed scripts or root, or catalog entries
+// through the launcher.
+func (e executionConfig) needsLauncher() bool { return e.optedIn() || e.catalogLauncher() }
 
 func (e executionConfig) account(name string) (account, bool) {
 	for _, a := range e.Accounts {
@@ -327,24 +347,43 @@ func (a account) validate(protected []string) error {
 		return fmt.Errorf("at most %d read_write_paths are allowed", maxRWPaths)
 	}
 	for _, p := range a.writablePaths() {
-		if !cleanAbs(p) {
-			return errors.New("read_write_paths must be absolute clean paths other than /")
-		}
-		// Non-root task units have PrivateTmp=yes, where such a path does not exist (the unit fails to spawn with
-		// status 226/NAMESPACE), and ProtectHome=yes, which hides home directories.
-		if under(p, "/tmp", "/var/tmp") {
-			return fmt.Errorf("%s is under /tmp or /var/tmp, which a task unit cannot write (PrivateTmp=yes)", p)
-		}
-		if under(p, "/home", "/root", "/run/user") {
-			return fmt.Errorf("%s is under a home directory, which a task unit cannot see (ProtectHome=yes)", p)
-		}
-		for _, d := range protected {
-			if cleanAbs(d) && overlaps(p, d) {
-				return fmt.Errorf("%s covers or lies in %s, which only root may write: a task that writes there can gain root", p, d)
-			}
+		if err := writablePathProblem(p, protected); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// writablePathProblem checks one ReadWritePaths= entry of a non-root task unit (an account's, or a catalog entry's
+// read_write_paths) on its own. protected are the paths it must not overlap.
+func writablePathProblem(p string, protected []string) error {
+	if !cleanAbs(p) {
+		return errors.New("read_write_paths must be absolute clean paths other than /")
+	}
+	// Non-root task units have PrivateTmp=yes, where such a path does not exist (the unit fails to spawn with
+	// status 226/NAMESPACE), and ProtectHome=yes, which hides home directories.
+	if under(p, "/tmp", "/var/tmp") {
+		return fmt.Errorf("%s is under /tmp or /var/tmp, which a task unit cannot write (PrivateTmp=yes)", p)
+	}
+	if under(p, "/home", "/root", "/run/user") {
+		return fmt.Errorf("%s is under a home directory, which a task unit cannot see (ProtectHome=yes)", p)
+	}
+	for _, d := range protected {
+		if cleanAbs(d) && overlaps(p, d) {
+			return fmt.Errorf("%s covers or lies in %s, which only root may write: a task that writes there can gain root", p, d)
+		}
+	}
+	return nil
+}
+
+// unitDirProblem reports why a non-root catalog entry's working directory cannot be used in a task unit: the unit has
+// PrivateTmp=yes and ProtectHome=yes, so a directory there does not exist for the task (runner-privilege.md 3.3 step 3).
+func (t task) unitDirProblem() error {
+	d := filepath.Clean(t.WorkingDir)
+	if t.root() || !under(d, "/tmp", "/var/tmp", "/home", "/root", "/run/user") {
+		return nil
+	}
+	return fmt.Errorf("the working directory %s is under /tmp, /var/tmp or a home directory, which a task unit cannot see", d)
 }
 
 // hostView is the host state that the host checks read; tests replace it.
@@ -433,6 +472,9 @@ type hostFacts struct {
 	ubuntu bool
 	// staffWrites: /usr/local or /usr/local/bin is group-writable and owned by the staff group.
 	staffWrites bool
+	// runnerUIDs and runnerGIDs are the reserved identity of the runner user (runnerUserName): the uid and primary gid
+	// of its /etc/passwd entries and the gid of its /etc/group entry. Empty when the user does not exist.
+	runnerUIDs, runnerGIDs []uint32
 }
 
 func readHostFacts(h hostView) (hostFacts, error) {
@@ -445,6 +487,12 @@ func readHostFacts(h hostView) (hostFacts, error) {
 		return hostFacts{}, fmt.Errorf("read /etc/passwd to check the account's groups: %w", err)
 	}
 	f := hostFacts{groups: parseGroups(group), passwd: passwd}
+	f.runnerUIDs, f.runnerGIDs = passwdByName(passwd, runnerUserName)
+	for _, g := range f.groups {
+		if g.name == runnerUserName {
+			f.runnerGIDs = append(f.runnerGIDs, g.gid)
+		}
+	}
 	if osRelease, err := h.readFile("/etc/os-release"); err == nil {
 		for _, line := range strings.Split(string(osRelease), "\n") {
 			key, value, _ := strings.Cut(line, "=")
@@ -469,9 +517,38 @@ func readHostFacts(h hostView) (hostFacts, error) {
 	return f, nil
 }
 
-// checkGroups refuses an identity (a configured name, may be empty, a uid and the task's gid) that holds a
-// root-equivalent group, and warns about a group that discloses logs or gives root only on other hosts.
+// passwdByName returns the uids and primary gids of the /etc/passwd entries with the given name.
+func passwdByName(data []byte, name string) (uids, gids []uint32) {
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) < 4 || f[0] != name {
+			continue
+		}
+		u, err1 := strconv.ParseUint(f[2], 10, 32)
+		g, err2 := strconv.ParseUint(f[3], 10, 32)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		uids, gids = append(uids, uint32(u)), append(gids, uint32(g))
+	}
+	return uids, gids
+}
+
+// reservedProblem refuses the runner user's uid or gid as a task identity (runner-privilege.md 2.3).
+func (f hostFacts) reservedProblem(uid, gid uint32) error {
+	if slices.Contains(f.runnerUIDs, uid) || slices.Contains(f.runnerGIDs, gid) {
+		return fmt.Errorf("uid %d gid %d is the identity of the %s user, which is reserved for the runner", uid, gid, runnerUserName)
+	}
+	return nil
+}
+
+// checkGroups refuses an identity (a configured name, may be empty, a uid and the task's gid) that is the reserved
+// runner identity or holds a root-equivalent group, and warns about a group that discloses logs or gives root only on
+// other hosts.
 func (f hostFacts) checkGroups(name string, uid, gid uint32) (warnings []string, err error) {
+	if err := f.reservedProblem(uid, gid); err != nil {
+		return nil, err
+	}
 	names, others := passwdEntries(f.passwd, uid)
 	if name != "" {
 		names = append(names, name)
@@ -626,7 +703,34 @@ func checkAccountHost(h hostView, facts hostFacts, a account, protected []string
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range a.writablePaths() {
+	more, err := checkWritableHost(h, a.writablePaths(), protected)
+	if err != nil {
+		return nil, err
+	}
+	return append(warnings, more...), nil
+}
+
+// checkCatalogHost checks a non-root catalog entry that runs in a task unit against the host: the reserved identity
+// and its groups, its working directory, and its read_write_paths after resolving links. The runner (checkHost, in
+// the launcher model) and the launcher (launcher/2 start) apply it alike.
+func checkCatalogHost(h hostView, facts hostFacts, t task, protected []string) (warnings []string, err error) {
+	warnings, err = facts.checkGroups("", t.UID, t.GID)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.unitDirProblem(); err != nil {
+		return nil, err
+	}
+	more, err := checkWritableHost(h, t.ReadWritePaths, protected)
+	if err != nil {
+		return nil, err
+	}
+	return append(warnings, more...), nil
+}
+
+// checkWritableHost checks the ReadWritePaths= of a non-root task unit after resolving links (systemd follows them).
+func checkWritableHost(h hostView, paths, protected []string) (warnings []string, err error) {
+	for _, p := range paths {
 		real, err := h.resolve(p)
 		if err != nil {
 			continue
@@ -705,11 +809,21 @@ func (c config) checkHost(h hostView) (refused hostRefusals, warnings []string) 
 			}
 		case factsErr != nil:
 			err = factsErr
+		case c.Execution.catalogLauncher():
+			// The entry runs in its own task unit: the launcher applies the same checks at every start.
+			var ws []string
+			ws, err = checkCatalogHost(h, facts, t, protected)
+			for _, line := range ws {
+				warnings = append(warnings, fmt.Sprintf("catalog entry %q: %s", t.ID, line))
+			}
 		default:
 			var ws []string
 			ws, err = facts.checkGroups("", t.UID, t.GID)
 			for _, line := range ws {
 				warnings = append(warnings, fmt.Sprintf("catalog entry %q: %s", t.ID, line))
+			}
+			if len(t.ReadWritePaths) > 0 {
+				warnings = append(warnings, fmt.Sprintf("catalog entry %q: read_write_paths takes effect only with execution.catalog_exec \"launcher\"", t.ID))
 			}
 		}
 		if err != nil {

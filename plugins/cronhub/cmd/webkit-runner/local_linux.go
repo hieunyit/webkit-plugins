@@ -562,8 +562,8 @@ func (s *localScheduler) startLocked(ctx context.Context, job *localJobState, ti
 			return noCatalogTask, *refused
 		}
 		limit = time.Duration(min(job.runLimitSeconds(&t), s.r.config.Execution.maxRun())) * time.Second
-		if s.r.rootCatalog(t) {
-			q, refused := s.r.prepareManaged(ctx, managedPlan{id: event, jobID: job.JobID, runAs: runAsRoot, catalog: &t, limit: limit})
+		if s.r.catalogViaLauncher(t) {
+			q, refused := s.r.prepareManaged(ctx, managedPlan{id: event, jobID: job.JobID, runAs: catalogRunAs(t), catalog: &t, limit: limit})
 			if refused != nil {
 				return noCatalogTask, *refused
 			}

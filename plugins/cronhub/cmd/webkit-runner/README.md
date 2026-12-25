@@ -369,6 +369,9 @@ commands above (for a runner before 0.6 it prints the wait-then-restart command 
 
 ### Upgrade notes
 
+* **Catalog through the launcher (opt-in).** Nothing changes unless `runner.json` sets `execution.catalog_exec` to
+  `"launcher"` (see "Catalog tasks through the launcher"). That member and a catalog entry's `read_write_paths` make an
+  older runner and launcher refuse the whole file: before any downgrade, remove them from `runner.json` first.
 * **Runner sandbox hardening (2026-12-24).** Before installing, check the
   configuration against the new account rules under "Managed scripts and root
   tasks". A writable path over a root-owned tree makes the configuration
@@ -613,10 +616,77 @@ any task unit that belongs to no running task.
 
 When the launcher does not answer (socket missing, stopped, another schema version, a failed sweep), the runner
 advertises `launcher: false`, stops offering `managed_script/1` and root, reports Local script and root ticks
-`policy_denied` with reason `launcher_unavailable`, and checks again every 30 s. Catalog tasks are not affected, and a
-running task can still be stopped through the exec socket. The center shows the incident `runner_launcher_unavailable`
+`policy_denied` with reason `launcher_unavailable`, and checks again every 30 s. Catalog tasks are not affected (except
+with `catalog_exec: "launcher"`, below), and a running task can still be stopped through the exec socket. The center shows the incident `runner_launcher_unavailable`
 while such a runner is the target of an active script revision. The launcher can be restarted or upgraded without a
 drain: running task units are separate units held by the runner.
+
+### Catalog tasks through the launcher (opt-in)
+
+By default the runner starts catalog entries itself: it drops to the entry's uid and gid in its own process tree,
+which is why `webkit-runner.service` holds `CAP_SETUID` and `CAP_SETGID` (`docs/architecture/runner-privilege.md`
+explains why that has to end). A pilot machine can instead run every catalog entry in its own `cronhub-task-<id>`
+unit, exactly as root entries and scripts run:
+
+```json
+"execution": { "catalog_exec": "launcher" },
+"tasks": [
+  { "id": "report.health", "version": "1.0.0", "policy_id": "report-readonly", "policy_version": "1.0.0",
+    "executable": "/usr/local/libexec/cronhub/report-v1", "working_directory": "/var/lib/report-jobs",
+    "uid": 1901, "gid": 1901, "timeout_seconds": 30, "read_write_paths": ["/var/lib/report-jobs/out"] }
+]
+```
+
+* `catalog_exec` is `"in_process"` (the default) or `"launcher"`. The runner reads it at start; this release never
+  picks `"launcher"` by itself. Neither `managed_scripts` nor `allow_root` is needed for non-root entries.
+* Run `webkit-runner setup` after setting it: setup installs the launcher when `catalog_exec` is `"launcher"`, as it
+  does for scripts and root. Restart the launcher after every package upgrade
+  (`systemctl try-restart cronhub-task-launcher.service`): an older launcher process answers `unsupported_version` to the
+  runner's probe in the new protocol, and the runner treats that as "launcher unavailable". If the launcher is replaced
+  by an older one between a successful probe and a start (a downgrade in mid-run), that older launcher answers the start
+  `malformed` (it does not know the `task` member) and the run is reported `failed`; the runner marks the launcher unavailable at once and rechecks
+  it, and that probe gets `unsupported_version`. Lowering an entry's `timeout_seconds` needs a runner restart: until
+  then its runs fail with `deadline`.
+* Right after every runner start in this model, until the first probe in the new protocol has succeeded (normally a
+  second or two), the runner withholds its catalog and the center may show `runner_launcher_unavailable` briefly.
+* The runner asks the launcher with the catalog key only (task and policy id and version). The launcher looks the
+  entry up in its own reading of `runner.json` and takes the uid, gid, root flag, writable paths and limits from it;
+  the task helper in the unit reads the entry again before it drops its identity and runs the entry's executable,
+  arguments and working directory with the fixed `PATH` and `LANG`. A runner that asks for anything else is refused,
+  so a compromised runner can start configured entries only, as configured. On such a machine the launcher also refuses
+  the older catalog start in which the runner names the executable (`config_refused`), root entries included. An
+  in-process runner that is still draining when `catalog_exec` is switched on therefore gets its root catalog starts
+  refused until it restarts, which the switch needs anyway.
+* `runner.json` is read by the launcher and again by the task helper. Between the two reads it is root-owned and not
+  attacker-controlled; the helper re-checks the entry's uid, gid and executable, not the directory and group checks the
+  launcher made a moment earlier.
+* **Writable paths.** A task unit has `ProtectSystem=strict`, a private `/tmp` and `ProtectHome=yes`, and a
+  `ReadWritePaths=` override on `webkit-runner.service` does **not** reach it. Give each non-root entry that writes
+  files its own `read_write_paths` (at most 16; the working directory is not writable unless listed). They are checked
+  like an account's: no path under `/tmp`, `/var/tmp`, `/home`, `/root` or `/run/user`, none at, under or above a
+  protected tree (see "Opt in"), and the same check where each path resolves at runner start and at every launch. A
+  root entry may not have `read_write_paths` (a root unit writes everywhere). With `in_process` the member is accepted
+  and has no effect (the runner logs a warning).
+* An entry whose working directory is under `/tmp`, `/var/tmp` or a home directory cannot run in a unit and is
+  disabled at start (`config_refused`), as is an entry whose uid or gid is that of a `webkit-runner` user or group, if
+  one exists on the host (reserved for the runner), or whose groups are root-equivalent (as for accounts).
+* **Limits.** Each run gets its own `MemoryMax=` and `TasksMax=` from `execution.limits` (`non_root` or `root`): 80 % of
+  the host's RAM by default, swap allowed, 256 tasks non-root and 1024 root. Catalog runs no longer share the runner's
+  cgroup, so `catalog-concurrency.conf` is not needed and its start-time check is skipped. Catalog revisions carry no
+  per-job `memory_max` yet.
+* **Root entries** (`uid: 0`) still need `allow_root` and a job id, and obey `deny-root` and `allow_root.job_ids`;
+  `deny-scripts` touches no catalog entry. Non-root entries get the bus hiding of non-root scripts.
+* Output capture, kill, timeout and `RuntimeMaxSec=` are those of scripts (head and tail kept for runs over an hour).
+  Without the launcher (or with an old one) the runner withholds every catalog entry from the heartbeat, reports Local
+  catalog ticks `policy_denied` with reason `launcher_unavailable`, and runs nothing in process.
+* The heartbeat carries `catalog_launcher/1` while this model is selected, whether the launcher is up or not, and
+  `task_launcher/1` while the launcher answers in the new protocol; a machine that did not opt in to scripts or root
+  sends no profile member beyond `slots` and `max_run_seconds`.
+
+**Rollback.** An older runner and an older launcher refuse a `runner.json` that has `catalog_exec` or any
+`read_write_paths` in a catalog entry. Roll back in this order: drain; **remove those members from `runner.json`
+first**; install the older binary; restart the launcher, then the runner. Move writable paths back into a
+`ReadWritePaths=` override of `webkit-runner.service` if the entries still need them in process.
 
 ### Kill switch
 

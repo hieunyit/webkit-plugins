@@ -11,7 +11,7 @@ import (
 )
 
 // `webkit-runner setup` installs and enables the task launcher's socket only when runner.json opts in to managed
-// scripts or root, and disables and removes it otherwise (docs/architecture/managed-scripts.md 4.4, "Opt-in
+// scripts or root, or sets execution.catalog_exec "launcher", and disables and removes it otherwise (docs/architecture/managed-scripts.md 4.4, "Opt-in
 // packaging"). The unit texts are the files in packaging/ (a test keeps them equal). Without the launcher the runner
 // advertises neither managed scripts nor root.
 
@@ -27,7 +27,7 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
-	if !cfg.Execution.optedIn() {
+	if !cfg.Execution.needsLauncher() {
 		installed := false
 		for _, path := range []string{socket, service} {
 			if _, err := os.Lstat(path); err == nil {
@@ -35,7 +35,7 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 			}
 		}
 		if !installed {
-			fmt.Fprintln(out, "runner.json opts in to neither managed scripts nor root: the task launcher is not installed")
+			fmt.Fprintln(out, "runner.json opts in to neither managed scripts nor root, and catalog_exec is not launcher: the task launcher is not installed")
 			return nil
 		}
 		if err := systemctl("disable", "--now", launcherSocketUnit, launcherServiceUnit); err != nil {
@@ -49,7 +49,7 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 		if err := systemctl("daemon-reload"); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "runner.json opts in to neither managed scripts nor root: the task launcher was disabled and removed")
+		fmt.Fprintln(out, "runner.json opts in to neither managed scripts nor root, and catalog_exec is not launcher: the task launcher was disabled and removed")
 		return nil
 	}
 	changed := false
@@ -78,7 +78,7 @@ func runSetup(cfg config, configPath, unitDir string, systemctl func(args ...str
 			return err
 		}
 	}
-	fmt.Fprintln(out, "the task launcher socket is installed and enabled (managed scripts or root are opted in)")
+	fmt.Fprintln(out, "the task launcher socket is installed and enabled (managed scripts or root are opted in, or catalog_exec is launcher)")
 	return nil
 }
 

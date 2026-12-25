@@ -65,9 +65,10 @@ var (
 
 func TestSetupInstallsTheLauncherForAMachineThatOptedIn(t *testing.T) {
 	for name, e := range map[string]executionConfig{
-		"managed scripts": {ManagedScripts: true},
-		"allow_root only": {AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}},
-		"both":            fullExecution(),
+		"managed scripts":                   {ManagedScripts: true},
+		"allow_root only":                   {AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}},
+		"both":                              fullExecution(),
+		"catalog through the launcher only": {CatalogExec: catalogExecLauncher},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSetupRun(t)

@@ -167,7 +167,8 @@ func (f *launcherFixture) setConfig(edit func(c *config)) {
 	edit(&f.cfg)
 }
 
-// do sends one raw request and returns the decoded reply. Every reply must carry v=1.
+// do sends one raw request and returns the decoded reply. Every reply must carry v=1, except the reply to a launcher/2
+// request that decoded, which carries v=2.
 func (f *launcherFixture) do(raw string) launcherReply {
 	f.t.Helper()
 	client, err := net.DialUnix("unix", nil, f.ln.Addr().(*net.UnixAddr))
@@ -194,8 +195,12 @@ func (f *launcherFixture) do(raw string) launcherReply {
 	if err := decodeJSON(strings.NewReader(string(line)), &reply); err != nil {
 		f.t.Fatalf("invalid reply %q: %v", line, err)
 	}
-	if reply.V != 1 {
-		f.t.Fatalf("reply without v=1: %q", line)
+	want := launcherSchema
+	if strings.HasPrefix(raw, `{"v":2,`) && reply.Error != launcherErrMalformed && reply.Error != launcherErrTooLarge && reply.Error != launcherErrPeer {
+		want = launcherSchemaV2
+	}
+	if reply.V != want {
+		f.t.Fatalf("reply without v=%d: %q", want, line)
 	}
 	return reply
 }
@@ -432,7 +437,7 @@ func TestLauncherRefusesMalformedRequests(t *testing.T) {
 		{"trailing second object", `{"v":1,"op":"list"}{"v":1,"op":"list"}`, launcherErrMalformed},
 		{"trailing garbage", `{"v":1,"op":"list"} x`, launcherErrMalformed},
 		{"wrong type", `{"v":"1","op":"list"}`, launcherErrMalformed},
-		{"v 2", `{"v":2,"op":"list"}`, launcherErrVersion},
+		{"v 3", `{"v":3,"op":"list"}`, launcherErrVersion},
 		{"v 0", `{"v":0,"op":"list"}`, launcherErrVersion},
 		{"v missing", `{"op":"list"}`, launcherErrVersion},
 		{"null", `null`, launcherErrMalformed},
