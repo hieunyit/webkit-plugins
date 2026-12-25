@@ -1,0 +1,32 @@
+source: compose.log; kept lines: 32 (gzipped in server-logs.log.gz)
+job failed: 0
+job panicked: 0
+job lease lost: 0
+plugin_unavailable: 0
+audit/backpressure/not chained: 0
+http 5xx request lines: 0
+other WARN/ERROR: 32
+
+message counts per replica (all lines):
+   54006 webkit2 http request
+   28817 webkit http request
+    1174 webkit human_tx authorized
+       2 webkit2 db connection budget
+       2 webkit2 listening
+       2 webkit2 ops listening
+       2 webkit db connection budget
+       2 webkit listening
+       2 webkit ops listening
+       1 webkit security alert: bulk read over 20000 records/hour
+       1 webkit2 job lease expired: its worker is gone
+
+http request status per replica (compose.log only):
+    4019 webkit 200
+     604 webkit 201
+   24182 webkit 204
+       6 webkit 404
+       6 webkit 422
+    4422 webkit2 200
+   49566 webkit2 204
+       9 webkit2 404
+       9 webkit2 422
