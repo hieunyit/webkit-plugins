@@ -1,0 +1,15 @@
+      1 2026/12/25 01:45:25 task launcher does not support per-job memory limits (an older launcher process? restart cronhub-task-launcher.service): not advertising memory_max/1
+      1 2026/12/25 01:45:25 task launcher unavailable (the task launcher does not answer launcher/2 (an older launcher process? restart cronhub-task-launcher.service)): managed scripts and root tasks are neither offered nor started
+      1 2026/12/25 01:46:00 task 2895cd09-a057-45fc-9066-aedd69373572: the task launcher is unavailable (the task launcher does not answer launcher/2 (an older launcher process? restart cronhub-task-launcher.service))
+--- launcher service
+Stopping cronhub-task-launcher.service - CronHub task launcher...
+cronhub-task-launcher.service: Deactivated successfully.
+Stopped cronhub-task-launcher.service - CronHub task launcher.
+Started cronhub-task-launcher.service - CronHub task launcher.
+cronhub-task-launcher.service: PrivateNetwork=yes is configured, but the kernel does not support or we lack privileges for network namespace, proceeding without.
+2026/12/25 01:45:02 launcher: serving launcher/1 for /system.slice/webkit-runner.service (systemd 255)
+2026/12/25 01:45:25 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+2026/12/25 01:45:25 launcher: op=features attempt=- kind=- job=- account=- outcome=unsupported_version
+2026/12/25 01:45:55 launcher: op=list attempt=- kind=- job=- account=- outcome=ok
+2026/12/25 01:45:55 launcher: op=features attempt=- kind=- job=- account=- outcome=unsupported_version
+--- old binary: usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]); webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only

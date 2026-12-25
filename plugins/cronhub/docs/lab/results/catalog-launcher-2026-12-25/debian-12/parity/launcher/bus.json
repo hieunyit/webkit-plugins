@@ -1,0 +1,6 @@
+{
+ "exit_code": 0,
+ "log": "uid=1000\n/run/dbus=present\n/run/dbus/system_bus_socket=absent\n/run/systemd/private=absent\nbus-socket=none\ndbus-dir: mode=0 owner=root entries=[ls: cannot open directory '/run/dbus': Permission denied ]\ncredentials cronhub-task-launcher.sock dbus initctl lab-center lock log mount sendsigs.omit.d shm systemd user utmp webkit-runner \n",
+ "log_truncated": false,
+ "status": "succeeded"
+}
