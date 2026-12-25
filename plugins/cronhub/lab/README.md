@@ -44,3 +44,7 @@ Bind-mounting the host `/sys/fs/cgroup` is NOT used: it defeats the cgroup names
 ## Catalog through the launcher (`catalog/`)
 
 `catalog/run.sh` runs the product `webkit-runner` with `execution.catalog_exec` set to `in_process` and `launcher` in the same container: parity, the L8 helper read, advertisement, the pre-#47 launcher, bus hiding and the Q11 latency gate (`docs/lab/catalog-launcher-lab-2026-12-25.md`). It reuses the fake center of `r3r4/`. Containers and images are `cronhub-p1lab-*`.
+
+## Phase 3 harness (`phase3/`)
+
+`phase3/run.sh` runs the Phase 3 proofs (runner as the non-root `webkit-runner`): baseline probes from the current and the Phase 2 unit, fixture runs of the Phase 3 unit, and product proofs that skip with `SKIP: needs 3A/3B/3C` until the runner has `setup --runner-user` / `migrate-state`. Containers and images are `cronhub-p3lab-*`, results in `docs/lab/results/phase3/`. Fixtures: `units/webkit-runner.service.d/`, `units/cronhub-task-launcher.socket.d/`, `units/tmpfiles.d/`. Plan, matrix and baseline: `docs/lab/phase3-lab-plan.md`.
