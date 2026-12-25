@@ -195,3 +195,34 @@ func TestInitWarnsOnAPoolTooSmallToGate(t *testing.T) {
 		}
 	}
 }
+
+// E1 (CH14): the manifest declares the plugin pool, and the gate admits pool-1 transactions of it. 8 is also the default
+// ceiling plugins.max_db_pool of Webkit, so the declared value is the effective one without a core change. Changing it
+// changes the approval hash (limits are part of it): the operator must approve again, see README.md.
+func TestManifestDeclaresDBPool8(t *testing.T) {
+	manifest, err := module.ParseManifest((&Plugin{}).Manifest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := manifest.Limits.DBPool; got != 8 {
+		t.Fatalf("limits.db_pool = %d, want 8 (7 gate slots per replica, 16 connections for two replicas)", got)
+	}
+	if got := manifest.Limits.Concurrency; got != 0 {
+		t.Logf("limits.concurrency = %d (E2 only after a measured need)", got)
+	}
+}
+
+func TestGateAdmitsPoolMinusOneOfTheDeclaredPool(t *testing.T) {
+	manifest, err := module.ParseManifest((&Plugin{}).Manifest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := int32(manifest.Limits.DBPool)
+	db := gatePool(t, testdb.Reset(t), pool)
+	p := &Plugin{}
+	p.deps.DB = db
+	p.deps.Tx = testControlTx{db}
+	if got, want := cap(p.txGate()), int(pool)-1; got != want || got != 7 {
+		t.Fatalf("gate capacity = %d, want pool-1 = %d (7)", got, want)
+	}
+}
