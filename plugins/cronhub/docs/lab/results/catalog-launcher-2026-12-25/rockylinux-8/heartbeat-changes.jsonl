@@ -1,0 +1,18 @@
+{"at": "2026-12-25T03:01:04.074753Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T03:01:04.225578Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:01:23.758848Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": false, "tasks": 9}
+{"at": "2026-12-25T03:01:29.759939Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:01:39.556358Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:01:57.438025Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": false, "tasks": 9}
+{"at": "2026-12-25T03:02:01.438242Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:02:09.585678Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T03:02:09.639676Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:02:41.772554Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T03:03:12.265781Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:04:12.484157Z", "launcher_caps": ["catalog_launcher/1"], "profile_launcher": false, "profile_root": false, "tasks": 0}
+{"at": "2026-12-25T03:05:12.600470Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:06:29.444646Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:07:21.031532Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:08:37.242605Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:10:22.503877Z", "launcher_caps": ["catalog_launcher/1", "task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}
+{"at": "2026-12-25T03:12:56.644079Z", "launcher_caps": ["task_launcher/1"], "profile_launcher": true, "profile_root": true, "tasks": 11}

@@ -198,7 +198,7 @@ in the runner process; it needs its own unit or the launcher model.
 
 ### 2.2 Option A: runner keeps uid 0, holds no capabilities
 
-`webkit-runner.service` gets `CapabilityBoundingSet=` (empty; in Phase 2 through the drop-in of §3.1) and keeps `User=root`, the bus hiding, the ptrace-class
+`webkit-runner.service` gets `CapabilityBoundingSet=` (empty; in Phase 2 through the drop-in of §3.1) stays root (it sets no `User=`; managed-scripts.md 4.4 "systemd 255"), keeps the bus hiding, the ptrace-class
 filter and the self-check. The in-process catalog path is removed or disabled on systemd hosts.
 
 - **Closes the finding.** Without `CAP_SETUID`/`CAP_SETGID` the runner's fsuid is 0 for good. `/proc/<pid>/root` of a
@@ -240,7 +240,7 @@ filter and the self-check. The in-process catalog path is removed or disabled on
 `webkit-runner.service` gets `User=webkit-runner`, `Group=webkit-runner` (a system user, `useradd --system --no-create-home --shell /usr/sbin/nologin`; there is
 no deb or rpm today, so `packaging/postinst` creates it idempotently and the README gives the same command for manual
 installs; whether its uid must be the same on every host is Q12), `CapabilityBoundingSet=` (empty). The launcher is the
-only root CronHub service that is always present. Root work happens only in task units.
+only root CronHub service that is always present. Root work happens only in task units. `User=webkit-runner` with an empty bounding set is not affected by the systemd 255 `CAP_SETUID` drop (the runner holds no capability). `TestShippedUnitsSetNoUserOrGroup` then allows `User=webkit-runner`/`Group=webkit-runner` on the runner unit only and keeps refusing them on the launcher.
 
 - **Closes the finding and most of T25.** A non-root runner fails the uid comparison against every root process and
   every other user's process. It cannot take another fsuid. systemd refuses it unit management even if it reached the
@@ -616,8 +616,8 @@ stays `in_process` until Phase 2.
   `NoNewPrivileges=` and a seccomp filter that way. `in_process` cannot work there, and Q11 passed on all seven
   distros, so the runner still selects `launcher`, but logs a warning at every start naming the cause and the fix
   (remove `User=`/`Group=` from the unit). The exit-8 message names the same cause instead of `--undo`, and plain
-  `setup` warns about `User=`/`Group=` and fails when `in_process` is pinned with them. The shipped units drop `User=`
-  in a separate PR.
+  `setup` warns about `User=` (PR #55's `warnRunnerUser`) and fails when `in_process` is pinned with it. PR #55
+  removed `User=`/`Group=` from the shipped units.
 - **`webkit-runner setup --catalog-launcher`** (`setup_flip_linux.go`): runs the `--check` checks (now also: `runner.json`
   must not pin `catalog_exec: "in_process"`); on any FAIL writes nothing and exits non-zero. On PASS installs
   `webkit-runner.service.d/10-catalog-launcher.conf` (`CapabilityBoundingSet=` and `AmbientCapabilities=` empty),

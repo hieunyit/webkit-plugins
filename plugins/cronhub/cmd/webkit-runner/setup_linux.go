@@ -39,7 +39,7 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
 	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
 	// that refusal.
-	userSet := warnRunnerUser(deps, out)
+	userSet := runnerUnitUser(deps)
 	if cfg.Execution.CatalogExec == catalogExecInProcess {
 		if _, err := os.Lstat(catalogLauncherDropInPath(unitDir)); err == nil {
 			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s is installed: the runner has no CAP_SETUID and would refuse to start. "+
@@ -110,32 +110,22 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		}
 	}
 	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
+	warnRunnerUser(deps, out)
 	warnReadWriteOverrides(cfg, deps, out)
 	return nil
 }
 
-// warnRunnerUser warns when the runner unit sets User= or Group= (as systemd resolved it): on systemd 255 such a unit,
-// with NoNewPrivileges= and a seccomp filter, starts the runner without CAP_SETUID in its effective set, so the runner
-// runs the catalog through the launcher (and refuses catalog_exec "in_process"). It returns the settings it found, ""
-// when none or when systemd cannot be asked.
-// TODO(reconcile with PR #55, which adds the same helper and removes User=root from the shipped units).
-func warnRunnerUser(deps setupDeps, out io.Writer) string {
-	var set []string
-	for _, property := range []string{"User", "Group"} {
-		v, err := deps.show(property, runnerUnit)
-		if err != nil {
-			continue
-		}
-		if v = strings.TrimPrefix(strings.TrimSpace(v), property+"="); v != "" {
-			set = append(set, property+"="+v)
-		}
-	}
-	if len(set) == 0 {
+// runnerUnitUser returns "User=<name>" when the runner unit sets User= (as systemd resolved it), "" when it does not or
+// systemd cannot be asked. warnRunnerUser (setup_check_linux.go) prints the full explanation; this is the guard's test.
+func runnerUnitUser(deps setupDeps) string {
+	v, err := deps.show("User", runnerUnit)
+	if err != nil {
 		return ""
 	}
-	which := strings.Join(set, " ")
-	fmt.Fprintf(out, "warning: %s sets %s: %s\n", runnerUnit, which, causeSystemd255)
-	return which
+	if v = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "User=")); v != "" {
+		return "User=" + v
+	}
+	return ""
 }
 
 func writeUnitFile(path, text string) error {

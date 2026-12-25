@@ -802,7 +802,7 @@ func launcherDouble(generation string) *fakeLauncher {
 }
 
 func TestAdvertisementMatrix(t *testing.T) {
-	base := []string{slotsCapability, longRunCapability}
+	base := []string{slotsCapability, longRunCapability, cancelSignalCapability}
 	keys := func(s *scriptRunner) []string {
 		var out []string
 		for _, k := range s.catalogKeys() {

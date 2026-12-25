@@ -1,0 +1,6 @@
+{
+ "exit_code": 3,
+ "log": "about to fail\noops\n",
+ "log_truncated": false,
+ "status": "failed"
+}

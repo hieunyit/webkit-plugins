@@ -521,3 +521,22 @@ func TestLauncherRefusesTheFeaturesProbeFromAnAdminShell(t *testing.T) {
 		t.Fatalf("the runner's cgroup is refused: %+v %v", r, err)
 	}
 }
+
+func TestSetupWarnsWhenTheRunnerUnitSetsUser(t *testing.T) {
+	cfg := config{Tasks: []task{catalogTask("a")}}
+	s := newSetupRun(t)
+	if err := runSetup(cfg, shippedConfigPath, s.deps(), &s.out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s.out.String(), "User=") {
+		t.Fatalf("unexpected warning: %q", s.out.String())
+	}
+	s2 := newSetupRun(t)
+	s2.setProp("User", "root")
+	if err := runSetup(cfg, shippedConfigPath, s2.deps(), &s2.out); err != nil {
+		t.Fatal(err)
+	}
+	if got := s2.out.String(); !strings.Contains(got, "sets User=root") || !strings.Contains(got, "CAP_SETUID") {
+		t.Fatalf("output %q", got)
+	}
+}

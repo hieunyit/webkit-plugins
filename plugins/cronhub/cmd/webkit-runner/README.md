@@ -252,8 +252,20 @@ the request, so the runner and server clocks do not need to agree.
 | --- | --- |
 | Accepted | Lease restored to 2 minutes from the server clock; the next renewal is due in a third of that. |
 | Network error, timeout, 408, 429, 5xx, 401, unusable body | Retried with the same event and number, sooner than the regular interval (1 s growing to 15 s) but never later than half of the remaining lease. If the lease runs out first the attempt is lost. |
-| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown`. The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
+| 409 `lease_lost`, `lease_expired`, `lease_limit_reached`, `lease_revoked`, `renewal_out_of_order`, or any other definite 4xx | The attempt is lost: the runner kills the task's process group and reports `unknown` (see below for the one exception, an operator cancel). The result stays in the spool under the usual rules, so a late result can still resolve the attempt. |
 | 404 or 405 without the `not_found` code (a server without the route) | Not renewed; the attempt keeps its original 2-minute lease, as before this feature. |
+
+An operator cancel is the one exception: it leaves the attempt in
+`cancel_requested`, where renewal answers 409 `lease_lost` but check answers
+`canceled`. After a `lease_lost` the runner makes one check before it kills the
+task. The runner advertises `cancel_signal/1`, and a server that knows it adds
+`cancel_requested` to the check answer: true only for an explicit operator
+cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
+attempt that reconcile already made `unknown`, a revocation, an expired lease)
+or a failed check it ends `unknown`. A server that does not send the member
+keeps the previous rule: `canceled` alone ends `cancelled`. `lease_expired`,
+`lease_revoked` and the other refusals never consult the check. The periodic
+check is unchanged: it stops the run on `canceled`, whatever the cause.
 
 Upgrade the server first: a runner configured with tasks longer than 120 s
 needs a server that offers renewal. Older runners are unaffected by it.
@@ -470,10 +482,10 @@ ships per distribution only once the Q11 latency gate has passed there, so until
        -p User=<task-user> <executable> <args>
      ```
 
-  The package replaces the unit file, so `systemctl daemon-reload` is part of
-  the usual drain, install and start. A copied unit under
-  `/etc/systemd/system/` overrides the packaged one and needs the lines added
-  by hand. The runner refuses to start without them (status 7).
+  The runner unit is installed by hand or by configuration management (nothing
+  replaces it on upgrade), so replace it with this release's copy and run
+  `systemctl daemon-reload` as part of the usual drain, install and start. An
+  older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer
   than one hour (it never offers a revision it does not know the runner can carry).
 
@@ -768,16 +780,16 @@ when the process lacks `CAP_SETUID` in its effective set; otherwise `in_process`
 launcher (...)`). With `catalog_exec: "in_process"` and no `CAP_SETUID` it refuses to start with **exit status 8**,
 which the unit lists in `RestartPreventExitStatus=` (a restart gets the same capability set); the message names the
 cause and the way out (remove the member, or undo the switch; or, in the systemd 255 case below, remove `User=`/`Group=`
-from the unit). Plain `webkit-runner setup` fails on the same combinations (the drop-in, or `User=`/`Group=` on the
-unit, with `in_process` pinned), so the post-install script never restarts a runner into that refusal.
+from the unit). Plain `webkit-runner setup` fails on the same combinations (the drop-in, or `User=` on the runner unit,
+with `in_process` pinned), so the post-install script never restarts a runner into that refusal.
 
-**systemd 255 note.** On systemd 255 a unit that sets `User=` (even `User=root`) together with `NoNewPrivileges=` and a
-seccomp filter starts the runner without `CAP_SETUID` in its effective set, although the bounding set still holds it.
-In-process catalog execution cannot work then, so a runner without `catalog_exec` selects the launcher model there too,
-but logs at every start: `WARNING: ... the unit sets User= with NoNewPrivileges and a seccomp filter; systemd 255 drops
-CAP_SETUID; remove User=/Group= from webkit-runner.service ...; running the catalog through the launcher meanwhile`.
-Remove `User=` and `Group=` from `webkit-runner.service` (and any drop-in): the service runs as root without them.
-`webkit-runner setup` warns while the unit sets either. After the switch `catalog-concurrency.conf` is no longer needed. The launcher refuses the older catalog start in which
+**A unit with `User=` on systemd 255** (see "systemd 255 note" below) starts the runner without `CAP_SETUID` in its
+effective set, although the bounding set still holds it. In-process catalog execution cannot work then, so a runner
+without `catalog_exec` selects the launcher model there too, but logs at every start: `WARNING: ... the unit sets User=
+with NoNewPrivileges and a seccomp filter; systemd 255 drops CAP_SETUID; remove User=/Group= from webkit-runner.service
+...; running the catalog through the launcher meanwhile`. The fix is the one in that note.
+
+After the switch `catalog-concurrency.conf` is no longer needed. The launcher refuses the older catalog start in which
 the runner names the executable (`config_refused`) on such a machine too: while the drop-in exists, or when the
 requesting runner process lacks `CAP_SETUID` (or either cannot be checked), not only when `runner.json` sets
 `catalog_exec: "launcher"`.
@@ -820,6 +832,20 @@ attempt as `failed`, `killed` or `unknown`; it can never report a success it did
 systemd 239 or later. Proven in containers on Ubuntu 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 with cgroup v2
 (`docs/lab/r3r4-lab-2026-12-24.md`); cgroup v1 or hybrid hosts (Rocky 8 default, Ubuntu 20.04 default) and SELinux
 enforcing still need a VM proof. A host without systemd (containers) runs catalog tasks only.
+
+### systemd 255 note (Ubuntu 24.04)
+
+The shipped units must not set `User=` or `Group=` (`webkit-runner.service`, `cronhub-task-launcher.service`). On systemd 255
+(Ubuntu 24.04), `User=`, even `User=root`, together with `NoNewPrivileges=yes` and any seccomp-based setting drops `CAP_SETUID`
+from the runner's permitted set, and the catalog uid drop fails with `setresuid failed: Operation not permitted`. A system
+service runs as root without it. If you keep your own copy of the unit or a drop-in, do not add `User=`. Check the running
+runner (bit 7, `CAP_SETUID`, must be set; `...e0` with the shipped bounding set):
+
+```sh
+grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status
+```
+
+A host with the old units: the runner unit is the one that matters, and no post-install step replaces it (it is installed by hand or by your configuration-management tool under `/etc/systemd/system/`). Replace `/etc/systemd/system/webkit-runner.service` with this release's copy, run `systemctl daemon-reload`, then restart the runner through a drain (Drain and upgrade runbook). The launcher units are rewritten by `webkit-runner setup --config /etc/webkit-runner/runner.json`, which the package's post-install script runs; `webkit-runner setup --catalog-launcher --check` reports a launcher unit that differs from this release. Then check `CapPrm` as above. Plain `setup` also warns when the runner unit sets `User=`.
 
 ### Known limits on cgroup v1 and older kernels
 
