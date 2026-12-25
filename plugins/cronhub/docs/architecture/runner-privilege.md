@@ -828,12 +828,20 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     last path component is `webkit-runner.service`, so a custom `Slice=` counts; on cgroup v1 the `name=systemd` line is read;
     exit status 8, in `RestartPreventExitStatus=`). The container exemption is decided (§4) and has **one signal**: plain
     `setup`, which runs as root outside the sandbox, records the verdict (`/run/systemd/container`, `/.dockerenv`, or
-    `container=` in PID 1's environment) in `/etc/webkit-runner/container` (root-owned, 0644; the container type on the first line and the content of `/etc/machine-id` on the second, so the runner ignores a marker that came along in a cloned image until `setup` rewrites it) and
+    `container=` in PID 1's environment) in `/etc/webkit-runner/container` (root-owned, 0644; the container type on the first line and the content of `/etc/machine-id` on the second, so the runner ignores a marker that came along in a cloned image) and
     removes the file on a host that is not a container; setup fails if it cannot write it for a container. The runner reads the file
     with the trusted-file rules (root-owned regular file, not writable by others, root-owned directories), so a non-root runner
     cannot forge it, plus `/.dockerenv` for the image. The live signals cannot be used inside the unit (`/run/systemd` is hidden,
     `/proc/1/environ` needs ptrace access, and system containers have no `/.dockerenv`). A missing or untrusted marker means
-    "not a container" (fail closed). Setup's own gate uses the same verdict it has just recorded. The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
+    "not a container" (fail closed). Setup's own gate uses the same verdict it has just recorded. **The marker is refreshed at every
+    runner start:** plain `setup` installs the drop-in `webkit-runner.service.d/05-record-container.conf` with
+    `ExecStartPre=-+/usr/local/bin/webkit-runner setup --record-container`. The `+` runs it as root outside the sandbox, so a
+    cloned, re-templated or machine-id-regenerated container has a current marker before the runner reads it; the `-` means a
+    failing refresh never blocks the start (the marker is then stale or missing and the fail-closed rules apply). The hidden
+    `--record-container` only computes the verdict and syncs the marker: it calls no `systemctl`, loads no `runner.json`,
+    is idempotent and quiet when the marker is current, and exits non-zero (ignored by the `-`) when it cannot write it. The drop-in
+    sets no `ReadWritePaths=`, user or capability, so the Phase 2 and Phase 3 checks and the launcher signals ignore it. The
+    machine-id binding is kept as defence in depth: it covers the one case the refresh cannot, a clone whose refresh failed. The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
     release), not a check of the Phase 3 drop-in: a drop-in check would leave exactly the hosts that did not flip (pinned
     `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
     is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or

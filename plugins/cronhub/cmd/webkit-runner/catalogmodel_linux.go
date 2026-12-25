@@ -157,6 +157,61 @@ func containerAtRuntime() bool {
 	return containerExistsFn("/.dockerenv")
 }
 
+// The marker is refreshed at every start of the runner, not only by `setup`: plain setup installs the drop-in below, whose
+// ExecStartPre=-+ runs `webkit-runner setup --record-container` as root outside the sandbox (the `+`), so a container
+// that was cloned, re-templated or had its machine-id regenerated has a current marker before the runner reads it. The `-`
+// means a failing refresh never blocks the start: the marker is then stale or missing and the fail-closed rules above apply
+// (the machine-id binding stays as defence in depth for exactly that case).
+const (
+	recordContainerDropIn = "05-record-container.conf"
+	recordContainerText   = `# Installed by "webkit-runner setup" (docs/architecture/runner-privilege.md 3.5, sub-PR 3D). Do not edit: setup rewrites a file
+# that differs. It refreshes /etc/webkit-runner/container, which tells the runner whether this host is a container (it cannot
+# see that from inside its sandbox). "+" runs it as root outside the sandbox; "-" lets the runner start whatever the result.
+[Service]
+ExecStartPre=-+` + installedBinary + ` setup --record-container
+`
+)
+
+func recordContainerDropInPath(unitDir string) string {
+	return filepath.Join(unitDir, runnerUnit+".d", recordContainerDropIn)
+}
+
+// installRecordContainerDropIn writes the drop-in when it is missing or differs, and reloads systemd then. It is part of plain
+// setup only when deps.containerDropIn is set (the real host).
+func installRecordContainerDropIn(deps setupDeps, out io.Writer) error {
+	if !deps.containerDropIn {
+		return nil
+	}
+	path := recordContainerDropInPath(deps.unitDir)
+	if have, err := os.ReadFile(path); err == nil && string(have) == recordContainerText {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+	}
+	if err := writeUnitFile(path, recordContainerText); err != nil {
+		return fmt.Errorf("install %s: %w", path, err)
+	}
+	if err := deps.systemctl("daemon-reload"); err != nil {
+		return fmt.Errorf("reload systemd after installing %s: %w", path, err)
+	}
+	fmt.Fprintf(out, "installed %s (the container marker is refreshed at every runner start)\n", path)
+	return nil
+}
+
+// runRecordContainer is the hidden `setup --record-container`: it only computes the verdict and syncs the marker. It reads a few
+// files, calls no systemctl, loads no configuration and is idempotent (it prints nothing when the marker is current).
+func runRecordContainer(deps setupDeps, out io.Writer) error {
+	_, err := syncContainerMarker(deps, out)
+	return err
+}
+
+// recordContainerDeps are the host interfaces of runRecordContainer (a variable for the tests).
+var recordContainerDeps = func() setupDeps {
+	return setupDeps{readFile: os.ReadFile, stat: os.Stat, containerMarker: containerMarkerPath,
+		systemctl: func(args ...string) error { return errors.New("--record-container never calls systemctl") }}
+}
+
 // setupContainerKind is setup's verdict from its own deps.
 func setupContainerKind(deps setupDeps) string {
 	return detectContainerKind(deps.readFile, func(p string) bool { _, err := deps.stat(p); return err == nil })

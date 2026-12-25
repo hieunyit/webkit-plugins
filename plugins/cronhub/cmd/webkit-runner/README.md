@@ -872,8 +872,11 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    `"launcher"` and run `webkit-runner setup --catalog-launcher`. A runner that keeps `in_process` under systemd refuses to
    start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (`systemd-detect-virt --container`, owner decision 2026-12-25).
    A runner without catalog entries is not affected. Container detection: plain `setup` records the verdict in
-   `/etc/webkit-runner/container` (root-owned, 0644; it holds the container type and the `/etc/machine-id`, so a cloned image must run `webkit-runner setup` once; removed on a host that is not a container), and the runner trusts only that file
-   (and `/.dockerenv` for the image). Re-run `webkit-runner setup` after moving a machine image between a container and a host. If a Phase 3 first run flipped Phase 2 and then failed, the
+   `/etc/webkit-runner/container` (root-owned, 0644; the container type and the `/etc/machine-id`; removed on a host that is not a
+   container) and installs the drop-in `webkit-runner.service.d/05-record-container.conf`, whose `ExecStartPre=-+... setup
+   --record-container` refreshes that file as root at every runner start. So a cloned or re-templated container needs no manual step
+   (a failing refresh never blocks the start; a stale marker of another machine is ignored). The runner trusts only that file (and
+   `/.dockerenv` for the image). If a Phase 3 first run flipped Phase 2 and then failed, the
    re-run of the script (`dpkg --configure -a`) does Phase 3 in the same upgrade; the Phase 2 and Phase 3 checks still apply.
 3. Install the package. After the Phase 2 flip, `postinst` creates the group and user `webkit-runner` if missing (system
    uid, no login shell, no home, no other group; an existing account of that name is adopted only if `setup --runner-user`

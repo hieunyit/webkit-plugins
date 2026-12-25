@@ -23,6 +23,8 @@ import (
 type setupDeps struct {
 	// containerMarker is where plain setup records that the host is a container (catalogmodel_linux.go); "" records nothing.
 	containerMarker string
+	// containerDropIn: plain setup installs the drop-in that refreshes the marker at every runner start (the real host).
+	containerDropIn bool
 	unitDir         string
 	systemctl       func(args ...string) error
 	show            func(property, unit string) (string, error) // `systemctl show -p property --value unit`

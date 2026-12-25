@@ -43,6 +43,9 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if _, err := syncContainerMarker(deps, out); err != nil {
 		return err
 	}
+	if err := installRecordContainerDropIn(deps, out); err != nil {
+		return err
+	}
 	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
 	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
 	// that refusal.
@@ -158,6 +161,7 @@ func realSetupDeps() setupDeps {
 	return setupDeps{
 		unitDir:         defaultUnitDir,
 		containerMarker: containerMarkerPath,
+		containerDropIn: true,
 		systemctl:       execSystemctl,
 		show:            execSystemctlShow,
 		readFile:        os.ReadFile,
