@@ -147,9 +147,13 @@ WITH ev AS (
   UNION ALL
   SELECT r.scope_id, r.env, 'runner_launcher_unavailable', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
   FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
-  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb AND EXISTS (
-    SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
-    WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='script' AND r.id = ANY(v.target_ids))
+  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND (
+    (coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb AND EXISTS (
+      SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+      WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='script' AND r.id = ANY(v.target_ids)))
+    OR (b.capabilities @> ARRAY['catalog_launcher/1'] AND NOT b.capabilities @> ARRAY['task_launcher/1'] AND EXISTS (
+      SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+      WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='catalog' AND r.id = ANY(v.target_ids))))
   UNION ALL
   SELECT j.scope_id, j.env, 'local_offline_expired', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
          j.slug||' / '||r.name, NULL, NULL, NULL, r.name
@@ -257,9 +261,13 @@ WITH fin AS MATERIALIZED (
   UNION ALL
   SELECT r.scope_id, r.env, 'runner_launcher_unavailable', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
   FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
-  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb AND EXISTS (
-    SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
-    WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='script' AND r.id = ANY(v.target_ids))
+  WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND (
+    (coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb AND EXISTS (
+      SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+      WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='script' AND r.id = ANY(v.target_ids)))
+    OR (b.capabilities @> ARRAY['catalog_launcher/1'] AND NOT b.capabilities @> ARRAY['task_launcher/1'] AND EXISTS (
+      SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
+      WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND v.task_kind='catalog' AND r.id = ANY(v.target_ids))))
   UNION ALL
   SELECT j.scope_id, j.env, 'local_offline_expired', 'assignment', j.id::text||':'||r.id::text, j.id, r.id,
          j.slug||' / '||r.name, NULL, NULL, NULL, r.name
