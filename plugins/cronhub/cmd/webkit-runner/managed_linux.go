@@ -284,6 +284,13 @@ type managedExec struct {
 	// runner advertises memory_max/1 only while it is true (an older launcher, for example one that was not restarted
 	// by the package upgrade, would refuse the request member and fail every limited start).
 	memoryMax atomic.Bool
+	// capUnknown: the launcher's features reply says it cannot compute the machine memory cap and runner.json sets no
+	// fixed one (fixedCap), so every managed or launcher catalog start would be refused. The runner then treats the
+	// launcher as unable to run them (usable) until a later probe says otherwise.
+	capUnknown atomic.Bool
+	// fixedCap: runner.json sets a fixed memory_max for every class the launcher serves; the launcher's report is then
+	// ignored.
+	fixedCap bool
 	// needV2: catalog entries run through the launcher (execution.catalog_exec "launcher"), which takes launcher/2. The
 	// launcher then counts as available only once it answered a launcher/2 request (runner-privilege.md 2.5: an older
 	// launcher process answers unsupported_version, and that is "launcher unavailable").
@@ -314,6 +321,10 @@ func newManagedExec(l launcherClient, s *execServer) *managedExec {
 	return &managedExec{launcher: l, exec: s, connectTimeout: helperConnectTimeout, killGrace: killGrace,
 		outputGrace: outputGrace, after: time.After, running: map[string]*managedTask{}, recheck: make(chan struct{}, 1)}
 }
+
+// usable: the launcher answers and can compute the memory cap. Everything that offers or starts a managed or launcher
+// catalog task asks this and not available alone.
+func (m *managedExec) usable() bool { return m.available.Load() && !m.capUnknown.Load() }
 
 func (m *managedExec) setAvailable(ok bool, cause string) {
 	if !ok {
@@ -414,7 +425,23 @@ func (m *managedExec) probeFeatures(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	ok := err == nil && reply.OK && slices.Contains(reply.Features, launcherFeatureMemoryMax)
+	answered := err == nil && reply.OK
+	ok := answered && slices.Contains(reply.Features, launcherFeatureMemoryMax)
+	unknown := answered && !m.fixedCap && slices.Contains(reply.Features, launcherFeatureMemoryCapUnknown)
+	if err != nil {
+		unknown = m.capUnknown.Load() // no answer says nothing about the cap: keep the last report
+	}
+	if m.capUnknown.Swap(unknown) != unknown {
+		if unknown {
+			m.cause.Store("the launcher cannot compute the machine memory cap")
+			log.Printf("task launcher cannot compute the machine memory cap (host RAM unreadable or the cap is below 64 MiB): managed scripts and launcher catalog tasks are not offered; set execution.limits.non_root.memory_max (and root) to a fixed size such as \"2G\" in runner.json, or fix the host memory reading")
+		} else {
+			log.Printf("task launcher can compute the machine memory cap again: managed scripts and launcher catalog tasks are offered again")
+		}
+		if m.onChange != nil {
+			m.onChange()
+		}
+	}
 	if m.memoryMax.Swap(ok) != ok {
 		if ok {
 			log.Printf("task launcher supports per-job memory limits: advertising memory_max/1")
@@ -425,7 +452,7 @@ func (m *managedExec) probeFeatures(ctx context.Context) bool {
 			m.onChange()
 		}
 	}
-	return err == nil && reply.OK
+	return answered
 }
 
 func (m *managedExec) probeLoop(ctx context.Context, interval time.Duration) {

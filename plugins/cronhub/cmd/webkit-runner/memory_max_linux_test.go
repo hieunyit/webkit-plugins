@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"log"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -243,5 +246,192 @@ func TestLocalScriptDigestFormat4CoversMemoryMax(t *testing.T) {
 	g.MemoryMax = &mem
 	if got := localScriptDigestOf(g); got != "ad8570efe4a31b4d54cd976c16efdc09e1a3a0ca37ef981fe5d216ce3b9f8c69" {
 		t.Fatalf("format 4 with memory_max: %s", got)
+	}
+}
+
+func capReply(features ...string) func(launcherRequest) (launcherReply, error) {
+	return func(launcherRequest) (launcherReply, error) {
+		return launcherReply{V: 1, OK: true, Features: features}, nil
+	}
+}
+
+// A launcher that says it cannot compute the machine memory cap: nothing that needs the launcher is offered, the
+// capabilities return when it can, and a plain in-process catalog is untouched.
+func TestUncomputableMemoryCapWithdrawsManagedCapabilities(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	s := newScriptRunner(t, nil)
+	changes := 0
+	s.managed.onChange = func() { changes++ }
+	l := &fakeLauncher{}
+	s.managed.launcher = l
+	gated := []string{taskLauncherCapability, managedScriptCapability, memoryMaxCapability}
+	has := func() map[string]bool {
+		caps, _ := s.advertisement()
+		out := map[string]bool{}
+		for _, c := range gated {
+			out[c] = hasCapability(caps, c)
+		}
+		return out
+	}
+	l.handle("features", capReply(launcherFeatureMemoryMax))
+	s.managed.probe(t.Context())
+	for c, ok := range has() {
+		if !ok {
+			t.Fatalf("%s missing while the cap is computable", c)
+		}
+	}
+	l.handle("features", capReply(launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown))
+	s.managed.probe(t.Context())
+	s.managed.probe(t.Context()) // later polls: no more log lines and no more heartbeats
+	for c, ok := range has() {
+		if ok {
+			t.Fatalf("%s still advertised", c)
+		}
+	}
+	if !s.managed.available.Load() || s.managed.usable() {
+		t.Fatal("the launcher answers but is not usable")
+	}
+	if n := strings.Count(logs.String(), "cannot compute the machine memory cap"); n != 1 {
+		t.Fatalf("%d log lines:\n%s", n, logs.String())
+	}
+	if !strings.Contains(logs.String(), "memory_max") {
+		t.Fatal("the line must say how to fix it")
+	}
+	if changes != 2 { // advertised, withdrawn
+		t.Fatalf("changes %d", changes)
+	}
+	l.handle("features", capReply(launcherFeatureMemoryMax))
+	s.managed.probe(t.Context())
+	for c, ok := range has() {
+		if !ok {
+			t.Fatalf("%s did not come back", c)
+		}
+	}
+	if changes != 3 || strings.Count(logs.String(), "can compute the machine memory cap again") != 1 {
+		t.Fatalf("changes %d\n%s", changes, logs.String())
+	}
+}
+
+func TestUncomputableMemoryCapCases(t *testing.T) {
+	for name, tc := range map[string]struct {
+		features []string
+		fixed    bool
+		offered  bool
+	}{
+		"an older launcher, no report":      {[]string{launcherFeatureMemoryMax}, false, true},
+		"reported, fixed runner.json cap":   {[]string{launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown}, true, true},
+		"reported, no fixed cap":            {[]string{launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown}, false, false},
+		"reported by a launcher w/o memmax": {[]string{launcherFeatureMemoryCapUnknown}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newScriptRunner(t, nil)
+			s.managed.fixedCap = tc.fixed
+			l := &fakeLauncher{}
+			l.handle("features", capReply(tc.features...))
+			s.managed.launcher = l
+			s.managed.probe(t.Context())
+			caps, _ := s.advertisement()
+			if got := hasCapability(caps, managedScriptCapability); got != tc.offered {
+				t.Fatalf("managed_script/1 advertised=%t (%v)", got, caps)
+			}
+		})
+	}
+	// The report is only read from an answered, OK reply.
+	s := newScriptRunner(t, nil)
+	l := &fakeLauncher{}
+	l.handle("features", func(launcherRequest) (launcherReply, error) {
+		return launcherReply{V: 1, Error: launcherErrOp, Features: []string{launcherFeatureMemoryCapUnknown}}, nil
+	})
+	s.managed.launcher = l
+	s.managed.probe(t.Context())
+	if s.managed.capUnknown.Load() {
+		t.Fatal("a refused reply must not set it")
+	}
+}
+
+func TestFixedMemoryCapConfig(t *testing.T) {
+	g, p := unitLimit{MemoryMax: "3G"}, unitLimit{MemoryMax: "50%"}
+	root := &allowRoot{}
+	for name, tc := range map[string]struct {
+		e    executionConfig
+		want bool
+	}{
+		"none":                 {executionConfig{}, false},
+		"fixed non-root":       {executionConfig{Limits: unitLimits{NonRoot: g}}, true},
+		"percentage":           {executionConfig{Limits: unitLimits{NonRoot: p}}, false},
+		"root needs its own":   {executionConfig{AllowRoot: root, Limits: unitLimits{NonRoot: g}}, false},
+		"both fixed with root": {executionConfig{AllowRoot: root, Limits: unitLimits{NonRoot: g, Root: g}}, true},
+		"root percentage":      {executionConfig{AllowRoot: root, Limits: unitLimits{NonRoot: g, Root: p}}, false},
+	} {
+		if got := tc.e.fixedMemoryCap(); got != tc.want {
+			t.Errorf("%s: %t", name, got)
+		}
+	}
+}
+
+// With the cap uncomputable, launcher catalog entries and managed starts are refused, in-process catalog is not.
+func TestUncomputableMemoryCapCatalog(t *testing.T) {
+	for _, model := range []string{catalogExecInProcess, catalogExecLauncher} {
+		t.Run(model, func(t *testing.T) {
+			s := newCatalogRunner(t, func(e *executionConfig) { e.CatalogExec = model })
+			l := &fakeLauncher{}
+			l.handle("features", capReply(launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown))
+			s.managed.launcher = l
+			s.managed.needV2 = model == catalogExecLauncher
+			s.managed.probe(t.Context())
+			caps, _ := s.advertisement()
+			// catalog_launcher/1 describes the model and stays (the unavailable-launcher incident needs it without
+			// task_launcher/1).
+			if hasCapability(caps, catalogLauncherCapability) != (model == catalogExecLauncher) || hasCapability(caps, taskLauncherCapability) {
+				t.Fatalf("caps %v", caps)
+			}
+			keys := s.catalogKeys()
+			if (model == catalogExecInProcess) != (len(keys) > 0) {
+				t.Fatalf("catalog keys %v", keys)
+			}
+		})
+	}
+}
+
+// A start is refused as launcher_unavailable while the cap is unknown, whatever the launcher answers otherwise.
+func TestUncomputableMemoryCapRefusesStarts(t *testing.T) {
+	const content = "echo hi\n"
+	s := newScriptRunner(t, nil)
+	s.cached(t, content)
+	plan, _ := s.plan(content)
+	l := &fakeLauncher{}
+	l.handle("features", capReply(launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown))
+	s.managed.launcher = l
+	s.managed.probe(t.Context())
+	if _, refused := s.prepareManaged(t.Context(), plan); refused == nil {
+		t.Fatal("started with the cap unknown")
+	} else {
+		wantDenied(t, refused, reasonLauncherUnavailable)
+	}
+	l.handle("features", capReply(launcherFeatureMemoryMax))
+	s.managed.probe(t.Context())
+	if _, refused := s.prepareManaged(t.Context(), plan); refused != nil {
+		t.Fatalf("refused after recovery: %+v", refused)
+	}
+}
+
+// A features call that gets no answer keeps the last report; an answer without it clears it.
+func TestUncomputableMemoryCapKeptWithoutAnAnswer(t *testing.T) {
+	s := newScriptRunner(t, nil)
+	l := &fakeLauncher{}
+	s.managed.launcher = l
+	l.handle("features", capReply(launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown))
+	s.managed.probeFeatures(t.Context())
+	l.handle("features", func(launcherRequest) (launcherReply, error) { return launcherReply{}, errors.New("closed") })
+	s.managed.probeFeatures(t.Context())
+	if !s.managed.capUnknown.Load() {
+		t.Fatal("cleared by a failed call")
+	}
+	l.handle("features", capReply(launcherFeatureMemoryMax))
+	s.managed.probeFeatures(t.Context())
+	if s.managed.capUnknown.Load() {
+		t.Fatal("not cleared by an answer")
 	}
 }

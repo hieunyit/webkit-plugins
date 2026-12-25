@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -82,6 +83,14 @@ const (
 // launcherFeatureMemoryMax: the launcher accepts memory_max in a start request and applies min(memory_max, machine cap).
 const launcherFeatureMemoryMax = "memory_max"
 
+// launcherFeatureMemoryCapUnknown is a negative member of the features reply: the launcher cannot compute the machine
+// memory cap now (host RAM unreadable, or the computed cap below the floor, and runner.json has no fixed memory_max),
+// so every start would be refused with memory_cap_unknown. It is a members string and not a new reply field because
+// the runner decodes replies strictly (decodeJSON disallows unknown fields): a new field would make an older runner
+// reject the whole features reply. An older runner ignores the unknown string; its absence (an older launcher, or a
+// computable cap) means "unknown / fine" to a newer runner.
+const launcherFeatureMemoryCapUnknown = "memory_cap_unknown"
+
 var taskUnitPattern = regexp.MustCompile(`^cronhub-task-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.service$`)
 
 func taskUnitName(id string) string { return taskPrefix + id + ".service" }
@@ -120,6 +129,8 @@ type launcherReply struct {
 }
 
 type launcher struct {
+	// capLogged: the uncomputable memory cap was logged already (memoryCapUnknown logs the change, not each probe).
+	capLogged  atomic.Bool
 	configPath string
 	// load reads and validates runner.json on every request (loadConfig; tests replace it, they do not run as root).
 	load    func(path string) (config, error)
@@ -418,7 +429,11 @@ func (l *launcher) process(raw []byte, req *launcherRequest, peer peerInfo) laun
 		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 || req.Task != nil {
 			return launcherReply{Error: launcherErrBadRequest}
 		}
-		return launcherReply{OK: true, Features: []string{launcherFeatureMemoryMax}}
+		features := []string{launcherFeatureMemoryMax}
+		if l.memoryCapUnknown() {
+			features = append(features, launcherFeatureMemoryCapUnknown)
+		}
+		return launcherReply{OK: true, Features: features}
 	case "list":
 		if req.AttemptID != "" || req.Kind != "" || req.JobID != "" || req.Account != "" || req.DeadlineSeconds != 0 || req.MemoryMax != 0 || req.Task != nil {
 			return launcherReply{Error: launcherErrBadRequest}
@@ -691,6 +706,35 @@ func (l *launcher) trusted(path string) (string, error) {
 		return l.trust(path)
 	}
 	return trustedExecutable(path)
+}
+
+// memoryCapUnknown reports whether the machine memory cap cannot be computed for the classes of this host (the same
+// executionConfig.limit a start uses). A configuration that cannot be loaded says nothing here: the start reports it.
+func (l *launcher) memoryCapUnknown() bool {
+	if l.load == nil {
+		return false
+	}
+	cfg, err := l.load(l.configPath)
+	if err != nil {
+		return false
+	}
+	e := cfg.Execution
+	mem := l.hostMemory()
+	_, _, err = e.limit(false, mem)
+	class := "non-root"
+	if err == nil && e.AllowRoot != nil {
+		_, _, err = e.limit(true, mem)
+		class = "root"
+	}
+	if err != nil {
+		// Logged on the change only: the runner probes every 30 s.
+		if !l.capLogged.Swap(true) {
+			log.Printf("launcher: the machine memory cap is not computable (%s): %v", class, err)
+		}
+		return true
+	}
+	l.capLogged.Store(false)
+	return false
 }
 
 // hostMemory is the host's RAM in bytes, read at every start so that a resized VM is followed; 0 when it cannot be read

@@ -642,8 +642,13 @@ the explanation there. A refused attempt that already started at the center ends
   A runner advertises `memory_max/1`, so the center sends a per-job limit to it and to no older runner.
   If the launcher cannot determine the host's RAM, or the default or percentage cap comes out below 64 MiB, it refuses the
   start with `memory_cap_unknown`; the runner reports that as `config_refused` like the other host-check refusals (set a
-  fixed `memory_max` in `runner.json`). A later `features` probe could report an uncomputable cap so that the runner stops
-  offering managed scripts up front (not implemented).
+  fixed `memory_max` in `runner.json`). The launcher's `features` reply also lists `memory_cap_unknown` when it cannot
+  compute the cap (an older launcher never does, which the runner reads as "fine"). Unless `runner.json` sets a fixed byte
+  `memory_max` for the classes in use, the runner then stops advertising `task_launcher/1`, `managed_script/1`,
+  `memory_max/1` (`catalog_launcher/1` stays, as for a launcher that is down, so the unavailable-launcher incident
+  still fires), refuses managed and launcher catalog starts, and logs one line saying to set a
+  fixed `memory_max` or fix the host memory reading. In-process catalog entries are unaffected. The next probe restores
+  the capabilities when the cap is computable.
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.

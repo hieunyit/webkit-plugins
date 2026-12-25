@@ -172,6 +172,13 @@ func (e executionConfig) limit(root bool, memTotal uint64) (uint64, uint64, erro
 	return mem, tasks, nil
 }
 
+// fixedMemoryCap: runner.json sets a fixed byte memory_max (not a percentage) for every class the launcher serves, so
+// the launcher can always compute the cap, whatever the host RAM says.
+func (e executionConfig) fixedMemoryCap() bool {
+	fixed := func(l unitLimit) bool { return l.MemoryMax != "" && !strings.HasSuffix(l.MemoryMax, "%") }
+	return fixed(e.Limits.NonRoot) && (e.AllowRoot == nil || fixed(e.Limits.Root))
+}
+
 // jobMemory is the memory cap of a task unit: the machine cap, lowered to the job's memory_max when it names one.
 // The job can only lower it: the launcher decides, whatever the runner asks for.
 func jobMemory(machine, job uint64) uint64 {

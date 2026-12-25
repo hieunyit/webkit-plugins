@@ -193,6 +193,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		}
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
+		service.managed.fixedCap = cfg.Execution.fixedMemoryCap()
 		wireManaged(service, service.managed, cfg.Execution.catalogLauncher(), hostProcHidden())
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}
