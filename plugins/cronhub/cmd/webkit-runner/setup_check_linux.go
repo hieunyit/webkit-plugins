@@ -42,6 +42,17 @@ type setupDeps struct {
 	lstat          func(path string) (fs.FileInfo, error)                                               // does not follow links
 	probeRunner    func(ctx context.Context, id runnerIdentity, configPath string, out io.Writer) error // reads as the runner user
 	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
+	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
+	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
+}
+
+// expectedSocketText is the launcher socket unit that setup keeps: the runner-group variant while the Phase 3 drop-in is
+// installed (a plain 0600 root socket would cut the non-root runner off at the next socket restart), else the root one.
+func expectedSocketText(unitDir string) string {
+	if fileExists(runnerUserDropInPath(unitDir)) {
+		return launcherSocketTextRunnerGroup
+	}
+	return launcherSocketText
 }
 
 // rwOverride is what the runner unit sets that its catalog task units do not inherit.
@@ -194,7 +205,7 @@ func catalogLauncherChecks(cfg config, deps setupDeps, out io.Writer) int {
 	// 1. The launcher is installed, enabled, active, and runs this binary.
 	var problems []string
 	for _, unit := range []string{launcherSocketUnit, launcherServiceUnit} {
-		text := launcherSocketText
+		text := expectedSocketText(deps.unitDir)
 		if unit == launcherServiceUnit {
 			text = launcherServiceText
 		}

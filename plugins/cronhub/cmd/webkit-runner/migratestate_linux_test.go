@@ -35,6 +35,7 @@ func newMigRun(t *testing.T) *migRun {
 		}
 		os.Chmod(d, 0o755)
 	}
+	os.Chmod(m.dir, 0o700)
 	return m
 }
 
@@ -59,6 +60,7 @@ func (m *migRun) deps() migrateDeps {
 		lookupID:  func() (runnerIdentity, error) { return runnerIdentity{uid: m.uid, gid: m.gid, ok: m.uid != 0}, nil },
 		unitState: func() (string, error) { return m.state, nil },
 		parentsOK: func(string) error { return m.parents },
+		ownerOK:   func(uid uint32, id runnerIdentity) bool { return uid == uint32(os.Getuid()) || rootOrRunner(uid, id) },
 		chown: func(f *os.File, rel string, uid, gid uint32) error {
 			m.chowns = append(m.chowns, fmt.Sprintf("%s=%d:%d", rel, uid, gid))
 			if uid == uint32(os.Getuid()) && gid == uint32(os.Getgid()) {
@@ -146,7 +148,7 @@ func TestMigrateStateIsIdempotent(t *testing.T) {
 	m := newMigRun(t)
 	m.uid, m.gid = uint32(os.Getuid()), uint32(os.Getgid()) // a real chown to oneself
 	m.write("credentials.json", 0o644)
-	m.write("attempts/a.json", 0o666)
+	m.write("attempts/a.json", 0o640)
 	if err := m.run(true); err != nil {
 		t.Fatal(err)
 	}
@@ -377,5 +379,158 @@ func TestRunCLIMigrateStateFlags(t *testing.T) {
 	}
 	if err := checkCaller(1234, "migrate-state", false, runnerIdentity{uid: 1234, ok: true}, nil); err == nil {
 		t.Fatal("the runner user ran migrate-state")
+	}
+}
+
+func TestMigrateStateRefusesWritableAndACLEntries(t *testing.T) {
+	for name, build := range map[string]func(m *migRun){
+		"file writable by others": func(m *migRun) { os.Chmod(m.write("f", 0o644), 0o666) },
+		"file writable by group":  func(m *migRun) { os.Chmod(m.write("f", 0o644), 0o664) },
+		"directory writable":      func(m *migRun) { m.write("d/f", 0o600); os.Chmod(filepath.Join(m.dir, "d"), 0o775) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMigRun(t)
+			build(m)
+			m.wantRefused(name, "writable by its group or by others")
+		})
+	}
+	t.Run("POSIX ACL", func(t *testing.T) {
+		m := newMigRun(t)
+		p := m.write("f", 0o640)
+		le := func(v ...uint32) []byte {
+			var b []byte
+			for _, x := range v {
+				b = append(b, byte(x), byte(x>>8), byte(x>>16), byte(x>>24))
+			}
+			return b
+		}
+		ent := func(tag, perm, id uint32) []byte { return le(tag|perm<<16, id) }
+		acl := le(2)
+		for _, e := range [][]byte{ent(1, 6, 0xffffffff), ent(2, 4, 12345), ent(4, 0, 0xffffffff), ent(0x10, 4, 0xffffffff), ent(0x20, 0, 0xffffffff)} {
+			acl = append(acl, e...)
+		}
+		if err := syscall.Setxattr(p, "system.posix_acl_access", acl, 0); err != nil {
+			t.Skip("no POSIX ACL support here: ", err)
+		}
+		m.wantRefused("acl", "POSIX ACL")
+	})
+}
+
+func TestMigrateStateRefusesATopDirectoryItDoesNotExpect(t *testing.T) {
+	m := newMigRun(t)
+	os.Chmod(m.dir, 0o755)
+	m.wantRefused("mode", "not 0700")
+	os.Chmod(m.dir, 0o700)
+	// The real rule: the test user is neither root nor the runner user.
+	d := m.deps()
+	d.ownerOK = rootOrRunner
+	if err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out); err == nil || !strings.Contains(err.Error(), "neither root nor") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// Everything that locks the tree down comes before the first listing: with a refusal condition and a planted symlink,
+// the refusal is the lock-down's, never the symlink's.
+func TestMigrateStateLocksDownBeforeListing(t *testing.T) {
+	plant := func(m *migRun) { os.Symlink(m.outside, filepath.Join(m.dir, "x")) }
+	t.Run("unit active", func(t *testing.T) {
+		m := newMigRun(t)
+		plant(m)
+		m.state = "active"
+		m.wantRefused("unit", "stop it first")
+	})
+	t.Run("runner process", func(t *testing.T) {
+		m := newMigRun(t)
+		plant(m)
+		os.MkdirAll(filepath.Join(m.procDir, "9"), 0o755)
+		os.WriteFile(filepath.Join(m.procDir, "9", "status"), []byte(fmt.Sprintf("Uid:\t%d\t0\t0\t0\n", m.uid)), 0o644)
+		m.wantRefused("process", "runs as uid")
+	})
+	t.Run("lock held", func(t *testing.T) {
+		m := newMigRun(t)
+		plant(m)
+		f, _ := os.OpenFile(filepath.Join(m.dir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+		defer f.Close()
+		syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		m.wantRefused("lock", "runner.lock is held")
+	})
+	t.Run("top directory", func(t *testing.T) {
+		m := newMigRun(t)
+		plant(m)
+		os.Chmod(m.dir, 0o755)
+		m.wantRefused("mode", "not 0700")
+	})
+}
+
+// With the runner user gone (a --to-root run), the owner of the top directory is the uid whose processes must be absent.
+func TestMigrateStateScansTheOwnerOfTheDirectoryWhenTheUserIsGone(t *testing.T) {
+	m := newMigRun(t)
+	m.uid = 0 // lookup finds nobody
+	os.Symlink(m.outside, filepath.Join(m.dir, "x"))
+	os.MkdirAll(filepath.Join(m.procDir, "9"), 0o755)
+	os.WriteFile(filepath.Join(m.procDir, "9", "status"), []byte(fmt.Sprintf("Uid:\t0\t%d\t0\t0\n", os.Getuid())), 0o644)
+	if err := m.run(false); err == nil || !strings.Contains(err.Error(), "runs as uid") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// runner.lock stays held for the whole migration, not only during the check.
+func TestMigrateStateHoldsTheLockWhileItChanges(t *testing.T) {
+	m := newMigRun(t)
+	m.write("runner.lock", 0o600)
+	m.write("a", 0o644)
+	var lockErr error
+	probed := false
+	d := m.deps()
+	inner := d.chown
+	d.chown = func(f *os.File, rel string, uid, gid uint32) error {
+		if !probed {
+			probed = true
+			other, err := os.Open(filepath.Join(m.dir, "runner.lock"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer other.Close()
+			lockErr = syscall.Flock(int(other.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		}
+		return inner(f, rel, uid, gid)
+	}
+	if err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out); err != nil {
+		t.Fatal(err)
+	}
+	if !probed || !errors.Is(lockErr, syscall.EWOULDBLOCK) {
+		t.Fatalf("probed %v, lock attempt during the change: %v", probed, lockErr)
+	}
+}
+
+// An entry swapped between its examination and its opening is refused (inode and type are compared).
+func TestMigrateStateChecksTheInodeAfterOpening(t *testing.T) {
+	for name, swap := range map[string]func(dir, name string){
+		"another file of the same type": func(dir, name string) {
+			os.WriteFile(filepath.Join(dir, name+".new"), []byte("n"), 0o600)
+			os.Rename(filepath.Join(dir, name+".new"), filepath.Join(dir, name))
+		},
+		"a symlink": func(dir, name string) {
+			os.Remove(filepath.Join(dir, name))
+			os.Symlink("/etc/passwd", filepath.Join(dir, name))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMigRun(t)
+			m.write("victim", 0o600)
+			d := m.deps()
+			d.afterProbe = func(dir *os.File, n string) {
+				if n == "victim" {
+					swap(m.dir, n)
+				}
+			}
+			err := runMigrateState(config{StateDir: m.dir}, true, d, &m.out)
+			if err == nil || !strings.Contains(err.Error(), "while it was examined") && !strings.Contains(err.Error(), "after it was examined") {
+				t.Fatalf("%v", err)
+			}
+			if len(m.chowns) != 0 {
+				t.Fatalf("chown calls %v", m.chowns)
+			}
+		})
 	}
 }

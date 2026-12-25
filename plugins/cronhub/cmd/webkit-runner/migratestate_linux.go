@@ -39,7 +39,13 @@ type migrateDeps struct {
 	unitState func() (string, error) // ActiveState of the runner unit
 	parentsOK func(dir string) error // every ancestor of the state directory is trusted
 	chown     func(f *os.File, rel string, uid, gid uint32) error
+	// ownerOK says who may own the top directory: root or the runner user.
+	ownerOK func(uid uint32, id runnerIdentity) bool
+	// afterProbe is a test hook, run between the examination of an entry and its opening.
+	afterProbe func(dir *os.File, name string)
 }
+
+func rootOrRunner(uid uint32, id runnerIdentity) bool { return uid == 0 || (id.ok && uid == id.uid) }
 
 func realMigrateDeps() migrateDeps {
 	return migrateDeps{
@@ -51,6 +57,7 @@ func realMigrateDeps() migrateDeps {
 		},
 		parentsOK: trustedParents,
 		chown:     func(f *os.File, _ string, uid, gid uint32) error { return f.Chown(int(uid), int(gid)) },
+		ownerOK:   rootOrRunner,
 	}
 }
 
@@ -81,23 +88,46 @@ func runMigrateState(cfg config, toUser bool, d migrateDeps, out io.Writer) erro
 	if state != "inactive" && state != "failed" {
 		return fmt.Errorf("%s is %q: stop it first (after a drain); the tree must not change while it is migrated", runnerUnit, state)
 	}
-	if id.ok && id.uid != 0 {
-		if err := noRunnerProcess(d.procDir, id.uid); err != nil {
+	// Everything that locks the tree down comes before anything is listed. The top directory is only opened and
+	// examined (never read) until the unit is inactive, no process of the owner's uid exists and the lock is held.
+	first, top, err := openStateRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer first.Close()
+	if !d.ownerOK(top.Uid, id) {
+		return fmt.Errorf("the state directory %s is owned by uid %d, neither root nor the %s user: refused", dir, top.Uid, runnerUserName)
+	}
+	if perm := top.Mode & 0o7777; perm != 0o700 {
+		return fmt.Errorf("the state directory %s has mode %04o, not 0700: refused (a process of another user could have it open or enter it)", dir, perm)
+	}
+	// The uid whose processes must be gone: the runner user, or when it no longer exists, whoever owns the directory.
+	scan := uint32(0)
+	switch {
+	case id.ok && id.uid != 0:
+		scan = id.uid
+	case top.Uid != 0:
+		scan = top.Uid
+	}
+	if scan != 0 {
+		if err := noRunnerProcess(d.procDir, scan); err != nil {
 			return err
 		}
 	}
-	var m *migrator
+	lock, err := stateLockFree(first) // held until this function returns
+	if err != nil {
+		return err
+	}
+	defer lock()
+	m := &migrator{d: d, uid: uid, gid: gid, dev: uint64(top.Dev), out: out}
 	for _, apply := range []bool{false, true} { // pass 1 only checks, so a refusal changes nothing
 		root, st, err := openStateRoot(dir)
 		if err != nil {
 			return err
 		}
-		if m == nil {
-			if err := stateLockFree(root); err != nil {
-				root.Close()
-				return err
-			}
-			m = &migrator{d: d, uid: uid, gid: gid, dev: uint64(st.Dev), out: out}
+		if st.Ino != top.Ino || st.Dev != top.Dev {
+			root.Close()
+			return fmt.Errorf("the state directory %s was replaced while it was examined: refused", dir)
 		}
 		m.apply = apply
 		err = m.visit(root, ".", &st)
@@ -164,37 +194,57 @@ func noRunnerProcess(procDir string, uid uint32) error {
 	return nil
 }
 
-// stateLockFree refuses while another process holds runner.lock (an old runner, a drain probe, an enroll).
-func stateLockFree(dir *os.File) error {
+// stateLockFree refuses while another process holds runner.lock (an old runner, a drain probe, an enroll) and otherwise
+// holds the lock itself until the returned function is called.
+func stateLockFree(dir *os.File) (release func(), err error) {
 	fd, err := syscall.Openat(int(dir.Fd()), "runner.lock", syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if errors.Is(err, syscall.ENOENT) {
-		return nil
+		return func() {}, nil
 	}
 	if err != nil {
-		return fmt.Errorf("open runner.lock (a link or a special file is refused): %w", err)
+		return nil, fmt.Errorf("open runner.lock (a link or a special file is refused): %w", err)
 	}
-	defer syscall.Close(fd)
 	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		syscall.Close(fd)
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return errors.New("runner.lock is held: a runner, enroll or drain still uses this state directory")
+			return nil, errors.New("runner.lock is held: a runner, enroll or drain still uses this state directory")
 		}
-		return fmt.Errorf("lock runner.lock: %w", err)
+		return nil, fmt.Errorf("lock runner.lock: %w", err)
 	}
-	return nil
+	return func() { syscall.Close(fd) }, nil
+}
+
+// checkTreeOwnedBy is the check pass of migrate-state with an expected owner, for `setup --runner-user`: every entry
+// of the tree below dir is walked from a descriptor (openat with O_NOFOLLOW, O_NONBLOCK), so nothing the runner user
+// planted (a symlink, a FIFO, a device) is followed or opened for I/O by this root process, and each must belong to uid.
+// The runner may be running: a name that vanishes or is replaced meanwhile is skipped.
+func checkTreeOwnedBy(dir string, uid uint32) error {
+	root, st, err := openStateRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	m := &migrator{uid: uid, dev: uint64(st.Dev), requireOwner: true, out: io.Discard}
+	return m.visit(root, ".", &st)
 }
 
 type migrator struct {
-	d       migrateDeps
-	uid     uint32
-	gid     uint32
-	dev     uint64
-	apply   bool
-	changed int
-	out     io.Writer
+	d     migrateDeps
+	uid   uint32
+	gid   uint32
+	dev   uint64
+	apply bool
+	// requireOwner (check pass only, a running runner allowed): every entry must belong to uid.
+	requireOwner bool
+	changed      int
+	out          io.Writer
 }
 
 // visit checks one opened directory and its entries; with apply it also fixes owner and mode. f stays open.
 func (m *migrator) visit(f *os.File, rel string, st *syscall.Stat_t) error {
+	if err := m.inspect(f, rel, st); err != nil {
+		return err
+	}
 	if err := m.fix(f, rel, st, migrateDirMode); err != nil {
 		return err
 	}
@@ -218,6 +268,9 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 	dfd := int(dir.Fd())
 	// O_PATH|O_NOFOLLOW names the entry itself, even a symlink or a FIFO, without opening it for I/O.
 	pfd, err := syscall.Openat(dfd, name, oPath|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil && m.requireOwner && errors.Is(err, syscall.ENOENT) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", rel, err)
 	}
@@ -226,6 +279,9 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 	syscall.Close(pfd)
 	if err != nil {
 		return fmt.Errorf("%s: %w", rel, err)
+	}
+	if m.d.afterProbe != nil {
+		m.d.afterProbe(dir, name)
 	}
 	flags := syscall.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK | syscall.O_CLOEXEC
 	mode := migrateFileMode
@@ -240,6 +296,9 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 		return fmt.Errorf("%s is not a regular file or directory (FIFO, socket or device): refused", rel)
 	}
 	fd, err := syscall.Openat(dfd, name, flags, 0)
+	if err != nil && m.requireOwner && (errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ELOOP)) {
+		return nil // a running runner replaced it; whatever it is now, nothing here opens it
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w (it changed after it was examined?)", rel, err)
 	}
@@ -250,6 +309,9 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 		return fmt.Errorf("%s: %w", rel, err)
 	}
 	if st.Ino != probe.Ino || st.Dev != probe.Dev || st.Mode&syscall.S_IFMT != probe.Mode&syscall.S_IFMT {
+		if m.requireOwner {
+			return nil
+		}
 		return fmt.Errorf("%s changed while it was examined: refused", rel)
 	}
 	if uint64(st.Dev) != m.dev {
@@ -264,12 +326,38 @@ func (m *migrator) entry(dir *os.File, name, rel string) error {
 	if st.Mode&(syscall.S_ISUID|syscall.S_ISGID) != 0 {
 		return fmt.Errorf("%s has a setuid or setgid bit: refused (a state directory holds no such file)", rel)
 	}
+	if err := m.inspect(f, rel, &st); err != nil {
+		return err
+	}
 	return m.fix(f, rel, &st, mode)
+}
+
+// inspect is the check every entry passes in both passes: group and other write bits and POSIX ACLs are refused (an ACL
+// or a writable bit would survive the hand-over and give a third party the tree), and in a check with an expected owner
+// the owner must match.
+func (m *migrator) inspect(f *os.File, rel string, st *syscall.Stat_t) error {
+	if m.requireOwner && st.Uid != m.uid {
+		return fmt.Errorf("%s is owned by uid %d, not by the %s user (uid %d): %s", rel, st.Uid, runnerUserName, m.uid, migrateStateHint)
+	}
+	if st.Mode&0o022 != 0 {
+		return fmt.Errorf("%s is writable by its group or by others (mode %04o): refused", rel, st.Mode&0o7777)
+	}
+	for _, attr := range []string{"system.posix_acl_access", "system.posix_acl_default"} {
+		_, err := syscall.Getxattr(fmt.Sprintf("/proc/self/fd/%d", f.Fd()), attr, nil)
+		switch {
+		case err == nil:
+			return fmt.Errorf("%s has a POSIX ACL (%s): refused", rel, attr)
+		case errors.Is(err, syscall.ENODATA), errors.Is(err, syscall.ENOTSUP), errors.Is(err, syscall.ENOSYS):
+		default:
+			return fmt.Errorf("%s: cannot read %s: %w", rel, attr, err)
+		}
+	}
+	return nil
 }
 
 // fix makes owner and mode right on an opened descriptor (apply only; pass 1 counts nothing).
 func (m *migrator) fix(f *os.File, rel string, st *syscall.Stat_t, mode os.FileMode) error {
-	if !m.apply {
+	if !m.apply || m.requireOwner {
 		return nil
 	}
 	if st.Uid != m.uid || st.Gid != m.gid {

@@ -31,11 +31,13 @@ import (
 // Release gate (OQ2; enforced by 3D, not here): no in_process runner in the fleet view, at least 30 days after the
 // Phase 2 release, and a green Phase 3 lab; a fallback date only if one machine blocks for more than 2 weeks.
 
+// defaultStateDir is StateDirectory=webkit-runner of the shipped unit; a variable so that a test can name another.
+var defaultStateDir = "/var/lib/webkit-runner"
+
 const (
 	runnerRuntimeDir   = "/run/webkit-runner"
 	runnerTmpfilesFile = "webkit-runner.conf"
 	defaultTmpfilesDir = "/etc/tmpfiles.d"
-	defaultStateDir    = "/var/lib/webkit-runner"
 )
 
 // runnerTmpfilesText is packaging/webkit-runner.tmpfiles.
@@ -242,7 +244,9 @@ func runnerGroupsProblem(deps setupDeps, id runnerIdentity) string {
 }
 
 // stateOwnershipProblem: "" when the directory is the runner's with nothing foreign in it, or a root-owned default
-// directory (systemd chowns StateDirectory= when its top directory differs), else what to do.
+// directory that systemd hands over (StateDirectory=webkit-runner chowns it when its top directory differs), else what to
+// do. The tree is walked from a descriptor with O_NOFOLLOW and O_NONBLOCK (checkTreeOwnedBy): this root process never
+// opens or lists anything the runner user planted.
 func stateOwnershipProblem(dir string, id runnerIdentity, deps setupDeps) string {
 	info, err := deps.lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -256,11 +260,14 @@ func stateOwnershipProblem(dir string, id runnerIdentity, deps setupDeps) string
 	case !ok:
 		return "cannot tell who owns " + dir
 	case uid == id.uid:
-		if err := refuseForeignStateFiles(dir, id.uid); err != nil {
+		if err := checkTreeOwnedBy(dir, id.uid); err != nil {
 			return err.Error()
 		}
 		return ""
 	case uid == 0 && dir == defaultStateDir:
+		if v, err := deps.show("StateDirectory", runnerUnit); err != nil || strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "StateDirectory=")) != "webkit-runner" {
+			return fmt.Sprintf("%s is root-owned and the effective StateDirectory= of %s is not webkit-runner (%q, %v), so systemd will not hand it over: %s", dir, runnerUnit, strings.TrimSpace(v), err, migrateStateHint)
+		}
 		return ""
 	}
 	return fmt.Sprintf("%s is owned by uid %d, not by the %s user (uid %d): %s", dir, uid, runnerUserName, id.uid, migrateStateHint)
@@ -337,39 +344,52 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 		return fmt.Errorf("runner-user switch refused: %d check(s) failed", failed)
 	}
 
+	// Steps 2 to 4 write. A failure in any of them takes back everything this run wrote, in reverse: the drop-in, the
+	// socket variant (and the socket restarts with the old text), the tmpfiles file, and the owner and mode that
+	// systemd-tmpfiles gave /run/webkit-runner.
+	var tmpf, sock, drop fileBackup
+	prevRuntime, prevErr := deps.lstat(runnerRuntimeDir)
+	rollback := func(why string) error {
+		drop.restore()
+		sock.restore()
+		tmpf.restore()
+		if err := deps.restoreRuntime(runnerRuntimeDir, prevRuntime, prevErr); err != nil {
+			fmt.Fprintf(out, "warning: could not restore %s: %v\n", runnerRuntimeDir, err)
+		}
+		if drop.wrote || sock.wrote {
+			_ = deps.systemctl("daemon-reload")
+		}
+		if sock.wrote {
+			_ = deps.systemctl("restart", launcherSocketUnit)
+		}
+		fmt.Fprintf(out, "result: FAIL: %s; everything this run wrote was taken back\n", why)
+		return fmt.Errorf("runner-user switch did not take effect: %s", why)
+	}
+
 	// Step 2: the tmpfiles file, then the directory it creates.
 	tmpf, err := installFile(tmpfilesPath(deps), runnerTmpfilesText)
 	if err != nil {
-		return err
+		return rollback(err.Error())
 	}
 	if err := deps.tmpfilesCreate(tmpf.path); err != nil {
-		tmpf.restore()
-		return fmt.Errorf("systemd-tmpfiles --create %s: %w (the file was taken back)", tmpf.path, err)
+		return rollback(fmt.Sprintf("systemd-tmpfiles --create %s: %v", tmpf.path, err))
 	}
 	if problem := runtimeDirProblem(deps, id); problem != "" {
-		tmpf.restore()
-		fmt.Fprintf(out, "result: FAIL: %s\n", problem)
-		return fmt.Errorf("runner-user switch did not take effect: %s", problem)
+		return rollback(problem)
 	}
 	fmt.Fprintf(out, "%s is 2750 %s:root\n", runnerRuntimeDir, runnerUserName)
 
 	// Step 3: the launcher socket for the group, before the runner changes, so a draining root runner keeps its launcher.
-	sock, err := installFile(socketUnitPath(deps), launcherSocketTextRunnerGroup)
+	sock, err = installFile(socketUnitPath(deps), launcherSocketTextRunnerGroup)
 	if err != nil {
-		tmpf.restore()
-		return err
+		return rollback(err.Error())
 	}
 	if sock.wrote {
 		if err := deps.systemctl("daemon-reload"); err != nil {
-			sock.restore()
-			_ = deps.systemctl("daemon-reload")
-			return fmt.Errorf("reload systemd after the socket variant: %w (the socket file was taken back)", err)
+			return rollback(fmt.Sprintf("reload systemd after the socket variant: %v", err))
 		}
 		if err := deps.systemctl("restart", launcherSocketUnit); err != nil {
-			sock.restore()
-			_ = deps.systemctl("daemon-reload")
-			_ = deps.systemctl("restart", launcherSocketUnit)
-			return fmt.Errorf("restart %s: %w (the socket file was taken back)", launcherSocketUnit, err)
+			return rollback(fmt.Sprintf("restart %s: %v", launcherSocketUnit, err))
 		}
 		fmt.Fprintf(out, "installed the runner-group variant of %s (SocketGroup=%s, mode 0660) and restarted it\n", launcherSocketUnit, runnerUserName)
 	} else {
@@ -377,23 +397,15 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 	}
 
 	// Step 4: the drop-in, then the effective unit.
-	drop, err := installFile(dropIn, runnerUserDropInText)
+	drop, err = installFile(dropIn, runnerUserDropInText)
 	if err != nil {
-		return err
+		return rollback(err.Error())
 	}
 	if err := reloadRunnerUnit(deps, drop.wrote); err != nil {
-		drop.restore()
-		return fmt.Errorf("reload systemd after installing %s: %w", dropIn, err)
+		return rollback(fmt.Sprintf("reload systemd after installing %s: %v", dropIn, err))
 	}
 	if problem := effectiveRunnerUserProblem(deps); problem != "" {
-		why := problem
-		if drop.wrote {
-			drop.restore()
-			_ = deps.systemctl("daemon-reload")
-			why += "; the drop-in was removed again"
-		}
-		fmt.Fprintf(out, "result: FAIL: %s\n", why)
-		return fmt.Errorf("runner-user switch did not take effect: %s", why)
+		return rollback(problem)
 	}
 	if drop.wrote {
 		fmt.Fprintf(out, "installed %s (User=%s, empty CapabilityBoundingSet=) and reloaded systemd\n", dropIn, runnerUserName)
@@ -401,27 +413,39 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 		fmt.Fprintf(out, "%s is already installed\n", dropIn)
 	}
 
-	// Step 5: restart through the drain probe, then read the new process.
+	// Step 5: restart through the drain probe, then read the new process. A new process that is not the runner user with
+	// no capability and no extra group is an error, so that postinst does not report a flip that did not happen.
 	return restartRunnerWith(ctx, cfg, deps, noRestart, out, restartPlan{
-		what: "runner user",
+		what:   "runner user",
+		strict: true,
 		upToDate: func() (bool, error) {
-			uid, capEff, err := runnerProcessCreds(deps)
-			return err == nil && uid == id.uid && capEff == 0, err
+			return runnerProcessIs(deps, id)
 		},
 		confirm: func(out io.Writer) bool {
-			uid, capEff, err := runnerProcessCreds(deps)
-			if err == nil && uid == id.uid && capEff == 0 {
+			ok, err := runnerProcessIs(deps, id)
+			if ok {
 				return true
 			}
-			got := fmt.Sprintf("Uid %d CapEff %x", uid, capEff)
+			got := "another uid, a capability or a supplementary group"
 			if err != nil {
 				got = err.Error()
 			}
-			fmt.Fprintf(out, "warning: %s was restarted, but its main process does not show uid %d with no capability (got %s): check `grep -E 'Uid|CapEff' /proc/$(systemctl show -p MainPID --value %s)/status` and the runner's start log\n",
+			fmt.Fprintf(out, "FAIL: %s was restarted, but its main process is not uid %d with no capability and no supplementary group (%s): check `grep -E 'Uid|Groups|CapEff' /proc/$(systemctl show -p MainPID --value %s)/status` and the runner's start log\n",
 				runnerUnit, id.uid, got, runnerUnit)
 			return false
 		},
 	})
+}
+
+// runnerProcessIs: the main process has the runner's uid, an empty effective capability set, and no supplementary group
+// but (at most) its own primary group, which initgroups adds. Groups from NSS or /etc/group show up here.
+func runnerProcessIs(deps setupDeps, id runnerIdentity) (bool, error) {
+	c, err := runnerProcessCreds(deps)
+	if err != nil {
+		return false, err
+	}
+	groupsOK := len(c.groups) == 0 || (len(c.groups) == 1 && c.groups[0] == id.gid)
+	return c.uid == id.uid && c.capEff == 0 && groupsOK, nil
 }
 
 // runtimeDirProblem: /run/webkit-runner is a directory, mode exactly 2750, owned by the runner, group root.
@@ -451,7 +475,7 @@ func effectiveRunnerUserProblem(deps setupDeps) string {
 		v, err := deps.show(property, runnerUnit)
 		return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), property+"=")), err
 	}
-	for property, want := range map[string]string{"User": runnerUserName, "Group": runnerUserName, "CapabilityBoundingSet": "", "RuntimeDirectory": ""} {
+	for property, want := range map[string]string{"User": runnerUserName, "Group": runnerUserName, "CapabilityBoundingSet": "", "RuntimeDirectory": "", "SupplementaryGroups": ""} {
 		got, err := get(property)
 		if err != nil {
 			return fmt.Sprintf("cannot read the effective %s= of %s: %v", property, runnerUnit, err)
@@ -470,21 +494,28 @@ func effectiveRunnerUserProblem(deps setupDeps) string {
 	return ""
 }
 
-// runnerProcessCreds reads the real uid and the effective capability mask of the runner's main process.
-func runnerProcessCreds(deps setupDeps) (uid uint32, capEff uint64, err error) {
+type procCreds struct {
+	uid    uint32
+	capEff uint64
+	groups []uint32
+}
+
+// runnerProcessCreds reads the real uid, the supplementary groups and the effective capability mask of the runner's main
+// process.
+func runnerProcessCreds(deps setupDeps) (c procCreds, err error) {
 	pidText, err := deps.show("MainPID", runnerUnit)
 	if err != nil {
-		return 0, 0, err
+		return c, err
 	}
 	pid := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(pidText), "MainPID="))
 	if pid == "" || pid == "0" || strings.Trim(pid, "0123456789") != "" {
-		return 0, 0, fmt.Errorf("no main process (%q)", pid)
+		return c, fmt.Errorf("no main process (%q)", pid)
 	}
 	status, err := deps.readFile(filepath.Join(deps.procDir, pid, "status"))
 	if err != nil {
-		return 0, 0, err
+		return c, err
 	}
-	gotUID, gotCap := false, false
+	gotUID, gotCap, gotGroups := false, false, false
 	for _, line := range strings.Split(string(status), "\n") {
 		if rest, ok := strings.CutPrefix(line, "Uid:"); ok {
 			f := strings.Fields(rest)
@@ -493,22 +524,32 @@ func runnerProcessCreds(deps setupDeps) (uid uint32, capEff uint64, err error) {
 			}
 			n, perr := strconv.ParseUint(f[0], 10, 32)
 			if perr != nil {
-				return 0, 0, perr
+				return c, perr
 			}
-			uid, gotUID = uint32(n), true
+			c.uid, gotUID = uint32(n), true
+		}
+		if rest, ok := strings.CutPrefix(line, "Groups:"); ok {
+			for _, f := range strings.Fields(rest) {
+				n, perr := strconv.ParseUint(f, 10, 32)
+				if perr != nil {
+					return c, perr
+				}
+				c.groups = append(c.groups, uint32(n))
+			}
+			gotGroups = true
 		}
 		if rest, ok := strings.CutPrefix(line, "CapEff:"); ok {
 			n, perr := strconv.ParseUint(strings.TrimSpace(rest), 16, 64)
 			if perr != nil {
-				return 0, 0, perr
+				return c, perr
 			}
-			capEff, gotCap = n, true
+			c.capEff, gotCap = n, true
 		}
 	}
-	if !gotUID || !gotCap {
-		return 0, 0, errors.New("no Uid or CapEff line in the process status")
+	if !gotUID || !gotCap || !gotGroups {
+		return c, errors.New("no Uid, Groups or CapEff line in the process status")
 	}
-	return uid, capEff, nil
+	return c, nil
 }
 
 // undoRunnerUser is the rollback. A running runner is drained first (exit 4/5, nothing changed), stopped, and the state
@@ -559,8 +600,12 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 	case !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("remove %s: %w", dropIn, err)
 	}
-	sock, err := installFile(socketUnitPath(deps), launcherSocketText)
-	if err != nil {
+	// A runner that still runs as the user needs the group socket: with --no-restart and a running runner the socket is
+	// left as it is (a restart with the root-only text would cut the runner off); the caller restores it after the stop.
+	var sock fileBackup
+	if active && noRestart {
+		fmt.Fprintf(out, "the runner-group %s was left in place, because %s is still running as %s. After you stop it and run `migrate-state --to-root`, run `webkit-runner setup` (it writes the root-only socket now that the drop-in is gone) and `systemctl restart %s`, then start the runner\n", launcherSocketUnit, runnerUnit, runnerUserName, launcherSocketUnit)
+	} else if sock, err = installFile(socketUnitPath(deps), launcherSocketText); err != nil {
 		return err
 	}
 	if fileExists(tmpfilesPath(deps)) {
@@ -590,7 +635,7 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 		if err := deps.systemctl("start", runnerUnit); err != nil {
 			return fmt.Errorf("start %s: %w", runnerUnit, err)
 		}
-		if uid, _, err := runnerProcessCreds(deps); err != nil || uid != 0 {
+		if c, err := runnerProcessCreds(deps); err != nil || c.uid != 0 {
 			fmt.Fprintf(out, "warning: %s was started, but its main process does not show uid 0 (%v): check `grep Uid /proc/$(systemctl show -p MainPID --value %s)/status`\n", runnerUnit, err, runnerUnit)
 			return nil
 		}
@@ -613,9 +658,13 @@ func runProbeRead(configPath string, euid int, out io.Writer) error {
 		add(configPath, err)
 	}
 	if err == nil && cfg.CA != "" {
-		if f, err := os.Open(cfg.CA); err != nil {
+		// O_NONBLOCK: a FIFO in its place must not hang the probe.
+		if f, err := os.OpenFile(cfg.CA, os.O_RDONLY|syscall.O_NONBLOCK, 0); err != nil {
 			add(cfg.CA, err)
 		} else {
+			if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+				add(cfg.CA, errors.New("not a regular file"))
+			}
 			f.Close()
 		}
 	}

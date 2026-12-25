@@ -250,6 +250,8 @@ type restartPlan struct {
 	what     string
 	upToDate func() (bool, error)
 	confirm  func(out io.Writer) (ok bool)
+	// strict: a restarted process that does not confirm is an error (exit status 1), not a warning.
+	strict bool
 }
 
 // drainProbe is the probe of packaging/postinst: `drain --wait --timeout 0`. nil means nothing is in flight; the errors
@@ -289,6 +291,9 @@ func restartRunnerWith(ctx context.Context, cfg config, deps setupDeps, noRestar
 			return fmt.Errorf("restart %s: %w", runnerUnit, err)
 		}
 		if !plan.confirm(out) {
+			if plan.strict {
+				return fmt.Errorf("%s was restarted but its main process does not have the new %s", runnerUnit, plan.what)
+			}
 			return nil
 		}
 		fmt.Fprintf(out, "%s restarted with the new %s\n", runnerUnit, plan.what)

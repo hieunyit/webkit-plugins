@@ -32,6 +32,9 @@ type ruRun struct {
 	probeUID       []uint32
 	migrateErr     error
 	migrations     []bool
+	mainGroups     string // Groups: of the new main process
+	restores       int
+	stateOwner     uint32 // what lstat says owns the state directory (0: the real owner)
 	mainUID        string // Uid: of the new main process after try-restart ("" leaves the process as it was)
 	mainCapEff     string
 	effective      map[string]string // what systemd shows after the reload
@@ -51,7 +54,7 @@ func newRURun(t *testing.T) *ruRun {
 	r.group = fmt.Sprintf("root:x:0:\n%s:x:%d:\ndocker:x:998:dev\n", runnerUserName, r.gid)
 	r.runtime = fakeDir{uid: r.uid, gid: 0, mode: fs.ModeDir | fs.ModeSetgid | 0o750}
 	r.mainUID, r.mainCapEff = fmt.Sprint(r.uid), capsNone
-	r.effective = map[string]string{"User": runnerUserName, "Group": runnerUserName, "CapabilityBoundingSet": "", "RuntimeDirectory": "", "ReadWritePaths": runnerUserRWPath}
+	r.effective = map[string]string{"User": runnerUserName, "Group": runnerUserName, "CapabilityBoundingSet": "", "RuntimeDirectory": "", "SupplementaryGroups": "", "ReadWritePaths": runnerUserRWPath}
 	// Phase 2 is switched: its drop-in is there and systemd shows the empty bounding set.
 	if err := os.MkdirAll(filepath.Dir(f.dropIn()), 0o755); err != nil {
 		t.Fatal(err)
@@ -73,7 +76,7 @@ func (r *ruRun) apply() {
 	r.dropIns["/etc/group"] = r.group
 	r.dropIns[filepath.Join("/fakeproc", "self", "mountinfo")] = r.hidepidMount
 	r.setProp("MainPID "+runnerUnit, "4242")
-	r.dropIns["/fakeproc/4242/status"] = fmt.Sprintf("Name:\twebkit-runner\nUid:\t%s\t%s\t%s\t%s\nCapEff:\t%s\n", r.mainUID, r.mainUID, r.mainUID, r.mainUID, r.mainCapEff)
+	r.dropIns["/fakeproc/4242/status"] = fmt.Sprintf("Name:\twebkit-runner\nUid:\t%s\t%s\t%s\t%s\nGroups:\t%s\nCapEff:\t%s\n", r.mainUID, r.mainUID, r.mainUID, r.mainUID, r.mainGroups, r.mainCapEff)
 	for k, v := range r.effective {
 		r.setProp(k+" "+runnerUnit, v)
 	}
@@ -135,6 +138,9 @@ func (r *ruRun) deps() setupDeps {
 			}
 			return r.runtime, nil
 		}
+		if path == r.stateDir && r.stateOwner != 0 {
+			return fakeDir{uid: r.stateOwner, mode: fs.ModeDir | 0o700}, nil
+		}
 		return os.Lstat(path)
 	}
 	d.probeRunner = func(_ context.Context, id runnerIdentity, _ string, out io.Writer) error {
@@ -145,6 +151,7 @@ func (r *ruRun) deps() setupDeps {
 		}
 		return r.probeErr
 	}
+	d.restoreRuntime = func(string, fs.FileInfo, error) error { r.restores++; return nil }
 	d.migrateState = func(_ context.Context, _ config, toUser bool, _ io.Writer) error {
 		r.events = append(r.events, fmt.Sprintf("migrate-state toUser=%v", toUser))
 		r.migrations = append(r.migrations, toUser)
@@ -196,26 +203,18 @@ func (r *ruRun) snapshot() string {
 	return b.String()
 }
 
-// withForeignFile makes lstatFn report a file of the state directory as owned by uid 0.
-func (r *ruRun) withForeignFile(name string) {
+// runnerIsAnotherUID makes the runner user's uid differ from the owner of the (real) files of the state directory, which
+// systemd-free tests cannot chown: the directory then "belongs to the runner" by the fake lstat, and every file in it is foreign.
+func (r *ruRun) runnerIsAnotherUID() {
 	r.t.Helper()
-	if err := os.WriteFile(filepath.Join(r.stateDir, name), []byte("{}"), 0o600); err != nil {
-		r.t.Fatal(err)
-	}
-	old := lstatFn
-	lstatFn = func(p string) (fs.FileInfo, error) {
-		info, err := old(p)
-		if err == nil && filepath.Base(p) == name {
-			return foreignInfo{info}, nil
-		}
-		return info, err
-	}
-	r.t.Cleanup(func() { lstatFn = old })
+	old := r.uid
+	r.uid++
+	r.passwd = strings.Replace(r.passwd, fmt.Sprintf(":%d:%d:", old, r.gid), fmt.Sprintf(":%d:%d:", r.uid, r.gid), 1)
+	r.stateOwner = r.uid
+	r.runtime = fakeDir{uid: r.uid, gid: 0, mode: fs.ModeDir | fs.ModeSetgid | 0o750}
 }
 
-type foreignInfo struct{ fs.FileInfo }
-
-func (foreignInfo) Sys() any { return &syscall.Stat_t{Uid: 0} }
+const rootStatus = "Uid:\t0\t0\t0\t0\nGroups:\t\nCapEff:\t0000000000000000\n"
 
 var wantFlipEvents = []string{
 	"probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart " + launcherSocketUnit,
@@ -293,7 +292,10 @@ func TestRunnerUserSwitchChangesNothingWhenACheckFails(t *testing.T) {
 			r.uid = r.uid + 1
 			r.passwd = strings.Replace(r.passwd, fmt.Sprint(r.uid-1), fmt.Sprint(r.uid), 1)
 		},
-		"state dir holds a foreign file": func(r *ruRun) { r.withForeignFile("credentials.json") },
+		"state dir holds a foreign file": func(r *ruRun) {
+			os.WriteFile(filepath.Join(r.stateDir, "credentials.json"), nil, 0o600)
+			r.runnerIsAnotherUID()
+		},
 		"hidepid without exemption": func(r *ruRun) {
 			r.hidepidMount = "1 0 0:5 / /proc rw - proc proc rw,hidepid=2\n"
 		},
@@ -335,7 +337,7 @@ func TestRunnerUserSwitchOrderAndFiles(t *testing.T) {
 	r.out.Reset()
 	r.events = nil
 	// the process still shows root until try-restart applies the new values
-	r.dropIns["/fakeproc/4242/status"] = "Uid:\t0\t0\t0\t0\nCapEff:\t" + capsNone + "\n"
+	r.dropIns["/fakeproc/4242/status"] = rootStatus
 	if err := runRunnerUserFlip(context.Background(), r.cfg, shippedConfigPath, false, false, deps, &r.out); err != nil {
 		t.Fatalf("%v\n%s", err, r.out.String())
 	}
@@ -392,8 +394,8 @@ func TestRunnerUserSwitchTakesBackWhatItWroteWhenAStepFails(t *testing.T) {
 			t.Fatalf("%v", err)
 		}
 		r.wantRunEvents("probe", "tmpfiles --create")
-		if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText {
-			t.Fatal("the socket was touched")
+		if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText || r.restores != 1 {
+			t.Fatal("the socket was touched, or the runtime directory was not restored")
 		}
 	})
 	setgid := fs.ModeDir | fs.ModeSetgid
@@ -418,12 +420,15 @@ func TestRunnerUserSwitchTakesBackWhatItWroteWhenAStepFails(t *testing.T) {
 				t.Fatal("the socket was touched before the directory was right")
 			}
 			r.wantRunEvents("probe", "tmpfiles --create")
+			if r.restores != 1 {
+				t.Fatal("the runtime directory was not restored")
+			}
 		})
 	}
 	t.Run("socket restart fails", func(t *testing.T) {
 		r := newRURun(t)
 		r.fail["restart"] = errors.New("boom")
-		if err := r.switchTo(false, false); err == nil || fileExists(r.userDrop()) {
+		if err := r.switchTo(false, false); err == nil || fileExists(r.userDrop()) || fileExists(r.tmpfiles()) || r.restores != 1 {
 			t.Fatalf("%v", err)
 		}
 		if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText {
@@ -454,13 +459,16 @@ func TestRunnerUserSwitchTakesBackWhatItWroteWhenAStepFails(t *testing.T) {
 		}
 		r.out.Reset()
 		err := runRunnerUserFlip(context.Background(), r.cfg, shippedConfigPath, false, false, d, &r.out)
-		if err == nil || fileExists(r.userDrop()) {
+		if err == nil || fileExists(r.userDrop()) || fileExists(r.tmpfiles()) || r.restores != 1 {
 			t.Fatalf("%v", err)
+		}
+		if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText {
+			t.Fatalf("the socket variant was not taken back: %q", data)
 		}
 	})
 	// The effective unit is verified after the reload: each wrong value removes the drop-in again and reloads.
 	for property, wrong := range map[string]string{
-		"User": "", "Group": "root", "CapabilityBoundingSet": "cap_net_bind_service", "RuntimeDirectory": "webkit-runner", "ReadWritePaths": "",
+		"User": "", "Group": "root", "CapabilityBoundingSet": "cap_net_bind_service", "RuntimeDirectory": "webkit-runner", "ReadWritePaths": "", "SupplementaryGroups": "docker",
 	} {
 		t.Run("effective "+property+" wrong", func(t *testing.T) {
 			r := newRURun(t)
@@ -470,8 +478,13 @@ func TestRunnerUserSwitchTakesBackWhatItWroteWhenAStepFails(t *testing.T) {
 				t.Fatalf("%v\n%s", err, r.out.String())
 			}
 			n := len(r.events)
-			if n < 2 || r.events[n-1] != "daemon-reload (drop-in absent)" || strings.Contains(strings.Join(r.events, "|"), "try-restart") || !strings.Contains(r.out.String(), "removed again") {
+			// Everything is taken back: the drop-in, the 0660 socket (and the socket restarts with the old text), tmpfiles
+			// and the owner and mode of /run/webkit-runner.
+			if n < 3 || r.events[n-1] != "restart "+launcherSocketUnit || r.events[n-2] != "daemon-reload (drop-in absent)" || strings.Contains(strings.Join(r.events, "|"), "try-restart") || !strings.Contains(r.out.String(), "taken back") {
 				t.Fatalf("events %q\n%s", r.events, r.out.String())
+			}
+			if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText || fileExists(r.tmpfiles()) || r.restores != 1 {
+				t.Fatalf("socket %q tmpfiles %v restores %d", data, fileExists(r.tmpfiles()), r.restores)
 			}
 		})
 	}
@@ -523,7 +536,7 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 	t.Run("no restart", func(t *testing.T) {
 		r := newRURun(t)
 		r.mainUID = ""
-		r.dropIns["/fakeproc/4242/status"] = "Uid:\t0\t0\t0\t0\nCapEff:\t" + capsNone + "\n"
+		r.dropIns["/fakeproc/4242/status"] = rootStatus
 		if err := r.switchTo(false, true); err != nil {
 			t.Fatal(err)
 		}
@@ -534,7 +547,7 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 	})
 	t.Run("attempts in flight", func(t *testing.T) {
 		r := newRURun(t)
-		r.dropIns["/fakeproc/4242/status"] = "Uid:\t0\t0\t0\t0\nCapEff:\t" + capsNone + "\n"
+		r.dropIns["/fakeproc/4242/status"] = rootStatus
 		r.mainUID = ""
 		d := r.deps()
 		d.stateDirOK = func(string) error { return nil }
@@ -567,20 +580,34 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 	t.Run("restarted but not the runner user", func(t *testing.T) {
 		for name, uid := range map[string]string{"root": "0", "other uid": "77"} {
 			r := newRURun(t)
-			r.dropIns["/fakeproc/4242/status"] = "Uid:\t0\t0\t0\t0\nCapEff:\t" + capsNone + "\n"
+			r.dropIns["/fakeproc/4242/status"] = rootStatus
 			r.mainUID = uid
-			if err := r.switchTo(false, false); err != nil {
-				t.Fatalf("%s: %v", name, err)
+			if err := r.switchTo(false, false); err == nil {
+				t.Fatalf("%s: a flip whose runner is not the runner user exited 0", name)
 			}
-			if out := r.out.String(); strings.Contains(out, "restarted with the new runner user") || !strings.Contains(out, "warning: "+runnerUnit+" was restarted") {
+			if out := r.out.String(); strings.Contains(out, "restarted with the new runner user") || !strings.Contains(out, "FAIL: "+runnerUnit+" was restarted") {
 				t.Fatalf("%s:\n%s", name, out)
 			}
 		}
 		r := newRURun(t)
-		r.dropIns["/fakeproc/4242/status"] = "Uid:\t0\t0\t0\t0\nCapEff:\t" + capsNone + "\n"
+		r.dropIns["/fakeproc/4242/status"] = rootStatus
 		r.mainCapEff = capsShipped
-		if err := r.switchTo(false, false); err != nil || !strings.Contains(r.out.String(), "warning: "+runnerUnit+" was restarted") {
+		if err := r.switchTo(false, false); err == nil || !strings.Contains(r.out.String(), "FAIL: "+runnerUnit+" was restarted") {
 			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+	})
+	t.Run("restarted with a supplementary group", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			groups string
+			ok     bool
+		}{"none": {"", true}, "its own primary group": {"4242", true}, "docker": {"998", false}, "own and docker": {"4242 998", false}} {
+			r := newRURun(t)
+			r.dropIns["/fakeproc/4242/status"] = rootStatus
+			r.mainGroups = tc.groups
+			err := r.switchTo(false, false)
+			if (err == nil) != tc.ok {
+				t.Fatalf("%s: %v\n%s", name, err, r.out.String())
+			}
 		}
 	})
 }
@@ -662,7 +689,11 @@ func TestRunnerUserUndo(t *testing.T) {
 		if err := r.switchTo(true, true); err != nil {
 			t.Fatal(err)
 		}
-		r.wantRunEvents("daemon-reload (drop-in absent)", "restart "+launcherSocketUnit)
+		// The socket is not rewritten or restarted: the runner still runs as the user and needs the group socket.
+		r.wantRunEvents("daemon-reload (drop-in absent)")
+		if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketTextRunnerGroup || !strings.Contains(r.out.String(), "left in place") {
+			t.Fatalf("socket %q\n%s", data, r.out.String())
+		}
 		if len(r.migrations) != 0 || !strings.Contains(r.out.String(), "migrate-state --to-root") {
 			t.Fatal(r.out.String())
 		}
@@ -817,5 +848,127 @@ func TestProbeReadChild(t *testing.T) {
 	}
 	if err := checkCaller(1500, "probe-read", true, id, nil); err == nil {
 		t.Fatal("another user ran probe-read")
+	}
+}
+
+// R1: the state-directory check never opens or lists what the runner planted: a FIFO, a symlink to a FIFO or a directory,
+// or a device link in the tree is refused by name, and the check returns (a followed FIFO would hang).
+func TestStateOwnershipCheckNeverFollowsWhatTheRunnerPlanted(t *testing.T) {
+	for name, plant := range map[string]func(dir, outside string){
+		"FIFO in a subdirectory": func(dir, outside string) {
+			os.MkdirAll(filepath.Join(dir, "attempts"), 0o700)
+			syscall.Mkfifo(filepath.Join(dir, "attempts", "x"), 0o600)
+		},
+		"a subdirectory that is a FIFO": func(dir, outside string) { syscall.Mkfifo(filepath.Join(dir, "scripts"), 0o600) },
+		"symlink to a FIFO": func(dir, outside string) {
+			syscall.Mkfifo(filepath.Join(outside, "fifo"), 0o600)
+			os.Symlink(filepath.Join(outside, "fifo"), filepath.Join(dir, "scripts"))
+		},
+		"symlink to a directory": func(dir, outside string) { os.Symlink(outside, filepath.Join(dir, "attempts")) },
+		"symlink to a device":    func(dir, outside string) { os.Symlink("/dev/zero", filepath.Join(dir, "scripts")) },
+		"hard link": func(dir, outside string) {
+			os.WriteFile(filepath.Join(outside, "t"), nil, 0o600)
+			os.Link(filepath.Join(outside, "t"), filepath.Join(dir, "l"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRURun(t)
+			outside := t.TempDir()
+			os.Chmod(r.stateDir, 0o700)
+			plant(r.stateDir, outside)
+			os.WriteFile(filepath.Join(outside, "secret"), []byte("s"), 0o600)
+			problem := stateOwnershipProblem(r.stateDir, runnerIdentity{uid: r.uid, gid: r.gid, ok: true}, r.deps())
+			if problem == "" {
+				t.Fatal("a planted entry was accepted")
+			}
+			// And through the whole switch: refused, nothing written.
+			before := r.snapshot()
+			if err := r.switchTo(false, false); err == nil || !strings.Contains(r.out.String(), "[FAIL] state directory") || r.snapshot() != before {
+				t.Fatalf("%v\n%s", err, r.out.String())
+			}
+		})
+	}
+}
+
+// A tree of the runner's own files, even with a running runner replacing names, passes.
+func TestStateOwnershipCheckAcceptsTheRunnersTree(t *testing.T) {
+	r := newRURun(t)
+	os.Chmod(r.stateDir, 0o700)
+	os.MkdirAll(filepath.Join(r.stateDir, "attempts"), 0o700)
+	os.Chmod(filepath.Join(r.stateDir, "attempts"), 0o700)
+	os.WriteFile(filepath.Join(r.stateDir, "attempts", "a.json"), nil, 0o600)
+	if p := stateOwnershipProblem(r.stateDir, runnerIdentity{uid: r.uid, gid: r.gid, ok: true}, r.deps()); p != "" {
+		t.Fatal(p)
+	}
+	// Files of another owner are refused.
+	r.runnerIsAnotherUID()
+	if p := stateOwnershipProblem(r.stateDir, runnerIdentity{uid: r.uid, gid: r.gid, ok: true}, r.deps()); !strings.Contains(p, "is owned by uid") {
+		t.Fatalf("%q", p)
+	}
+}
+
+// A root-owned default directory is accepted only when systemd will hand it over (StateDirectory=webkit-runner).
+func TestStateOwnershipRootDirNeedsTheStateDirectory(t *testing.T) {
+	oldDefault := defaultStateDir
+	defaultStateDir = "/var/lib/test-runner"
+	t.Cleanup(func() { defaultStateDir = oldDefault })
+	for name, tc := range map[string]struct {
+		dir, stateDirectory string
+		ok                  bool
+	}{
+		"default dir, StateDirectory=webkit-runner": {"/var/lib/test-runner", "webkit-runner", true},
+		"default dir, another StateDirectory":       {"/var/lib/test-runner", "other", false},
+		"default dir, none":                         {"/var/lib/test-runner", "", false},
+		"another dir owned by root":                 {"/srv/state", "webkit-runner", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRURun(t)
+			r.setProp("StateDirectory "+runnerUnit, tc.stateDirectory)
+			d := r.deps()
+			d.lstat = func(string) (fs.FileInfo, error) { return fakeDir{uid: 0, mode: fs.ModeDir | 0o700}, nil }
+			p := stateOwnershipProblem(tc.dir, runnerIdentity{uid: r.uid, gid: r.gid, ok: true}, d)
+			if (p == "") != tc.ok {
+				t.Fatalf("problem %q, want ok=%v", p, tc.ok)
+			}
+		})
+	}
+}
+
+// R2: plain setup keeps the runner-group socket while the Phase 3 drop-in is installed, and the Phase 2 launcher check
+// accepts it; without the drop-in the root-only text is written as before.
+func TestPlainSetupKeepsTheRunnerGroupSocketWhilePhase3IsInstalled(t *testing.T) {
+	r := newRURun(t)
+	r.installAll(t)
+	if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketTextRunnerGroup {
+		t.Fatal("not the variant")
+	}
+	r.calls = nil
+	if err := runSetup(r.cfg, shippedConfigPath, r.deps(), &r.out); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketTextRunnerGroup {
+		t.Fatalf("plain setup reverted the socket to %q", data)
+	}
+	for _, c := range r.calls {
+		if c[0] == "daemon-reload" || c[0] == "try-restart" {
+			t.Fatalf("plain setup changed something: %v", r.calls)
+		}
+	}
+	// The Phase 2 launcher check accepts it too.
+	var out bytes.Buffer
+	if failed := catalogLauncherChecks(r.cfg, r.deps(), &out); failed != 0 {
+		t.Fatalf("Phase 2 check failed on the Phase 3 socket:\n%s", out.String())
+	}
+	// Without the drop-in the variant is a difference, as before.
+	os.Remove(r.userDrop())
+	out.Reset()
+	if failed := catalogLauncherChecks(r.cfg, r.deps(), &out); failed == 0 {
+		t.Fatalf("the runner-group socket passed without the drop-in:\n%s", out.String())
+	}
+	if err := runSetup(r.cfg, shippedConfigPath, r.deps(), &r.out); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText {
+		t.Fatal("plain setup did not write the root-only socket")
 	}
 }

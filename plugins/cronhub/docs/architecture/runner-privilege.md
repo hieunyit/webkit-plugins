@@ -770,12 +770,13 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     (`User=`, `Group=`, empty `CapabilityBoundingSet=`/`AmbientCapabilities=`, a reset `RuntimeDirectory=`,
     `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), `daemon-reload`, a check of the effective unit (a wrong value
     removes the drop-in again), and a restart only through the drain probe (exit 4/5), after which the new main process
-    must show the runner's uid and an empty `CapEff`. A failed step takes back what this run wrote. The checks: the user
+    must show the runner's uid and an empty `CapEff`. A failed step takes back everything this run wrote (drop-in, socket variant with a socket restart, tmpfiles file, and the owner and mode that tmpfiles gave `/run/webkit-runner`). The new process must also have no supplementary group (`Groups:`; the effective `SupplementaryGroups=` is empty too), and a flip whose restarted runner is not the runner uid with an empty `CapEff` exits non-zero. Plain `setup` keeps the runner-group socket while `20-runner-user.conf` exists, and the Phase 2 launcher check accepts it. The checks: the user
     exists (never created here), is not uid 0, has its own group and no privileged group; the Phase 2 drop-in is installed
     and in effect; the launcher units match; `runner.json` does not pin `in_process`; no `ReadWritePaths=` override
     other than the exact value of the Phase 3 drop-in; no catalog entry or account on the reserved identity; the state
-    directory is the runner's with no foreign file (the default directory may still be root's: systemd hands it over
-    at the next start; any other needs `migrate-state --to-user` first); `/proc` is not hidden; and a probe **re-exec'd as
+    directory is the runner's with no foreign file, by a descriptor walk that opens nothing the runner planted (the default
+    directory may still be root's while the effective `StateDirectory=` is `webkit-runner`: systemd hands it over at the next
+    start; any other needs `migrate-state --to-user` first); `/proc` is not hidden; and a probe **re-exec'd as
     the runner user** (`probe-read`, hidden `--as-owner`, no supplementary group) reads `runner.json`, the CA file and passes
     `trustedExecutable` for every catalog entry.
   - `--undo` drains, stops the runner, runs `migrate-state --to-root`, removes the drop-in and the tmpfiles file, writes the
@@ -787,10 +788,10 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     mentions the setting is `20-runner-user.conf`; the same value from another file, a prefix, or anything more is still
     an override. `warnRunnerUser` is silent for `User=webkit-runner` with an empty effective bounding set.
   - `migrate-state --to-user|--to-root [--config PATH]` (root): refuses while the runner unit is active, `runner.lock` is
-    held or any process has the runner uid (real, effective, saved or fs id). It opens the state directory without
+    held (the lock is then kept for the whole run) or any process has the runner uid (real, effective, saved or fs id; with no runner user, the uid of the directory owner). The top directory must be 0700 and owned by root or the runner. It opens the state directory without
     following a link and walks down with `openat(O_PATH|O_NOFOLLOW)` and then `O_NOFOLLOW` on each entry, changing owner
     and mode on the descriptor (`fchown`, `fchmod`). It refuses symlinks, FIFOs, sockets, devices, a regular file with
-    `st_nlink > 1`, a setuid or setgid file (the plan cleared the bit; a state directory holds none, and the lab expects a
+    `st_nlink > 1`, a setuid or setgid file, an entry writable by group or others, a POSIX ACL (the plan cleared the setuid bit; a state directory holds none, and the lab expects a
     refusal), and an entry on another filesystem. A first pass only checks, so a refusal changes nothing. Directories get
     0700 and files 0600; it prints every change and is idempotent. The default directory is accepted (OQ3).
   - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,

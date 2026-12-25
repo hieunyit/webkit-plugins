@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // `webkit-runner setup` installs and enables the task launcher's socket when runner.json has catalog entries, opts in
@@ -77,7 +79,7 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		return nil
 	}
 	changed := false
-	for path, text := range map[string]string{socket: launcherSocketText, service: launcherServiceText} {
+	for path, text := range map[string]string{socket: expectedSocketText(unitDir), service: launcherServiceText} {
 		current, err := os.ReadFile(path)
 		if err == nil && bytes.Equal(current, []byte(text)) {
 			continue
@@ -164,6 +166,7 @@ func realSetupDeps() setupDeps {
 		tmpfilesCreate: execSystemctlTmpfiles,
 		lstat:          os.Lstat,
 		probeRunner:    probeRunnerReads,
+		restoreRuntime: restoreRuntimeDir,
 		migrateState: func(_ context.Context, cfg config, toUser bool, out io.Writer) error {
 			return runMigrateState(cfg, toUser, realMigrateDeps(), out)
 		},
@@ -190,4 +193,45 @@ func execSystemctlTmpfiles(path string) error {
 	cmd := exec.Command("systemd-tmpfiles", "--create", path)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+// restoreRuntimeDir puts the runtime directory back to what it was before systemd-tmpfiles changed it, through a
+// descriptor opened without following links (the runner user may own the directory by now). A directory that did not
+// exist is removed (rmdir: only when it is empty).
+func restoreRuntimeDir(path string, prev fs.FileInfo, prevErr error) error {
+	if prev == nil {
+		if errors.Is(prevErr, fs.ErrNotExist) {
+			if err := syscall.Rmdir(path); err != nil && !errors.Is(err, syscall.ENOENT) {
+				return err
+			}
+		}
+		return nil
+	}
+	st, ok := prev.Sys().(*syscall.Stat_t)
+	if !ok || !prev.IsDir() {
+		return nil
+	}
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Fchown(fd, int(st.Uid), int(st.Gid)); err != nil {
+		return err
+	}
+	return syscall.Fchmod(fd, uint32(prev.Mode().Perm())|uint32(specialModeBits(prev.Mode())))
+}
+
+func specialModeBits(m fs.FileMode) uint32 {
+	var b uint32
+	if m&fs.ModeSetgid != 0 {
+		b |= syscall.S_ISGID
+	}
+	if m&fs.ModeSetuid != 0 {
+		b |= syscall.S_ISUID
+	}
+	if m&fs.ModeSticky != 0 {
+		b |= syscall.S_ISVTX
+	}
+	return b
 }
