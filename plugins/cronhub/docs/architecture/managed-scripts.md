@@ -1014,7 +1014,11 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
   `attempt_results.reason` and shown on the execution detail. A server that does not know the field answers 422
   `unknown_field`; the runner then reports without it.
 - **Incident `runner_launcher_unavailable`** (warning): an enabled binding whose profile has `launcher: false` and that is
-  a target of the active revision of a live script job.
+  a target of the active revision of a live script job. **Catalog targets (runner-privilege.md §2.5, Q6; server part of
+  Phase 1 done, no migration):** also an enabled binding whose capabilities contain `catalog_launcher/1` (catalog model
+  `launcher`) but not `task_launcher/1` (launcher not reachable), while it is a target of the active revision of a live
+  catalog job. Capability names only, no profile member; the same incident and subject key as above. A runner without
+  `catalog_launcher/1` (in-process, the Phase 1 default) never raises it.
 - **Security review of R3/R4 (fixes).**
   - `task_launcher/1`: advertised whenever the launcher works, whatever `managed_scripts`, the interpreters or
     `deny-scripts` say; the center then sends `job_id` (and `scheduled_for`) in every claim. Before, only

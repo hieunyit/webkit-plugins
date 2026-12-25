@@ -31,6 +31,11 @@ const (
 	// script settings or kill switches: such a runner may run root catalog tasks through the launcher and needs the
 	// claim's job_id for allow_root.job_ids. Older runners never advertise it and keep the strict older claim shape.
 	taskLauncherCapability = "task_launcher/1"
+	// catalogLauncherCapability is advisory (runner-privilege.md 2.5, Q6): a runner advertises it whenever its catalog
+	// model is "launcher", whether or not the launcher is up. task_launcher/1 keeps meaning "launcher reachable", so
+	// catalog_launcher/1 without task_launcher/1 is "catalog through the launcher, launcher down". The server stores it
+	// like any capability and offers nothing on it; the incident SQL (incidents.go) spells both names as literals.
+	catalogLauncherCapability = "catalog_launcher/1"
 
 	taskKindCatalog = "catalog"
 	taskKindScript  = "script"
