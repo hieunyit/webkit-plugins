@@ -1168,8 +1168,19 @@ catalog tasks once they run through the launcher):
   64 MiB is kept (refusing it would stop a runner that works today) and the runner logs a warning at start.
   The runner reports `memory_cap_unknown` like the other host-configuration refusals: nothing started, `policy_denied`
   with reason `config_refused` and the log line `not started: … (config_refused): <why>` (a Central attempt already
-  started ends `failed` with that log). Follow-up, not implemented: the launcher's `features` probe could report an
-  uncomputable cap, so that the runner stops offering managed scripts up front.
+  started ends `failed` with that log). The launcher's `features` reply also reports an uncomputable cap
+  up front: it adds the member `memory_cap_unknown` to `features` (a string in the existing list, not a new field,
+  because the runner decodes replies strictly and an older runner ignores an unknown list member; an absent member, as
+  from an older launcher, means "fine or unknown" and the runner behaves as before). The launcher decides with the same
+  rule as a start, for the non-root class and, with `allow_root`, the root class. While the member is present and
+  `runner.json` does not set a fixed byte `memory_max` for those classes, the runner treats the launcher as unable to run
+  managed starts: it drops `task_launcher/1`, `managed_script/1` and `memory_max/1` from the heartbeat (`catalog_launcher/1` stays, as
+  for a launcher that is down: it describes the model, and the `runner_launcher_unavailable` incident needs it without
+  `task_launcher/1`), refuses such starts, and logs one line at the change saying how to fix it. In-process catalog entries and
+  scripts that do not use the launcher are not affected. If only the root class is uncomputable (`allow_root` set, a fixed non-root cap and none for root), non-root starts are
+  withdrawn too; narrowing that is a follow-up. A `features` call that gets no answer keeps the last report. The next
+  `features` refresh (the normal probe) brings the
+  capabilities back once the cap is computable.
 - **Swap is allowed.** `MemorySwapMax=` is not set on any host, so a task over `MemoryMax=` is pushed to swap before it
   is killed. On cgroup v1 and hybrid hosts (Rocky 8, Ubuntu 20.04) `MemoryLimit=` is set to the same value next to
   `MemoryMax=`; it bounds resident memory only and never limited swap, so nothing changes there.

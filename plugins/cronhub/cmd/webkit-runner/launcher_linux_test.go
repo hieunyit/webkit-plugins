@@ -2,8 +2,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -1215,5 +1218,87 @@ func TestLauncherFeaturesProbe(t *testing.T) {
 	// Only this reply carries the member: list and status keep the shape an older runner decodes.
 	if r := f.do(`{"v":1,"op":"list"}`); len(r.Features) != 0 {
 		t.Fatalf("list reply %+v", r)
+	}
+}
+
+// The features reply names a cap that cannot be computed, with the same rule as a start (executionConfig.limit).
+func TestLauncherFeaturesReportAnUncomputableMemoryCap(t *testing.T) {
+	unknown := func() (uint64, error) { return 0, errors.New("no /proc") }
+	tiny := func() (uint64, error) { return 32 << 20, nil } // 80 % is under the floor
+	auto := rootExecution()
+	auto.Limits = unitLimits{} // the default: 80 % of the RAM
+	rootFixedOnly := auto
+	rootFixedOnly.Limits.NonRoot = unitLimit{MemoryMax: "3G"} // root class still needs the RAM
+	fixed := auto
+	fixed.Limits.NonRoot, fixed.Limits.Root = unitLimit{MemoryMax: "3G"}, unitLimit{MemoryMax: "3G"}
+	for _, tc := range []struct {
+		name string
+		e    executionConfig
+		mem  func() (uint64, error)
+		want bool
+	}{
+		{"RAM readable", auto, nil, false},
+		{"RAM unreadable", auto, unknown, true},
+		{"cap below the floor", auto, tiny, true},
+		{"fixed cap, RAM unreadable", fixed, unknown, false},
+		{"only the root class needs the RAM", rootFixedOnly, unknown, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLauncherFixture(t, tc.e)
+			if tc.mem != nil {
+				f.l.memTotal = tc.mem
+			}
+			reply := f.do(`{"v":1,"op":"features"}`)
+			if !reply.OK || !slices.Contains(reply.Features, launcherFeatureMemoryMax) {
+				t.Fatalf("reply %+v", reply)
+			}
+			if got := slices.Contains(reply.Features, launcherFeatureMemoryCapUnknown); got != tc.want {
+				t.Fatalf("cap unknown %t, want %t (%v)", got, tc.want, reply.Features)
+			}
+		})
+	}
+	// A configuration that cannot be loaded says nothing: the start reports it.
+	f := newLauncherFixture(t, auto)
+	f.l.memTotal = unknown
+	f.loadErr = errors.New("bad runner.json")
+	if reply := f.do(`{"v":1,"op":"features"}`); slices.Contains(reply.Features, launcherFeatureMemoryCapUnknown) {
+		t.Fatalf("reply %+v", reply)
+	}
+}
+
+// An older runner decodes replies strictly: the report is a members string, never a new reply field.
+func TestLauncherMemoryCapReportDecodesInAnOlderRunner(t *testing.T) {
+	var old struct {
+		V        int      `json:"v"`
+		OK       bool     `json:"ok"`
+		Features []string `json:"features"`
+	}
+	raw, _ := json.Marshal(launcherReply{V: 1, OK: true, Features: []string{launcherFeatureMemoryMax, launcherFeatureMemoryCapUnknown}})
+	if err := decodeJSON(bytes.NewReader(raw), &old); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The launcher logs the uncomputable cap on the change, not at every probe.
+func TestLauncherLogsAnUncomputableCapOnce(t *testing.T) {
+	e := rootExecution()
+	e.Limits = unitLimits{}
+	f := newLauncherFixture(t, e)
+	f.l.memTotal = func() (uint64, error) { return 0, errors.New("no /proc") }
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	for range 3 {
+		f.do(`{"v":1,"op":"features"}`)
+	}
+	if n := strings.Count(buf.String(), "memory cap is not computable"); n != 1 {
+		t.Fatalf("%d lines:\n%s", n, buf.String())
+	}
+	f.l.memTotal = func() (uint64, error) { return testHostMemory, nil }
+	f.do(`{"v":1,"op":"features"}`)
+	f.l.memTotal = func() (uint64, error) { return 0, errors.New("no /proc") }
+	f.do(`{"v":1,"op":"features"}`)
+	if n := strings.Count(buf.String(), "memory cap is not computable"); n != 2 {
+		t.Fatalf("%d lines after recovery", n)
 	}
 }

@@ -180,6 +180,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		go server.serve(ctx)
 		service.managed = newManagedExec(socketLauncher{path: launcherSocket}, server)
 		service.managed.needV2 = cfg.Execution.catalogLauncher()
+		service.managed.fixedCap = cfg.Execution.fixedMemoryCap()
 		service.managed.onChange = service.heartbeatSoon
 		go service.managed.probeLoop(ctx, launcherProbeInterval)
 	}
