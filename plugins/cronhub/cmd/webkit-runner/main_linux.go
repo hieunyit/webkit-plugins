@@ -56,8 +56,8 @@ func exitStatus(err error) int {
 }
 
 func runCLI(ctx context.Context, args []string, input io.Reader) error {
-	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup") {
-		return errors.New("usage: webkit-runner {run|enroll|drain|setup} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher [--check | --undo] [--no-restart]]); " +
+	if len(args) == 0 || (args[0] != "run" && args[0] != "enroll" && args[0] != "drain" && args[0] != "setup" && args[0] != "migrate-state" && args[0] != "probe-read") {
+		return errors.New("usage: webkit-runner {run|enroll|drain|setup|migrate-state} --config PATH (drain: [--wait] [--timeout D]; setup: [--catalog-launcher | --runner-user] [--check | --undo] [--no-restart]; migrate-state: --to-user | --to-root); " +
 			"webkit-runner launcher --config PATH and webkit-runner task-exec are started by systemd units only")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -69,7 +69,7 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	}
 	// The internal flag of the re-exec'd child is taken out of the arguments before parsing, so -h never shows it.
 	asOwner := false
-	if args[0] == "enroll" || args[0] == "drain" {
+	if args[0] == "enroll" || args[0] == "drain" || args[0] == "probe-read" {
 		rest := make([]string, 0, len(args))
 		for _, a := range args[1:] {
 			if a == "--"+asOwnerFlag || a == "-"+asOwnerFlag {
@@ -85,9 +85,15 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	var timeout *time.Duration
 	if args[0] == "setup" {
 		flags.BoolVar(&sf.catalogLauncher, "catalog-launcher", false, "Phase 2 switch: check, then install the drop-in 10-catalog-launcher.conf (empty CapabilityBoundingSet=) and restart the runner after a drain probe")
-		flags.BoolVar(&sf.check, "check", false, "with --catalog-launcher: only report, change nothing; exit non-zero when a check fails")
-		flags.BoolVar(&sf.undo, "undo", false, "with --catalog-launcher: remove the drop-in (rollback) and restart the runner after a drain probe")
-		flags.BoolVar(&sf.noRestart, "no-restart", false, "with --catalog-launcher or --undo: change the drop-in and reload systemd, but leave the runner restart to the caller")
+		flags.BoolVar(&sf.runnerUser, "runner-user", false, "Phase 3 switch: check, then run the runner as the user "+runnerUserName+" (drop-in 20-runner-user.conf, tmpfiles file, launcher socket variant) and restart it after a drain probe; with --undo the rollback")
+		flags.BoolVar(&sf.check, "check", false, "with --catalog-launcher or --runner-user: only report, change nothing; exit non-zero when a check fails")
+		flags.BoolVar(&sf.undo, "undo", false, "with --catalog-launcher or --runner-user: remove the drop-in (rollback) and restart the runner after a drain probe")
+		flags.BoolVar(&sf.noRestart, "no-restart", false, "with --catalog-launcher or --runner-user: change the drop-in and reload systemd, but leave the runner restart to the caller")
+	}
+	var toUser, toRoot *bool
+	if args[0] == "migrate-state" {
+		toUser = flags.Bool("to-user", false, "give the state directory to the "+runnerUserName+" user (directories 0700, files 0600)")
+		toRoot = flags.Bool("to-root", false, "give the state directory back to root (rollback of the Phase 3 switch)")
 	}
 	if args[0] == "drain" {
 		wait = flags.Bool("wait", false, "wait until no attempt is in flight")
@@ -107,9 +113,18 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	if err := checkCaller(euid, args[0], asOwner, id, idErr); err != nil {
 		return err
 	}
+	if args[0] == "probe-read" {
+		return runProbeRead(*path, int(euid), os.Stdout)
+	}
+	if args[0] == "migrate-state" && *toUser == *toRoot {
+		return errors.New("migrate-state needs exactly one of --to-user and --to-root")
+	}
 	cfg, err := loadConfigFn(*path)
 	if err != nil {
 		return err
+	}
+	if args[0] == "migrate-state" {
+		return runMigrateState(cfg, *toUser, realMigrateDeps(), os.Stdout)
 	}
 	if args[0] == "setup" {
 		return dispatchSetup(ctx, cfg, *path, sf, realSetupDeps(), os.Stdout)

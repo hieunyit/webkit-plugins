@@ -1,0 +1,641 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+)
+
+// The Phase 3 switch (docs/architecture/runner-privilege.md 2.3, 3.5, sub-PR 3C), built like the Phase 2 switch
+// (setup_flip_linux.go):
+//
+//	webkit-runner setup --runner-user [--check] [--no-restart]   the switch (or only its report)
+//	webkit-runner setup --runner-user --undo [--no-restart]      its rollback
+//
+// Delivered as a drop-in (owner decision OQ1, 2026-12-25): webkit-runner.service.d/20-runner-user.conf, not a change of
+// the base unit. The switch runs every check first and changes nothing when one fails. It then installs, in this order
+// and each step after the previous one verified: the tmpfiles file (and checks /run/webkit-runner: 2750, owned by the
+// runner, group root), the launcher socket variant (SocketGroup=webkit-runner, so the draining root runner keeps its
+// launcher), the drop-in, and restarts the runner only through the drain probe (exit 4/5 when attempts are in flight). It
+// reads the new process's credentials afterwards. Nobody runs it automatically before sub-PR 3D (postinst).
+//
+// Release gate (OQ2; enforced by 3D, not here): no in_process runner in the fleet view, at least 30 days after the
+// Phase 2 release, and a green Phase 3 lab; a fallback date only if one machine blocks for more than 2 weeks.
+
+const (
+	runnerRuntimeDir   = "/run/webkit-runner"
+	runnerTmpfilesFile = "webkit-runner.conf"
+	defaultTmpfilesDir = "/etc/tmpfiles.d"
+	defaultStateDir    = "/var/lib/webkit-runner"
+)
+
+// runnerTmpfilesText is packaging/webkit-runner.tmpfiles.
+//
+//go:embed packaging/webkit-runner.tmpfiles
+var runnerTmpfilesText string
+
+// runnerUserDropInText is the Phase 3 drop-in. systemd 255 drops CAP_SETUID from the permitted set of a unit that sets
+// User= together with NoNewPrivileges=yes and a seccomp setting. That does not matter here: the runner needs no
+// capability (the empty bounding set). The drop-in sets neither ProtectProc= (it would hide the task helpers from the
+// runner, like hidepid) nor RuntimeDirectory=: the directory comes from tmpfiles.d, setgid, so that the helper (uid 0,
+// no CAP_DAC_OVERRIDE) reaches the socket through group root.
+const runnerUserDropInText = `# Installed by "webkit-runner setup --runner-user" (docs/architecture/runner-privilege.md 2.3, 3.5, Phase 3).
+# Remove it with "webkit-runner setup --runner-user --undo", which drains, migrates the state directory back to root,
+# reloads systemd and restarts the runner. Do not edit: setup rewrites a file that differs.
+#
+# The runner is the unprivileged user webkit-runner with an empty capability set. The empty RuntimeDirectory= resets the
+# base unit's: /run/webkit-runner is created by /etc/tmpfiles.d/webkit-runner.conf (setgid, group root). This file must
+# sort after 10-catalog-launcher.conf and set no ProtectProc=.
+[Service]
+User=webkit-runner
+Group=webkit-runner
+CapabilityBoundingSet=
+AmbientCapabilities=
+RuntimeDirectory=
+ReadWritePaths=-/run/webkit-runner
+`
+
+// runnerUserRWPath is the one ReadWritePaths= value the Phase 3 drop-in may set (with systemd's "-", ignore if missing).
+const runnerUserRWPath = "-" + runnerRuntimeDir
+
+func fileExists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func tmpfilesPath(deps setupDeps) string {
+	dir := deps.tmpfilesDir
+	if dir == "" {
+		dir = defaultTmpfilesDir
+	}
+	return filepath.Join(dir, runnerTmpfilesFile)
+}
+
+func socketUnitPath(deps setupDeps) string { return filepath.Join(deps.unitDir, launcherSocketUnit) }
+
+// runnerUserChecks prints one PASS or FAIL line per check of the Phase 3 switch and returns the number that failed. It
+// changes nothing. All checks run, so one report names everything to fix.
+func runnerUserChecks(ctx context.Context, cfg config, configPath string, deps setupDeps, out io.Writer) (failed int, id runnerIdentity) {
+	report := func(ok bool, format string, args ...any) {
+		tag := "PASS"
+		if !ok {
+			tag = "FAIL"
+			failed++
+		}
+		fmt.Fprintf(out, "  [%s] %s\n", tag, fmt.Sprintf(format, args...))
+	}
+	// (c) The user exists, is not root, owns a group of its own and belongs to no privileged group.
+	id, idErr := lookupRunnerIdentity(deps.readFile)
+	switch {
+	case idErr != nil:
+		report(false, "user: %v", idErr)
+	case !id.ok:
+		report(false, "user: %s does not exist in /etc/passwd (setup does not create it: `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin %s`; the package does it from release 3D)", runnerUserName, runnerUserName)
+	case id.uid == 0:
+		report(false, "user: %s has uid 0: it must be an unprivileged account", runnerUserName)
+	default:
+		if problem := runnerGroupsProblem(deps, id); problem != "" {
+			report(false, "user: %s", problem)
+		} else {
+			report(true, "user: %s uid %d gid %d, its own group and no privileged group", runnerUserName, id.uid, id.gid)
+		}
+	}
+	// (a) The Phase 2 drop-in is installed and in effect: Phase 3 needs the launcher model.
+	phase2 := catalogLauncherDropInPath(deps.unitDir)
+	switch caps, err := deps.show("CapabilityBoundingSet", runnerUnit); {
+	case !fileExists(phase2):
+		report(false, "Phase 2: %s is not installed: run `webkit-runner setup --catalog-launcher` first (Phase 3 needs the launcher model)", phase2)
+	case err != nil:
+		report(false, "Phase 2: cannot read the effective CapabilityBoundingSet= of %s: %v", runnerUnit, err)
+	case boundingSetHoldsSetuid(caps):
+		report(false, "Phase 2: the effective CapabilityBoundingSet= of %s still holds CAP_SETUID (%q)", runnerUnit, strings.TrimSpace(caps))
+	default:
+		report(true, "Phase 2: %s is installed and the effective bounding set lacks CAP_SETUID", phase2)
+	}
+	// The launcher units are installed (plain or the runner-group socket of an earlier run of this switch).
+	var problems []string
+	for unit, texts := range map[string][]string{launcherSocketUnit: {launcherSocketText, launcherSocketTextRunnerGroup}, launcherServiceUnit: {launcherServiceText}} {
+		data, err := deps.readFile(filepath.Join(deps.unitDir, unit))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			problems = append(problems, unit+" is not installed")
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("read %s: %v", unit, err))
+		case !slices.Contains(texts, string(data)):
+			problems = append(problems, unit+" differs from this release")
+		}
+	}
+	slices.Sort(problems)
+	if len(problems) > 0 {
+		report(false, "launcher: %s: run `webkit-runner setup`", strings.Join(problems, "; "))
+	} else {
+		report(true, "launcher: units match this release")
+	}
+	// (b) runner.json does not pin the in-process model.
+	if cfg.Execution.CatalogExec == catalogExecInProcess {
+		report(false, "runner.json: execution.catalog_exec is %q: a runner without CAP_SETUID refuses to start with it; remove the member", catalogExecInProcess)
+	} else {
+		report(true, "runner.json: execution.catalog_exec does not pin %q", catalogExecInProcess)
+	}
+	// (e) No ReadWritePaths= override other than the one of the Phase 3 drop-in.
+	if o, err := readWritePathOverrides(deps); err != nil {
+		report(false, "ReadWritePaths=: cannot tell: %v", err)
+	} else if len(o.Paths) > 0 {
+		report(false, "ReadWritePaths=: %s has overrides %s; catalog task units do not inherit them: move the paths into the entries' read_write_paths and remove the overrides", runnerUnit, o.describe())
+	} else {
+		report(true, "ReadWritePaths=: no override in %s (apart from %s of the Phase 3 drop-in)", runnerUnit, runnerUserRWPath)
+	}
+	// (h) No catalog entry or account is refused by the host checks, none through the reserved identity.
+	as := cfg
+	as.Execution.CatalogExec = catalogExecLauncher
+	refused, _ := as.checkHost(deps.host)
+	bad := 0
+	for _, t := range as.Tasks {
+		if why, ok := refused.entry(t.key()); ok {
+			bad++
+			report(false, "catalog entry %q (%s %s): %s", t.ID, t.PolicyID, t.PolicyVersion, why)
+		}
+	}
+	for _, a := range as.Execution.Accounts {
+		if why, ok := refused.account(a.Name); ok && strings.Contains(why, runnerUserName) {
+			bad++
+			report(false, "account %q: %s", a.Name, why)
+		}
+	}
+	if bad == 0 {
+		report(true, "catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit")
+	}
+	// (f) The state directory: owned by the runner with nothing foreign in it, or the default directory (systemd gives it to
+	// the user at the next start), or migrated first.
+	if id.ok && id.uid != 0 {
+		if problem := stateOwnershipProblem(cfg.StateDir, id, deps); problem != "" {
+			report(false, "state directory: %s", problem)
+		} else {
+			report(true, "state directory %s: owned by the runner or handed over by systemd at the next start", cfg.StateDir)
+		}
+	}
+	// (g) /proc is not hidden from the runner (hidepid without a gid= exemption).
+	if data, err := deps.readFile(filepath.Join(deps.procDir, "self", "mountinfo")); err == nil && id.ok {
+		if hidden, why := procHidepid(data, []uint32{id.gid}); hidden {
+			report(false, "/proc: %s", why)
+		} else {
+			report(true, "/proc: not hidden from the runner user")
+		}
+	} else if err != nil {
+		fmt.Fprintf(out, "  [note] cannot read the mount table, so hidepid is not checked: %v\n", err)
+	}
+	// (d) What the runner user itself can read: a probe as that user, never as root (ACLs and SELinux decide).
+	if id.ok && id.uid != 0 && deps.probeRunner != nil {
+		var probeOut strings.Builder
+		if err := deps.probeRunner(ctx, id, configPath, &probeOut); err != nil {
+			report(false, "readable by the %s user: %v%s", runnerUserName, err, indent(probeOut.String()))
+		} else {
+			report(true, "readable by the %s user: runner.json, the CA file and every catalog executable (probe run as uid %d)", runnerUserName, id.uid)
+		}
+	}
+	return failed, id
+}
+
+func indent(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+	return "\n      " + strings.ReplaceAll(text, "\n", "\n      ")
+}
+
+// runnerGroupsProblem: a group of its own named webkit-runner with the primary gid, and no membership of a group that
+// gives root or the logs. "" when fine.
+func runnerGroupsProblem(deps setupDeps, id runnerIdentity) string {
+	data, err := deps.readFile("/etc/group")
+	if err != nil {
+		return fmt.Sprintf("cannot read /etc/group: %v", err)
+	}
+	groups := parseGroups(data)
+	own := false
+	bad := append(slices.Clone(rootEquivalentGroups), logReaderGroups...)
+	bad = append(bad, "docker", "libvirt", "lxd", "adm", "wheel", "sudo", "systemd-journal")
+	for _, g := range groups {
+		if g.name == runnerUserName && g.gid == id.gid {
+			own = true
+		}
+		if slices.Contains(bad, g.name) && (g.gid == id.gid || slices.Contains(g.members, runnerUserName)) {
+			return fmt.Sprintf("%s is in the group %s: it must belong to no group but its own", runnerUserName, g.name)
+		}
+		if g.gid != id.gid && slices.Contains(g.members, runnerUserName) {
+			return fmt.Sprintf("%s is a member of the group %s: it must belong to no group but its own", runnerUserName, g.name)
+		}
+	}
+	if !own {
+		return fmt.Sprintf("there is no group %s with gid %d (the primary group of the user) in /etc/group", runnerUserName, id.gid)
+	}
+	return ""
+}
+
+// stateOwnershipProblem: "" when the directory is the runner's with nothing foreign in it, or a root-owned default
+// directory (systemd chowns StateDirectory= when its top directory differs), else what to do.
+func stateOwnershipProblem(dir string, id runnerIdentity, deps setupDeps) string {
+	info, err := deps.lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	if err != nil {
+		return err.Error()
+	}
+	uid, ok := ownerOf(info)
+	switch {
+	case !ok:
+		return "cannot tell who owns " + dir
+	case uid == id.uid:
+		if err := refuseForeignStateFiles(dir, id.uid); err != nil {
+			return err.Error()
+		}
+		return ""
+	case uid == 0 && dir == defaultStateDir:
+		return ""
+	}
+	return fmt.Sprintf("%s is owned by uid %d, not by the %s user (uid %d): %s", dir, uid, runnerUserName, id.uid, migrateStateHint)
+}
+
+func runRunnerUserCheck(ctx context.Context, cfg config, configPath string, deps setupDeps, out io.Writer) error {
+	if configPath != defaultConfigPath {
+		return errors.New("the check reads /etc/webkit-runner/runner.json only (the path in the shipped units)")
+	}
+	fmt.Fprintln(out, "runner-user check (read-only: no unit, file or setting is modified; the readability probe runs as the runner user):")
+	if failed, _ := runnerUserChecks(ctx, cfg, configPath, deps, out); failed > 0 {
+		fmt.Fprintf(out, "result: FAIL (%d failed); the machine stays on Phase 2\n", failed)
+		return fmt.Errorf("runner-user check failed (%d)", failed)
+	}
+	fmt.Fprintln(out, "result: PASS; `webkit-runner setup --runner-user` would switch this machine")
+	return nil
+}
+
+// fileBackup remembers a file so that a failed step can put it back.
+type fileBackup struct {
+	path    string
+	prev    []byte
+	existed bool
+	wrote   bool
+}
+
+// installFile writes text unless an identical file is there (temp file and rename).
+func installFile(path, text string) (fileBackup, error) {
+	b := fileBackup{path: path}
+	if cur, err := os.ReadFile(path); err == nil {
+		b.prev, b.existed = cur, true
+		if string(cur) == text {
+			return b, nil
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return b, err
+	}
+	if err := writeUnitFile(path, text); err != nil {
+		return b, err
+	}
+	b.wrote = true
+	return b, nil
+}
+
+// restore takes back what installFile wrote.
+func (b fileBackup) restore() {
+	if !b.wrote {
+		return
+	}
+	if b.existed {
+		_ = writeUnitFile(b.path, string(b.prev))
+	} else {
+		_ = os.Remove(b.path)
+	}
+}
+
+func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo, noRestart bool, deps setupDeps, out io.Writer) error {
+	if configPath != defaultConfigPath {
+		return errors.New("the runner-user switch serves /etc/webkit-runner/runner.json only (the path in the shipped units)")
+	}
+	if undo {
+		return undoRunnerUser(ctx, cfg, deps, noRestart, out)
+	}
+	dropIn := runnerUserDropInPath(deps.unitDir)
+	fmt.Fprintln(out, "runner-user switch: every check runs first; nothing is changed unless all pass:")
+	failed, id := runnerUserChecks(ctx, cfg, configPath, deps, out)
+	if failed > 0 {
+		if fileExists(dropIn) {
+			fmt.Fprintf(out, "result: FAIL (%d failed); nothing was changed by this run, but %s from an earlier switch is still installed: fix the failures, or roll back with `webkit-runner setup --runner-user --undo`\n", failed, dropIn)
+		} else {
+			fmt.Fprintf(out, "result: FAIL (%d failed); nothing was changed: the runner stays on Phase 2 (root, no capability)\n", failed)
+		}
+		return fmt.Errorf("runner-user switch refused: %d check(s) failed", failed)
+	}
+
+	// Step 2: the tmpfiles file, then the directory it creates.
+	tmpf, err := installFile(tmpfilesPath(deps), runnerTmpfilesText)
+	if err != nil {
+		return err
+	}
+	if err := deps.tmpfilesCreate(tmpf.path); err != nil {
+		tmpf.restore()
+		return fmt.Errorf("systemd-tmpfiles --create %s: %w (the file was taken back)", tmpf.path, err)
+	}
+	if problem := runtimeDirProblem(deps, id); problem != "" {
+		tmpf.restore()
+		fmt.Fprintf(out, "result: FAIL: %s\n", problem)
+		return fmt.Errorf("runner-user switch did not take effect: %s", problem)
+	}
+	fmt.Fprintf(out, "%s is 2750 %s:root\n", runnerRuntimeDir, runnerUserName)
+
+	// Step 3: the launcher socket for the group, before the runner changes, so a draining root runner keeps its launcher.
+	sock, err := installFile(socketUnitPath(deps), launcherSocketTextRunnerGroup)
+	if err != nil {
+		tmpf.restore()
+		return err
+	}
+	if sock.wrote {
+		if err := deps.systemctl("daemon-reload"); err != nil {
+			sock.restore()
+			_ = deps.systemctl("daemon-reload")
+			return fmt.Errorf("reload systemd after the socket variant: %w (the socket file was taken back)", err)
+		}
+		if err := deps.systemctl("restart", launcherSocketUnit); err != nil {
+			sock.restore()
+			_ = deps.systemctl("daemon-reload")
+			_ = deps.systemctl("restart", launcherSocketUnit)
+			return fmt.Errorf("restart %s: %w (the socket file was taken back)", launcherSocketUnit, err)
+		}
+		fmt.Fprintf(out, "installed the runner-group variant of %s (SocketGroup=%s, mode 0660) and restarted it\n", launcherSocketUnit, runnerUserName)
+	} else {
+		fmt.Fprintf(out, "the runner-group variant of %s is already installed\n", launcherSocketUnit)
+	}
+
+	// Step 4: the drop-in, then the effective unit.
+	drop, err := installFile(dropIn, runnerUserDropInText)
+	if err != nil {
+		return err
+	}
+	if err := reloadRunnerUnit(deps, drop.wrote); err != nil {
+		drop.restore()
+		return fmt.Errorf("reload systemd after installing %s: %w", dropIn, err)
+	}
+	if problem := effectiveRunnerUserProblem(deps); problem != "" {
+		why := problem
+		if drop.wrote {
+			drop.restore()
+			_ = deps.systemctl("daemon-reload")
+			why += "; the drop-in was removed again"
+		}
+		fmt.Fprintf(out, "result: FAIL: %s\n", why)
+		return fmt.Errorf("runner-user switch did not take effect: %s", why)
+	}
+	if drop.wrote {
+		fmt.Fprintf(out, "installed %s (User=%s, empty CapabilityBoundingSet=) and reloaded systemd\n", dropIn, runnerUserName)
+	} else {
+		fmt.Fprintf(out, "%s is already installed\n", dropIn)
+	}
+
+	// Step 5: restart through the drain probe, then read the new process.
+	return restartRunnerWith(ctx, cfg, deps, noRestart, out, restartPlan{
+		what: "runner user",
+		upToDate: func() (bool, error) {
+			uid, capEff, err := runnerProcessCreds(deps)
+			return err == nil && uid == id.uid && capEff == 0, err
+		},
+		confirm: func(out io.Writer) bool {
+			uid, capEff, err := runnerProcessCreds(deps)
+			if err == nil && uid == id.uid && capEff == 0 {
+				return true
+			}
+			got := fmt.Sprintf("Uid %d CapEff %x", uid, capEff)
+			if err != nil {
+				got = err.Error()
+			}
+			fmt.Fprintf(out, "warning: %s was restarted, but its main process does not show uid %d with no capability (got %s): check `grep -E 'Uid|CapEff' /proc/$(systemctl show -p MainPID --value %s)/status` and the runner's start log\n",
+				runnerUnit, id.uid, got, runnerUnit)
+			return false
+		},
+	})
+}
+
+// runtimeDirProblem: /run/webkit-runner is a directory, mode exactly 2750, owned by the runner, group root.
+func runtimeDirProblem(deps setupDeps, id runnerIdentity) string {
+	info, err := deps.lstat(runnerRuntimeDir)
+	if err != nil {
+		return fmt.Sprintf("%s does not exist after systemd-tmpfiles: %v", runnerRuntimeDir, err)
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	mode := info.Mode()
+	if !ok || !info.IsDir() || mode&os.ModeSetgid == 0 || mode&(os.ModeSticky|os.ModeSetuid) != 0 || mode.Perm() != 0o750 || st.Uid != id.uid || st.Gid != 0 {
+		return fmt.Sprintf("%s must be a directory with mode 2750 owned by %s (uid %d), group root (is %v)", runnerRuntimeDir, runnerUserName, id.uid, describeDir(info))
+	}
+	return ""
+}
+
+func describeDir(info fs.FileInfo) string {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return fmt.Sprintf("%v uid %d gid %d", info.Mode(), st.Uid, st.Gid)
+	}
+	return info.Mode().String()
+}
+
+// effectiveRunnerUserProblem reads the unit as systemd resolved it (a later drop-in could undo any of these).
+func effectiveRunnerUserProblem(deps setupDeps) string {
+	get := func(property string) (string, error) {
+		v, err := deps.show(property, runnerUnit)
+		return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), property+"=")), err
+	}
+	for property, want := range map[string]string{"User": runnerUserName, "Group": runnerUserName, "CapabilityBoundingSet": "", "RuntimeDirectory": ""} {
+		got, err := get(property)
+		if err != nil {
+			return fmt.Sprintf("cannot read the effective %s= of %s: %v", property, runnerUnit, err)
+		}
+		if got != want {
+			return fmt.Sprintf("the effective %s= of %s is %q, want %q: another drop-in changes it (systemctl cat %s)", property, runnerUnit, got, want, runnerUnit)
+		}
+	}
+	paths, err := effectiveUnitPaths(deps, "ReadWritePaths")
+	if err != nil {
+		return err.Error()
+	}
+	if !slices.Contains(paths, runnerRuntimeDir) {
+		return fmt.Sprintf("the effective ReadWritePaths= of %s lacks %s (%q)", runnerUnit, runnerRuntimeDir, paths)
+	}
+	return ""
+}
+
+// runnerProcessCreds reads the real uid and the effective capability mask of the runner's main process.
+func runnerProcessCreds(deps setupDeps) (uid uint32, capEff uint64, err error) {
+	pidText, err := deps.show("MainPID", runnerUnit)
+	if err != nil {
+		return 0, 0, err
+	}
+	pid := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(pidText), "MainPID="))
+	if pid == "" || pid == "0" || strings.Trim(pid, "0123456789") != "" {
+		return 0, 0, fmt.Errorf("no main process (%q)", pid)
+	}
+	status, err := deps.readFile(filepath.Join(deps.procDir, pid, "status"))
+	if err != nil {
+		return 0, 0, err
+	}
+	gotUID, gotCap := false, false
+	for _, line := range strings.Split(string(status), "\n") {
+		if rest, ok := strings.CutPrefix(line, "Uid:"); ok {
+			f := strings.Fields(rest)
+			if len(f) == 0 {
+				continue
+			}
+			n, perr := strconv.ParseUint(f[0], 10, 32)
+			if perr != nil {
+				return 0, 0, perr
+			}
+			uid, gotUID = uint32(n), true
+		}
+		if rest, ok := strings.CutPrefix(line, "CapEff:"); ok {
+			n, perr := strconv.ParseUint(strings.TrimSpace(rest), 16, 64)
+			if perr != nil {
+				return 0, 0, perr
+			}
+			capEff, gotCap = n, true
+		}
+	}
+	if !gotUID || !gotCap {
+		return 0, 0, errors.New("no Uid or CapEff line in the process status")
+	}
+	return uid, capEff, nil
+}
+
+// undoRunnerUser is the rollback. A running runner is drained first (exit 4/5, nothing changed), stopped, and the state
+// directory is handed back to root with migrate-state before the drop-in goes: a runner that fails to migrate stays
+// stopped under the Phase 3 unit and the command can simply be repeated. Then the drop-in, the socket variant (back to
+// the 0600 text) and the tmpfiles file are removed and the runner starts as root. With --no-restart a running runner is
+// left alone: stop it, run `migrate-state --to-root`, start it.
+func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart bool, out io.Writer) error {
+	dropIn := runnerUserDropInPath(deps.unitDir)
+	state, err := deps.show("ActiveState", runnerUnit)
+	if err != nil {
+		return fmt.Errorf("systemctl show ActiveState %s: %w", runnerUnit, err)
+	}
+	active := strings.TrimSpace(state) == "active"
+	stopped := false
+	if active && !noRestart {
+		if err := deps.stateDirOK(cfg.StateDir); err != nil {
+			return fmt.Errorf("check runner state directory: %w", err)
+		}
+		if err := drainProbe(ctx, cfg, deps, out); err != nil {
+			switch {
+			case errors.Is(err, errDrainPending), errors.Is(err, errDrainUnsupported):
+				fmt.Fprintf(out, "attempts are in flight (or the runner predates drain): nothing was changed. Drain it, then run this again:\n    webkit-runner drain --wait --config %s\n", defaultConfigPath)
+				return err
+			}
+			return fmt.Errorf("drain probe: %w", err)
+		}
+		if err := deps.systemctl("stop", runnerUnit); err != nil {
+			return fmt.Errorf("stop %s: %w", runnerUnit, err)
+		}
+		stopped = true
+	}
+	switch {
+	case active && noRestart:
+		fmt.Fprintf(out, "%s is running and was not stopped (--no-restart): the state directory stays with the %s user. Stop it, run `webkit-runner migrate-state --to-root`, then start it\n", runnerUnit, runnerUserName)
+	default:
+		if err := deps.migrateState(ctx, cfg, false, out); err != nil {
+			if stopped {
+				fmt.Fprintf(out, "%s is stopped and the Phase 3 drop-in is still installed: fix the failure and run `webkit-runner setup --runner-user --undo` again\n", runnerUnit)
+			}
+			return fmt.Errorf("migrate-state --to-root: %w", err)
+		}
+	}
+	removed := false
+	switch err := os.Remove(dropIn); {
+	case err == nil:
+		removed = true
+	case !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("remove %s: %w", dropIn, err)
+	}
+	sock, err := installFile(socketUnitPath(deps), launcherSocketText)
+	if err != nil {
+		return err
+	}
+	if fileExists(tmpfilesPath(deps)) {
+		if err := os.Remove(tmpfilesPath(deps)); err != nil {
+			return fmt.Errorf("remove %s: %w", tmpfilesPath(deps), err)
+		}
+		fmt.Fprintf(out, "removed %s\n", tmpfilesPath(deps))
+	}
+	if err := reloadRunnerUnit(deps, removed || sock.wrote); err != nil {
+		return fmt.Errorf("reload systemd after removing %s: %w", dropIn, err)
+	}
+	if sock.wrote {
+		if err := deps.systemctl("restart", launcherSocketUnit); err != nil {
+			return fmt.Errorf("restart %s: %w", launcherSocketUnit, err)
+		}
+		fmt.Fprintf(out, "restored the root-only %s (mode 0600) and restarted it\n", launcherSocketUnit)
+	}
+	if removed {
+		fmt.Fprintf(out, "removed %s and reloaded systemd\n", dropIn)
+	} else {
+		fmt.Fprintf(out, "%s is not installed\n", dropIn)
+	}
+	if user, err := deps.show("User", runnerUnit); err == nil && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(user), "User=")) != "" {
+		fmt.Fprintf(out, "warning: %s still sets User=%s (another drop-in): the runner does not become root\n", runnerUnit, strings.TrimSpace(user))
+	}
+	if stopped {
+		if err := deps.systemctl("start", runnerUnit); err != nil {
+			return fmt.Errorf("start %s: %w", runnerUnit, err)
+		}
+		if uid, _, err := runnerProcessCreds(deps); err != nil || uid != 0 {
+			fmt.Fprintf(out, "warning: %s was started, but its main process does not show uid 0 (%v): check `grep Uid /proc/$(systemctl show -p MainPID --value %s)/status`\n", runnerUnit, err, runnerUnit)
+			return nil
+		}
+		fmt.Fprintf(out, "%s started as root again\n", runnerUnit)
+	}
+	return nil
+}
+
+// runProbeRead is the child of the readability probe (`webkit-runner probe-read --config PATH --as-owner`), run as the
+// runner user by execAsStateOwner. It reads what the runner reads from outside its state directory and prints one line
+// per failure.
+func runProbeRead(configPath string, euid int, out io.Writer) error {
+	if euid == 0 {
+		return errors.New("probe-read must run as the runner user, not as root")
+	}
+	var problems []string
+	add := func(what string, err error) { problems = append(problems, fmt.Sprintf("%s: %v", what, err)) }
+	cfg, err := loadConfig(configPath)
+	if err != nil {
+		add(configPath, err)
+	}
+	if err == nil && cfg.CA != "" {
+		if f, err := os.Open(cfg.CA); err != nil {
+			add(cfg.CA, err)
+		} else {
+			f.Close()
+		}
+	}
+	if err == nil {
+		for _, t := range cfg.Tasks {
+			if _, err := trustedExecutable(t.Executable); err != nil {
+				add(fmt.Sprintf("catalog entry %q executable %s", t.ID, t.Executable), err)
+			}
+		}
+	}
+	for _, p := range problems {
+		fmt.Fprintf(out, "cannot read %s\n", p)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%d path(s) unreadable", len(problems))
+	}
+	return nil
+}
+
+// probeRunnerReads runs the probe as the runner user (re-exec, as for enroll and drain).
+func probeRunnerReads(ctx context.Context, id runnerIdentity, configPath string, out io.Writer) error {
+	return execAsStateOwner(ctx, id, []string{"probe-read", "--config", configPath}, nil, out, out)
+}

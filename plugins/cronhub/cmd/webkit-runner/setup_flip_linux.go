@@ -120,6 +120,11 @@ func runCatalogLauncherFlip(ctx context.Context, cfg config, configPath string, 
 // revert runner.json to members the older release knows, `setup --catalog-launcher --undo --no-restart`, install the
 // older binary, restart the launcher, then start the runner.
 func undoCatalogLauncher(ctx context.Context, cfg config, deps setupDeps, noRestart bool, out io.Writer) error {
+	// A runner that is the user webkit-runner has no CAP_SETUID and cannot be in process (Phase 3 requires the launcher
+	// model): roll Phase 3 back first. Nothing is changed here.
+	if userDropIn := runnerUserDropInPath(deps.unitDir); fileExists(userDropIn) {
+		return fmt.Errorf("%s is installed: the runner is the user %s and needs the launcher model; roll Phase 3 back first with `webkit-runner setup --runner-user --undo`, then this", userDropIn, runnerUserName)
+	}
 	path := catalogLauncherDropInPath(deps.unitDir)
 	removed := false
 	switch err := os.Remove(path); {
@@ -216,6 +221,49 @@ func runningRunnerHoldsSetuid(deps setupDeps) (bool, error) {
 // restarts nothing, prints the drain commands and returns errDrainPending (exit status 4), or errDrainUnsupported (5)
 // for a runner before 0.6. The unit change is already in place then; it takes effect at the next start.
 func restartRunnerForCapabilities(ctx context.Context, cfg config, deps setupDeps, wantSetuid, noRestart bool, out io.Writer) error {
+	return restartRunnerWith(ctx, cfg, deps, noRestart, out, restartPlan{
+		what: "capability set",
+		upToDate: func() (bool, error) {
+			has, err := runningRunnerHoldsSetuid(deps)
+			return err == nil && has == wantSetuid, nil
+		},
+		confirm: func(out io.Writer) bool {
+			// Confirm from the new main process, not from the unit file.
+			has, err := runningRunnerHoldsSetuid(deps)
+			if err == nil && has == wantSetuid {
+				return true
+			}
+			got := fmt.Sprintf("CAP_SETUID %v", has)
+			if err != nil {
+				got = err.Error()
+			}
+			fmt.Fprintf(out, "warning: %s was restarted, but its main process does not show the expected capability set (want CAP_SETUID %v, got %s): check `grep Cap /proc/$(systemctl show -p MainPID --value %s)/status` and the runner's start log\n",
+				runnerUnit, wantSetuid, got, runnerUnit)
+			return false
+		},
+	})
+}
+
+// restartPlan says what a restart of the runner is for: what changed (named in the messages), whether the running
+// process already has it, and how to confirm it on the new process.
+type restartPlan struct {
+	what     string
+	upToDate func() (bool, error)
+	confirm  func(out io.Writer) (ok bool)
+}
+
+// drainProbe is the probe of packaging/postinst: `drain --wait --timeout 0`. nil means nothing is in flight; the errors
+// are errDrainPending and errDrainUnsupported, or a failure of the probe itself. It is run as the runner user when that
+// user owns the state directory (never in this root process). The caller has checked the directory (stateDirOK).
+func drainProbe(ctx context.Context, cfg config, deps setupDeps, out io.Writer) error {
+	fmt.Fprintln(out, "drain probe before the restart (webkit-runner drain --wait --timeout 0):")
+	if handled, err := probeOwnedDrain(ctx, cfg.StateDir, deps, out); handled {
+		return err
+	}
+	return runDrain(ctx, cfg.StateDir, true, 0, out, deps.drain)
+}
+
+func restartRunnerWith(ctx context.Context, cfg config, deps setupDeps, noRestart bool, out io.Writer, plan restartPlan) error {
 	if noRestart {
 		fmt.Fprintf(out, "%s was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain\n", runnerUnit)
 		return nil
@@ -225,48 +273,34 @@ func restartRunnerForCapabilities(ctx context.Context, cfg config, deps setupDep
 		return fmt.Errorf("systemctl show ActiveState %s: %w", runnerUnit, err)
 	}
 	if state = strings.TrimSpace(state); state != "active" {
-		fmt.Fprintf(out, "%s is not running (%s): it gets the new capability set at its next start\n", runnerUnit, state)
+		fmt.Fprintf(out, "%s is not running (%s): it gets the new %s at its next start\n", runnerUnit, state, plan.what)
 		return nil
 	}
-	if has, err := runningRunnerHoldsSetuid(deps); err == nil && has == wantSetuid {
-		fmt.Fprintf(out, "the running %s already has the unit's capability set: no restart needed\n", runnerUnit)
+	if ok, err := plan.upToDate(); err == nil && ok {
+		fmt.Fprintf(out, "the running %s already has the unit's %s: no restart needed\n", runnerUnit, plan.what)
 		return nil
 	}
 	if err := deps.stateDirOK(cfg.StateDir); err != nil {
 		return fmt.Errorf("check runner state directory: %w", err)
 	}
-	fmt.Fprintln(out, "drain probe before the restart (webkit-runner drain --wait --timeout 0):")
-	var drainErr error
-	if handled, oerr := probeOwnedDrain(ctx, cfg.StateDir, deps, out); handled {
-		drainErr = oerr
-	} else {
-		drainErr = runDrain(ctx, cfg.StateDir, true, 0, out, deps.drain)
-	}
-	switch err := drainErr; {
+	switch err := drainProbe(ctx, cfg, deps, out); {
 	case err == nil:
 		if err := deps.systemctl("try-restart", runnerUnit); err != nil {
 			return fmt.Errorf("restart %s: %w", runnerUnit, err)
 		}
-		// Confirm from the new main process, not from the unit file.
-		if has, err := runningRunnerHoldsSetuid(deps); err != nil || has != wantSetuid {
-			got := fmt.Sprintf("CAP_SETUID %v", has)
-			if err != nil {
-				got = err.Error()
-			}
-			fmt.Fprintf(out, "warning: %s was restarted, but its main process does not show the expected capability set (want CAP_SETUID %v, got %s): check `grep Cap /proc/$(systemctl show -p MainPID --value %s)/status` and the runner's start log\n",
-				runnerUnit, wantSetuid, got, runnerUnit)
+		if !plan.confirm(out) {
 			return nil
 		}
-		fmt.Fprintf(out, "%s restarted with the new capability set\n", runnerUnit)
+		fmt.Fprintf(out, "%s restarted with the new %s\n", runnerUnit, plan.what)
 		return nil
 	case errors.Is(err, errDrainUnsupported):
 		fmt.Fprintf(out, "the running runner predates drain and has attempts in flight: it was NOT restarted. Repeat until nothing is in flight, then restart:\n"+
 			"    webkit-runner drain --wait --timeout 0 --config /etc/webkit-runner/runner.json && systemctl restart %s\n", runnerUnit)
 		return err
 	case errors.Is(err, errDrainPending):
-		fmt.Fprintf(out, "attempts are in flight: the runner was NOT restarted and keeps its old capability set. Drain it, then start it:\n"+
+		fmt.Fprintf(out, "attempts are in flight: the runner was NOT restarted and keeps its old %s. Drain it, then start it:\n"+
 			"    webkit-runner drain --wait --config /etc/webkit-runner/runner.json\n    systemctl start %s\n"+
-			"or run this command again later.\n", runnerUnit)
+			"or run this command again later.\n", plan.what, runnerUnit)
 		return err
 	default:
 		return fmt.Errorf("drain probe: %w", err)

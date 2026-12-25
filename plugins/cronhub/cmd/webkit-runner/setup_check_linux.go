@@ -36,6 +36,12 @@ type setupDeps struct {
 	// ownerDrain runs the drain probe as the runner user when it owns the state directory (handled true); root never
 	// probes such a directory in process (runner-privilege.md 3.5).
 	ownerDrain func(ctx context.Context, stateDir string, out io.Writer) (handled bool, err error)
+	// The Phase 3 switch (setup_runneruser_linux.go).
+	tmpfilesDir    string                                                                               // /etc/tmpfiles.d
+	tmpfilesCreate func(path string) error                                                              // systemd-tmpfiles --create PATH
+	lstat          func(path string) (fs.FileInfo, error)                                               // does not follow links
+	probeRunner    func(ctx context.Context, id runnerIdentity, configPath string, out io.Writer) error // reads as the runner user
+	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
 }
 
 // rwOverride is what the runner unit sets that its catalog task units do not inherit.
@@ -46,16 +52,21 @@ type rwOverride struct {
 
 // effectiveUnitPaths reads one path-list property of the runner unit as systemd resolved it.
 func effectiveUnitPaths(deps setupDeps, property string) ([]string, error) {
+	raw, err := effectiveUnitFields(deps, property)
+	var paths []string
+	for _, f := range raw {
+		paths = append(paths, strings.TrimLeft(f, "-+"))
+	}
+	return paths, err
+}
+
+// effectiveUnitFields is effectiveUnitPaths with the "-" and "+" prefixes kept.
+func effectiveUnitFields(deps setupDeps, property string) ([]string, error) {
 	value, err := deps.show(property, runnerUnit)
 	if err != nil {
 		return nil, fmt.Errorf("systemctl show %s %s: %w", property, runnerUnit, err)
 	}
-	value = strings.TrimPrefix(strings.TrimSpace(value), property+"=")
-	var paths []string
-	for _, f := range strings.Fields(value) {
-		paths = append(paths, strings.TrimLeft(f, "-+"))
-	}
-	return paths, nil
+	return strings.Fields(strings.TrimPrefix(strings.TrimSpace(value), property+"=")), nil
 }
 
 // readWritePathOverrides fails closed: the effective ReadWritePaths= of webkit-runner.service
@@ -64,12 +75,14 @@ func effectiveUnitPaths(deps setupDeps, property string) ([]string, error) {
 // read only to name the files, best effort.
 func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
 	var res rwOverride
-	paths, err := effectiveUnitPaths(deps, "ReadWritePaths")
+	raw, err := effectiveUnitFields(deps, "ReadWritePaths")
 	if err != nil {
 		return res, err
 	}
-	res.Paths = paths
-	if len(paths) == 0 {
+	for _, f := range raw {
+		res.Paths = append(res.Paths, strings.TrimLeft(f, "-+"))
+	}
+	if len(raw) == 0 {
 		return res, nil
 	}
 	if value, err := deps.show("DropInPaths", runnerUnit); err == nil {
@@ -79,6 +92,12 @@ func readWritePathOverrides(deps setupDeps) (rwOverride, error) {
 				res.Files = append(res.Files, path)
 			}
 		}
+	}
+	// The Phase 3 drop-in sets exactly one value, the runtime directory of the exec socket, and nothing else sets any: that
+	// is not an override of the catalog's writable paths (catalog task units never inherit it, and need not). Exactly
+	// that value from exactly that file; the same value from another drop-in, or anything more, is still reported.
+	if len(raw) == 1 && raw[0] == runnerUserRWPath && len(res.Files) == 1 && res.Files[0] == runnerUserDropInPath(deps.unitDir) {
+		return rwOverride{}, nil
 	}
 	return res, nil
 }
@@ -111,6 +130,10 @@ func warnRunnerUser(deps setupDeps, out io.Writer) {
 		return
 	}
 	if user := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(value), "User=")); user != "" {
+		// The Phase 3 runner is the user webkit-runner with an empty bounding set: systemd 255 has no CAP_SETUID to drop.
+		if caps, err := deps.show("CapabilityBoundingSet", runnerUnit); user == runnerUserName && err == nil && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(caps), "CapabilityBoundingSet=")) == "" {
+			return
+		}
 		fmt.Fprintf(out, "warning: %s sets User=%s. On systemd 255 (Ubuntu 24.04) User=, even User=root, with NoNewPrivileges=yes and seccomp drops CAP_SETUID, and the catalog uid drop fails (setresuid: operation not permitted). Remove User= and Group= from the unit and its drop-ins (the runner is root by default), run `systemctl daemon-reload`, restart through a drain, then check `grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status` (bit 7 set).\n", runnerUnit, user)
 	}
 }
@@ -283,16 +306,22 @@ func launcherBinaryProblem(deps setupDeps) (problem, note string) {
 
 // setupFlags are the flags of `webkit-runner setup`.
 type setupFlags struct {
-	catalogLauncher, check, undo, noRestart bool
+	catalogLauncher, runnerUser, check, undo, noRestart bool
 }
 
 // dispatchSetup is the flag handling of `webkit-runner setup`.
 func dispatchSetup(ctx context.Context, cfg config, path string, f setupFlags, deps setupDeps, out io.Writer) error {
 	switch {
-	case !f.catalogLauncher && (f.check || f.undo || f.noRestart):
-		return errors.New("--check, --undo and --no-restart belong to --catalog-launcher")
+	case f.catalogLauncher && f.runnerUser:
+		return errors.New("--catalog-launcher and --runner-user are two switches: run one at a time")
+	case !f.catalogLauncher && !f.runnerUser && (f.check || f.undo || f.noRestart):
+		return errors.New("--check, --undo and --no-restart belong to --catalog-launcher or --runner-user")
 	case f.check && (f.undo || f.noRestart):
 		return errors.New("--check only reports: it takes neither --undo nor --no-restart")
+	case f.runnerUser && f.check:
+		return runRunnerUserCheck(ctx, cfg, path, deps, out)
+	case f.runnerUser:
+		return runRunnerUserFlip(ctx, cfg, path, f.undo, f.noRestart, deps, out)
 	case f.catalogLauncher && f.check:
 		return runCatalogLauncherCheck(ctx, cfg, path, deps, out)
 	case f.catalogLauncher:

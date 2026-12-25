@@ -762,6 +762,39 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     the directory) and is a lab item.
   - 3D operator notes: membership that comes from NSS (sssd, LDAP) rather than `/etc/group` and `/etc/passwd` is not seen by
     the reserved-group check; document it.
+- **3C (operator mechanism: `setup --runner-user`, `migrate-state`, interlocks): done.** `setup_runneruser_linux.go`,
+  `migratestate_linux.go`. Nothing runs it before 3D.
+  - `setup --runner-user [--check|--undo] [--no-restart]` mirrors the Phase 2 switch: every check runs first and nothing is
+    written when one fails; then the tmpfiles file (`systemd-tmpfiles --create`, and `/run/webkit-runner` must be 2750,
+    owned by the runner, group root), the launcher socket variant (restart of the socket), the drop-in `20-runner-user.conf`
+    (`User=`, `Group=`, empty `CapabilityBoundingSet=`/`AmbientCapabilities=`, a reset `RuntimeDirectory=`,
+    `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), `daemon-reload`, a check of the effective unit (a wrong value
+    removes the drop-in again), and a restart only through the drain probe (exit 4/5), after which the new main process
+    must show the runner's uid and an empty `CapEff`. A failed step takes back what this run wrote. The checks: the user
+    exists (never created here), is not uid 0, has its own group and no privileged group; the Phase 2 drop-in is installed
+    and in effect; the launcher units match; `runner.json` does not pin `in_process`; no `ReadWritePaths=` override
+    other than the exact value of the Phase 3 drop-in; no catalog entry or account on the reserved identity; the state
+    directory is the runner's with no foreign file (the default directory may still be root's: systemd hands it over
+    at the next start; any other needs `migrate-state --to-user` first); `/proc` is not hidden; and a probe **re-exec'd as
+    the runner user** (`probe-read`, hidden `--as-owner`, no supplementary group) reads `runner.json`, the CA file and passes
+    `trustedExecutable` for every catalog entry.
+  - `--undo` drains, stops the runner, runs `migrate-state --to-root`, removes the drop-in and the tmpfiles file, writes the
+    0600 socket text back and starts the runner as root. A failed migration leaves the drop-in in place and the runner
+    stopped, so the command can be repeated. (The plan left the tmpfiles file and the socket variant in place; the owner's
+    scope for 3C removes them, which is what a downgrade to a release that rewrites the socket needs anyway.)
+    `setup --catalog-launcher --undo` is refused while `20-runner-user.conf` exists.
+  - The Phase 2 setup check's `ReadWritePaths=` rule exempts exactly `-/run/webkit-runner` when the only drop-in that
+    mentions the setting is `20-runner-user.conf`; the same value from another file, a prefix, or anything more is still
+    an override. `warnRunnerUser` is silent for `User=webkit-runner` with an empty effective bounding set.
+  - `migrate-state --to-user|--to-root [--config PATH]` (root): refuses while the runner unit is active, `runner.lock` is
+    held or any process has the runner uid (real, effective, saved or fs id). It opens the state directory without
+    following a link and walks down with `openat(O_PATH|O_NOFOLLOW)` and then `O_NOFOLLOW` on each entry, changing owner
+    and mode on the descriptor (`fchown`, `fchmod`). It refuses symlinks, FIFOs, sockets, devices, a regular file with
+    `st_nlink > 1`, a setuid or setgid file (the plan cleared the bit; a state directory holds none, and the lab expects a
+    refusal), and an entry on another filesystem. A first pass only checks, so a refusal changes nothing. Directories get
+    0700 and files 0600; it prints every change and is idempotent. The default directory is accepted (OQ3).
+  - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,
+    `STATE-REFUSE`, `ROLLBACK`, `UPGRADE`) stop skipping and become runnable.
 
 ## 4. Owner decisions
 
@@ -781,6 +814,15 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | Q10 | Accept the backend change (§2.5): the extended incident and the fleet/runner view from `catalog_launcher/1`, with no migration and no profile member? Runners send the capability regardless; older servers store it and ignore it. | **Approved:** yes, shipped with Phase 1, server first as usual. |
 | Q11 | What p95 catalog start-latency budget is the go/no-go gate for Phase 2? Measured claim-to-exec, through the launcher against in-process, per distro (§6). | **Approved:** **p95 added latency ≤ 1 s on every supported distro, with 0 failed starts in 200.** Phase 2 does not ship on a distro that misses it. |
 | Q12 | Must the `webkit-runner` uid be the same on every host (a reserved number), or is any system uid fine? | **Approved: any system uid.** Nothing crosses hosts: the launcher resolves the name locally, and file ownership is per host. Fix a number only if images or backups are copied between hosts. |
+
+**Phase 3 decisions (owner, 2026-12-25):**
+
+- **OQ1: delivery as a drop-in.** Phase 3 ships as the setup-installed `webkit-runner.service.d/20-runner-user.conf`, not as a
+  change of the base unit. `User=` moves into the base unit in a later release.
+- **OQ2: release gate.** Phase 3 is released when the fleet view shows no `in_process` runner, at least 30 days after the
+  Phase 2 release, and the Phase 3 lab is green. A fallback date applies only if one machine blocks for more than 2 weeks.
+  Enforced in 3D (`postinst`), not by `setup --runner-user`.
+- **OQ3: `migrate-state` on the default directory.** Allowed, as a repair tool, with the same refusals (the unit inactive).
 
 ## 5. Effect on the threat rows of managed-scripts.md §10
 

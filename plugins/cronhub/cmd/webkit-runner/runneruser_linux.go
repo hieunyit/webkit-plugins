@@ -67,7 +67,7 @@ func checkCaller(euid uint32, cmd string, asOwner bool, id runnerIdentity, idErr
 	switch cmd {
 	case "run":
 		return nil
-	case "enroll", "drain":
+	case "enroll", "drain", "probe-read":
 		if asOwner {
 			return nil
 		}

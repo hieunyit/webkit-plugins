@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -158,6 +159,14 @@ func realSetupDeps() setupDeps {
 		drain:      realDrainDeps(),
 		stateDirOK: stateDirOKForSetup,
 		ownerDrain: ownerDrainProbe,
+
+		tmpfilesDir:    defaultTmpfilesDir,
+		tmpfilesCreate: execSystemctlTmpfiles,
+		lstat:          os.Lstat,
+		probeRunner:    probeRunnerReads,
+		migrateState: func(_ context.Context, cfg config, toUser bool, out io.Writer) error {
+			return runMigrateState(cfg, toUser, realMigrateDeps(), out)
+		},
 	}
 }
 
@@ -173,6 +182,12 @@ func execSystemctlShow(property, unit string) (string, error) {
 
 func execSystemctl(args ...string) error {
 	cmd := exec.Command("systemctl", args...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+func execSystemctlTmpfiles(path string) error {
+	cmd := exec.Command("systemd-tmpfiles", "--create", path)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
 }
