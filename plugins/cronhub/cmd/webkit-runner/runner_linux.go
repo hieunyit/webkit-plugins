@@ -119,6 +119,8 @@ type runner struct {
 	runTask func(context.Context, task, int, []*regexp.Regexp) outcome
 	// host is what the per-start host checks read (systemHost when unset; tests replace it).
 	host hostView
+	// digests caches the SHA-256 of the catalog executables the heartbeat reports (catalogdigest_linux.go).
+	digests digestCache
 
 	// Concurrent attempts (worker_linux.go). Every claimed attempt runs in a worker goroutine of its own; the main
 	// loop never waits for a run, so heartbeats, credential renewal, reports and claims continue.
@@ -419,17 +421,21 @@ func (r *runner) hostView() hostView {
 }
 
 // catalogKeys lists the catalog tasks whose executables are currently trusted, each marked root when it runs as
-// uid 0 (the heartbeat sends the mark only to a server that knows it, see heartbeatTasks).
+// uid 0 and carrying the SHA-256 of its executable (the heartbeat sends the mark and the digest only to a server that
+// knows them, see heartbeatTasks).
 func (r *runner) catalogKeys() []heartbeatTask {
 	tasks := make([]heartbeatTask, 0, len(r.config.Tasks))
+	paths := make(map[string]bool, len(r.config.Tasks))
 	for _, entry := range r.config.Tasks {
 		if !r.catalogUsable(entry) {
 			continue // a root entry is offered only while the launcher works and deny-root is off
 		}
-		if _, err := trustedExecutable(entry.Executable); err == nil {
-			tasks = append(tasks, heartbeatTask{taskKey: entry.key(), Root: entry.root()})
+		if path, err := trustedExecutable(entry.Executable); err == nil {
+			paths[path] = true
+			tasks = append(tasks, heartbeatTask{taskKey: entry.key(), Root: entry.root(), SHA256: r.digests.digest(path)})
 		}
 	}
+	r.digests.keepOnly(paths)
 	return tasks
 }
 

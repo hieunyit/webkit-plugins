@@ -38,10 +38,19 @@ type taskRef struct {
 // heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, and only from a heartbeat that carries
 // catalog_root/1 (the runner sends both together), so the catalog of a runner without root entries is exactly what it
 // was before the field existed.
+//
+// Digest is the hex SHA-256 of the entry's executable (catalog_digest/1, managed-scripts.md 4.3), advisory in the same
+// way. It is stored only from a heartbeat that carries catalog_digest/1, so an entry is either digested by a runner
+// that says it digests every entry it can read, or not digested at all.
 type heartbeatTask struct {
 	taskRef
-	Root bool `json:"root,omitempty"`
+	Root   bool   `json:"root,omitempty"`
+	Digest string `json:"sha256,omitempty"`
 }
+
+// executableDigest is the shape of heartbeatTask.Digest: lowercase hex of a SHA-256, so the code reference built from
+// it can never contain a separator of the reference.
+var executableDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 type machineMessage struct {
 	Tasks    []heartbeatTask `json:"tasks,omitempty"`
@@ -64,6 +73,10 @@ type machineMessage struct {
 	// Reason says why a result or Local report is what it is (managed-scripts.md 4.4, 4.5); see reasonErrors. It is
 	// optional and omitted when empty, so a message without it keeps the fingerprint it had before the field existed.
 	Reason string `json:"reason,omitempty"`
+	// RunAs is what a started catalog tick of a Local report actually was, "root" or "catalog" (local_run_as/1,
+	// managed-scripts.md 4.3). It is read only from a runner that advertises the capability, and is not part of the
+	// report fingerprint (localReport).
+	RunAs string `json:"run_as,omitempty"`
 	// Local mode (docs/architecture/local-mode.md): sync carries holdings, report carries the tick and its instants,
 	// heartbeat carries capabilities.
 	Capabilities []string       `json:"capabilities,omitempty"`
@@ -174,6 +187,7 @@ func machineErrors(m machineMessage, op string, r *http.Request) []apierr.FieldE
 		return errs
 	}
 	errs = append(errs, reasonErrors(m, op)...)
+	errs = append(errs, runAsErrors(m, op)...)
 	if op == "heartbeat" || op == "claim" || op == "attempts_check" || op == "local_sync" || op == "local_report" {
 		return errs
 	}
@@ -223,6 +237,23 @@ func reasonErrors(m machineMessage, op string) []apierr.FieldError {
 	}
 	if !ok {
 		return []apierr.FieldError{apierr.Field("/reason", apierr.FieldInvalidFormat, "This reason does not go with this status or route")}
+	}
+	return nil
+}
+
+// runAsErrors validates the optional run_as of a Local report (local_run_as/1): only the route local_report takes it,
+// the value is root or catalog, and only a tick that started has something to say about how it ran.
+func runAsErrors(m machineMessage, op string) []apierr.FieldError {
+	if m.RunAs == "" {
+		return nil
+	}
+	switch {
+	case op != "local_report":
+		return []apierr.FieldError{apierr.Field("/run_as", apierr.FieldUnknownField, "run_as is only allowed on a Local report")}
+	case m.RunAs != runAsRoot && m.RunAs != runAsCatalog:
+		return []apierr.FieldError{apierr.Field("/run_as", apierr.FieldNotInEnum, "run_as must be root or catalog")}
+	case !contains(localStarted, m.Status):
+		return []apierr.FieldError{apierr.Field("/run_as", apierr.FieldInvalidFormat, "run_as goes only with an outcome that started")}
 	}
 	return nil
 }
@@ -308,7 +339,17 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 						if !ident.MatchString(task.TaskID) || !ident.MatchString(task.TaskVersion) || !ident.MatchString(task.PolicyID) || !ident.MatchString(task.PolicyVersion) {
 							return invalidField("/tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference")
 						}
+						if entry.Digest != "" && !executableDigest.MatchString(entry.Digest) {
+							return invalidField("/tasks/"+strconv.Itoa(i)+"/sha256", apierr.FieldInvalidFormat, "sha256 is 64 lowercase hexadecimal characters")
+						}
 						seen[task] = true
+					}
+					// A digest counts only from a runner that says it digests every entry it can read
+					// (catalog_digest/1), like the root marks: a stepped-down heartbeat never leaves a stale digest.
+					if !slices.Contains(m.Capabilities, catalogDigestCapability) {
+						for i := range m.Tasks {
+							m.Tasks[i].Digest = ""
+						}
 					}
 					// A root mark counts only from a runner that says it marks every root entry (catalog_root/1): a
 					// target is then either reported (marks trusted as the runner's claim) or unreported, never both.
@@ -376,7 +417,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				if evidence {
 					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": m.Revision.String()}
 					if op == "start" {
-						extra, e := machineScriptAudit(ctx, tx, m.Revision, m.Runner)
+						extra, e := machineScriptAudit(ctx, tx, m.Revision, m.Runner, "")
 						if e != nil {
 							return e
 						}
@@ -845,7 +886,7 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 			if rootScript {
 				err = recordRootStart(ctx, tx, m.Runner, m.Attempt, m.Execution, now)
 			} else {
-				err = recordRootCatalogStart(ctx, tx, m.Runner, m.Attempt, m.Revision, now)
+				err = recordRootCatalogStart(ctx, tx, m.Runner, m.Attempt, m.Revision, now, "")
 			}
 		}
 		return reply, ok, err
