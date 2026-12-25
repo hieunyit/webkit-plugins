@@ -1,0 +1,27 @@
+#!/bin/sh
+# LAB ONLY: the catalog-entry fixture of lab/catalog. One executable, one behaviour per first argument.
+case "$1" in
+stamp) date +%s.%N; echo ready ;;
+ok) echo "out-1"; echo "err-1" >&2; echo "out-2"; echo "uid=$(id -u) gid=$(id -g) pwd=$(pwd)"; env | grep -v -E '^(INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|MEMORY_PRESSURE_WATCH|MEMORY_PRESSURE_WRITE|_)=' | sort ;;
+fail) echo "about to fail"; echo "oops" >&2; exit 3 ;;
+sig) echo "about to die"; kill -KILL $$ ;;
+sleep) echo "sleeping"; setsid sleep 4322 </dev/null >/dev/null 2>&1 & sleep 4321 ;;
+big) i=0; while [ $i -lt 2000 ]; do echo "line-$i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"; i=$((i+1)); done; echo END-MARKER ;;
+write)
+  echo "uid=$(id -u)"
+  for d in /srv/labrw /srv/labother /etc "$(pwd)"; do
+    if (echo x > "$d/lab-write-probe") 2>/dev/null; then echo "$d=writable"; else echo "$d=denied"; fi
+  done ;;
+bus)
+  echo "uid=$(id -u)"
+  for p in /run/dbus /run/dbus/system_bus_socket /run/systemd/private; do
+    if [ -e "$p" ]; then echo "$p=present"; else echo "$p=absent"; fi
+  done
+  if [ -S /run/dbus/system_bus_socket ]; then echo "bus-socket=reachable-socket"; else echo "bus-socket=none"; fi
+  echo "dbus-dir: $(stat -c 'mode=%a owner=%U' /run/dbus 2>&1) entries=[$(ls /run/dbus 2>&1 | tr '\n' ' ')]"
+  ls /run 2>&1 | tr '\n' ' '; echo ;;
+root)
+  echo "uid=$(id -u)"; grep -E '^CapEff' /proc/self/status
+  if (echo x > /etc/lab-root-ok) 2>/dev/null; then echo "/etc=writable"; else echo "/etc=denied"; fi ;;
+*) echo "unknown mode" >&2; exit 64 ;;
+esac

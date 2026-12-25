@@ -1,0 +1,37 @@
+Running as unit: lab-center.service
+[PASS] C00: setup: Created symlink /etc/systemd/system/sockets.target.wants/cronhub-task-launcher.socket → /etc/systemd/system/cronhub-task-launcher.socket.
+the task launcher socket is installed and enabled (managed scripts or root are opted in, or catalog_exec is launcher) | runner=active launcher.socket=act
+--- launcher mode scenarios
+--- in_process mode scenarios
+in_process baseline: shipped unit as is (setuid works in this container)
+set_mode in_process rc=0
+set_mode launcher rc=0
+[PASS] C01-outcomes-launcher: big=succeeded/0; fail=failed/3; ok=succeeded/0; sig=failed/None; timeout=timed_out/None; timeout_after=6.1s; big: truncated=True len=4037 head='line-0-xxxxx' tail='xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n'
+[PASS] C01-outcomes-in_process: big=succeeded/0; fail=failed/3; ok=succeeded/0; sig=failed/None; timeout=timed_out/None; timeout_after=6.1s; big: truncated=True len=4037 head='line-0-xxxxx' tail='xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n'
+[PASS] C02-log-parity: byte-identical status/exit/log/truncation: ['ok', 'fail', 'sig', 'big', 'write']; different: []
+[PASS] C03-cancel-launcher: status=cancelled after 2.2s; task-gone | escaped-gone | units:  | running-before-cancel=1
+[PASS] C03-cancel-in_process: status=cancelled after 3.2s; task-gone | escaped-survivor | units:  | running-before-cancel=1
+[PASS] C04-write-paths-launcher: log='uid=1000\n/srv/labrw=writable\n/srv/labother=denied\n/etc=denied\n/srv/labacct=denied\n' host-view='labrw: lab-write-probe  labother:'
+[PASS] C04-write-paths-in_process: log='uid=1000\n/srv/labrw=writable\n/srv/labother=denied\n/etc=denied\n/srv/labacct=denied\n' host-view='labrw: lab-write-probe  labother:'
+[PASS] C05-root-launcher: root=succeeded 'uid=0\nCapEff:\t00000008a82425fb\n/etc=writable\n' etc-file=yes; with deny-root: policy_denied/kill_switch
+[PASS] C05-root-in_process: root=succeeded 'uid=0\nCapEff:\t00000008a82425fb\n/etc=writable\n' etc-file=yes; with deny-root: policy_denied/kill_switch
+[PASS] C07-bus-launcher: non-root: "/run/dbus=present /run/dbus/system_bus_socket=absent /run/systemd/private=absent bus-socket=none dbus-dir: mode=0 owner=root entries=[ls: cannot open directory '/run/dbus': Permission denied ]" | root: '/run/dbus=present /run/dbus/system_bus_socket=present /run/systemd/private=present bus-socket=reachable-socket dbus-dir: mode=755 owner=root entries=[system_bus_socket ]'
+[PASS] C07-bus-in_process: non-root: "/run/dbus=present /run/dbus/system_bus_socket=absent /run/systemd/private=absent bus-socket=none dbus-dir: mode=0 owner=root entries=[ls: cannot open directory '/run/dbus': Permission denied ]" | root: '/run/dbus=present /run/dbus/system_bus_socket=present /run/systemd/private=present bus-socket=reachable-socket dbus-dir: mode=755 owner=root entries=[system_bus_socket ]'
+[PASS] C06-T21-v1-catalog-refused: v1 catalog start -> {"v":1,"ok":false,"error":"config_refused"} | v2 unknown task -> {"v":2,"ok":false,"error":"unknown_task"} | v2 features -> {"v":2,"ok":true,"features":["memory_max"]}
+[PASS] L8-helper-reads-runnerjson-in-nonroot-unit: unit: CapabilityBoundingSet=cap_setgid cap_setuid cap_wake_alarm User= ReadWritePaths=/srv/labrw ProtectSystem=strict NoNewPrivileges=yes ActiveState=active | runner.json during the run: 600 root:root: succeeded, 'out-1\nerr-1\nout-2\nuid=1000 gid=1000 pwd=/srv/labacct\nLANG=C.'
+[PASS] A1-advertise-launcher-up: caps=['catalog_launcher/1', 'task_launcher/1'] tasks=11 profile={'launcher': True, 'managed_scripts': False, 'max_run_seconds': 3600, 'root': True, 'slots': 1}
+[PASS] A2-launcher-stopped-withdraws: within 29.4s: caps=['slots/1', 'long_run/1', 'local_schedule/1', 'local_overlap/1', 'catalog_launcher/1'] tasks=[]
+[PASS] A3-local-tick-launcher-stopped: report={'status': 'policy_denied', 'reason': 'launcher_unavailable'}
+[PASS] A4-launcher-restored: heartbeat recovered rc=0; next Local tick: {'status': 'succeeded', 'exit_code': 0, 'reason': None}
+[PASS] A5-old-launcher-unsupported-version: heartbeat withdrawn rc=0; caps=['slots/1', 'long_run/1', 'local_schedule/1', 'local_overlap/1', 'catalog_launcher/1'] tasks=[]; Local tick: {'status': 'policy_denied', 'reason': 'launcher_unavailable'}; unsupported_version log lines: 2 (a5-old-launcher.txt)
+[PASS] A6-launcher-restored-after-downgrade: caps=['catalog_launcher/1', 'task_launcher/1']
+block launcher launcher-1: 50 enqueued, 0 without result
+block in_process in_process-2: 50 enqueued, 0 without result
+block launcher launcher-3: 50 enqueued, 0 without result
+block in_process in_process-4: 50 enqueued, 0 without result
+block in_process in_process-5: 50 enqueued, 0 without result
+block launcher launcher-6: 50 enqueued, 0 without result
+block launcher launcher-7: 50 enqueued, 0 without result
+block in_process in_process-8: 50 enqueued, 0 without result
+[PASS] Q11-latency: {"added_ms": {"max": 451.2, "p50": 338.7, "p95": 378.0}, "in_process": {"claim_to_result_ms": {"max": 127.8, "p50": 78.1, "p95": 109.9}, "failed": 0, "start_ms": {"max": 116.9, "min": 37.1, "p50": 68.0, "p95": 102.1}, "starts": 200}, "launcher": {"claim_to_result_ms": {"max": 789.3, "p50": 557.8, "p
+=== done

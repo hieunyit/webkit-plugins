@@ -1,0 +1,6 @@
+{
+ "exit_code": 0,
+ "log": "uid=1000\n/srv/labrw=writable\n/srv/labother=denied\n/etc=denied\n/srv/labacct=denied\n",
+ "log_truncated": false,
+ "status": "succeeded"
+}
