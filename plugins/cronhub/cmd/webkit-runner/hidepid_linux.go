@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"os"
 	"slices"
 	"strconv"
@@ -57,15 +58,22 @@ func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) 
 	}
 	return true, "/proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): " +
 		"it cannot see the task helpers it must authenticate. Mount /proc with gid=<the " + runnerUserName + " group id> " +
-		"(and the runner in that group), or remove hidepid"
+		"(and the runner in that group), or remove hidepid, then restart the runner"
+}
+
+// hidepidWhy is the decision of hostProcHidden on given facts: "" for root (it sees every PID) and for /proc that is
+// not hidden from the groups, else the reason. A seam for tests.
+func hidepidWhy(euid int, mountinfo []byte, groups []uint32) string {
+	if euid == 0 {
+		return ""
+	}
+	_, why := procHidepid(mountinfo, groups)
+	return why
 }
 
 // hostProcHidden is the start-time check of a non-root runner: the reason in words, or "" (root, not hidden, or the
 // mount table cannot be read: the first refused helper then shows the problem).
 func hostProcHidden() string {
-	if os.Geteuid() == 0 {
-		return "" // root sees every PID
-	}
 	data, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {
 		return ""
@@ -76,6 +84,17 @@ func hostProcHidden() string {
 			groups = append(groups, uint32(g))
 		}
 	}
-	_, why := procHidepid(data, groups)
-	return why
+	return hidepidWhy(os.Geteuid(), data, groups)
+}
+
+// groupAccessFor: a runner that is not root uses the setgid directory and the 0660 socket.
+func groupAccessFor(euid int) bool { return euid != 0 }
+
+// blockOnHidepid withholds the catalog and scripts when /proc hides the helpers (why from hostProcHidden).
+func blockOnHidepid(m *managedExec, why string) {
+	if why == "" {
+		return
+	}
+	log.Printf("proc_hidepid: %s", why)
+	m.block("proc_hidepid: " + why)
 }

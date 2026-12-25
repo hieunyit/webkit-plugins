@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -319,12 +320,13 @@ func TestLauncherSocketVariantDiffersOnlyInGroupAndMode(t *testing.T) {
 			t.Errorf("%s=%v, want %s", key, got, want)
 		}
 	}
-	back := strings.NewReplacer("SocketMode=0660", "SocketMode=0600", "SocketGroup=webkit-runner", "SocketGroup=root").Replace(v)
+	back := strings.NewReplacer("SocketMode=0660", "SocketMode=0600", "SocketGroup=webkit-runner", "SocketGroup=root",
+		socketHeaderRunnerGroup, socketHeaderBase).Replace(v)
 	if back != launcherSocketText {
 		t.Errorf("the variant differs from the shipped socket in more than the group and mode:\n%s", v)
 	}
-	if strings.Count(v, "webkit-runner") != strings.Count(launcherSocketText, "webkit-runner")+1 {
-		t.Error("one more mention of the group only")
+	if !strings.Contains(v, "setup --runner-user") || strings.Contains(v, "Installed and enabled") {
+		t.Error("the header must say who writes the variant")
 	}
 	data, err := os.ReadFile("packaging/cronhub-task-launcher-runner-group.socket")
 	if err != nil || string(data) != v {
@@ -349,5 +351,86 @@ func TestTmpfilesEntry(t *testing.T) {
 	}
 	if len(lines) != 1 || strings.Join(strings.Fields(lines[0]), " ") != "d /run/webkit-runner 2750 webkit-runner root -" {
 		t.Fatalf("%q", lines)
+	}
+}
+
+// The production wrappers are pinned to their policies. The fixture names the test process's own euid as the runner user:
+// the exec socket (identifyPeer) must still refuse it, and the launcher's (inspectLauncherPeer) must accept it exactly
+// when /etc/passwd says so.
+func TestProductionPeerChecksUseTheirPolicies(t *testing.T) {
+	euid := os.Geteuid()
+	if euid == 0 {
+		t.Skip("root is allowed by both policies")
+	}
+	named := "root:x:0:0::/root:/bin/sh\nwebkit-runner:x:" + strconv.Itoa(euid) + ":" + strconv.Itoa(euid) + "::/x:/usr/sbin/nologin\n"
+	writePasswd(t, named)
+	_, server := unixPair(t)
+	if _, _, err := identifyPeer(server); err == nil {
+		t.Fatal("the exec socket must refuse the runner user's uid")
+	}
+	if _, err := inspectLauncherPeer(server); err != nil {
+		t.Fatalf("the launcher must accept the runner user's uid: %v", err)
+	}
+	if err := os.WriteFile(passwdPath, []byte("root:x:0:0::/root:/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inspectLauncherPeer(server); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("the launcher must refuse a uid the passwd does not name: %v", err)
+	}
+}
+
+// The wiring of main: root is never blocked by hidepid, a non-root runner is, and only a non-root runner uses group access.
+func TestHidepidAndGroupAccessWiring(t *testing.T) {
+	hidden := mountinfo("rw", "rw,hidepid=2")
+	if why := hidepidWhy(0, hidden, nil); why != "" {
+		t.Fatalf("root on hidepid=2: %q", why)
+	}
+	why := hidepidWhy(2001, hidden, []uint32{2001})
+	if why == "" || !strings.Contains(why, "restart the runner") {
+		t.Fatalf("non-root on hidepid=2: %q", why)
+	}
+	if hidepidWhy(2001, mountinfo("rw", "rw"), nil) != "" {
+		t.Fatal("not hidden")
+	}
+	if groupAccessFor(0) || !groupAccessFor(2001) {
+		t.Fatal("group access is for a non-root runner only")
+	}
+	m := newManagedExec(&fakeLauncher{}, nil)
+	blockOnHidepid(m, "")
+	if m.blocked.Load() != nil {
+		t.Fatal("nothing to block")
+	}
+	blockOnHidepid(m, why)
+	m.probe(t.Context())
+	if m.available.Load() || !strings.HasPrefix(m.unavailableCause(), "proc_hidepid: ") {
+		t.Fatalf("available %v cause %q", m.available.Load(), m.unavailableCause())
+	}
+}
+
+// Group membership counts by gid: another /etc/group line with the runner's gid, or its primary gid, is the runner's group.
+func TestReservedGroupAliasesByGID(t *testing.T) {
+	alias := func(line string) hostView {
+		h := reservedHost()
+		read := h.readFile
+		h.readFile = func(path string) ([]byte, error) {
+			data, err := read(path)
+			if path == "/etc/group" {
+				data = append(data, []byte(line)...)
+			}
+			return data, err
+		}
+		return h
+	}
+	for name, line := range map[string]string{
+		"another name, the runner group's gid":   "wralias:x:2002:backup\n",
+		"another name, the runner's primary gid": "runnerpg:x:990:backup\n",
+	} {
+		why, _ := accountRefusal(t, alias(line), account{Name: "backup", UID: 1901, GID: 1901})
+		if !strings.Contains(why, "reserved for the runner") {
+			t.Errorf("%s: %q", name, why)
+		}
+	}
+	if why, _ := accountRefusal(t, alias("unrelated:x:2999:backup\n"), account{Name: "backup", UID: 1901, GID: 1901}); why != "" {
+		t.Fatalf("an unrelated group: %q", why)
 	}
 }

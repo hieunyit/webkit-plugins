@@ -716,6 +716,14 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
   running. A task account (or catalog entry) that is a supplementary member of the group `webkit-runner`, by the member
   list or through another passwd entry of its uid, is refused like the reserved uid and gid. On a host without the user
   nothing changes. Not done here: writing the socket variant, the tmpfiles file and the drop-in (3C), the user (3D).
+  Group membership is matched by gid (any `/etc/group` line with the runner's gid or primary gid), not by name. Carry-forwards:
+  - 3C: the drop-in must reset `RuntimeDirectory=` and must not set `ProtectProc=` on the runner (it would hide the helpers
+    the same way `hidepid` does); the flip must check that the tmpfiles file is installed and `/run/webkit-runner` exists
+    with mode 2750 before it restarts the runner.
+  - Lab: a successful non-root `listen()` in the real setgid directory is not covered by unit tests (it needs root to make
+    the directory) and is a lab item.
+  - 3D operator notes: membership that comes from NSS (sssd, LDAP) rather than `/etc/group` and `/etc/passwd` is not seen by
+    the reserved-group check; document it.
 
 ## 4. Owner decisions
 

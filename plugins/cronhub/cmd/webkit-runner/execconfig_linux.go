@@ -542,19 +542,22 @@ func (f hostFacts) reservedProblem(uid, gid uint32) error {
 	return nil
 }
 
-// runnerGroupMember refuses an identity that holds the runner user's group as a supplementary group (runner-privilege.md
+// runnerGroupMember refuses an identity that holds the runner user's group (any /etc/group line with the runner's gid or
+// primary gid) as a supplementary group (runner-privilege.md
 // 2.3, 3B): by its name in the member list of that group, or through another passwd entry of the same uid whose primary
 // group it is. reservedProblem covers the uid and the primary gid only. Such an account would reach the launcher socket
 // of a host that uses the runner-group variant (the peer check still refuses it) and files the runner makes group
 // readable.
 func (f hostFacts) runnerGroupMember(uid uint32, names []string, otherGIDs []uint32) error {
 	for _, g := range f.groups {
-		if g.name != runnerUserName {
+		// By gid, not by name: the kernel grants a group by its gid, so an /etc/group line with another name and the
+		// runner's gid (an alias, or the runner's primary gid under another name) is the runner's group as well.
+		if !slices.Contains(f.runnerGIDs, g.gid) {
 			continue
 		}
 		for _, n := range names {
 			if slices.Contains(g.members, n) {
-				return fmt.Errorf("uid %d (%s) is a member of the group %s, which is reserved for the runner", uid, n, runnerUserName)
+				return fmt.Errorf("uid %d (%s) is a member of the group %s (gid %d), which is reserved for the runner", uid, n, g.name, g.gid)
 			}
 		}
 	}

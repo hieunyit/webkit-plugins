@@ -21,12 +21,17 @@ WantedBy=sockets.target
 `
 
 // launcherSocketTextRunnerGroup is the socket unit of a host whose runner is the user webkit-runner (runner-privilege.md
-// 2.3): the socket file is group webkit-runner and mode 0660, so that the runner can connect. Only these two lines differ
+// 2.3): the socket file is group webkit-runner and mode 0660, so that the runner can connect. Only these two lines and the header comment differ
 // from launcherSocketText; the peer check of the launcher (uid 0 or the runner uid, cgroup exactly the runner's) is what
 // authenticates. It is shipped as packaging/cronhub-task-launcher-runner-group.socket and written only by
 // setup --runner-user (never by plain setup, which keeps writing launcherSocketText).
 var launcherSocketTextRunnerGroup = strings.NewReplacer("SocketMode=0600", "SocketMode=0660",
-	"SocketGroup=root", "SocketGroup="+runnerUserName).Replace(launcherSocketText)
+	"SocketGroup=root", "SocketGroup="+runnerUserName, socketHeaderBase, socketHeaderRunnerGroup).Replace(launcherSocketText)
+
+const (
+	socketHeaderBase        = "# Installed and enabled by webkit-runner setup when runner.json has catalog entries or opts in to managed scripts or root."
+	socketHeaderRunnerGroup = "# Variant for a runner that is the user webkit-runner: written by webkit-runner setup --runner-user (not by plain setup)."
+)
 
 const launcherServiceText = `# cronhub-task-launcher: starts, stops, kills and lists cronhub-task-<uuid> units for webkit-runner.service and nothing
 # else (docs/architecture/managed-scripts.md 4.4, D10). systemd authorises unit management by uid 0, so the launcher

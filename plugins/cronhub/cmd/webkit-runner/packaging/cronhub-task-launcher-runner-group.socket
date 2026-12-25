@@ -1,5 +1,5 @@
 # cronhub-task-launcher: the only CronHub process that talks to systemd (docs/architecture/managed-scripts.md 4.4, D10).
-# Installed and enabled by webkit-runner setup when runner.json has catalog entries or opts in to managed scripts or root.
+# Variant for a runner that is the user webkit-runner: written by webkit-runner setup --runner-user (not by plain setup).
 [Unit]
 Description=CronHub task launcher socket
 
