@@ -21,6 +21,7 @@ Images (`vm.sh up` checks these SHA-256 values and fails on mismatch; not commit
 |---|---|---|
 | Rocky 8 GenericCloud | https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2 | e56066c58606191e96184de9a9183a3af33c59bcbd8740d8b10ca054a7a89c14 |
 | Ubuntu 20.04 cloud | https://cloud-images.ubuntu.com/releases/focal/release/ubuntu-20.04-server-cloudimg-amd64.img | 18f2977d77dfea1b74aee14533bd21c34f789139e949c57023b7364894b7e5e9 |
+| Ubuntu 22.04 cloud (cgroup v2) | https://cloud-images.ubuntu.com/releases/jammy/release/ubuntu-22.04-server-cloudimg-amd64.img | 3b788f8261b332ecda073aae2d3eed458b54a824479c045a4902bc4861932143 (from the official `release/SHA256SUMS`) |
 
 (`latest` and `release` move; the checksums are of the files used.) `run-proofs.sh` runs inside the guest and appends
 `extra-proofs.sh` to `proofs.sh` so both share helpers. `pidreuse.py` is the V6 PID-reuse attempt.
