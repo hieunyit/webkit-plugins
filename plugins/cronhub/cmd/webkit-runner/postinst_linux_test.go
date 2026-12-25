@@ -18,6 +18,24 @@ type postinstRun struct {
 	dir    string
 	script string
 	env    []string
+	// config is runner.json (it exists only when the test asked for it); osrelease stands for /etc/os-release.
+	config    string
+	osrelease string
+}
+
+func (r *postinstRun) setDistro(id, version string) {
+	r.t.Helper()
+	text := "ID=" + id + "\nVERSION_ID=\"" + version + "\"\n"
+	if err := os.WriteFile(r.osrelease, []byte(text), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *postinstRun) setConfig(text string) {
+	r.t.Helper()
+	if err := os.WriteFile(r.config, []byte(text), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
@@ -32,15 +50,25 @@ func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
 			t.Fatal(err)
 		}
 	}
-	stub(filepath.Join(dir, "bin", "systemctl"), `echo "systemctl $*" >> "$LOG"
+	stub(filepath.Join(dir, "bin", "systemctl"), `if [ "$1" = --version ]; then
+	echo "systemd ${STUB_SDVER:-249} (${STUB_SDVER:-249}.11-stub)"
+	exit 0
+fi
+echo "systemctl $*" >> "$LOG"
 case "$1" in
 is-active) exit "${STUB_ACTIVE:-0}" ;;
 try-restart) case "$2" in cronhub-task-launcher.service) exit "${STUB_LAUNCHER_RC:-0}" ;; esac ;;
 esac
 exit 0
 `)
+	// Not a container unless the test says so. Not logged: it is a probe, not a step.
+	stub(filepath.Join(dir, "bin", "systemd-detect-virt"), `[ "${STUB_CONTAINER:-0}" = 1 ]
+`)
 	binary := filepath.Join(dir, "webkit-runner")
 	stub(binary, `echo "runner $*" >> "$LOG"
+case "$1 $2" in
+"setup --catalog-launcher") exit "${STUB_FLIP_RC:-0}" ;;
+esac
 case "$1" in
 setup) exit "${STUB_SETUP_RC:-0}" ;;
 drain) exit "${STUB_DRAIN_RC:-0}" ;;
@@ -53,12 +81,16 @@ exit 0
 			t.Fatal(err)
 		}
 	}
+	r.config = config
+	r.osrelease = filepath.Join(dir, "os-release")
+	r.setDistro("ubuntu", "22.04")
 	data, err := os.ReadFile("packaging/postinst")
 	if err != nil {
 		t.Fatal(err)
 	}
 	script := string(data)
-	for old, repl := range map[string]string{"binary=/usr/local/bin/webkit-runner": "binary=" + binary, "config=/etc/webkit-runner/runner.json": "config=" + config} {
+	for old, repl := range map[string]string{"binary=/usr/local/bin/webkit-runner": "binary=" + binary, "config=/etc/webkit-runner/runner.json": "config=" + config,
+		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "dockerenv=/.dockerenv": "dockerenv=" + filepath.Join(dir, "dockerenv")} {
 		if !strings.Contains(script, old) {
 			t.Fatalf("postinst no longer has %q: update the harness", old)
 		}
@@ -107,6 +139,7 @@ func (r *postinstRun) run(env ...string) (rc int, calls []string, stderr string)
 const (
 	cReload  = "systemctl daemon-reload"
 	cSetup   = "runner setup --config runner.json"
+	cFlip    = "runner setup --catalog-launcher --no-restart --config runner.json"
 	cLaunch  = "systemctl try-restart cronhub-task-launcher.service"
 	cActive  = "systemctl is-active --quiet webkit-runner.service"
 	cDrain   = "runner drain --wait --timeout 0 --config runner.json"
@@ -117,7 +150,7 @@ func TestPostinstOrder(t *testing.T) {
 	// Nothing in flight: setup, the launcher, the probe, then the runner, in the order of runner-privilege.md 3.3.
 	r := newPostinstRun(t, true)
 	rc, calls, stderr := r.run()
-	want := []string{cReload, cSetup, cLaunch, cActive, cDrain, cRestart}
+	want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}
 	if rc != 0 || !reflect.DeepEqual(calls, want) {
 		t.Fatalf("rc %d calls\n%s\nwant\n%s\nstderr %s", rc, strings.Join(calls, "\n"), strings.Join(want, "\n"), stderr)
 	}
@@ -127,7 +160,7 @@ func TestPostinstAttemptsInFlightKeepTheOldRunnerButStillSetUp(t *testing.T) {
 	for _, drainRC := range []string{"4", "5", "9"} {
 		r := newPostinstRun(t, true)
 		rc, calls, stderr := r.run("STUB_DRAIN_RC=" + drainRC)
-		want := []string{cReload, cSetup, cLaunch, cActive, cDrain}
+		want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain}
 		if rc != 0 || !reflect.DeepEqual(calls, want) {
 			t.Fatalf("drain rc %s: rc %d calls %v", drainRC, rc, calls)
 		}
@@ -140,7 +173,7 @@ func TestPostinstAttemptsInFlightKeepTheOldRunnerButStillSetUp(t *testing.T) {
 func TestPostinstStoppedRunnerIsNotProbedOrStarted(t *testing.T) {
 	r := newPostinstRun(t, true)
 	rc, calls, _ := r.run("STUB_ACTIVE=3")
-	if want := []string{cReload, cSetup, cLaunch, cActive}; rc != 0 || !reflect.DeepEqual(calls, want) {
+	if want := []string{cReload, cSetup, cLaunch, cFlip, cActive}; rc != 0 || !reflect.DeepEqual(calls, want) {
 		t.Fatalf("rc %d calls %v", rc, calls)
 	}
 }
@@ -167,6 +200,11 @@ func TestPostinstSetupFailureRestartsNothing(t *testing.T) {
 					t.Fatalf("restart or drain after a failed setup: %v", calls)
 				}
 			}
+			for _, c := range calls {
+				if strings.Contains(c, "--catalog-launcher") {
+					t.Fatalf("the flip ran after a failed setup: %v", calls)
+				}
+			}
 			if calls[0] != cReload || calls[1] != cSetup {
 				t.Fatalf("calls %v", calls)
 			}
@@ -191,10 +229,154 @@ func TestPostinstWithoutAConfigurationSkipsSetup(t *testing.T) {
 func TestPostinstLauncherRestartFailureOnlyWarns(t *testing.T) {
 	r := newPostinstRun(t, true)
 	rc, calls, stderr := r.run("STUB_LAUNCHER_RC=1")
-	if want := []string{cReload, cSetup, cLaunch, cActive, cDrain, cRestart}; rc != 0 || !reflect.DeepEqual(calls, want) {
+	if want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}; rc != 0 || !reflect.DeepEqual(calls, want) {
 		t.Fatalf("rc %d calls %v", rc, calls)
 	}
 	if !strings.Contains(stderr, "could not restart cronhub-task-launcher.service") {
+		t.Fatalf("stderr %q", stderr)
+	}
+}
+
+// Q9: the flip runs after setup and the launcher restart, and before the single drain and restart. The test also pins
+// that the flip is the only place that adds the drop-in: the runner restart that follows is what applies it.
+func TestPostinstFlipRunsBetweenLauncherRestartAndDrain(t *testing.T) {
+	r := newPostinstRun(t, true)
+	rc, calls, stderr := r.run()
+	want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}
+	if rc != 0 || !reflect.DeepEqual(calls, want) {
+		t.Fatalf("rc %d calls\n%s\nstderr %s", rc, strings.Join(calls, "\n"), stderr)
+	}
+	if strings.Contains(stderr, "drop-in is installed") {
+		t.Fatalf("the next-start note was printed although the runner was restarted: %q", stderr)
+	}
+	n := 0
+	for _, c := range calls {
+		if strings.Contains(c, "try-restart webkit-runner.service") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the runner must be restarted exactly once, got %d: %v", n, calls)
+	}
+}
+
+// A flip whose check fails does not fail the install: the reason is printed, the rest of the script runs.
+func TestPostinstFailedFlipDoesNotFailTheInstall(t *testing.T) {
+	r := newPostinstRun(t, true)
+	rc, calls, stderr := r.run("STUB_FLIP_RC=1")
+	want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}
+	if rc != 0 || !reflect.DeepEqual(calls, want) {
+		t.Fatalf("rc %d calls %v", rc, calls)
+	}
+	if !strings.Contains(stderr, "flip did not happen") || !strings.Contains(stderr, "stays on in_process") {
+		t.Fatalf("stderr %q", stderr)
+	}
+}
+
+func TestPostinstFlipSkipConditions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(r *postinstRun)
+		env     []string
+		wanted  string
+	}{
+		"catalog_exec pinned to in_process": {func(r *postinstRun) { r.setConfig(`{"execution": {"catalog_exec" :  "in_process"}}`) }, nil, "operator opt-out"},
+		"container":                         {nil, []string{"STUB_CONTAINER=1"}, "container"},
+		"dockerenv file":                    {func(r *postinstRun) { _ = os.WriteFile(filepath.Join(r.dir, "dockerenv"), nil, 0o644) }, nil, "container"},
+		"unsupported distro":                {func(r *postinstRun) { r.setDistro("ubuntu", "18.04") }, nil, "ubuntu:18.04 is not in the list"},
+		"unsupported distro id":             {func(r *postinstRun) { r.setDistro("fedora", "40") }, nil, "fedora:40 is not in the list"},
+		"debian 10":                         {func(r *postinstRun) { r.setDistro("debian", "10") }, nil, "debian:10"},
+		"rocky 80":                          {func(r *postinstRun) { r.setDistro("rocky", "80") }, nil, "rocky:80"},
+		"rocky 90":                          {func(r *postinstRun) { r.setDistro("rocky", "90") }, nil, "rocky:90"},
+		"rocky 10":                          {func(r *postinstRun) { r.setDistro("rocky", "10.0") }, nil, "rocky:10.0"},
+		"systemd older than 239":            {nil, []string{"STUB_SDVER=237"}, "older than 239"},
+		"systemd 238":                       {nil, []string{"STUB_SDVER=238"}, "systemd 238 is older than 239"},
+		"systemd unreadable":                {nil, []string{"STUB_SDVER=abc"}, "cannot read the systemd version"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newPostinstRun(t, true)
+			if tc.prepare != nil {
+				tc.prepare(r)
+			}
+			rc, calls, stderr := r.run(tc.env...)
+			// Everything except the flip still runs, and the runner is restarted once.
+			want := []string{cReload, cSetup, cLaunch, cActive, cDrain, cRestart}
+			if rc != 0 || !reflect.DeepEqual(calls, want) {
+				t.Fatalf("rc %d calls %v", rc, calls)
+			}
+			if !strings.Contains(stderr, "flip skipped") || !strings.Contains(stderr, tc.wanted) {
+				t.Fatalf("stderr %q", stderr)
+			}
+		})
+	}
+}
+
+// Every distribution and systemd version of the Q11 list flips, including the point releases of Rocky Linux.
+func TestPostinstFlipSupportedDistros(t *testing.T) {
+	for _, d := range [][3]string{{"ubuntu", "20.04", "245"}, {"ubuntu", "22.04", "249"}, {"ubuntu", "24.04", "255"}, {"debian", "11", "247"},
+		{"debian", "12", "252"}, {"rocky", "8", "239"}, {"rocky", "8.10", "239"}, {"rocky", "9", "252"}, {"rocky", "9.5", "252"}} {
+		r := newPostinstRun(t, true)
+		r.setDistro(d[0], d[1])
+		rc, calls, stderr := r.run("STUB_SDVER=" + d[2])
+		if want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}; rc != 0 || !reflect.DeepEqual(calls, want) {
+			t.Fatalf("%v: rc %d calls %v stderr %s", d, rc, calls, stderr)
+		}
+	}
+}
+
+// First install, before runner.json exists: there is nothing to switch.
+func TestPostinstNoConfigurationNoFlip(t *testing.T) {
+	r := newPostinstRun(t, false)
+	rc, calls, stderr := r.run()
+	for _, c := range calls {
+		if strings.Contains(c, "--catalog-launcher") {
+			t.Fatalf("flip without runner.json: %v", calls)
+		}
+	}
+	if rc != 0 || !strings.Contains(stderr, "flip skipped: no ") {
+		t.Fatalf("rc %d stderr %q", rc, stderr)
+	}
+}
+
+// A pinned "launcher" is not an opt-out: the flip still runs.
+func TestPostinstLauncherPinStillFlips(t *testing.T) {
+	r := newPostinstRun(t, true)
+	r.setConfig(`{"execution": {"catalog_exec": "launcher"}}`)
+	_, calls, _ := r.run()
+	if want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}; !reflect.DeepEqual(calls, want) {
+		t.Fatalf("calls %v", calls)
+	}
+}
+
+// Idempotent: running the script again after a flip does the same calls (the stubs stand for the idempotent setup),
+// and a second run after a failed first one picks the flip up.
+func TestPostinstFlipIsRepeatable(t *testing.T) {
+	r := newPostinstRun(t, true)
+	want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}
+	for i := 0; i < 2; i++ {
+		rc, calls, _ := r.run()
+		if rc != 0 || !reflect.DeepEqual(calls, want) {
+			t.Fatalf("run %d: rc %d calls %v", i, rc, calls)
+		}
+		_ = os.Remove(filepath.Join(r.dir, "log"))
+	}
+	_, calls, _ := r.run("STUB_FLIP_RC=1")
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatalf("failed run %v", calls)
+	}
+	_ = os.Remove(filepath.Join(r.dir, "log"))
+	if rc, calls, _ := r.run(); rc != 0 || !reflect.DeepEqual(calls, want) {
+		t.Fatalf("retry: rc %d calls %v", rc, calls)
+	}
+}
+
+// With attempts in flight the flip's drop-in is in place but the runner is not restarted, and the output says so.
+func TestPostinstFlipWithAttemptsInFlightKeepsTheRunner(t *testing.T) {
+	r := newPostinstRun(t, true)
+	rc, calls, stderr := r.run("STUB_DRAIN_RC=4")
+	if want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain}; rc != 0 || !reflect.DeepEqual(calls, want) {
+		t.Fatalf("rc %d calls %v", rc, calls)
+	}
+	if !strings.Contains(stderr, "drop-in is installed") {
 		t.Fatalf("stderr %q", stderr)
 	}
 }

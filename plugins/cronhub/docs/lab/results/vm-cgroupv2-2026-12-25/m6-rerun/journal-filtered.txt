@@ -1,0 +1,87 @@
+Dec 25 03:42:01.669924 ubuntu2204 webkit-runner[5021]: 2026/12/25 03:42:01 task e5c011fe-d682-407c-a1bb-6f84a1b7bb9c: the task launcher is unavailable ()
+Dec 25 03:42:01.783172 ubuntu2204 webkit-runner[5021]: 2026/12/25 03:42:01 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 03:42:01.784943 ubuntu2204 webkit-runner[5021]: 2026/12/25 03:42:01 task launcher available: managed scripts and root tasks are offered again
+Dec 25 03:42:17.341302 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+Dec 25 03:42:17.361166 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 6.826s CPU time.
+Dec 25 03:42:20.341644 ubuntu2204 webkit-runner[5074]: 2026/12/25 03:42:20 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 03:42:20.357459 ubuntu2204 webkit-runner[5074]: 2026/12/25 03:42:20 task launcher available: managed scripts and root tasks are offered again
+Dec 25 03:42:22.791761 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 25 03:42:22.878343 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+Dec 25 03:42:22.900250 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 25 03:42:22.901732 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Consumed 5.193s CPU time.
+Dec 25 03:42:23.014373 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 25 03:42:26.185592 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:42:26 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 25 03:42:32.449337 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+Dec 25 03:42:32.465786 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 4.400s CPU time.
+Dec 25 03:42:36.102101 ubuntu2204 webkit-runner[5106]: 2026/12/25 03:42:36 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 03:42:36.102101 ubuntu2204 webkit-runner[5106]: 2026/12/25 03:42:36 task launcher available: managed scripts and root tasks are offered again
+Dec 25 03:42:50.060143 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:42:50 launcher: cannot read the host memory: open /proc/meminfo: permission denied; sysinfo: operation not permitted
+Dec 25 03:42:50.080638 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:42:50 launcher: refused start 075a975a-58de-4e4c-8d0d-4cfe89573b34: the host memory is unknown and runner.json sets no fixed memory_max
+Dec 25 03:42:50.080638 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:42:50 launcher: v=1 op=start attempt=075a975a-58de-4e4c-8d0d-4cfe89573b34 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=memory_cap_unknown
+Dec 25 03:42:50.089345 ubuntu2204 webkit-runner[5106]: 2026/12/25 03:42:50 task 075a975a-58de-4e4c-8d0d-4cfe89573b34: the launcher refused the unit: memory_cap_unknown
+Dec 25 03:42:50.222427 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:42:50 launcher: v=1 op=stop attempt=075a975a-58de-4e4c-8d0d-4cfe89573b34 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:42:57.508964 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+Dec 25 03:42:57.518527 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 6.363s CPU time.
+Dec 25 03:43:00.458594 ubuntu2204 webkit-runner[5134]: 2026/12/25 03:43:00 task 2a440c07-30d1-4366-b2f3-c32bdc9649d4: the task launcher is unavailable ()
+Dec 25 03:43:00.577629 ubuntu2204 webkit-runner[5134]: 2026/12/25 03:43:00 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 03:43:00.577629 ubuntu2204 webkit-runner[5134]: 2026/12/25 03:43:00 task launcher available: managed scripts and root tasks are offered again
+Dec 25 03:43:16.317252 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:16 launcher: cannot read the host memory: open /proc/meminfo: permission denied; sysinfo: operation not permitted
+Dec 25 03:43:16.317252 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:16 launcher: refused start cbc9e26f-6a35-4d1e-bdcd-9c220baaf9c0: execution.limits memory_max "50%": host memory unknown
+Dec 25 03:43:16.317252 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:16 launcher: v=1 op=start attempt=cbc9e26f-6a35-4d1e-bdcd-9c220baaf9c0 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=memory_cap_unknown
+Dec 25 03:43:16.492074 ubuntu2204 webkit-runner[5134]: 2026/12/25 03:43:16 task cbc9e26f-6a35-4d1e-bdcd-9c220baaf9c0: the launcher refused the unit: memory_cap_unknown
+Dec 25 03:43:16.599673 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:16 launcher: v=1 op=stop attempt=cbc9e26f-6a35-4d1e-bdcd-9c220baaf9c0 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:43:23.453521 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+Dec 25 03:43:23.500648 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 7.317s CPU time.
+Dec 25 03:43:27.167921 ubuntu2204 webkit-runner[5163]: 2026/12/25 03:43:27 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 03:43:27.205946 ubuntu2204 webkit-runner[5163]: 2026/12/25 03:43:27 task launcher available: managed scripts and root tasks are offered again
+Dec 25 03:43:40.501210 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:40 launcher: cannot read the host memory: open /proc/meminfo: permission denied; sysinfo: operation not permitted
+Dec 25 03:43:43.371236 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:43 launcher: v=1 op=start attempt=c3aa511a-cb66-49ff-844c-b8b0b288e957 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+Dec 25 03:43:46.011723 ubuntu2204 systemd[1]: cronhub-task-c3aa511a-cb66-49ff-844c-b8b0b288e957.service: Deactivated successfully.
+Dec 25 03:43:46.029230 ubuntu2204 systemd[1]: cronhub-task-c3aa511a-cb66-49ff-844c-b8b0b288e957.service: Consumed 3.304s CPU time.
+Dec 25 03:43:46.158333 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:46 launcher: v=1 op=stop attempt=c3aa511a-cb66-49ff-844c-b8b0b288e957 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:43:59.639739 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:43:59 launcher: cannot read the host memory: open /proc/meminfo: permission denied; sysinfo: operation not permitted
+Dec 25 03:44:00.687757 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:00 launcher: cannot read the host memory: open /proc/meminfo: permission denied; sysinfo: operation not permitted
+Dec 25 03:44:03.706409 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:03 launcher: v=1 op=start attempt=89084c81-7c77-4707-ad7c-197dfe6fda88 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+Dec 25 03:44:04.152432 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:04 launcher: v=1 op=start attempt=ec63d23d-1cc7-4f77-a7b3-e956cd00b1a5 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct task=- outcome=ok
+Dec 25 03:44:04.596314 ubuntu2204 systemd[1]: cronhub-task-ec63d23d-1cc7-4f77-a7b3-e956cd00b1a5.service: Deactivated successfully.
+Dec 25 03:44:04.612366 ubuntu2204 systemd[1]: cronhub-task-ec63d23d-1cc7-4f77-a7b3-e956cd00b1a5.service: Consumed 3.528s CPU time.
+Dec 25 03:44:04.813107 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:04 launcher: v=1 op=stop attempt=ec63d23d-1cc7-4f77-a7b3-e956cd00b1a5 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:44:06.341730 ubuntu2204 systemd[1]: cronhub-task-89084c81-7c77-4707-ad7c-197dfe6fda88.service: Deactivated successfully.
+Dec 25 03:44:06.357090 ubuntu2204 systemd[1]: cronhub-task-89084c81-7c77-4707-ad7c-197dfe6fda88.service: Consumed 4.322s CPU time.
+Dec 25 03:44:06.560692 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:06 launcher: v=1 op=stop attempt=89084c81-7c77-4707-ad7c-197dfe6fda88 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:44:13.117971 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+Dec 25 03:44:13.134167 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 9.561s CPU time.
+Dec 25 03:44:16.364734 ubuntu2204 webkit-runner[5237]: 2026/12/25 03:44:16 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 03:44:16.364734 ubuntu2204 webkit-runner[5237]: 2026/12/25 03:44:16 task launcher available: managed scripts and root tasks are offered again
+Dec 25 03:44:30.324576 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:30 launcher: cannot read the host memory: open /proc/meminfo: permission denied; sysinfo: operation not permitted
+Dec 25 03:44:30.353747 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:30 launcher: refused start 662bda17-d297-42b0-a96a-110319eba32c: the host memory is unknown and runner.json sets no fixed memory_max
+Dec 25 03:44:30.353747 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:30 launcher: v=1 op=start attempt=662bda17-d297-42b0-a96a-110319eba32c kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=memory_cap_unknown
+Dec 25 03:44:30.372083 ubuntu2204 webkit-runner[5237]: 2026/12/25 03:44:30 task 662bda17-d297-42b0-a96a-110319eba32c: the launcher refused the unit: memory_cap_unknown
+Dec 25 03:44:30.639158 ubuntu2204 webkit-runner[5088]: 2026/12/25 03:44:30 launcher: v=1 op=stop attempt=662bda17-d297-42b0-a96a-110319eba32c kind=- job=- account=- task=- outcome=ok
+Dec 25 03:44:50.807566 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 25 03:44:50.901797 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+Dec 25 03:44:50.944598 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 25 03:44:50.973312 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Consumed 5.274s CPU time.
+Dec 25 03:44:51.257129 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 25 03:44:54.057049 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:44:54 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 25 03:45:05.015877 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:45:05 launcher: v=1 op=start attempt=bd4628d5-0231-4d9e-a3ac-c227e21df285 kind=script job=77777777-7777-4777-8777-777777777777 account=labacct task=- outcome=ok
+Dec 25 03:45:05.477677 ubuntu2204 systemd[1]: cronhub-task-bd4628d5-0231-4d9e-a3ac-c227e21df285.service: Deactivated successfully.
+Dec 25 03:45:05.489399 ubuntu2204 systemd[1]: cronhub-task-bd4628d5-0231-4d9e-a3ac-c227e21df285.service: Consumed 3.810s CPU time.
+Dec 25 03:45:05.668632 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:45:05 launcher: v=1 op=stop attempt=bd4628d5-0231-4d9e-a3ac-c227e21df285 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:45:10.056741 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:45:10 launcher: v=1 op=start attempt=6905f427-ce58-41f3-87c3-2e18eef28d83 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+Dec 25 03:45:18.436738 ubuntu2204 systemd[1]: cronhub-task-6905f427-ce58-41f3-87c3-2e18eef28d83.service: Deactivated successfully.
+Dec 25 03:45:18.460534 ubuntu2204 systemd[1]: cronhub-task-6905f427-ce58-41f3-87c3-2e18eef28d83.service: Consumed 3.147s CPU time.
+Dec 25 03:45:18.675621 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:45:18 launcher: v=1 op=stop attempt=6905f427-ce58-41f3-87c3-2e18eef28d83 kind=- job=- account=- task=- outcome=ok
+Dec 25 03:45:38.309795 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:45:38 launcher: v=1 op=start attempt=faf3d58b-d6e8-42de-9fd0-8d66079775ad kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+Dec 25 03:45:44.443567 ubuntu2204 systemd[1]: cronhub-task-faf3d58b-d6e8-42de-9fd0-8d66079775ad.service: Deactivated successfully.
+Dec 25 03:45:44.475910 ubuntu2204 systemd[1]: cronhub-task-faf3d58b-d6e8-42de-9fd0-8d66079775ad.service: Consumed 3.273s CPU time.
+Dec 25 03:45:44.672617 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:45:44 launcher: v=1 op=stop attempt=faf3d58b-d6e8-42de-9fd0-8d66079775ad kind=- job=- account=- task=- outcome=ok
+Dec 25 03:46:04.623605 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:46:04 launcher: v=1 op=start attempt=5c15da9a-71a1-4f2c-ba86-5b78a87ae18b kind=script job=77777777-7777-4777-8777-777777777777 account=labacct task=- outcome=ok
+Dec 25 03:46:05.648397 ubuntu2204 systemd[1]: cronhub-task-5c15da9a-71a1-4f2c-ba86-5b78a87ae18b.service: Deactivated successfully.
+Dec 25 03:46:05.688441 ubuntu2204 systemd[1]: cronhub-task-5c15da9a-71a1-4f2c-ba86-5b78a87ae18b.service: Consumed 3.710s CPU time.
+Dec 25 03:46:06.155399 ubuntu2204 webkit-runner[5301]: 2026/12/25 03:46:06 launcher: v=1 op=stop attempt=5c15da9a-71a1-4f2c-ba86-5b78a87ae18b kind=- job=- account=- task=- outcome=ok
+Dec 25 03:46:06.815572 ubuntu2204 systemd[1]: lab-center.service: Failed to open /run/systemd/transient/lab-center.service: No such file or directory
+Dec 25 03:46:06.824398 ubuntu2204 systemd[1]: lab-center.service: Failed to open /run/systemd/transient/lab-center.service: No such file or directory
+Dec 25 03:46:07.007622 ubuntu2204 webkit-runner[5237]: 2026/12/25 03:46:07 runner will retry: claim: HTTPS request failed
+Dec 25 03:46:07.922094 ubuntu2204 systemd[1]: lab-center.service: Failed to open /run/systemd/transient/lab-center.service: No such file or directory
+Dec 25 03:46:08.694187 ubuntu2204 webkit-runner[5237]: 2026/12/25 03:46:08 runner will retry: claim: HTTPS request failed
