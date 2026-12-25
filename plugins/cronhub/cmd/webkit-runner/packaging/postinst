@@ -17,6 +17,8 @@ set -eu
 unit=webkit-runner.service
 binary=/usr/local/bin/webkit-runner
 config=/etc/webkit-runner/runner.json
+osrelease=/etc/os-release
+dockerenv=/.dockerenv
 
 systemctl daemon-reload || true
 
@@ -71,7 +73,72 @@ if ! systemctl try-restart cronhub-task-launcher.service; then
 	echo "webkit-runner: could not restart cronhub-task-launcher.service; the old launcher keeps running (per-job memory limits are not offered until it is restarted: systemctl restart cronhub-task-launcher.service)" >&2
 fi
 
-# 3. The drain probe and the runner restart.
+# 2b. The Phase 2 default flip (runner-privilege.md 3.3 "Phase 2 flip", Q9, Q11): `setup --catalog-launcher
+# --no-restart` installs the drop-in that takes CAP_SETUID, CAP_SETGID and CAP_KILL from the runner; the single runner
+# restart of step 3 then applies it. The flip is best effort: a skip or a failed check never fails the package. The host
+# stays on `in_process` (or keeps its drop-in from an earlier flip) and the reason is printed. It is idempotent.
+#
+# Skipped, with the reason on stderr:
+#  - no runner.json yet (first install: nothing to switch);
+#  - runner.json pins "catalog_exec": "in_process" (the operator opt-out; the checks refuse it as well);
+#  - a container (the image keeps in_process, Q2);
+#  - a distribution outside the Q11 lab list (docs/lab/catalog-launcher-lab-2026-12-25.md: Ubuntu 20.04, 22.04, 24.04,
+#    Debian 11, 12, Rocky Linux 8, 9; p95 added latency <= 1 s, 0 failed starts in 200 on each), or systemd < 239.
+#    That lab ran in containers only (cgroup v2, no SELinux); Rocky 8/9 rely on the 2026-12-24 VM lab for the helper path.
+#    SELinux and cgroup v1 are not covered by the catalog-launcher lab.
+flipped=0
+flip_gate() {
+	if [ ! -e "$config" ]; then
+		echo "webkit-runner: catalog-launcher flip skipped: no $config yet" >&2
+		return 1
+	fi
+	if grep -Eq '"catalog_exec"[[:space:]]*:[[:space:]]*"in_process"' "$config"; then
+		echo "webkit-runner: catalog-launcher flip skipped: $config pins execution.catalog_exec \"in_process\" (operator opt-out)" >&2
+		return 1
+	fi
+	if systemd-detect-virt --container --quiet 2>/dev/null || [ -e "$dockerenv" ]; then
+		echo "webkit-runner: catalog-launcher flip skipped: running in a container (it keeps in_process)" >&2
+		return 1
+	fi
+	if [ ! -r "$osrelease" ]; then
+		echo "webkit-runner: catalog-launcher flip skipped: cannot read $osrelease to identify the distribution" >&2
+		return 1
+	fi
+	distro=$( . "$osrelease" >/dev/null 2>&1; echo "${ID:-unknown}:${VERSION_ID:-unknown}" )
+	case "$distro" in
+	ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|debian:11|debian:12|rocky:8|rocky:8.*|rocky:9|rocky:9.*) ;;
+	*)
+		echo "webkit-runner: catalog-launcher flip skipped: $distro is not in the list the Q11 latency gate passed on (ubuntu 20.04/22.04/24.04, debian 11/12, rocky 8/9); the host stays on in_process" >&2
+		return 1
+		;;
+	esac
+	sdver=$(systemctl --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p')
+	case "$sdver" in
+	''|*[!0-9]*)
+		echo "webkit-runner: catalog-launcher flip skipped: cannot read the systemd version" >&2
+		return 1
+		;;
+	esac
+	if [ "$sdver" -lt 239 ]; then
+		echo "webkit-runner: catalog-launcher flip skipped: systemd $sdver is older than 239" >&2
+		return 1
+	fi
+	return 0
+}
+if flip_gate; then
+	if "$binary" setup --catalog-launcher --no-restart --config "$config"; then
+		flipped=1
+	else
+		cat >&2 <<MSG
+webkit-runner: the catalog-launcher flip did not happen (see above): a check failed, so nothing was changed and this
+host stays on in_process (or keeps the drop-in of an earlier flip). The package install continues. After fixing the
+cause, run '$binary setup --catalog-launcher --no-restart --config $config' (or '--check' to see the checks) and
+restart the runner through a drain.
+MSG
+	fi
+fi
+
+# 3. The drain probe and the runner restart. After a flip, this restart is the one that applies the new capability set.
 if ! systemctl is-active --quiet "$unit"; then
 	exit 0
 fi
@@ -105,3 +172,6 @@ MSG
 	echo "webkit-runner: the in-flight check failed with exit status $rc (not a report of attempts in flight); the running runner is left as it is and was not restarted. Run '$binary drain --wait --timeout 0 --config $config' by hand to see why." >&2
 	;;
 esac
+if [ "$rc" != 0 ] && [ "$flipped" = 1 ]; then
+	echo "The catalog-launcher drop-in is installed: the runner gets it (and loses CAP_SETUID) at its next start." >&2
+fi

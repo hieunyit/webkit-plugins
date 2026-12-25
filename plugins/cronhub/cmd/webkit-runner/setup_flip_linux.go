@@ -26,10 +26,10 @@ import (
 // asks for it (NeedDaemonReload), and a running runner whose capability set already matches the unit is not
 // restarted. With --no-restart the restart is left to the caller.
 //
-// TODO(runner-privilege.md 3.3, Q9, Phase 2 default): packaging/postinst is to run
-// `webkit-runner setup --catalog-launcher --no-restart` after the launcher restart and before its own drain probe and
-// runner restart, and to continue without flipping when it exits non-zero. It does not yet: the flip ships per distro
-// only after the Q11 latency gate has passed there. Until then the switch is an explicit operator action.
+// packaging/postinst runs `webkit-runner setup --catalog-launcher --no-restart` after the launcher restart and before its
+// own drain probe and runner restart (runner-privilege.md 3.3, Q9: the Phase 2 default flip). It continues without
+// flipping when this exits non-zero, and skips it in containers, on distros outside the Q11 lab list, below systemd 239
+// and when runner.json pins catalog_exec "in_process".
 
 const catalogLauncherDropIn = "10-catalog-launcher.conf"
 

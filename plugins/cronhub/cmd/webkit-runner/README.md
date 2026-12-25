@@ -382,13 +382,14 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
    installs, updates or removes the task launcher units (idempotent). It is skipped, with a note, when `runner.json`
    does not exist yet (first install).
 2. `systemctl try-restart cronhub-task-launcher.service` (no drain needed).
-3. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
+3. The Phase 2 flip (below).
+4. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
    flight; otherwise it leaves the old binary running and prints the drain commands above (for a runner before 0.6 it
    prints the wait-then-restart command instead). There is no blocking `ExecReload`. The probe and the restart are two
    commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
    (drain it first, as above); an older one cannot.
 
-**If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 and 3 do not run
+**If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 to 4 do not run
 and the script exits 1: the binary is already replaced, so restarting the launcher or the runner would load it with a
 file it refuses and take the runner down. A running runner and launcher keep running their old binaries with the
 configuration they started with; a stopped runner stays stopped, and the script says which. Fix `runner.json` (or roll
@@ -411,9 +412,27 @@ to task units: it reports whether the launcher units match this release, the soc
 process runs the installed binary (it does not ask the launcher, which serves the runner's cgroup only; `launcher/2`
 support shows as the runner's `task_launcher/1` advertisement), whether any effective `ReadWritePaths=` remains, whether every catalog entry is valid for task units,
 and whether `runner.json` pins `catalog_exec: "in_process"`; it exits non-zero when one check fails and changes nothing.
-`webkit-runner setup --catalog-launcher` (without `--check`) is the switch itself: see "Phase 2 switch" below. **The
-post-install script does not run the switch yet** (`docs/architecture/runner-privilege.md` Q9 says it will): the switch
-ships per distribution only once the Q11 latency gate has passed there, so until then it is an operator step.
+`webkit-runner setup --catalog-launcher` (without `--check`) is the switch itself: see "Phase 2 switch" below. **From
+this release the post-install script runs it** (step 3 below; `docs/architecture/runner-privilege.md` Q9, Q11).
+
+**Step 3, the flip:** `webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json`,
+between the launcher restart and the drain probe; the runner restart of the next step then applies the drop-in with
+one restart. It is best effort: when a check fails, it prints the reason, changes nothing, leaves the host on
+`in_process` and the package install continues (exit 0). It is skipped, with a reason on stderr, when `runner.json`
+does not exist yet, pins `execution.catalog_exec` to `"in_process"`, the script runs in a container, the distribution
+(`/etc/os-release` `ID` and `VERSION_ID`) is not Ubuntu 20.04, 22.04 or 24.04, Debian 11 or 12, or Rocky Linux 8 or 9
+(the hosts on which the Q11 latency gate passed), or systemd is older than 239. The step is idempotent.
+An install by hand repeats it as written, then does step 4.
+
+**Opt-out and rollback of the default flip.** To keep a host on the in-process model, set
+`"execution": { "catalog_exec": "in_process" }` in `runner.json` **before** the upgrade: the flip is skipped (a
+container image keeps `in_process` as well). On a host that is already flipped, first `webkit-runner setup
+--catalog-launcher --undo` (removes the drop-in, reloads systemd and restarts the runner through a drain probe), then pin
+`in_process`; plain `setup` refuses to pass with the pin while the drop-in is installed, so the runner is never restarted
+into the exit-8 refusal. `--undo` alone does not persist: without the pin the next upgrade flips the host again. On a host that
+still runs a release before 0.6 (its decoder rejects `execution`), add the pin immediately before installing the new package, or
+upgrade first and then run `--undo` and add the pin. In
+Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 release) removes `in_process`.
 
 ### Upgrade notes
 
@@ -747,8 +766,9 @@ installed stay and are harmless.
 ### Phase 2 switch
 
 `webkit-runner setup --catalog-launcher` moves a machine to the launcher model without a `runner.json` member
-(`docs/architecture/runner-privilege.md` 3.1, 3.3). It is an explicit operator step in this release: nothing runs it by
-itself, and the default flip waits for the Q11 latency gate per distribution.
+(`docs/architecture/runner-privilege.md` 3.1, 3.3). The post-install script runs it on every upgrade
+(`--no-restart`, see "Drain and upgrade runbook") on the seven distributions on which the Q11 latency gate passed, and an
+operator can run it by hand on any host.
 
 1. It runs every check of `--check` and prints them. **If one fails it changes nothing** and exits non-zero: the
    runner keeps `CAP_SETUID CAP_SETGID CAP_KILL` and its catalog model.
@@ -807,7 +827,10 @@ is in). It warns when another drop-in still empties the bounding set, and when `
 4. install the older binary;
 5. `systemctl try-restart cronhub-task-launcher.service`, then `systemctl start webkit-runner`.
 
-Without a downgrade, `--undo` alone is enough. Writable paths that entries need in process go back into a
+Without a downgrade, `--undo` restores the capabilities, but **it does not persist**: the next package upgrade runs the
+flip again unless `"execution": { "catalog_exec": "in_process" }` is pinned in `runner.json`. A pin needs a release that knows
+`execution` (0.6.0 or later; the configuration decoder rejects unknown fields). On a host that still runs a release before
+0.6, add the pin immediately before installing the new package, or upgrade first, then run `--undo` and add the pin. Writable paths that entries need in process go back into a
 `ReadWritePaths=` override of `webkit-runner.service`.
 
 ### Kill switch
@@ -844,6 +867,8 @@ runner (bit 7, `CAP_SETUID`, must be set; `...e0` with the shipped bounding set)
 ```sh
 grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status
 ```
+
+On a host the Phase 2 flip switched (the drop-in `10-catalog-launcher.conf` exists) `CapPrm` and `CapEff` are 0 by design: the check above applies to hosts that stay on `in_process`; for flipped hosts see the pilot runbook check P11.
 
 A host with the old units: the runner unit is the one that matters, and no post-install step replaces it (it is installed by hand or by your configuration-management tool under `/etc/systemd/system/`). Replace `/etc/systemd/system/webkit-runner.service` with this release's copy, run `systemctl daemon-reload`, then restart the runner through a drain (Drain and upgrade runbook). The launcher units are rewritten by `webkit-runner setup --config /etc/webkit-runner/runner.json`, which the package's post-install script runs; `webkit-runner setup --catalog-launcher --check` reports a launcher unit that differs from this release. Then check `CapPrm` as above. Plain `setup` also warns when the runner unit sets `User=`.
 
