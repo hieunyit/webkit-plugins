@@ -1,0 +1,53 @@
+Webkit ref: c20e9696dc9c291afe0ee60f8227e7035c794ea0 (source: WEBKIT_REF override)
+Image cronhub-webkit-load:c20e9696dc9c291afe0ee60f8227e7035c794ea0-9191b1d51329 already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-ch14r5-run100_default Creating 
+ Network cronhub-ch14r5-run100_default Creating 
+ Network cronhub-ch14r5-run100_default Created 
+ Network cronhub-ch14r5-run100_default Created 
+ Container cronhub-ch14r5-run100-redis-1 Creating 
+ Container cronhub-ch14r5-run100-db-1 Creating 
+ Container cronhub-ch14r5-run100-mailpit-1 Creating 
+ Container cronhub-ch14r5-run100-redis-1 Created 
+ Container cronhub-ch14r5-run100-mailpit-1 Created 
+ Container cronhub-ch14r5-run100-db-1 Created 
+ Container cronhub-ch14r5-run100-redis-1 Starting 
+ Container cronhub-ch14r5-run100-mailpit-1 Starting 
+ Container cronhub-ch14r5-run100-db-1 Starting 
+ Container cronhub-ch14r5-run100-redis-1 Started 
+ Container cronhub-ch14r5-run100-mailpit-1 Started 
+ Container cronhub-ch14r5-run100-db-1 Started 
+ Container cronhub-ch14r5-run100-db-1 Running 
+ Container cronhub-ch14r5-run100-redis-1 Running 
+ Container cronhub-ch14r5-run100-migrate-1 Creating 
+ Container cronhub-ch14r5-run100-migrate-1 Created 
+ Container cronhub-ch14r5-run100-webkit-1 Creating 
+ Container cronhub-ch14r5-run100-webkit-1 Created 
+ Container cronhub-ch14r5-run100-db-1 Waiting 
+ Container cronhub-ch14r5-run100-db-1 Healthy 
+ Container cronhub-ch14r5-run100-migrate-1 Starting 
+ Container cronhub-ch14r5-run100-migrate-1 Started 
+ Container cronhub-ch14r5-run100-db-1 Waiting 
+ Container cronhub-ch14r5-run100-redis-1 Waiting 
+ Container cronhub-ch14r5-run100-migrate-1 Waiting 
+ Container cronhub-ch14r5-run100-redis-1 Healthy 
+ Container cronhub-ch14r5-run100-db-1 Healthy 
+ Container cronhub-ch14r5-run100-migrate-1 Exited 
+ Container cronhub-ch14r5-run100-webkit-1 Starting 
+ Container cronhub-ch14r5-run100-webkit-1 Started 
+ Container cronhub-ch14r5-run100-webkit2-1 Creating 
+ Container cronhub-ch14r5-run100-webkit2-1 Created 
+ Container cronhub-ch14r5-run100-webkit2-1 Starting 
+ Container cronhub-ch14r5-run100-webkit2-1 Started 
+ Container cronhub-ch14r5-run100-webkit-run-733e4cb5dced Creating 
+ Container cronhub-ch14r5-run100-webkit-run-733e4cb5dced Created 
+ Container cronhub-ch14r5-run100-webkit-run-aee128d05056 Creating 
+ Container cronhub-ch14r5-run100-webkit-run-aee128d05056 Created 
+2026/12/25 08:01:14 [run100] bootstrap: 100 hosts against 2 replica(s)
+2026/12/25 08:01:17 [run100] bootstrap done in 2.9s (100 enrolled)
+2026/12/25 08:01:23 [run100] 12 jobs published
+2026/12/25 08:01:23 [run100] measured window 01:05:00 .. 01:20:00
+2026/12/25 08:20:00 [run100] window finished: pausing 12 jobs and draining
+2026/12/25 08:20:00 [run100] drain: settled=true after 0.0s
+2026/12/25 08:20:23 [run100] done: 43 passed, 0 failed, 3 not measured; see /home/sysadmin/plugins/cronhub-pin4/plugins/cronhub/docs/load/results/2026-12-25-recheck-c20e969-run100/summary.md
