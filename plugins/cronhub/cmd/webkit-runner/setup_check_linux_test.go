@@ -62,7 +62,14 @@ func (s *setupRun) deps() setupDeps {
 				s.onSleep(s.slept)
 			}
 		},
-		stat:    os.Stat,
+		// The container signals of the machine that runs the tests (/.dockerenv here, /run/systemd/container and PID 1's
+		// environment through readFile above) are never visible: a test that wants a container says so.
+		stat: func(path string) (fs.FileInfo, error) {
+			if path == "/.dockerenv" || path == "/run/systemd/container" {
+				return nil, fs.ErrNotExist
+			}
+			return os.Stat(path)
+		},
 		procDir: s.procDir,
 		binary:  s.binary,
 		selfExe: func() (string, error) { return s.binary, nil },
