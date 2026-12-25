@@ -644,8 +644,9 @@ unit, exactly as root entries and scripts run:
   (`systemctl try-restart cronhub-task-launcher.service`): an older launcher process answers `unsupported_version` to the
   runner's probe in the new protocol, and the runner treats that as "launcher unavailable". If the launcher is replaced
   by an older one between a successful probe and a start (a downgrade in mid-run), that older launcher answers the start
-  `malformed` (it does not know the `task` member) and the run is reported `failed`; the next probe, at most 30 s later,
-  gets `unsupported_version` and marks the launcher unavailable.
+  `malformed` (it does not know the `task` member) and the run is reported `failed`; the runner marks the launcher unavailable at once and rechecks
+  it, and that probe gets `unsupported_version`. Lowering an entry's `timeout_seconds` needs a runner restart: until
+  then its runs fail with `deadline`.
 * Right after every runner start in this model, until the first probe in the new protocol has succeeded (normally a
   second or two), the runner withholds its catalog and the center may show `runner_launcher_unavailable` briefly.
 * The runner asks the launcher with the catalog key only (task and policy id and version). The launcher looks the

@@ -408,7 +408,7 @@ the state between the interim PR and Phase 2 below.
   new runner sends `launcher/2` and the old process answers `unsupported_version`, which means "launcher unavailable"
   and, with the common step, **no catalog**. That holds for the runner's probe (`features`, no new member). A
   `launcher/2` **start** carries the `task` member, which an old launcher's exact-member check refuses first: it answers
-  `malformed` (in `v: 1`), the run is reported `failed`, and the next probe marks the launcher unavailable. This needs
+  `malformed` (in `v: 1`), the run is reported `failed`, and the runner marks the launcher unavailable at once and rechecks it. This needs
   the launcher to be replaced by an older binary after a successful probe (§3.4). `postinst` must therefore `try-restart cronhub-task-launcher.service`
   (safe: running task units do not depend on it, managed-scripts.md §4.4). There is no deb or rpm: this line goes into
   `packaging/postinst`, and the README's manual steps say the same (Q9). The new launcher accepts `v: 1` from a runner
@@ -597,8 +597,8 @@ stays `in_process` until Phase 2.
 - A `launcher/2` start is bounded by the entry: `deadline_seconds` at most `max(timeout_seconds, 60)`, the run limit
   the runner computes, not the machine cap.
 - Mid-run launcher downgrade: an older launcher answers a `launcher/2` start `malformed` (its exact-member check
-  refuses `task` before it looks at `v`), not `unsupported_version`. The run is then reported `failed`; the launcher
-  is marked unavailable by the next probe (at most 30 s later), whose `launcher/2` `features` request the old launcher
+  refuses `task` before it looks at `v`), not `unsupported_version`. The run is then reported `failed`; the runner
+  marks the launcher unavailable at once and rechecks it, and that `launcher/2` `features` request the old launcher
   answers `unsupported_version`. It needs a launcher replaced by an older binary after a successful probe.
 - `runner.json` can change between the launcher's read and the helper's re-read. The file is root-owned, so the change
   is the operator's, not an attacker's. The helper re-checks the entry's uid, gid and executable (`trustedExecutable`),
