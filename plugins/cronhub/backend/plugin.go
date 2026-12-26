@@ -71,7 +71,7 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 	}
 	p.archive, err = logstore.New(repo, objects, logstore.Limits{
 		MaxRawBytes: 64 << 20, MaxObjectBytes: maxObjectBytes, QuotaBytes: quotaBytes,
-		QuotaObjects: quotaObjects, PendingTTL: 15 * time.Minute, Retention: 30 * 24 * time.Hour,
+		QuotaObjects: quotaObjects, PendingTTL: 15 * time.Minute, Retention: ledgerRetention,
 	}, func() time.Time {
 		if d.Clock != nil {
 			return d.Clock.Now().UTC()

@@ -763,6 +763,8 @@ that empty schema; they were not run on production data. The D2 logic follows th
 and the lag logic follows `docs/load/results/2026-12-25-rerun4-tools/jobs_lag.py` (`started_at - created_at`, late when above 1 s).
 Webkit (at `c20e969`, `go/internal/core/jobs/jobs.go`) deletes finished `core.jobs` rows older than 30 days (`DeleteFinishedJobs`), so Q2 sees at most 30 days of history; keep the Q2 numbers in your monitoring.
 
+Storage growth: CronHub deletes finished executions (and their attempts, events, results, log chunks) older than 30 days itself (README, Data retention; migration 00035), so the `cronhub.*` ledger tables level off at about 30 days of runs instead of growing without bound. Size the database for 30 days of the measured rate; the first pass after an upgrade removes the older backlog in batches over several 5 minute passes.
+
 ### Q1. D2: Central attempts claimed inside their scheduled minute (last hour)
 
 The `created_at` bound lets the planner use the index `executions_by_trigger (scope_id, trigger_kind, created_at)` instead of reading the workspace's whole execution history; a scheduled execution is created at the tick + about 0.25 s, so the 2-hour bound covers a late dispatch. Production D2 also counts attempts on stopped or draining hosts, while the threshold was measured on fast hosts only, so expect production to read lower than the lab. Ticks of the last 5 minutes are excluded so that attempts still waiting to be claimed are not counted as late. `skipped_overlap`

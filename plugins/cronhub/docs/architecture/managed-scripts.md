@@ -62,7 +62,7 @@ decisions here and not follow-ups.
    `CAP_DAC_OVERRIDE` or `CAP_CHOWN`, on a read-only file system, sharing 256 MiB with the runner. That is not the root
    that operators mean. §4.4 decides how root tasks are launched.
 5. **The renewal ledger grows with run length.** One `attempt_lease_renewals` row is written per renewal, about every
-   40 s, so a 6 h run writes about 540 rows. The table has no retention today (§2.5).
+   40 s, so a 6 h run writes about 540 rows. The renewal rows are swept after 24 h (§2.5), and the ledger as a whole after 30 days (§9).
 6. **Fan-out Local siblings become `missed` at `tick + offline_ttl_seconds`** (local-mode §2.5, known limitation). With
    3 h runs and a 1 h TTL, a healthy sibling would be refused routinely (§3.3).
 7. **The approval table forbids self-approval at the schema level.** `job_approvals.decided_by` has
@@ -1930,6 +1930,7 @@ generated clients and a diff review.
 | Script versions | Never deleted while any revision references them. Revisions are permanent, so in practice versions are permanent, which is the traceability the ledger needs: attempt → revision → digest → content. Archived scripts with no referencing revision may be purged by a later job; not in scope. |
 | Runner cache | §6.6 |
 | `attempt_lease_renewals` | 24 h after the attempt finished (§2.5) |
+| Execution ledger (`job_executions`, `execution_targets`, `execution_attempts`, `execution_events`, `attempt_results`, `attempt_log_chunks`, `online_claims`) | 30 days after the newest finish of the execution, fixed. Only finished executions: one unfinished attempt, or a target without an attempt, keeps the whole execution; the parent of a rerun waits for the rerun. Deleted by the `cronhub.archive_reconcile` job in batches of 200 (`ledger_retention.go`, migration 00035). Audit records are not touched. |
 | Logs, audit, mutation receipts | Unchanged |
 
 ## 10. Threat model (combined change)
