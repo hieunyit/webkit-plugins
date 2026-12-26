@@ -1,0 +1,15 @@
+# stream ended  lines
+# stream ended  lines
+# stream ended  lines
+# stream ended  lines
+# stream ended  lines
+# stream ended  lines
+# stream ended  lines
+# stream ended  lines
+# stream ended 2316305 lines
+1 listening
+7 security alert: bulk read over 20000 records/hour
+2315121 http request
+1174 human_tx authorized
+1 ops listening
+1 db connection budget

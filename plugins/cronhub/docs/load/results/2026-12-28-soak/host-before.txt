@@ -1,0 +1,13 @@
+start 2026-12-25T15:38:07Z waited 300s
+ 22:38:07 up 73 days,  8:41,  7 users,  load average: 10.56, 6.28, 3.49
+idle: 47 %
+sleepy_hellman Up 2 minutes
+boring_panini Up 4 minutes
+recursing_tesla Up 5 minutes
+cronhub-p3vm-ubuntu2004 Up 6 minutes
+webkit-redis-1 Up 11 days (healthy)
+webkit-mailpit-1 Up 2 weeks (healthy)
+webkit-db-1 Up 2 weeks (healthy)
+load.sh finished rc=1 2026-12-26T05:45:44Z
+end 2026-12-26T05:48:00Z rc=1
+ 12:48:00 up 73 days, 22:51,  7 users,  load average: 2.06, 3.27, 3.67
