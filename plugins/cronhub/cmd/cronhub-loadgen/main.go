@@ -55,6 +55,7 @@ type cfg struct {
 	skipBurst      bool
 	runnerJitter   bool
 	renewTestAfter time.Duration
+	seedOld        int64
 }
 
 func main() {
@@ -80,6 +81,7 @@ func main() {
 	flag.DurationVar(&c.poll, "poll", 5*time.Second, "runner poll_seconds")
 	flag.BoolVar(&c.runnerJitter, "runner-jitter", true, "model the runner's burst smoothing: poll jitter and Retry-After on 429/503 (false: fixed poll, as before)")
 	flag.DurationVar(&c.renewTestAfter, "renew-test-after", 0, "test aid: every runner renews its credential this long after enrollment (0: when 11 h are left, as the real runner)")
+	flag.Int64Var(&c.seedOld, "seed-old-attempts", 0, "before the warm-up, seed about this many finished attempts 31-60 days old (a retention workload; trigger_kind manual, so the run checks do not count them)")
 	flag.Float64Var(&c.slowFrac, "slow", 0.10, "fraction of slow hosts")
 	flag.Float64Var(&c.dropFrac, "drop", 0.05, "fraction of hosts that drop the connection mid-run")
 	flag.StringVar(&c.out, "out", "", "output directory")
@@ -201,6 +203,13 @@ func run(ctx context.Context, c *cfg) error {
 	}
 	if err = fx.admin.elevate(ctx); err != nil {
 		logf("re-elevate: %v", err)
+	}
+
+	if c.seedOld > 0 {
+		if err = seedOldLedger(ctx, db, fx.scopeID, c.seedOld, c.out, logf); err != nil {
+			stopRunners()
+			return fmt.Errorf("seed-old: %w", err)
+		}
 	}
 
 	// Timeline: warm-up, then the measured window starts on a minute boundary so burst classes line up.
