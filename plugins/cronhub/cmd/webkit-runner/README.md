@@ -900,8 +900,8 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    container) and installs the drop-in `webkit-runner.service.d/05-record-container.conf`, whose `ExecStartPre=-+... setup
    --record-container` refreshes that file as root at every runner start. So a cloned or re-templated container needs no manual step
    (a failing refresh never blocks the start; a stale marker of another machine is ignored). The runner trusts only that file (and
-   `/.dockerenv` for the image). If a Phase 3 first run flipped Phase 2 and then failed, the
-   re-run of the script (`dpkg --configure -a`) does Phase 3 in the same upgrade; the Phase 2 and Phase 3 checks still apply.
+   `/.dockerenv` for the image). `postinst` decides "container" from the same marker that `setup` has just written
+   (not from `systemd-detect-virt`), so the package, `setup` and the runner always agree.
 3. Install the package. After the Phase 2 flip, `postinst` creates the group and user `webkit-runner` if missing (system
    uid, no login shell, no home, no other group; an existing account of that name is adopted only if `setup --runner-user`
    finds it a plain locked system account) and runs `webkit-runner setup --runner-user --no-restart`, then restarts
@@ -964,7 +964,10 @@ hint; the launcher's journal has the detail. Apply a `gid=` change with `systemc
    drop-in, the socket variant with a socket restart, the tmpfiles file, and the owner and mode of `/run/webkit-runner`).
 5. It restarts the runner only through the drain probe (exit 4 with attempts in flight, 5 for a runner before 0.6), then
    reads the new main process: it succeeds only for the runner's uid with an empty `CapEff` and no supplementary group
-   (`Groups:`, which also catches NSS membership), and **exits non-zero otherwise**. `--no-restart` stops after step 4.
+   other than the runner's own primary group (`Groups:` is empty, or only the `webkit-runner` gid, which `initgroups` adds; any other
+   group, also from NSS, fails), and **exits non-zero otherwise**. The launcher's added group is the launcher's: the runner's own
+   unit still has an empty `SupplementaryGroups=`. It removes the marker `runner-user.disabled` once the drop-in is installed.
+   `--no-restart` stops after step 4.
    Plain `webkit-runner setup` keeps the runner-group socket while the drop-in exists, so an upgrade does not revert it.
 
 It is idempotent. systemd 255's `User=` with `NoNewPrivileges=yes` and seccomp drops `CAP_SETUID`; that does not matter
@@ -983,6 +986,22 @@ repair tool.
 drop-in, the launcher's group drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
 as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` (it also removes the launcher's group drop-in) and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
 (a non-root runner cannot be in process): undo Phase 3 first.
+
+#### Known limits of Phase 3
+
+* **Re-running the script.** `apt --reinstall webkit-runner` or `dpkg --configure -a` runs `postinst` again in the same release. A host
+  that already has the Phase 2 drop-in (from an earlier run, or from the run that failed half way) then gets Phase 3 **in that run**: the
+  "one phase per release" rule only holds for the run that installs the Phase 2 drop-in. Put the marker `runner-user.disabled` in
+  place (or pin `catalog_exec` `"in_process"` before the Phase 2 release) to stop it.
+* **Catalog digests (D3) for root-only executables.** The runner user computes the digest by reading the executable. An executable
+  that only root can read (mode `0711` or `0700`) runs, but has **no digest** under Phase 3, so the server's `root_new_digest` and
+  digest-change signals do not cover it; the Phase 3 check does not flag this (it stats the file). Make the executable world-readable
+  (`0755`, root-owned, not writable by others) to keep the digest.
+* **Root working directories under a root-only parent.** A custom `allow_root.working_dir`, or the `working_dir` of a root catalog
+  entry, whose parent directory is `0700` and root-only cannot be checked by the runner user: the host checks of the runner report a
+  false `root_dir_refused` (scripts) or `config_refused` (entries) under Phase 3, although the launcher (root) could use the directory.
+  `setup --runner-user --check` does not look at these paths. Keep those directories below world-searchable parents (`0755`), or stay on
+  Phase 2 for that host.
 
 ### Kill switch
 

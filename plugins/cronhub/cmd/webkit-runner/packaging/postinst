@@ -18,7 +18,14 @@ unit=webkit-runner.service
 binary=/usr/local/bin/webkit-runner
 config=/etc/webkit-runner/runner.json
 osrelease=/etc/os-release
-dockerenv=/.dockerenv
+# The container verdict (N5): the marker that `setup` (step 1) has just written or removed, the same file and the same
+# trust rules the runner reads, so that postinst, setup and the runner cannot disagree. No other signal is consulted
+# here (not systemd-detect-virt, not /.dockerenv: setup records those into the marker).
+container_marker=/etc/webkit-runner/container
+machine_id_file=/etc/machine-id
+# The operator's rollback of Phase 3 (`setup --runner-user --undo`) leaves this marker: a package upgrade must not flip
+# the host back (N2). `setup --runner-user` run by hand removes it.
+runner_user_disabled=/etc/webkit-runner/runner-user.disabled
 # Exit status of plain `setup` for a machine that would run the in-process model: the launcher units are installed and
 # nothing was restarted; step 2b makes the switch (exitSetupNeedsLauncherSwitch in catalogmodel_linux.go).
 setup_needs_switch_rc=9
@@ -124,6 +131,18 @@ if [ -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
 fi
 # flip_gate LABEL STAY: the checks both flips share (Phase 2 "catalog-launcher flip", Phase 3 "runner-user flip"). The
 # Phase 3 flip uses the same lab list: Phase 3 is built on the Phase 2 launcher model and its lab (lab/phase3).
+# is_container: the marker of `setup` exists, is a regular file (no link) owned by root (this script runs as root) that
+# nobody else can write, and names a type and this machine's id on its second line: the rules of the runner's reader
+# (containerAtRuntime). The directory chain is not checked here (the runner also checks it): a marker that the runner
+# rejects for that reason makes the runner refuse in_process, which `setup` has already refused or switched.
+is_container() {
+	{ [ -f "$container_marker" ] && [ ! -L "$container_marker" ] && [ -O "$container_marker" ]; } || return 1
+	[ -z "$(find "$container_marker" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ] || return 1
+	marker_kind=$(sed -n 1p "$container_marker" 2>/dev/null || true)
+	marker_id=$(sed -n 2p "$container_marker" 2>/dev/null || true)
+	this_id=$(sed -n 1p "$machine_id_file" 2>/dev/null || true)
+	[ -n "$marker_kind" ] && [ "$marker_id" = "$this_id" ]
+}
 flip_gate() {
 	label=$1
 	stay=$2
@@ -135,8 +154,8 @@ flip_gate() {
 		echo "webkit-runner: $label skipped: $config pins execution.catalog_exec \"in_process\" (operator opt-out)" >&2
 		return 1
 	fi
-	if systemd-detect-virt --container --quiet 2>/dev/null || [ -e "$dockerenv" ]; then
-		echo "webkit-runner: $label skipped: running in a container (it keeps in_process)" >&2
+	if is_container; then
+		echo "webkit-runner: $label skipped: setup recorded that this host is a container ($container_marker); it keeps in_process" >&2
 		return 1
 	fi
 	if [ ! -r "$osrelease" ]; then
@@ -199,6 +218,13 @@ fi
 # The user is never added to another group, has no login shell and no home directory (/nonexistent).
 phase3=0
 phase3_gate() {
+	# N2: the operator rolled Phase 3 back; a package upgrade must not undo that. `setup --runner-user` (by hand) removes the
+	# marker. Any entry at the path counts (a link, a directory): the marker only ever holds Phase 3 back, so reading it
+	# strictly would not make the host safer.
+	if [ -e "$runner_user_disabled" ] || [ -L "$runner_user_disabled" ]; then
+		echo "webkit-runner: runner-user flip skipped: the operator rolled Phase 3 back ('$binary setup --runner-user --undo' left $runner_user_disabled), so this upgrade keeps the host on Phase 2. Run '$binary setup --runner-user --config $config' to re-enable Phase 3 (it removes the file)" >&2
+		return 1
+	fi
 	# Q4: the Phase 3 release comes at least 30 days after Phase 2's. A host that this very run moved to Phase 2 (the drop-in
 	# did not exist before step 2b) gets Phase 3 at the next upgrade, not in the same restart.
 	if [ "$flipped" = 1 ] && [ "$phase2_before" = 0 ]; then

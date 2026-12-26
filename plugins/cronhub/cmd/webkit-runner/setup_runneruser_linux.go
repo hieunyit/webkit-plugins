@@ -184,6 +184,9 @@ func runnerUserChecks(ctx context.Context, cfg config, configPath string, deps s
 			report(true, "user: %s uid %d gid %d, its own group and no privileged group", runnerUserName, id.uid, id.gid)
 		}
 	}
+	if deps.runnerUserDisabled != "" && fileExists(deps.runnerUserDisabled) {
+		fmt.Fprintf(out, "  [note] %s exists: an earlier `--undo` rolled Phase 3 back, and package upgrades skip it. `webkit-runner setup --runner-user` (without --check) removes the file and switches\n", deps.runnerUserDisabled)
+	}
 	// (a) The Phase 2 drop-in is installed and in effect: Phase 3 needs the launcher model.
 	phase2 := catalogLauncherDropInPath(deps.unitDir)
 	switch caps, err := deps.show("CapabilityBoundingSet", runnerUnit); {
@@ -574,6 +577,10 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 	} else {
 		fmt.Fprintf(out, "%s is already installed\n", dropIn)
 	}
+	// An explicit switch is the re-enable of Phase 3 after an earlier --undo (N2).
+	if err := removeRunnerUserDisabled(deps, out); err != nil {
+		return rollback(err.Error())
+	}
 
 	// Step 5: restart through the drain probe, then read the new process. A new process that is not the runner user with
 	// no capability and no extra group is an error, so that postinst does not report a flip that did not happen.
@@ -754,6 +761,11 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 			}
 			return fmt.Errorf("migrate-state --to-root: %w", err)
 		}
+	}
+	// The rollback sticks: a package upgrade must not switch the host back (N2). Written before anything is removed, so a
+	// failure here leaves the host as it was.
+	if err := writeRunnerUserDisabled(deps, out); err != nil {
+		return err
 	}
 	removed := false
 	switch err := os.Remove(dropIn); {

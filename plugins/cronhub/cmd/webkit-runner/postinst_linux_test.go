@@ -21,6 +21,17 @@ type postinstRun struct {
 	// config is runner.json (it exists only when the test asked for it); osrelease stands for /etc/os-release.
 	config    string
 	osrelease string
+	// marker stands for /etc/webkit-runner/container (what setup records), machineID for /etc/machine-id, disabled for
+	// /etc/webkit-runner/runner-user.disabled.
+	marker, machineID, disabled string
+}
+
+// setContainerMarker is what plain `setup` leaves on a container host (the stub binary writes nothing).
+func (r *postinstRun) setContainerMarker(kind, id string) {
+	r.t.Helper()
+	if err := os.WriteFile(r.marker, []byte(markerText(kind, id)), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 func (r *postinstRun) setDistro(id, version string) {
@@ -68,7 +79,7 @@ func (r *postinstRun) setConfig(text string) {
 func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
 	t.Helper()
 	dir := t.TempDir()
-	// PATH holds only the stubs and the three real tools the script uses, so that a user-management tool of the machine
+	// PATH holds only the stubs and the real tools the script uses, so that a user-management tool of the machine
 	// that runs the tests (useradd in /usr/sbin, say) can never be found, and "no useradd" can be tested.
 	r := &postinstRun{t: t, dir: dir, env: []string{"PATH=" + filepath.Join(dir, "bin") + ":" + filepath.Join(dir, "sys"), "LOG=" + filepath.Join(dir, "log")}}
 	for _, d := range []string{"bin", "sys"} {
@@ -76,7 +87,7 @@ func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"grep", "sed", "cat"} {
+	for _, tool := range []string{"grep", "sed", "cat", "find"} {
 		real, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -137,6 +148,10 @@ exit 0
 	}
 	r.config = config
 	r.osrelease = filepath.Join(dir, "os-release")
+	r.marker, r.machineID, r.disabled = filepath.Join(dir, "container"), filepath.Join(dir, "machine-id"), filepath.Join(dir, "runner-user.disabled")
+	if err := os.WriteFile(r.machineID, []byte(testMachineID+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r.setDistro("ubuntu", "22.04")
 	data, err := os.ReadFile("packaging/postinst")
 	if err != nil {
@@ -145,7 +160,8 @@ exit 0
 	script := string(data)
 	for old, repl := range map[string]string{"binary=/usr/local/bin/webkit-runner": "binary=" + binary, "config=/etc/webkit-runner/runner.json": "config=" + config,
 		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "unitdir=/etc/systemd/system": "unitdir=" + filepath.Join(dir, "units"),
-		"sbinpath=/usr/sbin:/sbin": "sbinpath=", "nologin_default=/usr/sbin/nologin": "nologin_default=NOLOGIN", "dockerenv=/.dockerenv": "dockerenv=" + filepath.Join(dir, "dockerenv")} {
+		"sbinpath=/usr/sbin:/sbin": "sbinpath=", "nologin_default=/usr/sbin/nologin": "nologin_default=NOLOGIN", "container_marker=/etc/webkit-runner/container": "container_marker=" + r.marker,
+		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled} {
 		if !strings.Contains(script, old) {
 			t.Fatalf("postinst no longer has %q: update the harness", old)
 		}
@@ -335,8 +351,8 @@ func TestPostinstFlipSkipConditions(t *testing.T) {
 		wanted  string
 	}{
 		"catalog_exec pinned to in_process": {func(r *postinstRun) { r.setConfig(`{"execution": {"catalog_exec" :  "in_process"}}`) }, nil, "operator opt-out"},
-		"container":                         {nil, []string{"STUB_CONTAINER=1"}, "container"},
-		"dockerenv file":                    {func(r *postinstRun) { _ = os.WriteFile(filepath.Join(r.dir, "dockerenv"), nil, 0o644) }, nil, "container"},
+		"container by setup marker":         {func(r *postinstRun) { r.setContainerMarker("lxc", testMachineID) }, nil, "container"},
+		"docker image by setup marker":      {func(r *postinstRun) { r.setContainerMarker("docker", testMachineID) }, nil, "container"},
 		"unsupported distro":                {func(r *postinstRun) { r.setDistro("ubuntu", "18.04") }, nil, "ubuntu:18.04 is not in the list"},
 		"unsupported distro id":             {func(r *postinstRun) { r.setDistro("fedora", "40") }, nil, "fedora:40 is not in the list"},
 		"debian 10":                         {func(r *postinstRun) { r.setDistro("debian", "10") }, nil, "debian:10"},
