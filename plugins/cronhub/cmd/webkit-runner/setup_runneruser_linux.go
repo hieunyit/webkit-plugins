@@ -113,8 +113,11 @@ func writeRunnerUserDisabled(deps setupDeps, out io.Writer) error {
 	if deps.runnerUserDisabled == "" {
 		return nil
 	}
-	if cur, err := os.ReadFile(deps.runnerUserDisabled); err == nil && string(cur) == runnerUserDisabledText {
-		return nil
+	// Current means a regular file (not a link, which ReadFile would follow) with this text and mode 0644; anything else is rewritten.
+	if info, err := os.Lstat(deps.runnerUserDisabled); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0o644 {
+		if cur, err := os.ReadFile(deps.runnerUserDisabled); err == nil && string(cur) == runnerUserDisabledText {
+			return nil
+		}
 	}
 	if err := writeUnitFile(deps.runnerUserDisabled, runnerUserDisabledText); err != nil {
 		return fmt.Errorf("record the rollback in %s: %w (without it a package upgrade would switch the host back)", deps.runnerUserDisabled, err)

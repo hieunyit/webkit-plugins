@@ -83,7 +83,8 @@ first (checklist above). The digest is advisory (a compromised runner can hide i
   catalog withheld, and `setup --runner-user --check` fails. A launcher that still refuses the runner shows as
   `launcher_peer_refused` in the runner log.
 - **Rollback sticks.** `setup --runner-user --undo` writes `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644);
-  `postinst` prints "runner-user flip skipped" and keeps the host on Phase 2 while it exists. `setup --runner-user` removes it.
+  `postinst` prints "runner-user flip skipped" and keeps the host on Phase 2 while it exists (read like the container marker: a
+  regular file, no link, root-owned, not writable by others; anything else is reported and ignored). `setup --runner-user` removes it.
 - **Re-running `postinst`** (`apt --reinstall`, `dpkg --configure -a`) does Phase 3 in the same release for a host that already
   has the Phase 2 drop-in; the "one phase per release" rule holds only for the run that installs that drop-in.
 - **D3 digests:** an executable only root can read (`0711`, `0700`) runs under Phase 3 but gets no catalog digest (the runner user

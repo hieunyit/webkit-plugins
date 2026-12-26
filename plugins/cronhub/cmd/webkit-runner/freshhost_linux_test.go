@@ -104,8 +104,10 @@ func TestRefusalWithAFailingUnitInstallNamesBoth(t *testing.T) {
 	f, d := freshHost(t)
 	f.fail["daemon-reload"] = errors.New("no bus")
 	err := runSetup(f.cfg, shippedConfigPath, d, &f.out)
-	if !errors.Is(err, errSetupInProcessRefusal) || !strings.Contains(err.Error(), "could not be installed") {
-		t.Fatalf("%v", err)
+	// Not the refusal's status: postinst must not go on to the flip as if the units were there.
+	if err == nil || errors.Is(err, errSetupInProcessRefusal) || exitStatus(err) != 1 || !strings.Contains(err.Error(), "install the task launcher units") ||
+		!strings.Contains(err.Error(), "in-process") {
+		t.Fatalf("%v (exit %d)", err, exitStatus(err))
 	}
 }
 
@@ -160,12 +162,18 @@ func TestPostinstPhase1HostWhoseFlipDoesNotHappenFailsBeforeAnyRestart(t *testin
 			if !strings.Contains(stderr, "refused the in-process catalog model") || !strings.Contains(stderr, "NOT restarted") {
 				t.Fatalf("stderr %q", stderr)
 			}
+			// B1: the remedy must work. Plain `setup` would exit 9 again, so it is not offered; the switch by hand is.
+			if !strings.Contains(stderr, "setup --catalog-launcher --check --config") || !strings.Contains(stderr, "setup --catalog-launcher --config") ||
+				strings.Contains(stderr, "&& systemctl try-restart") || strings.Contains(stderr, "run this script again, or") {
+				t.Fatalf("remedy of the refused host: %q", stderr)
+			}
 		})
 	}
 	// Any other failure of setup is still the old failure, at once.
 	r := newPostinstRun(t, true)
 	rc, calls, stderr := r.run("STUB_SETUP_RC=1")
-	if rc != 1 || !reflect.DeepEqual(calls, []string{cReload, cSetup, cActive}) || !strings.Contains(stderr, "failed (see above)") {
+	if rc != 1 || !reflect.DeepEqual(calls, []string{cReload, cSetup, cActive}) || !strings.Contains(stderr, "failed (see above)") ||
+		!strings.Contains(stderr, "setup --config runner.json && systemctl try-restart cronhub-task-launcher.service") {
 		t.Fatalf("rc %d calls %v stderr %s", rc, calls, stderr)
 	}
 }

@@ -60,9 +60,11 @@ systemctl daemon-reload || true
 #    script says so and exits 1, so the installer shows the failure instead of a silently stale install. The binary on
 #    disk is already the new one: a later restart (a crash, a reboot) would run it, so fix runner.json (or roll back as
 #    the README says) soon.
-# fail_after_setup prints why nothing was restarted and ends the script with status 1.
+# fail_after_setup WHAT REMEDY prints why nothing was restarted and ends the script with status 1. REMEDY is the command line
+# that fixes it, shown after "Either fix ... or roll back".
 fail_after_setup() {
 	what=$1
+	remedy=${2:-}
 	if systemctl is-active --quiet "$unit"; then
 		state="The running webkit-runner and the task launcher were NOT restarted: they keep running their old binaries with the configuration they started with."
 	else
@@ -72,15 +74,17 @@ fail_after_setup() {
 webkit-runner: $what $state
 
 A restart (including a reboot or a crash restart) would now run the new binary with this configuration and fail.
-Either fix $config, or roll back (README: revert runner.json to members the older release knows, then install the older
+$remedy
+MSG
+	exit 1
+}
+# The remedy of a `setup` that failed outright (not the refusal of the in-process model).
+setup_failed_remedy="Either fix $config, or roll back (README: revert runner.json to members the older release knows, then install the older
 binary). Then run this script again, or:
 
     $binary setup --config $config && systemctl try-restart cronhub-task-launcher.service
 
-and restart the runner through a drain as in the README.
-MSG
-	exit 1
-}
+and restart the runner through a drain as in the README."
 setup_refused=0
 if [ -e "$config" ]; then
 	setup_rc=0
@@ -93,7 +97,7 @@ if [ -e "$config" ]; then
 		echo "webkit-runner: setup installed the task launcher units and refused the in-process catalog model (see above); step 2b switches this host to the launcher model, and the install stops there if it cannot" >&2
 	elif [ "$setup_rc" != 0 ]; then
 		fail_after_setup "'$binary setup --config $config' failed (see above). The new binary is installed, but it does not accept
-$config as it is, or the launcher units could not be installed."
+$config as it is, or the launcher units could not be installed." "$setup_failed_remedy"
 	fi
 else
 	echo "webkit-runner: $config does not exist yet: skipping 'setup' (run '$binary setup --config $config' after configuring)" >&2
@@ -131,13 +135,18 @@ if [ -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
 fi
 # flip_gate LABEL STAY: the checks both flips share (Phase 2 "catalog-launcher flip", Phase 3 "runner-user flip"). The
 # Phase 3 flip uses the same lab list: Phase 3 is built on the Phase 2 launcher model and its lab (lab/phase3).
+# trusted_file PATH: a regular file (no link) owned by root (this script runs as root) that nobody else can write. The rules
+# of the runner's reader for the container marker, and the ones the Phase 3 rollback marker uses.
+trusted_file() {
+	{ [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]; } || return 1
+	[ -z "$(find "$1" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]
+}
 # is_container: the marker of `setup` exists, is a regular file (no link) owned by root (this script runs as root) that
 # nobody else can write, and names a type and this machine's id on its second line: the rules of the runner's reader
 # (containerAtRuntime). The directory chain is not checked here (the runner also checks it): a marker that the runner
 # rejects for that reason makes the runner refuse in_process, which `setup` has already refused or switched.
 is_container() {
-	{ [ -f "$container_marker" ] && [ ! -L "$container_marker" ] && [ -O "$container_marker" ]; } || return 1
-	[ -z "$(find "$container_marker" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ] || return 1
+	trusted_file "$container_marker" || return 1
 	marker_kind=$(sed -n 1p "$container_marker" 2>/dev/null || true)
 	marker_id=$(sed -n 2p "$container_marker" 2>/dev/null || true)
 	this_id=$(sed -n 1p "$machine_id_file" 2>/dev/null || true)
@@ -201,7 +210,14 @@ fi
 # did before it learned to install the launcher units first.
 if [ "$setup_refused" = 1 ] && [ "$flipped" != 1 ]; then
 	fail_after_setup "'$binary setup --config $config' refused the in-process catalog model (see above), and the catalog-launcher flip of
-step 2b did not switch this host, so it would still run it. The launcher units are installed."
+step 2b did not switch this host, so it would still run it. The launcher units are installed." "Plain 'setup' would only refuse again (exit status $setup_needs_switch_rc). See which check failed, and make the switch by hand;
+it works on any distribution:
+
+    $binary setup --catalog-launcher --check --config $config
+    $binary setup --catalog-launcher --config $config
+
+(or remove the \"catalog_exec\": \"in_process\" pin from $config, then re-run this script). It restarts the runner through a drain probe;
+a launcher that was running before the upgrade has been restarted by this script already."
 fi
 
 # 2c. The Phase 3 flip (runner-privilege.md 3.3 and 3.5, OQ2; sub-PR 3D): create the system user `webkit-runner`, then
@@ -219,11 +235,16 @@ fi
 phase3=0
 phase3_gate() {
 	# N2: the operator rolled Phase 3 back; a package upgrade must not undo that. `setup --runner-user` (by hand) removes the
-	# marker. Any entry at the path counts (a link, a directory): the marker only ever holds Phase 3 back, so reading it
-	# strictly would not make the host safer.
+	# marker. It is read like the container marker: a regular file, no link, root-owned, not writable by others. Anything
+	# else at that path is not the operator's marker (someone else could have planted it, to keep the runner as root): it is
+	# reported and ignored.
 	if [ -e "$runner_user_disabled" ] || [ -L "$runner_user_disabled" ]; then
-		echo "webkit-runner: runner-user flip skipped: the operator rolled Phase 3 back ('$binary setup --runner-user --undo' left $runner_user_disabled), so this upgrade keeps the host on Phase 2. Run '$binary setup --runner-user --config $config' to re-enable Phase 3 (it removes the file)" >&2
-		return 1
+		if ! trusted_file "$runner_user_disabled"; then
+			echo "webkit-runner: $runner_user_disabled is not a root-owned regular file that only root can write: it is IGNORED, so this upgrade may switch the host to Phase 3. Remove it ('$binary setup --runner-user' does)" >&2
+		else
+			echo "webkit-runner: runner-user flip skipped: the operator rolled Phase 3 back ('$binary setup --runner-user --undo' left $runner_user_disabled), so this upgrade keeps the host on Phase 2. Run '$binary setup --runner-user --config $config' to re-enable Phase 3 (it removes the file)" >&2
+			return 1
+		fi
 	fi
 	# Q4: the Phase 3 release comes at least 30 days after Phase 2's. A host that this very run moved to Phase 2 (the drop-in
 	# did not exist before step 2b) gets Phase 3 at the next upgrade, not in the same restart.

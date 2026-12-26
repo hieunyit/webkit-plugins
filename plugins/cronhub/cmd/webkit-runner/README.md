@@ -920,7 +920,8 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    **The rollback sticks:** `--undo` leaves the marker `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644), and
    `postinst` skips the Phase 3 flip while it exists ("the operator rolled Phase 3 back"), so a package upgrade does not switch
    the host back. An explicit `webkit-runner setup --runner-user` (not `--check`) removes the marker and switches the host again;
-   `--check` only mentions it. Any file, link or directory at that path counts as the marker. To go back below Phase 3
+   `--check` only mentions it. postinst reads the marker like the container marker (a regular file, no link, owned by root, not writable by others); anything else at that
+   path is reported ("IGNORED") and does not hold Phase 3 back. To go back below Phase 3
    also run `webkit-runner setup --catalog-launcher --undo` afterwards (it is refused while the Phase 3 drop-in exists), then
    follow the Phase 2 rollback. For a downgrade also remove `/etc/systemd/system/webkit-runner.service.d/05-record-container.conf`
    and run `systemctl daemon-reload` (`--undo` leaves it: it belongs to plain `setup`, not to the Phase 3 switch).

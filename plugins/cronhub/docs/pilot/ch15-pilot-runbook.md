@@ -422,6 +422,8 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   `journalctl` invocation itself is standard systemd). Key phrases:
   - `runner configuration: account "x" is disabled on this machine: ...` and `catalog entry "x" is disabled`: a host check
     refused something at start.
+  - `launcher_peer_refused: ...`: the launcher refused the runner's connection (`peer_refused`); with `/proc` on `hidepid=2,gid=...` the
+    launcher needs the drop-in `20-runner-group.conf` that `setup --runner-user` installs (restart the launcher after it).
   - `not started: ... (config_refused): <why>`: a run named something disabled; the attempt is `policy_denied`. The server does not get the cause: `config_refused` is **not** sent to the server today, the UI shows `policy_denied` and the cause is only in the runner log (a separate PR is making it a server-side reason).
   - the log names the level the protocol settled on after a 422, and warns `WARNING ... clock skew` on a 401 renewal probe.
   - `<state_dir>/attempts/` (records in flight), `<state_dir>/rejected/` (final 4xx audit copies, newest 50 of 30 days),

@@ -141,20 +141,61 @@ func TestUndoThenUpgradeStaysOnPhase2UntilTheSwitchIsRunAgain(t *testing.T) {
 	}
 }
 
-// Whatever sits at the marker path counts (a link, a directory): it only ever holds Phase 3 back.
-func TestPostinstDisabledMarkerOfAnyKindHoldsPhase3Back(t *testing.T) {
-	for name, make := range map[string]func(path string){
-		"empty file":    func(p string) { _ = os.WriteFile(p, nil, 0o644) },
-		"directory":     func(p string) { _ = os.Mkdir(p, 0o755) },
-		"dangling link": func(p string) { _ = os.Symlink(filepath.Join(filepath.Dir(p), "nowhere"), p) },
+// The marker is read like the container marker: a regular file, no link, root-owned, not writable by others. A file that
+// fails those tests is not the operator's: it is reported and ignored (it could keep the runner as root).
+func TestPostinstDisabledMarkerIsReadLikeTheContainerMarker(t *testing.T) {
+	for name, tc := range map[string]struct {
+		make  func(path string)
+		holds bool
+	}{
+		"a trusted file":        {func(p string) { _ = os.WriteFile(p, []byte(runnerUserDisabledText), 0o644) }, true},
+		"an empty trusted file": {func(p string) { _ = os.WriteFile(p, nil, 0o644) }, true},
+		"writable by the group": {func(p string) { _ = os.WriteFile(p, nil, 0o664); _ = os.Chmod(p, 0o664) }, false},
+		"writable by others":    {func(p string) { _ = os.WriteFile(p, nil, 0o666); _ = os.Chmod(p, 0o666) }, false},
+		"a directory":           {func(p string) { _ = os.Mkdir(p, 0o755) }, false},
+		"a link to a good file": {func(p string) { _ = os.WriteFile(p+".real", nil, 0o644); _ = os.Symlink(p+".real", p) }, false},
+		"a dangling link":       {func(p string) { _ = os.Symlink(filepath.Join(filepath.Dir(p), "nowhere"), p) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := phase3Run(t)
-			make(r.disabled)
-			rc, calls, _ := r.run()
-			if rc != 0 || countCalls(calls, "runner setup --runner-user") != 0 {
-				t.Fatalf("rc %d calls %v", rc, calls)
+			tc.make(r.disabled)
+			rc, calls, stderr := r.run()
+			ran := countCalls(calls, "runner setup --runner-user") == 1
+			if rc != 0 || ran == tc.holds {
+				t.Fatalf("rc %d calls %v stderr %s", rc, calls, stderr)
+			}
+			if tc.holds && !strings.Contains(stderr, "rolled Phase 3 back") || !tc.holds && !strings.Contains(stderr, "IGNORED") {
+				t.Fatalf("stderr %q", stderr)
 			}
 		})
+	}
+}
+
+// The Go side: a marker that is a link is replaced by a real file, not trusted as current.
+func TestWriteRunnerUserDisabledReplacesALinkAndAWrongMode(t *testing.T) {
+	r := newRURun(t)
+	d := r.deps()
+	var out strings.Builder
+	real := r.path("elsewhere")
+	if err := os.WriteFile(real, []byte(runnerUserDisabledText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, r.disabledMarker()); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeRunnerUserDisabled(d, &out); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Lstat(r.disabledMarker()); !st.Mode().IsRegular() {
+		t.Fatalf("still a link: %v", st.Mode())
+	}
+	if err := os.Chmod(r.disabledMarker(), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeRunnerUserDisabled(d, &out); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Lstat(r.disabledMarker()); st.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", st.Mode())
 	}
 }

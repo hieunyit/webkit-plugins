@@ -67,7 +67,8 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if refusal := setupInProcessRefusal(cfg, deps); refusal != nil {
 		if setupNeedsLauncher(cfg) {
 			if _, err := installLauncherUnits(deps, false); err != nil {
-				return fmt.Errorf("%w (and the task launcher units could not be installed: %v)", refusal, err)
+				// Not the refusal's status: the units are missing, so postinst must not go on to the flip as if they were there.
+				return fmt.Errorf("install the task launcher units: %w (this machine would also run the in-process catalog model: %v)", err, refusal)
 			}
 			return fmt.Errorf("%w. The task launcher units were installed and enabled, which `webkit-runner setup --catalog-launcher` checks first; "+
 				"nothing was restarted. If the launcher was already running, `systemctl restart %s` first, so that the check sees this release's binary", refusal, launcherServiceUnit)
