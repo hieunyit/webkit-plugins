@@ -66,6 +66,7 @@ refs_in_file() {
 	local f="$1"
 	case "$(basename "$f")" in
 		Dockerfile*)
+			sed -n '1,/^[^#]/{s/^#[[:space:]]*syntax[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p}' "$f"
 			awk '
 				toupper($1) == "FROM" {
 					i = 2
@@ -129,13 +130,20 @@ ensure_containerd_store() {
 	local cfg=/etc/docker/daemon.json tmp
 	tmp="$(mktemp)"
 	if sudo_cmd test -s "$cfg"; then
-		sudo_cmd cat "$cfg" | jq '.features = ((.features // {}) + {"containerd-snapshotter": true})' > "$tmp"
+		sudo_cmd cat "$cfg" > "$tmp.in" || { err "cannot read $cfg"; return 1; }
+		jq '.features = ((.features // {}) + {"containerd-snapshotter": true})' "$tmp.in" > "$tmp" ||
+			{ err "cannot merge $cfg"; return 1; }
+		rm -f "$tmp.in"
 	else
 		echo '{"features":{"containerd-snapshotter":true}}' > "$tmp"
 	fi
-	sudo_cmd install -m 0644 "$tmp" "$cfg"
+	if ! { [[ -s "$tmp" ]] && jq -e '.features["containerd-snapshotter"] == true' "$tmp" >/dev/null; }; then
+		err "merged $cfg is empty or invalid; not installing it"
+		return 1
+	fi
+	sudo_cmd install -m 0644 "$tmp" "$cfg" || { err "cannot install $cfg"; return 1; }
 	rm -f "$tmp"
-	sudo_cmd systemctl restart docker
+	sudo_cmd systemctl restart docker || { err 'cannot restart docker'; return 1; }
 	for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
 	store_is_containerd || { err 'containerd image store did not become active after restarting Docker'; return 1; }
 }
@@ -165,6 +173,7 @@ pull_with_retry() {
 # black-holing the registry hosts in /etc/hosts (dockerd resolves through it) while building a probe image.
 probe_offline() {
 	local refs=("$@") hosts=() ref host dir hosts_bak rc=0
+	local syntax_ref="${CI_IMAGES_SYNTAX:-docker/dockerfile:1.7}"
 	for ref in "${refs[@]}"; do
 		host="${ref%%/*}"
 		[[ "$host" == *.* ]] || host=registry-1.docker.io
@@ -176,12 +185,16 @@ probe_offline() {
 	dir="$(mktemp -d)"
 	hosts_bak="$dir/hosts.bak"
 	cp /etc/hosts "$hosts_bak"
+	# Restore /etc/hosts however this function (or the script) ends.
+	# shellcheck disable=SC2064
+	trap "sudo_cmd cp '$hosts_bak' /etc/hosts; rm -rf '$dir'; trap - RETURN EXIT INT TERM" RETURN EXIT INT TERM
 	local h
 	for h in $(printf '%s\n' "${hosts[@]}" | sort -u); do
 		echo "127.0.0.1 $h" | sudo_cmd tee -a /etc/hosts >/dev/null
 	done
 	for ref in "${refs[@]}"; do
-		printf 'FROM %s\n' "$ref" > "$dir/Dockerfile"
+		# Same syntax directive as Webkit's Dockerfile so the cached dockerfile frontend is proven used offline.
+		printf '# syntax=%s\nFROM %s\n' "$syntax_ref" "$ref" > "$dir/Dockerfile"
 		if ! docker build --quiet --no-cache -f "$dir/Dockerfile" "$dir" >/dev/null 2>"$dir/err"; then
 			err "offline probe failed for $ref: BuildKit still needs the registry"
 			cat "$dir/err" >&2
@@ -190,8 +203,6 @@ probe_offline() {
 		fi
 		echo "offline probe ok: FROM $ref built with the registry black-holed"
 	done
-	sudo_cmd cp "$hosts_bak" /etc/hosts
-	rm -rf "$dir"
 	return "$rc"
 }
 

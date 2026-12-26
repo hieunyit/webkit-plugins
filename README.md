@@ -87,7 +87,7 @@ The jobs start PostgreSQL with `scripts/ci/start-postgres.sh` (same image, crede
 check as the old `services: postgres`, which was pulled before any step and could not use the cache).
 
 - `scripts/ci/docker-images.txt` is the single list of pinned refs (`<group> <ref>`). Groups: `postgres`, `webkit`
-  (base images of Webkit's `deploy/Dockerfile` at the `go.mod` pin), `compose` (`docker-compose.test.yml`), `runner`
+  (base images and the `# syntax=docker/dockerfile:1.7` BuildKit frontend of Webkit's `deploy/Dockerfile` at the `go.mod` pin), `compose` (`docker-compose.test.yml`), `runner`
   (`cmd/webkit-runner/Dockerfile`).
 - To bump a pin, edit the line there and the file that uses it in the same PR. `scripts/ci/docker-images.sh verify`
   (run by every job, and on the staged Webkit Dockerfile in CI) fails when a Dockerfile, compose file or the workflow
@@ -96,7 +96,8 @@ check as the old `services: postgres`, which was pulled before any step and coul
 - The runner uses Docker's containerd image store (the action enables it). With the classic store `docker load`
   drops the manifest digest and BuildKit would still ask the registry to resolve `FROM repo:tag@sha256:...`; with
   the containerd store the loaded image satisfies it locally. On a cache hit the action proves this by building
-  `FROM <ref>` for every ref with the registry hosts black-holed in `/etc/hosts`.
+  `# syntax=docker/dockerfile:1.7` + `FROM <ref>` for every ref with the registry hosts black-holed in `/etc/hosts`
+  (restored by a trap). `verify` also reads a Dockerfile's `# syntax=` directive.
 - The cache key hashes the selected refs and a calendar month, so tag-only refs (`postgres:16`, `redis:7.2-alpine`,
   ...) are refreshed monthly. Never add a `services:` container to a workflow; `verify` rejects it.
 
