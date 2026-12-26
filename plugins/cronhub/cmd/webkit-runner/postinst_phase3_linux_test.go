@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Sub-PR 3D: the Phase 3 step of packaging/postinst (runner-privilege.md 3.5, OQ2). It runs after the Phase 2 flip and
+// Sub-PR 3D: the Phase 3 step of packaging/postinst (runner-privilege.md 3.5, Q4). It runs after the Phase 2 flip and
 // before the single drain probe and restart, creates the user, and is best effort like the Phase 2 flip.
 const (
 	cGroupAdd = "groupadd --system webkit-runner"

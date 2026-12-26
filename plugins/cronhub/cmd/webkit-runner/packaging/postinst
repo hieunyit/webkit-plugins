@@ -220,12 +220,11 @@ it works on any distribution:
 a launcher that was running before the upgrade has been restarted by this script already."
 fi
 
-# 2c. The Phase 3 flip (runner-privilege.md 3.3 and 3.5, OQ2; sub-PR 3D): create the system user `webkit-runner`, then
+# 2c. The Phase 3 flip (runner-privilege.md 3.3 and 3.5, Q4; sub-PR 3D): create the system user `webkit-runner`, then
 # `setup --runner-user --no-restart` installs the drop-in that runs the runner as that user with no capability at all;
 # the single restart of step 3 applies it. Like the Phase 2 flip it is best effort: a skip or a failed check never fails
-# the package, the host stays on Phase 2 and the reason is printed. It is idempotent. This build is released only when the
-# owner's gate (OQ2) is met: no in_process runner in the fleet view, at least 30 days after the Phase 2 release, and a
-# green Phase 3 lab.
+# the package, the host stays on Phase 2 and the reason is printed. It is idempotent. The owner dropped the OQ2 release gate
+# on 2026-12-25; nothing is released until the owner cuts a release.
 #
 # Skipped, with the reason on stderr, and the user is not created either:
 #  - the Phase 2 drop-in is not installed, or this run has just installed it (Phase 3 follows at the next upgrade);
@@ -246,7 +245,7 @@ phase3_gate() {
 			return 1
 		fi
 	fi
-	# Q4: the Phase 3 release comes at least 30 days after Phase 2's. A host that this very run moved to Phase 2 (the drop-in
+	# Q4: one phase per release (the 30-day wait was dropped with OQ2). A host that this very run moved to Phase 2 (the drop-in
 	# did not exist before step 2b) gets Phase 3 at the next upgrade, not in the same restart.
 	if [ "$flipped" = 1 ] && [ "$phase2_before" = 0 ]; then
 		echo "webkit-runner: runner-user flip skipped: this run just switched the host to Phase 2 (Q4: one phase per release); Phase 3 follows at the next upgrade" >&2

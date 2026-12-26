@@ -845,10 +845,10 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
     is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or
     no pin while the unit still holds `CAP_SETUID`; a failing `systemctl show` counts as "holds"), so `postinst` stops before it
-    restarts anything and the old runner keeps running. That failing `setup` is the straggler outcome that OQ2 expects.
+    restarts anything and the old runner keeps running. That failing `setup` is the expected straggler outcome.
     `setup --catalog-launcher --undo` is refused for such a machine unless `--no-restart` is given (the downgrade path) or
     `runner.json` pins `"launcher"`, because its restart would run into the refusal.
-  - The OQ2 gate query is the same population: runners **with catalog entries** that do not advertise `catalog_launcher/1`,
+  - The fleet-view straggler query (formerly the OQ2 gate) uses the same population: runners **with catalog entries** that do not advertise `catalog_launcher/1`,
     excluding containers.
   - `setup --runner-user` adopts an existing `webkit-runner` account only if it is a plain locked system account (nologin or
     false shell, shadow password `!`/`*`, uid below `UID_MIN`, home `/nonexistent` or none, a group without listed members and
@@ -856,7 +856,7 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
   - `postinst` runs the Phase 3 step only in a run of its own: a host whose Phase 2 drop-in this run has just installed
     gets Phase 3 at the next upgrade (Q4: one phase per release). Known minor case: if a first run flipped Phase 2 and then
     failed later (so `dpkg --configure -a` re-runs the script), the re-run finds the drop-in already there and does Phase 3 in
-    the same upgrade. That is accepted: both flips were already allowed by the gate and each is checked and reversible.
+    the same upgrade. That is accepted: both flips are checked and reversible.
 
 ## 4. Owner decisions
 
@@ -867,7 +867,7 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | Q1 | Is the task launcher **required on every systemd machine that runs catalog tasks**? This changes D9/D10, under which the launcher is installed only on opt-in. Consequence: a launcher outage stops catalog work too, not only scripts and root. | **Yes** (approved). The launcher is socket-activated and has no network. Its outage is visible: `task_launcher/1` is withdrawn while `catalog_launcher/1` stays, and the incident is extended by Q6. |
 | Q2 | Hosts that cannot run the launcher (the container image, systemd < 239): keep the in-process catalog path there, or drop catalog support? | **Keep it for the container image only** (approved), selected explicitly and refused under systemd from Phase 3. Document that the container must not mount the host's `/run`, `/proc` or PID namespace. Unsupported for systemd < 239 (already outside the host table). |
 | Q3 | Is a **dedicated system user** `webkit-runner` acceptable on every machine (created by `postinst` or the README step, never added to other groups)? | **Yes** (approved), fixed name, no login shell, no home. Whether the uid is fixed is Q12. |
-| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each (the 30-day wait between Phase 2 and Phase 3 was dropped with OQ2; the one-release separation stays, enforced in `postinst`). The fleet view (§3.1) shows who is still on `in_process`. Phase 3 releases when none are left, or on a fixed date the owner sets. |
+| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each (the 30-day wait between Phase 2 and Phase 3 was dropped with OQ2; the one-release separation stays, enforced in `postinst`). The fleet view (§3.1) shows who is still on `in_process`; it is no longer a release condition. Phase 3 is released when the owner says so. |
 | Q5 | Catalog tasks' writable paths and limits move from runner-unit overrides to `runner.json` (per-entry `read_write_paths`). What memory limit applies? | **Changed by the owner (2026-12-24).** Writable paths as proposed. The 1 GiB, no-swap default is rejected. For scripts and catalog, root and non-root: default `MemoryMax=` is 80 % of host RAM (computed at run time; an admin may set a fixed cap in `runner.json`), swap allowed, and a per-job `memory_max` in the revision, approved like other fields and capped by the machine. Delivered by a separate PR; Phase 2 waits for it (§2.1). |
 | Q6 | Add the capability `catalog_launcher/1` and extend `runner_launcher_unavailable` to catalog targets (backend change, no migration)? | **Yes** (approved), in Phase 1. |
 | Q7 | If Phase 3 (B) slips, is Phase 2 (A) an acceptable long-term state? | **Yes, temporarily** (approved). PID 1 signals, T25(b)(c) and host-secret reads stay documented residuals until B. |
@@ -888,8 +888,8 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
   condition. Phase 3 still comes only on the upgrade after Phase 2 (Q4), and nothing is released until the owner says so.
 - **Containers and the `in_process` refusal (owner, 2026-12-25).** Hosts where `systemd-detect-virt --container` reports a
   container, system containers (LXC, LXD, Proxmox, nspawn) as well as the container image, stay `in_process`. They are exempt
-  from the runtime refusal and from the early failure of `setup`, and are **not counted** as stragglers by OQ2. The refusal
-  and the gate both concern only runners with catalog entries (a runner without entries never runs a catalog task).
+  from the runtime refusal and from the early failure of `setup`, and are **not counted** as stragglers in the fleet view. The refusal
+  and the straggler count both concern only runners with catalog entries (a runner without entries never runs a catalog task).
 - **OQ3: `migrate-state` on the default directory.** Allowed, as a repair tool, with the same refusals (the unit inactive).
 
 ## 5. Effect on the threat rows of managed-scripts.md §10

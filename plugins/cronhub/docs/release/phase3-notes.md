@@ -39,6 +39,7 @@ the owner on 2026-12-25. Do not tag until the owner says so and every line below
       upgraded** (this is also the "server release" of the ordering section below: one line, not two).
 - [ ] The **Phase 3 lab is green** (`lab/phase3`: F3, F4, L255, SOCK, MIG, STATE-REFUSE, ROLLBACK, UPGRADE, on Ubuntu
       20.04/22.04/24.04, Debian 11/12, Rocky 8/9; results under `docs/lab/results/phase3`).
+- [ ] The independent review of 3D is green (evidence: review link).
 - [ ] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
 
 ## Ordering: server before runners

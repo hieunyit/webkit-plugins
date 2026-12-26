@@ -38,7 +38,7 @@ var errCatalogInProcessWithoutSetuid = errors.New("execution.catalog_exec is \"i
 // operator pinned in_process, or a distribution outside the lab list) in a state Phase 3 exists to remove, and a file
 // that a later edit removes would silently re-enable the in-process uid drop.
 //
-// The refusal applies only to a runner that has catalog entries (len(Tasks) > 0), the same population as the OQ2 gate
+// The refusal applies only to a runner that has catalog entries (len(Tasks) > 0), the same population as the fleet-view straggler query
 // (the fleet view counts runners with catalog entries that lack catalog_launcher/1). A runner without entries never
 // runs a catalog task, so its model is inert: refusing it would stop a runner that no gate counts and that Phase 3 does not
 // need to change. It is also exempt in a container, the image or a system container (LXC, LXD, Proxmox, nspawn), where

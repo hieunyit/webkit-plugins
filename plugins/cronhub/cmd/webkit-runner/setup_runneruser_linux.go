@@ -28,8 +28,8 @@ import (
 // launcher), the drop-in, and restarts the runner only through the drain probe (exit 4/5 when attempts are in flight). It
 // reads the new process's credentials afterwards. Nobody runs it automatically before sub-PR 3D (postinst).
 //
-// Release gate (OQ2; enforced by 3D, not here): no in_process runner in the fleet view, at least 30 days after the
-// Phase 2 release, and a green Phase 3 lab; a fallback date only if one machine blocks for more than 2 weeks.
+// Release gate OQ2 was dropped by the owner on 2026-12-25; the one-release separation from Phase 2 (Q4) is enforced by
+// 3D's postinst, not here.
 
 // defaultStateDir is StateDirectory=webkit-runner of the shipped unit; a variable so that a test can name another.
 var defaultStateDir = "/var/lib/webkit-runner"
