@@ -611,6 +611,10 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 - **Meaning:** the runner opted in to root and its launcher works, but it does not offer root work, and an active root
   script or root catalog job targets it. Its Central runs show `policy_denied` in the history and its Local
   schedule stops; before this incident nothing else said so. The incident detail names the cause. **Non-root work is not affected.**
+- **Precedence:** when several causes hold at once the incident names the first of `deny_root`, `memory_cap_unknown`,
+  `root_dir_refused`: a cause that blocks every root job ranks above one that blocks fewer. `root_dir_refused` affects root
+  scripts only (root catalog entries stay offered), so it is named only when no other cause holds; the cause changes as you
+  clear them.
 - **Cause `deny_root`:** the kill switch `/etc/webkit-runner/deny-root` exists. Intended during a root incident (playbook 5);
   remove the file when the review is done, or archive or retarget the root jobs and the incident resolves itself.
 - **Cause `root_dir_refused`:** the host checks refused the root working directory (for example writable by others). Read the
