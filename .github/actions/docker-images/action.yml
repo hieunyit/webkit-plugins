@@ -1,0 +1,35 @@
+name: Docker image cache
+description: >-
+  Restore the pinned CI base images (scripts/ci/docker-images.txt) from the Actions cache, or pull them with
+  bounded retries on a miss and save them. Run after actions/checkout.
+inputs:
+  groups:
+    description: Space-separated image groups from scripts/ci/docker-images.txt
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Compute image cache key
+      id: key
+      shell: bash
+      env:
+        GROUPS_INPUT: ${{ inputs.groups }}
+      run: ./scripts/ci/docker-images.sh key $GROUPS_INPUT
+    - name: Restore image tarball
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.key.outputs.tarball }}
+        key: ${{ steps.key.outputs.cache_key }}
+    - name: Load cached images or pull with retries
+      id: prepare
+      shell: bash
+      env:
+        GROUPS_INPUT: ${{ inputs.groups }}
+      run: ./scripts/ci/docker-images.sh prepare $GROUPS_INPUT
+    - name: Save image tarball
+      if: ${{ steps.prepare.outputs.dirty == '1' && steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.key.outputs.tarball }}
+        key: ${{ steps.key.outputs.cache_key }}

@@ -11,22 +11,13 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
-        env:
-          POSTGRES_USER: webkit
-          POSTGRES_PASSWORD: webkit
-          POSTGRES_DB: webkit
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-images
+        with:
+          groups: postgres
+      - name: Start PostgreSQL from the image cache
+        run: ./scripts/ci/start-postgres.sh
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -63,6 +54,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-images
+        with:
+          groups: webkit compose
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -73,22 +67,13 @@ jobs:
 
   webkit-host-frontend:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
-        env:
-          POSTGRES_USER: webkit
-          POSTGRES_PASSWORD: webkit
-          POSTGRES_DB: webkit
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-images
+        with:
+          groups: postgres
+      - name: Start PostgreSQL from the image cache
+        run: ./scripts/ci/start-postgres.sh
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -110,6 +95,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-images
+        with:
+          groups: webkit compose runner
       - uses: actions/setup-node@v4
         with:
           node-version: 22

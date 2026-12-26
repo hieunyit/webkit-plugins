@@ -78,6 +78,28 @@ credentials (seeded passwords, TOTP secrets, enrollment tokens, session cookies 
 the run); they are retained for 7 days, so keep the repository's artifact access limited to people who can read CI.
 The suite takes about 6 minutes after the images are built.
 
+## CI Docker image cache
+
+Public registries rate-limit anonymous pulls (`429` from `public.ecr.aws`), so CI jobs do not pull base images
+directly. `.github/actions/docker-images` restores the images a job needs from an `actions/cache` tarball
+(`docker save`), and only on a miss pulls them with bounded retries (6 attempts, 600 s total) and saves the tarball.
+The jobs start PostgreSQL with `scripts/ci/start-postgres.sh` (same image, credentials, port and `pg_isready`
+check as the old `services: postgres`, which was pulled before any step and could not use the cache).
+
+- `scripts/ci/docker-images.txt` is the single list of pinned refs (`<group> <ref>`). Groups: `postgres`, `webkit`
+  (base images of Webkit's `deploy/Dockerfile` at the `go.mod` pin), `compose` (`docker-compose.test.yml`), `runner`
+  (`cmd/webkit-runner/Dockerfile`).
+- To bump a pin, edit the line there and the file that uses it in the same PR. `scripts/ci/docker-images.sh verify`
+  (run by every job, and on the staged Webkit Dockerfile in CI) fails when a Dockerfile, compose file or the workflow
+  uses an image that is not listed, so the cache cannot go stale silently. After a Webkit pin bump, copy the new
+  digests from Webkit's `deploy/Dockerfile` into the `webkit` group.
+- The runner uses Docker's containerd image store (the action enables it). With the classic store `docker load`
+  drops the manifest digest and BuildKit would still ask the registry to resolve `FROM repo:tag@sha256:...`; with
+  the containerd store the loaded image satisfies it locally. On a cache hit the action proves this by building
+  `FROM <ref>` for every ref with the registry hosts black-holed in `/etc/hosts`.
+- The cache key hashes the selected refs and a calendar month, so tag-only refs (`postgres:16`, `redis:7.2-alpine`,
+  ...) are refreshed monthly. Never add a `services:` container to a workflow; `verify` rejects it.
+
 ## CronHub API and runner
 
 The dashboard reads scoped dashboard, runner, job, revision, catalog, settings,
