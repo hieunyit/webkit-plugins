@@ -139,3 +139,30 @@ only in the proof evidence), `renewals.jsonl`, `recover-manual.log` (Ubuntu), `a
 | Rocky `AVC` FAIL, FAIL, then PASS | `ausearch -ts` was given one quoted argument (rejected), then the criterion counted stock-OS records; final criterion: records naming CronHub | see item 1 |
 | first `install0` hang (Ubuntu) | `labctl.py` path from the sourced R3/R4 helpers (`/opt/lab-r3r4`) did not exist in this layout; symlinked | |
 | dnf lock (Rocky) | `dnf-makecache.timer` held the rpm/dnf lock for 10 minutes under TCG; masked in the guest | |
+
+---
+
+# Follow-up round 2026-12-26: the #71 fix round (tree e412a18)
+
+Product tree `e412a18` (`/home/sysadmin/plugins/cronhub-p3d`, read only; binary built from `git archive e412a18` of this worktree after `git merge e412a18`, product code
+identical). Same harness, same guests (Ubuntu 20.04 hybrid/apt, Rocky 8 v1/enforcing/dnf, fresh VMs, TCG, one at a time), packages 1.0.0 to 1.0.3 of that tree
+(lab layout, product postinst; the rpms were built in a throwaway `ubuntu:22.04` container with `rpm`, the earlier `rockylinux:8` build container stalled on its mirror). New steps in
+`lab/vm/p3vm-proofs.sh`: `fresh reset2 f2 hidepid2 n4`. Results: `docs/lab/results/phase3-vm-2026-12-28/{ubuntu-20.04-r2,rockylinux-8-r2}/`.
+
+| Case | Ubuntu 20.04 (hybrid, apt) | Rocky 8 (v1, enforcing, dnf) | Evidence (proof id) |
+|---|---|---|---|
+| 1 Fresh install with catalog entries, never Phase 1/2 (B1), then second upgrade (Phase 3) | **PASS** | **PASS** | `B1-FRESH-INSTALL`: no binary or unit before, catalog entry in `runner.json`; 1.0.0 exit 0, postinst flips Phase 2 (drop-in 10 yes, no user), prints the in-process refusal text from `setup` and then "step 2b switches this host to the launcher model", "runner-user flip skipped: this run just switched the host to Phase 2"; runner started by hand: root, `CapBnd` 0, launcher model, no deadlock, account/root/catalog runs `succeeded`. `B1-FRESH-UP2`: 1.0.0 to 1.0.1 exit 0, one restart, runner `webkit-runner`, `/run/webkit-runner` 2750, runs succeed |
+| 2 Phase 1 host with catalog entries straight to the e412a18 tree (F2) | **PASS** | **PASS** | `F2-UP1`: 0.5.0 (entry present, in_process, `CapBnd` e0) to 1.0.2: exit 0, dpkg `install ok installed` (no half-configured), one restart, Phase 2 (runner root, `CapBnd` 0, drop-in 10, no user, no drop-in 20), runs succeed. `F2-UP2`: 1.0.2 to 1.0.3: Phase 3. Contrast with the earlier round, where the same upgrade ended `half-configured` |
+| 3a hidepid=2,gid=<runner gid> under Phase 3 (F1) | **PASS** | **PASS** | `F1-GID-EXEMPTION`: `/etc/systemd/system/cronhub-task-launcher.service.d/20-runner-group.conf` present (`SupplementaryGroups=webkit-runner`), launcher and runner restarted, account, root and catalog runs `succeeded`, 0 `peer_refused` in the window |
+| 3b `setup --runner-user --undo` removes the drop-in | **PASS** | **PASS** | `F1-UNDO`: file gone, launcher service and socket active, runs succeed (root runner, Phase 2) |
+| 3c plain hidepid=2 | **PASS** | **PASS** | `F1-PLAIN`: runner journal `proc_hidepid: /proc is mounted with hidepid and the runner's groups are not exempt ...`, `setup --runner-user --check` rc 1 |
+| 4 Rollback sticks (N2) | **PASS** | **PASS** | `N2-STICKS`: after `--undo`, `/etc/webkit-runner/runner-user.disabled` present (`644 root:root`); a package re-run (1.0.3 reinstall) exit 0 prints "runner-user flip skipped: the operator rolled Phase 3 back" once and the host stays Phase 2 (runner root, no drop-in 20, user kept). `N2-LIFTED`: explicit `setup --runner-user` gives Phase 3 (runner `webkit-runner`, drop-in 20), marker removed |
+| 5 Container verdict (N5) | **PASS** | **PASS** | `B1-FRESH-INSTALL`: on the VM `/etc/webkit-runner/container` is absent after `setup` and the postinst flips (it would print "setup recorded that this host is a container" otherwise). Not tested: a positive container marker (setup rewrites it before the gate) |
+| SELinux sweep over the whole round | n/a | **PASS** | `AVC`: 41 records since the round began, all stock OS (`avc-summary.txt`); 0 name webkit/cronhub/launcher/python/task-exec |
+
+Both earlier findings are closed as far as this lab can show: F1 (the launcher now carries the runner group through a setup-managed drop-in that `--undo` removes) and F2 (the
+upgrade no longer stops half-configured). The earlier `HIDEPID` FAIL and `Q4-ENTRIES-REFUSE` behaviour are not reproduced on e412a18.
+
+Harness notes for this round (not product results): the first `RESET2` on Ubuntu FAILED because `setup --catalog-launcher --undo` on a host with a catalog entry refuses without
+`--no-restart` (documented, the step now passes it) and the `F2` step that followed was killed by PID and rerun; `proofs.jsonl` keeps that entry. Limits as before: TCG, one run per guest,
+stand-in center, unconfined service domain; Rocky 9 and the real backend remain NOT-RUN.

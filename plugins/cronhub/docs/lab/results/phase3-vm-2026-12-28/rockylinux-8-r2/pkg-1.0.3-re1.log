@@ -1,0 +1,46 @@
+Dependencies resolved.
+================================================================================
+ Package              Architecture  Version           Repository           Size
+================================================================================
+Reinstalling:
+ webkit-runner        x86_64        1.0.3-1           @commandline        6.7 M
+
+Transaction Summary
+================================================================================
+
+Total size: 6.7 M
+Installed size: 12 M
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Running scriptlet: webkit-runner-1.0.3-1.x86_64                           1/1 
+  Reinstalling     : webkit-runner-1.0.3-1.x86_64                           1/2 
+  Running scriptlet: webkit-runner-1.0.3-1.x86_64                           1/2 
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+warning: webkit-runner.service has BindPaths= [unprintable]. Catalog task units do not inherit it: a catalog entry that needs those mounts in the launcher model will not see them.
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [note] webkit-runner.service has BindPaths= [unprintable]; catalog task units do not inherit it
+  [PASS] catalog: 1 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is already installed
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+the running webkit-runner.service already has the unit's capability set: nothing to restart (--no-restart)
+webkit-runner: runner-user flip skipped: the operator rolled Phase 3 back ('/usr/local/bin/webkit-runner setup --runner-user --undo' left /etc/webkit-runner/runner-user.disabled), so this upgrade keeps the host on Phase 2. Run '/usr/local/bin/webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json' to re-enable Phase 3 (it removes the file)
+no attempt is in flight
+
+  Cleanup          : webkit-runner-1.0.3-1.x86_64                           2/2 
+  Running scriptlet: webkit-runner-1.0.3-1.x86_64                           2/2 
+  Verifying        : webkit-runner-1.0.3-1.x86_64                           1/2 
+  Verifying        : webkit-runner-1.0.3-1.x86_64                           2/2 
+
+Reinstalled:
+  webkit-runner-1.0.3-1.x86_64                                                  
+
+Complete!

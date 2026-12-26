@@ -1,0 +1,60 @@
+[  286.926094] ubuntu2004 systemd[1]: Reached target Sockets.
+[  286.929506] ubuntu2004 systemd[1]: Reached target Basic System.
+[  338.318932] ubuntu2004 systemd[902]: Reached target Sockets.
+[  338.323753] ubuntu2004 systemd[902]: Reached target Basic System.
+[  488.085539] ubuntu2004 systemd[1367]: Reached target Sockets.
+[  488.113165] ubuntu2004 systemd[1367]: Reached target Basic System.
+[  559.803053] ubuntu2004 systemd[1]: Reached target Multi-User System.
+[  628.463224] ubuntu2004 systemd[2163]: Reached target Sockets.
+[  628.465495] ubuntu2004 systemd[2163]: Reached target Basic System.
+[  859.532439] ubuntu2004 webkit-runner[2933]: 2026/12/26 02:11:05 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  859.768749] ubuntu2004 webkit-runner[2933]: 2026/12/26 02:11:06 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  864.518451] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:10 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+[  864.631807] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:11 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  864.699405] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:11 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  864.716661] ubuntu2004 webkit-runner[2933]: 2026/12/26 02:11:11 task launcher supports per-job memory limits: advertising memory_max/1
+[  864.730127] ubuntu2004 webkit-runner[2933]: 2026/12/26 02:11:11 task launcher available: managed scripts and root tasks are offered again
+[  873.591775] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:20 launcher: v=1 op=start attempt=0fc80988-92b6-4979-bc31-0d9106c30ad6 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  875.118738] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:21 launcher: v=1 op=stop attempt=0fc80988-92b6-4979-bc31-0d9106c30ad6 kind=- job=- account=- task=- outcome=ok
+[  882.971634] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:29 launcher: v=1 op=start attempt=a2e46171-2fd4-4404-893b-0b1ba84d2ed3 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  884.214095] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:30 launcher: v=1 op=stop attempt=a2e46171-2fd4-4404-893b-0b1ba84d2ed3 kind=- job=- account=- task=- outcome=ok
+[  890.850335] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:37 launcher: v=2 op=start attempt=a6316015-b3ec-4d2f-96d7-000703d6bcb9 kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[  892.235077] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:38 launcher: v=1 op=stop attempt=a6316015-b3ec-4d2f-96d7-000703d6bcb9 kind=- job=- account=- task=- outcome=ok
+[  894.982404] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:41 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  895.092917] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:11:41 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  902.455992] ubuntu2004 systemd[1]: systemd-tmpfiles-clean.service: Succeeded.
+[  925.378381] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:12:11 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  925.444850] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:12:11 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  958.143873] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:12:44 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  958.307215] ubuntu2004 webkit-runner[2960]: 2026/12/26 02:12:44 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  959.659304] ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+[  964.576617] ubuntu2004 webkit-runner[3260]: 2026/12/26 02:12:50 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+[  967.854308] ubuntu2004 groupadd[3312]: group added to /etc/group: name=webkit-runner, GID=998
+[  967.915639] ubuntu2004 groupadd[3312]: group added to /etc/gshadow: name=webkit-runner
+[  967.984910] ubuntu2004 groupadd[3312]: new group: name=webkit-runner, GID=998
+[  968.582365] ubuntu2004 useradd[3319]: new user: name=webkit-runner, UID=997, GID=998, home=/nonexistent, shell=/usr/sbin/nologin, from=none
+[  984.265976] ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+[  984.329497] ubuntu2004 systemd[1]: cronhub-task-launcher.socket: Succeeded.
+[  997.013331] ubuntu2004 webkit-runner[3379]: 2026/12/26 02:13:23 launcher: cannot read the systemd version (read unix @->/run/systemd/private: i/o timeout); using the systemd 239 property set
+[  997.047999] ubuntu2004 webkit-runner[3379]: 2026/12/26 02:13:23 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+[ 1000.497016] ubuntu2004 webkit-runner[3379]: 2026/12/26 02:13:26 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1000.709582] ubuntu2004 systemd[1]: cronhub-task-launcher.service: Succeeded.
+[ 1016.127932] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:13:42 launcher: cannot read the systemd version (read unix @->/run/systemd/private: i/o timeout); using the systemd 239 property set
+[ 1016.402909] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:13:42 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+[ 1017.120678] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:13:43 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1022.182845] ubuntu2004 systemd[1]: webkit-runner.service: Succeeded.
+[ 1027.652149] ubuntu2004 webkit-runner[3522]: 2026/12/26 02:13:54 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[ 1028.481561] ubuntu2004 webkit-runner[3522]: 2026/12/26 02:13:54 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[ 1028.832909] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:13:55 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1029.147977] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:13:55 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1029.183214] ubuntu2004 webkit-runner[3522]: 2026/12/26 02:13:55 task launcher supports per-job memory limits: advertising memory_max/1
+[ 1029.183214] ubuntu2004 webkit-runner[3522]: 2026/12/26 02:13:55 task launcher available: managed scripts and root tasks are offered again
+[ 1059.402286] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1059.503511] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1067.259585] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:33 launcher: v=1 op=start attempt=35d4d74b-2e44-4ffb-b5c6-b89bcce5a7a6 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[ 1071.271937] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:37 launcher: v=1 op=stop attempt=35d4d74b-2e44-4ffb-b5c6-b89bcce5a7a6 kind=- job=- account=- task=- outcome=ok
+[ 1078.827042] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:45 launcher: v=1 op=start attempt=7b3bcc23-2f24-4405-b7fc-05a405600d78 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[ 1080.381359] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:46 launcher: v=1 op=stop attempt=7b3bcc23-2f24-4405-b7fc-05a405600d78 kind=- job=- account=- task=- outcome=ok
+[ 1085.015209] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:51 launcher: v=2 op=start attempt=8af976d2-b66f-4ecc-b686-13c63297ba9f kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[ 1087.853223] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:54 launcher: v=1 op=stop attempt=8af976d2-b66f-4ecc-b686-13c63297ba9f kind=- job=- account=- task=- outcome=ok
+[ 1089.633983] ubuntu2004 webkit-runner[3439]: 2026/12/26 02:14:56 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok

@@ -1,0 +1,27 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following NEW packages will be installed:
+  webkit-runner
+0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+Need to get 0 B/6340 kB of archives.
+After this operation, 0 B of additional disk space will be used.
+Get:1 /opt/p3vm/pkg/webkit-runner_1.0.0_amd64.deb webkit-runner amd64 1.0.0 [6340 kB]
+Selecting previously unselected package webkit-runner.
+Preparing to unpack .../webkit-runner_1.0.0_amd64.deb ...
+Unpacking webkit-runner (1.0.0) ...
+Setting up webkit-runner (1.0.0) ...
+installed /etc/systemd/system/webkit-runner.service.d/05-record-container.conf (the container marker is refreshed at every runner start)
+Created symlink /etc/systemd/system/sockets.target.wants/cronhub-task-launcher.socket → /etc/systemd/system/cronhub-task-launcher.socket.
+this release refuses the in-process catalog model under systemd (outside containers), and this machine would run it: run `webkit-runner setup --catalog-launcher` (the Phase 2 switch). The running runner was not touched. The task launcher units were installed and enabled, which `webkit-runner setup --catalog-launcher` checks first; nothing was restarted. If the launcher was already running, `systemctl restart cronhub-task-launcher.service` first, so that the check sees this release's binary
+webkit-runner: setup installed the task launcher units and refused the in-process catalog model (see above); step 2b switches this host to the launcher model, and the install stops there if it cannot
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [PASS] launcher: units match this release, the socket is enabled and active (the launcher process starts on demand)
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [PASS] catalog: 1 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+installed /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf (empty CapabilityBoundingSet=) and reloaded systemd
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
+webkit-runner: runner-user flip skipped: this run just switched the host to Phase 2 (Q4: one phase per release); Phase 3 follows at the next upgrade

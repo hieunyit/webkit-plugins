@@ -277,4 +277,74 @@ step_avc() { # dontaudit is off (semodule -DB), so stock-OS noise shows too; the
     [ "$mine" = 0 ]; record AVC $? "SELinux $(getenforce), dontaudit off (semodule -DB), auditd active; AVC/USER_AVC/SELINUX_ERR records in /var/log/audit/audit.log*: $tot, since the lab started: $since; records naming webkit|cronhub|launcher|unconfined_service_t|python|labctl|task-exec: $mine. The $since records are stock-OS inherited-state denials (siginh/rlimitinh/noatsecure of sshd, NetworkManager hooks, useradd/groupadd, net_admin of polkitd/tmpfiles): avc-summary.txt"
   else record AVC 2 "no SELinux on this guest"; fi
 }
+
+# ---------------------------------------------------------------- follow-up round: the e412a18 tree (#71 fix round), packages 1.0.0 .. 1.0.3
+pkg_reinstall() { local v=$1 rc
+  if [ "$KIND" = deb ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall "$PK/webkit-runner_${v}_amd64.deb" > "$RES/pkg-$v-re$2.log" 2>&1; rc=$?
+  else dnf -y --disablerepo='*' reinstall "$PK/webkit-runner-$v-1.x86_64.rpm" > "$RES/pkg-$v-re$2.log" 2>&1; rc=$?; fi
+  echo $rc
+}
+phase_now() { echo "runner=$(runner_user) CapBnd=$(status_of CapBnd) p2drop=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) p3drop=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) user=$(getent passwd webkit-runner >/dev/null && echo yes || echo no) marker=$([ -e /etc/webkit-runner/runner-user.disabled ] && echo yes || echo no)"; }
+LGD=/etc/systemd/system/cronhub-task-launcher.service.d/20-runner-group.conf
+step_fresh() { # B1 and N5: a FRESH host (no earlier package, no units) with catalog entries and a runner.json; installs 1.0.0, starts the runner by hand, then upgrades to 1.0.1
+  local rc1 rc2 n a b ds
+  catalog_setup   # runner.json has a catalog entry; /usr/local/libexec/lab/p3cat
+  [ ! -e /usr/local/bin/webkit-runner ] && [ ! -e /etc/systemd/system/webkit-runner.service ]; local fresh=$?
+  rc1=$(pkg_install 1.0.0); ds=$(dpkg -s webkit-runner 2>/dev/null | grep '^Status' | tr '\n' ' ')
+  a=$(phase_now); local m1; m1=$(ls /etc/webkit-runner/container 2>&1 | head -1)
+  systemctl enable --now webkit-runner.service >/dev/null 2>&1; wait_runner; local w=$?
+  local r1; r1=$(runs_ok)
+  [ "$fresh" = 0 ] && [ "$rc1" = 0 ] && [ "$w" = 0 ] && [[ $(phase_now) == "runner=root CapBnd=0000000000000000 p2drop=yes"* ]] && runs_good "$r1"
+  record B1-FRESH-INSTALL $? "fresh host (no binary, no unit before; catalog entry in runner.json): install 1.0.0 rc=$rc1 ($ds); right after postinst: $a; N5 container marker /etc/webkit-runner/container: '$m1' (absent on a VM) and the postinst flipped Phase 2 (flip_gate read setup's verdict); runner started by hand: ready=$w, $(phase_now); runs: $r1; postinst lines: $(grep -E 'flip|Phase|container' "$RES/pkg-1.0.0.log" | cut -c1-160 | tr '\n' '|')"
+  local t2; t2=$(date +%s); rc2=$(pkg_install 1.0.1); wait_runner; n=$(starts_since "$t2"); b=$(runs_ok)
+  [ "$rc2" = 0 ] && [ "$n" = 1 ] && [[ $(phase_now) == "runner=webkit-runner CapBnd=0000000000000000 p2drop=yes p3drop=yes user=yes"* ]] && [ "$(stat -c %a:%U:%G /run/webkit-runner)" = "2750:webkit-runner:root" ] && runs_good "$b"
+  record B1-FRESH-UP2 $? "second upgrade 1.0.0 -> 1.0.1 rc=$rc2: runner restarts=$n, $(phase_now), /run/webkit-runner=$(stat -c '%a %U:%G' /run/webkit-runner); runs: $b"
+}
+step_reset2() { # back to Phase 1 (0.5.0, in-process catalog model, WITH the catalog entry), clean user/markers
+  systemctl stop webkit-runner.service
+  webkit-runner setup --runner-user --undo --config $CFG >> "$RES/steps.log" 2>&1; webkit-runner setup --catalog-launcher --undo --no-restart --config $CFG >> "$RES/steps.log" 2>&1
+  systemctl stop webkit-runner.service; chown -R root:root /var/lib/webkit-runner; chmod 0700 /var/lib/webkit-runner
+  rm -f /etc/webkit-runner/container /etc/webkit-runner/runner-user.disabled; userdel webkit-runner 2>/dev/null; groupdel webkit-runner 2>/dev/null
+  write_config ""; catalog_setup
+  local rc; rc=$(pkg_downgrade 0.5.0); systemctl restart cronhub-task-launcher.service; systemctl start webkit-runner.service; wait_runner
+  record RESET2 $([ "$rc" = 0 ] && [ "$(runner_user)" = root ] && [ "$(status_of CapBnd)" = 00000000000000e0 ]; echo $?) "Phase 1 host with a catalog entry: 0.5.0 rc=$rc, $(phase_now); entry in runner.json: $(grep -c '"c.p3"' $CFG); dropins: $(ls $UNITD | tr '\n' ' ')"
+}
+step_f2() { # F2: Phase 1 host WITH catalog entries straight to the e412a18 tree
+  local t1 rc ds n r rc2 n2
+  t1=$(date +%s); rc=$(pkg_install 1.0.2); ds=$(dpkg -s webkit-runner 2>/dev/null | grep '^Status' | tr '\n' ' '); wait_runner; n=$(starts_since "$t1"); r=$(runs_ok)
+  [ "$rc" = 0 ] && [[ $ds == *"install ok installed"* || $KIND = rpm ]] && [[ $(phase_now) == "runner=root CapBnd=0000000000000000 p2drop=yes p3drop=no user=no"* ]] && runs_good "$r"
+  record F2-UP1 $? "Phase 1 host with a catalog entry, 0.5.0 -> 1.0.2: rc=$rc, dpkg: $ds, restarts=$n, $(phase_now); runs: $r; postinst: $(grep -E 'refus|flip|Phase|fail' "$RES/pkg-1.0.2.log" | cut -c1-170 | tr '\n' '|')"
+  local t2; t2=$(date +%s); rc2=$(pkg_install 1.0.3); wait_runner; n2=$(starts_since "$t2"); r=$(runs_ok)
+  [ "$rc2" = 0 ] && [ "$n2" = 1 ] && [[ $(phase_now) == "runner=webkit-runner CapBnd=0000000000000000 p2drop=yes p3drop=yes user=yes"* ]] && runs_good "$r"
+  record F2-UP2 $? "next upgrade 1.0.2 -> 1.0.3 rc=$rc2: restarts=$n2, $(phase_now); runs: $r"
+}
+step_hidepid2() { # F1: gid exemption with the launcher drop-in; undo removes it; plain hidepid=2; then re-enable Phase 3
+  local gid r1 dropin gstat jn r2 plain msg crc
+  gid=$(getent group webkit-runner | cut -d: -f3); dropin=$([ -e $LGD ] && echo present || echo ABSENT); gstat=$(cat $LGD 2>/dev/null | tr '\n' ' ')
+  mount -o remount,hidepid=2,gid=$gid /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner; r1=$(runs_ok)
+  jn=$(journalctl -u cronhub-task-launcher -u webkit-runner --since '-4min' --no-pager -o cat | grep -c 'peer_refused')
+  runs_good "$r1" && [ "$dropin" = present ]
+  record F1-GID-EXEMPTION $? "Phase 3, $(findmnt -no OPTIONS /proc): 20-runner-group.conf $dropin ($gstat); launcher+runner restarted: $r1; peer_refused lines in 4 min: $jn"
+  mount -o remount,hidepid=0,gid=0 /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner
+  mount -o remount,hidepid=2 /proc; systemctl restart webkit-runner.service; sleep 4
+  msg=$(journalctl -u webkit-runner.service --since '-1min' --no-pager -o cat | grep -i 'proc_hidepid' | tail -1 | cut -c1-260); webkit-runner setup --runner-user --check --config $CFG > "$RES/hidepid2-check.txt" 2>&1; crc=$?
+  [ -n "$msg" ] && [ "$crc" != 0 ]; record F1-PLAIN $? "plain $(findmnt -no OPTIONS /proc): runner journal: '$msg'; setup --runner-user --check rc=$crc: $(grep -i hidepid "$RES/hidepid2-check.txt" | head -1 | cut -c1-200)"
+  mount -o remount,hidepid=0,gid=0 /proc; systemctl restart webkit-runner.service; wait_runner
+  log webkit-runner setup --runner-user --undo --config $CFG; wait_runner
+  local gone la; gone=$([ -e $LGD ] && echo STILL-THERE || echo gone); la=$(systemctl is-active cronhub-task-launcher.service cronhub-task-launcher.socket | tr '\n' ' '); r2=$(runs_ok)
+  [ "$gone" = gone ] && runs_good "$r2"; record F1-UNDO $? "after setup --runner-user --undo: 20-runner-group.conf $gone; launcher/socket active: $la; $(phase_now); runs: $r2"
+  log webkit-runner setup --runner-user --config $CFG; systemctl restart webkit-runner.service; wait_runner
+}
+step_n4() { # N2: rollback sticks across an upgrade, an explicit setup --runner-user lifts it
+  local mk mkst rc msg r
+  [[ $(phase_now) == *"runner=webkit-runner"* ]] || { log webkit-runner setup --runner-user --config $CFG; systemctl restart webkit-runner.service; wait_runner; }
+  log webkit-runner setup --runner-user --undo --config $CFG; wait_runner
+  mk=$([ -e /etc/webkit-runner/runner-user.disabled ] && echo present || echo ABSENT); mkst=$(stat -c '%a %U:%G' /etc/webkit-runner/runner-user.disabled 2>&1)
+  rc=$(pkg_reinstall 1.0.3 1); wait_runner; msg=$(grep -c 'runner-user flip skipped: the operator rolled Phase 3 back' "$RES/pkg-1.0.3-re1.log"); r=$(runs_ok)
+  [ "$mk" = present ] && [ "$rc" = 0 ] && [ "$msg" = 1 ] && [[ $(phase_now) == "runner=root"*"p3drop=no user=yes marker=yes" ]] && runs_good "$r"
+  record N2-STICKS $? "after --undo: runner-user.disabled $mk ($mkst); package re-run (1.0.3 reinstall) rc=$rc: skip message count=$msg, $(phase_now); runs: $r"
+  log webkit-runner setup --runner-user --config $CFG; systemctl restart webkit-runner.service; wait_runner; r=$(runs_ok)
+  [[ $(phase_now) == "runner=webkit-runner"*"p3drop=yes user=yes marker=no" ]] && runs_good "$r"
+  record N2-LIFTED $? "explicit setup --runner-user: $(phase_now); runs: $r"
+}
 for s in "${STEPS[@]}"; do "step_${s//-/_}"; done
