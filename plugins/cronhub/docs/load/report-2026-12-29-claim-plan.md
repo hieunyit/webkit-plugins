@@ -36,8 +36,8 @@ buffers and 1.1-2.0 ms. So the open-work effect is reproduced, the three multi-h
 ## Fix
 
 Migrations `00032_attempt_runner.sql` (nullable `execution_attempts.runner_id`, catalog-only; open attempts backfilled),
-`00033_attempt_runner_backfill.sql` (no transaction: one `UPDATE` gives every remaining row its `runner_id`; 91 014 rows took
-5.3 s here and rewrite the whole table once, so it grows until vacuum), `00034_attempts_open_by_runner.sql`
+`00033_attempt_runner_backfill.sql` (no transaction: 16 UUID-range `UPDATE`s give every remaining row its `runner_id`; as one statement 91 014 rows took
+5.3 s here and rewrite the whole table once, so the table and its indexes grow until vacuum: no HOT updates; 200 000 rows measured at 8.6 s, 119 MB WAL, table 24 to 48 MB), `00034_attempts_open_by_runner.sql`
 (`(runner_id, status) WHERE finished_at IS NULL`, CONCURRENTLY). The backfill must precede the statistics the planner reads:
 with the finished history left NULL (`null_frac` about 0.996) the estimate for `runner_id IS NULL` is "almost every row" and
 the plan goes back to history-sized shapes (measured below). The ledger insert and the load generator's incident seed set

@@ -95,8 +95,9 @@ func (h *longRunHarness) seedClaimHistory(executions int, nullRunner bool) {
  SELECT gen_random_uuid(), tid, `+runnerExpr+`, 1, CASE WHEN random()<0.95 THEN 'succeeded' ELSE 'failed' END, ts+interval '2 s', ts+interval '4 s' FROM tg`, executions)
 }
 
-// backfillSQL is the Up part of migration 00033, so the test runs the statement the upgrade runs.
-func backfillSQL(t *testing.T) string {
+// backfillSQL is the Up part of migration 00033 (sixteen UPDATE statements; the extended protocol takes one at a time, so
+// they are returned separately), so the test runs the statements the upgrade runs.
+func backfillSQL(t *testing.T) []string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("migrations", "00033_attempt_runner_backfill.sql"))
 	if err != nil {
@@ -109,7 +110,16 @@ func backfillSQL(t *testing.T) string {
 			sql = append(sql, l)
 		}
 	}
-	return strings.Join(sql, "\n")
+	var stmts []string
+	for _, st := range strings.Split(strings.Join(sql, "\n"), ";") {
+		if st = strings.TrimSpace(st); st != "" {
+			stmts = append(stmts, st)
+		}
+	}
+	if len(stmts) != 16 {
+		t.Fatalf("migration 00033 has %d statements, want 16 UUID ranges", len(stmts))
+	}
+	return stmts
 }
 
 // The candidate list must start at the runner's own open attempts, and the unfinished list must not walk the runner's
@@ -162,7 +172,9 @@ func TestClaimPlanStartsAtTheRunnersOpenAttempts(t *testing.T) {
 		}
 	}
 	check("history runner_id NULL (after 00032)", false)
-	h.exec(backfillSQL(t))
+	for _, st := range backfillSQL(t) {
+		h.exec(st)
+	}
 	check("after 00033", true)
 }
 
