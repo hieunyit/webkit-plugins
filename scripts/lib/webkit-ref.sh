@@ -67,7 +67,7 @@ webkit_fetch() {
 			[[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
 			full="$(curl -fsSL -H 'Accept: application/vnd.github+json' "${auth[@]}" \
 				"https://api.github.com/repos/${repo_path}/commits/${ref}" 2>/dev/null |
-				sed -n 's/^  "sha": "\([0-9a-f]\{40\}\)".*/\1/p' | head -1)"
+				sed -n 's/^  "sha": "\([0-9a-f]\{40\}\)".*/\1/p' | head -1 || true)"
 		fi
 		if [[ -z "${full:-}" ]] || ! git -C "$dir" fetch -q --depth 1 origin "$full"; then
 			echo "webkit-ref: cannot fetch '$ref' from $repo" >&2

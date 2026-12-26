@@ -192,9 +192,14 @@ probe_offline() {
 	for h in $(printf '%s\n' "${hosts[@]}" | sort -u); do
 		echo "127.0.0.1 $h" | sudo_cmd tee -a /etc/hosts >/dev/null
 	done
+	# Use Webkit's syntax directive only when its dockerfile frontend is among the images this job loaded, so the
+	# cached frontend is proven used offline; a job without it (postgres only) probes plain FROM.
+	local syntax_line=''
 	for ref in "${refs[@]}"; do
-		# Same syntax directive as Webkit's Dockerfile so the cached dockerfile frontend is proven used offline.
-		printf '# syntax=%s\nFROM %s\n' "$syntax_ref" "$ref" > "$dir/Dockerfile"
+		if [[ "$ref" == "$syntax_ref" ]]; then syntax_line="# syntax=$syntax_ref"$'\n'; fi
+	done
+	for ref in "${refs[@]}"; do
+		printf '%sFROM %s\n' "$syntax_line" "$ref" > "$dir/Dockerfile"
 		if ! docker build --quiet --no-cache -f "$dir/Dockerfile" "$dir" >/dev/null 2>"$dir/err"; then
 			err "offline probe failed for $ref: BuildKit still needs the registry"
 			cat "$dir/err" >&2
