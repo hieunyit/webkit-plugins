@@ -398,9 +398,9 @@ func record(ctx context.Context, tx pgx.Tx, r Request, now time.Time, online boo
         SELECT gen_random_uuid(),$1,r.id,r.name,$2,$3,$4,s.revision_id
         FROM unnest($5::uuid[],$6::uuid[]) AS s(runner_id,revision_id)
         JOIN cronhub.runners r ON r.id=s.runner_id
-        RETURNING id
-    ) INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status,not_after)
-      SELECT gen_random_uuid(),id,1,'queued',$7 FROM snapshots`, id, r.ScopeID, p.env, r.JobID, targets.ids, targets.revisions, nullableTime(r.NotAfter))
+        RETURNING id,runner_id
+    ) INSERT INTO cronhub.execution_attempts (id,target_id,runner_id,attempt_no,status,not_after)
+      SELECT gen_random_uuid(),id,runner_id,1,'queued',$7 FROM snapshots`, id, r.ScopeID, p.env, r.JobID, targets.ids, targets.revisions, nullableTime(r.NotAfter))
 	if err != nil {
 		return uuid.Nil, false, err
 	}

@@ -1,0 +1,29 @@
+# Every container image that a CI job pulls or builds FROM, one place for all pins.
+# Format: <group> <ref>   ('#' starts a comment). <ref> must be spelled EXACTLY as it appears in the
+# Dockerfile / compose file / workflow that uses it; `scripts/ci/docker-images.sh verify` fails when a
+# checked file uses a ref that is not listed here (so the CI image cache cannot go silently stale).
+#
+# Groups (a job restores only the groups it needs, see .github/workflows/test.yml):
+#   postgres  service database for the backend and webkit-host-frontend jobs
+#   webkit    base images and `# syntax=` frontend of the staged Webkit deploy/Dockerfile (webkit-host and e2e jobs)
+#   compose   images of docker-compose.test.yml (webkit-host and e2e jobs)
+#   runner    base images of plugins/cronhub/cmd/webkit-runner/Dockerfile (e2e job)
+#
+# To bump a pin: edit the line here AND the file that uses it in the same PR. For the webkit group the
+# source of truth is deploy/Dockerfile at the Webkit ref pinned in plugins/cronhub/go.mod; when that pin
+# moves and the Dockerfile digests change, the staging step fails with the refs to add here.
+# Tag-only refs (compose and runner groups) are cached per calendar month so a moved tag is picked up.
+
+postgres public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+
+webkit   public.ecr.aws/docker/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+webkit   public.ecr.aws/docker/library/golang:1.26-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c
+webkit   docker/dockerfile:1.7
+webkit   gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+
+compose  postgres:16
+compose  redis:7.2-alpine
+compose  axllent/mailpit:v1.21
+
+runner   golang:1.26
+runner   debian:bookworm-slim

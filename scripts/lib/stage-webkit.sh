@@ -8,6 +8,10 @@
 stage_webkit_host() {
 	local plugin_root="$1" webkit_repo="$2" webkit_ref="$3" webkit_root="$4"
 	webkit_fetch "$webkit_repo" "$webkit_ref" "$webkit_root"
+	# In CI every base image of the staged Webkit Dockerfile must be in the image cache list (scripts/ci/docker-images.txt).
+	if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+		"$(cd "$(dirname "${BASH_SOURCE[0]}")/../ci" && pwd)/docker-images.sh" verify "$webkit_root/deploy/Dockerfile"
+	fi
 	mkdir -p "$webkit_root/plugins/cronhub"
 	tar -C "$plugin_root" \
 		--exclude=.git --exclude=frontend/node_modules --exclude=frontend/dist \
