@@ -1,0 +1,39 @@
+Package platform-python-pip-9.0.3-24.el8.rocky.0.noarch is already installed.
+Package python3-setuptools-39.2.0-7.el8.noarch is already installed.
+Dependencies resolved.
+================================================================================
+ Package     Arch   Version                                  Repository    Size
+================================================================================
+Installing:
+ python3-pip noarch 9.0.3-24.el8.rocky.0                     @commandline  20 k
+ python36    x86_64 3.6.8-39.module+el8.10.0+1910+234ad790   @commandline  18 k
+ strace      x86_64 5.18-2.1.el8_10                          @commandline 1.4 M
+
+Transaction Summary
+================================================================================
+Install  3 Packages
+
+Total size: 1.4 M
+Installed size: 2.9 M
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Installing       : python3-pip-9.0.3-24.el8.rocky.0.noarch                1/3 
+  Installing       : python36-3.6.8-39.module+el8.10.0+1910+234ad790.x86_   2/3 
+  Running scriptlet: python36-3.6.8-39.module+el8.10.0+1910+234ad790.x86_   2/3 
+  Installing       : strace-5.18-2.1.el8_10.x86_64                          3/3 
+  Running scriptlet: strace-5.18-2.1.el8_10.x86_64                          3/3 
+  Verifying        : python36-3.6.8-39.module+el8.10.0+1910+234ad790.x86_   1/3 
+  Verifying        : python3-pip-9.0.3-24.el8.rocky.0.noarch                2/3 
+  Verifying        : strace-5.18-2.1.el8_10.x86_64                          3/3 
+
+Installed:
+  python3-pip-9.0.3-24.el8.rocky.0.noarch                                       
+  python36-3.6.8-39.module+el8.10.0+1910+234ad790.x86_64                        
+  strace-5.18-2.1.el8_10.x86_64                                                 
+
+Complete!

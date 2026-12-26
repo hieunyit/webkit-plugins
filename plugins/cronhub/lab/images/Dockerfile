@@ -12,10 +12,10 @@ RUN set -eux; \
         rm -f /etc/apt/sources.list.d/*; \
       fi; \
       apt-get update; \
-      apt-get install -y --no-install-recommends systemd systemd-sysv dbus python3 procps util-linux iproute2 ca-certificates bash; \
+      apt-get install -y --no-install-recommends systemd systemd-sysv dbus python3 procps util-linux iproute2 ca-certificates bash acl; \
       rm -rf /var/lib/apt/lists/*; \
     elif command -v dnf >/dev/null; then \
-      dnf -y --setopt=timeout=30 --setopt=retries=5 install systemd dbus dbus-daemon python3 procps-ng util-linux iproute shadow-utils findutils; \
+      dnf -y --setopt=timeout=30 --setopt=retries=5 install systemd dbus dbus-daemon python3 procps-ng util-linux iproute shadow-utils findutils acl; \
       dnf clean all; \
     else echo "unsupported base" >&2; exit 1; fi; \
     useradd -m -s /bin/sh labuser; \

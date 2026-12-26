@@ -21,6 +21,17 @@ type postinstRun struct {
 	// config is runner.json (it exists only when the test asked for it); osrelease stands for /etc/os-release.
 	config    string
 	osrelease string
+	// marker stands for /etc/webkit-runner/container (what setup records), machineID for /etc/machine-id, disabled for
+	// /etc/webkit-runner/runner-user.disabled.
+	marker, machineID, disabled string
+}
+
+// setContainerMarker is what plain `setup` leaves on a container host (the stub binary writes nothing).
+func (r *postinstRun) setContainerMarker(kind, id string) {
+	r.t.Helper()
+	if err := os.WriteFile(r.marker, []byte(markerText(kind, id)), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 func (r *postinstRun) setDistro(id, version string) {
@@ -28,6 +39,33 @@ func (r *postinstRun) setDistro(id, version string) {
 	text := "ID=" + id + "\nVERSION_ID=\"" + version + "\"\n"
 	if err := os.WriteFile(r.osrelease, []byte(text), 0o644); err != nil {
 		r.t.Fatal(err)
+	}
+}
+
+// phase2DropIn installs (or removes) the file the Phase 3 gate looks for.
+func (r *postinstRun) phase2DropIn(present bool) {
+	r.t.Helper()
+	d := filepath.Join(r.dir, "units", "webkit-runner.service.d")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	p := filepath.Join(d, "10-catalog-launcher.conf")
+	if !present {
+		_ = os.Remove(p)
+		return
+	}
+	if err := os.WriteFile(p, []byte("[Service]\n"), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// removeTool takes a stub off PATH (the machine has no such command).
+func (r *postinstRun) removeTool(names ...string) {
+	r.t.Helper()
+	for _, n := range names {
+		if err := os.Remove(filepath.Join(r.dir, "bin", n)); err != nil {
+			r.t.Fatal(err)
+		}
 	}
 }
 
@@ -41,9 +79,22 @@ func (r *postinstRun) setConfig(text string) {
 func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
 	t.Helper()
 	dir := t.TempDir()
-	r := &postinstRun{t: t, dir: dir, env: []string{"PATH=" + filepath.Join(dir, "bin") + ":/usr/bin:/bin", "LOG=" + filepath.Join(dir, "log")}}
-	if err := os.Mkdir(filepath.Join(dir, "bin"), 0o755); err != nil {
-		t.Fatal(err)
+	// PATH holds only the stubs and the real tools the script uses, so that a user-management tool of the machine
+	// that runs the tests (useradd in /usr/sbin, say) can never be found, and "no useradd" can be tested.
+	r := &postinstRun{t: t, dir: dir, env: []string{"PATH=" + filepath.Join(dir, "bin") + ":" + filepath.Join(dir, "sys"), "LOG=" + filepath.Join(dir, "log")}}
+	for _, d := range []string{"bin", "sys"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tool := range []string{"grep", "sed", "cat", "find"} {
+		real, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(dir, "sys", tool)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	stub := func(path, body string) {
 		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
@@ -64,10 +115,24 @@ exit 0
 	// Not a container unless the test says so. Not logged: it is a probe, not a step.
 	stub(filepath.Join(dir, "bin", "systemd-detect-virt"), `[ "${STUB_CONTAINER:-0}" = 1 ]
 `)
+	// The user database: the stub answers from the environment, and the creation tools log (and, when asked, fail).
+	// `getent` is a probe and is not logged; the creation of the group and the user is.
+	stub(filepath.Join(dir, "bin", "getent"), `case "$1" in
+group) [ "${STUB_GROUP_EXISTS:-0}" = 1 ] ;;
+passwd) [ "${STUB_USER_EXISTS:-0}" = 1 ] ;;
+*) exit 2 ;;
+esac
+`)
+	for _, tool := range []string{"groupadd", "useradd", "addgroup", "adduser"} {
+		stub(filepath.Join(dir, "bin", tool), `echo "`+tool+` $*" >> "$LOG"
+exit "${STUB_`+strings.ToUpper(tool)+`_RC:-${STUB_ADD_RC:-0}}"
+`)
+	}
 	binary := filepath.Join(dir, "webkit-runner")
 	stub(binary, `echo "runner $*" >> "$LOG"
 case "$1 $2" in
-"setup --catalog-launcher") exit "${STUB_FLIP_RC:-0}" ;;
+"setup --catalog-launcher") [ -z "${STUB_FLIP_CREATES:-}" ] || : > "$STUB_FLIP_CREATES"; exit "${STUB_FLIP_RC:-0}" ;;
+"setup --runner-user") exit "${STUB_USER_FLIP_RC:-0}" ;;
 esac
 case "$1" in
 setup) exit "${STUB_SETUP_RC:-0}" ;;
@@ -83,6 +148,10 @@ exit 0
 	}
 	r.config = config
 	r.osrelease = filepath.Join(dir, "os-release")
+	r.marker, r.machineID, r.disabled = filepath.Join(dir, "container"), filepath.Join(dir, "machine-id"), filepath.Join(dir, "runner-user.disabled")
+	if err := os.WriteFile(r.machineID, []byte(testMachineID+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r.setDistro("ubuntu", "22.04")
 	data, err := os.ReadFile("packaging/postinst")
 	if err != nil {
@@ -90,7 +159,9 @@ exit 0
 	}
 	script := string(data)
 	for old, repl := range map[string]string{"binary=/usr/local/bin/webkit-runner": "binary=" + binary, "config=/etc/webkit-runner/runner.json": "config=" + config,
-		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "dockerenv=/.dockerenv": "dockerenv=" + filepath.Join(dir, "dockerenv")} {
+		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "unitdir=/etc/systemd/system": "unitdir=" + filepath.Join(dir, "units"),
+		"sbinpath=/usr/sbin:/sbin": "sbinpath=", "nologin_default=/usr/sbin/nologin": "nologin_default=NOLOGIN", "container_marker=/etc/webkit-runner/container": "container_marker=" + r.marker,
+		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled} {
 		if !strings.Contains(script, old) {
 			t.Fatalf("postinst no longer has %q: update the harness", old)
 		}
@@ -280,8 +351,8 @@ func TestPostinstFlipSkipConditions(t *testing.T) {
 		wanted  string
 	}{
 		"catalog_exec pinned to in_process": {func(r *postinstRun) { r.setConfig(`{"execution": {"catalog_exec" :  "in_process"}}`) }, nil, "operator opt-out"},
-		"container":                         {nil, []string{"STUB_CONTAINER=1"}, "container"},
-		"dockerenv file":                    {func(r *postinstRun) { _ = os.WriteFile(filepath.Join(r.dir, "dockerenv"), nil, 0o644) }, nil, "container"},
+		"container by setup marker":         {func(r *postinstRun) { r.setContainerMarker("lxc", testMachineID) }, nil, "container"},
+		"docker image by setup marker":      {func(r *postinstRun) { r.setContainerMarker("docker", testMachineID) }, nil, "container"},
 		"unsupported distro":                {func(r *postinstRun) { r.setDistro("ubuntu", "18.04") }, nil, "ubuntu:18.04 is not in the list"},
 		"unsupported distro id":             {func(r *postinstRun) { r.setDistro("fedora", "40") }, nil, "fedora:40 is not in the list"},
 		"debian 10":                         {func(r *postinstRun) { r.setDistro("debian", "10") }, nil, "debian:10"},

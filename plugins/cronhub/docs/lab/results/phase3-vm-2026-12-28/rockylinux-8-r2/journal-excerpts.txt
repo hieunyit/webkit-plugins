@@ -1,0 +1,150 @@
+Dec 26 03:18:08.865007 rocky8 webkit-runner[14766]: 2026/12/26 03:18:08 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:20:30.436034 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:20:30.517071 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:20:30.619325 rocky8 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 03:20:30.620323 rocky8 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 03:20:30.817267 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 03:20:30.943116 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 03:20:31.169798 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:20:32.113854 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:20:32.269722 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:20:32.468427 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:20:46.922081 rocky8 webkit-runner[15007]: 2026/12/26 03:20:46 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 03:22:18.918897 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:22:19.099405 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:22:19.637102 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:22:23.631066 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:22:23.802341 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:22:24.292283 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:22:27.853131 rocky8 webkit-runner[15171]: 2026/12/26 03:22:27 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:22:57.818897 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:22:57.971044 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:22:58.287762 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:23:00.013035 rocky8 webkit-runner[15209]: Usage of setup:
+Dec 26 03:23:02.315787 rocky8 webkit-runner[15207]: 2026/12/26 03:23:02 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:23:03.286182 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:23:04.616283 rocky8 webkit-runner[15216]: 2026/12/26 03:23:04 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:23:04.616283 rocky8 webkit-runner[15216]: 2026/12/26 03:23:04 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:24:33.183320 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:24:33.322910 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:24:34.062129 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:24:37.905207 rocky8 webkit-runner[15365]: 2026/12/26 03:24:37 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:24:57.632913 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:24:58.732247 rocky8 webkit-runner[15433]: 2026/12/26 03:24:58 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:24:58.732247 rocky8 webkit-runner[15433]: 2026/12/26 03:24:58 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:28:04.997278 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:28:05.226884 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:28:05.686368 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:28:10.601130 rocky8 webkit-runner[15696]: 2026/12/26 03:28:10 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:28:37.842066 rocky8 webkit-runner[15433]: 2026/12/26 03:28:37 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 26 03:28:39.300983 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:28:39.424524 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:28:39.705775 rocky8 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 03:28:39.707730 rocky8 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 03:28:40.103316 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 03:28:40.343019 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 03:28:40.679833 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:28:55.240090 rocky8 webkit-runner[15801]: 2026/12/26 03:28:55 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 03:28:56.971092 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:28:57.108331 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:28:57.443111 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:29:12.413816 rocky8 webkit-runner[15831]: 2026/12/26 03:29:12 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 03:29:14.792216 rocky8 webkit-runner[15433]: 2026/12/26 03:29:14 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:29:26.359208 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:29:27.688944 rocky8 webkit-runner[15888]: 2026/12/26 03:29:27 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:29:27.688944 rocky8 webkit-runner[15888]: 2026/12/26 03:29:27 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:31:46.388005 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:31:46.488040 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:31:46.937926 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:31:52.870831 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:31:53.067080 rocky8 webkit-runner[16092]: 2026/12/26 03:31:53 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:31:54.036035 rocky8 webkit-runner[16104]: 2026/12/26 03:31:54 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:31:54.036035 rocky8 webkit-runner[16104]: 2026/12/26 03:31:54 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:33:35.356898 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:33:35.447369 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:33:35.702991 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:33:40.353052 rocky8 webkit-runner[16242]: 2026/12/26 03:33:40 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:33:41.127193 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:33:41.881746 rocky8 webkit-runner[16254]: 2026/12/26 03:33:41 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:33:41.881746 rocky8 webkit-runner[16254]: 2026/12/26 03:33:41 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:33:50.514915 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:33:50.896268 rocky8 webkit-runner[16288]: 2026/12/26 03:33:50 proc_hidepid: /proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): it cannot see the task helpers it must authenticate. Mount /proc with gid=<the webkit-runner group id> (and 
+Dec 26 03:34:05.158973 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:34:05.844801 rocky8 webkit-runner[16339]: 2026/12/26 03:34:05 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:34:05.844801 rocky8 webkit-runner[16339]: 2026/12/26 03:34:05 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:34:24.460386 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:34:24.606997 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:34:24.730404 rocky8 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 03:34:24.732038 rocky8 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 03:34:24.917714 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 03:34:25.018380 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 03:34:25.257075 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:34:25.967375 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:34:26.030243 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:34:26.184201 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:34:29.007850 rocky8 webkit-runner[16412]: 2026/12/26 03:34:28 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:34:30.634306 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:34:31.206902 rocky8 webkit-runner[16422]: 2026/12/26 03:34:31 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:34:31.206902 rocky8 webkit-runner[16422]: 2026/12/26 03:34:31 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:36:07.221767 rocky8 webkit-runner[16422]: 2026/12/26 03:36:07 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 26 03:36:11.881117 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:36:11.954008 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:36:12.087319 rocky8 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 03:36:12.088364 rocky8 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 03:36:12.286281 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 03:36:12.443956 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 03:36:12.498914 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:36:24.216566 rocky8 webkit-runner[16611]: 2026/12/26 03:36:24 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 03:36:24.763289 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:36:24.923383 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:36:25.343300 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:36:38.589144 rocky8 webkit-runner[16642]: 2026/12/26 03:36:38 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:36:38.958726 rocky8 webkit-runner[16422]: 2026/12/26 03:36:38 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:36:47.228082 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:36:48.608028 rocky8 webkit-runner[16688]: 2026/12/26 03:36:48 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:36:48.608028 rocky8 webkit-runner[16688]: 2026/12/26 03:36:48 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:36:53.049099 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:36:53.908094 rocky8 webkit-runner[16709]: 2026/12/26 03:36:53 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:36:53.908094 rocky8 webkit-runner[16709]: 2026/12/26 03:36:53 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:37:15.417556 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:37:15.527420 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:37:15.643202 rocky8 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 03:37:15.644302 rocky8 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 03:37:15.861778 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 03:37:15.937773 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 03:37:16.114961 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:37:16.566339 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:37:16.627414 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:37:16.698303 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:37:20.843013 rocky8 webkit-runner[16797]: 2026/12/26 03:37:20 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:37:22.163312 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:37:23.084220 rocky8 webkit-runner[16807]: 2026/12/26 03:37:23 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:37:23.084220 rocky8 webkit-runner[16807]: 2026/12/26 03:37:23 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:38:44.739024 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:38:44.913106 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:38:45.701779 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:38:50.305322 rocky8 webkit-runner[16905]: 2026/12/26 03:38:50 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:38:59.743295 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:39:00.954318 rocky8 webkit-runner[16950]: 2026/12/26 03:39:00 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:39:00.954318 rocky8 webkit-runner[16950]: 2026/12/26 03:39:00 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:41:07.009414 rocky8 webkit-runner[16950]: 2026/12/26 03:41:06 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 26 03:41:07.972940 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:41:08.087720 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:41:08.208045 rocky8 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 03:41:08.209281 rocky8 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 03:41:08.409376 rocky8 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 03:41:08.660842 rocky8 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 03:41:09.008056 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:41:24.521278 rocky8 webkit-runner[17177]: 2026/12/26 03:41:24 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 03:41:24.949070 rocky8 systemd[1]: Stopping CronHub task launcher...
+Dec 26 03:41:25.189953 rocky8 systemd[1]: Stopped CronHub task launcher.
+Dec 26 03:41:25.992101 rocky8 systemd[1]: Started CronHub task launcher.
+Dec 26 03:41:36.562254 rocky8 webkit-runner[17207]: 2026/12/26 03:41:36 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+Dec 26 03:41:37.388739 rocky8 webkit-runner[16950]: 2026/12/26 03:41:37 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:41:44.423343 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:41:45.531894 rocky8 webkit-runner[17253]: 2026/12/26 03:41:45 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:41:45.531894 rocky8 webkit-runner[17253]: 2026/12/26 03:41:45 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:41:49.903204 rocky8 systemd[1]: Started Webkit CronHub runner.
+Dec 26 03:41:50.613135 rocky8 webkit-runner[17275]: 2026/12/26 03:41:50 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 03:41:50.613135 rocky8 webkit-runner[17275]: 2026/12/26 03:41:50 task launcher available: managed scripts and root tasks are offered again
+Dec 26 03:43:35.024765 rocky8 sudo[17454]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/bin/bash -c '#012cd /results#012cp center/renewals.jsonl /results/renewals.jsonl 2>/dev/null#012journalctl --no-pager -o short-precise | grep -E "peer_refused|proc_hidepid|credential renewal|Started Webkit Cro

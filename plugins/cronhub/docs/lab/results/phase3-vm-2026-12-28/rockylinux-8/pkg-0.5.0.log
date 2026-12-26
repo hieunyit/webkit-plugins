@@ -1,0 +1,31 @@
+Dependencies resolved.
+================================================================================
+ Package              Architecture  Version           Repository           Size
+================================================================================
+Installing:
+ webkit-runner        x86_64        0.5.0-1           @commandline        6.0 M
+
+Transaction Summary
+================================================================================
+Install  1 Package
+
+Total size: 6.0 M
+Installed size: 12 M
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Installing       : webkit-runner-0.5.0-1.x86_64                           1/1 
+  Running scriptlet: webkit-runner-0.5.0-1.x86_64                           1/1 
+Created symlink /etc/systemd/system/sockets.target.wants/cronhub-task-launcher.socket → /etc/systemd/system/cronhub-task-launcher.socket.
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+
+  Verifying        : webkit-runner-0.5.0-1.x86_64                           1/1 
+
+Installed:
+  webkit-runner-0.5.0-1.x86_64                                                  
+
+Complete!

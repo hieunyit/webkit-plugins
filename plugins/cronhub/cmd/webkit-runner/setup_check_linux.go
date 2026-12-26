@@ -22,14 +22,18 @@ import (
 
 // setupDeps are the host interfaces of setup; tests replace them.
 type setupDeps struct {
-	unitDir   string
-	systemctl func(args ...string) error
-	show      func(property, unit string) (string, error) // `systemctl show -p property --value unit`
-	readFile  func(path string) ([]byte, error)
-	stat      func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
-	procDir   string                                 // "/proc"
-	binary    string                                 // the unit's ExecStart= binary
-	selfExe   func() (string, error)                 // the binary that runs this setup (may differ from binary)
+	// containerMarker is where plain setup records that the host is a container (catalogmodel_linux.go); "" records nothing.
+	containerMarker string
+	// containerDropIn: plain setup installs the drop-in that refreshes the marker at every runner start (the real host).
+	containerDropIn bool
+	unitDir         string
+	systemctl       func(args ...string) error
+	show            func(property, unit string) (string, error) // `systemctl show -p property --value unit`
+	readFile        func(path string) ([]byte, error)
+	stat            func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
+	procDir         string                                 // "/proc"
+	binary          string                                 // the unit's ExecStart= binary
+	selfExe         func() (string, error)                 // the binary that runs this setup (may differ from binary)
 	// The launcher's process image is transient right after a restart (see launcherBinaryProblem): the wait uses these.
 	// nil means the real clock, os.Readlink and time.Sleep.
 	now      func() time.Time
@@ -50,6 +54,9 @@ type setupDeps struct {
 	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
 	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
 	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
+	// runnerUserDisabled is the marker that `setup --runner-user --undo` leaves and `setup --runner-user` removes
+	// (setup_runneruser_linux.go); "" handles none (unit tests of other things).
+	runnerUserDisabled string
 }
 
 // expectedSocketText is the launcher socket unit that setup keeps: the runner-group variant while the Phase 3 drop-in is
@@ -323,7 +330,7 @@ func launcherBinaryProblem(deps setupDeps) (problem, note string) {
 }
 
 // launcherBinaryOnce is one reading. transient is true when a later reading may differ: the process image is
-// unreadable or is not the installed binary.
+// missing or is not the installed binary. A permission error on the image is final (transient false).
 func launcherBinaryOnce(deps setupDeps) (problem, note string, transient bool) {
 	pidText, err := deps.show("MainPID", launcherServiceUnit)
 	if err != nil {
@@ -339,6 +346,11 @@ func launcherBinaryOnce(deps setupDeps) (problem, note string, transient bool) {
 	exe := filepath.Join(deps.procDir, pid, "exe")
 	running, err := deps.stat(exe)
 	if err != nil {
+		// A permission error is final: a non-root `--check` can never read root's /proc/PID/exe, and waiting would not
+		// change that. Only a missing or not-yet-matching image (the systemd 255 executor window) is worth the wait.
+		if errors.Is(err, fs.ErrPermission) {
+			return fmt.Sprintf("cannot read the executable of launcher process %s (permission denied: run --check as root): %v", pid, err), "", false
+		}
 		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), "", true
 	}
 	installed, err := deps.stat(deps.binary)

@@ -336,19 +336,33 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	return caps, profile
 }
 
+// rootWithheldOrder is the precedence when several causes hold at once; the runner reports the first that holds
+// (managed-scripts.md 4.3). The rule: a cause that blocks every root job (scripts and catalog entries) ranks above one
+// that blocks root scripts only, so the single reported cause always blocks every job the incident cites.
+//  1. deny_root: an explicit administrator act (the kill switch file); it blocks all root work.
+//  2. memory_cap_unknown: blocks all root work (scripts and root catalog entries, usableFor(true)).
+//  3. root_dir_refused: blocks root scripts only; root catalog entries stay advertised (scriptrun_linux.go applies
+//     refused.rootDir only to scripts), so it must not mask a cause that also withholds the catalog entries.
+var rootWithheldOrder = []struct {
+	cause string
+	holds func(r *runner, denyRoot bool) bool
+}{
+	{rootWithheldDenyRoot, func(_ *runner, denyRoot bool) bool { return denyRoot }},
+	{rootWithheldMemoryCap, func(r *runner, _ bool) bool { return r.managed.capUnknownRoot.Load() }},
+	{rootWithheldRootDir, func(r *runner, _ bool) bool { return r.config.refused.rootDir != "" }},
+}
+
 // rootWithheld says why a machine that opted in to root and whose launcher works still offers none, or "" (root is
 // offered, never was, or the launcher is down: profile.launcher false says that one). Several causes at once report
-// the one the administrator can see first: the kill switch, then the refused directory, then the memory cap.
+// the first of rootWithheldOrder.
 func (r *runner) rootWithheld(launcher, denyRoot bool) string {
-	switch {
-	case r.config.Execution.AllowRoot == nil || !launcher:
+	if r.config.Execution.AllowRoot == nil || !launcher {
 		return ""
-	case denyRoot:
-		return rootWithheldDenyRoot
-	case r.config.refused.rootDir != "":
-		return rootWithheldRootDir
-	case r.managed.capUnknownRoot.Load():
-		return rootWithheldMemoryCap
+	}
+	for _, c := range rootWithheldOrder {
+		if c.holds(r, denyRoot) {
+			return c.cause
+		}
 	}
 	return ""
 }

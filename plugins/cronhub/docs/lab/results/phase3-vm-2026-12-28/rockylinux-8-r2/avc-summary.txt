@@ -1,0 +1,14 @@
+      4 { siginh } sss_cache unconfined_u:unconfined_r:useradd_t:s0-s0:c0.c1023 process
+      4 { siginh } sss_cache unconfined_u:unconfined_r:groupadd_t:s0-s0:c0.c1023 process
+      4 { rlimitinh } sss_cache unconfined_u:unconfined_r:useradd_t:s0-s0:c0.c1023 process
+      4 { rlimitinh } sss_cache unconfined_u:unconfined_r:groupadd_t:s0-s0:c0.c1023 process
+      4 { noatsecure } useradd unconfined_u:unconfined_r:useradd_t:s0-s0:c0.c1023 process
+      4 { noatsecure } groupadd unconfined_u:unconfined_r:groupadd_t:s0-s0:c0.c1023 process
+      4 { net_admin } useradd unconfined_u:unconfined_r:useradd_t:s0-s0:c0.c1023 capability
+      4 { net_admin } groupadd unconfined_u:unconfined_r:groupadd_t:s0-s0:c0.c1023 capability
+      2 { siginh } unix_chkpwd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+      2 { rlimitinh } unix_chkpwd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+      2 { noatsecure } sshd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+      1 { siginh } unix_chkpwd system_u:system_r:init_t:s0 process
+      1 { siginh } systemd system_u:system_r:init_t:s0 process
+      1 { siginh } sh system_u:system_r:init_t:s0 process

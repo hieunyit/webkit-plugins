@@ -1,9 +1,10 @@
 # ADR: Runner privilege — no setuid capabilities in the network-facing runner
 
-**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1). Phase 1
-in progress: sub-PRs 1 (`launcher/2`, helper pinning, the `catalog_exec` opt-in) and 2 (packaging and setup) implemented; the Phase 2
-mechanism (model selection by `CAP_SETUID`, `setup --catalog-launcher` and `--undo`) implemented, and the default flip
-done in `postinst` 2026-12-25 (pending release), see §3.4 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+**Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1; OQ1–OQ3 and
+the system-container exemption owner-approved 2026-12-25, §4). Phase 1 and Phase 2 are implemented (the Phase 2 default flip
+is wired in `postinst`, pending release, §3.4). **Phase 3 (Option B) is implemented as sub-PRs 3A to 3D and unreleased:** 3A to
+3C are merged or mergeable as inert code, and 3D (the `postinst` step and the `in_process` refusal) merges without the
+release gate OQ2 (gate dropped by the owner on 2026-12-25; no release until the owner cuts one), §3.5 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -812,6 +813,50 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     `migrate-state --to-user`.
   - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,
     `STATE-REFUSE`, `ROLLBACK`, `UPGRADE`) stop skipping and become runnable.
+- **3D (release wiring): built; merges without the OQ2 gate.** The owner dropped the gate on 2026-12-25: 3D merges once the
+  independent review and the Phase 3 VM lab are green, with no 30-day wait after the Phase 2 release. Nothing in it is inert
+  after the merge, so the merge is still not a release: no tag until the owner says so. Checklist: `docs/release/phase3-notes.md`.
+  - `packaging/postinst` step 2c, after the Phase 2 flip and before the single drain probe and restart: when the Phase 2
+    drop-in is installed, and the shared `flip_gate` passes (runner.json exists and does not pin `in_process`, not a
+    container, a distribution of the lab list, systemd 239 or later), it creates the group and user `webkit-runner`
+    idempotently (`useradd`/`groupadd`, else `adduser`/`addgroup`; system uid, `--no-create-home`, home `/nonexistent`,
+    shell `nologin`, no other group) and runs `webkit-runner setup --runner-user --no-restart`. A skip, a failed
+    creation or a failed flip prints why and never fails the install; the host stays on Phase 2 (setup takes back what it
+    wrote, and the user is harmless). The user is not created on a host that fails a gate.
+  - The runner refuses `in_process` when it has catalog entries, is not in a container and its own cgroup is the unit's (the
+    last path component is `webkit-runner.service`, so a custom `Slice=` counts; on cgroup v1 the `name=systemd` line is read;
+    exit status 8, in `RestartPreventExitStatus=`). The container exemption is decided (§4) and has **one signal**: plain
+    `setup`, which runs as root outside the sandbox, records the verdict (`/run/systemd/container`, `/.dockerenv`, or
+    `container=` in PID 1's environment) in `/etc/webkit-runner/container` (root-owned, 0644; the container type on the first line and the content of `/etc/machine-id` on the second, so the runner ignores a marker that came along in a cloned image) and
+    removes the file on a host that is not a container; setup fails if it cannot write it for a container. The runner reads the file
+    with the trusted-file rules (root-owned regular file, not writable by others, root-owned directories), so a non-root runner
+    cannot forge it, plus `/.dockerenv` for the image. The live signals cannot be used inside the unit (`/run/systemd` is hidden,
+    `/proc/1/environ` needs ptrace access, and system containers have no `/.dockerenv`). A missing or untrusted marker means
+    "not a container" (fail closed). Setup's own gate uses the same verdict it has just recorded. **The marker is refreshed at every
+    runner start:** plain `setup` installs the drop-in `webkit-runner.service.d/05-record-container.conf` with
+    `ExecStartPre=-+/usr/local/bin/webkit-runner setup --record-container`. The `+` runs it as root outside the sandbox, so a
+    cloned, re-templated or machine-id-regenerated container has a current marker before the runner reads it; the `-` means a
+    failing refresh never blocks the start (the marker is then stale or missing and the fail-closed rules apply). The hidden
+    `--record-container` only computes the verdict and syncs the marker: it calls no `systemctl`, loads no `runner.json`,
+    is idempotent and quiet when the marker is current, and exits non-zero (ignored by the `-`) when it cannot write it. The drop-in
+    sets no `ReadWritePaths=`, user or capability, so the Phase 2 and Phase 3 checks and the launcher signals ignore it. The
+    machine-id binding is kept as defence in depth: it covers the one case the refresh cannot, a clone whose refresh failed. The switch is a build-time setting (`refuseInProcessUnderSystemd`, true in this
+    release), not a check of the Phase 3 drop-in: a drop-in check would leave exactly the hosts that did not flip (pinned
+    `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
+    is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or
+    no pin while the unit still holds `CAP_SETUID`; a failing `systemctl show` counts as "holds"), so `postinst` stops before it
+    restarts anything and the old runner keeps running. That failing `setup` is the expected straggler outcome.
+    `setup --catalog-launcher --undo` is refused for such a machine unless `--no-restart` is given (the downgrade path) or
+    `runner.json` pins `"launcher"`, because its restart would run into the refusal.
+  - The fleet-view straggler query (formerly the OQ2 gate) uses the same population: runners **with catalog entries** that do not advertise `catalog_launcher/1`,
+    excluding containers.
+  - `setup --runner-user` adopts an existing `webkit-runner` account only if it is a plain locked system account (nologin or
+    false shell, shadow password `!`/`*`, uid below `UID_MIN`, home `/nonexistent` or none, a group without listed members and
+    not the primary group of another account); otherwise the check fails and `postinst` leaves the host on Phase 2.
+  - `postinst` runs the Phase 3 step only in a run of its own: a host whose Phase 2 drop-in this run has just installed
+    gets Phase 3 at the next upgrade (Q4: one phase per release). Known minor case: if a first run flipped Phase 2 and then
+    failed later (so `dpkg --configure -a` re-runs the script), the re-run finds the drop-in already there and does Phase 3 in
+    the same upgrade. That is accepted: both flips are checked and reversible.
 
 ## 4. Owner decisions
 
@@ -822,7 +867,7 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | Q1 | Is the task launcher **required on every systemd machine that runs catalog tasks**? This changes D9/D10, under which the launcher is installed only on opt-in. Consequence: a launcher outage stops catalog work too, not only scripts and root. | **Yes** (approved). The launcher is socket-activated and has no network. Its outage is visible: `task_launcher/1` is withdrawn while `catalog_launcher/1` stays, and the incident is extended by Q6. |
 | Q2 | Hosts that cannot run the launcher (the container image, systemd < 239): keep the in-process catalog path there, or drop catalog support? | **Keep it for the container image only** (approved), selected explicitly and refused under systemd from Phase 3. Document that the container must not mount the host's `/run`, `/proc` or PID namespace. Unsupported for systemd < 239 (already outside the host table). |
 | Q3 | Is a **dedicated system user** `webkit-runner` acceptable on every machine (created by `postinst` or the README step, never added to other groups)? | **Yes** (approved), fixed name, no login shell, no home. Whether the uid is fixed is Q12. |
-| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each, **at least 30 days** between Phase 2 and Phase 3. The fleet view (§3.1) shows who is still on `in_process`. Phase 3 releases when none are left, or on a fixed date the owner sets. |
+| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each (the 30-day wait between Phase 2 and Phase 3 was dropped with OQ2; the one-release separation stays, enforced in `postinst`). The fleet view (§3.1) shows who is still on `in_process`; it is no longer a release condition. Phase 3 is released when the owner says so. |
 | Q5 | Catalog tasks' writable paths and limits move from runner-unit overrides to `runner.json` (per-entry `read_write_paths`). What memory limit applies? | **Changed by the owner (2026-12-24).** Writable paths as proposed. The 1 GiB, no-swap default is rejected. For scripts and catalog, root and non-root: default `MemoryMax=` is 80 % of host RAM (computed at run time; an admin may set a fixed cap in `runner.json`), swap allowed, and a per-job `memory_max` in the revision, approved like other fields and capped by the machine. Delivered by a separate PR; Phase 2 waits for it (§2.1). |
 | Q6 | Add the capability `catalog_launcher/1` and extend `runner_launcher_unavailable` to catalog targets (backend change, no migration)? | **Yes** (approved), in Phase 1. |
 | Q7 | If Phase 3 (B) slips, is Phase 2 (A) an acceptable long-term state? | **Yes, temporarily** (approved). PID 1 signals, T25(b)(c) and host-secret reads stay documented residuals until B. |
@@ -838,7 +883,13 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
   change of the base unit. `User=` moves into the base unit in a later release.
 - **OQ2: release gate.** Phase 3 is released when the fleet view shows no `in_process` runner, at least 30 days after the
   Phase 2 release, and the Phase 3 lab is green. A fallback date applies only if one machine blocks for more than 2 weeks.
-  Enforced in 3D (`postinst`), not by `setup --runner-user`.
+  Enforced in 3D (`postinst`), not by `setup --runner-user`. **Superseded (owner, later on 2026-12-25): the gate is dropped.**
+  3D and the Phase 3 lab merge once the independent review and the VM lab are green; there is no 30-day wait and no fleet-view
+  condition. Phase 3 still comes only on the upgrade after Phase 2 (Q4), and nothing is released until the owner says so.
+- **Containers and the `in_process` refusal (owner, 2026-12-25).** Hosts where `systemd-detect-virt --container` reports a
+  container, system containers (LXC, LXD, Proxmox, nspawn) as well as the container image, stay `in_process`. They are exempt
+  from the runtime refusal and from the early failure of `setup`, and are **not counted** as stragglers in the fleet view. The refusal
+  and the straggler count both concern only runners with catalog entries (a runner without entries never runs a catalog task).
 - **OQ3: `migrate-state` on the default directory.** Allowed, as a repair tool, with the same refusals (the unit inactive).
 
 ## 5. Effect on the threat rows of managed-scripts.md §10
@@ -853,6 +904,16 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | **T25** reach around the hiding | (a) subset of 3 caps, (b), (c) open | (a) narrowed to empty-set root services; (b), (c) open; host secret reads possible | (a), (b) closed; (c) closed unless the user is added to a socket's group; abstract unix sockets depend on each daemon's own peer check; no host secret reads |
 | **T26** PID reuse below Linux 6.5 | Open; residual a uid 0 process in the expected cgroup | Unchanged | Launcher side **effectively closed**: the only process with the runner uid in the runner cgroup is the runner, and a reused root PID reports uid 0 (refused after the migration window). Exec side unchanged: open below 6.5, closed by `SO_PEERPIDFD`. |
 | **T10** runner process compromise | Root-equivalent on every host | Root-equivalent where (b)/(c) or empty-set root services exist. Otherwise: host secret reads, and denial of service against root daemons and PID 1 (rescue, power off, reboot; present today) | Bounded by the opt-in: catalog entries at will; root and scripts only where `allow_root`/`managed_scripts` are set (T21). |
+
+**A root pre-start step inside the runner unit (3D).** The drop-in `05-record-container.conf` adds `ExecStartPre=-+` to
+`webkit-runner.service`, so a root process, outside the sandbox and with full privilege, now runs before every runner start.
+It is not a new attack surface for the runner, and the unit-management rows above are unchanged, because its only inputs are
+root-controlled: the drop-in itself (`/etc/systemd/system`, root-owned), `/etc` and `/run/systemd/container` (root-owned), PID 1's
+environment, the systemd environment of the unit, and the root-owned `/usr/local/bin/webkit-runner`. It reads no file the runner
+user can write and takes no argument from `runner.json`, the state directory or the runner's own output; it writes only
+`/etc/webkit-runner/container`, with a fixed name, atomically, 0644. A compromised runner can neither change the drop-in nor
+the binary (both would need root), and a failing step never blocks the start (`-`). The runner treats the file it produces as
+untrusted unless root-owned, not group- or world-writable and bound to the machine's `/etc/machine-id`.
 
 **Residuals after B:** a launcher compromise is still root (T20). A compromised runner can still run any configured
 catalog entry, and any root or script work within the machine's opt-in, outside the center's schedule. T26 is open
