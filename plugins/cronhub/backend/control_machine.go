@@ -518,19 +518,28 @@ func (errCredentialRenewed) Error() string { return "cronhub: machine credential
 // serialized with every other claim of the runner by the binding row lock, so they sit in the outer query with the
 // recheck of the locked row. They read unf, the runner's unfinished attempts, computed once: asking per candidate for the
 // (job, runner) pair walks the pair's whole history (docs/load/claim-plan-2026-12-24.md, B3 section). A variable so a test can add a synchronization hook to cand.
-var claimQuery = `WITH cand AS MATERIALIZED (
+//
+// mine is the runner's open attempts (migrations 00032-00034: attempts.runner_id and the partial index attempts_open_by_runner),
+// read once and used for the candidate list, the unfinished list and the lease count, so none of them walks the status index
+// of the whole table or the runner's target history. The second branch (runner_id IS NULL) keeps an open attempt written by a
+// replica on the previous build visible; the target's runner is still checked against $1 everywhere (t.runner_id, ot.runner_id),
+// so a NULL row of another runner is never offered. A later release drops that branch and makes the column NOT NULL.
+var claimQuery = `WITH mine AS MATERIALIZED (
+ SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id=$1 AND finished_at IS NULL
+ UNION ALL
+ SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id IS NULL AND finished_at IS NULL),
+cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
- FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
+ FROM mine a JOIN cronhub.execution_targets t ON t.id=a.target_id
  JOIN cronhub.job_executions e ON e.id=t.execution_id
- WHERE (a.runner_id=$1 OR a.runner_id IS NULL) AND a.finished_at IS NULL AND t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
+ WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
  AND ((a.status='queued' AND (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc<=clock_timestamp())
       AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
                                   ELSE (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
       OR (a.status='claimed' AND a.lease_until>clock_timestamp()))),
-ua AS MATERIALIZED (SELECT id,target_id,status,lease_until FROM cronhub.execution_attempts WHERE (runner_id=$1 OR runner_id IS NULL) AND finished_at IS NULL),
 unf AS MATERIALIZED (
  SELECT oa.id,oa.status,oa.lease_until,ot.job_id,oe.created_at
- FROM ua oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
+ FROM mine oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
  JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
  WHERE ot.runner_id=$1)
 SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind,
@@ -554,9 +563,9 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
                   AND (unf.status='unknown' OR (unf.status<>'claimed' AND unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))
       AND (SELECT count(*) FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
                   AND (unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel))
- AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
+ AND (SELECT count(*) FROM mine other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 JOIN cronhub.job_revisions orev ON orev.id=ot.revision_id
-                WHERE (other.runner_id=$1 OR other.runner_id IS NULL) AND other.finished_at IS NULL AND ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int
+                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int
  ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`
 
 // heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when

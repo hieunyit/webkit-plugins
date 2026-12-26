@@ -334,14 +334,14 @@ WITH bound AS (
   INSERT INTO cronhub.execution_targets (id, execution_id, job_id, runner_id, runner_name, scope_id, env, revision_id)
   SELECT gen_random_uuid(), ex.id, ex.job_id, rn.id, rn.name, ex.scope_id, ex.env, ex.revision_id
   FROM ex JOIN cronhub.job_revisions r ON r.id=ex.revision_id CROSS JOIN LATERAL unnest(r.target_ids) AS tid(id) JOIN cronhub.runners rn ON rn.id=tid.id
-  RETURNING id, execution_id, scope_id
+  RETURNING id, execution_id, scope_id, runner_id
 ), at AS (
-  SELECT tg.id AS target_id, ex.scheduled_for_utc AS t, (abs(hashtextextended(tg.id::text, 1)) % 100000) / 100000.0 AS roll,
+  SELECT tg.id AS target_id, tg.runner_id, ex.scheduled_for_utc AS t, (abs(hashtextextended(tg.id::text, 1)) % 100000) / 100000.0 AS roll,
          (abs(hashtextextended(tg.id::text, 2)) % 40) + 1 AS secs
   FROM tg JOIN ex ON ex.id=tg.execution_id
 ), ins AS (
-  INSERT INTO cronhub.execution_attempts (id, target_id, attempt_no, version, status, lease_until, started_at, finished_at)
-  SELECT gen_random_uuid(), target_id, 1, 2,
+  INSERT INTO cronhub.execution_attempts (id, target_id, runner_id, attempt_no, version, status, lease_until, started_at, finished_at)
+  SELECT gen_random_uuid(), target_id, runner_id, 1, 2,
          CASE WHEN roll < 0.0001 THEN 'unknown' WHEN roll < 0.90 THEN 'succeeded' WHEN roll < 0.94 THEN 'failed' WHEN roll < 0.96 THEN 'missed'
               WHEN roll < 0.975 THEN 'timed_out' WHEN roll < 0.99 THEN 'skipped_overlap' ELSE 'succeeded' END,
          CASE WHEN roll < 0.0001 THEN t + interval '3 minutes' END,

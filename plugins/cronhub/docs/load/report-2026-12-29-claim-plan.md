@@ -35,32 +35,75 @@ buffers and 1.1-2.0 ms. So the open-work effect is reproduced, the three multi-h
 
 ## Fix
 
-Migrations `00032_attempt_runner.sql` (nullable `execution_attempts.runner_id`, catalog-only; open attempts backfilled) and
-`00033_attempts_open_by_runner.sql` (`(runner_id, status) WHERE finished_at IS NULL`, CONCURRENTLY, own file). The ledger
-insert sets `runner_id`. In `claimQuery`, `cand`, the `ua` list and the lease-count subquery start from
-`(runner_id = $1 OR runner_id IS NULL) AND finished_at IS NULL`; the NULL half keeps attempts written by a replica still on
-the previous build visible during a rolling upgrade (it is empty afterwards). Semantics, outer re-check and lock clauses are
-unchanged. Cost is now the runner's own open attempts whatever the rest of the system holds, so the choice between generic and
-custom no longer decides between a cheap and an expensive shape. Test: `TestClaimReadsOnlyTheRunnersOpenAttempts`
-(`claim_plan_db_test.go`) checks `runner_id` is filled, the generic plan reads `attempts_open_by_runner` and not
-`attempts_by_status`, and offers the right runner its attempt.
+Migrations `00032_attempt_runner.sql` (nullable `execution_attempts.runner_id`, catalog-only; open attempts backfilled),
+`00033_attempt_runner_backfill.sql` (no transaction: one `UPDATE` gives every remaining row its `runner_id`; 91 014 rows took
+5.3 s here and rewrite the whole table once, so it grows until vacuum), `00034_attempts_open_by_runner.sql`
+(`(runner_id, status) WHERE finished_at IS NULL`, CONCURRENTLY). The backfill must precede the statistics the planner reads:
+with the finished history left NULL (`null_frac` about 0.996) the estimate for `runner_id IS NULL` is "almost every row" and
+the plan goes back to history-sized shapes (measured below). The ledger insert and the load generator's incident seed set
+`runner_id`.
 
-## Before / after (same data, same session, EXPLAIN ANALYZE, last of 6)
+`claimQuery` reads a `mine` CTE once: the runner's open attempts (`runner_id = $1 AND finished_at IS NULL`, `UNION ALL` the
+`runner_id IS NULL` branch for rows written by a replica on the previous build). The candidate list, the unfinished list and the
+lease count read `mine`; every target-runner check (`t.runner_id = $1`, `ot.runner_id = $1`), the outer re-check and the lock
+clauses are unchanged, so a NULL row of runner A is offered to A only (test). Statement semantics are unchanged; the candidate
+list no longer reads `attempts_by_status` and no CTE walks the runner's target history once the backfill has run.
 
-| open attempts (all runners) | before buffers / exec ms | after buffers / exec ms |
-|---|---|---|
-| 0 | 8 / 0.37-0.58 | 4 / 0.41-0.67 |
-| 300 (one burst) | 1 791 / 4.3-4.4 | 51 / 0.83-1.56 |
-| 1 500 | 6 461 / 15.3-15.5 | 144 / 1.20-1.67 |
+After the last replica is upgraded the 00033 `UPDATE` should be run once more (old replicas may leave open rows with NULL), and
+a later release should drop the NULL branch and set the column NOT NULL (README upgrade notes). Until then the NULL branch's
+estimate depends on how many open NULL rows exist; with none it is one row.
 
-Planning is unchanged by the fix (custom 10 ms, generic 0.07-0.15 ms): the fix removes the penalty of a bad choice, it does not
-force the generic plan.
+## Before / after
+
+Same seeded database (26 000 executions, 90 714 attempts and targets, 300 runners, 34 jobs; runner with at most about one
+open attempt per scenario row, five for the 1 500 row), `EXPLAIN (ANALYZE, BUFFERS)`, last of six executions in one session,
+`old` = origin/master statement, `v1` = the first version of this change (`OR runner_id IS NULL`, previous commit), `new` =
+this commit. Buffers are the Limit node's shared hits. Custom plans pay 9-13 ms of planning each call; generic plans 0.05-0.17 ms
+(planning does not depend on the statement version).
+
+(a) History NULL, as after 00032 only (open rows backfilled):
+
+| open attempts, all runners | old | v1 | new |
+|---|---|---|---|
+| 0 | 7 buf, 0.31-0.44 ms | 3 buf, 0.30-0.38 ms | 6 buf, 0.37-0.76 ms |
+| 300 | 1 446 buf, 3.9-4.2 ms | 250 buf, 1.3-1.8 ms | 240 buf, 1.1-2.1 ms |
+| 1 500 | 6 358 buf, 7.6-14.3 ms | 376 buf, 2.8-3.4 ms | 304 buf, 1.5-1.9 ms |
+
+The plan under (a) is only partly good: the NULL branch is estimated at about 315 rows, so it reads the finished_at-only index
+and `unf` hash-joins the runner's target history (about 200 of the 240 buffers). That is why 00033 is part of the fix.
+
+(b) After 00033 (history backfilled, `VACUUM ANALYZE`):
+
+| open attempts, all runners | old | v1 | new |
+|---|---|---|---|
+| 0 | 17 buf, 0.37-0.45 ms | 6 buf, 0.33-0.56 ms | 4 buf, 0.44-0.72 ms |
+| 300 | 2 162 buf, 3.4-7.4 ms | 80 buf, 0.9-1.5 ms | 43 buf, 0.88-1.0 ms |
+| 1 500 | 7 831 buf, 14.9-15.0 ms | 145 buf, 0.7-1.3 ms | 127 buf, 0.85-1.85 ms |
+
+Generic and custom plans have the same shape (and buffers) in every row. The old statement scales with the open attempts of
+every runner; the new one with the runner's own open attempts (the 127 buffers at "1 500" are about six open attempts of the
+runner, not the whole system) and no longer with the ledger age.
+
+## Tests
+
+`TestClaimPlanStartsAtTheRunnersOpenAttempts` (`claim_plan_db_test.go`): 60 runners, 3 jobs, 8 000 executions of finished
+history, ledger-written open attempts, `VACUUM ANALYZE`, no `enable_seqscan` setting; it prepares the statement, plans
+`EXPLAIN EXECUTE` under `force_generic_plan` and asserts on the plan nodes under `CTE mine` (index scan on
+`attempts_open_by_runner` with `runner_id = $1`), `CTE cand` (starts at `mine`, no `attempts_by_status`) and, after the 00033
+statement (read from the migration file), `CTE unf` (no `targets_by_runner`). It runs in the history-NULL state and after the
+backfill. `TestClaimNullRunnerAttemptIsOfferedOnlyToItsRunner`: an open attempt with NULL `runner_id` is offered to its runner
+and never to another. Checked: the plan test FAILS against origin/master's `claimQuery` (swapped in locally; four assertion
+failures at the history-NULL and after-00033 steps) and passes with this commit; the NULL-half test also passes on the old
+statement (it guards the new branch, not the old behaviour).
 
 ## Limits
 
-* One container, one box shared with other work; absolute times are indicative, buffers are not.
-* The flip and the history-driven baseline growth were not reproduced; the soak should be re-run (or `claim-drift` re-sampled) to
-  see the three phases disappear. The lease count and `unf` still join `execution_targets` by primary key per open attempt.
-* A migration step adds one nullable column and one partial index on the busiest table (no rewrite). Down drops both.
-* Not done: pruning of the ledger, a deadline for Manual attempts, `plan_cache_mode` per statement.
-* Table access for a runner with thousands of its own open attempts is still proportional to them.
+* One container, one shared host; absolute times indicative, buffers solid.
+* The three spontaneous flips and the history-driven baseline growth were not reproduced (a 25 min, 300-runner simulation
+  through the real statement stayed on the generic plan and showed only burst spikes). That planning of 4-11 ms per call is a
+  non-adopted generic plan is consistent with the soak numbers but not observed as a flip. The fix removes the cost penalty of the
+  choice (all plans now start at the runner's open attempts); a soak re-run is needed to confirm.
+* Timings in (a) and (b) use a runner with 0-6 open attempts; a runner holding thousands of its own is still proportional to them.
+* The cost of 00033 on a large ledger (every row rewritten) was measured only at 91 k rows; vacuum after it is the DBA's call.
+* Not done: pruning, a deadline for Manual attempts, per-statement `plan_cache_mode`; mixed-fleet rolling upgrade not run
+  (the NULL branch is covered by a unit test only); Down migrations not exercised beyond the guard's syntax checks.
