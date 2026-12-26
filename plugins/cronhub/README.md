@@ -222,8 +222,9 @@ first in one short transaction per batch: lease renewals, online claims, attempt
 events, attempts, targets, the execution. A batch is capped by attempts (1 500, the real cost of a delete), not by
 executions, because a fan-out execution can hold thousands of attempts and a statement over 10 s is cancelled by the
 database; an execution larger than that is cut into slices of whole targets over several transactions. A pass keeps taking
-batches for up to 10 seconds, so the drain follows the database speed (a backlog after the upgrade drains over several
-5 minute passes). `FOR UPDATE SKIP LOCKED` keeps two sweepers from conflicting.
+batches for up to 10 seconds, so the drain follows the database speed: about 9 000 attempts per pass, 2.6 million a day,
+about 1.8 times the growth of 1 000 runners ticking every minute (measured on a 2 CPU container with full child rows; see the
+pilot runbook). A backlog after the upgrade drains over several 5 minute passes. `FOR UPDATE SKIP LOCKED` keeps two sweepers from conflicting.
 
 - Unfinished work is never deleted however old it is: an execution with a queued, claimed, running, cancel-requested or
   unknown attempt, or a target with no attempt yet, stays whole. An `unknown` attempt stays until someone reconciles it,
@@ -231,8 +232,13 @@ batches for up to 10 seconds, so the drain follows the database speed (a backlog
 - Audit records are not touched (Webkit's policy). Log archives keep their own 30 day expiry (logstore); incident state
   keeps 25 h; resolved incidents and root first-start records are kept.
 - After the 30 days an execution id in an old incident's detail, in a bookmark or in an audit entry no longer resolves: the
-  execution page and the log routes answer 404, the history and dashboard lists simply no longer show the run. The daily executions dataset covers at most 30 days, the
-  retention. A Local runner that replays a report of a tick older than 30 days gets `duplicate` and nothing is written.
+  execution page and the log routes answer 404, the history and dashboard lists simply no longer show the run. The daily executions dataset (`cronhub.execution_daily`) covers at most 30 days, the retention: a request for 31 days is
+  `out_of_range` (it was 31 days before).
+- A Local report of a tick older than 30 days (a replay of one already deleted, or a first report that arrives that late)
+  is answered `duplicate` so the runner clears its spool, and is dropped: no execution, no attempt, no `root_first_starts`
+  row, so a root run in it opens no `root_new_digest` incident. What remains is one audit entry
+  `machine_local_report_expired` (job, revision, event id, tick time, outcome, the `run_as` the runner reported and, from
+  the revision, the root mark or script digest; never the report body) and one warning log line with the key `reason`.
 - Migration 00035 adds two indexes (`CONCURRENTLY`) for the age scan and the rerun reference.
 
 ## Current limitations
@@ -270,4 +276,4 @@ batches for up to 10 seconds, so the drain follows the database speed (a backlog
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `cab6066` (master after PR #183 per-job lease `module.JobHandler.Lease` and PR #184 two-transaction machine request with migration `202612291000`, on top of PR #178 Redis stream entry release backoff, #171 jobs tick alignment and Redis dispatch claim takeover, #175 `module.NoReplayStore()`, #176 machine-auth DB cost); the harness checks out the same commit.
 - The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.
-- Upgrade notes (ledger retention, migration 00035): two indexes built `CONCURRENTLY` on `job_executions` (no transaction, additive). Server first; no runner change, no API change, no `plugin.yaml` change (no new approval). The first passes after the upgrade delete everything older than 30 days in batches, so expect extra write load on `cronhub.*` for the first hours on a long-lived database. Rolling back to a build without the sweep is safe: the rows already deleted are gone, nothing else changes.
+- Upgrade notes (ledger retention, migration 00035): two indexes built `CONCURRENTLY` on `job_executions` (no transaction, additive). Server first; no runner change, no API change, no `plugin.yaml` change (no new approval). The first passes after the upgrade delete everything older than 30 days in batches, so expect extra write load on `cronhub.*` for the first hours on a long-lived database. The `cronhub.execution_daily` dataset now accepts at most 30 days (it was 31): a client that asks for 31 gets `out_of_range`. Rolling back to a build without the sweep is safe: the rows already deleted are gone, nothing else changes.

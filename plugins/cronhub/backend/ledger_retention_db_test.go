@@ -314,8 +314,8 @@ func TestArchiveReconcilePrunesTheLedger(t *testing.T) {
 	}
 }
 
-// synthetic builds an old execution with n targets, one attempt each in the given state, plus an event and a result per
-// finished attempt, straight in SQL (a fan-out of hundreds of runners is not worth hundreds of enrollments). An
+// synthetic builds an old execution with n targets, one attempt each in the given state, plus child rows per
+// finished attempt (every child table), straight in SQL (a fan-out of hundreds of runners is not worth hundreds of enrollments). An
 // unfinished state ('unknown', 'cancel_requested') has a lease and no finished_at.
 func (h *longRunHarness) synthetic(job, rev uuid.UUID, n int, status string, created time.Time, finished *time.Time) uuid.UUID {
 	h.t.Helper()
@@ -334,8 +334,20 @@ func (h *longRunHarness) synthetic(job, rev uuid.UUID, n int, status string, cre
  SELECT gen_random_uuid(),t.id,1,$2,$3::timestamptz,$4::timestamptz,$5::timestamptz FROM cronhub.execution_targets t WHERE t.execution_id=$1`,
 		id, status, lease, created, finished)
 	if finished != nil {
-		h.exec(`INSERT INTO cronhub.execution_events (attempt_id,source_id,version,status,occurred_at,received_at)
- SELECT a.id,gen_random_uuid(),2,'succeeded',$2,$2 FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, id, created)
+		// Every child table, as a real run leaves it: three events, a claim, a result, four log chunks, two renewals.
+		for v := 2; v <= 4; v++ {
+			h.exec(`INSERT INTO cronhub.execution_events (attempt_id,source_id,version,status,occurred_at,received_at)
+ SELECT a.id,gen_random_uuid(),$3,'running',$2,$2 FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, id, created, v)
+		}
+		h.exec(`INSERT INTO cronhub.online_claims (attempt_id,generation) SELECT a.id,1 FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, id)
+		for i := 0; i < 4; i++ {
+			h.exec(`INSERT INTO cronhub.attempt_log_chunks (attempt_id,event_id,seq,output)
+ SELECT a.id,gen_random_uuid(),$2,'x' FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, id, i)
+		}
+		for i := 1; i <= 2; i++ {
+			h.exec(`INSERT INTO cronhub.attempt_lease_renewals (attempt_id,source_id,renewal_no,lease_until,renewed_at)
+ SELECT a.id,gen_random_uuid(),$2,$3,$3 FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, id, i, created)
+		}
 		h.exec(`INSERT INTO cronhub.attempt_results (attempt_id,source_id,status,fingerprint,output,truncated)
  SELECT a.id,gen_random_uuid(),'succeeded','\x00','',false FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.execution_id=$1`, id)
 	}
@@ -401,7 +413,8 @@ func TestLedgerRetentionBatchIsCappedByAttempts(t *testing.T) {
 		t.Fatalf("batch 3: %+v (left %d)", b3, left)
 	}
 	h.noOrphans()
-	for _, tbl := range []string{"execution_events", "attempt_results"} {
+	for _, c := range retentionAttemptTables {
+		tbl := c.table
 		var n int
 		h.scalar(`SELECT count(*) FROM cronhub.`+tbl, &n)
 		if n != 0 {

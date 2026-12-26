@@ -359,4 +359,24 @@ func TestLocalReportOlderThanRetentionIsADuplicate(t *testing.T) {
 	if h.count(`SELECT count(*) FROM cronhub.job_executions`) != before {
 		t.Fatal("an execution was created for a tick older than the retention")
 	}
+	if h.count(`SELECT count(*) FROM cronhub.root_first_starts`) != 0 {
+		t.Fatal("a dropped report wrote a root first start")
+	}
+	// The trace: one audit entry with the identifiers, no report body.
+	var got map[string]any
+	for _, e := range h.audit.entries {
+		if e.Action == "cronhub.machine_local_report_expired" {
+			got = e.Changes
+		}
+	}
+	if got == nil {
+		t.Fatal("the dropped report left no audit entry")
+	}
+	ch := got
+	if ch["job_id"] != h.job.String() || ch["scheduled_for"] != tick.Format(time.RFC3339) || ch["status"] != "missed" || ch["event_id"] == nil || ch["runner_id"] == nil {
+		t.Fatalf("audit changes: %v", ch)
+	}
+	if _, ok := ch["log"]; ok {
+		t.Fatalf("the report body is in the audit entry: %v", ch)
+	}
 }

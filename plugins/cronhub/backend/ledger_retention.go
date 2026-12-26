@@ -33,15 +33,17 @@ import (
 const (
 	ledgerRetention = 30 * 24 * time.Hour
 	// ledgerPruneBatch is the most executions looked at per transaction; ledgerPruneAttempts the most attempts one
-	// transaction deletes (0.45-0.65 s at the measured rate; a single target with more attempts than that is not split).
+	// transaction deletes (about 1.7 s at the measured rate for fully filled rows; a single target with more attempts than that is not split).
 	ledgerPruneBatch    = 200
 	ledgerPruneAttempts = 1500
 	// ledgerPruneBudget is the time one pass keeps taking batches (the same shape as the renewal sweep, not a fixed
 	// count, which could fall behind: managed-scripts.md 11.3), so the drain follows the database speed. Measured on a
-	// 2 CPU PostgreSQL 16 container: 2 000 to 3 300 attempts per second (a 1 500 attempt batch takes 0.45-0.65 s), so
-	// a pass moves about 20 000 to 30 000 attempts, 6 to 9 million a day at one pass every 5 minutes, about 4 times the
-	// ledger growth of 1 000 runners ticking every minute (1.4 million attempts a day). The next pass is the job's next
-	// 5 minute tick, never a retry.
+	// 2 CPU PostgreSQL 16 container with every child table filled per attempt (three events, a claim, a result, four log
+	// chunks, two renewals; 450 000 attempts of history): about 0.9 ms per attempt, a 1 500 attempt batch takes about
+	// 1.7 s (attempts 1.4 s, targets 0.25 s). A 10 s pass therefore moves about 9 000 attempts, 2.6 million a day at one
+	// pass every 5 minutes, about 1.8 times the ledger growth of 1 000 runners ticking every minute (1.4 million
+	// attempts a day): enough with a margin of under 2, not an order of magnitude. Leaner rows delete about three times
+	// faster. The next pass is the job's next 5 minute tick, never a retry.
 	ledgerPruneBudget = 10 * time.Second
 )
 

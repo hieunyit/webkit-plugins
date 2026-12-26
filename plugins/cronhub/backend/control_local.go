@@ -618,10 +618,26 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	}
 	if tick.Before(now.Add(-ledgerRetention)) {
 		// The ledger keeps an execution 30 days (ledger_retention.go). A report of an older tick is a replay of one that was
-		// recorded and has since been deleted, or of one that can no longer matter: the dedupe through attempt_results
-		// below would find nothing and the report would create the execution again, which the next pass would delete.
-		// Answering duplicate lets the runner drop it from its queue without writing anything.
-		return map[string]any{"status": "duplicate"}, nil, nil
+		// recorded and has since been deleted, or a first report that arrived too late to keep: the dedupe through
+		// attempt_results below would find nothing and the report would create the execution again, which the next pass
+		// would delete. Answering duplicate lets the runner clear its spool; nothing is written to the ledger, so no
+		// root_first_starts row either. The trace is one audit entry (job, revision, event, tick, outcome, the run_as the
+		// runner reported and what the revision says: root mark, script digest) and one warning, never the report body.
+		extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner, m.RunAs)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, err
+		}
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra["event_id"], extra["scheduled_for"], extra["status"] = m.Event.String(), tick.Format(time.RFC3339), string(m.Status)
+		if m.RunAs != "" {
+			extra["reported_run_as"] = m.RunAs
+		}
+		if log := unavailableLog.Load(); log != nil {
+			log.Warn("cronhub: a Local report older than the ledger retention was dropped", "reason", "report_expired", "job_id", m.Job.String())
+		}
+		return map[string]any{"status": "duplicate"}, []auditNote{{"cronhub.machine_local_report_expired", uuid.Nil, m.Job, m.Revision, extra}}, nil
 	}
 	var startedAt, finishedAt time.Time
 	if started {
