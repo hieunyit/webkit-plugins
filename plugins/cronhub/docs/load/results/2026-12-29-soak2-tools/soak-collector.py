@@ -32,8 +32,8 @@ have_ext = ext.returncode == 0 and "ERROR" not in ext.stderr
 def hdr(f): return f.tell() == 0
 rel_f = open(f"{outdir}/soak-relations.csv", "a", buffering=1); rel = csv.writer(rel_f)
 hdr(rel_f) and rel.writerow(["t", "schema", "rel", "total_bytes", "heap_bytes", "index_bytes", "live", "dead", "autovacuum", "autoanalyze", "ins", "upd", "del", "hot_upd"])
-art_f = open(f"{outdir}/soak-retention.csv", "a", buffering=1); rt = csv.writer(rt_f); hdr(rt_f) and rt.writerow(["t", "exec_old", "exec_total", "attempts_old", "attempts_total", "oldest_exec_age_s", "query_ms"])
-ct_f = open(f"{outdir}/soak-activity.jsonl", "a", buffering=1)
+rt_f = open(f"{outdir}/soak-retention.csv", "a", buffering=1); rt = csv.writer(rt_f); hdr(rt_f) and rt.writerow(["t", "exec_old", "exec_total", "attempts_old", "attempts_total", "oldest_exec_age_s", "query_ms"])
+act_f = open(f"{outdir}/soak-activity.jsonl", "a", buffering=1)
 rc_f = open(f"{outdir}/soak-rowcounts.csv", "a", buffering=1); rc = csv.writer(rc_f); hdr(rc_f) and rc.writerow(["t", "what", "n", "oldest_age_s"])
 bl_f = open(f"{outdir}/soak-bloat.csv", "a", buffering=1); bl = csv.writer(bl_f); hdr(bl_f) and bl.writerow(["t", "kind", "name", "size_bytes", "tuple_percent", "dead_tuple_percent", "free_percent", "leaf_density", "leaf_fragmentation"])
 cj_f = open(f"{outdir}/soak-corejobs.csv", "a", buffering=1); cj = csv.writer(cj_f); hdr(cj_f) and cj.writerow(["id", "name", "status", "created_at", "run_at", "started_at", "finished_at", "attempt", "duration_ms", "queue_delay_ms"])
@@ -76,7 +76,11 @@ def containers(t):
         try: fds = len(os.listdir(f"/proc/{pid}/fd"))
         except Exception: pass
         ct.writerow([t, c, sa, rcnt, oom, pid, rss, thr, fds])
+dead = 0
 while not stop:
+    # soak2: leave when the database is gone (this collector may be started by hand, outside run.sh's helper list)
+    dead = 0 if psql("select 1").returncode == 0 else dead + 1
+    if dead >= 3: break
     t0 = time.time(); t = int(t0 // 60) * 60
     r = psql(REL)
     for l in r.stdout.splitlines():
