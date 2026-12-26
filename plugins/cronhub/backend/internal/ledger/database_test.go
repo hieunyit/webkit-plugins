@@ -715,3 +715,19 @@ func TestIngestMirrorsFinishedAttemptsForIncidents(t *testing.T) {
 		t.Fatalf("missed events = %d (%v)", missed, err)
 	}
 }
+
+// A rerun of an execution that no longer exists (deleted by the ledger retention) is not found, not a conflict and not a
+// foreign key violation at insert; one whose parent exists keeps the old rules.
+func TestRerunOfAMissingParentIsNotFound(t *testing.T) {
+	ctx := t.Context()
+	tx := transaction(t, connect(t))
+	ref, ids := fixture(t, tx, governance.Manual)
+	req := Request{Revision: ref, ActorID: uuid.New(), Key: uuid.New(), ParentID: uuid.New(), Ready: ids[:1]}
+	if _, _, err := Record(ctx, tx, req, tick); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("rerun of a missing parent: %v", err)
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cronhub.job_executions WHERE job_id=$1`, ref.JobID).Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+}

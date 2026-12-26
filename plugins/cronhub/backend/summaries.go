@@ -35,7 +35,7 @@ func (d summaryDataset) Dataset() module.DatasetSpec {
 	case executionDaily:
 		spec.Title = label("Lượt thực thi theo ngày", "Daily executions")
 		spec.Description = label("Ngày tạo theo UTC. Một lượt có thể có cả đích lỗi và đích chưa rõ kết quả.", "UTC creation day. One execution may have both failed and unresolved targets.")
-		spec.TimeDimension, spec.DefaultDays, spec.MaxDays, spec.MaxRows = "day", 7, 31, 32
+		spec.TimeDimension, spec.DefaultDays, spec.MaxDays, spec.MaxRows = "day", 7, 30, 31
 		spec.Dimensions = []module.DatasetDimension{{Name: "day", Type: module.DatasetDate, Label: label("Ngày tạo (UTC)", "Created (UTC)")}}
 		spec.Metrics = []module.DatasetMetric{
 			{Name: "executions", Type: module.DatasetInteger, Aggregation: module.AggCountDistinct, Label: label("Lượt thực thi", "Executions")},

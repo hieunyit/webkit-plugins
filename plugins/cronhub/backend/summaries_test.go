@@ -351,7 +351,7 @@ func TestExecutionDailyDatasetAndMCPApplyDatabaseScope(t *testing.T) {
 	plugin.deps.Clock = module.ClockFunc(func() time.Time { return now })
 	ctx = module.WithActor(ctx, module.Actor{SubjectType: "user", ID: uuid.New()})
 	dataset := summaryDataset{plugin: plugin, id: executionDaily}
-	query := module.DatasetQuery{GroupBy: []string{"day"}, Metrics: []string{"executions", "failing", "unknown"}, Limit: 32}
+	query := module.DatasetQuery{GroupBy: []string{"day"}, Metrics: []string{"executions", "failing", "unknown"}, Limit: 31}
 	result, err := dataset.Query(ctx, query)
 	if err != nil {
 		t.Fatal(err)

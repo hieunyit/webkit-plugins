@@ -155,6 +155,7 @@ var auditLabels = map[string][2]string{
 	"machine_local_release":         {"Runner trả quyền chạy lịch cục bộ", "Runner released a local schedule"},
 	"machine_local_pause_ack":       {"Runner xác nhận tạm dừng lịch cục bộ", "Runner acknowledged the pause of a local schedule"},
 	"machine_local_report":          {"Runner báo kết quả lần chạy cục bộ", "Runner reported a local run"},
+	"machine_local_report_expired":  {"Bỏ báo cáo lịch cục bộ quá hạn lưu giữ", "Dropped a local report older than the ledger retention"},
 	"machine_local_run_as_mismatch": {"Runner báo chạy không root nhưng danh mục đánh dấu root", "Runner reported a non-root run of an entry its catalog marks as root"},
 
 	"acknowledge_incident": {"Xác nhận đã nhận sự cố", "Acknowledge incident"},
@@ -214,8 +215,12 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		}
 		out = append(out, module.Action("cronhub.machine_"+op, auditLabels["machine_"+op][0], auditLabels["machine_"+op][1]).WithFields(fields...))
 	}
-	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report", "local_run_as_mismatch"} {
+	for _, op := range []string{"local_assign", "local_release", "local_pause_ack", "local_report", "local_report_expired", "local_run_as_mismatch"} {
 		fields := []string{"runner_id", "generation", "revision_id", "job_id", "attempt_id"}
+		if op == "local_report_expired" {
+			// No attempt: the report was dropped before anything was written.
+			fields = []string{"runner_id", "generation", "revision_id", "job_id", "event_id", "scheduled_for", "status", "reported_run_as", "run_as", "script_digest", "code_ref"}
+		}
 		if op == "local_report" {
 			fields = append(fields, "run_as", "script_digest", "code_ref")
 		}

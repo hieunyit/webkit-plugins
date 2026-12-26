@@ -440,7 +440,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					}
 				}
 				for _, n := range notes {
-					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String(), "attempt_id": n.target.String()}
+					changes := map[string]any{"runner_id": m.Runner.String(), "generation": generation, "revision_id": n.rev.String(), "job_id": n.job.String()}
+					if n.target != uuid.Nil {
+						changes["attempt_id"] = n.target.String()
+					}
 					maps.Copy(changes, n.extra)
 					if err = p.deps.Audit.InTx(ctx, tx, module.AuditEntry{Action: n.action, TargetType: "job", TargetID: n.job, Scope: &intent.Scope, Changes: changes}); err != nil {
 						return err

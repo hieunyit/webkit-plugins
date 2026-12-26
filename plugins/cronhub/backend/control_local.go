@@ -593,6 +593,21 @@ var (
 	localNotStarted = []ledger.Status{ledger.Missed, ledger.SkippedOverlap, ledger.PolicyDenied}
 )
 
+// reportedRunAs is the run_as of a Local report that counts: only from a runner that advertises local_run_as/1.
+func reportedRunAs(ctx context.Context, tx pgx.Tx, m machineMessage) (string, error) {
+	if m.RunAs == "" {
+		return "", nil
+	}
+	var capable bool
+	if err := tx.QueryRow(ctx, `SELECT coalesce(b.capabilities @> ARRAY['`+localRunAsCapability+`'],false) FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner).Scan(&capable); err != nil {
+		return "", err
+	}
+	if !capable {
+		return "", nil
+	}
+	return m.RunAs, nil
+}
+
 // localReport records one tick of a Local job that the runner executed (or deliberately did not), idempotent by
 // event_id (plan lines 52-62). A late terminal result for a tick the runner reported unknown resolves it.
 func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID, env string, now time.Time) (any, []auditNote, error) {
@@ -615,6 +630,44 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	}
 	if tick.After(now) {
 		return nil, nil, errLocalNotDue()
+	}
+	if tick.Before(now.Add(-ledgerRetention)) {
+		// The ledger keeps an execution 30 days (ledger_retention.go). A report of an older tick is a replay of one that was
+		// recorded and has since been deleted, or a first report that arrived too late to keep: the dedupe through
+		// attempt_results below would find nothing and the report would create the execution again, which the next pass
+		// would delete. Answering duplicate lets the runner clear its spool; nothing is written to the ledger, so no
+		// root_first_starts row either. The trace is one audit entry (job, revision, event, tick, outcome, the run_as the
+		// runner reported and what the revision says: root mark, script digest) and one warning, never the report body.
+		// Nothing of the revision is read or written before the job belongs to the runner's workspace and environment and
+		// the revision belongs to the job: the ids are the runner's claim, and another workspace's script digest or root
+		// mark must never reach this workspace's audit log. The refusal is the normal path's.
+		var owned bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.job_id=j.id
+ WHERE j.id=$1 AND j.scope_id=$2 AND j.env=$3 AND r.id=$4)`, m.Job, scope, env, m.Revision).Scan(&owned); err != nil {
+			return nil, nil, err
+		}
+		if !owned {
+			return nil, nil, errLocalRefused()
+		}
+		expiredRunAs, err := reportedRunAs(ctx, tx, m)
+		if err != nil {
+			return nil, nil, err
+		}
+		extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner, expiredRunAs)
+		if err != nil {
+			return nil, nil, err
+		}
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra["event_id"], extra["scheduled_for"], extra["status"] = m.Event.String(), tick.Format(time.RFC3339), string(m.Status)
+		if expiredRunAs != "" {
+			extra["reported_run_as"] = expiredRunAs
+		}
+		if log := unavailableLog.Load(); log != nil {
+			log.Warn("cronhub: a Local report older than the ledger retention was dropped", "reason", "report_expired", "job_id", m.Job.String())
+		}
+		return map[string]any{"status": "duplicate"}, []auditNote{{"cronhub.machine_local_report_expired", uuid.Nil, m.Job, m.Revision, extra}}, nil
 	}
 	var startedAt, finishedAt time.Time
 	if started {
@@ -653,15 +706,9 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	// run_as (local_run_as/1) counts only from a runner that advertises the capability, like the root marks of the
 	// heartbeat. It is left out of the fingerprint, so a replay is a duplicate whether or not the capability, or the
 	// field (a runner that stepped down), is still there.
-	var runAs string
-	if m.RunAs != "" {
-		var capable bool
-		if err := tx.QueryRow(ctx, `SELECT coalesce(b.capabilities @> ARRAY['`+localRunAsCapability+`'],false) FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner).Scan(&capable); err != nil {
-			return nil, nil, err
-		}
-		if capable {
-			runAs = m.RunAs
-		}
+	runAs, err := reportedRunAs(ctx, tx, m)
+	if err != nil {
+		return nil, nil, err
 	}
 	m.RunAs = ""
 	data, _ := json.Marshal(m)
@@ -675,7 +722,7 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		return nil, nil, errLocalRefused()
 	}
 	var prior []byte
-	err := tx.QueryRow(ctx, `SELECT ar.fingerprint FROM cronhub.attempt_results ar JOIN cronhub.execution_attempts a ON a.id=ar.attempt_id
+	err = tx.QueryRow(ctx, `SELECT ar.fingerprint FROM cronhub.attempt_results ar JOIN cronhub.execution_attempts a ON a.id=ar.attempt_id
  JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND t.runner_id=$2 AND ar.source_id=$3`, m.Job, m.Runner, m.Event).Scan(&prior)
 	if err == nil {
 		if !bytesEqual(prior, fp[:]) {
