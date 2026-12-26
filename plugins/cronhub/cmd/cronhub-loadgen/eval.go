@@ -111,7 +111,7 @@ func buildSummary(c *cfg, w *world, rep *ledgerReport, smp *sampler, events []ch
 	w.resultByStatus.Range(func(k, v any) bool { s.Results[k.(string)] = v.(interface{ Load() int64 }).Load(); return true })
 	s.Client = map[string]int64{"requests_sent": w.requestsSent.Load(), "offers_claimed": w.claims.Load(), "simulated_executions": w.executed.Load(),
 		"results_accepted": w.reported.Load(), "results_rejected_by_server": w.rejectedResults.Load(), "dropped_connections": w.drops.Load(),
-		"cycle_backoffs": w.backoffs.Load(), "replica_failovers": w.failovers.Load(), "enrolled": w.enrolled.Load(),
+		"cycle_backoffs": w.backoffs.Load(), "credential_renewed": w.credRenewed.Load(), "credential_renew_failed": w.credRenewFailed.Load(), "replica_failovers": w.failovers.Load(), "enrolled": w.enrolled.Load(),
 		"probes": w.probes.Load(), "probes_refused": w.probesRefused.Load(), "probes_accepted": w.probesAccepted.Load()}
 	w.mu.Lock()
 	s.Violations = append([]string(nil), w.violationLog...)
@@ -508,6 +508,19 @@ func writeOutputs(c *cfg, s *summary, w *world, smp *sampler) error {
 	}
 	if err = smp.writeCSV(filepath.Join(c.out, "resources.csv")); err != nil {
 		return err
+	}
+	if err = writeRenewals(c.out, w); err != nil {
+		return err
+	}
+	if len(s.Ledger.ByMinute) > 0 {
+		var lb strings.Builder
+		lb.WriteString("minute_utc,fast_attempts,claimed_or_run,missed,skipped_overlap,max_claim_delay_s\n")
+		for _, m := range s.Ledger.ByMinute {
+			fmt.Fprintf(&lb, "%s,%d,%d,%d,%d,%.2f\n", m.Minute.UTC().Format("2006-01-02T15:04"), m.Expected, m.ClaimedOrRun, m.Missed, m.Skipped, m.MaxClaimDelay)
+		}
+		if err = os.WriteFile(filepath.Join(c.out, "ledger-by-minute.csv"), []byte(lb.String()), 0o644); err != nil {
+			return err
+		}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s: %d hosts, %d replica(s), poll %s\n\nWindow %s .. %s (UTC). loadgen %s, plugin %s, Webkit %s.\n\n", s.Label, s.Hosts, s.Replicas, s.Poll,

@@ -163,3 +163,14 @@ func itoa(n int) string {
 	}
 	return string(b[i:])
 }
+
+// tail returns a copy of the samples of op from index from on and the new length (only the new part is copied).
+func (r *recorder) tail(op string, from int) ([]sample, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := r.data[op]
+	if from > len(d) {
+		from = len(d)
+	}
+	return append([]sample(nil), d[from:]...), len(d)
+}

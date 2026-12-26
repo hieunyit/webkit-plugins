@@ -117,8 +117,15 @@ type world struct {
 	probes, probesRefused, probesAccepted atomic.Int64
 	resultByStatus                        sync.Map // status -> *atomic.Int64
 	enrolled, requestsSent, backoffs      atomic.Int64
-	failovers                             atomic.Int64
-	stopped                               atomic.Bool
+	// credential renewal (renew.go): renewBefore is how long before expiry a runner starts renewing (the real runner:
+	// 11 h with a 24 h credential); renewTestAfter > 0 makes every credential due that long after its enrollment
+	// (test aid, see the flag -renew-test-after).
+	renewBefore, renewTestAfter  time.Duration
+	credRenewed, credRenewFailed atomic.Int64
+	renewMu                      sync.Mutex
+	renewLog                     []renewalEvent
+	failovers                    atomic.Int64
+	stopped                      atomic.Bool
 }
 
 func (w *world) violate(format string, a ...any) {
@@ -153,6 +160,12 @@ type fakeRunner struct {
 
 	nextHeartbeat time.Time
 	failures      int
+	// machine credential state (renew.go)
+	credExpires   time.Time
+	generation    int
+	nextRenew     time.Time
+	renewFailures int
+	renewed       int
 	// pending is a finished attempt whose result was not accepted yet (the runner's spool entry).
 	pending *resultReport
 }
@@ -387,6 +400,8 @@ func (r *fakeRunner) enroll(ctx context.Context, caFile string) error {
 	r.client = c
 	r.bearer = resp.Token
 	r.token = ""
+	r.credExpires, r.generation = resp.ExpiresAt, resp.Generation
+	r.scheduleRenewal(time.Now())
 	r.w.enrolled.Add(1)
 	return nil
 }
@@ -448,6 +463,9 @@ func (r *fakeRunner) run(ctx context.Context) {
 }
 
 func (r *fakeRunner) cycle(ctx context.Context) *callError {
+	if !r.nextRenew.IsZero() && time.Now().After(r.nextRenew) {
+		r.renewCredential(ctx) // a failure is retried later; the old credential is still valid
+	}
 	if time.Now().After(r.nextHeartbeat) {
 		if err := r.heartbeat(ctx); err != nil {
 			return err

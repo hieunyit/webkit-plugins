@@ -28,7 +28,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const version = "ch14-2"
+const version = "ch14-3"
 
 type cfg struct {
 	endpoints      []string
@@ -54,6 +54,7 @@ type cfg struct {
 	pluginSHA      string
 	skipBurst      bool
 	runnerJitter   bool
+	renewTestAfter time.Duration
 }
 
 func main() {
@@ -78,6 +79,7 @@ func main() {
 	flag.DurationVar(&c.drain, "drain", 6*time.Minute, "longest wait for the ledger to settle after the jobs are paused")
 	flag.DurationVar(&c.poll, "poll", 5*time.Second, "runner poll_seconds")
 	flag.BoolVar(&c.runnerJitter, "runner-jitter", true, "model the runner's burst smoothing: poll jitter and Retry-After on 429/503 (false: fixed poll, as before)")
+	flag.DurationVar(&c.renewTestAfter, "renew-test-after", 0, "test aid: every runner renews its credential this long after enrollment (0: when 11 h are left, as the real runner)")
 	flag.Float64Var(&c.slowFrac, "slow", 0.10, "fraction of slow hosts")
 	flag.Float64Var(&c.dropFrac, "drop", 0.05, "fraction of hosts that drop the connection mid-run")
 	flag.StringVar(&c.out, "out", "", "output directory")
@@ -146,7 +148,7 @@ func run(ctx context.Context, c *cfg) error {
 	if _, err = db.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS pg_stat_statements`); err != nil {
 		log.Printf("pg_stat_statements unavailable: %v", err)
 	}
-	w := &world{rec: newRecorder(), endpoints: c.endpoints, caFile: c.ca, poll: c.poll, runnerJitter: c.runnerJitter, dropFor: 150 * time.Second,
+	w := &world{rec: newRecorder(), endpoints: c.endpoints, caFile: c.ca, poll: c.poll, runnerJitter: c.runnerJitter, renewBefore: renewBefore, renewTestAfter: c.renewTestAfter, dropFor: 150 * time.Second,
 		slowMin: 35 * time.Second, slowMax: 100 * time.Second,
 		owner: map[string]string{}, started: map[string]int{}, targets: map[string]int{}, dropIDs: map[string]bool{}}
 	prof := profileOf(c)
@@ -168,6 +170,14 @@ func run(ctx context.Context, c *cfg) error {
 		wg.Add(1)
 		go func(r *fakeRunner) { defer wg.Done(); r.run(runCtx) }(r)
 	}
+	mw, mwErr := newMinuteWriter(w.rec, filepath.Join(c.out, "latency-by-minute.csv"))
+	if mwErr != nil {
+		stopRunners()
+		return mwErr
+	}
+	mwCtx, stopMW := context.WithCancel(ctx)
+	defer stopMW()
+	go mw.run(mwCtx)
 	if err = waitHeartbeats(ctx, db, fx, c.hosts, 3*time.Minute); err != nil {
 		stopRunners()
 		return err
@@ -243,6 +253,8 @@ func run(ctx context.Context, c *cfg) error {
 	stopRunners()
 	wg.Wait()
 	end := time.Now()
+	stopMW()
+	mw.close()
 
 	dropped := w.droppedAttempts()
 	var paused []window
