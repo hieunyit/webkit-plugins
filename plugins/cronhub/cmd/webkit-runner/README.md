@@ -389,6 +389,20 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
    commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
    (drain it first, as above); an older one cannot.
 
+**A host that would run the in-process model** (catalog entries, no `catalog_exec`, the unit still holds `CAP_SETUID`, no Phase 2
+drop-in: a fresh install with entries in `runner.json`, or a Phase 1 host that goes straight to this release) is refused by plain `setup`,
+which exits **9** after it has installed and enabled the launcher units and restarted nothing. The units are what
+`setup --catalog-launcher` checks first, so the command the refusal names works. The post-install script treats status 9 as "not
+yet": it goes on to the launcher restart and the Phase 2 flip (step 3), and **fails after the flip, before any restart,** if the
+flip did not switch the host (a failed check, a distribution outside the lab list, or `in_process` pinned). By hand, on such a host:
+
+    webkit-runner setup --config /etc/webkit-runner/runner.json    # installs the launcher units; exits 9
+    systemctl restart cronhub-task-launcher.service                # only if the launcher already ran (the check wants this release's binary)
+    webkit-runner setup --catalog-launcher                         # the Phase 2 switch (it restarts the runner through a drain probe)
+
+and then, for Phase 3 on a later upgrade or at once, `webkit-runner setup --runner-user` (see "Phase 3"). This host gets Phase 2 only
+from one run of the post-install script; Phase 3 comes at the next upgrade (but see "Re-running the script" below).
+
 **If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 to 4 do not run
 and the script exits 1: the binary is already replaced, so restarting the launcher or the runner would load it with a
 file it refuses and take the runner down. A running runner and launcher keep running their old binaries with the
@@ -876,39 +890,56 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
 
 1. **Server before runners.** Deploy and approve the server (plugin) release first, then upgrade runners.
 2. Every runner must already be on Phase 2 (drop-in `10-catalog-launcher.conf`; `catalog_launcher/1` in the fleet view). A
-   host with catalog entries that is still `in_process` (a pin in `runner.json`, an unlisted distribution) makes plain `setup` fail early: the
-   package prints why, restarts nothing and the old runner keeps running. Fix it first: remove `catalog_exec` or set
-   `"launcher"` and run `webkit-runner setup --catalog-launcher`. A runner that keeps `in_process` under systemd refuses to
-   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (`systemd-detect-virt --container`, owner decision 2026-12-25).
+   host with catalog entries that is still `in_process` (a Phase 1 host, a pin in `runner.json`, an unlisted distribution) makes plain `setup`
+   exit 9 (after installing the launcher units): the package then tries the Phase 2 flip, and if that does not switch the host it
+   prints why and stops before any restart, so the old runner keeps running. Fix it first: remove `catalog_exec` or set
+   `"launcher"` and run `webkit-runner setup --catalog-launcher` (the launcher units are already installed; see "A host that would run the in-process model"). A runner that keeps `in_process` under systemd refuses to
+   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (as `setup` detects them: `/run/systemd/container`, `/.dockerenv`, PID 1's environment; owner decision 2026-12-25).
    A runner without catalog entries is not affected. Container detection: plain `setup` records the verdict in
    `/etc/webkit-runner/container` (root-owned, 0644; the container type and the `/etc/machine-id`; removed on a host that is not a
    container) and installs the drop-in `webkit-runner.service.d/05-record-container.conf`, whose `ExecStartPre=-+... setup
    --record-container` refreshes that file as root at every runner start. So a cloned or re-templated container needs no manual step
    (a failing refresh never blocks the start; a stale marker of another machine is ignored). The runner trusts only that file (and
-   `/.dockerenv` for the image). If a Phase 3 first run flipped Phase 2 and then failed, the
-   re-run of the script (`dpkg --configure -a`) does Phase 3 in the same upgrade; the Phase 2 and Phase 3 checks still apply.
+   `/.dockerenv` for the image). `postinst` decides "container" from the same marker that `setup` has just written
+   (not from `systemd-detect-virt`), so the package, `setup` and the runner always agree.
 3. Install the package. After the Phase 2 flip, `postinst` creates the group and user `webkit-runner` if missing (system
    uid, no login shell, no home, no other group; an existing account of that name is adopted only if `setup --runner-user`
    finds it a plain locked system account) and runs `webkit-runner setup --runner-user --no-restart`, then restarts
    the runner once through the drain probe. It does this in a run of its own: a host whose Phase 2 drop-in this run has just
    installed gets Phase 3 at the next upgrade. It prints "runner-user flip skipped" with the reason when the Phase 2 drop-in is
-   absent or fresh, or when the host is on no lab distribution, has systemd older than 239, is a container, or has no
-   catalog entries and pins `in_process`; the host then stays on Phase 2. The reasons that make plain `setup` fail
-   (in_process with catalog entries, outside a container) stop the install earlier: `postinst` exits 1 before this step and
-   nothing is restarted. A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
+   absent or fresh, or when the host is on no lab distribution, has systemd older than 239, is a container (the marker), has
+   no catalog entries and pins `in_process`, or **the operator rolled Phase 3 back** (the marker
+   `/etc/webkit-runner/runner-user.disabled`, below); the host then stays on Phase 2. A host that would stay `in_process` with catalog
+   entries (setup's exit 9, then no Phase 2 flip) stops the install after step 3: `postinst` exits 1 before any restart and
+   nothing is restarted. If creating the user fails, the message names the tool and its exit status (`useradd failed with exit status N`). A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
    with `webkit-runner setup --runner-user --check`, and run the flip by hand.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P13.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
-   tmpfiles file and the socket variant, starts the runner as root). The user is left in place. To go back below Phase 3
+   tmpfiles file, the launcher's group drop-in and the socket variant, starts the runner as root). The user is left in place.
+   **The rollback sticks:** `--undo` leaves the marker `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644), and
+   `postinst` skips the Phase 3 flip while it exists ("the operator rolled Phase 3 back"), so a package upgrade does not switch
+   the host back. An explicit `webkit-runner setup --runner-user` (not `--check`) removes the marker and switches the host again;
+   `--check` only mentions it. postinst reads the marker like the container marker (a regular file, no link, owned by root, not writable by others); anything else at that
+   path is reported ("IGNORED") and does not hold Phase 3 back. To go back below Phase 3
    also run `webkit-runner setup --catalog-launcher --undo` afterwards (it is refused while the Phase 3 drop-in exists), then
    follow the Phase 2 rollback. For a downgrade also remove `/etc/systemd/system/webkit-runner.service.d/05-record-container.conf`
    and run `systemctl daemon-reload` (`--undo` leaves it: it belongs to plain `setup`, not to the Phase 3 switch).
 
 Prerequisites: the Phase 2 switch is done (the launcher model is required), and you created the user yourself (setup never
 creates it): `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner`.
-Never add it to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`, `systemd-journal`...), and keep `/proc` free of `hidepid`
-unless the mount has `gid=` for its group.
+Never add it to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`, `systemd-journal`...).
+
+**`/proc` and `hidepid`.** The runner identifies the task helpers through `/proc/<pid>`, and the launcher identifies the runner
+the same way. Under Phase 3 the supported way to run with `hidepid` is the **`gid=` exemption**: mount `/proc` with
+`hidepid=2,gid=<the webkit-runner group id>`. The runner is in that group (its primary group), and `setup --runner-user` installs
+the launcher drop-in `cronhub-task-launcher.service.d/20-runner-group.conf` (`SupplementaryGroups=webkit-runner`, removed by
+`--undo`), so the launcher is in it too; without that the launcher could not read `/proc/<runner pid>/cgroup` and would refuse every
+connection with `peer_refused` (the Phase 3 VM lab, F1). The drop-in is not in the base unit because the group does not exist before
+Phase 3. A runner whose `/proc` is mounted with `hidepid` and **no** exemption for its group fails clearly: it logs `proc_hidepid: ...`,
+stays up (heartbeat and incident visible) with the catalog and scripts withheld, and `setup --runner-user --check` fails
+(`[FAIL] /proc`). If the launcher still refuses the runner, the runner logs `launcher_peer_refused: ...` once per streak, with this
+hint; the launcher's journal has the detail. Apply a `gid=` change with `systemctl restart cronhub-task-launcher.service webkit-runner.service`.
 
     webkit-runner setup --runner-user --check      # report only: PASS or FAIL per check, nothing changed
     webkit-runner setup --runner-user [--no-restart]
@@ -920,11 +951,16 @@ unless the mount has `gid=` for its group.
    descriptor walk that never follows or opens what the runner planted (or the default directory while the effective
    `StateDirectory=` is `webkit-runner`, which systemd then hands over at the next start; any other root-owned directory needs
    `migrate-state --to-user` first); `/proc` is not hidden; and a **probe run as the runner user** can read `runner.json`, the CA file and every catalog
-   executable (a read as root would pass on files the runner cannot open).
+   executable (a read as root would pass on files the runner cannot open). The executable check **stats** the file (found, root-owned,
+   protected, executable, in a trusted directory); it does not open it. A root-only executable (`0711`, `0700`) therefore passes,
+   but the runner user cannot read it to compute its catalog digest (D3): such an entry runs normally and is advertised **without a digest**.
+   See "Known limits of Phase 3".
 2. It installs `/etc/tmpfiles.d/webkit-runner.conf`, runs `systemd-tmpfiles --create` and verifies that
    `/run/webkit-runner` is `2750`, owned by `webkit-runner`, group `root`.
 3. It installs the runner-group variant of the launcher socket (`SocketGroup=webkit-runner`, `SocketMode=0660`) and
-   restarts the socket, before the runner changes, so a draining root runner keeps its launcher.
+   restarts the socket, before the runner changes, so a draining root runner keeps its launcher. It also installs the launcher drop-in
+   `cronhub-task-launcher.service.d/20-runner-group.conf` (`SupplementaryGroups=webkit-runner`, see "`/proc` and `hidepid`") and
+   restarts the launcher if it runs (it holds no run).
 4. It installs `webkit-runner.service.d/20-runner-user.conf` (`User=`, `Group=`, empty `CapabilityBoundingSet=` and
    `AmbientCapabilities=`, a reset `RuntimeDirectory=`, `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), reloads
    systemd and verifies the effective unit (User, Group, empty bounding set, `RuntimeDirectory=` and `SupplementaryGroups=`,
@@ -932,7 +968,10 @@ unless the mount has `gid=` for its group.
    drop-in, the socket variant with a socket restart, the tmpfiles file, and the owner and mode of `/run/webkit-runner`).
 5. It restarts the runner only through the drain probe (exit 4 with attempts in flight, 5 for a runner before 0.6), then
    reads the new main process: it succeeds only for the runner's uid with an empty `CapEff` and no supplementary group
-   (`Groups:`, which also catches NSS membership), and **exits non-zero otherwise**. `--no-restart` stops after step 4.
+   other than the runner's own primary group (`Groups:` is empty, or only the `webkit-runner` gid, which `initgroups` adds; any other
+   group, also from NSS, fails), and **exits non-zero otherwise**. The launcher's added group is the launcher's: the runner's own
+   unit still has an empty `SupplementaryGroups=`. It removes the marker `runner-user.disabled` once the drop-in is installed.
+   `--no-restart` stops after step 4.
    Plain `webkit-runner setup` keeps the runner-group socket while the drop-in exists, so an upgrade does not revert it.
 
 It is idempotent. systemd 255's `User=` with `NoNewPrivileges=yes` and seccomp drops `CAP_SETUID`; that does not matter
@@ -946,10 +985,27 @@ symlinks, FIFOs, sockets, devices, hard-linked files, setuid or setgid files and
 sets directories to 0700 and files to 0600, prints each change, and is idempotent. It also serves the default directory, as a
 repair tool.
 
-**Rollback:** `webkit-runner setup --runner-user --undo` drains, stops the runner, runs `migrate-state --to-root`, removes the
-drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
-as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
+**Rollback:** `webkit-runner setup --runner-user --undo` drains, stops the runner, runs `migrate-state --to-root`, writes the marker
+`/etc/webkit-runner/runner-user.disabled` (so that a package upgrade does not switch the host back), removes the
+drop-in, the launcher's group drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
+as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` (it also removes the launcher's group drop-in) and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
 (a non-root runner cannot be in process): undo Phase 3 first.
+
+#### Known limits of Phase 3
+
+* **Re-running the script.** `apt --reinstall webkit-runner` or `dpkg --configure -a` runs `postinst` again in the same release. A host
+  that already has the Phase 2 drop-in (from an earlier run, or from the run that failed half way) then gets Phase 3 **in that run**: the
+  "one phase per release" rule only holds for the run that installs the Phase 2 drop-in. Put the marker `runner-user.disabled` in
+  place (or pin `catalog_exec` `"in_process"` before the Phase 2 release) to stop it.
+* **Catalog digests (D3) for root-only executables.** The runner user computes the digest by reading the executable. An executable
+  that only root can read (mode `0711` or `0700`) runs, but has **no digest** under Phase 3, so the server's `root_new_digest` and
+  digest-change signals do not cover it; the Phase 3 check does not flag this (it stats the file). Make the executable world-readable
+  (`0755`, root-owned, not writable by others) to keep the digest.
+* **Root working directories under a root-only parent.** A custom `allow_root.working_dir`, or the `working_dir` of a root catalog
+  entry, whose parent directory is `0700` and root-only cannot be checked by the runner user: the host checks of the runner report a
+  false `root_dir_refused` (scripts) or `config_refused` (entries) under Phase 3, although the launcher (root) could use the directory.
+  `setup --runner-user --check` does not look at these paths. Keep those directories below world-searchable parents (`0755`), or stay on
+  Phase 2 for that host.
 
 ### Kill switch
 

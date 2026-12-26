@@ -54,6 +54,9 @@ type setupDeps struct {
 	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
 	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
 	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
+	// runnerUserDisabled is the marker that `setup --runner-user --undo` leaves and `setup --runner-user` removes
+	// (setup_runneruser_linux.go); "" handles none (unit tests of other things).
+	runnerUserDisabled string
 }
 
 // expectedSocketText is the launcher socket unit that setup keeps: the runner-group variant while the Phase 3 drop-in is
@@ -327,7 +330,7 @@ func launcherBinaryProblem(deps setupDeps) (problem, note string) {
 }
 
 // launcherBinaryOnce is one reading. transient is true when a later reading may differ: the process image is
-// unreadable or is not the installed binary.
+// missing or is not the installed binary. A permission error on the image is final (transient false).
 func launcherBinaryOnce(deps setupDeps) (problem, note string, transient bool) {
 	pidText, err := deps.show("MainPID", launcherServiceUnit)
 	if err != nil {
@@ -343,6 +346,11 @@ func launcherBinaryOnce(deps setupDeps) (problem, note string, transient bool) {
 	exe := filepath.Join(deps.procDir, pid, "exe")
 	running, err := deps.stat(exe)
 	if err != nil {
+		// A permission error is final: a non-root `--check` can never read root's /proc/PID/exe, and waiting would not
+		// change that. Only a missing or not-yet-matching image (the systemd 255 executor window) is worth the wait.
+		if errors.Is(err, fs.ErrPermission) {
+			return fmt.Sprintf("cannot read the executable of launcher process %s (permission denied: run --check as root): %v", pid, err), "", false
+		}
 		return fmt.Sprintf("cannot read the executable of launcher process %s (a deleted binary?): %v", pid, err), "", true
 	}
 	installed, err := deps.stat(deps.binary)

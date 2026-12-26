@@ -53,10 +53,15 @@ const unitCgroupName = runnerUnit
 // errCatalogInProcessUnderSystemd: exit status exitCatalogModel too (RestartPreventExitStatus=: a restart cannot help).
 var errCatalogInProcessUnderSystemd = errors.New("the catalog model is \"in_process\", which this release refuses under systemd (the runner runs in the cgroup of " + unitCgroupName + ")")
 
-// ownCgroupIsUnit reports whether /proc/self/cgroup puts this process in the runner unit's cgroup. It fails closed: any of
-// the cgroup v2 line ("0::") or the cgroup v1 `name=systemd` line (a pure v1 host, or hybrid) ending in the unit name
-// counts, and the match is on the last path component so that a custom Slice= (/foo.slice/webkit-runner.service) is
-// covered too.
+// ownCgroupIsUnit reports whether /proc/self/cgroup puts this process in the runner unit's cgroup: either the cgroup v2
+// line ("0::") or the cgroup v1 `name=systemd` line (a pure v1 host, or hybrid) ends in the unit name. The match is on the
+// last path component so that a custom Slice= (/foo.slice/webkit-runner.service) is covered too.
+//
+// It fails open: a file that cannot be read counts as "not the unit", so the refusal does not apply. Failing closed would
+// stop a runner (exit status 8, which the unit lists in RestartPreventExitStatus=, so it is never restarted) over a read
+// error that does not happen to a process inside its own unit, and the refusal is a backstop only: plain `setup` has
+// already refused the same machine at install time, from the unit's capability set and not from this file
+// (setupWouldRunInProcess).
 func ownCgroupIsUnit(read func(string) ([]byte, error)) bool {
 	data, err := read("/proc/self/cgroup")
 	if err != nil {
@@ -270,11 +275,11 @@ func setupWouldRunInProcess(cfg config, deps setupDeps) (bool, string) {
 		return false, ""
 	}
 	if cfg.Execution.CatalogExec == catalogExecInProcess {
-		return true, "remove execution.catalog_exec from runner.json (or set \"launcher\") and run `webkit-runner setup --catalog-launcher`"
+		return true, "remove execution.catalog_exec from runner.json (or set \"launcher\"), then run `webkit-runner setup --catalog-launcher`"
 	}
 	caps, err := deps.show("CapabilityBoundingSet", runnerUnit)
 	if err != nil || boundingSetHoldsSetuid(caps) {
-		return true, "run `webkit-runner setup --catalog-launcher` (Phase 2) first"
+		return true, "run `webkit-runner setup --catalog-launcher` (the Phase 2 switch)"
 	}
 	return false, ""
 }
@@ -286,11 +291,21 @@ func undoWouldRunInProcess(cfg config, deps setupDeps) bool {
 		setupContainerKind(deps) == ""
 }
 
-// setupInProcessRefusal is the early failure of plain `setup` for such a machine. Nothing is changed and postinst stops
-// before it restarts anything.
+// exitSetupNeedsLauncherSwitch is the exit status of plain `setup` when the machine would run in_process: it is not a
+// failure to install anything (the launcher units were installed, nothing was restarted), it says the Phase 2 switch is
+// still to be made. packaging/postinst goes on to its step 2b on this status, and fails there if the switch did not happen.
+const exitSetupNeedsLauncherSwitch = 9
+
+// errSetupInProcessRefusal: plain `setup` found a machine that would run the in-process model. Exit status
+// exitSetupNeedsLauncherSwitch.
+var errSetupInProcessRefusal = errors.New("this release refuses the in-process catalog model under systemd (outside containers), and this machine would run it")
+
+// setupInProcessRefusal is the early failure of plain `setup` for such a machine: it stops postinst before it restarts
+// the runner into the refusal. runSetup installs the launcher units before it returns this, so that the command it names
+// (`setup --catalog-launcher`) works; nothing else is changed.
 func setupInProcessRefusal(cfg config, deps setupDeps) error {
 	if bad, way := setupWouldRunInProcess(cfg, deps); bad {
-		return fmt.Errorf("this release refuses the in-process catalog model under systemd (outside containers), and this machine would run it: %s. The running runner was not touched", way)
+		return fmt.Errorf("%w: %s. The running runner was not touched", errSetupInProcessRefusal, way)
 	}
 	return nil
 }

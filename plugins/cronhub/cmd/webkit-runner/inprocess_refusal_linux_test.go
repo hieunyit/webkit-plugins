@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -182,8 +183,41 @@ func TestSetupRefusesAMachineThatWouldRunInProcess(t *testing.T) {
 			if tc.refuse != (err != nil) {
 				t.Fatalf("refuse %v, err %v", tc.refuse, err)
 			}
-			if err != nil && (!strings.Contains(err.Error(), "refuses the in-process") || len(s.files()) != 0) {
-				t.Fatalf("%v, files %v", err, s.files())
+			// B1/F2: the refusal installs the launcher units first (so that the command it names works), restarts nothing and
+			// has its own exit status, which postinst reads.
+			if err != nil {
+				if !strings.Contains(err.Error(), "refuses the in-process") || !errors.Is(err, errSetupInProcessRefusal) || exitStatus(err) != exitSetupNeedsLauncherSwitch ||
+					!strings.Contains(err.Error(), "setup --catalog-launcher") || !reflect.DeepEqual(s.files(), optedInUnits) {
+					t.Fatalf("%v, exit %d, files %v", err, exitStatus(err), s.files())
+				}
+				for _, c := range s.calls {
+					if strings.Contains(c[0], "restart") {
+						t.Fatalf("the refusal restarted something: %v", s.calls)
+					}
+				}
+			}
+		})
+	}
+}
+
+// K14: setup's own container verdict reads /.dockerenv (the image of a container). A machine with it is no refusal, with the
+// in_process model pinned, and without it the same configuration is refused.
+func TestSetupRefusalIsLiftedByDockerenv(t *testing.T) {
+	cfg := config{Tasks: []task{catalogTask("a")}, Execution: executionConfig{CatalogExec: catalogExecInProcess}}
+	for name, dockerenv := range map[string]bool{"/.dockerenv present": true, "no /.dockerenv": false} {
+		t.Run(name, func(t *testing.T) {
+			s := newSetupRun(t)
+			d := s.deps()
+			base := d.stat
+			d.stat = func(p string) (fs.FileInfo, error) {
+				if p == "/.dockerenv" && dockerenv {
+					return os.Stat(s.dir)
+				}
+				return base(p)
+			}
+			err := runSetup(cfg, shippedConfigPath, d, &s.out)
+			if dockerenv != (err == nil) {
+				t.Fatalf("dockerenv %v: err %v", dockerenv, err)
 			}
 		})
 	}
