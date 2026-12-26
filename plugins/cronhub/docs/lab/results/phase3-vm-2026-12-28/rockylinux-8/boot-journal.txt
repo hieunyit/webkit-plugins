@@ -1,0 +1,60 @@
+[   70.762851] localhost systemd[1]: Reached target Basic System.
+[  110.554628] localhost systemd[1]: systemd-tmpfiles-setup.service: Succeeded.
+[  110.945998] localhost systemd[1]: systemd-tmpfiles-setup-dev.service: Succeeded.
+[  187.869400] rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+[  187.878217] rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+[  188.993761] rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+[  188.996711] rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+[  200.469793] rocky8 kernel: audit: type=1400 audit(1798224794.393:5): avc:  denied  { net_admin } for  pid=606 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capa
+[  234.671729] rocky8 kernel: audit: type=1400 audit(1798224828.598:6): avc:  denied  { net_admin } for  pid=672 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capa
+[  243.964819] rocky8 systemd[1]: Reached target Sockets.
+[  243.978838] rocky8 systemd[1]: Reached target Basic System.
+[  390.668802] rocky8 webkit-runner[888]: 2026/12/25 18:56:24 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  391.718869] rocky8 webkit-runner[888]: 2026/12/25 18:56:25 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  393.565970] rocky8 webkit-runner[888]: 2026/12/25 18:56:27 runner will retry: heartbeat: HTTPS request failed
+[  395.550013] rocky8 webkit-runner[888]: 2026/12/25 18:56:29 runner will retry: heartbeat: HTTPS request failed
+[  397.793032] rocky8 webkit-runner[888]: 2026/12/25 18:56:31 runner will retry: heartbeat: HTTPS request failed
+[  398.824819] rocky8 webkit-runner[923]: 2026/12/25 18:56:32 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+[  399.184667] rocky8 webkit-runner[923]: 2026/12/25 18:56:33 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  399.311842] rocky8 webkit-runner[923]: 2026/12/25 18:56:33 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  399.326528] rocky8 webkit-runner[888]: 2026/12/25 18:56:33 task launcher supports per-job memory limits: advertising memory_max/1
+[  399.326528] rocky8 webkit-runner[888]: 2026/12/25 18:56:33 task launcher available: managed scripts and root tasks are offered again
+[  399.418953] rocky8 webkit-runner[888]: 2026/12/25 18:56:33 runner will retry: heartbeat: HTTPS request failed
+[  399.458352] rocky8 webkit-runner[888]: 2026/12/25 18:56:33 runner will retry: heartbeat: HTTPS request failed
+[  414.857640] rocky8 webkit-runner[888]: 2026/12/25 18:56:48 runner will retry: heartbeat: HTTPS request failed
+[  430.129396] rocky8 webkit-runner[923]: 2026/12/25 18:57:04 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  430.332903] rocky8 webkit-runner[923]: 2026/12/25 18:57:04 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  435.131649] rocky8 webkit-runner[888]: 2026/12/25 18:57:09 runner will retry: heartbeat: HTTPS request failed
+[  453.307502] rocky8 systemd[1]: Reached target Multi-User System.
+[  460.772680] rocky8 webkit-runner[923]: 2026/12/25 18:57:34 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  460.909673] rocky8 webkit-runner[923]: 2026/12/25 18:57:34 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  489.046990] rocky8 webkit-runner[888]: 2026/12/25 18:58:02 runner will retry: heartbeat: HTTPS request failed
+[  491.333837] rocky8 webkit-runner[923]: 2026/12/25 18:58:05 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  491.510873] rocky8 webkit-runner[923]: 2026/12/25 18:58:05 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  517.174590] rocky8 systemd[1322]: Reached target Sockets.
+[  517.271688] rocky8 systemd[1322]: Reached target Basic System.
+[  521.777673] rocky8 webkit-runner[923]: 2026/12/25 18:58:35 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  521.856953] rocky8 webkit-runner[923]: 2026/12/25 18:58:35 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  552.149424] rocky8 webkit-runner[923]: 2026/12/25 18:59:06 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  552.219711] rocky8 webkit-runner[923]: 2026/12/25 18:59:06 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  552.496676] rocky8 systemd[1347]: Reached target Sockets.
+[  552.500973] rocky8 systemd[1347]: Reached target Basic System.
+[  567.908986] rocky8 webkit-runner[888]: 2026/12/25 18:59:21 runner will retry: heartbeat: HTTPS request failed
+[  582.776622] rocky8 webkit-runner[923]: 2026/12/25 18:59:36 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  583.065463] rocky8 webkit-runner[923]: 2026/12/25 18:59:36 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  613.337843] rocky8 webkit-runner[923]: 2026/12/25 19:00:07 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  613.406664] rocky8 webkit-runner[923]: 2026/12/25 19:00:07 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  635.028550] rocky8 webkit-runner[923]: 2026/12/25 19:00:28 launcher: v=1 op=start attempt=4babe035-885e-453c-adad-2bd07b992638 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  639.786738] rocky8 webkit-runner[923]: 2026/12/25 19:00:33 launcher: v=1 op=stop attempt=4babe035-885e-453c-adad-2bd07b992638 kind=- job=- account=- task=- outcome=ok
+[  643.647583] rocky8 webkit-runner[923]: 2026/12/25 19:00:37 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  643.739015] rocky8 webkit-runner[923]: 2026/12/25 19:00:37 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  660.250368] rocky8 webkit-runner[923]: 2026/12/25 19:00:54 launcher: v=1 op=start attempt=f0be2bac-048f-4d1a-83eb-a7084028d16f kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  662.392817] rocky8 webkit-runner[923]: 2026/12/25 19:00:56 launcher: v=1 op=stop attempt=f0be2bac-048f-4d1a-83eb-a7084028d16f kind=- job=- account=- task=- outcome=ok
+[  673.958497] rocky8 webkit-runner[923]: 2026/12/25 19:01:07 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  674.093129] rocky8 webkit-runner[923]: 2026/12/25 19:01:08 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  675.354169] rocky8 webkit-runner[923]: 2026/12/25 19:01:09 launcher: v=2 op=start attempt=7493b819-2ee2-4fe8-aa7d-87fb05e296f6 kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[  679.565725] rocky8 webkit-runner[923]: 2026/12/25 19:01:13 launcher: v=1 op=stop attempt=7493b819-2ee2-4fe8-aa7d-87fb05e296f6 kind=- job=- account=- task=- outcome=ok
+[  704.309752] rocky8 webkit-runner[923]: 2026/12/25 19:01:38 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  704.366681] rocky8 webkit-runner[923]: 2026/12/25 19:01:38 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  723.423346] rocky8 webkit-runner[923]: 2026/12/25 19:01:57 launcher: v=1 op=start attempt=bcc83cc8-31d5-4bad-8c3a-091ff672c744 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  728.822066] rocky8 webkit-runner[923]: 2026/12/25 19:02:02 launcher: v=1 op=stop attempt=bcc83cc8-31d5-4bad-8c3a-091ff672c744 kind=- job=- account=- task=- outcome=ok

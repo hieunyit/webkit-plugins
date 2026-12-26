@@ -1,0 +1,107 @@
+--- postinst output, first upgrade
+Waiting for process with pid 14249 to finish.
+Dependencies resolved.
+================================================================================
+ Package              Architecture  Version           Repository           Size
+================================================================================
+Upgrading:
+ webkit-runner        x86_64        0.9.0-1           @commandline        6.1 M
+
+Transaction Summary
+================================================================================
+Upgrade  1 Package
+
+Total size: 6.1 M
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Running scriptlet: webkit-runner-0.9.0-1.x86_64                           1/1 
+  Upgrading        : webkit-runner-0.9.0-1.x86_64                           1/2 
+  Running scriptlet: webkit-runner-0.9.0-1.x86_64                           1/2 
+installed /etc/systemd/system/webkit-runner.service.d/05-record-container.conf (the container marker is refreshed at every runner start)
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [note] webkit-runner.service has BindPaths= [unprintable]; catalog task units do not inherit it
+  [PASS] catalog: 0 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+installed /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf (empty CapabilityBoundingSet=) and reloaded systemd
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
+webkit-runner: runner-user flip skipped: this run just switched the host to Phase 2 (Q4: one phase per release); Phase 3 follows at the next upgrade
+no attempt is in flight
+
+  Cleanup          : webkit-runner-0.5.0-1.x86_64                           2/2 
+  Running scriptlet: webkit-runner-0.5.0-1.x86_64                           2/2 
+  Verifying        : webkit-runner-0.9.0-1.x86_64                           1/2 
+  Verifying        : webkit-runner-0.5.0-1.x86_64                           2/2 
+
+Upgraded:
+  webkit-runner-0.9.0-1.x86_64                                                  
+
+Complete!
+--- postinst output, second upgrade
+Dependencies resolved.
+================================================================================
+ Package              Architecture  Version           Repository           Size
+================================================================================
+Upgrading:
+ webkit-runner        x86_64        0.9.1-1           @commandline        6.1 M
+
+Transaction Summary
+================================================================================
+Upgrade  1 Package
+
+Total size: 6.1 M
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Running scriptlet: webkit-runner-0.9.1-1.x86_64                           1/1 
+  Upgrading        : webkit-runner-0.9.1-1.x86_64                           1/2 
+  Running scriptlet: webkit-runner-0.9.1-1.x86_64                           1/2 
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [note] webkit-runner.service has BindPaths= [unprintable]; catalog task units do not inherit it
+  [PASS] catalog: 0 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is already installed
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
+runner-user switch: every check runs first; nothing is changed unless all pass:
+  [PASS] user: webkit-runner uid 991 gid 988, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 991)
+/run/webkit-runner is 2750 webkit-runner:root
+installed the runner-group variant of cronhub-task-launcher.socket (SocketGroup=webkit-runner, mode 0660) and restarted it
+installed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf (User=webkit-runner, empty CapabilityBoundingSet=) and reloaded systemd
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
+no attempt is in flight
+
+  Cleanup          : webkit-runner-0.9.0-1.x86_64                           2/2 
+  Running scriptlet: webkit-runner-0.9.0-1.x86_64                           2/2 
+  Verifying        : webkit-runner-0.9.1-1.x86_64                           1/2 
+  Verifying        : webkit-runner-0.9.0-1.x86_64                           2/2 
+
+Upgraded:
+  webkit-runner-0.9.1-1.x86_64                                                  
+
+Complete!

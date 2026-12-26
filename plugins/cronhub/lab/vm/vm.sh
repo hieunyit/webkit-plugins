@@ -47,13 +47,15 @@ UD
   printf 'instance-id: cronhub-vm-%s\nlocal-hostname: %s\n' "$name" "$name" > "$d/meta-data"
   cloud-localds "$d/seed.img" "$d/user-data" "$d/meta-data"
   port=$((20000 + RANDOM % 20000))
-  cname=cronhub-vm-$name
+  cname=${VM_PREFIX:-cronhub-vm}-$name
   docker rm -f "$cname" >/dev/null 2>&1 || true
   t0=$(date +%s)
   # -smp 4 -m 3G TCG; kernel args cannot be injected into a cloud image without direct kernel boot, so $extra is applied
   # inside the guest by the caller (grubby / grub.cfg) and the VM is rebooted.
-  docker run -d --name "$cname" --network host -v "$d:/vm" -v "$IMG:$IMG:ro" cronhub-vm-qemu \
-    qemu-system-x86_64 -accel tcg,thread=multi -cpu max -smp 4 -m 3G -display none -serial file:/vm/serial.log \
+  # VM_PREFIX (container name), VM_SMP/VM_MEM, VM_CPUS (docker --cpus, empty = unlimited), VM_NICE and VM_IMAGE are lab knobs for a busy host
+  # (Phase 3 VM lab: cronhub-p3vm, 2 / 3G / --cpus=2 / nice -n 10). Defaults are the 2026-12-24 settings.
+  docker run -d --name "$cname" --network host ${VM_CPUS:+--cpus=$VM_CPUS} -v "$d:/vm" -v "$IMG:$IMG:ro" "${VM_IMAGE:-cronhub-vm-qemu}" \
+    ${VM_NICE:+nice -n $VM_NICE} qemu-system-x86_64 -accel tcg,thread=multi -cpu max -smp "${VM_SMP:-4}" -m "${VM_MEM:-3G}" -display none -serial file:/vm/serial.log \
     -drive file=/vm/disk.qcow2,if=virtio,format=qcow2 -drive file=/vm/seed.img,if=virtio,format=raw,readonly=on \
     -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$port-:22" >/dev/null
   echo "PORT=$port" > "$(state "$name")"; echo "T0=$t0" >> "$(state "$name")"
@@ -69,6 +71,6 @@ ssh|scp)
   if [ "$cmd" = ssh ]; then exec ssh "${o[@]}" -p "$PORT" lab@127.0.0.1 "$@"
   else dest=${*: -1}; srcs=("${@:1:$#-1}"); exec scp -r "${o[@]}" -P "$PORT" "${srcs[@]}" "lab@127.0.0.1:$dest"; fi;;
 down)
-  docker rm -f "cronhub-vm-$1" >/dev/null 2>&1 || true;;
+  docker rm -f "${VM_PREFIX:-cronhub-vm}-$1" >/dev/null 2>&1 || true;;
 *) sed -n 2,8p "$0"; exit 2;;
 esac
