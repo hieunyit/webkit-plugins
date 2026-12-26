@@ -291,8 +291,6 @@ func indent(text string) string {
 	return "\n      " + strings.ReplaceAll(text, "\n", "\n      ")
 }
 
-// runnerGroupsProblem: a group of its own named webkit-runner with the primary gid, and no membership of a group that
-// gives root or the logs. "" when fine.
 // runnerAccountProblem refuses to adopt an existing account of the name webkit-runner that is not a plain system account
 // (3D: the package creates the user only when it is missing, so a pre-existing one of the same name would otherwise be
 // trusted as it is). It must have: a nologin or false shell, a locked password in /etc/shadow (`!` or `*`, possibly
@@ -359,6 +357,8 @@ func runnerAccountProblem(deps setupDeps, id runnerIdentity) string {
 	return ""
 }
 
+// runnerGroupsProblem: a group of its own named webkit-runner with the primary gid, and no membership of a group that
+// gives root or the logs. "" when fine.
 func runnerGroupsProblem(deps setupDeps, id runnerIdentity) string {
 	data, err := deps.readFile("/etc/group")
 	if err != nil {

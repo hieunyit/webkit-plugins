@@ -950,7 +950,10 @@ hint; the launcher's journal has the detail. Apply a `gid=` change with `systemc
    descriptor walk that never follows or opens what the runner planted (or the default directory while the effective
    `StateDirectory=` is `webkit-runner`, which systemd then hands over at the next start; any other root-owned directory needs
    `migrate-state --to-user` first); `/proc` is not hidden; and a **probe run as the runner user** can read `runner.json`, the CA file and every catalog
-   executable (a read as root would pass on files the runner cannot open).
+   executable (a read as root would pass on files the runner cannot open). The executable check **stats** the file (found, root-owned,
+   protected, executable, in a trusted directory); it does not open it. A root-only executable (`0711`, `0700`) therefore passes,
+   but the runner user cannot read it to compute its catalog digest (D3): such an entry runs normally and is advertised **without a digest**.
+   See "Known limits of Phase 3".
 2. It installs `/etc/tmpfiles.d/webkit-runner.conf`, runs `systemd-tmpfiles --create` and verifies that
    `/run/webkit-runner` is `2750`, owned by `webkit-runner`, group `root`.
 3. It installs the runner-group variant of the launcher socket (`SocketGroup=webkit-runner`, `SocketMode=0660`) and

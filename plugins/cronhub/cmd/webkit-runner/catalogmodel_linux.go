@@ -53,10 +53,15 @@ const unitCgroupName = runnerUnit
 // errCatalogInProcessUnderSystemd: exit status exitCatalogModel too (RestartPreventExitStatus=: a restart cannot help).
 var errCatalogInProcessUnderSystemd = errors.New("the catalog model is \"in_process\", which this release refuses under systemd (the runner runs in the cgroup of " + unitCgroupName + ")")
 
-// ownCgroupIsUnit reports whether /proc/self/cgroup puts this process in the runner unit's cgroup. It fails closed: any of
-// the cgroup v2 line ("0::") or the cgroup v1 `name=systemd` line (a pure v1 host, or hybrid) ending in the unit name
-// counts, and the match is on the last path component so that a custom Slice= (/foo.slice/webkit-runner.service) is
-// covered too.
+// ownCgroupIsUnit reports whether /proc/self/cgroup puts this process in the runner unit's cgroup: either the cgroup v2
+// line ("0::") or the cgroup v1 `name=systemd` line (a pure v1 host, or hybrid) ends in the unit name. The match is on the
+// last path component so that a custom Slice= (/foo.slice/webkit-runner.service) is covered too.
+//
+// It fails open: a file that cannot be read counts as "not the unit", so the refusal does not apply. Failing closed would
+// stop a runner (exit status 8, which the unit lists in RestartPreventExitStatus=, so it is never restarted) over a read
+// error that does not happen to a process inside its own unit, and the refusal is a backstop only: plain `setup` has
+// already refused the same machine at install time, from the unit's capability set and not from this file
+// (setupWouldRunInProcess).
 func ownCgroupIsUnit(read func(string) ([]byte, error)) bool {
 	data, err := read("/proc/self/cgroup")
 	if err != nil {
