@@ -19,8 +19,9 @@ import (
 // s.props (defaults: the launcher socket enabled and active, its service not running, no reload needed).
 func (s *setupRun) deps() setupDeps {
 	return setupDeps{
-		unitDir:   s.dir,
-		systemctl: s.systemctl,
+		unitDir:            s.dir,
+		runnerUserDisabled: s.path("runner-user.disabled"),
+		systemctl:          s.systemctl,
 		show: func(property, unit string) (string, error) {
 			if s.showErr != nil {
 				return "", s.showErr

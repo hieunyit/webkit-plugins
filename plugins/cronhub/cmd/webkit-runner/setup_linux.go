@@ -102,6 +102,23 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if _, err := installLauncherUnits(deps, true); err != nil {
 		return err
 	}
+	// The launcher's Phase 3 group drop-in without the runner-user drop-in is a leftover (an --undo with --no-restart, which
+	// left it for the still running runner): the group may be gone, and systemd would fail the unit.
+	if !fileExists(runnerUserDropInPath(unitDir)) {
+		removed, err := removeLauncherRunnerGroupDropIn(deps)
+		if err != nil {
+			return fmt.Errorf("remove %s: %w", launcherRunnerGroupDropInPath(unitDir), err)
+		}
+		if removed {
+			if err := systemctl("daemon-reload"); err != nil {
+				return err
+			}
+			if err := systemctl("try-restart", launcherServiceUnit); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "removed %s (the Phase 3 switch is not installed)\n", launcherRunnerGroupDropInPath(unitDir))
+		}
+	}
 	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
 	warnRunnerUser(deps, out)
 	warnReadWriteOverrides(cfg, deps, out)

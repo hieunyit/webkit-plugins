@@ -916,15 +916,29 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P13.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
-   tmpfiles file and the socket variant, starts the runner as root). The user is left in place. To go back below Phase 3
+   tmpfiles file, the launcher's group drop-in and the socket variant, starts the runner as root). The user is left in place.
+   **The rollback sticks:** `--undo` leaves the marker `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644), and
+   `postinst` skips the Phase 3 flip while it exists ("the operator rolled Phase 3 back"), so a package upgrade does not switch
+   the host back. An explicit `webkit-runner setup --runner-user` (not `--check`) removes the marker and switches the host again;
+   `--check` only mentions it. Any file, link or directory at that path counts as the marker. To go back below Phase 3
    also run `webkit-runner setup --catalog-launcher --undo` afterwards (it is refused while the Phase 3 drop-in exists), then
    follow the Phase 2 rollback. For a downgrade also remove `/etc/systemd/system/webkit-runner.service.d/05-record-container.conf`
    and run `systemctl daemon-reload` (`--undo` leaves it: it belongs to plain `setup`, not to the Phase 3 switch).
 
 Prerequisites: the Phase 2 switch is done (the launcher model is required), and you created the user yourself (setup never
 creates it): `useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner`.
-Never add it to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`, `systemd-journal`...), and keep `/proc` free of `hidepid`
-unless the mount has `gid=` for its group.
+Never add it to another group (`docker`, `libvirt`, `lxd`, `adm`, `sudo`, `systemd-journal`...).
+
+**`/proc` and `hidepid`.** The runner identifies the task helpers through `/proc/<pid>`, and the launcher identifies the runner
+the same way. Under Phase 3 the supported way to run with `hidepid` is the **`gid=` exemption**: mount `/proc` with
+`hidepid=2,gid=<the webkit-runner group id>`. The runner is in that group (its primary group), and `setup --runner-user` installs
+the launcher drop-in `cronhub-task-launcher.service.d/20-runner-group.conf` (`SupplementaryGroups=webkit-runner`, removed by
+`--undo`), so the launcher is in it too; without that the launcher could not read `/proc/<runner pid>/cgroup` and would refuse every
+connection with `peer_refused` (the Phase 3 VM lab, F1). The drop-in is not in the base unit because the group does not exist before
+Phase 3. A runner whose `/proc` is mounted with `hidepid` and **no** exemption for its group fails clearly: it logs `proc_hidepid: ...`,
+stays up (heartbeat and incident visible) with the catalog and scripts withheld, and `setup --runner-user --check` fails
+(`[FAIL] /proc`). If the launcher still refuses the runner, the runner logs `launcher_peer_refused: ...` once per streak, with this
+hint; the launcher's journal has the detail. Apply a `gid=` change with `systemctl restart cronhub-task-launcher.service webkit-runner.service`.
 
     webkit-runner setup --runner-user --check      # report only: PASS or FAIL per check, nothing changed
     webkit-runner setup --runner-user [--no-restart]
@@ -940,7 +954,9 @@ unless the mount has `gid=` for its group.
 2. It installs `/etc/tmpfiles.d/webkit-runner.conf`, runs `systemd-tmpfiles --create` and verifies that
    `/run/webkit-runner` is `2750`, owned by `webkit-runner`, group `root`.
 3. It installs the runner-group variant of the launcher socket (`SocketGroup=webkit-runner`, `SocketMode=0660`) and
-   restarts the socket, before the runner changes, so a draining root runner keeps its launcher.
+   restarts the socket, before the runner changes, so a draining root runner keeps its launcher. It also installs the launcher drop-in
+   `cronhub-task-launcher.service.d/20-runner-group.conf` (`SupplementaryGroups=webkit-runner`, see "`/proc` and `hidepid`") and
+   restarts the launcher if it runs (it holds no run).
 4. It installs `webkit-runner.service.d/20-runner-user.conf` (`User=`, `Group=`, empty `CapabilityBoundingSet=` and
    `AmbientCapabilities=`, a reset `RuntimeDirectory=`, `ReadWritePaths=-/run/webkit-runner`; no `ProtectProc=`), reloads
    systemd and verifies the effective unit (User, Group, empty bounding set, `RuntimeDirectory=` and `SupplementaryGroups=`,
@@ -962,9 +978,10 @@ symlinks, FIFOs, sockets, devices, hard-linked files, setuid or setgid files and
 sets directories to 0700 and files to 0600, prints each change, and is idempotent. It also serves the default directory, as a
 repair tool.
 
-**Rollback:** `webkit-runner setup --runner-user --undo` drains, stops the runner, runs `migrate-state --to-root`, removes the
-drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
-as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
+**Rollback:** `webkit-runner setup --runner-user --undo` drains, stops the runner, runs `migrate-state --to-root`, writes the marker
+`/etc/webkit-runner/runner-user.disabled` (so that a package upgrade does not switch the host back), removes the
+drop-in, the launcher's group drop-in, the tmpfiles file and the socket variant (the root-only 0600 socket is written back), reloads and starts the runner
+as root. With attempts in flight it changes nothing and exits 4. With `--no-restart` a running runner is left alone, and so is the group socket (a restart with the root-only text would cut it off): stop the runner, run `migrate-state --to-root`, run `webkit-runner setup` (it also removes the launcher's group drop-in) and restart the socket, start the runner. `setup --catalog-launcher --undo` is **refused** while the Phase 3 drop-in exists
 (a non-root runner cannot be in process): undo Phase 3 first.
 
 ### Kill switch

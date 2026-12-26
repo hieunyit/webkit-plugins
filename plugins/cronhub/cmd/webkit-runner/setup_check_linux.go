@@ -54,6 +54,9 @@ type setupDeps struct {
 	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
 	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
 	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
+	// runnerUserDisabled is the marker that `setup --runner-user --undo` leaves and `setup --runner-user` removes
+	// (setup_runneruser_linux.go); "" handles none (unit tests of other things).
+	runnerUserDisabled string
 }
 
 // expectedSocketText is the launcher socket unit that setup keeps: the runner-group variant while the Phase 3 drop-in is
