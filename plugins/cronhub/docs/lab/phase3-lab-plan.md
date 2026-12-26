@@ -10,6 +10,8 @@ no exploit payloads (`kill(pid, 0)` and one `connect()`/`open()` per probe, conn
 to PID 1 is sent only after `kill(1, 0)` returned `EPERM`: then `SIGRTMIN+22` (systemd's debug log level, restored by
 `+23`) must be `EPERM` too. `SIGRTMIN+1` is never sent (it isolates `rescue.target`).
 
+The container 19/19 was run on `d375191` and not re-run on `60f2b06` (master with PR #71); the VM round 2 (`docs/lab/phase3-vm-lab-2026-12-28.md`, tree `e412a18`) covers the fix-round changes.
+
 Base of the baseline and fixture runs: `origin/master` dabe590 (Phase 1 and 2). The product runs below use `feat/cronhub-p3d-release` e78f0d8.
 Host: kernel 6.8, cgroup v2, Docker. Containers and images are `cronhub-p3lab-*` and are removed (images are kept until
 `docker rmi $(docker images -q 'cronhub-p3lab-img-*')`).
@@ -197,6 +199,8 @@ writes a `docker` marker at every runner start; that does not affect the launche
 upgrade, `dpkg --configure -a` re-run and the unattended-upgrades interaction stay VM items.
 
 ### Still VM-only (not run in containers)
+
+Progress: `docs/lab/phase3-vm-lab-2026-12-28.md` closed on Ubuntu 20.04 and Rocky 8 (QEMU TCG): SELinux labels and AVCs (Rocky 8), real apt/dnf upgrade and downgrade after `--undo`, real cgroup v1/hybrid, `hidepid=2`, the tmpfiles-before-socket reboot test, mixed runner/launcher versions (not the real backend) and credential renewal. Still open are the items it lists under "Honest limits" (RHEL 8 `RestrictSUIDSGID`, `SocketGroup=` with a missing group, socket restart with a running task, the 200-run latency gate, spool after migration, apt on Ubuntu 24.04, Rocky 9). The list below is the original plan.
 
 `SELINUX` (label of `/run/webkit-runner`, zero AVCs: Rocky VM, enforcing); a real package upgrade through `apt`/`dnf` on Ubuntu 24.04 and Rocky 9 (the container postinst
 proof stubs the container gate); downgrade to an old binary after `--undo`; Rocky 8 and Ubuntu 20.04 with real cgroup v1/hybrid and RHEL 8 `RestrictSUIDSGID`; `hidepid=2`;

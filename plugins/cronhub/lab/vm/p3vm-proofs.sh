@@ -5,6 +5,8 @@
 # Needs /opt/p3vm: bin/{v0,p2,cur}, certs, r3r4, pkg/ (webkit-runner_<ver>.deb|rpm: 0.5.0 = pre-Phase-2 tree, 0.8.0 = Phase 2 tree,
 # 0.9.0 and 0.9.1 = the tree under test), and (rpm) rpm-deps/ with python3 and its dependencies.
 # The package layout is the lab's (README: /usr/local/bin/webkit-runner, /etc/systemd/system/webkit-runner.service); the postinst is the product's.
+# Guest-only guard: this script installs packages, remounts /proc and changes system state; refuse anywhere but the staged VM.
+if ! systemd-detect-virt --vm >/dev/null 2>&1 || [ ! -d /opt/p3vm ]; then echo "p3vm-proofs.sh: guest only" >&2; exit 2; fi
 set -uo pipefail
 KIND=$1; RES=$2; shift 2; STEPS=("$@")
 export PATH=/usr/local/bin:$PATH
