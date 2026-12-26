@@ -22,6 +22,9 @@ var (
 	loadConfigFn             = loadConfig
 	requireNoNewPrivilegesFn = requireNoNewPrivileges
 	processCapsFn            = processCaps
+	// The reads of the in_process refusal (catalogmodel_linux.go): /proc/self/cgroup and the container markers.
+	inProcessReadFn      = os.ReadFile
+	inProcessContainerFn = containerAtRuntime
 )
 
 func main() {
@@ -80,6 +83,20 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		}
 		args = append([]string{args[0]}, rest...)
 	}
+	// The hidden `setup --record-container` (refreshes the container marker; run by the drop-in of plain setup) is taken out
+	// before parsing, so -h never shows it.
+	recordContainer := false
+	if args[0] == "setup" {
+		rest := make([]string, 0, len(args))
+		for _, a := range args[1:] {
+			if a == "--record-container" || a == "-record-container" {
+				recordContainer = true
+				continue
+			}
+			rest = append(rest, a)
+		}
+		args = append([]string{args[0]}, rest...)
+	}
 	var wait *bool
 	var sf setupFlags
 	var timeout *time.Duration
@@ -112,6 +129,12 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	id, idErr := lookupRunnerIdentity(readPasswdFn)
 	if err := checkCaller(euid, args[0], asOwner, id, idErr); err != nil {
 		return err
+	}
+	if recordContainer {
+		if len(args) > 1 {
+			return errors.New("--record-container takes no other argument")
+		}
+		return runRecordContainer(recordContainerDeps(), os.Stdout)
 	}
 	if args[0] == "probe-read" {
 		return runProbeRead(*path, int(euid), os.Stdout)
@@ -180,6 +203,9 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	// The catalog model is fixed for the life of the process (runner-privilege.md 3.1): runner.json, else the
 	// capability set the unit gave the runner. Everything below reads the resolved value.
 	if cfg, err = applyCatalogModel(cfg, processCapsFn); err != nil {
+		return err
+	}
+	if err := checkInProcessUnderSystemd(cfg.Execution.CatalogExec, len(cfg.Tasks), inProcessReadFn, inProcessContainerFn); err != nil {
 		return err
 	}
 	if euid != 0 && !cfg.Execution.catalogLauncher() {

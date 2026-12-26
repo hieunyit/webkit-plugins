@@ -28,8 +28,8 @@ import (
 // launcher), the drop-in, and restarts the runner only through the drain probe (exit 4/5 when attempts are in flight). It
 // reads the new process's credentials afterwards. Nobody runs it automatically before sub-PR 3D (postinst).
 //
-// Release gate (OQ2; enforced by 3D, not here): no in_process runner in the fleet view, at least 30 days after the
-// Phase 2 release, and a green Phase 3 lab; a fallback date only if one machine blocks for more than 2 weeks.
+// Release gate OQ2 was dropped by the owner on 2026-12-25; the one-release separation from Phase 2 (Q4) is enforced by
+// 3D's postinst, not here.
 
 // defaultStateDir is StateDirectory=webkit-runner of the shipped unit; a variable so that a test can name another.
 var defaultStateDir = "/var/lib/webkit-runner"
@@ -65,6 +65,80 @@ AmbientCapabilities=
 RuntimeDirectory=
 ReadWritePaths=-/run/webkit-runner
 `
+
+// The launcher's own drop-in of Phase 3 (F1 of the VM lab): with /proc mounted hidepid=2,gid=<webkit-runner gid> (the
+// supported exemption) the launcher, uid 0 with a bounding set of CAP_WAKE_ALARM only, is outside that group and cannot read
+// /proc/<runner pid>/cgroup, so it refuses every connection (peer_refused). SupplementaryGroups=webkit-runner puts it in
+// the group. It is a drop-in, not part of the base unit: on a Phase 2 host the group does not exist and systemd would fail
+// the unit. Installed by `setup --runner-user` (after its checks found the user and group), removed by `--undo`.
+const (
+	launcherRunnerGroupDropIn     = "20-runner-group.conf"
+	launcherRunnerGroupDropInText = `# Installed by "webkit-runner setup --runner-user" (Phase 3, runner-privilege.md 3.5), removed by "--undo". Do not edit: setup
+# rewrites a file that differs. With /proc mounted hidepid=2,gid=<the webkit-runner group id> the launcher must be in that
+# group to read /proc/<runner pid>/cgroup, which authenticates the runner. It cannot be in the base unit: before Phase 3 the
+# group does not exist.
+[Service]
+SupplementaryGroups=` + runnerUserName + `
+`
+)
+
+func launcherRunnerGroupDropInPath(unitDir string) string {
+	return filepath.Join(unitDir, launcherServiceUnit+".d", launcherRunnerGroupDropIn)
+}
+
+// removeLauncherRunnerGroupDropIn removes the launcher drop-in and its directory when empty. removed is true when the file
+// existed.
+func removeLauncherRunnerGroupDropIn(deps setupDeps) (removed bool, err error) {
+	path := launcherRunnerGroupDropInPath(deps.unitDir)
+	switch err := os.Remove(path); {
+	case err == nil:
+		removed = true
+	case !errors.Is(err, fs.ErrNotExist):
+		return false, err
+	}
+	_ = os.Remove(filepath.Dir(path)) // only when empty
+	return removed, nil
+}
+
+// runnerUserDisabledPath is the marker of N2: after `setup --runner-user --undo` a package upgrade must not flip the host
+// back to Phase 3. Root-owned, 0644, like the container marker; packaging/postinst reads it.
+const (
+	runnerUserDisabledPath = "/etc/webkit-runner/runner-user.disabled"
+	runnerUserDisabledText = "# Written by `webkit-runner setup --runner-user --undo`: the operator rolled Phase 3 back, so package upgrades keep this host on Phase 2.\n" +
+		"# `webkit-runner setup --runner-user` removes this file and switches the host again.\n"
+)
+
+// writeRunnerUserDisabled records the rollback; deps.runnerUserDisabled "" records nothing.
+func writeRunnerUserDisabled(deps setupDeps, out io.Writer) error {
+	if deps.runnerUserDisabled == "" {
+		return nil
+	}
+	// Current means a regular file (not a link, which ReadFile would follow) with this text and mode 0644; anything else is rewritten.
+	if info, err := os.Lstat(deps.runnerUserDisabled); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0o644 {
+		if cur, err := os.ReadFile(deps.runnerUserDisabled); err == nil && string(cur) == runnerUserDisabledText {
+			return nil
+		}
+	}
+	if err := writeUnitFile(deps.runnerUserDisabled, runnerUserDisabledText); err != nil {
+		return fmt.Errorf("record the rollback in %s: %w (without it a package upgrade would switch the host back)", deps.runnerUserDisabled, err)
+	}
+	fmt.Fprintf(out, "recorded the rollback in %s: package upgrades keep this host on Phase 2 until `webkit-runner setup --runner-user` is run again\n", deps.runnerUserDisabled)
+	return nil
+}
+
+// removeRunnerUserDisabled is the explicit re-enable: whatever is at the path goes.
+func removeRunnerUserDisabled(deps setupDeps, out io.Writer) error {
+	if deps.runnerUserDisabled == "" {
+		return nil
+	}
+	switch err := os.Remove(deps.runnerUserDisabled); {
+	case err == nil:
+		fmt.Fprintf(out, "removed %s: package upgrades may keep this host on Phase 3 again\n", deps.runnerUserDisabled)
+	case !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("remove %s: %w", deps.runnerUserDisabled, err)
+	}
+	return nil
+}
 
 // runnerUserRWPath is the one ReadWritePaths= value the Phase 3 drop-in may set (with systemd's "-", ignore if missing).
 const runnerUserRWPath = "-" + runnerRuntimeDir
@@ -105,11 +179,16 @@ func runnerUserChecks(ctx context.Context, cfg config, configPath string, deps s
 	case id.uid == 0:
 		report(false, "user: %s has uid 0: it must be an unprivileged account", runnerUserName)
 	default:
-		if problem := runnerGroupsProblem(deps, id); problem != "" {
+		if problem := runnerAccountProblem(deps, id); problem != "" {
+			report(false, "user: %s", problem)
+		} else if problem := runnerGroupsProblem(deps, id); problem != "" {
 			report(false, "user: %s", problem)
 		} else {
 			report(true, "user: %s uid %d gid %d, its own group and no privileged group", runnerUserName, id.uid, id.gid)
 		}
+	}
+	if deps.runnerUserDisabled != "" && fileExists(deps.runnerUserDisabled) {
+		fmt.Fprintf(out, "  [note] %s exists: an earlier `--undo` rolled Phase 3 back, and package upgrades skip it. `webkit-runner setup --runner-user` (without --check) removes the file and switches\n", deps.runnerUserDisabled)
 	}
 	// (a) The Phase 2 drop-in is installed and in effect: Phase 3 needs the launcher model.
 	phase2 := catalogLauncherDropInPath(deps.unitDir)
@@ -213,6 +292,72 @@ func indent(text string) string {
 		return ""
 	}
 	return "\n      " + strings.ReplaceAll(text, "\n", "\n      ")
+}
+
+// runnerAccountProblem refuses to adopt an existing account of the name webkit-runner that is not a plain system account
+// (3D: the package creates the user only when it is missing, so a pre-existing one of the same name would otherwise be
+// trusted as it is). It must have: a nologin or false shell, a locked password in /etc/shadow (`!` or `*`, possibly
+// followed by a hash), a uid below UID_MIN (/etc/login.defs, default 1000), no home or /nonexistent, a group without
+// listed members, and a gid that no other passwd entry uses as its primary group. The files are read directly (not through
+// NSS), as the rest of the reserved identity is.
+func runnerAccountProblem(deps setupDeps, id runnerIdentity) string {
+	passwd, err := deps.readFile("/etc/passwd")
+	if err != nil {
+		return fmt.Sprintf("cannot read /etc/passwd: %v", err)
+	}
+	for _, line := range strings.Split(string(passwd), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) < 7 {
+			continue
+		}
+		if f[0] != runnerUserName {
+			if g, err := strconv.ParseUint(f[3], 10, 32); err == nil && uint32(g) == id.gid {
+				return fmt.Sprintf("the account %s uses the primary group of %s (gid %d): the group must be the runner's alone", f[0], runnerUserName, id.gid)
+			}
+			continue
+		}
+		if home := f[5]; home != "" && home != "/nonexistent" {
+			return fmt.Sprintf("an existing account %s has the home directory %s: refused (expected /nonexistent or none)", runnerUserName, home)
+		}
+		if base := filepath.Base(f[6]); base != "nologin" && base != "false" {
+			return fmt.Sprintf("an existing account %s has the login shell %q: refused (expected nologin or false)", runnerUserName, f[6])
+		}
+	}
+	shadow, err := deps.readFile("/etc/shadow")
+	if err != nil {
+		return fmt.Sprintf("cannot read /etc/shadow to check that the password of %s is locked: %v", runnerUserName, err)
+	}
+	locked := false
+	for _, line := range strings.Split(string(shadow), "\n") {
+		if f := strings.Split(line, ":"); len(f) > 1 && f[0] == runnerUserName {
+			locked = strings.HasPrefix(f[1], "!") || f[1] == "*"
+			break
+		}
+	}
+	if !locked {
+		return fmt.Sprintf("an existing account %s has no locked password in /etc/shadow (expected ! or *): refused", runnerUserName)
+	}
+	uidMin := uint32(1000)
+	if defs, err := deps.readFile("/etc/login.defs"); err == nil {
+		for _, line := range strings.Split(string(defs), "\n") {
+			if f := strings.Fields(line); len(f) == 2 && f[0] == "UID_MIN" {
+				if v, err := strconv.ParseUint(f[1], 10, 32); err == nil {
+					uidMin = uint32(v)
+				}
+			}
+		}
+	}
+	if id.uid >= uidMin {
+		return fmt.Sprintf("an existing account %s has uid %d, not below UID_MIN %d: it is not a system account, refused", runnerUserName, id.uid, uidMin)
+	}
+	if groups, err := deps.readFile("/etc/group"); err == nil {
+		for _, g := range parseGroups(groups) {
+			if g.gid == id.gid && len(g.members) > 0 {
+				return fmt.Sprintf("the group %s lists members (%s): the runner's group must have none", g.name, strings.Join(g.members, ","))
+			}
+		}
+	}
+	return ""
 }
 
 // runnerGroupsProblem: a group of its own named webkit-runner with the primary gid, and no membership of a group that
@@ -347,20 +492,24 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 	// Steps 2 to 4 write. A failure in any of them takes back everything this run wrote, in reverse: the drop-in, the
 	// socket variant (and the socket restarts with the old text), the tmpfiles file, and the owner and mode that
 	// systemd-tmpfiles gave /run/webkit-runner.
-	var tmpf, sock, drop fileBackup
+	var tmpf, sock, drop, ldrop fileBackup
 	prevRuntime, prevErr := deps.lstat(runnerRuntimeDir)
 	rollback := func(why string) error {
 		drop.restore()
+		ldrop.restore()
 		sock.restore()
 		tmpf.restore()
 		if err := deps.restoreRuntime(runnerRuntimeDir, prevRuntime, prevErr); err != nil {
 			fmt.Fprintf(out, "warning: could not restore %s: %v\n", runnerRuntimeDir, err)
 		}
-		if drop.wrote || sock.wrote {
+		if drop.wrote || sock.wrote || ldrop.wrote {
 			_ = deps.systemctl("daemon-reload")
 		}
 		if sock.wrote {
 			_ = deps.systemctl("restart", launcherSocketUnit)
+		}
+		if ldrop.wrote {
+			_ = deps.systemctl("try-restart", launcherServiceUnit) // the launcher drops the group again
 		}
 		fmt.Fprintf(out, "result: FAIL: %s; everything this run wrote was taken back\n", why)
 		return fmt.Errorf("runner-user switch did not take effect: %s", why)
@@ -396,6 +545,25 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 		fmt.Fprintf(out, "the runner-group variant of %s is already installed\n", launcherSocketUnit)
 	}
 
+	// Step 3b: the launcher joins the runner's group, so that it can read /proc/<runner pid>/cgroup when /proc is mounted
+	// hidepid=2,gid=<that group> (F1). The launcher holds no run, so restarting it (when it runs) touches no task unit.
+	ldrop, err = installFile(launcherRunnerGroupDropInPath(deps.unitDir), launcherRunnerGroupDropInText)
+	if err != nil {
+		return rollback(err.Error())
+	}
+	if ldrop.wrote {
+		if err := deps.systemctl("daemon-reload"); err != nil {
+			return rollback(fmt.Sprintf("reload systemd after the launcher drop-in: %v", err))
+		}
+		if err := deps.systemctl("try-restart", launcherServiceUnit); err != nil {
+			return rollback(fmt.Sprintf("restart %s: %v", launcherServiceUnit, err))
+		}
+		fmt.Fprintf(out, "installed %s (SupplementaryGroups=%s: the launcher can authenticate the runner when /proc is mounted with hidepid and gid=%s) and restarted the launcher if it runs\n",
+			launcherRunnerGroupDropInPath(deps.unitDir), runnerUserName, runnerUserName)
+	} else {
+		fmt.Fprintf(out, "%s is already installed\n", launcherRunnerGroupDropInPath(deps.unitDir))
+	}
+
 	// Step 4: the drop-in, then the effective unit.
 	drop, err = installFile(dropIn, runnerUserDropInText)
 	if err != nil {
@@ -411,6 +579,10 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 		fmt.Fprintf(out, "installed %s (User=%s, empty CapabilityBoundingSet=) and reloaded systemd\n", dropIn, runnerUserName)
 	} else {
 		fmt.Fprintf(out, "%s is already installed\n", dropIn)
+	}
+	// An explicit switch is the re-enable of Phase 3 after an earlier --undo (N2).
+	if err := removeRunnerUserDisabled(deps, out); err != nil {
+		return rollback(err.Error())
 	}
 
 	// Step 5: restart through the drain probe, then read the new process. A new process that is not the runner user with
@@ -593,6 +765,11 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 			return fmt.Errorf("migrate-state --to-root: %w", err)
 		}
 	}
+	// The rollback sticks: a package upgrade must not switch the host back (N2). Written before anything is removed, so a
+	// failure here leaves the host as it was.
+	if err := writeRunnerUserDisabled(deps, out); err != nil {
+		return err
+	}
 	removed := false
 	switch err := os.Remove(dropIn); {
 	case err == nil:
@@ -608,13 +785,19 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 	} else if sock, err = installFile(socketUnitPath(deps), launcherSocketText); err != nil {
 		return err
 	}
+	ldRemoved := false
+	if !(active && noRestart) {
+		if ldRemoved, err = removeLauncherRunnerGroupDropIn(deps); err != nil {
+			return fmt.Errorf("remove %s: %w", launcherRunnerGroupDropInPath(deps.unitDir), err)
+		}
+	}
 	if fileExists(tmpfilesPath(deps)) {
 		if err := os.Remove(tmpfilesPath(deps)); err != nil {
 			return fmt.Errorf("remove %s: %w", tmpfilesPath(deps), err)
 		}
 		fmt.Fprintf(out, "removed %s\n", tmpfilesPath(deps))
 	}
-	if err := reloadRunnerUnit(deps, removed || sock.wrote); err != nil {
+	if err := reloadRunnerUnit(deps, removed || sock.wrote || ldRemoved); err != nil {
 		return fmt.Errorf("reload systemd after removing %s: %w", dropIn, err)
 	}
 	if sock.wrote {
@@ -622,6 +805,12 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 			return fmt.Errorf("restart %s: %w", launcherSocketUnit, err)
 		}
 		fmt.Fprintf(out, "restored the root-only %s (mode 0600) and restarted it\n", launcherSocketUnit)
+	}
+	if ldRemoved {
+		if err := deps.systemctl("try-restart", launcherServiceUnit); err != nil {
+			return fmt.Errorf("restart %s: %w", launcherServiceUnit, err)
+		}
+		fmt.Fprintf(out, "removed %s and restarted the launcher if it runs\n", launcherRunnerGroupDropInPath(deps.unitDir))
 	}
 	if removed {
 		fmt.Fprintf(out, "removed %s and reloaded systemd\n", dropIn)

@@ -271,6 +271,8 @@ var exitCodes = []struct {
 	{errBusReachableAtStart, exitBusReachableAtStart},
 	{errBusReachable, exitBusReachable},
 	{errCatalogInProcessWithoutSetuid, exitCatalogModel},
+	{errCatalogInProcessUnderSystemd, exitCatalogModel},
+	{errSetupInProcessRefusal, exitSetupNeedsLauncherSwitch},
 }
 
 // ownerDrainProbe is the drain probe of the setup flips for a runner-owned state directory: the probe runs as the

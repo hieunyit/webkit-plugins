@@ -26,22 +26,23 @@ type ruRun struct {
 	group    string
 	events   []string
 	// runtime is what lstat answers for /run/webkit-runner after systemd-tmpfiles ran (nil: it is missing).
-	runtime        fs.FileInfo
-	tmpfilesErr    error
-	probeErr       error
-	probeUID       []uint32
-	migrateErr     error
-	migrations     []bool
-	mainGroups     string // Groups: of the new main process
-	restores       int
-	stateOwner     uint32 // what lstat says owns the state directory (0: the real owner)
-	mainUID        string // Uid: of the new main process after try-restart ("" leaves the process as it was)
-	mainCapEff     string
-	effective      map[string]string // what systemd shows after the reload
-	startUID       string            // Uid: of the main process after `start`
-	foreignOwner   map[string]uint32
-	hidepidMount   string
-	reloadFailures int
+	runtime           fs.FileInfo
+	tmpfilesErr       error
+	probeErr          error
+	probeUID          []uint32
+	migrateErr        error
+	migrations        []bool
+	mainGroups        string // Groups: of the new main process
+	restores          int
+	stateOwner        uint32 // what lstat says owns the state directory (0: the real owner)
+	mainUID           string // Uid: of the new main process after try-restart ("" leaves the process as it was)
+	mainCapEff        string
+	effective         map[string]string // what systemd shows after the reload
+	startUID          string            // Uid: of the main process after `start`
+	foreignOwner      map[string]uint32
+	hidepidMount      string
+	reloadFailures    int
+	shadow, loginDefs string // "" means the usual
 }
 
 func newRURun(t *testing.T) *ruRun {
@@ -74,6 +75,14 @@ func newRURun(t *testing.T) *ruRun {
 func (r *ruRun) apply() {
 	r.dropIns["/etc/passwd"] = r.passwd
 	r.dropIns["/etc/group"] = r.group
+	r.dropIns["/etc/shadow"] = runnerUserName + ":!:19000:0:99999:7:::\n"
+	r.dropIns["/etc/login.defs"] = fmt.Sprintf("UID_MIN\t%d\n", r.uid+1) // the test uid is a "system" uid
+	if r.shadow != "" {
+		r.dropIns["/etc/shadow"] = r.shadow
+	}
+	if r.loginDefs != "" {
+		r.dropIns["/etc/login.defs"] = r.loginDefs
+	}
 	r.dropIns[filepath.Join("/fakeproc", "self", "mountinfo")] = r.hidepidMount
 	r.setProp("MainPID "+runnerUnit, "4242")
 	r.dropIns["/fakeproc/4242/status"] = fmt.Sprintf("Name:\twebkit-runner\nUid:\t%s\t%s\t%s\t%s\nGroups:\t%s\nCapEff:\t%s\n", r.mainUID, r.mainUID, r.mainUID, r.mainUID, r.mainGroups, r.mainCapEff)
@@ -218,6 +227,7 @@ const rootStatus = "Uid:\t0\t0\t0\t0\nGroups:\t\nCapEff:\t0000000000000000\n"
 
 var wantFlipEvents = []string{
 	"probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart " + launcherSocketUnit,
+	"daemon-reload (drop-in absent)", "try-restart " + launcherServiceUnit,
 	"daemon-reload (drop-in present)", "drain probe", "try-restart " + runnerUnit,
 }
 
@@ -480,7 +490,7 @@ func TestRunnerUserSwitchTakesBackWhatItWroteWhenAStepFails(t *testing.T) {
 			n := len(r.events)
 			// Everything is taken back: the drop-in, the 0660 socket (and the socket restarts with the old text), tmpfiles
 			// and the owner and mode of /run/webkit-runner.
-			if n < 3 || r.events[n-1] != "restart "+launcherSocketUnit || r.events[n-2] != "daemon-reload (drop-in absent)" || strings.Contains(strings.Join(r.events, "|"), "try-restart") || !strings.Contains(r.out.String(), "taken back") {
+			if n < 4 || r.events[n-1] != "try-restart "+launcherServiceUnit || r.events[n-2] != "restart "+launcherSocketUnit || r.events[n-3] != "daemon-reload (drop-in absent)" || strings.Contains(strings.Join(r.events, "|"), "try-restart "+runnerUnit) || !strings.Contains(r.out.String(), "taken back") {
 				t.Fatalf("events %q\n%s", r.events, r.out.String())
 			}
 			if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText || fileExists(r.tmpfiles()) || r.restores != 1 {
@@ -540,7 +550,7 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 		if err := r.switchTo(false, true); err != nil {
 			t.Fatal(err)
 		}
-		r.wantRunEvents("probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "daemon-reload (drop-in present)")
+		r.wantRunEvents("probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "daemon-reload (drop-in absent)", "try-restart "+launcherServiceUnit, "daemon-reload (drop-in present)")
 		if !strings.Contains(r.out.String(), "was not restarted (--no-restart)") {
 			t.Fatal(r.out.String())
 		}
@@ -558,7 +568,7 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 			t.Fatalf("%v\n%s", err, r.out.String())
 		}
 		for _, e := range r.events {
-			if strings.HasPrefix(e, "try-restart") {
+			if e == "try-restart "+runnerUnit {
 				t.Fatal("restarted with attempts in flight")
 			}
 		}
@@ -627,7 +637,7 @@ func TestRunnerUserUndo(t *testing.T) {
 		if err := r.switchTo(true, false); err != nil {
 			t.Fatalf("%v\n%s", err, r.out.String())
 		}
-		r.wantRunEvents("drain probe", "stop "+runnerUnit, "migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "start "+runnerUnit)
+		r.wantRunEvents("drain probe", "stop "+runnerUnit, "migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "try-restart "+launcherServiceUnit, "start "+runnerUnit)
 		if fileExists(r.userDrop()) || fileExists(r.tmpfiles()) || !fileExists(r.dropIn()) {
 			t.Fatal("the Phase 3 files must go, the Phase 2 drop-in stay")
 		}
@@ -650,7 +660,7 @@ func TestRunnerUserUndo(t *testing.T) {
 		if err := r.switchTo(true, false); err != nil {
 			t.Fatal(err)
 		}
-		r.wantRunEvents("migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit)
+		r.wantRunEvents("migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "try-restart "+launcherServiceUnit)
 	})
 	t.Run("attempts in flight: nothing changes", func(t *testing.T) {
 		r := newRURun(t)
@@ -970,6 +980,45 @@ func TestPlainSetupKeepsTheRunnerGroupSocketWhilePhase3IsInstalled(t *testing.T)
 	}
 	if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText {
 		t.Fatal("plain setup did not write the root-only socket")
+	}
+}
+
+// 3D: an existing account of the name webkit-runner is adopted only when it is a plain locked system account.
+func TestRunnerUserCheckRefusesAnUnsafeExistingAccount(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mutate func(r *ruRun)
+		wanted string
+	}{
+		"login shell":          {func(r *ruRun) { r.passwd = strings.Replace(r.passwd, "/usr/sbin/nologin", "/bin/bash", 1) }, "login shell"},
+		"shell false":          {func(r *ruRun) { r.passwd = strings.Replace(r.passwd, "/usr/sbin/nologin", "/bin/false", 1) }, ""},
+		"home directory":       {func(r *ruRun) { r.passwd = strings.Replace(r.passwd, ":/nonexistent:", ":/home/webkit-runner:", 1) }, "home directory"},
+		"empty home":           {func(r *ruRun) { r.passwd = strings.Replace(r.passwd, ":/nonexistent:", "::", 1) }, ""},
+		"password not locked":  {func(r *ruRun) { r.shadow = "webkit-runner:$6$abc$def:19000:0:99999:7:::\n" }, "locked password"},
+		"locked with a hash":   {func(r *ruRun) { r.shadow = "webkit-runner:!$6$abc$def:19000:0:99999:7:::\n" }, ""},
+		"star password":        {func(r *ruRun) { r.shadow = "webkit-runner:*:19000:0:99999:7:::\n" }, ""},
+		"empty password":       {func(r *ruRun) { r.shadow = "webkit-runner::19000:0:99999:7:::\n" }, "locked password"},
+		"no shadow entry":      {func(r *ruRun) { r.shadow = "root:*:19000:0:99999:7:::\n" }, "locked password"},
+		"uid not a system uid": {func(r *ruRun) { r.loginDefs = fmt.Sprintf("UID_MIN %d\n", r.uid) }, "UID_MIN"},
+		"group with members": {func(r *ruRun) {
+			r.group = strings.Replace(r.group, runnerUserName+":x:", runnerUserName+":x:", 1)
+			r.group = fmt.Sprintf("root:x:0:\n%s:x:%d:alice\n", runnerUserName, r.gid)
+		}, "lists members"},
+		"shared primary gid": {func(r *ruRun) { r.passwd += fmt.Sprintf("alice:x:1000:%d::/home/alice:/bin/bash\n", r.gid) }, "primary group"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRURun(t)
+			tc.mutate(r)
+			r.apply()
+			var out bytes.Buffer
+			failed, _ := runnerUserChecks(context.Background(), r.cfg, shippedConfigPath, r.deps(), &out)
+			if tc.wanted == "" && failed != 0 {
+				t.Fatalf("a safe account was refused:\n%s", out.String())
+			}
+			if tc.wanted != "" && (failed == 0 || !strings.Contains(out.String(), tc.wanted)) {
+				t.Fatalf("failed %d, want %q in:\n%s", failed, tc.wanted, out.String())
+			}
+		})
+
 	}
 }
 

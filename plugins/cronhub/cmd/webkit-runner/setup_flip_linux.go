@@ -125,6 +125,15 @@ func undoCatalogLauncher(ctx context.Context, cfg config, deps setupDeps, noRest
 	if userDropIn := runnerUserDropInPath(deps.unitDir); fileExists(userDropIn) {
 		return fmt.Errorf("%s is installed: the runner is the user %s and needs the launcher model; roll Phase 3 back first with `webkit-runner setup --runner-user --undo`, then this", userDropIn, runnerUserName)
 	}
+	// In this release a runner with catalog entries that has CAP_SETUID again would be in_process under systemd, which it
+	// refuses at start (exit status 8): the restart below would stop it for good. Refuse before anything is removed, unless
+	// the restart is left to the caller (the downgrade path installs the older binary first) or runner.json pins "launcher".
+	if !noRestart {
+		if undoWouldRunInProcess(cfg, deps) {
+			return fmt.Errorf("--undo would restart the runner with CAP_SETUID and the in_process catalog model, which this release refuses under systemd (exit status 8). " +
+				"Pin execution.catalog_exec \"launcher\" in runner.json first, or, for a downgrade, run it with --no-restart, install the older binary, then start the runner (README, Phase 2 rollback)")
+		}
+	}
 	path := catalogLauncherDropInPath(deps.unitDir)
 	removed := false
 	switch err := os.Remove(path); {
@@ -267,6 +276,14 @@ func drainProbe(ctx context.Context, cfg config, deps setupDeps, out io.Writer) 
 
 func restartRunnerWith(ctx context.Context, cfg config, deps setupDeps, noRestart bool, out io.Writer, plan restartPlan) error {
 	if noRestart {
+		// A running process that already has what the unit says (a re-run on a host that is already switched, say Phase 2's
+		// flip on a Phase 3 host) has nothing to take effect: do not say it will.
+		if state, err := deps.show("ActiveState", runnerUnit); err == nil && strings.TrimSpace(state) == "active" {
+			if ok, err := plan.upToDate(); err == nil && ok {
+				fmt.Fprintf(out, "the running %s already has the unit's %s: nothing to restart (--no-restart)\n", runnerUnit, plan.what)
+				return nil
+			}
+		}
 		fmt.Fprintf(out, "%s was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain\n", runnerUnit)
 		return nil
 	}

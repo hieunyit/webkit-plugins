@@ -19,8 +19,9 @@ import (
 // s.props (defaults: the launcher socket enabled and active, its service not running, no reload needed).
 func (s *setupRun) deps() setupDeps {
 	return setupDeps{
-		unitDir:   s.dir,
-		systemctl: s.systemctl,
+		unitDir:            s.dir,
+		runnerUserDisabled: s.path("runner-user.disabled"),
+		systemctl:          s.systemctl,
 		show: func(property, unit string) (string, error) {
 			if s.showErr != nil {
 				return "", s.showErr
@@ -63,7 +64,14 @@ func (s *setupRun) deps() setupDeps {
 				s.onSleep(s.slept)
 			}
 		},
-		stat:    os.Stat,
+		// The container signals of the machine that runs the tests (/.dockerenv here, /run/systemd/container and PID 1's
+		// environment through readFile above) are never visible: a test that wants a container says so.
+		stat: func(path string) (fs.FileInfo, error) {
+			if path == "/.dockerenv" || path == "/run/systemd/container" {
+				return nil, fs.ErrNotExist
+			}
+			return os.Stat(path)
+		},
 		procDir: s.procDir,
 		binary:  s.binary,
 		selfExe: func() (string, error) { return s.binary, nil },
@@ -160,6 +168,8 @@ func TestSetupLauncherInstallDecisionMatrix(t *testing.T) {
 		"allow_root only":                {config{Execution: executionConfig{AllowRoot: &allowRoot{ScopeIDs: []string{execScope}, Environments: []string{"prod"}}}}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// This test is about what gets installed; the Phase 3 refusal of in_process has its own tests.
+			allowInProcessForTest(t)
 			s := newSetupRun(t)
 			if err := runSetup(tc.cfg, shippedConfigPath, s.deps(), &s.out); err != nil {
 				t.Fatal(err)
@@ -190,6 +200,7 @@ func TestSetupInstallForCatalogEntriesIsIdempotentAndRemovedWhenTheyGo(t *testin
 }
 
 func TestSetupWarnsAboutReadWritePathsOverrides(t *testing.T) {
+	allowInProcessForTest(t)
 	tasks := []task{catalogTask("a")}
 	for name, tc := range map[string]struct {
 		cfg      config
@@ -590,6 +601,7 @@ func TestSetupWarnsAboutBindPathsAndReloadsWhenSystemdAsks(t *testing.T) {
 
 // The flag combinations of `webkit-runner setup`.
 func TestDispatchSetup(t *testing.T) {
+	allowInProcessForTest(t)
 	cfg := config{Tasks: []task{catalogTask("a")}}
 	for name, tc := range map[string]struct {
 		flags    setupFlags

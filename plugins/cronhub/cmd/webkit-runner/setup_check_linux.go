@@ -22,14 +22,18 @@ import (
 
 // setupDeps are the host interfaces of setup; tests replace them.
 type setupDeps struct {
-	unitDir   string
-	systemctl func(args ...string) error
-	show      func(property, unit string) (string, error) // `systemctl show -p property --value unit`
-	readFile  func(path string) ([]byte, error)
-	stat      func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
-	procDir   string                                 // "/proc"
-	binary    string                                 // the unit's ExecStart= binary
-	selfExe   func() (string, error)                 // the binary that runs this setup (may differ from binary)
+	// containerMarker is where plain setup records that the host is a container (catalogmodel_linux.go); "" records nothing.
+	containerMarker string
+	// containerDropIn: plain setup installs the drop-in that refreshes the marker at every runner start (the real host).
+	containerDropIn bool
+	unitDir         string
+	systemctl       func(args ...string) error
+	show            func(property, unit string) (string, error) // `systemctl show -p property --value unit`
+	readFile        func(path string) ([]byte, error)
+	stat            func(path string) (fs.FileInfo, error) // follows links, as /proc/PID/exe needs
+	procDir         string                                 // "/proc"
+	binary          string                                 // the unit's ExecStart= binary
+	selfExe         func() (string, error)                 // the binary that runs this setup (may differ from binary)
 	// The launcher's process image is transient right after a restart (see launcherBinaryProblem): the wait uses these.
 	// nil means the real clock, os.Readlink and time.Sleep.
 	now      func() time.Time
@@ -50,6 +54,9 @@ type setupDeps struct {
 	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
 	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
 	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
+	// runnerUserDisabled is the marker that `setup --runner-user --undo` leaves and `setup --runner-user` removes
+	// (setup_runneruser_linux.go); "" handles none (unit tests of other things).
+	runnerUserDisabled string
 }
 
 // expectedSocketText is the launcher socket unit that setup keeps: the runner-group variant while the Phase 3 drop-in is

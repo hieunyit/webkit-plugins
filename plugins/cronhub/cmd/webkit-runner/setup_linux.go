@@ -40,6 +40,13 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	if configPath != "/etc/webkit-runner/runner.json" {
 		return errors.New("setup installs units for /etc/webkit-runner/runner.json only (the path in the shipped units)")
 	}
+	// The container verdict is recorded first, for the runner (which cannot see it) and used by the gate below.
+	if _, err := syncContainerMarker(deps, out); err != nil {
+		return err
+	}
+	if err := installRecordContainerDropIn(deps, out); err != nil {
+		return err
+	}
 	// A runner without CAP_SETUID refuses to start with catalog_exec "in_process" (exit status 8): after the Phase 2
 	// switch, and on systemd 255 when the unit sets User=. Failing here keeps packaging/postinst from restarting it into
 	// that refusal.
@@ -53,6 +60,20 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 			return fmt.Errorf("runner.json sets execution.catalog_exec %q, but %s sets %s: %s, and the runner would refuse to start (exit status 8). "+
 				"Remove User=/Group= from the unit, or remove catalog_exec from runner.json", catalogExecInProcess, runnerUnit, userSet, causeSystemd255)
 		}
+	}
+	// A machine that would end in the in-process refusal still gets the launcher units first (nothing restarted), so that
+	// `setup --catalog-launcher`, which the refusal names, finds them: without this the two commands send each other the
+	// operator (B1, F2 of the Phase 3 VM lab).
+	if refusal := setupInProcessRefusal(cfg, deps); refusal != nil {
+		if setupNeedsLauncher(cfg) {
+			if _, err := installLauncherUnits(deps, false); err != nil {
+				// Not the refusal's status: the units are missing, so postinst must not go on to the flip as if they were there.
+				return fmt.Errorf("install the task launcher units: %w (this machine would also run the in-process catalog model: %v)", err, refusal)
+			}
+			return fmt.Errorf("%w. The task launcher units were installed and enabled, which `webkit-runner setup --catalog-launcher` checks first; "+
+				"nothing was restarted. If the launcher was already running, `systemctl restart %s` first, so that the check sees this release's binary", refusal, launcherServiceUnit)
+		}
+		return refusal
 	}
 	if !setupNeedsLauncher(cfg) {
 		installed := false
@@ -79,14 +100,48 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		fmt.Fprintln(out, "runner.json has no catalog entries and opts in to neither managed scripts nor root, and catalog_exec is not launcher: the task launcher was disabled and removed")
 		return nil
 	}
-	changed := false
+	if _, err := installLauncherUnits(deps, true); err != nil {
+		return err
+	}
+	// The launcher's Phase 3 group drop-in without the runner-user drop-in is a leftover (an --undo with --no-restart, which
+	// left it for the still running runner): the group may be gone, and systemd would fail the unit.
+	if !fileExists(runnerUserDropInPath(unitDir)) {
+		removed, err := removeLauncherRunnerGroupDropIn(deps)
+		if err != nil {
+			return fmt.Errorf("remove %s: %w", launcherRunnerGroupDropInPath(unitDir), err)
+		}
+		if removed {
+			if err := systemctl("daemon-reload"); err != nil {
+				return err
+			}
+			if err := systemctl("try-restart", launcherServiceUnit); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "removed %s (the Phase 3 switch is not installed)\n", launcherRunnerGroupDropInPath(unitDir))
+		}
+	}
+	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
+	warnRunnerUser(deps, out)
+	warnReadWriteOverrides(cfg, deps, out)
+	return nil
+}
+
+// installLauncherUnits writes the launcher units when they differ, reloads systemd when a file changed (or an earlier run
+// left a reload pending), and enables the socket. restart also try-restarts the launcher when a file changed (a launcher
+// already running keeps its old binary and units until it restarts; running task units are separate units held by the
+// runner, so a restart of the launcher does not touch them, no drain needed). The refusal path of plain setup passes
+// false: it restarts nothing.
+func installLauncherUnits(deps setupDeps, restart bool) (changed bool, err error) {
+	unitDir, systemctl := deps.unitDir, deps.systemctl
+	socket := filepath.Join(unitDir, launcherSocketUnit)
+	service := filepath.Join(unitDir, launcherServiceUnit)
 	for path, text := range map[string]string{socket: expectedSocketText(unitDir), service: launcherServiceText} {
 		current, err := os.ReadFile(path)
 		if err == nil && bytes.Equal(current, []byte(text)) {
 			continue
 		}
 		if err := writeUnitFile(path, text); err != nil {
-			return err
+			return changed, err
 		}
 		changed = true
 	}
@@ -100,23 +155,18 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	}
 	if changed {
 		if err := systemctl("daemon-reload"); err != nil {
-			return err
+			return changed, err
 		}
 	}
 	if err := systemctl("enable", "--now", launcherSocketUnit); err != nil {
-		return fmt.Errorf("enable the task launcher socket: %w", err)
+		return changed, fmt.Errorf("enable the task launcher socket: %w", err)
 	}
-	if changed {
-		// A launcher already running keeps its old binary and units until it restarts; running task units are separate
-		// units held by the runner, so a restart of the launcher does not touch them (no drain needed).
+	if changed && restart {
 		if err := systemctl("try-restart", launcherServiceUnit); err != nil {
-			return err
+			return changed, err
 		}
 	}
-	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
-	warnRunnerUser(deps, out)
-	warnReadWriteOverrides(cfg, deps, out)
-	return nil
+	return changed, nil
 }
 
 // runnerUnitUser returns "User=<name>" when the runner unit sets User= (as systemd resolved it), "" when it does not or
@@ -150,21 +200,24 @@ func writeUnitFile(path, text string) error {
 
 func realSetupDeps() setupDeps {
 	return setupDeps{
-		unitDir:    defaultUnitDir,
-		systemctl:  execSystemctl,
-		show:       execSystemctlShow,
-		readFile:   os.ReadFile,
-		stat:       os.Stat,
-		procDir:    "/proc",
-		binary:     installedBinary,
-		selfExe:    selfExecutable,
-		now:        time.Now,
-		sleep:      time.Sleep,
-		readlink:   os.Readlink,
-		host:       systemHost,
-		drain:      realDrainDeps(),
-		stateDirOK: stateDirOKForSetup,
-		ownerDrain: ownerDrainProbe,
+		unitDir:            defaultUnitDir,
+		containerMarker:    containerMarkerPath,
+		containerDropIn:    true,
+		runnerUserDisabled: runnerUserDisabledPath,
+		systemctl:          execSystemctl,
+		show:               execSystemctlShow,
+		readFile:           os.ReadFile,
+		stat:               os.Stat,
+		procDir:            "/proc",
+		binary:             installedBinary,
+		selfExe:            selfExecutable,
+		now:                time.Now,
+		sleep:              time.Sleep,
+		readlink:           os.Readlink,
+		host:               systemHost,
+		drain:              realDrainDeps(),
+		stateDirOK:         stateDirOKForSetup,
+		ownerDrain:         ownerDrainProbe,
 
 		tmpfilesDir:    defaultTmpfilesDir,
 		tmpfilesCreate: execSystemctlTmpfiles,
