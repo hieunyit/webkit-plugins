@@ -1,7 +1,7 @@
 # CronHub runner Phase 3 release notes (DRAFT)
 
-Status: **draft, not released.** The branch that carries this file (sub-PR 3D) stays unmerged until the owner's release
-gate (OQ2, `docs/architecture/runner-privilege.md` section 4) is met. Owner, 2026-12-25: no release yet; finish all work first.
+Status: **draft, not released.** The owner dropped the release gate OQ2 (`docs/architecture/runner-privilege.md` section 4)
+on 2026-12-25, so sub-PR 3D merges once the review and the Phase 3 VM lab are green. Owner, 2026-12-25: no release yet; finish all work first.
 
 ## What changes
 
@@ -30,29 +30,23 @@ gate (OQ2, `docs/architecture/runner-privilege.md` section 4) is met. Owner, 202
 - An existing `webkit-runner` account is adopted only if it is a locked, nologin, system-uid account with no home and a
   group of its own.
 
-## OQ2 release gate checklist
+## Release checklist
 
-Do not merge or tag until every line is ticked, with the evidence written next to it.
+The OQ2 gate (no `in_process` runner in the fleet view, 30 days after the Phase 2 release, fallback date) was dropped by
+the owner on 2026-12-25. Do not tag until the owner says so and every line below is ticked, with the evidence next to it.
 
-- [ ] The fleet view shows **no `in_process` runner**: no runner **with catalog entries** that lacks `catalog_launcher/1`,
-      **excluding containers** (the image and system containers stay `in_process`, owner decision 2026-12-25). This is the
-      exact condition of the refusal; a runner without catalog entries is not counted (evidence: fleet view export, date).
 - [ ] The server release that contains **d059be6** (T13 digest baseline, D1) is deployed and approved **before any runner is
       upgraded** (this is also the "server release" of the ordering section below: one line, not two).
-- [ ] At least **30 days** have passed since the **Phase 2 release** (Phase 2 release date: ______; earliest Phase 3
-      date: ______).
 - [ ] The **Phase 3 lab is green** (`lab/phase3`: F3, F4, L255, SOCK, MIG, STATE-REFUSE, ROLLBACK, UPGRADE, on Ubuntu
       20.04/22.04/24.04, Debian 11/12, Rocky 8/9; results under `docs/lab/results/phase3`).
-- [ ] Fallback only: a date set by the owner **and** one machine blocked for more than 2 weeks (name it: ______). That
-      machine then gets the failing `setup` of 3D and its old runner keeps running; it does not block the release.
-- [ ] Sub-PRs 3A to 3C are merged; this branch is rebased on them and the tests pass (`go test ./cmd/webkit-runner`).
+- [ ] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
 
 ## Ordering: server before runners
 
 1. Deploy and approve the plugin (server) release **first**. Runners advertise capabilities (`catalog_launcher/1`,
    `catalog_digest/1`, `local_run_as/1`); a server that does not know a member refuses it with 422 `unknown_field`, and
    the runner steps down one heartbeat level and probes again every 10 minutes. That works, but it hides the fleet-view
-   state the gate depends on.
+   state the rollout is watched by.
 2. Then upgrade runners, in the waves of the pilot runbook. Within a host the order is the one in `postinst`: setup,
    launcher restart, Phase 2 flip, user creation and Phase 3 flip, one drain probe, one runner restart.
 3. Never roll runners back below Phase 3 before `setup --runner-user --undo` (see the README).

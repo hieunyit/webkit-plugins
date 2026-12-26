@@ -447,7 +447,7 @@ into the exit-8 refusal. `--undo` alone does not persist: without the pin the ne
 still runs a release without `execution.catalog_exec` (Phase 1, the release with `launcher/2`, introduced it; an older decoder
 rejects the member), add the pin immediately before installing the new package, or upgrade first and then run `--undo` and add
 the pin. In
-Phase 2 the opt-out is temporary: Phase 3 (at least 30 days after the Phase 2 release) removes `in_process` under systemd for a
+Phase 2 the opt-out is temporary: Phase 3 (the release after Phase 2) removes `in_process` under systemd for a
 runner with catalog entries; the container image and system containers (LXC, LXD, Proxmox, nspawn) keep it. In a build that
 contains the Phase 3 release the pin makes plain `setup` fail for such a runner (nothing is restarted), so do not rely on it.
 
@@ -883,8 +883,8 @@ older runner and launcher refuse a `runner.json` with the pin). On a host that s
 
 `webkit-runner setup --runner-user` runs the runner as the unprivileged system user `webkit-runner` with no capability
 (`docs/architecture/runner-privilege.md` 2.3, 3.5). It is opt-in by hand on a build before the Phase 3 release; **the
-Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" below). That release waits for the owner's gate
-(OQ2): no `in_process` runner in the fleet view, at least 30 days after the Phase 2 release, and a green Phase 3 lab.
+Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" below). That release is not cut yet
+(the owner dropped the OQ2 gate on 2026-12-25; no release until the owner says so).
 
 #### Upgrade to Phase 3 (the release with the `postinst` step)
 
