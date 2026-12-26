@@ -15,6 +15,7 @@ numbers are lab numbers, not production sizing.
 |---|---|
 | Fake hosts | 100 and 1 000, one TLS 1.3 + mTLS identity each, enrolled through the real machine-auth flow |
 | Replicas | 2 Webkit replicas (with the plugin) on one PostgreSQL 16, one Redis; hosts are spread round-robin over both |
+| Plugin DB pool | the `standard` tier default is 4; since 2026-12-27 the manifest declares `limits.db_pool: 8` (E1: 7 gate slots per replica, 16 connections for two replicas). Runs up to rerun5 used 4; this is a configuration change, no threshold changed ([report-2026-12-27-e1-dbpool.md](report-2026-12-27-e1-dbpool.md)) |
 | Duration | 30 minutes of measured load after a warm-up of 3 minutes (HA drill and CH12 pass: shorter, see 6 and 7) |
 | Runner `poll_seconds` | 5 (the range the runner accepts is 1-30; 2 is the runner default and is reported separately) |
 | Jobs | burst: every host in the same minute (8 jobs x 125 targets at 1 000, 1 x 100 at 100) every 5 minutes; fan-out: 10 % of hosts every 2 minutes; steady: 10 % of hosts as single-host jobs every minute |

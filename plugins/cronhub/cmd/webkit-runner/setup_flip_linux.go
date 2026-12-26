@@ -276,6 +276,14 @@ func drainProbe(ctx context.Context, cfg config, deps setupDeps, out io.Writer) 
 
 func restartRunnerWith(ctx context.Context, cfg config, deps setupDeps, noRestart bool, out io.Writer, plan restartPlan) error {
 	if noRestart {
+		// A running process that already has what the unit says (a re-run on a host that is already switched, say Phase 2's
+		// flip on a Phase 3 host) has nothing to take effect: do not say it will.
+		if state, err := deps.show("ActiveState", runnerUnit); err == nil && strings.TrimSpace(state) == "active" {
+			if ok, err := plan.upToDate(); err == nil && ok {
+				fmt.Fprintf(out, "the running %s already has the unit's %s: nothing to restart (--no-restart)\n", runnerUnit, plan.what)
+				return nil
+			}
+		}
 		fmt.Fprintf(out, "%s was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain\n", runnerUnit)
 		return nil
 	}

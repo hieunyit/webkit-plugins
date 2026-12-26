@@ -33,6 +33,10 @@ const (
 	// catalogDigestCapability is advertised by a runner that sends the SHA-256 of the executable of every catalog entry
 	// it can read (tasks[].sha256, managed-scripts.md 4.3). Without it a digest in a heartbeat is dropped.
 	catalogDigestCapability = "catalog_digest/1"
+	// rootWithheldCapability is advertised by a runner that tells why it withholds root (profile.root_withheld,
+	// managed-scripts.md 4.3). Without it the member is validated but not stored, and the incident SQL (incidents.go)
+	// spells the name as a literal.
+	rootWithheldCapability = "root_withheld/1"
 	// localRunAsCapability is advertised by a runner whose Local report of a started catalog tick carries run_as (root
 	// or catalog): the center then decides root from the report and not from the catalog it holds at report time.
 	localRunAsCapability = "local_run_as/1"

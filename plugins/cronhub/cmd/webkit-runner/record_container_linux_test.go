@@ -83,6 +83,8 @@ func countReloads(calls [][]string) int {
 func TestRecordContainerSyncsTheMarkerWithoutSystemctl(t *testing.T) {
 	marker := markerHost(t)
 	inContainer := true
+	old := recordContainerDeps
+	t.Cleanup(func() { recordContainerDeps = old })
 	recordContainerDeps = func() setupDeps {
 		return setupDeps{containerMarker: marker,
 			readFile: func(p string) ([]byte, error) {
@@ -99,8 +101,6 @@ func TestRecordContainerSyncsTheMarkerWithoutSystemctl(t *testing.T) {
 			show:      func(string, string) (string, error) { t.Fatal("systemctl show"); return "", nil },
 		}
 	}
-	old := recordContainerDeps
-	t.Cleanup(func() { recordContainerDeps = old })
 	setCLIHost(t, cliHost{euid: 0, cfgErr: os.ErrInvalid}, passwdWithRunner) // loading the configuration would fail
 
 	run := func(args ...string) error {

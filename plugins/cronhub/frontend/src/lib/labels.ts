@@ -251,6 +251,17 @@ export function useCronHubLabels() {
         case 'pause_unacknowledged': return t('incident.kind.pause_unacknowledged');
         case 'root_new_digest': return t('incident.kind.root_new_digest');
         case 'runner_launcher_unavailable': return t('incident.kind.runner_launcher_unavailable');
+        case 'runner_root_withheld': return t('incident.kind.runner_root_withheld');
+        default: return v;
+      }
+    };
+    const incidentCause = (v: string): string => {
+      switch (v) {
+        case 'memory_cap_unknown': return t('incident.cause.memory_cap_unknown');
+        case 'deny_root': return t('incident.cause.deny_root');
+        case 'root_dir_refused': return t('incident.cause.root_dir_refused');
+        case 'root_off': return t('incident.cause.root_off');
+        case 'not_reported': return t('incident.cause.not_reported');
         default: return v;
       }
     };
@@ -279,6 +290,6 @@ export function useCronHubLabels() {
     const yesNo = (v: boolean): string => (v ? t('common.yes') : t('common.no'));
     const dateTime = (value: string | null | undefined, timeZone?: string | null) => formatTimestamp(value, { locale, timeZone });
     const number = (value: number | null | undefined) => formatCount(value, locale);
-    return { locale, taskKind, tab, dashboard, column, filter, action, jobField, status, reason, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind, capability, catalogModel };
+    return { locale, taskKind, tab, dashboard, column, filter, action, jobField, status, reason, revisionState, mode, env, trigger, yesNo, dateTime, number, severity, incidentStatus, incidentKind, incidentCause, capability, catalogModel };
   }, [t, locale]);
 }

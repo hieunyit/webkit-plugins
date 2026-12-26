@@ -318,6 +318,9 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	}
 	scripts := e.ManagedScripts && !denyScripts
 	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == "" && !r.managed.capUnknownRoot.Load()
+	if profile.RootWithheld = r.rootWithheld(launcher, denyRoot); profile.RootWithheld != "" {
+		profile.RootWithheldTasks = r.withheldRootEntries()
+	}
 	profile.Accounts, profile.Interpreters = accounts, interpreters
 	profile.ManagedScripts, profile.Root, profile.Launcher = &scripts, &root, &launcher
 	if launcher {
@@ -331,6 +334,50 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 		}
 	}
 	return caps, profile
+}
+
+// rootWithheldOrder is the precedence when several causes hold at once; the runner reports the first that holds
+// (managed-scripts.md 4.3). The rule: a cause that blocks every root job (scripts and catalog entries) ranks above one
+// that blocks root scripts only, so the single reported cause always blocks every job the incident cites.
+//  1. deny_root: an explicit administrator act (the kill switch file); it blocks all root work.
+//  2. memory_cap_unknown: blocks all root work (scripts and root catalog entries, usableFor(true)).
+//  3. root_dir_refused: blocks root scripts only; root catalog entries stay advertised (scriptrun_linux.go applies
+//     refused.rootDir only to scripts), so it must not mask a cause that also withholds the catalog entries.
+var rootWithheldOrder = []struct {
+	cause string
+	holds func(r *runner, denyRoot bool) bool
+}{
+	{rootWithheldDenyRoot, func(_ *runner, denyRoot bool) bool { return denyRoot }},
+	{rootWithheldMemoryCap, func(r *runner, _ bool) bool { return r.managed.capUnknownRoot.Load() }},
+	{rootWithheldRootDir, func(r *runner, _ bool) bool { return r.config.refused.rootDir != "" }},
+}
+
+// rootWithheld says why a machine that opted in to root and whose launcher works still offers none, or "" (root is
+// offered, never was, or the launcher is down: profile.launcher false says that one). Several causes at once report
+// the first of rootWithheldOrder.
+func (r *runner) rootWithheld(launcher, denyRoot bool) string {
+	if r.config.Execution.AllowRoot == nil || !launcher {
+		return ""
+	}
+	for _, c := range rootWithheldOrder {
+		if c.holds(r, denyRoot) {
+			return c.cause
+		}
+	}
+	return ""
+}
+
+// withheldRootEntries are the root catalog entries this machine does not advertise (catalogUsable is false) and that
+// the host checks did not refuse (that is config_refused, another cause), within the bound the center takes. A refused
+// root directory withholds root scripts only: a root catalog entry stays usable and advertised, so it is not listed.
+func (r *runner) withheldRootEntries() []taskKey {
+	var out []taskKey
+	for _, entry := range r.config.Tasks {
+		if _, refused := r.config.refused.entry(entry.key()); entry.root() && !refused && !r.catalogUsable(entry) && len(out) < maxHeartbeatTasks {
+			out = append(out, entry.key())
+		}
+	}
+	return out
 }
 
 // catalogViaLauncher: a catalog entry that runs through the launcher, every entry with catalog_exec "launcher" and

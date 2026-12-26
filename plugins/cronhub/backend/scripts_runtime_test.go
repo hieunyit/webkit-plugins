@@ -3,6 +3,7 @@ package backend
 import (
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -91,7 +92,7 @@ func TestManualArgumentsAndEffectiveDigest(t *testing.T) {
 
 func TestHeartbeatProfileScriptFields(t *testing.T) {
 	yes := true
-	ok, err := heartbeatProfile(&runnerProfile{Accounts: []string{"backup", "_svc"}, Root: &yes, Interpreters: []string{"bash"}, ManagedScripts: &yes})
+	ok, err := heartbeatProfile(&runnerProfile{Accounts: []string{"backup", "_svc"}, Root: &yes, Interpreters: []string{"bash"}, ManagedScripts: &yes}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +109,64 @@ func TestHeartbeatProfileScriptFields(t *testing.T) {
 		"unknown interpreter": {Interpreters: []string{"perl"}},
 		"duplicate interp":    {Interpreters: []string{"sh", "sh"}},
 	} {
-		if _, err := heartbeatProfile(p); err == nil {
+		if _, err := heartbeatProfile(p, nil); err == nil {
 			t.Fatalf("%s accepted", name)
+		}
+	}
+}
+
+// manyRefs are n distinct, valid task references, so a bound test fails on the bound and not on the format.
+func manyRefs(n int) []taskRef {
+	out := make([]taskRef, n)
+	for i := range out {
+		out[i] = taskRef{TaskID: fmt.Sprintf("task-%03d", i), TaskVersion: "1", PolicyID: "p", PolicyVersion: "1"}
+	}
+	return out
+}
+
+// profile.root_withheld is validated always and stored only from a heartbeat that carries root_withheld/1.
+func TestHeartbeatProfileRootWithheld(t *testing.T) {
+	no := false
+	for _, reason := range rootWithheldReasons {
+		kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason}, []string{"slots/1", rootWithheldCapability})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stored map[string]any
+		_ = json.Unmarshal(kept, &stored)
+		if stored["root_withheld"] != reason || stored["root"] != false {
+			t.Fatalf("%s: stored %s", reason, kept)
+		}
+		dropped, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason}, []string{"slots/1"})
+		if err != nil || string(dropped) != `{"root":false}` {
+			t.Fatalf("%s without the capability: %s %v", reason, dropped, err)
+		}
+	}
+	// The withheld root entries are stored with the reason and validated like tasks.
+	ref := taskRef{TaskID: "rooted", TaskVersion: "2", PolicyID: "p", PolicyVersion: "1"}
+	kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, []string{rootWithheldCapability})
+	if err != nil || string(kept) != `{"root":false,"root_withheld":"deny_root","root_withheld_tasks":[{"task_id":"rooted","task_version":"2","policy_id":"p","policy_version":"1"}]}` {
+		t.Fatalf("stored %s %v", kept, err)
+	}
+	if dropped, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, nil); err != nil || string(dropped) != `{"root":false}` {
+		t.Fatalf("without the capability: %s %v", dropped, err)
+	}
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: manyRefs(128)}, []string{rootWithheldCapability}); err != nil {
+		t.Fatalf("128 valid references refused: %v", err)
+	}
+	for name, p := range map[string]*runnerProfile{
+		"entries without a reason": {RootWithheldTasks: []taskRef{ref}},
+		"bad reference":            {RootWithheld: "deny_root", RootWithheldTasks: []taskRef{{TaskID: "bad id"}}},
+		"duplicate":                {RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref, ref}},
+		"too many":                 {RootWithheld: "deny_root", RootWithheldTasks: manyRefs(129)},
+	} {
+		if _, err := heartbeatProfile(p, []string{rootWithheldCapability}); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	for _, caps := range [][]string{nil, {rootWithheldCapability}} {
+		if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "because"}, caps); err == nil {
+			t.Fatalf("an unknown reason was accepted with capabilities %v", caps)
 		}
 	}
 }

@@ -3,8 +3,8 @@
 **Status:** Accepted 2026-12-24 (Q1–Q12 owner-approved; Q5 changed by the owner to the memory policy of §2.1; OQ1–OQ3 and
 the system-container exemption owner-approved 2026-12-25, §4). Phase 1 and Phase 2 are implemented (the Phase 2 default flip
 is wired in `postinst`, pending release, §3.4). **Phase 3 (Option B) is implemented as sub-PRs 3A to 3D and unreleased:** 3A to
-3C are merged or mergeable as inert code, and 3D (the `postinst` step and the `in_process` refusal) is built and held for the
-release gate OQ2, §3.5 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
+3C are merged or mergeable as inert code, and 3D (the `postinst` step and the `in_process` refusal) merges without the
+release gate OQ2 (gate dropped by the owner on 2026-12-25; no release until the owner cuts one), §3.5 · **Base:** CronHub `origin/master` `04407b1` · **Extends or
 supersedes:** [managed-scripts.md](managed-scripts.md) §4.4 ("Catalog non-root tasks keep today's `exec` inside the
 unit"), D9 and D10 (launcher installed only on opt-in), T10, T18, T21, T22, T25 and T26; the runner README sections "Build and
 configure" and "Slots and pools" · **Scope:** design and documentation only. No code, unit or OpenAPI change lands with
@@ -813,10 +813,9 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     `migrate-state --to-user`.
   - Lab: `lab/phase3` gates by what the binary offers, so with 3C the product proofs (`F3`, `F4`, `L255`, `SOCK`, `MIG`,
     `STATE-REFUSE`, `ROLLBACK`, `UPGRADE`) stop skipping and become runnable.
-- **3D (release wiring): built, pending release gate (OQ2).** Merges only when the gate of OQ2 is met (no `in_process`
-  runner in the fleet view, at least 30 days after the Phase 2 release, a green Phase 3 lab; the owner's fallback date
-  only for a machine that blocks for more than 2 weeks). Checklist: `docs/release/phase3-notes.md`. Nothing in it is
-  inert after the merge, which is why it is held.
+- **3D (release wiring): built; merges without the OQ2 gate.** The owner dropped the gate on 2026-12-25: 3D merges once the
+  independent review and the Phase 3 VM lab are green, with no 30-day wait after the Phase 2 release. Nothing in it is inert
+  after the merge, so the merge is still not a release: no tag until the owner says so. Checklist: `docs/release/phase3-notes.md`.
   - `packaging/postinst` step 2c, after the Phase 2 flip and before the single drain probe and restart: when the Phase 2
     drop-in is installed, and the shared `flip_gate` passes (runner.json exists and does not pin `in_process`, not a
     container, a distribution of the lab list, systemd 239 or later), it creates the group and user `webkit-runner`
@@ -846,10 +845,10 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     `in_process`, an unlisted distribution) on the model Phase 3 removes. The container image keeps `in_process`: its cgroup
     is not the unit's. Plain `setup` fails early (nothing written) for a machine that would end in the refusal (a pin, or
     no pin while the unit still holds `CAP_SETUID`; a failing `systemctl show` counts as "holds"), so `postinst` stops before it
-    restarts anything and the old runner keeps running. That failing `setup` is the straggler outcome that OQ2 expects.
+    restarts anything and the old runner keeps running. That failing `setup` is the expected straggler outcome.
     `setup --catalog-launcher --undo` is refused for such a machine unless `--no-restart` is given (the downgrade path) or
     `runner.json` pins `"launcher"`, because its restart would run into the refusal.
-  - The OQ2 gate query is the same population: runners **with catalog entries** that do not advertise `catalog_launcher/1`,
+  - The fleet-view straggler query (formerly the OQ2 gate) uses the same population: runners **with catalog entries** that do not advertise `catalog_launcher/1`,
     excluding containers.
   - `setup --runner-user` adopts an existing `webkit-runner` account only if it is a plain locked system account (nologin or
     false shell, shadow password `!`/`*`, uid below `UID_MIN`, home `/nonexistent` or none, a group without listed members and
@@ -857,7 +856,7 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
   - `postinst` runs the Phase 3 step only in a run of its own: a host whose Phase 2 drop-in this run has just installed
     gets Phase 3 at the next upgrade (Q4: one phase per release). Known minor case: if a first run flipped Phase 2 and then
     failed later (so `dpkg --configure -a` re-runs the script), the re-run finds the drop-in already there and does Phase 3 in
-    the same upgrade. That is accepted: both flips were already allowed by the gate and each is checked and reversible.
+    the same upgrade. That is accepted: both flips are checked and reversible.
 
 ## 4. Owner decisions
 
@@ -868,7 +867,7 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | Q1 | Is the task launcher **required on every systemd machine that runs catalog tasks**? This changes D9/D10, under which the launcher is installed only on opt-in. Consequence: a launcher outage stops catalog work too, not only scripts and root. | **Yes** (approved). The launcher is socket-activated and has no network. Its outage is visible: `task_launcher/1` is withdrawn while `catalog_launcher/1` stays, and the incident is extended by Q6. |
 | Q2 | Hosts that cannot run the launcher (the container image, systemd < 239): keep the in-process catalog path there, or drop catalog support? | **Keep it for the container image only** (approved), selected explicitly and refused under systemd from Phase 3. Document that the container must not mount the host's `/run`, `/proc` or PID namespace. Unsupported for systemd < 239 (already outside the host table). |
 | Q3 | Is a **dedicated system user** `webkit-runner` acceptable on every machine (created by `postinst` or the README step, never added to other groups)? | **Yes** (approved), fixed name, no login shell, no home. Whether the uid is fixed is Q12. |
-| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each, **at least 30 days** between Phase 2 and Phase 3. The fleet view (§3.1) shows who is still on `in_process`. Phase 3 releases when none are left, or on a fixed date the owner sets. |
+| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each (the 30-day wait between Phase 2 and Phase 3 was dropped with OQ2; the one-release separation stays, enforced in `postinst`). The fleet view (§3.1) shows who is still on `in_process`; it is no longer a release condition. Phase 3 is released when the owner says so. |
 | Q5 | Catalog tasks' writable paths and limits move from runner-unit overrides to `runner.json` (per-entry `read_write_paths`). What memory limit applies? | **Changed by the owner (2026-12-24).** Writable paths as proposed. The 1 GiB, no-swap default is rejected. For scripts and catalog, root and non-root: default `MemoryMax=` is 80 % of host RAM (computed at run time; an admin may set a fixed cap in `runner.json`), swap allowed, and a per-job `memory_max` in the revision, approved like other fields and capped by the machine. Delivered by a separate PR; Phase 2 waits for it (§2.1). |
 | Q6 | Add the capability `catalog_launcher/1` and extend `runner_launcher_unavailable` to catalog targets (backend change, no migration)? | **Yes** (approved), in Phase 1. |
 | Q7 | If Phase 3 (B) slips, is Phase 2 (A) an acceptable long-term state? | **Yes, temporarily** (approved). PID 1 signals, T25(b)(c) and host-secret reads stay documented residuals until B. |
@@ -884,11 +883,13 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
   change of the base unit. `User=` moves into the base unit in a later release.
 - **OQ2: release gate.** Phase 3 is released when the fleet view shows no `in_process` runner, at least 30 days after the
   Phase 2 release, and the Phase 3 lab is green. A fallback date applies only if one machine blocks for more than 2 weeks.
-  Enforced in 3D (`postinst`), not by `setup --runner-user`.
+  Enforced in 3D (`postinst`), not by `setup --runner-user`. **Superseded (owner, later on 2026-12-25): the gate is dropped.**
+  3D and the Phase 3 lab merge once the independent review and the VM lab are green; there is no 30-day wait and no fleet-view
+  condition. Phase 3 still comes only on the upgrade after Phase 2 (Q4), and nothing is released until the owner says so.
 - **Containers and the `in_process` refusal (owner, 2026-12-25).** Hosts where `systemd-detect-virt --container` reports a
   container, system containers (LXC, LXD, Proxmox, nspawn) as well as the container image, stay `in_process`. They are exempt
-  from the runtime refusal and from the early failure of `setup`, and are **not counted** as stragglers by OQ2. The refusal
-  and the gate both concern only runners with catalog entries (a runner without entries never runs a catalog task).
+  from the runtime refusal and from the early failure of `setup`, and are **not counted** as stragglers in the fleet view. The refusal
+  and the straggler count both concern only runners with catalog entries (a runner without entries never runs a catalog task).
 - **OQ3: `migrate-state` on the default directory.** Allowed, as a repair tool, with the same refusals (the unit inactive).
 
 ## 5. Effect on the threat rows of managed-scripts.md §10

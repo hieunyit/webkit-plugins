@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Sub-PR 3D: the Phase 3 step of packaging/postinst (runner-privilege.md 3.5, OQ2). It runs after the Phase 2 flip and
+// Sub-PR 3D: the Phase 3 step of packaging/postinst (runner-privilege.md 3.5, Q4). It runs after the Phase 2 flip and
 // before the single drain probe and restart, creates the user, and is best effort like the Phase 2 flip.
 const (
 	cGroupAdd = "groupadd --system webkit-runner"
@@ -137,15 +137,15 @@ func TestPostinstPhase3Gates(t *testing.T) {
 		flip    bool
 		wanted  string
 	}{
-		"Phase 2 drop-in absent":     {func(r *postinstRun) { r.phase2DropIn(false) }, []string{"STUB_FLIP_RC=1"}, true, "Phase 2 drop-in 10-catalog-launcher.conf is not installed"},
-		"catalog_exec in_process":    {func(r *postinstRun) { r.setConfig(`{"execution": {"catalog_exec" :  "in_process"}}`) }, nil, false, "operator opt-out"},
-		"container":                  {nil, []string{"STUB_CONTAINER=1"}, false, "container"},
-		"dockerenv":                  {func(r *postinstRun) { _ = os.WriteFile(filepath.Join(r.dir, "dockerenv"), nil, 0o644) }, nil, false, "container"},
-		"unsupported distro":         {func(r *postinstRun) { r.setDistro("ubuntu", "18.04") }, nil, false, "ubuntu:18.04 is not in the list"},
-		"unsupported distro id":      {func(r *postinstRun) { r.setDistro("fedora", "40") }, nil, false, "fedora:40"},
-		"rocky 10":                   {func(r *postinstRun) { r.setDistro("rocky", "10.0") }, nil, false, "rocky:10.0"},
-		"systemd older than 239":     {nil, []string{"STUB_SDVER=237"}, false, "older than 239"},
-		"systemd version unreadable": {nil, []string{"STUB_SDVER=abc"}, false, "cannot read the systemd version"},
+		"Phase 2 drop-in absent":       {func(r *postinstRun) { r.phase2DropIn(false) }, []string{"STUB_FLIP_RC=1"}, true, "Phase 2 drop-in 10-catalog-launcher.conf is not installed"},
+		"catalog_exec in_process":      {func(r *postinstRun) { r.setConfig(`{"execution": {"catalog_exec" :  "in_process"}}`) }, nil, false, "operator opt-out"},
+		"container by setup marker":    {func(r *postinstRun) { r.setContainerMarker("lxc", testMachineID) }, nil, false, "container"},
+		"docker image by setup marker": {func(r *postinstRun) { r.setContainerMarker("docker", testMachineID) }, nil, false, "container"},
+		"unsupported distro":           {func(r *postinstRun) { r.setDistro("ubuntu", "18.04") }, nil, false, "ubuntu:18.04 is not in the list"},
+		"unsupported distro id":        {func(r *postinstRun) { r.setDistro("fedora", "40") }, nil, false, "fedora:40"},
+		"rocky 10":                     {func(r *postinstRun) { r.setDistro("rocky", "10.0") }, nil, false, "rocky:10.0"},
+		"systemd older than 239":       {nil, []string{"STUB_SDVER=237"}, false, "older than 239"},
+		"systemd version unreadable":   {nil, []string{"STUB_SDVER=abc"}, false, "cannot read the systemd version"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := phase3Run(t)

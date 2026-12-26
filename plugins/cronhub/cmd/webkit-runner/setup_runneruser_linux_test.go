@@ -227,6 +227,7 @@ const rootStatus = "Uid:\t0\t0\t0\t0\nGroups:\t\nCapEff:\t0000000000000000\n"
 
 var wantFlipEvents = []string{
 	"probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart " + launcherSocketUnit,
+	"daemon-reload (drop-in absent)", "try-restart " + launcherServiceUnit,
 	"daemon-reload (drop-in present)", "drain probe", "try-restart " + runnerUnit,
 }
 
@@ -489,7 +490,7 @@ func TestRunnerUserSwitchTakesBackWhatItWroteWhenAStepFails(t *testing.T) {
 			n := len(r.events)
 			// Everything is taken back: the drop-in, the 0660 socket (and the socket restarts with the old text), tmpfiles
 			// and the owner and mode of /run/webkit-runner.
-			if n < 3 || r.events[n-1] != "restart "+launcherSocketUnit || r.events[n-2] != "daemon-reload (drop-in absent)" || strings.Contains(strings.Join(r.events, "|"), "try-restart") || !strings.Contains(r.out.String(), "taken back") {
+			if n < 4 || r.events[n-1] != "try-restart "+launcherServiceUnit || r.events[n-2] != "restart "+launcherSocketUnit || r.events[n-3] != "daemon-reload (drop-in absent)" || strings.Contains(strings.Join(r.events, "|"), "try-restart "+runnerUnit) || !strings.Contains(r.out.String(), "taken back") {
 				t.Fatalf("events %q\n%s", r.events, r.out.String())
 			}
 			if data, _ := os.ReadFile(r.socket()); string(data) != launcherSocketText || fileExists(r.tmpfiles()) || r.restores != 1 {
@@ -549,7 +550,7 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 		if err := r.switchTo(false, true); err != nil {
 			t.Fatal(err)
 		}
-		r.wantRunEvents("probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "daemon-reload (drop-in present)")
+		r.wantRunEvents("probe", "tmpfiles --create", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "daemon-reload (drop-in absent)", "try-restart "+launcherServiceUnit, "daemon-reload (drop-in present)")
 		if !strings.Contains(r.out.String(), "was not restarted (--no-restart)") {
 			t.Fatal(r.out.String())
 		}
@@ -567,7 +568,7 @@ func TestRunnerUserSwitchNoRestartAndDrain(t *testing.T) {
 			t.Fatalf("%v\n%s", err, r.out.String())
 		}
 		for _, e := range r.events {
-			if strings.HasPrefix(e, "try-restart") {
+			if e == "try-restart "+runnerUnit {
 				t.Fatal("restarted with attempts in flight")
 			}
 		}
@@ -636,7 +637,7 @@ func TestRunnerUserUndo(t *testing.T) {
 		if err := r.switchTo(true, false); err != nil {
 			t.Fatalf("%v\n%s", err, r.out.String())
 		}
-		r.wantRunEvents("drain probe", "stop "+runnerUnit, "migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "start "+runnerUnit)
+		r.wantRunEvents("drain probe", "stop "+runnerUnit, "migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "try-restart "+launcherServiceUnit, "start "+runnerUnit)
 		if fileExists(r.userDrop()) || fileExists(r.tmpfiles()) || !fileExists(r.dropIn()) {
 			t.Fatal("the Phase 3 files must go, the Phase 2 drop-in stay")
 		}
@@ -659,7 +660,7 @@ func TestRunnerUserUndo(t *testing.T) {
 		if err := r.switchTo(true, false); err != nil {
 			t.Fatal(err)
 		}
-		r.wantRunEvents("migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit)
+		r.wantRunEvents("migrate-state toUser=false", "daemon-reload (drop-in absent)", "restart "+launcherSocketUnit, "try-restart "+launcherServiceUnit)
 	})
 	t.Run("attempts in flight: nothing changes", func(t *testing.T) {
 		r := newRURun(t)

@@ -302,6 +302,8 @@ type managedExec struct {
 	// blocked is a reason the runner cannot work with any launcher (hidepid on /proc, 3B): every probe then reports the
 	// launcher unavailable with that reason and asks the launcher nothing.
 	blocked atomic.Value // string
+	// peerWarned: peerRefusedHint was logged for the current streak of peer_refused replies.
+	peerWarned atomic.Bool
 	// onChange is called when availability changes (the runner sends a heartbeat at once).
 	onChange func()
 
@@ -350,6 +352,21 @@ func (m *managedExec) setAvailable(ok bool, cause string) {
 	}
 }
 
+// peerRefusedHint is the runner's side of F1: the launcher refuses a runner it cannot identify, and the one cause that is
+// not a wrong cgroup is /proc mounted hidepid with a gid= exemption that the launcher is not in.
+const peerRefusedHint = "launcher_peer_refused: the task launcher refused this runner's connection (peer_refused), so nothing managed or catalog is offered or started. " +
+	"If /proc is mounted with hidepid and gid=<the " + runnerUserName + " group id>, the launcher must be in that group too: run `webkit-runner setup --runner-user` " +
+	"(it installs the launcher drop-in " + launcherRunnerGroupDropIn + " with SupplementaryGroups=" + runnerUserName + ") or add that drop-in by hand, then `systemctl restart " + launcherServiceUnit +
+	"`. The launcher's journal names the detail of each refusal"
+
+// warnPeerRefused logs peerRefusedHint once per refusal streak: the launcher already logs every refusal, and the probe asks
+// every 30 s.
+func (m *managedExec) warnPeerRefused() {
+	if m.peerWarned.CompareAndSwap(false, true) {
+		log.Print(peerRefusedHint)
+	}
+}
+
 // block records a permanent reason for "launcher unavailable": nothing managed or catalog is offered or started.
 func (m *managedExec) block(why string) {
 	m.blocked.Store(why)
@@ -377,9 +394,13 @@ func (m *managedExec) probe(ctx context.Context) {
 		m.setAvailable(false, err.Error())
 		return
 	case !reply.OK:
+		if reply.Error == launcherErrPeer {
+			m.warnPeerRefused()
+		}
 		m.setAvailable(false, "list refused: "+reply.Error)
 		return
 	}
+	m.peerWarned.Store(false)
 	// The first successful probe stops every task unit (all are left by an earlier process). Later probes stop the
 	// orphans only: units of no task of this process, for example one whose start the launcher completed after the
 	// runner had given up on it (the launcher stopped in the middle of the request).

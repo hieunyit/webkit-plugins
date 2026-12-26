@@ -58,7 +58,7 @@ Two notes on G3:
 | P1 | Production PostgreSQL CPU count, RAM and `max_connections` | `nproc`, `free -g` on the DB host; `SHOW max_connections;`. Compare with the lab DB: **12 CPUs / 6 GB, `max_connections` 200** (rerun4 section 2; the lab host was 16 vCPU / 31 GB and also ran the load generator) | |
 | P2 | R3 measurement method | R3 is the **10-minute mean** of the CPU of **all postgres processes together** as a percentage of one core (100 % = one core), taken from the **DB host's own CPU monitoring**; the lab used the docker-stats mean, the same unit | |
 | P3 | Production `jobs.concurrency` is 3 or more | Webkit core configuration (the plugin's `job_workers: 3` is clamped to it) | |
-| P4 | Webkit plugin tier and limits | Expect the `standard` tier: DB pool 4, concurrency 64, rate limit 500 req/s, burst 1 000 ([thresholds.md](../load/thresholds.md)); record any other value | |
+| P4 | Webkit plugin tier and limits | Expect the `standard` tier with the manifest's `limits.db_pool: 8` (CH14 E1, effective 8 only when `plugins.max_db_pool` is 8 or more; default 8): DB pool 8 (7 gate slots per replica), concurrency 64, rate limit 500 req/s, burst 1 000 ([thresholds.md](../load/thresholds.md)). In Admin > Plugins the CronHub limits must show `db_pool` 8 and `webkit_plugin_db_pool_max{plugin="cronhub"}` 8 on every replica; with 4 either the replica was not restarted since the approval (approval does not resize a running pool, 2.2), or the plugin is still pending approval, or the ceiling `plugins.max_db_pool` is lower. Record any other value | |
 | P5 | `notify` and `group_members_public` approvals granted to CronHub | Admin > Plugins (without them incidents stay in the app and nobody is notified) | |
 | P6 | 2 Webkit replicas are running | owner decision 2026-12-25 | |
 | P7 | `pg_stat_statements` is enabled | `SELECT count(*) FROM pg_stat_statements;` | |
@@ -66,7 +66,8 @@ Two notes on G3:
 | P9 | Runner binary, `runner.json` and kill-switch files are ready in the organisation's configuration-management tool (4.2) | | |
 | P10 | Ubuntu 24.04 hosts (systemd 255) run a runner build whose units set no `User=` or `Group=` | On systemd 255, `User=` (even `User=root`) with `NoNewPrivileges=yes` and seccomp drops `CAP_SETUID`, so the catalog uid drop fails (`setresuid failed: Operation not permitted`). A host with an older unit must replace `/etc/systemd/system/webkit-runner.service` with this release's copy (postinst does not install it), run `systemctl daemon-reload` and restart through a drain (6.3); the launcher units follow from `webkit-runner setup`, which postinst runs. This check applies only to hosts that are **not** flipped (`in_process`); flipped hosts have `CapPrm` and `CapEff` 0, so check P11 there. Verify: `grep CapPrm /proc/$(systemctl show -p MainPID --value webkit-runner)/status` must have bit 7 set (`...e0` with the shipped bounding set; `...60` is the bug). See the runner README "systemd 255 note" | |
 | P11 | Phase 2 default flip took effect on every flipped host (Ubuntu 20.04/22.04/24.04, Debian 11/12, Rocky 8/9, systemd 239 or later, not a container, `catalog_exec` not pinned to `in_process`) | `test -f /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf` (the drop-in is present) and `grep CapEff /proc/$(systemctl show -p MainPID --value webkit-runner)/status`: `cap_setuid` (bit 7) must be clear (with the drop-in the value is `0000000000000000`). The runner log at start says `catalog model: launcher (...)`. Three other outcomes are expected: (a) postinst **skipped** the host (other distro, container, `in_process` pin, systemd below 239): no drop-in, CapPrm as in P10, and the postinst output names the reason; the runner logs `catalog model: in_process` only when the host has catalog entries; (b) the flip **ran but a check refused it** (postinst prints "flip did not happen"; for example a host with no catalog entries and no managed-script or root opt-in has no launcher, so nothing is switched): no drop-in, capabilities unchanged, and the message repeats on every upgrade; this is expected and not an error; (c) the drop-in is installed but the runner was **not restarted** (attempts in flight): it takes effect at the next start, so drain and restart it (README "Phase 2 switch") | |
-| P12 | **Phase 3 hosts** (only after the Phase 3 release, which waits for the owner's gate OQ2; skip on a Phase 2 host): the runner is the user `webkit-runner` with no capability | `MAIN=$(systemctl show -p MainPID --value webkit-runner)`; `ps -o user= -p $MAIN` must print `webkit-runner`; `grep -E 'CapEff|CapPrm|CapBnd|Groups' /proc/$MAIN/status` must show all three capability sets `0000000000000000` and an empty `Groups:`; `stat -c '%a %U:%G' /run/webkit-runner` must print `2750 webkit-runner:root`; `test -f /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf`. The runner log at start says `catalog model: launcher (...)`, and the fleet view shows `catalog_launcher/1` (no `in_process` runner with catalog entries outside a container; containers keep `in_process` and are not counted). Expected exceptions: postinst printed "runner-user flip skipped" (the Phase 2 drop-in absent or installed by that same run, so Phase 3 comes at the next upgrade; a system container or the image; a host without catalog entries, or one on an unlisted distribution or systemd below 239 that was flipped to Phase 2 by hand) or "did not happen": the host stays on Phase 2 with P11, and `webkit-runner setup --runner-user --check` names the failing check. Rollback: `webkit-runner setup --runner-user --undo` | |
+| P12 | Webkit `plugins.breaker.cooldown` is `1m` (CH14 E4, owner decision 2026-12-25) | Webkit core configuration, env `WEBKIT_PLUGINS_BREAKER_COOLDOWN=1m`. Webkit defaults, for the record: `plugins.breaker.threshold` 20 failures, `window` 1m, `cooldown` 5m (doubling), `max_cooldown` 1h, `reset_after` 30m. Only `cooldown` is changed for the pilot. Why: a host or database stall of 10-20 s trips the breaker and, with the default, refuses every runner request for 5 minutes (rerun5 section 7) | |
+| P13 | **Phase 3 hosts** (only after the Phase 3 release, not cut yet; skip on a Phase 2 host): the runner is the user `webkit-runner` with no capability | `MAIN=$(systemctl show -p MainPID --value webkit-runner)`; `ps -o user= -p $MAIN` must print `webkit-runner`; `grep -E 'CapEff|CapPrm|CapBnd|Groups' /proc/$MAIN/status` must show all three capability sets `0000000000000000` and `Groups:` empty or only the `webkit-runner` gid (the primary group that `initgroups` adds; any other gid fails); `stat -c '%a %U:%G' /run/webkit-runner` must print `2750 webkit-runner:root`; `test -f /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf`. The runner log at start says `catalog model: launcher (...)`, and the fleet view shows `catalog_launcher/1` (no `in_process` runner with catalog entries outside a container; containers keep `in_process` and are not counted). Expected exceptions: postinst printed "runner-user flip skipped" (the Phase 2 drop-in absent or installed by that same run, so Phase 3 comes at the next upgrade; a system container or the image; a host without catalog entries, or one on an unlisted distribution or systemd below 239 that was flipped to Phase 2 by hand) or "did not happen": the host stays on Phase 2 with P11, and `webkit-runner setup --runner-user --check` names the failing check. With `/proc` mounted `hidepid=2,gid=<webkit-runner gid>` the launcher needs `cronhub-task-launcher.service.d/20-runner-group.conf` (installed by `setup --runner-user`); a runner log line `launcher_peer_refused` means it is missing or the launcher was not restarted. Rollback: `webkit-runner setup --runner-user --undo`, which leaves `/etc/webkit-runner/runner-user.disabled`: later upgrades then print "runner-user flip skipped: the operator rolled Phase 3 back" and keep the host on Phase 2 until `webkit-runner setup --runner-user` is run (it removes the file). | |
 
 If the production PostgreSQL has **fewer CPUs or less RAM than the lab DB** (P1), wave 1 stays at 10 hosts and R3 is measured
 and compared with the estimate of 3.3 before wave 2 (owner decision 2026-12-25).
@@ -95,7 +96,7 @@ are for reference only.
 
 ### 2.2 Plugin approval and re-approval
 
-`limits.job_workers: 3` is part of the capability approval hash ([README](../../README.md) job-workers note, [plugin.yaml](../../plugin.yaml)).
+`limits.job_workers: 3` and `limits.db_pool: 8` (CH14 E1) are part of the capability approval hash ([README](../../README.md) job-workers and DB-pool notes, [plugin.yaml](../../plugin.yaml)).
 So is every change to the manifest capabilities (the M1 note: MCP tools).
 
 - After the deploy CronHub is **`pending_approval`** and stays disabled until a **super admin re-approves it in Admin >
@@ -104,6 +105,9 @@ So is every change to the manifest capabilities (the M1 note: MCP tools).
 - Deploy when **no long run is in flight** (owner decision). While pending, the runner API and jobs are gated: **runners cannot
   renew their 120 s leases**, and an attempt still running at deploy time ends `unknown` and blocks its runner until reconciled
   if approval takes longer than the lease.
+- **E1 operator step:** the build that adds `limits.db_pool: 8` changes the approval hash, so this deploy needs the same manual approval. **Approving does not resize a running pool:** Webkit recomputes the limits (`ApplyApproval`) only at startup and builds the pool once, and the CronHub gate sizes from the live pool, so the running pods stay at DB pool 4 and 3 gate slots (Admin shows `db_pool` 4) until restarted. After the approval, **restart the Webkit replicas one at a time (rolling)**, then confirm `webkit_plugin_db_pool_max{plugin="cronhub"}` is 8 on every replica before the first 5-minute burst. (A deploy whose approval snapshot already carries the new hash would start the pods at 8 with no restart, but the pilot does not use snapshots, G4.) The lab started its pods at pool 8, so it did not exercise this path.
+- **Order with `plugins.provisioning: external`:** at migrate time Webkit sizes the plugin role from the manifest value 8 whatever the approval state, and `server migrate` fails (`CONNECTION LIMIT 42, want at least 82`) while the role is still at 42. Run, in this order: `server migrate --plugin-sql` (regenerates the script), the DBA runs the regenerated role script (`CONNECTION LIMIT` pool x `plugins.max_pods` + 2: 82 for pool 8 and 10 pods, was 42), `server migrate`, deploy, approve, rolling restart.
+- **Connection budget:** it grows by 4 per Webkit pod (pool 4 to 8; 8 for CronHub per pod; lab: 43 of 200 at 1 000 hosts). `serve` refuses to start when the planned budget (`db.expected_replicas` x connections per pod + `db.reserved_conns`, against `max_connections` or the app role limit) exceeds 100 %; the startup log line `db connection budget` shows the plan.
 - Therefore: deploy in a window with no long run, approve immediately, then reconcile any `unknown` attempt (6.1). Plan the same
   approval for every rollback of the plugin (6.7).
 
@@ -122,10 +126,10 @@ What the repository gives:
 
 | Item | Value | Source |
 |---|---|---|
-| Plugin tier | `standard`: DB pool 4, concurrency 64 per replica, rate limit 500 req/s, burst 1 000 | [thresholds.md](../load/thresholds.md) intro |
+| Plugin tier | `standard`: concurrency 64 per replica, rate limit 500 req/s, burst 1 000; DB pool 4 by tier, **8 by the manifest** (`limits.db_pool: 8`, CH14 E1: 7 gate slots per replica, 16 plugin connections for 2 replicas) | [thresholds.md](../load/thresholds.md) intro, [plugin.yaml](../../plugin.yaml) |
 | Pilot request rate | about 84-87 req/s at 300 hosts, poll 5 s (poll is shortened by up to 20 %, so about 11 % more claims than a fixed poll) | rerun4 section 6; runner README "Burst smoothing" |
 | DB cost at 300 hosts | 0.72-0.77 cores (8.6-8.8 ms per request); R3 docker-stats mean **73-79 %** | rerun4 sections 3, 6 |
-| Connections | 33 backends at 1 000 hosts (about 21 core pool, 8 CronHub pool, 4 listeners); gate: <= 80 % of `max_connections` | [db-profile](../load/db-profile-2026-12-24.md), R3 |
+| Connections | with pool 4: 33 backends at 1 000 hosts (about 21 core pool, 8 CronHub pool, 4 listeners); with `db_pool: 8` (E1): 43 of 200 at 1 000 hosts, 35-42 at 300 (2 replicas); gate: <= 80 % of `max_connections` | [db-profile](../load/db-profile-2026-12-24.md), [E1 report](../load/report-2026-12-27-e1-dbpool.md), R3 |
 | Lab DB | PostgreSQL 16, 12 CPUs / 6 GB, `max_connections` 200, `pg_stat_statements` on | rerun4 section 2 |
 
 Rules for the pilot:
@@ -140,6 +144,7 @@ Rules for the pilot:
 - Migrations: the 0.6 migrations are additive. 00020, 00023, 00025 and 00027 build indexes `CONCURRENTLY` (no transaction).
   00024 (and 00026) take a short table lock on `cronhub.incidents` and `cronhub.incident_notify_state` to re-add their CHECK
   constraints. Apply migrations outside a burst minute.
+  With `plugins.provisioning: external` the plugin role script comes first (2.2, order).
 
 ### 2.5 Clock (NTP)
 
@@ -403,6 +408,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
 | `tick_missed` | warning | a `missed` attempt in 24 h after the last success: late dispatch, skew, a stopped runner | 1 |
 | `attempt_unknown` | critical | an attempt lost its lease or the runner restarted; the runner is **blocked** until reconcile | 3 |
 | `runner_launcher_unavailable` | warning | a runner reports `launcher: false` and is a target of an active script or root revision | 4 |
+| `runner_root_withheld` | warning | a runner offers no root work (deny-root, refused root directory, root memory cap unknown) while an active root job targets it; the cause is in the incident | 4b |
 | `root_new_digest` | critical | first root start of new code, new arguments, or code switched to root; **always notified**, not coalesced | 5 |
 | `attempt_failed` | critical | `failed` or `timed_out` after the last success | job owner |
 | `runner_offline` | warning | enabled runner not seen for 5 min | 7, other quick references |
@@ -416,6 +422,8 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   `journalctl` invocation itself is standard systemd). Key phrases:
   - `runner configuration: account "x" is disabled on this machine: ...` and `catalog entry "x" is disabled`: a host check
     refused something at start.
+  - `launcher_peer_refused: ...`: the launcher refused the runner's connection (`peer_refused`); with `/proc` on `hidepid=2,gid=...` the
+    launcher needs the drop-in `20-runner-group.conf` that `setup --runner-user` installs (restart the launcher after it).
   - `not started: ... (config_refused): <why>`: a run named something disabled; the attempt is `policy_denied`. The server does not get the cause: `config_refused` is **not** sent to the server today, the UI shows `policy_denied` and the cause is only in the runner log (a separate PR is making it a server-side reason).
   - the log names the level the protocol settled on after a 422, and warns `WARNING ... clock skew` on a 401 renewal probe.
   - `<state_dir>/attempts/` (records in flight), `<state_dir>/rejected/` (final 4xx audit copies, newest 50 of 30 days),
@@ -600,6 +608,29 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
   `webkit-runner setup --config ...` if units are missing. If the incident persists across a package upgrade, the launcher was
   not restarted (it also withdraws `memory_max/1`).
 
+### Playbook 4b. `runner_root_withheld`
+
+- **Meaning:** the runner opted in to root and its launcher works, but it does not offer root work, and an active root
+  script or root catalog job targets it. Its Central runs show `policy_denied` in the history and its Local
+  schedule stops; before this incident nothing else said so. The incident detail names the cause. **Non-root work is not affected.**
+- **Precedence:** when several causes hold at once the incident names the first of `deny_root`, `memory_cap_unknown`,
+  `root_dir_refused`: a cause that blocks every root job ranks above one that blocks fewer. `root_dir_refused` affects root
+  scripts only (root catalog entries stay offered), so it is named only when no other cause holds; the cause changes as you
+  clear them.
+- **Cause `deny_root`:** the kill switch `/etc/webkit-runner/deny-root` exists. Intended during a root incident (playbook 5);
+  remove the file when the review is done, or archive or retarget the root jobs and the incident resolves itself.
+- **Cause `root_dir_refused`:** the host checks refused the root working directory (for example writable by others). Read the
+  host-check refusal in the runner journal and fix the directory (`webkit-runner setup --check`).
+- **Cause `memory_cap_unknown`:** the launcher cannot compute the root memory cap; set `execution.limits.root.memory_max`
+  in `runner.json` (for example `"2G"`) or fix the host memory reading, then restart the runner.
+- **Cause `root_off`:** the runner is current and reports no reason, only `root: false`: root is no longer offered (for
+  example the `allow_root` opt-in was removed from `runner.json`). Offer root again, or archive or retarget the root script jobs and the
+  incident resolves itself. A runner that also left the `managed_scripts` opt-in reports no `root` at all and raises nothing,
+  even while root script jobs still target it: check those runners in the runner list instead.
+- **Cause `not_reported`:** the runner is older than `root_withheld/1` and says only `root: false`; read its journal for the
+  cause, or upgrade it. A launcher that is down is playbook 4 instead.
+- **Resolves** by itself at the next pass after the heartbeat that offers root again.
+
 ### Playbook 5. `root_new_digest` (critical)
 
 - **Meaning:** a root run started code, arguments or an account never seen on that runner before. It is the only real-time
@@ -614,8 +645,8 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 
 - **Signals:** DB CPU above the accepted 79 % (investigate, add no hosts) or **85 % (stop the rollout immediately)**; HTTP 503 `plugin_unavailable` `reason=concurrency` in burst minutes; UI actions
   failing for lack of a slot; claim p95 over its limit.
-- **Background:** at 1 000 hosts this was the failure mode (cap 64 reached, in-flight 61-64); at 300 hosts it was 0.
-- **Check:** `pg_stat_statements` top groups (rerun4 section 4: `core_api.machine_require` 36 %, claim 12 %); connection count
+- **Background:** at 1 000 hosts this was the failure mode (cap 64 reached, in-flight 61-64) with the default plugin pool of 4; with `limits.db_pool: 8` (E1) two 1 000-host runs had 0 such rejections inside the measured window ([E1 report](../load/report-2026-12-27-e1-dbpool.md)), but the first synchronized tick of a cold fleet start still reached the cap once. At 300 hosts it was 0.
+- **Check:** `webkit_plugin_db_pool_max{plugin="cronhub"}` is 8 on every replica (4 means that replica was not restarted since the approval, 2.2); `pg_stat_statements` top groups (rerun4 section 4: `core_api.machine_require` 36 %, claim 12 %); connection count
   against `max_connections`; synchronized ticks; a host with an extra short poll interval (poll below 5).
 - **Act:** at 85 % stop the rollout and drain the newest wave's hosts (6.3, then disable, 6.5); do not add hosts; confirm all runners are at `poll_seconds` 5 (jitter is on by default); if the owner agrees, pause
   the heaviest synchronized jobs. The structural fix (fewer round trips per machine request) belongs to Webkit core (rerun4
