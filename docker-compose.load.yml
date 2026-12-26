@@ -17,6 +17,9 @@ x-webkit-load: &webkit-load
     WEBKIT_KEYS_AUDIT_HMAC: 6c6f61642d746573742d61756469742d686d61632d6b65792d30303030303031
     # The API rate limit is per client IP; the load generator and the simulated operator share one.
     WEBKIT_LIMITS_API_PER_MINUTE: "10000000"
+    # Webkit's session_absolute is 12h by default; a soak run of more than 12h needs the operator (UI) session of the load
+    # generator to outlive it. The default here pins 12h (today's Webkit default), as in every earlier run.
+    WEBKIT_POLICIES_SESSION_ABSOLUTE: ${CRONHUB_LOAD_SESSION_ABSOLUTE:-12h}
   volumes:
     - ${CRONHUB_LOAD_CERTS:?set by scripts/load.sh}:/certs:ro
   cpus: ${CRONHUB_LOAD_WEBKIT_CPUS:-3}

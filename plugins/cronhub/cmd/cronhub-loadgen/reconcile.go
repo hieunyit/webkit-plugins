@@ -35,9 +35,20 @@ type ledgerReport struct {
 	Incidents         map[string]int64 `json:"incidents_by_kind"`
 	CoreJobs          []coreJob        `json:"core_jobs"`
 	CoreJobDuplicates int64            `json:"core_jobs_duplicate_minutes"`
+	ByMinute          []ledgerMinute   `json:"-"` // ledger-by-minute.csv
 	Deadlocks         int64            `json:"pg_deadlocks"`
 	MaxLiveLeases     int64            `json:"max_runners_with_two_live_leases_sampled"`
 	TopStatements     []statement      `json:"top_statements"`
+}
+
+// ledgerMinute is the fast-host view of the Central ticks scheduled in one minute (D2 and D1 over time).
+type ledgerMinute struct {
+	Minute        time.Time
+	Expected      int64
+	ClaimedOrRun  int64
+	Missed        int64
+	Skipped       int64
+	MaxClaimDelay float64
 }
 
 type quant struct {
@@ -260,6 +271,44 @@ func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, sinc
 		return nil, err
 	}
 	r.ClaimedInMinute = map[string]any{"claimed_or_run": claimed, "attempts_of_fast_hosts": expected}
+	// The same, per scheduled minute, so a long run can show drift (soak report).
+	mrows, err := q(ctx, db, `SELECT date_trunc('minute', e.scheduled_for_utc), count(*), count(*) FILTER (WHERE a.status NOT IN ('missed','skipped_overlap','policy_denied')),
+ count(*) FILTER (WHERE a.status='missed'), count(*) FILTER (WHERE a.status='skipped_overlap')
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.job_executions e ON e.id=t.execution_id
+ WHERE e.scope_id=$1 AND e.trigger_kind='schedule' AND e.created_at >= $2 AND t.runner_id::text = ANY($3) GROUP BY 1 ORDER BY 1`, scope, since, fast)
+	if err != nil {
+		return nil, err
+	}
+	idx := map[time.Time]int{}
+	for mrows.Next() {
+		var m ledgerMinute
+		if err = mrows.Scan(&m.Minute, &m.Expected, &m.ClaimedOrRun, &m.Missed, &m.Skipped); err != nil {
+			mrows.Close()
+			return nil, err
+		}
+		idx[m.Minute] = len(r.ByMinute)
+		r.ByMinute = append(r.ByMinute, m)
+	}
+	mrows.Close()
+	drows, err := q(ctx, db, `SELECT date_trunc('minute', e.scheduled_for_utc), max(extract(epoch FROM (c.occurred_at - e.scheduled_for_utc)))
+ FROM cronhub.execution_events c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id JOIN cronhub.execution_targets t ON t.id=a.target_id
+ JOIN cronhub.job_executions e ON e.id=t.execution_id
+ WHERE c.status='claimed' AND e.scope_id=$1 AND e.trigger_kind='schedule' AND e.created_at >= $2 AND t.runner_id::text = ANY($3) GROUP BY 1`, scope, since, fast)
+	if err != nil {
+		return nil, err
+	}
+	for drows.Next() {
+		var min time.Time
+		var d float64
+		if err = drows.Scan(&min, &d); err != nil {
+			drows.Close()
+			return nil, err
+		}
+		if i, ok := idx[min]; ok {
+			r.ByMinute[i].MaxClaimDelay = d
+		}
+	}
+	drows.Close()
 	// Incidents and the core job runs of the plugin.
 	irows, err := q(ctx, db, `SELECT kind, count(*) FROM cronhub.incidents WHERE scope_id=$1 GROUP BY 1`, scope)
 	if err != nil {

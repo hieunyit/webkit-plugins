@@ -1,0 +1,64 @@
+# top tables by size
+               rel                |  total  |  live  | dead  | av  | aa  |        last_autovacuum        
+----------------------------------+---------+--------+-------+-----+-----+-------------------------------
+ core.audit_events_2026_12        | 253 MB  | 259116 |     0 |  20 |  39 | 2026-12-26 05:26:01.572399+00
+ cronhub.execution_events         | 54 MB   | 257776 |     0 |  18 |  41 | 2026-12-26 05:38:01.740103+00
+ core.audit_pii                   | 31 MB   | 258540 |     0 |  20 |  39 | 2026-12-26 05:26:01.637347+00
+ cronhub.execution_attempts       | 30 MB   |  88628 | 17581 |  56 | 114 | 2026-12-26 04:46:01.092614+00
+ cronhub.execution_targets        | 26 MB   |  88632 |     0 |  13 |  38 | 2026-12-26 04:32:00.358155+00
+ cronhub.attempt_results          | 19 MB   |  85451 |     0 |  13 |  39 | 2026-12-26 04:33:00.377739+00
+ cronhub.job_executions           | 19 MB   |  26237 |     0 |   8 |  38 | 2026-12-26 03:58:59.652283+00
+ cronhub.online_claims            | 8032 kB |  85453 |     0 |  13 |  38 | 2026-12-26 04:47:00.604318+00
+ core.jobs                        | 2072 kB |   2725 |   381 |  19 |  24 | 2026-12-26 05:16:01.287428+00
+ cronhub.attempt_lease_renewals   | 1976 kB |   7473 |     0 |   4 |  27 | 2026-12-26 04:45:00.538525+00
+ cronhub.incidents                | 1824 kB |   1944 |   193 |  21 |  57 | 2026-12-26 05:03:00.957944+00
+ core.machine_tx_proofs           | 880 kB  |      0 |     0 | 846 | 846 | 2026-12-26 05:44:01.64869+00
+ core.idempotency_keys            | 840 kB  |    627 |   638 |   0 |   1 | 
+ core.machine_credentials         | 384 kB  |    300 |     2 |   2 |   3 | 2026-12-26 04:39:00.812556+00
+ cronhub.mutation_receipts        | 288 kB  |    437 |    91 |   1 |   2 | 2026-12-25 15:38:47.03857+00
+ core.role_bindings               | 280 kB  |    319 |     0 |   0 |   1 | 
+ core.service_accounts            | 216 kB  |    315 |     0 |   0 |   1 | 
+ cronhub.runners                  | 208 kB  |    300 |     0 | 778 | 846 | 2026-12-26 05:44:01.625858+00
+ cronhub.incident_events          | 200 kB  |    200 |     4 |  86 | 169 | 2026-12-26 05:41:01.594554+00
+ cronhub.runner_bindings          | 200 kB  |    300 |    99 |   0 |   3 | 
+ core.audit_plugin_pending        | 192 kB  |     13 |    22 | 844 | 844 | 2026-12-26 05:42:01.688536+00
+ core.users                       | 184 kB  |      2 |     4 |   0 |   0 | 
+ core.service_account_controllers | 176 kB  |    315 |     0 |   0 |   1 | 
+ core.human_tx_proofs             | 168 kB  |      0 |     0 |   3 |   3 | 2026-12-26 05:43:01.631585+00
+ cronhub.incident_pair_state      | 160 kB  |    350 |    32 | 168 | 347 | 2026-12-26 05:41:01.601785+00
+ cronhub.job_revisions            | 152 kB  |     34 |     0 |   0 |   0 | 
+ cronhub.jobs                     | 112 kB  |     34 |    20 |   0 |   1 | 
+ inventory.resources              | 112 kB  |      0 |     0 |   0 |   0 | 
+ core.login_events                | 96 kB   |      2 |     0 |   0 |   0 | 
+ core.audit_events_2027_03        | 88 kB   |      0 |     0 |   0 |   0 | 
+ core.audit_events_2027_01        | 88 kB   |      0 |     0 |   0 |   0 | 
+ core.groups                      | 88 kB   |      1 |     0 |   0 |   0 | 
+ core.audit_events_default        | 88 kB   |      0 |     0 |   0 |   0 | 
+ core.audit_events_2027_02        | 88 kB   |      0 |     0 |   0 |   0 | 
+ core.invitations                 | 64 kB   |      2 |     2 |   0 |   0 | 
+ core.reports                     | 64 kB   |      2 |     1 |   0 |   0 | 
+ core.job_schedules               | 64 kB   |     15 |    17 |  49 |  51 | 2026-12-26 05:43:01.624492+00
+ core.roles                       | 64 kB   |      6 |     0 |   0 |   0 | 
+ cronhub.incident_notify_state    | 64 kB   |      3 |     0 |  31 |  31 | 2026-12-26 05:42:01.676929+00
+ core.sessions                    | 56 kB   |      2 |    14 |   0 |  16 | 
+(40 rows)
+
+# machine credentials (server side)
+ count | min | max |          min           |          max           |              now              
+-------+-----+-----+------------------------+------------------------+-------------------------------
+   300 | 301 | 600 | 2026-12-27 04:38:42+00 | 2026-12-27 04:39:18+00 | 2026-12-26 05:47:06.018125+00
+(1 row)
+
+# auth.machine_issued audit events per hour
+           h            | count 
+------------------------+-------
+ 2026-12-25 15:00:00+00 |   300
+ 2026-12-26 04:00:00+00 |   300
+(2 rows)
+
+# database size
+ pg_size_pretty 
+----------------
+ 465 MB
+(1 row)
+

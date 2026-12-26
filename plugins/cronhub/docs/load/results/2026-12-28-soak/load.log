@@ -1,0 +1,57 @@
+Webkit ref: cab60665d1f3c365026df46d9708bd38b2e1e0de (source: WEBKIT_REF override)
+Image cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90 already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-soak-soak_default Creating 
+ Network cronhub-soak-soak_default Creating 
+ Network cronhub-soak-soak_default Created 
+ Network cronhub-soak-soak_default Created 
+ Container cronhub-soak-soak-redis-1 Creating 
+ Container cronhub-soak-soak-mailpit-1 Creating 
+ Container cronhub-soak-soak-db-1 Creating 
+ Container cronhub-soak-soak-mailpit-1 Created 
+ Container cronhub-soak-soak-redis-1 Created 
+ Container cronhub-soak-soak-db-1 Created 
+ Container cronhub-soak-soak-mailpit-1 Starting 
+ Container cronhub-soak-soak-db-1 Starting 
+ Container cronhub-soak-soak-redis-1 Starting 
+ Container cronhub-soak-soak-mailpit-1 Started 
+ Container cronhub-soak-soak-db-1 Started 
+ Container cronhub-soak-soak-redis-1 Started 
+ Container cronhub-soak-soak-redis-1 Running 
+ Container cronhub-soak-soak-db-1 Running 
+ Container cronhub-soak-soak-migrate-1 Creating 
+ Container cronhub-soak-soak-migrate-1 Created 
+ Container cronhub-soak-soak-webkit-1 Creating 
+ Container cronhub-soak-soak-webkit-1 Created 
+ Container cronhub-soak-soak-db-1 Waiting 
+ Container cronhub-soak-soak-db-1 Healthy 
+ Container cronhub-soak-soak-migrate-1 Starting 
+ Container cronhub-soak-soak-migrate-1 Started 
+ Container cronhub-soak-soak-redis-1 Waiting 
+ Container cronhub-soak-soak-migrate-1 Waiting 
+ Container cronhub-soak-soak-db-1 Waiting 
+ Container cronhub-soak-soak-redis-1 Healthy 
+ Container cronhub-soak-soak-db-1 Healthy 
+ Container cronhub-soak-soak-migrate-1 Exited 
+ Container cronhub-soak-soak-webkit-1 Starting 
+ Container cronhub-soak-soak-webkit-1 Started 
+ Container cronhub-soak-soak-webkit2-1 Creating 
+ Container cronhub-soak-soak-webkit2-1 Created 
+ Container cronhub-soak-soak-webkit2-1 Starting 
+ Container cronhub-soak-soak-webkit2-1 Started 
+ Container cronhub-soak-soak-webkit-run-e46d1d8cd5f8 Creating 
+ Container cronhub-soak-soak-webkit-run-e46d1d8cd5f8 Created 
+ Container cronhub-soak-soak-webkit-run-a97d439815d9 Creating 
+ Container cronhub-soak-soak-webkit-run-a97d439815d9 Created 
+2026/12/25 22:38:40 chaos step 15h0m0s:restart:webkit2 is after the measured window and is skipped
+2026/12/25 22:38:40 [soak] bootstrap: 300 hosts against 2 replica(s)
+2026/12/25 22:38:45 [soak] bootstrap done in 4.8s (300 enrolled)
+2026/12/25 22:38:53 [soak] 34 jobs published
+2026/12/25 22:38:53 [soak] measured window 15:42:00 .. 05:42:00
+2026/12/26 12:42:00 [soak] window finished: pausing 34 jobs and draining
+2026/12/26 12:43:00 [soak] drain: settled=true after 60.1s
+2026/12/26 12:45:42 [soak] done: 38 passed, 3 failed, 6 not measured; see <repo>/plugins/cronhub/docs/load/results/2026-12-28-soak/summary.md
+2026/12/26 12:45:42 loadgen: one or more thresholds failed
+Stack still running. Remove it with:
+  CRONHUB_LOAD_IMAGE=cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90 CRONHUB_LOAD_CERTS=<tmp>/certs WEBKIT_TEST_ROOT=<scratch>/e1/cache/cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90/webkit docker compose --project-name cronhub-soak-soak --project-directory <repo> -f <repo>/docker-compose.test.yml -f <repo>/docker-compose.load.yml down -v --remove-orphans
