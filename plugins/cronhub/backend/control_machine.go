@@ -520,14 +520,14 @@ func (errCredentialRenewed) Error() string { return "cronhub: machine credential
 // (job, runner) pair walks the pair's whole history (docs/load/claim-plan-2026-12-24.md, B3 section). A variable so a test can add a synchronization hook to cand.
 var claimQuery = `WITH cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
- FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
+ FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id
  JOIN cronhub.job_executions e ON e.id=t.execution_id
- WHERE t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
+ WHERE (a.runner_id=$1 OR a.runner_id IS NULL) AND a.finished_at IS NULL AND t.runner_id=$1 AND t.scope_id=$2 AND t.env=$3 AND a.status IN ('queued','claimed')
  AND ((a.status='queued' AND (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc<=clock_timestamp())
       AND CASE WHEN a.not_after IS NOT NULL THEN a.not_after>clock_timestamp()
                                   ELSE (e.scheduled_for_utc IS NULL OR e.scheduled_for_utc>=date_trunc('minute',clock_timestamp())) END)
       OR (a.status='claimed' AND a.lease_until>clock_timestamp()))),
-ua AS MATERIALIZED (SELECT id,target_id,status,lease_until FROM cronhub.execution_attempts WHERE finished_at IS NULL),
+ua AS MATERIALIZED (SELECT id,target_id,status,lease_until FROM cronhub.execution_attempts WHERE (runner_id=$1 OR runner_id IS NULL) AND finished_at IS NULL),
 unf AS MATERIALIZED (
  SELECT oa.id,oa.status,oa.lease_until,ot.job_id,oe.created_at
  FROM ua oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
@@ -556,7 +556,7 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
                   AND (unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel))
  AND (SELECT count(*) FROM cronhub.execution_attempts other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 JOIN cronhub.job_revisions orev ON orev.id=ot.revision_id
-                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int
+                WHERE (other.runner_id=$1 OR other.runner_id IS NULL) AND other.finished_at IS NULL AND ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int
  ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`
 
 // heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when
