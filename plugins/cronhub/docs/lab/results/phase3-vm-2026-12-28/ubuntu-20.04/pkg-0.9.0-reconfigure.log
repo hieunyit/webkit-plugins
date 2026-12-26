@@ -1,0 +1,16 @@
+Setting up webkit-runner (0.9.0) ...
+this release refuses the in-process catalog model under systemd (outside containers), and this machine would run it: run `webkit-runner setup --catalog-launcher` (Phase 2) first. The running runner was not touched
+webkit-runner: '/usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json' failed (see above). The new binary is installed, but it does not accept
+/etc/webkit-runner/runner.json as it is, or the launcher units could not be installed. webkit-runner is not running and was NOT started; the task launcher was not restarted.
+
+A restart (including a reboot or a crash restart) would now run the new binary with this configuration and fail.
+Either fix /etc/webkit-runner/runner.json, or roll back (README: revert runner.json to members the older release knows, then install the older
+binary). Then run this script again, or:
+
+    /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json && systemctl try-restart cronhub-task-launcher.service
+
+and restart the runner through a drain as in the README.
+dpkg: error processing package webkit-runner (--configure):
+ installed webkit-runner package post-installation script subprocess returned error exit status 1
+Errors were encountered while processing:
+ webkit-runner

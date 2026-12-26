@@ -9,7 +9,7 @@
 #   grants.json         Local sync grants (list), answered on every sync
 # Output (OUT, default /results/center):
 #   heartbeats.jsonl, results.jsonl, reports.jsonl, fetches.jsonl, requests.log
-import hashlib, json, os, ssl, sys, threading, time
+import base64, hashlib, json, os, ssl, subprocess, sys, tempfile, threading, time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
@@ -18,6 +18,7 @@ CTL = os.environ.get("CTL", "/run/lab-center")
 OUT = os.environ.get("OUT", "/results/center")
 LOCK = threading.RLock()
 RENEWALS = {}
+CA_PEM = sys.argv[3] if len(sys.argv) > 3 else ""
 
 def now():
     return datetime.now(timezone.utc)
@@ -48,9 +49,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def renewal(self, body):
+        # LAB (Phase 3 VM lab, credential renewal): sign the CSR with the lab CA (ca.key next to ca.pem), advance the generation.
+        # The CN is the runner id of the CSR, as the real server issues it; the old pair stays valid (lab: no retirement).
+        d = os.path.dirname(CA_PEM)
+        with LOCK:
+            RENEWALS["gen"] = RENEWALS.get("gen", 1) + 1
+            gen = RENEWALS["gen"]
+        with tempfile.TemporaryDirectory() as t:
+            open(t + "/c.csr", "w").write(body["csr_pem"])
+            open(t + "/c.ext", "w").write("extendedKeyUsage=clientAuth\n")
+            r = subprocess.run(["openssl", "x509", "-req", "-in", t + "/c.csr", "-CA", CA_PEM, "-CAkey", d + "/ca.key", "-CAcreateserial",
+                                "-CAserial", t + "/ca.srl", "-days", "2", "-extfile", t + "/c.ext", "-out", t + "/c.pem"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if r.returncode != 0:
+                return self.send(500, {"code": "sign_failed"})
+            cert = open(t + "/c.pem").read()
+        life = int(open(CTL + "/renew-life").read().strip()) if os.path.exists(CTL + "/renew-life") else 86400
+        token = "wkmt_" + base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
+        append("renewals.jsonl", {"at": iso(now()), "generation": gen, "runner_id": body.get("runner_id"), "lifetime_seconds": life})
+        return self.send(200, {"certificate_pem": cert, "token": token, "expires_at": iso(now() + timedelta(seconds=life)), "generation": gen,
+                               "scope_id": os.environ.get("LAB_SCOPE", "22222222-2222-4222-8222-222222222222"), "env": os.environ.get("LAB_ENV", "lab")})
+
     def do_POST(self):
         n = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(n) or b"{}")
+        if self.path == "/api/v1/auth/machine-renewals":
+            return self.renewal(body)
         parts = self.path.split("/")  # /api/v1/cronhub/runners/<id>/...
         if len(parts) < 7 or parts[1:5] != ["api", "v1", "cronhub", "runners"]:
             return self.send(404, {"code": "not_found"})

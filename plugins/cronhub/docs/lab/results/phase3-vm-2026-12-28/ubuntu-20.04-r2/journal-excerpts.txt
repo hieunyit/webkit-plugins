@@ -1,0 +1,150 @@
+Dec 26 02:20:17.056350 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:20:17.281084 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:20:29.085951 ubuntu2004 webkit-runner[4651]: 2026/12/26 02:20:29 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:20:34.246370 ubuntu2004 webkit-runner[4277]: 2026/12/26 02:20:34 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:20:44.410202 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:20:46.278142 ubuntu2004 webkit-runner[4767]: 2026/12/26 02:20:46 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:20:46.320225 ubuntu2004 webkit-runner[4767]: 2026/12/26 02:20:46 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:22:23.351969 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:22:23.424708 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:22:23.557449 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 02:22:23.558443 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 02:22:23.689023 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 02:22:23.757035 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 02:22:24.039265 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:22:24.344370 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:22:24.480781 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:22:24.618108 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:22:35.948190 ubuntu2004 webkit-runner[5182]: 2026/12/26 02:22:35 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:23:49.285809 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:23:49.451260 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:23:49.790354 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:23:51.389209 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:23:51.452250 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:23:51.702414 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:23:58.073897 ubuntu2004 webkit-runner[5413]: 2026/12/26 02:23:58 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:24:23.181228 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:24:23.233673 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:24:23.361602 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:24:24.677171 ubuntu2004 webkit-runner[5473]: Usage of setup:
+Dec 26 02:24:27.635207 ubuntu2004 webkit-runner[5469]: 2026/12/26 02:24:27 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:24:27.748197 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:24:29.215636 ubuntu2004 webkit-runner[5485]: 2026/12/26 02:24:29 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:24:29.224053 ubuntu2004 webkit-runner[5485]: 2026/12/26 02:24:29 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:25:34.790217 ubuntu2004 webkit-runner[5485]: 2026/12/26 02:25:34 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 26 02:25:43.864437 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:25:43.956407 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:25:44.155717 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:25:49.491171 ubuntu2004 webkit-runner[5674]: 2026/12/26 02:25:49 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:26:05.908712 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:26:07.362151 ubuntu2004 webkit-runner[5769]: 2026/12/26 02:26:07 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:26:07.385420 ubuntu2004 webkit-runner[5769]: 2026/12/26 02:26:07 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:28:39.638425 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:28:39.727637 ubuntu2004 webkit-runner[5769]: 2026/12/26 02:28:39 task launcher unavailable (invalid launcher reply: EOF): managed scripts and root tasks are neither offered nor started
+Dec 26 02:28:39.748933 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:28:40.068703 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:28:48.853402 ubuntu2004 webkit-runner[6114]: 2026/12/26 02:28:48 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:29:09.071612 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:29:09.137754 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:29:09.234046 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 02:29:09.245426 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 02:29:09.335599 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 02:29:09.445454 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 02:29:09.763983 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:29:25.487197 ubuntu2004 webkit-runner[6236]: 2026/12/26 02:29:25 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:29:29.039605 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:29:29.189401 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:29:29.518365 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:29:43.411766 ubuntu2004 webkit-runner[6297]: 2026/12/26 02:29:43 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:29:53.195841 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:29:55.170003 ubuntu2004 webkit-runner[6368]: 2026/12/26 02:29:55 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:29:55.199622 ubuntu2004 webkit-runner[6368]: 2026/12/26 02:29:55 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:32:09.894076 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:32:09.952919 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:32:10.104924 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:32:14.182231 ubuntu2004 webkit-runner[6746]: 2026/12/26 02:32:14 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:32:14.468568 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:32:16.585314 ubuntu2004 webkit-runner[6760]: 2026/12/26 02:32:16 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:32:16.620113 ubuntu2004 webkit-runner[6760]: 2026/12/26 02:32:16 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:33:04.593778 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:33:04.664964 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:33:04.997758 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:33:09.506014 ubuntu2004 webkit-runner[6934]: 2026/12/26 02:33:09 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:33:09.794454 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:33:12.669879 ubuntu2004 webkit-runner[6950]: 2026/12/26 02:33:12 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:33:12.677413 ubuntu2004 webkit-runner[6950]: 2026/12/26 02:33:12 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:33:16.340404 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:33:16.687053 ubuntu2004 webkit-runner[6990]: 2026/12/26 02:33:16 proc_hidepid: /proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): it cannot see the task helpers it must authenticate. Mount /proc with gid=<the webkit-runner group id> (a
+Dec 26 02:33:28.083463 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:33:29.062092 ubuntu2004 webkit-runner[7047]: 2026/12/26 02:33:29 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:33:29.062092 ubuntu2004 webkit-runner[7047]: 2026/12/26 02:33:29 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:33:46.717858 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:33:46.790549 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:33:46.907926 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 02:33:46.908859 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 02:33:46.991909 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 02:33:47.020490 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 02:33:47.176800 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:33:47.460473 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:33:47.520649 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:33:47.709469 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:33:51.884600 ubuntu2004 webkit-runner[7140]: 2026/12/26 02:33:51 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:33:53.117177 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:33:54.731378 ubuntu2004 webkit-runner[7155]: 2026/12/26 02:33:54 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:33:54.804404 ubuntu2004 webkit-runner[7155]: 2026/12/26 02:33:54 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:34:52.566223 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:34:52.622877 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:34:52.724530 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 02:34:52.730470 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 02:34:52.794248 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 02:34:52.876539 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 02:34:53.067748 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:35:06.536722 ubuntu2004 webkit-runner[7399]: 2026/12/26 02:35:06 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:35:09.849378 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:35:09.944726 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:35:10.096824 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:35:24.366053 ubuntu2004 webkit-runner[7457]: 2026/12/26 02:35:24 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:35:34.374048 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:35:38.309499 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:35:39.156149 ubuntu2004 webkit-runner[7558]: 2026/12/26 02:35:39 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:35:39.160680 ubuntu2004 webkit-runner[7558]: 2026/12/26 02:35:39 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:35:58.286147 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:35:58.445735 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:35:58.671707 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 02:35:58.672771 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 02:35:58.777753 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 02:35:58.817781 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 02:35:59.029990 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:35:59.270884 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:35:59.342356 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:35:59.503788 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:36:04.524553 ubuntu2004 webkit-runner[7665]: 2026/12/26 02:36:04 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:36:05.983506 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:36:11.139040 ubuntu2004 webkit-runner[7689]: 2026/12/26 02:36:11 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:36:11.195306 ubuntu2004 webkit-runner[7689]: 2026/12/26 02:36:11 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:37:15.074233 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:37:15.104662 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:37:15.224738 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:37:21.900135 ubuntu2004 webkit-runner[7863]: 2026/12/26 02:37:21 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:37:28.945535 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:37:31.174134 ubuntu2004 webkit-runner[7926]: 2026/12/26 02:37:31 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:37:31.223727 ubuntu2004 webkit-runner[7926]: 2026/12/26 02:37:31 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:39:08.280663 ubuntu2004 webkit-runner[7926]: 2026/12/26 02:39:08 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 26 02:39:13.134353 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:39:13.186688 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:39:13.301067 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 26 02:39:13.301596 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 26 02:39:13.387578 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 26 02:39:13.515362 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 26 02:39:13.723146 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:39:27.496307 ubuntu2004 webkit-runner[8219]: 2026/12/26 02:39:27 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 26 02:39:27.528402 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 26 02:39:27.602175 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 26 02:39:27.808774 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 26 02:39:40.793957 ubuntu2004 webkit-runner[8277]: 2026/12/26 02:39:40 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 26 02:39:42.202266 ubuntu2004 webkit-runner[7926]: 2026/12/26 02:39:42 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:39:47.794759 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:39:51.643853 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 26 02:39:52.883115 ubuntu2004 webkit-runner[8381]: 2026/12/26 02:39:52 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 26 02:39:52.883115 ubuntu2004 webkit-runner[8381]: 2026/12/26 02:39:52 task launcher available: managed scripts and root tasks are offered again
+Dec 26 02:41:51.160973 ubuntu2004 sudo[8690]:      lab : TTY=unknown ; PWD=/home/lab ; USER=root ; COMMAND=/usr/bin/bash -c #012cd /results#012cp center/renewals.jsonl /results/renewals.jsonl 2>/dev/null#012journalctl --no-pager -o short-precise | grep -E "peer_refused|proc_hidepid|credential renewa

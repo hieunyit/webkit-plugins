@@ -1,0 +1,22 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+0 upgraded, 0 newly installed, 1 reinstalled, 0 to remove and 0 not upgraded.
+After this operation, 0 B of additional disk space will be used.
+Get:1 /opt/p3vm/pkg/webkit-runner_1.0.3_amd64.deb webkit-runner amd64 1.0.3 [6340 kB]
+Preparing to unpack .../webkit-runner_1.0.3_amd64.deb ...
+Unpacking webkit-runner (1.0.3) over (1.0.3) ...
+Setting up webkit-runner (1.0.3) ...
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [PASS] catalog: 1 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is already installed
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+the running webkit-runner.service already has the unit's capability set: nothing to restart (--no-restart)
+webkit-runner: runner-user flip skipped: the operator rolled Phase 3 back ('/usr/local/bin/webkit-runner setup --runner-user --undo' left /etc/webkit-runner/runner-user.disabled), so this upgrade keeps the host on Phase 2. Run '/usr/local/bin/webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json' to re-enable Phase 3 (it removes the file)
+no attempt is in flight
+W: Repository is broken: webkit-runner:amd64 (= 1.0.3) has no Size information

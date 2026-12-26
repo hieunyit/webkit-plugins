@@ -1,0 +1,85 @@
+== webkit-runner setup --config /etc/webkit-runner/runner.json
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+rc=0
+== webkit-runner setup --config /etc/webkit-runner/runner.json
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+rc=0
+== webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [FAIL] launcher: cronhub-task-launcher.service differs from this release: run `webkit-runner setup`, then `systemctl restart cronhub-task-launcher.service` if the process runs an old binary
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [PASS] catalog: 1 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+result: FAIL (1 failed); nothing was changed: the runner keeps its capabilities and its catalog model
+catalog-launcher switch refused: 1 check(s) failed
+rc=1
+/var/lib/webkit-runner already belongs to uid 0 gid 0 with the expected modes: nothing to change
+removed /etc/tmpfiles.d/webkit-runner.conf
+restored the root-only cronhub-task-launcher.socket (mode 0600) and restarted it
+removed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf and reloaded systemd
+removed /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf and reloaded systemd
+note: runner.json sets execution.catalog_exec "launcher": the runner keeps the launcher model; for the in-process model, and before any downgrade, remove that member (and every catalog entry's read_write_paths) first
+webkit-runner.service is not running (failed): it gets the new capability set at its next start
+== webkit-runner setup --runner-user --undo --config /etc/webkit-runner/runner.json
+drain probe before the restart (webkit-runner drain --wait --timeout 0):
+no attempt is in flight
+chown .: 997:998 -> 0:0
+chown attempts: 997:998 -> 0:0
+chown runner.lock: 997:998 -> 0:0
+chown credentials.json: 997:998 -> 0:0
+chown scripts: 997:998 -> 0:0
+chown scripts/364bafd728d31a3cd2b78304382be9ec6e68d3cb6ffb558136d0b9fe11b1e40e: 997:998 -> 0:0
+chown scripts/79c58582f16358eb33984838b33d4f5e246255b99461c4d99139dba4ac341be1: 997:998 -> 0:0
+chown scripts/2b4b873771e9b2ee3b9265ad2de6458c59f02ba4abd76b1bdddf3bcd171eda9f: 997:998 -> 0:0
+chown scripts/78a429821d4ec7dd1dbba44fddfd7a2ed009fd42ef23c682cfb83b01f6ef1299: 997:998 -> 0:0
+chown scripts/380e0b75466acd322e20e9fc2d43a9a96f8ddf9dc7993abb510476337222b4dc: 997:998 -> 0:0
+chown local: 997:998 -> 0:0
+chown local/spool: 997:998 -> 0:0
+chown local/state.json: 997:998 -> 0:0
+migrate-state: 13 change(s) under /var/lib/webkit-runner (owner uid 0 gid 0, directories 0700, files 0600); repaired 0 group- or other-writable entr(ies) and 0 POSIX ACL(s)
+removed /etc/tmpfiles.d/webkit-runner.conf
+restored the root-only cronhub-task-launcher.socket (mode 0600) and restarted it
+removed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf and reloaded systemd
+webkit-runner.service started as root again
+rc=0
+== webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json
+runner-user switch: every check runs first; nothing is changed unless all pass:
+  [PASS] user: webkit-runner uid 997 gid 998, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 997)
+/run/webkit-runner is 2750 webkit-runner:root
+installed the runner-group variant of cronhub-task-launcher.socket (SocketGroup=webkit-runner, mode 0660) and restarted it
+installed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf (User=webkit-runner, empty CapabilityBoundingSet=) and reloaded systemd
+drain probe before the restart (webkit-runner drain --wait --timeout 0):
+no attempt is in flight
+webkit-runner.service restarted with the new runner user
+rc=0
+== webkit-runner setup --runner-user --undo --config /etc/webkit-runner/runner.json
+drain probe before the restart (webkit-runner drain --wait --timeout 0):
+no attempt is in flight
+chown .: 997:998 -> 0:0
+chown attempts: 997:998 -> 0:0
+chown runner.lock: 997:998 -> 0:0
+chown credentials.json: 997:998 -> 0:0
+chown scripts: 997:998 -> 0:0
+chown scripts/364bafd728d31a3cd2b78304382be9ec6e68d3cb6ffb558136d0b9fe11b1e40e: 997:998 -> 0:0
+chown scripts/79c58582f16358eb33984838b33d4f5e246255b99461c4d99139dba4ac341be1: 997:998 -> 0:0
+chown scripts/2b4b873771e9b2ee3b9265ad2de6458c59f02ba4abd76b1bdddf3bcd171eda9f: 997:998 -> 0:0
+chown scripts/78a429821d4ec7dd1dbba44fddfd7a2ed009fd42ef23c682cfb83b01f6ef1299: 997:998 -> 0:0
+chown scripts/380e0b75466acd322e20e9fc2d43a9a96f8ddf9dc7993abb510476337222b4dc: 997:998 -> 0:0
+chown local: 997:998 -> 0:0
+chown local/spool: 997:998 -> 0:0
+chown local/state.json: 997:998 -> 0:0
+migrate-state: 13 change(s) under /var/lib/webkit-runner (owner uid 0 gid 0, directories 0700, files 0600); repaired 0 group- or other-writable entr(ies) and 0 POSIX ACL(s)
+removed /etc/tmpfiles.d/webkit-runner.conf
+restored the root-only cronhub-task-launcher.socket (mode 0600) and restarted it
+removed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf and reloaded systemd
+webkit-runner.service started as root again
+rc=0

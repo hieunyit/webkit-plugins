@@ -1,0 +1,60 @@
+Dependencies resolved.
+================================================================================
+ Package              Architecture  Version           Repository           Size
+================================================================================
+Upgrading:
+ webkit-runner        x86_64        1.0.3-1           @commandline        6.7 M
+
+Transaction Summary
+================================================================================
+Upgrade  1 Package
+
+Total size: 6.7 M
+Downloading Packages:
+Running transaction check
+Transaction check succeeded.
+Running transaction test
+Transaction test succeeded.
+Running transaction
+  Preparing        :                                                        1/1 
+  Running scriptlet: webkit-runner-1.0.3-1.x86_64                           1/1 
+  Upgrading        : webkit-runner-1.0.3-1.x86_64                           1/2 
+  Running scriptlet: webkit-runner-1.0.3-1.x86_64                           1/2 
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+warning: webkit-runner.service has BindPaths= [unprintable]. Catalog task units do not inherit it: a catalog entry that needs those mounts in the launcher model will not see them.
+catalog-launcher switch: every check runs first; nothing is changed unless all pass:
+  [PASS] launcher: units match this release, the socket is enabled and active, the process runs the installed binary
+  [note] launcher/2 support is confirmed only by the runner's task_launcher/1 advertisement (the launcher answers the runner's cgroup only)
+  [PASS] ReadWritePaths=: no override in webkit-runner.service
+  [note] webkit-runner.service has BindPaths= [unprintable]; catalog task units do not inherit it
+  [PASS] catalog: 1 entries valid for task units
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is already installed
+the runner selects the launcher model at its next start (no CAP_SETUID, catalog_exec unset)
+the running webkit-runner.service already has the unit's capability set: nothing to restart (--no-restart)
+runner-user switch: every check runs first; nothing is changed unless all pass:
+  [PASS] user: webkit-runner uid 991 gid 988, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 991)
+/run/webkit-runner is 2750 webkit-runner:root
+installed the runner-group variant of cronhub-task-launcher.socket (SocketGroup=webkit-runner, mode 0660) and restarted it
+installed /etc/systemd/system/cronhub-task-launcher.service.d/20-runner-group.conf (SupplementaryGroups=webkit-runner: the launcher can authenticate the runner when /proc is mounted with hidepid and gid=webkit-runner) and restarted the launcher if it runs
+installed /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf (User=webkit-runner, empty CapabilityBoundingSet=) and reloaded systemd
+webkit-runner.service was not restarted (--no-restart): the change takes effect at its next start; restart it after a drain
+no attempt is in flight
+
+  Cleanup          : webkit-runner-1.0.2-1.x86_64                           2/2 
+  Running scriptlet: webkit-runner-1.0.2-1.x86_64                           2/2 
+  Verifying        : webkit-runner-1.0.3-1.x86_64                           1/2 
+  Verifying        : webkit-runner-1.0.2-1.x86_64                           2/2 
+
+Upgraded:
+  webkit-runner-1.0.3-1.x86_64                                                  
+
+Complete!

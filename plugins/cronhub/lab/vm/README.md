@@ -29,3 +29,6 @@ Images (`vm.sh up` checks these SHA-256 values and fails on mismatch; not commit
 Memory policy proofs (M1 to M5, M4S, M7; `memory-proofs.sh`, appended by `run-proofs.sh`): a script claim carries `memory_max`
 when `LAB_MEMORY_MAX` (bytes) is set (`labctl.py claim`). M5 needs the launcher of an older commit in `$VM_WORK/stage/bin-old/webkit-runner`
 (`run.sh` copies it to `/opt/lab-bin-old` when present). Report: `docs/lab/vm-lab-2026-12-24.md`, "Re-verification 2026-12-25".
+
+Phase 3 VM lab (2026-12-28, `docs/lab/phase3-vm-lab-2026-12-28.md`): `vm.sh` also reads `VM_PREFIX`, `VM_SMP`, `VM_MEM`, `VM_CPUS`, `VM_NICE`, `VM_IMAGE`;
+`p3vm-stage.sh` and `p3vm-proofs.sh` run real apt/dnf upgrades, hidepid, reboot, mixed-version and renewal steps in a booted guest.
