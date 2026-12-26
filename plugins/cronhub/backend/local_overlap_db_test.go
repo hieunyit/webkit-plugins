@@ -345,3 +345,18 @@ func TestLocalOwnedSnapshotChangingFormatIsHandedOver(t *testing.T) {
 		t.Fatalf("R1 holder: %v", g)
 	}
 }
+
+// A report of a tick older than the ledger retention is a duplicate and writes nothing: the execution of that tick may
+// have been deleted, and the dedupe would no longer find it.
+func TestLocalReportOlderThanRetentionIsADuplicate(t *testing.T) {
+	h := newLocalHarness(t)
+	h.ownQueue("queue", 1)
+	tick := time.Now().UTC().Add(-ledgerRetention - time.Hour).Truncate(time.Minute)
+	before := h.count(`SELECT count(*) FROM cronhub.job_executions`)
+	if code, out := h.report(uuid.New(), tick, "missed", nil); code != 200 || out["status"] != "duplicate" {
+		t.Fatalf("old tick: %d %v", code, out)
+	}
+	if h.count(`SELECT count(*) FROM cronhub.job_executions`) != before {
+		t.Fatal("an execution was created for a tick older than the retention")
+	}
+}

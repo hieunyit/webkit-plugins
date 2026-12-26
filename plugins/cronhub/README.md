@@ -219,16 +219,20 @@ The execution ledger is kept for a fixed 30 days (not configurable), the same pe
 execution when it is older than 30 days and **finished**: every target has an attempt, every attempt has `finished_at`
 set (a terminal status), and the newest finish is more than 30 days ago. Everything that hangs off it goes with it, child
 first in one short transaction per batch: lease renewals, online claims, attempt results, attempt log chunks, execution
-events, attempts, targets, the execution. Batches are 200 executions, at most 25 batches or 2 seconds per pass; the rest
-waits for the next 5 minute pass (a backlog after the upgrade drains over several passes). `FOR UPDATE SKIP LOCKED` keeps
-two sweepers from conflicting.
+events, attempts, targets, the execution. A batch is capped by attempts (1 500, the real cost of a delete), not by
+executions, because a fan-out execution can hold thousands of attempts and a statement over 10 s is cancelled by the
+database; an execution larger than that is cut into slices of whole targets over several transactions. A pass keeps taking
+batches for up to 10 seconds, so the drain follows the database speed (a backlog after the upgrade drains over several
+5 minute passes). `FOR UPDATE SKIP LOCKED` keeps two sweepers from conflicting.
 
 - Unfinished work is never deleted however old it is: an execution with a queued, claimed, running, cancel-requested or
-  unknown attempt, or a target with no attempt yet, stays whole. A parent of a rerun stays until its rerun is deleted.
+  unknown attempt, or a target with no attempt yet, stays whole. An `unknown` attempt stays until someone reconciles it,
+  so its age is not bounded by the 30 days. A parent of a rerun stays until its rerun is deleted.
 - Audit records are not touched (Webkit's policy). Log archives keep their own 30 day expiry (logstore); incident state
   keeps 25 h; resolved incidents and root first-start records are kept.
 - After the 30 days an execution id in an old incident's detail, in a bookmark or in an audit entry no longer resolves: the
-  execution page and the log routes answer 404, the history and dashboard lists simply no longer show the run.
+  execution page and the log routes answer 404, the history and dashboard lists simply no longer show the run. The daily executions dataset covers at most 30 days, the
+  retention. A Local runner that replays a report of a tick older than 30 days gets `duplicate` and nothing is written.
 - Migration 00035 adds two indexes (`CONCURRENTLY`) for the age scan and the rerun reference.
 
 ## Current limitations

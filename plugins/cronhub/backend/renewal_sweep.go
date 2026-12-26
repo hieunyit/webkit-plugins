@@ -63,7 +63,7 @@ func sweepRenewals(ctx context.Context, txs module.TxRunner, clock func() time.T
 // archiveReconcile is the cronhub.archive_reconcile obligation job: the renewal sweep (control plane, always) and the
 // ledger retention (finished executions older than 30 days, ledger_retention.go) and the log archive reconciliation (only with archive storage).
 func (p *Plugin) archiveReconcile(ctx context.Context, _ module.Job) error {
-	// The two halves are independent: a failure of one never skips the other, and both errors are returned.
+	// The three parts are independent: a failure of one never skips another, and all errors are returned.
 	var sweepErr, pruneErr, archiveErr error
 	if p.deps.Tx != nil {
 		var deleted int64
@@ -76,12 +76,12 @@ func (p *Plugin) archiveReconcile(ctx context.Context, _ module.Job) error {
 	if p.deps.Tx != nil {
 		var deleted int64
 		var more bool
-		deleted, more, pruneErr = pruneLedger(ctx, p.deps.Tx, p.now, ledgerPruneBatch, ledgerPruneBudget, ledgerPruneMaxBatches)
+		deleted, more, pruneErr = pruneLedger(ctx, p.deps.Tx, p.now, ledgerPruneBatch, ledgerPruneAttempts, ledgerPruneBudget)
 		if deleted > 0 && p.deps.Log != nil {
 			p.deps.Log.Info("cronhub: ledger retention removed finished executions older than 30 days", "count", deleted)
 		}
 		if pruneErr == nil && more && p.deps.Log != nil {
-			p.deps.Log.Info("cronhub: ledger retention stopped at its batch limit, it continues next pass", "reason", "batch_limit")
+			p.deps.Log.Info("cronhub: ledger retention stopped at its time budget, it continues next pass", "reason", "time_budget")
 		}
 	}
 	if p.archive != nil {

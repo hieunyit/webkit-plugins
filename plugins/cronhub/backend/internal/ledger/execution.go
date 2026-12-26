@@ -345,6 +345,20 @@ func record(ctx context.Context, tx pgx.Tx, r Request, now time.Time, online boo
 			targets.revisions[i] = r.RevisionID
 		}
 	}
+	if r.ParentID != uuid.Nil {
+		// A rerun starts from a finished (failed or timed out) execution. FOR SHARE keeps the ledger retention sweep off
+		// the parent until this transaction ends (the sweep skips locked rows), and a parent the sweep already deleted is
+		// not found, not a foreign key violation at insert.
+		var parent uuid.UUID
+		err = tx.QueryRow(ctx, `SELECT id FROM cronhub.job_executions WHERE id=$1 AND job_id=$2 AND scope_id=$3 FOR SHARE`,
+			r.ParentID, r.JobID, r.ScopeID).Scan(&parent)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, false, ErrNotFound
+		}
+		if err != nil {
+			return uuid.Nil, false, err
+		}
+	}
 	// Lock and validate the entire set before persisting even the parent.
 	// Never substitute a new runner, including one reusing a former name.
 	var count int

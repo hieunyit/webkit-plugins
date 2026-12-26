@@ -616,6 +616,13 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	if tick.After(now) {
 		return nil, nil, errLocalNotDue()
 	}
+	if tick.Before(now.Add(-ledgerRetention)) {
+		// The ledger keeps an execution 30 days (ledger_retention.go). A report of an older tick is a replay of one that was
+		// recorded and has since been deleted, or of one that can no longer matter: the dedupe through attempt_results
+		// below would find nothing and the report would create the execution again, which the next pass would delete.
+		// Answering duplicate lets the runner drop it from its queue without writing anything.
+		return map[string]any{"status": "duplicate"}, nil, nil
+	}
 	var startedAt, finishedAt time.Time
 	if started {
 		if m.StartedAt == nil || (m.Status != ledger.Unknown && m.FinishedAt == nil) {

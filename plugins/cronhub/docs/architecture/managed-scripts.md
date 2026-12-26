@@ -1930,7 +1930,7 @@ generated clients and a diff review.
 | Script versions | Never deleted while any revision references them. Revisions are permanent, so in practice versions are permanent, which is the traceability the ledger needs: attempt → revision → digest → content. Archived scripts with no referencing revision may be purged by a later job; not in scope. |
 | Runner cache | §6.6 |
 | `attempt_lease_renewals` | 24 h after the attempt finished (§2.5) |
-| Execution ledger (`job_executions`, `execution_targets`, `execution_attempts`, `execution_events`, `attempt_results`, `attempt_log_chunks`, `online_claims`) | 30 days after the newest finish of the execution, fixed. Only finished executions: one unfinished attempt, or a target without an attempt, keeps the whole execution; the parent of a rerun waits for the rerun. Deleted by the `cronhub.archive_reconcile` job in batches of 200 (`ledger_retention.go`, migration 00035). Audit records are not touched. |
+| Execution ledger (`job_executions`, `execution_targets`, `execution_attempts`, `execution_events`, `attempt_results`, `attempt_log_chunks`, `online_claims`) | 30 days after the newest finish of the execution, fixed. Only finished executions: one unfinished attempt, or a target without an attempt, keeps the whole execution; the parent of a rerun waits for the rerun. Deleted by the `cronhub.archive_reconcile` job in batches of at most 1 500 attempts (`ledger_retention.go`, migration 00035); an execution larger than a batch is cut into slices of targets. An `unknown` attempt keeps its execution until it is reconciled. Audit records are not touched. |
 | Logs, audit, mutation receipts | Unchanged |
 
 ## 10. Threat model (combined change)
