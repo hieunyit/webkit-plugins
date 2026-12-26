@@ -63,7 +63,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: ./scripts/compose-test.sh
+      - name: Run host compose test
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # Webkit staging expands the short go.mod pin through the GitHub API
+        run: ./scripts/compose-test.sh
 
   webkit-host-frontend:
     runs-on: ubuntu-latest
