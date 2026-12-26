@@ -380,3 +380,38 @@ func TestLocalReportOlderThanRetentionIsADuplicate(t *testing.T) {
 		t.Fatalf("the report body is in the audit entry: %v", ch)
 	}
 }
+
+// The expired-report branch trusts nothing the runner names: a job of another workspace, a revision of another job and
+// ids that do not exist are refused exactly like a live report, and nothing of the other job (digest, root mark) is audited.
+func TestExpiredLocalReportChecksJobAndRevisionOwnership(t *testing.T) {
+	h := newLocalHarness(t)
+	h.ownQueue("queue", 1)
+	past := time.Now().UTC().Add(-3 * time.Hour)
+	otherWorkspace, otherWorkspaceRev := uuid.New(), uuid.New()
+	h.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test','foreign-job',$3,$4,'t')`, otherWorkspace, uuid.New(), uuid.New(), past)
+	sameScope, sameScopeRev := uuid.New(), uuid.New()
+	h.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test','sibling-job',$3,$4,'t')`, sameScope, h.scope, uuid.New(), past)
+	for _, c := range []struct{ job, rev uuid.UUID }{{otherWorkspace, otherWorkspaceRev}, {sameScope, sameScopeRev}} {
+		j := *h
+		j.job = c.job
+		j.publish(c.rev, 1, "local", ptr(600), past)
+	}
+	tick := time.Now().UTC().Add(-ledgerRetention - time.Hour).Truncate(time.Minute)
+	for name, ids := range map[string][2]uuid.UUID{
+		"job of another workspace":    {otherWorkspace, otherWorkspaceRev},
+		"revision of another job":     {h.job, sameScopeRev},
+		"revision of a foreign job":   {h.job, otherWorkspaceRev},
+		"job of the scope, other rev": {sameScope, h.local},
+		"unknown ids":                 {uuid.New(), uuid.New()},
+	} {
+		code, out := h.report(uuid.New(), tick, "missed", map[string]any{"job_id": ids[0], "revision_id": ids[1]})
+		if code != 409 || h.code(out) != "local_report_refused" {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+	}
+	for _, e := range h.audit.entries {
+		if e.Action == "cronhub.machine_local_report_expired" {
+			t.Fatalf("a refused report was audited: %v", e.Changes)
+		}
+	}
+}
