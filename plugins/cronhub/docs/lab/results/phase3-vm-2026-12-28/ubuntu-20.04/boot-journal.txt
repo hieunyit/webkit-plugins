@@ -1,0 +1,60 @@
+[  243.046779] ubuntu2004 systemd[1]: Reached target Sockets.
+[  243.056025] ubuntu2004 systemd[1]: Reached target Basic System.
+[  281.390715] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:16 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  285.242779] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:19 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  289.421251] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:24 runner will retry: heartbeat: HTTPS request failed
+[  291.362970] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:26 runner will retry: heartbeat: HTTPS request failed
+[  294.078387] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:28 runner will retry: heartbeat: HTTPS request failed
+[  298.220877] ubuntu2004 webkit-runner[843]: 2026/12/25 17:11:32 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+[  298.578225] ubuntu2004 webkit-runner[843]: 2026/12/25 17:11:33 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  298.944476] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:33 runner will retry: heartbeat: HTTPS request failed
+[  299.030495] ubuntu2004 webkit-runner[843]: 2026/12/25 17:11:33 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  299.081064] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:33 task launcher supports per-job memory limits: advertising memory_max/1
+[  299.081064] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:33 task launcher available: managed scripts and root tasks are offered again
+[  299.409700] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:34 runner will retry: heartbeat: HTTPS request failed
+[  299.474171] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:34 runner will retry: heartbeat: HTTPS request failed
+[  317.179305] ubuntu2004 systemd[887]: Reached target Sockets.
+[  317.196732] ubuntu2004 systemd[887]: Reached target Basic System.
+[  322.525077] ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:57 runner will retry: heartbeat: HTTPS request failed
+[  329.294493] ubuntu2004 webkit-runner[843]: 2026/12/25 17:12:04 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  329.490835] ubuntu2004 webkit-runner[843]: 2026/12/25 17:12:04 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  356.253021] ubuntu2004 systemd[1076]: Reached target Sockets.
+[  356.255288] ubuntu2004 systemd[1076]: Reached target Basic System.
+[  359.717779] ubuntu2004 webkit-runner[843]: 2026/12/25 17:12:34 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  359.860716] ubuntu2004 webkit-runner[843]: 2026/12/25 17:12:34 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  363.064975] ubuntu2004 webkit-runner[776]: 2026/12/25 17:12:37 runner will retry: heartbeat: HTTPS request failed
+[  390.648637] ubuntu2004 webkit-runner[843]: 2026/12/25 17:13:05 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  391.048926] ubuntu2004 webkit-runner[843]: 2026/12/25 17:13:05 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  421.347474] ubuntu2004 webkit-runner[843]: 2026/12/25 17:13:36 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  421.411440] ubuntu2004 webkit-runner[843]: 2026/12/25 17:13:36 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  435.862650] ubuntu2004 systemd[1]: Reached target Multi-User System.
+[  451.601299] ubuntu2004 webkit-runner[843]: 2026/12/25 17:14:06 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  451.695181] ubuntu2004 webkit-runner[843]: 2026/12/25 17:14:06 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  481.973092] ubuntu2004 webkit-runner[843]: 2026/12/25 17:14:36 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  482.123407] ubuntu2004 webkit-runner[843]: 2026/12/25 17:14:36 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  512.396607] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:07 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  512.513810] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:07 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  514.093898] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:08 launcher: v=1 op=start attempt=7e8f5673-43c9-4437-9951-e59ef91edef2 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  516.126433] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:10 launcher: v=1 op=stop attempt=7e8f5673-43c9-4437-9951-e59ef91edef2 kind=- job=- account=- task=- outcome=ok
+[  524.453978] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:19 launcher: v=2 op=start attempt=f99bb8b6-5eed-4782-a7f8-4fee5d8cf402 kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[  525.945956] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:20 launcher: v=1 op=stop attempt=f99bb8b6-5eed-4782-a7f8-4fee5d8cf402 kind=- job=- account=- task=- outcome=ok
+[  542.649264] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:37 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  542.729144] ubuntu2004 webkit-runner[843]: 2026/12/25 17:15:37 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  572.962855] ubuntu2004 webkit-runner[843]: 2026/12/25 17:16:07 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  573.022396] ubuntu2004 webkit-runner[843]: 2026/12/25 17:16:07 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  603.273420] ubuntu2004 webkit-runner[843]: 2026/12/25 17:16:38 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  603.358602] ubuntu2004 webkit-runner[843]: 2026/12/25 17:16:38 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  633.632952] ubuntu2004 webkit-runner[843]: 2026/12/25 17:17:08 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  633.750374] ubuntu2004 webkit-runner[843]: 2026/12/25 17:17:08 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  637.067279] ubuntu2004 systemd[1553]: Reached target Sockets.
+[  637.071150] ubuntu2004 systemd[1553]: Reached target Basic System.
+[  664.220010] ubuntu2004 webkit-runner[843]: 2026/12/25 17:17:38 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  664.398126] ubuntu2004 webkit-runner[843]: 2026/12/25 17:17:39 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  694.560486] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:09 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  694.610755] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:09 launcher: v=1 op=start attempt=1253bc8f-17f3-48e8-9c97-36552fb9fe17 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  694.665848] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:09 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  696.366216] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:11 launcher: v=1 op=stop attempt=1253bc8f-17f3-48e8-9c97-36552fb9fe17 kind=- job=- account=- task=- outcome=ok
+[  705.475844] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:20 launcher: v=1 op=start attempt=403ad14d-0cfc-4516-8d3f-fca67c9fab05 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  706.951833] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:21 launcher: v=1 op=stop attempt=403ad14d-0cfc-4516-8d3f-fca67c9fab05 kind=- job=- account=- task=- outcome=ok
+[  714.423840] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:29 launcher: v=2 op=start attempt=d406de49-ec48-43f9-b37a-ed57da0e8f4f kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[  715.532768] ubuntu2004 webkit-runner[843]: 2026/12/25 17:18:30 launcher: v=1 op=stop attempt=d406de49-ec48-43f9-b37a-ed57da0e8f4f kind=- job=- account=- task=- outcome=ok

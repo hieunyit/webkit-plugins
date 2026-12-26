@@ -1,0 +1,150 @@
+Dec 25 16:39:53.228527 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:39:53.282789 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:39:53.458462 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 16:39:58.025909 ubuntu2004 webkit-runner[11016]: 2026/12/25 16:39:57 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 16:39:58.428329 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 16:39:59.171462 ubuntu2004 webkit-runner[11030]: 2026/12/25 16:39:59 proc_hidepid: /proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): it cannot see the task helpers it must authenticate. Mount /proc with gid=<the webkit-runner group id> (
+Dec 25 16:40:14.627206 ubuntu2004 webkit-runner[11030]: 2026/12/25 16:40:14 task f6b1f9c7-e411-4b53-93d2-de84ff88c795: the task launcher is unavailable (proc_hidepid: /proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): it cannot see the task help
+Dec 25 16:40:18.350347 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:40:18.433672 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:40:18.695655 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 16:40:23.140414 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:40:23 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 16:40:23.892530 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 16:40:25.123953 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:40:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:40:55.311091 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:40:55 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:41:25.400863 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:41:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:41:55.443978 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:41:55 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:42:25.652362 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:42:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:42:55.675728 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:42:55 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:43:25.706289 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:43:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:43:55.741708 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:43:55 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:44:25.829308 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:44:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:44:55.884431 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:44:55 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:45:25.929306 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:45:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:45:55.950577 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:45:55 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:46:25.979236 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:46:25 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:46:56.010831 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:46:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:47:26.037005 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:47:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:47:56.073273 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:47:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:48:26.167163 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:48:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:48:56.197433 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:48:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:49:26.225400 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:49:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:49:56.277396 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:49:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:50:26.325031 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:50:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:50:56.357748 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:50:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:51:26.398361 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:51:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:51:56.421415 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:51:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:52:26.486353 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:52:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:52:56.525575 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:52:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:53:26.543362 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:53:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:53:56.574289 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:53:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:54:26.602845 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:54:26 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:54:43.529361 ubuntu2004 webkit-runner[11132]: 2026/12/25 16:54:43 task 30baafd0-ad71-4b2e-9a57-3ee480d93929: the task launcher is unavailable (read unix @->/run/cronhub-task-launcher.sock: read: connection reset by peer)
+Dec 25 16:54:52.421441 ubuntu2004 webkit-runner[11132]: 2026/12/25 16:54:52 task d0c98a09-96d3-4cf8-b3c8-64386ee1e02a: the task launcher is unavailable (read unix @->/run/cronhub-task-launcher.sock: read: connection reset by peer)
+Dec 25 16:54:56.667543 ubuntu2004 webkit-runner[11113]: 2026/12/25 16:54:56 launcher: refused a connection: outcome=peer_refused detail="open /proc/11132/cgroup: no such file or directory"
+Dec 25 16:54:57.628448 ubuntu2004 webkit-runner[11132]: 2026/12/25 16:54:57 task c36d4de8-9550-461a-8de6-7b1f2a44205c: the task launcher is unavailable (write unix @->/run/cronhub-task-launcher.sock: write: broken pipe)
+Dec 25 16:55:08.028994 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:55:08.137646 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:55:08.585133 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 16:55:12.888015 ubuntu2004 webkit-runner[12531]: 2026/12/25 16:55:12 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 16:55:13.434530 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 16:55:15.946116 ubuntu2004 webkit-runner[12550]: 2026/12/25 16:55:15 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 16:55:15.950252 ubuntu2004 webkit-runner[12550]: 2026/12/25 16:55:15 task launcher available: managed scripts and root tasks are offered again
+Dec 25 16:58:33.686181 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:58:33.748452 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:58:33.961306 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 16:58:38.073254 ubuntu2004 webkit-runner[12965]: 2026/12/25 16:58:38 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 16:58:38.239068 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 16:58:39.769711 ubuntu2004 webkit-runner[12976]: 2026/12/25 16:58:39 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 16:58:39.789030 ubuntu2004 webkit-runner[12976]: 2026/12/25 16:58:39 task launcher available: managed scripts and root tasks are offered again
+Dec 25 16:59:31.511479 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:59:31.650790 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:59:32.023859 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 16:59:36.019409 ubuntu2004 webkit-runner[13181]: 2026/12/25 16:59:35 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 16:59:36.955440 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 16:59:40.078211 ubuntu2004 webkit-runner[13200]: 2026/12/25 16:59:40 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 16:59:40.123447 ubuntu2004 webkit-runner[13200]: 2026/12/25 16:59:40 task launcher available: managed scripts and root tasks are offered again
+Dec 25 16:59:45.029974 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:59:45.079796 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:59:45.200189 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 16:59:45.206355 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 25 16:59:45.298422 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 16:59:45.423072 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 16:59:45.605163 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 16:59:48.312127 ubuntu2004 webkit-runner[13240]: 2026/12/25 16:59:48 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 16:59:55.600182 ubuntu2004 webkit-runner[13240]: 2026/12/25 16:59:55 launcher: refused a connection: outcome=peer_refused detail="peer uid 997 is not 0"
+Dec 25 16:59:55.707502 ubuntu2004 webkit-runner[13200]: 2026/12/25 16:59:55 task launcher unavailable (start failed: read unix @->/run/cronhub-task-launcher.sock: read: connection reset by peer): managed scripts and root tasks are neither offered nor started
+Dec 25 16:59:55.764007 ubuntu2004 webkit-runner[13240]: 2026/12/25 16:59:55 launcher: refused a connection: outcome=peer_refused detail="peer uid 997 is not 0"
+Dec 25 16:59:55.802831 ubuntu2004 webkit-runner[13240]: 2026/12/25 16:59:55 launcher: refused a connection: outcome=peer_refused detail="peer uid 997 is not 0"
+Dec 25 16:59:58.399309 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 16:59:58.515974 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 16:59:58.611799 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 16:59:58.612303 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 25 16:59:58.698326 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 16:59:58.863975 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 16:59:59.015040 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:00:05.207942 ubuntu2004 webkit-runner[13279]: 2026/12/25 17:00:05 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 17:00:26.524070 ubuntu2004 webkit-runner[13200]: 2026/12/25 17:00:26 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:00:40.643997 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 17:00:40.698374 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 17:00:40.760980 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 17:00:40.766478 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 25 17:00:40.847301 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 17:00:40.883855 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 17:00:41.059627 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:00:44.187521 ubuntu2004 webkit-runner[13384]: 2026/12/25 17:00:44 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 17:00:44.708913 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:00:46.662361 ubuntu2004 webkit-runner[13401]: 2026/12/25 17:00:46 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 17:00:46.684323 ubuntu2004 webkit-runner[13401]: 2026/12/25 17:00:46 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:00:51.401575 ubuntu2004 webkit-runner[13434]: Usage of setup:
+Dec 25 17:00:52.848180 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:00:54.592948 ubuntu2004 webkit-runner[13441]: 2026/12/25 17:00:54 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 17:00:54.623114 ubuntu2004 webkit-runner[13441]: 2026/12/25 17:00:54 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:01:22.931931 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 17:01:23.045907 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 17:01:23.265263 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:01:34.766104 ubuntu2004 webkit-runner[13546]: 2026/12/25 17:01:34 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 25 17:01:40.006301 ubuntu2004 webkit-runner[13441]: 2026/12/25 17:01:40 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 25 17:01:40.579709 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 17:01:40.655156 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 17:01:40.737380 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 17:01:40.737959 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 25 17:01:40.794149 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 17:01:40.870309 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 17:01:41.093784 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:01:52.095316 ubuntu2004 webkit-runner[13605]: 2026/12/25 17:01:52 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 25 17:01:58.687872 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:02:02.173879 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:02:03.341432 ubuntu2004 webkit-runner[13706]: 2026/12/25 17:02:03 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 17:02:03.341432 ubuntu2004 webkit-runner[13706]: 2026/12/25 17:02:03 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:04:39.631245 ubuntu2004 webkit-runner[13706]: 2026/12/25 17:04:39 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 25 17:05:00.525246 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 17:05:01.650840 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 17:05:07.325930 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 17:10:37.536499 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 17:10:37.732139 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 17:11:10.839738 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:11:21.286110 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:11:32.973934 ubuntu2004 webkit-runner[843]: 2026/12/25 17:11:32 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 17:11:33.833854 ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:33 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 17:11:33.833854 ubuntu2004 webkit-runner[776]: 2026/12/25 17:11:33 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:18:54.507617 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 17:18:54.612370 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 17:18:54.730637 ubuntu2004 systemd[1]: Closed CronHub task launcher socket.
+Dec 25 17:18:54.738759 ubuntu2004 systemd[1]: Stopping CronHub task launcher socket.
+Dec 25 17:18:54.848628 ubuntu2004 systemd[1]: Starting CronHub task launcher socket.
+Dec 25 17:18:54.884965 ubuntu2004 systemd[1]: Listening on CronHub task launcher socket.
+Dec 25 17:18:55.140387 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:18:58.590119 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:19:00.320765 ubuntu2004 webkit-runner[1949]: 2026/12/25 17:19:00 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 17:19:01.677870 ubuntu2004 webkit-runner[1958]: 2026/12/25 17:19:01 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 17:19:01.690007 ubuntu2004 webkit-runner[1958]: 2026/12/25 17:19:01 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:20:48.666575 ubuntu2004 systemd[1]: Stopping CronHub task launcher...
+Dec 25 17:20:48.792825 ubuntu2004 systemd[1]: Stopped CronHub task launcher.
+Dec 25 17:20:49.066589 ubuntu2004 systemd[1]: Started CronHub task launcher.
+Dec 25 17:20:52.218819 ubuntu2004 webkit-runner[2252]: Usage of setup:
+Dec 25 17:20:54.923564 ubuntu2004 webkit-runner[2238]: 2026/12/25 17:20:54 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 245)
+Dec 25 17:20:55.890395 ubuntu2004 systemd[1]: Started Webkit CronHub runner.
+Dec 25 17:21:03.063461 ubuntu2004 webkit-runner[2264]: 2026/12/25 17:21:03 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 25 17:21:03.294604 ubuntu2004 webkit-runner[2264]: 2026/12/25 17:21:03 task launcher available: managed scripts and root tasks are offered again
+Dec 25 17:24:12.252115 ubuntu2004 sudo[2627]:      lab : TTY=unknown ; PWD=/home/lab ; USER=root ; COMMAND=/usr/bin/bash -c #012cd /results#012cp center/renewals.jsonl /results/renewals.jsonl 2>/dev/null#012journalctl --no-pager -o short-precise | grep -E "peer_refused|proc_hidepid|credential renewa

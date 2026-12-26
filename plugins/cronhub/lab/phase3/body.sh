@@ -23,12 +23,13 @@ feat_runner_user() { # setup --runner-user exists (3C): positive match only; any
   c=$(webkit-runner setup --runner-user --check --config /etc/webkit-runner/runner.json 2>&1 || true)
   grep -qiE 'runner[- ]user' <<<"$c" && ! grep -qiE 'not defined|unknown|usage:' <<<"$c"
 }
-feat_migrate() { webkit-runner migrate-state --help 2>&1 | grep -q -- '--to-user'; }
+feat_migrate() { webkit-runner migrate-state --help 2>&1 | grep -qE -- "-+to-user"; }
 NEED="needs 3A/3B/3C (runner has no setup --runner-user)"
 NEED_MIG="needs 3A/3B/3C (runner has no migrate-state)"
 
 # ---- identities and fixtures
-id webkit-runner >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin webkit-runner
+# the account the package would create (postinst, README 'Prerequisites'): setup --runner-user refuses a home directory other than /nonexistent
+id webkit-runner >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner
 id labuser >/dev/null 2>&1 || useradd -m -s /bin/sh labuser
 getent group docker >/dev/null || groupadd docker
 mkdir -p /srv/lab-work; chmod 0777 /srv/lab-work
@@ -113,6 +114,13 @@ if want BASE-P2; then
   v=$(verdict P2 "$j"); [ -z "$v" ]; record BASE-P2 $? "Phase 2 unit (empty CapabilityBoundingSet=, uid 0): ${v:-all as expected}; $(brief "$j")"
 fi
 
+# the product proofs start from a Phase 2 host (setup --runner-user checks for the 10-catalog-launcher.conf drop-in and its effect)
+CFG=/etc/webkit-runner/runner.json
+phase2_up() {
+  [ -e /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf ] && return 0
+  { echo "== setup --catalog-launcher"; webkit-runner setup --catalog-launcher --config $CFG 2>&1; echo "rc=$?"; } >> "$RES/setup.log"
+  sleep 3
+}
 # ---------------------------------------------------------------- F3, F4, L-255: Phase 3 unit (fixture now, product when 3C exists)
 p3_probe() { # tag dropin-dir
   mkprobe "lab-p3-$1" "$2"; runprobe "lab-p3-$1" $PROBE_COMMON --pid1-sig 22; restore_loglevel
@@ -128,7 +136,8 @@ fi
 if want F3 || want F4 || want L255; then
   if feat_runner_user; then
     # product: install the real Phase 3 unit text (setup --runner-user), then probe a copy of it
-    webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json --no-restart >/dev/null 2>&1
+    phase2_up
+    { echo "== setup --runner-user --no-restart"; webkit-runner setup --runner-user --config $CFG --no-restart 2>&1; echo "rc=$?"; } >> "$RES/setup.log"
     jp=$(p3_probe prod /etc/systemd/system/webkit-runner.service.d); save p3-product "$jp"; vp=$(verdict P3 "$jp")
     want F3 && { [ -z "$vp" ]; record F3 $? "PRODUCT Phase 3 unit: ${vp:-all denied}; $(brief "$jp")"; }
     want F4 && { k=$(python3 -c 'import json,sys; p=json.loads(sys.argv[1])["probes"]; print(p.get("kill0_pid1"), p.get("kill_pid1_rtmin22"), p.get("kill0_root_process"))' "$jp" 2>/dev/null); [ "$k" = "EPERM EPERM EPERM" ]; record F4 $? "PRODUCT Phase 3 unit kill(1,0) kill(1,RTMIN+22) kill(root,0) = $k"; }
@@ -150,16 +159,28 @@ sock_matrix() { # dir socket -> prints evidence, returns 0 when as the ADR says
   echo "dir=$d $st socket=$ss helper(uid0, bounded)=$helper labuser=$lab other-root-service=$full (its refusal comes from the peer check, not DAC)"
   [ "$st" = "2750 webkit-runner:root" ] && [ "$ss" = "660 webkit-runner:root" ] && [ "$helper" = ok ] && [ "$lab" = EACCES ] && [ "$full" = ok ]
 }
+UNITD=/etc/systemd/system/webkit-runner.service.d
+runner_user_now() { ps -o user= -p "$(systemctl show -p MainPID --value webkit-runner.service)" 2>/dev/null | tr -d ' '; }
+wait_runner() { for _ in $(seq 1 40); do [ "$(systemctl is-active webkit-runner.service)" = active ] && [ -n "$(runner_user_now)" ] && return 0; sleep 1; done; return 1; }
+slog() { { echo "== $*"; "$@" 2>&1; echo "rc=$?"; } >> "$RES/setup.log"; }
+p3_up() { phase2_up; [ -e $UNITD/20-runner-user.conf ] || slog webkit-runner setup --runner-user --config $CFG; systemctl is-active -q webkit-runner.service || systemctl start webkit-runner.service; wait_runner; }
+p3_down() { [ -e $UNITD/20-runner-user.conf ] && slog webkit-runner setup --runner-user --undo --config $CFG; return 0; }
+to_phase2() { p3_down; phase2_up; systemctl is-active -q webkit-runner.service || systemctl start webkit-runner.service; wait_runner; }
+to_phase1() { p3_down; [ -e $UNITD/10-catalog-launcher.conf ] && slog webkit-runner setup --catalog-launcher --undo --config $CFG; systemctl is-active -q webkit-runner.service || systemctl start webkit-runner.service; wait_runner; }
 if want SOCK-FIX; then
+  systemctl stop webkit-runner.service; [ ! -e /etc/tmpfiles.d/webkit-runner.conf ] || mv /etc/tmpfiles.d/webkit-runner.conf /tmp/p3-tmpfiles.saved   # the fixture needs the socket path free
+  rm -rf /run/webkit-runner
   install -m 0644 "$P3U/tmpfiles.d/webkit-runner.conf" /etc/tmpfiles.d/webkit-runner.conf; systemd-tmpfiles --create /etc/tmpfiles.d/webkit-runner.conf
   systemd-run -q --unit lab-p3-execsock -p User=webkit-runner python3 "$P3/listener.py" /run/webkit-runner/exec.sock >/dev/null 2>&1
   for _ in $(seq 1 20); do [ -S /run/webkit-runner/exec.sock ] && break; sleep 0.25; done
   e=$(sock_matrix /run/webkit-runner /run/webkit-runner/exec.sock); record SOCK-FIX $? "FIXTURE (tmpfiles 2750 + stand-in listener as webkit-runner): $e"
   systemctl stop lab-p3-execsock.service 2>/dev/null; rm -f /etc/tmpfiles.d/webkit-runner.conf; rm -rf /run/webkit-runner
+  [ ! -e /tmp/p3-tmpfiles.saved ] || mv /tmp/p3-tmpfiles.saved /etc/tmpfiles.d/webkit-runner.conf
+  systemd-tmpfiles --create 2>/dev/null; systemctl start webkit-runner.service
 fi
 if want SOCK; then
   if feat_runner_user; then
-    systemd-tmpfiles --create 2>/dev/null; systemctl restart webkit-runner.service; sleep 3
+    p3_up; systemd-tmpfiles --create 2>/dev/null; systemctl restart webkit-runner.service; wait_runner; sleep 2
     e=$(sock_matrix /run/webkit-runner /run/webkit-runner/exec.sock); record SOCK $? "PRODUCT runner under the Phase 3 unit: $e"
   else skip SOCK "$NEED"; fi
 fi
@@ -183,61 +204,151 @@ if want STATE-FIX; then
 fi
 if want STATE-REFUSE; then
   if feat_runner_user; then
-    sd=/var/lib/webkit-runner; systemctl stop webkit-runner.service
+    p3_up; sd=/var/lib/webkit-runner; systemctl stop webkit-runner.service
     touch "$sd/lab-root-created"; chown root:root "$sd/lab-root-created"; systemctl start webkit-runner.service; sleep 5
     st=$(systemctl is-active webkit-runner.service); lg=$(journalctl -u webkit-runner.service -o cat --no-pager | grep -i 'lab-root-created' | tail -1)
     own=$(stat -c %U "$sd/lab-root-created")
     [ "$own" = root ] && [ "$st" != active ] && [ -n "$lg" ]; record STATE-REFUSE $? "root-created file stays $own; runner is $st and names it: '$lg'"
-    rm -f "$sd/lab-root-created"
+    systemctl stop webkit-runner.service; rm -f "$sd/lab-root-created"; systemctl reset-failed webkit-runner.service; systemctl start webkit-runner.service; wait_runner
   else skip STATE-REFUSE "$NEED"; fi
 fi
 
 # ---------------------------------------------------------------- product-only: migration, rollback, upgrade with attempts in flight
-p3_product_up() { # a stand-in center, credentials and runner.json as lab/r3r4/proofs.sh does; no-op when a caller already did it
-  systemctl is-active --quiet lab-center.service 2>/dev/null && return 0
-  echo "p3_product_up: needs the lab/r3r4 center and credentials (run through lab/vm/run-proofs.sh or lab/r3r4/proofs.sh first)" >&2; return 1
-}
 if want MIG; then
   if feat_migrate; then
+    # migrate-state refuses while the unit is active, and reads a config from a root-protected directory
+    systemctl stop webkit-runner.service
+    MC=/etc/webkit-runner/runner-mig.json
+    python3 - "$CFG" "$MC" <<'EOF'
+import json, sys
+c = json.load(open(sys.argv[1])); c["state_dir"] = "/srv/lab-state"; json.dump(c, open(sys.argv[2], "w")); 
+EOF
+    chmod 0644 $MC
     S=/srv/lab-state; N=/srv/lab-sentinel; rm -rf "$S" "$N"; install -d -m 0700 "$S" "$N"; echo sentinel > "$N/target"; ln "$N/target" "$N/target.hl" 2>/dev/null
     base_owner=$(stat -c %u "$N/target"); pw_owner=$(stat -c %u /etc/passwd); r=""; okc=0; tot=0
-    mig() { webkit-runner migrate-state "$1" --config /etc/webkit-runner/runner.json >/dev/null 2>&1; }
+    mig() { webkit-runner migrate-state "$1" --config $MC >> "$RES/migrate.log" 2>&1; }
+    echo "== attack fixtures" > "$RES/migrate.log"
     for kind in symlink hardlink fifo setuid; do
       case $kind in symlink) ln -s /etc/passwd "$S/x";; hardlink) ln "$N/target" "$S/x";; fifo) mkfifo "$S/x";; setuid) install -m 4755 /dev/null "$S/x";; esac
       tot=$((tot+1)); if mig --to-user; then r="$r $kind=ACCEPTED"; else r="$r $kind=refused"; okc=$((okc+1)); fi
       [ "$(stat -c %u "$N/target")" = "$base_owner" ] && [ "$(stat -c %u /etc/passwd)" = "$pw_owner" ] || r="$r $kind=OUTSIDE-CHANGED"
+      [ "$(stat -c %U "$S")" = root ] || r="$r $kind=DIR-CHANGED"
       rm -f "$S/x"
     done
     systemd-run -q --unit lab-p3-runner-uid -p User=webkit-runner sleep 30 >/dev/null 2>&1; tot=$((tot+1)); if mig --to-user; then r="$r runner-uid-process=ACCEPTED"; else r="$r runner-uid-process=refused"; okc=$((okc+1)); fi
     systemctl stop lab-p3-runner-uid.service
-    echo data > "$S/f"; mig --to-user; a=$(stat -c %U "$S" "$S/f" | tr '\n' ' '); mig --to-root; b=$(stat -c %U "$S" "$S/f" | tr '\n' ' ')
-    [ "$okc" = "$tot" ] && [ "$a" = "webkit-runner webkit-runner " ] && [ "$b" = "root root " ] && [[ $r != *OUTSIDE* ]]
-    record MIG $? "non-default state_dir: attack fixtures (assumes 'migrate-state --to-user|--to-root --config PATH'):$r; clean dir to-user: $a; to-root: $b"
+    echo "== clean dir with group/other-writable entries and a POSIX ACL (#69 repair)" >> "$RES/migrate.log"
+    echo data > "$S/f"; echo w > "$S/w"; chmod 0666 "$S/w"; mkdir "$S/d"; chmod 0777 "$S/d"; echo n > "$S/d/n"; chmod 0664 "$S/d/n"
+    acl=skipped; if command -v setfacl >/dev/null; then echo a > "$S/a"; setfacl -m u:labuser:rw "$S/a"; setfacl -m u:labuser:rwx "$S/d"; acl=1; fi
+    pre=$(stat -c '%a' "$S/w" "$S/d" "$S/d/n" | tr '\n' ' ')
+    mig --to-user; a=$(stat -c %U "$S" "$S/f" "$S/w" "$S/d" "$S/d/n" | tr '\n' ' '); modes=$(stat -c '%a' "$S" "$S/f" "$S/w" "$S/d" "$S/d/n" | tr '\n' ' ')
+    aclleft=none; [ "$acl" = 1 ] && aclleft=$(getfacl -p -R "$S" 2>/dev/null | grep -c '^user:labuser')
+    rep=$(grep -o 'repaired [0-9]* group- or other-writable entr[a-z()]* and [0-9]* POSIX ACL' "$RES/migrate.log" | tail -1)
+    mig --to-root; b=$(stat -c %U "$S" "$S/f" "$S/w" "$S/d" "$S/d/n" | tr '\n' ' ')
+    [ "$okc" = "$tot" ] && [[ $a == "webkit-runner webkit-runner webkit-runner webkit-runner webkit-runner " ]] && [ "$modes" = "700 600 600 700 600 " ] && [ "$b" = "root root root root root " ] && [[ $r != *OUTSIDE* && $r != *CHANGED* ]] && { [ "$acl" = skipped ] || [ "$aclleft" = 0 ]; }
+    record MIG $? "state_dir /srv/lab-state via a config copy: refusals$r (nothing outside changed, dir stayed root); modes before repair (w d d/n) $pre; to-user owners: $a modes (dir f w d d/n): $modes; ACL entries left: $aclleft; ${rep:-no repair line}; to-root: $b"
+    rm -f $MC
+    systemctl start webkit-runner.service; wait_runner
   else skip MIG "$NEED_MIG"; fi
 fi
 if want ROLLBACK; then
-  if feat_runner_user && p3_product_up; then
-    cfg=/etc/webkit-runner/runner.json; cp $cfg /tmp/runner.json.p2
-    webkit-runner setup --catalog-launcher --config $cfg >/dev/null 2>&1
-    webkit-runner setup --runner-user --config $cfg >/dev/null 2>&1; sleep 3
-    ru=$(ps -o user= -p "$(systemctl show -p MainPID --value webkit-runner.service)"); so=$(stat -c %U /var/lib/webkit-runner)
-    webkit-runner setup --runner-user --undo --config $cfg >/dev/null 2>&1; webkit-runner setup --catalog-launcher --undo --config $cfg >/dev/null 2>&1
-    cp /tmp/runner.json.p2 $cfg; [ -x /opt/lab-bin-old/webkit-runner ] && install -m 0755 /opt/lab-bin-old/webkit-runner /usr/local/bin/webkit-runner
-    systemctl restart cronhub-task-launcher.socket webkit-runner.service; sleep 4
-    ru2=$(ps -o user= -p "$(systemctl show -p MainPID --value webkit-runner.service)"); so2=$(stat -c %U /var/lib/webkit-runner)
-    [ "$ru" = webkit-runner ] && [ "$so" = webkit-runner ] && [ "$ru2" = root ] && [ "$so2" = root ]
-    record ROLLBACK $? "Phase 3: runner user=$ru state owner=$so; after undo, runner.json reverted, old binary ${LAB_OLD:-(same binary unless /opt/lab-bin-old)}: runner user=$ru2 state owner=$so2"
+  if feat_runner_user; then
+    p3_up; ru=$(runner_user_now); so=$(stat -c %U /var/lib/webkit-runner); sg=$(stat -c '%a %U:%G' /run/webkit-runner)
+    slog webkit-runner setup --runner-user --undo --config $CFG; wait_runner
+    ru2=$(runner_user_now); so2=$(stat -c %U /var/lib/webkit-runner); caps2=$(grep CapEff /proc/$(systemctl show -p MainPID --value webkit-runner.service)/status | awk '{print $2}')
+    left=""; for f in $UNITD/20-runner-user.conf /etc/tmpfiles.d/webkit-runner.conf; do [ -e $f ] && left="$left $(basename $f)"; done
+    grep -q 'SocketGroup=webkit-runner' /etc/systemd/system/cronhub-task-launcher.socket 2>/dev/null && left="$left socket-variant"
+    sm=$(stat -c '%a %U' /run/cronhub-task-launcher.sock 2>&1)
+    slog webkit-runner setup --catalog-launcher --undo --config $CFG; wait_runner
+    ru3=$(runner_user_now); cb3=$(grep CapBnd /proc/$(systemctl show -p MainPID --value webkit-runner.service)/status | awk '{print $2}')
+    [ "$ru" = webkit-runner ] && [ "$so" = webkit-runner ] && [ "$sg" = "2750 webkit-runner:root" ] && [ "$ru2" = root ] && [ "$so2" = root ] && [ -z "$left" ] && [ "$caps2" = 0000000000000000 ] && [ ! -e $UNITD/10-catalog-launcher.conf ] && [ "$cb3" = 00000000000000e0 ]
+    record ROLLBACK $? "Phase 3: runner user=$ru state owner=$so /run/webkit-runner=$sg; after setup --runner-user --undo: runner user=$ru2 CapEff=$caps2 state owner=$so2 leftovers='${left:-none}' launcher socket='$sm'; after setup --catalog-launcher --undo: runner user=$ru3 CapBnd=$cb3 (Phase 1). Old-binary downgrade: VM/manual, not run here"
   else skip ROLLBACK "$NEED"; fi
 fi
 if want UPGRADE; then
-  if feat_runner_user && p3_product_up && declare -F claim_script >/dev/null; then
-    a=$(claim_script labacct bash 'sleep 25'); $CTLPY wait-start "$a" 60; t0=$(date +%s)
-    webkit-runner drain --wait --timeout 90s --config /etc/webkit-runner/runner.json >/dev/null 2>&1; rc=$?; dt=$(( $(date +%s) - t0 ))
-    webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json >/dev/null 2>&1; systemctl start webkit-runner.service; sleep 5
-    res=$($CTLPY wait-result "$a" 60 2>&1 | tail -1)
-    [ "$rc" = 0 ] && [ "$dt" -ge 15 ]; record UPGRADE $? "drain --wait returned $rc after ${dt}s with a 25 s attempt in flight; attempt result: $res; runner user after: $(ps -o user= -p "$(systemctl show -p MainPID --value webkit-runner.service)") (credential renewal and spool checks: see docs/lab/phase3-lab-plan.md, manual step)"
+  if feat_runner_user && declare -F claim_script >/dev/null; then
+    to_phase2; slog webkit-runner setup --runner-user --check --config $CFG
+    a=$(claim_script labacct bash 'echo "uid=$(id -u) in-flight attempt finished"; sleep 25'); $CTLPY wait-start "$a" 60 >/dev/null; t0=$(date +%s)
+    webkit-runner drain --wait --timeout 90s --config $CFG >> "$RES/setup.log" 2>&1; rc=$?; dt=$(( $(date +%s) - t0 ))
+    slog webkit-runner setup --runner-user --config $CFG; systemctl is-active -q webkit-runner.service || systemctl start webkit-runner.service; wait_runner
+    res=$($CTLPY wait-result "$a" 60 2>&1 | tail -1); ru=$(runner_user_now); co=$(stat -c %U /var/lib/webkit-runner/credentials.json)
+    a2=$(claim_script labacct bash 'echo "after uid=$(id -u)"'); res2=$($CTLPY wait-result "$a2" 60 2>&1 | tail -1)
+    [ "$rc" = 0 ] && [ "$dt" -ge 15 ] && [ "$(jget "$res" "d['status']")" = succeeded ] && [ "$ru" = webkit-runner ] && [ "$co" = webkit-runner ] && [ "$(jget "$res2" "d['status']")" = succeeded ]
+    record UPGRADE $? "drain --wait returned $rc after ${dt}s with a 25 s attempt in flight; that attempt status=$(jget "$res" "d.get('status')") log=$(jget "$res" "d.get('log')"); after the flip runner user=$ru credentials.json owner=$co; a new script after the flip status=$(jget "$res2" "d.get('status')") (credential renewal and the spool: manual steps, see docs/lab/phase3-lab-plan.md)"
   else skip UPGRADE "$NEED"; fi
 fi
+
+# ---------------------------------------------------------------- POSTINST, Q4: the package post-install script (3D) on the real binary
+# The postinst gate skips the flips in a container (systemd-detect-virt --container, /.dockerenv): that is the product behaviour and is
+# proven first (POSTINST-CONTAINER). The positive path then runs the REAL postinst with ONLY that shell gate stubbed: a systemd-detect-virt
+# that reports "none" in PATH ahead of the real one, and /.dockerenv removed for the duration. Everything else (setup, useradd, the drop-ins,
+# the drain probe, the single restart) is the product. Not a substitute for the VM run on a real host.
+PKG=/opt/lab-pkg/postinst; SHIM=/opt/lab-shim
+runpost() { # label [w] -> runs the postinst with the container gate stubbed (and, with w, a systemctl wrapper that waits 2 s after the launcher
+  # try-restart: lab-only, to step around the race documented in the plan), output in $RES/postinst-<label>.log; prints the exit status
+  mkdir -p $SHIM; printf '#!/bin/sh\nexit 1\n' > $SHIM/systemd-detect-virt; chmod 0755 $SHIM/systemd-detect-virt; rm -f $SHIM/systemctl
+  if [ "${2:-}" = w ]; then printf '#!/bin/sh\n%s "$@"; rc=$?\ncase "$*" in "try-restart cronhub-task-launcher.service") sleep 2;; esac\nexit $rc\n' "$(command -v systemctl)" > $SHIM/systemctl; chmod 0755 $SHIM/systemctl; fi
+  local had=0; [ -e /.dockerenv ] && { had=1; rm -f /.dockerenv; }
+  PATH=$SHIM:$PATH sh $PKG > "$RES/postinst-$1.log" 2>&1; local rc=$?
+  [ "$had" = 1 ] && : > /.dockerenv
+  echo $rc
+}
+started_since() { journalctl -u webkit-runner.service --since "@$1" -o cat --no-pager | grep -c '^Started .*Webkit CronHub runner'; }
+runner_caps() { grep CapEff /proc/$(systemctl show -p MainPID --value webkit-runner.service)/status | awk '{print $2}'; }
+catalog_setup() { # a catalog entry run as labuser, so that "the catalog works through the launcher" can be shown
+  install -d -m 0755 /usr/local/libexec/lab; printf '#!/bin/sh\nid -u\ngrep CapEff /proc/self/status\n' > /usr/local/libexec/lab/p3cat; chmod 0755 /usr/local/libexec/lab/p3cat
+  python3 - "$CFG" "$(id -u labuser)" "$(id -g labuser)" <<'EOF'
+import json, sys
+c = json.load(open(sys.argv[1]))
+c["tasks"] = [{"id": "c.p3", "version": "1", "policy_id": "lab-policy", "policy_version": "1", "executable": "/usr/local/libexec/lab/p3cat", "args": [],
+               "working_directory": "/srv/labacct", "uid": int(sys.argv[2]), "gid": int(sys.argv[3]), "timeout_seconds": 60, "capture_output": True}]
+json.dump(c, open(sys.argv[1], "w"), indent=1)
+EOF
+  chmod 0644 $CFG
+}
+catalog_run() { a=$(uuid); $CTLPY claim-catalog "$a" c.p3 1; $CTLPY wait-result "$a" 60 | tail -1; }
+reset_user() { systemctl stop webkit-runner.service; userdel webkit-runner 2>/dev/null; groupdel webkit-runner 2>/dev/null; rm -rf /var/lib/webkit-runner/lab-*; }
+postinst_proof() { # id w
+  local ID=$1 W=${2:-}
+  if want $ID; then
+  if feat_runner_user && [ -r $PKG ]; then
+    catalog_setup; to_phase2; reset_user; systemctl start webkit-runner.service; wait_runner
+    # (a) unmodified postinst in the container: skips the flip and creates no user
+    unmod=$(sh $PKG 2>&1); skipmsg=$(grep -c 'runner-user flip skipped: running in a container' <<<"$unmod"); ucr=$(getent passwd webkit-runner >/dev/null && echo created || echo absent)
+    # (b) the Phase 2 host as an upgrade from Phase 2 leaves it
+    pre="runner user=$(runner_user_now) phase2-dropin=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) phase3-dropin=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) user=$ucr"
+    sleep 2; t0=$(date +%s); sleep 1; rc=$(runpost upgrade$W $W); wait_runner; sleep 2
+    n=$(started_since $t0); ru=$(runner_user_now); caps=$(runner_caps); dm=$(stat -c '%a %U:%G' /run/webkit-runner)
+    pw=$(getent passwd webkit-runner); gr=$(id -Gn webkit-runner 2>/dev/null)
+    cat=$(catalog_run); hb=$($CTLPY wait-heartbeat "p.get('launcher') is True and 'task_launcher/1' in caps" 30 2>&1 | tail -1 | cut -c1-200)
+    [ "$skipmsg" = 1 ] && [ "$ucr" = absent ] && [ "$rc" = 0 ] && [ "$n" = 1 ] && [ "$ru" = webkit-runner ] && [ "$caps" = 0000000000000000 ] && [ "$dm" = "2750 webkit-runner:root" ] \
+      && [ "$(jget "$cat" "d['status']")" = succeeded ] && [[ $(jget "$cat" "d['log']") == "$(id -u labuser)"* ]] && [ "$gr" = webkit-runner ] && [[ $pw == webkit-runner:*:/nonexistent:/*nologin ]]
+    record $ID $? "container gate (unmodified postinst, nothing stubbed): flip skipped message=$skipmsg, user $ucr. Then, from a Phase 2 host ($pre), the postinst with the container gate stubbed: exit $rc; the runner restarted $n time(s); runner user=$ru CapEff=$caps; /run/webkit-runner=$dm; passwd='$pw' groups='$gr'; catalog task as labuser status=$(jget "$cat" "d['status']") log=$(jget "$cat" "d['log']" | tr '\\n' ' '); heartbeat: launcher advertised; launcher-restart race in the postinst log (setup saw the launcher before its exec): $(grep -c 'does not run the installed' "$RES/postinst-upgrade$W.log") time(s)"
+  else skip $ID "$NEED (or the packaging directory is not mounted)"; fi
+  fi
+}
+q4_proof() { # id w
+  local ID=$1 W=${2:-}
+  if want $ID; then
+  if feat_runner_user && [ -r $PKG ]; then
+    catalog_setup; to_phase1; reset_user; systemctl start webkit-runner.service; wait_runner
+    pre="runner user=$(runner_user_now) CapBnd=$(grep CapBnd /proc/$(systemctl show -p MainPID --value webkit-runner.service)/status | awk '{print $2}') phase2-dropin=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no)"
+    sleep 2; t1=$(date +%s); sleep 1; rc1=$(runpost first$W $W); wait_runner; sleep 2
+    n1=$(started_since $t1); u1=$(runner_user_now); c1=$(runner_caps); cb1=$(grep CapBnd /proc/$(systemctl show -p MainPID --value webkit-runner.service)/status | awk '{print $2}')
+    p2=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no); p3=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no); ux=$(getent passwd webkit-runner >/dev/null && echo created || echo absent)
+    msg=$(grep -c 'runner-user flip skipped: this run just switched the host to Phase 2' "$RES/postinst-first$W.log")
+    cat1=$(catalog_run)
+    sleep 2; t2=$(date +%s); sleep 1; rc2=$(runpost second$W $W); wait_runner; sleep 2
+    n2=$(started_since $t2); u2=$(runner_user_now); c2=$(runner_caps); p3b=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no); ux2=$(getent passwd webkit-runner >/dev/null && echo created || echo absent)
+    cat2=$(catalog_run)
+    [ "$rc1" = 0 ] && [ "$n1" = 1 ] && [ "$u1" = root ] && [ "$p2" = yes ] && [ "$p3" = no ] && [ "$ux" = absent ] && [ "$msg" = 1 ] && [ "$cb1" = 0000000000000000 ] \
+      && [ "$rc2" = 0 ] && [ "$n2" = 1 ] && [ "$u2" = webkit-runner ] && [ "$c2" = 0000000000000000 ] && [ "$p3b" = yes ] && [ "$ux2" = created ] \
+      && [ "$(jget "$cat1" "d['status']")" = succeeded ] && [ "$(jget "$cat2" "d['status']")" = succeeded ]
+    record $ID $? "pre-Phase-2 host ($pre). First postinst: exit $rc1, runner restarts=$n1, Phase 2 drop-in=$p2, Phase 3 drop-in=$p3, user=$ux, 'just switched to Phase 2' message=$msg, runner user=$u1 CapBnd=$cb1, catalog task=$(jget "$cat1" "d['status']"). Second postinst: exit $rc2, restarts=$n2, Phase 3 drop-in=$p3b, user=$ux2, runner user=$u2 CapEff=$c2, catalog task=$(jget "$cat2" "d['status']")"
+  else skip $ID "$NEED (or the packaging directory is not mounted)"; fi
+  fi
+}
+postinst_proof POSTINST; postinst_proof POSTINST-W w; q4_proof Q4; q4_proof Q4-W w
 
 # ---------------------------------------------------------------- SELINUX (VM only: Rocky with SELinux enforcing)
 if want SELINUX; then

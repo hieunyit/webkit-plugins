@@ -1,0 +1,28 @@
+== attack fixtures
+x is a symbolic link: refused, links are never followed (remove it): nothing was changed
+x has 3 hard links: refused, because changing its owner would also hand over the other names: nothing was changed
+x is not a regular file or directory (FIFO, socket or device): refused: nothing was changed
+x has a setuid or setgid bit: refused (a state directory holds no such file): nothing was changed
+process 878 runs as uid 999 (the webkit-runner user): stop everything of that user first
+== clean dir with group/other-writable entries and a POSIX ACL (#69 repair)
+chown .: 0:0 -> 999:999
+chown w: 0:0 -> 999:999
+repaired w: chmod 0666 -> 0600 (was writable by its group or by others)
+chown f: 0:0 -> 999:999
+chmod f: 0644 -> 0600
+chown d: 0:0 -> 999:999
+repaired d: removed the POSIX ACL (system.posix_acl_access)
+repaired d: chmod 0777 -> 0700 (was writable by its group or by others)
+chown d/n: 0:0 -> 999:999
+repaired d/n: chmod 0664 -> 0600 (was writable by its group or by others)
+chown a: 0:0 -> 999:999
+repaired a: removed the POSIX ACL (system.posix_acl_access)
+repaired a: chmod 0664 -> 0600 (was writable by its group or by others)
+migrate-state: 13 change(s) under /srv/lab-state (owner uid 999 gid 999, directories 0700, files 0600); repaired 4 group- or other-writable entr(ies) and 2 POSIX ACL(s)
+chown .: 999:999 -> 0:0
+chown w: 999:999 -> 0:0
+chown f: 999:999 -> 0:0
+chown d: 999:999 -> 0:0
+chown d/n: 999:999 -> 0:0
+chown a: 999:999 -> 0:0
+migrate-state: 6 change(s) under /srv/lab-state (owner uid 0 gid 0, directories 0700, files 0600); repaired 0 group- or other-writable entr(ies) and 0 POSIX ACL(s)
