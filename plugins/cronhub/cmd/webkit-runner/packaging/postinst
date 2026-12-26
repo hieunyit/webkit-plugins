@@ -243,9 +243,9 @@ ensure_runner_user() {
 	nologin=$(command -v nologin 2>/dev/null || echo "$nologin_default")
 	if ! getent group "$runner_user" >/dev/null 2>&1; then
 		if command -v groupadd >/dev/null 2>&1; then
-			groupadd --system "$runner_user" || return 1
+			run_user_tool groupadd --system "$runner_user" || return 1
 		elif command -v addgroup >/dev/null 2>&1; then
-			addgroup --system "$runner_user" || return 1
+			run_user_tool addgroup --system "$runner_user" || return 1
 		else
 			echo "webkit-runner: neither groupadd nor addgroup is available" >&2
 			return 1
@@ -253,13 +253,24 @@ ensure_runner_user() {
 	fi
 	if ! getent passwd "$runner_user" >/dev/null 2>&1; then
 		if command -v useradd >/dev/null 2>&1; then
-			useradd --system --gid "$runner_user" --no-create-home --home-dir /nonexistent --shell "$nologin" "$runner_user" || return 1
+			run_user_tool useradd --system --gid "$runner_user" --no-create-home --home-dir /nonexistent --shell "$nologin" "$runner_user" || return 1
 		elif command -v adduser >/dev/null 2>&1; then
-			adduser --system --ingroup "$runner_user" --no-create-home --home /nonexistent --shell "$nologin" "$runner_user" || return 1
+			run_user_tool adduser --system --ingroup "$runner_user" --no-create-home --home /nonexistent --shell "$nologin" "$runner_user" || return 1
 		else
 			echo "webkit-runner: neither useradd nor adduser is available" >&2
 			return 1
 		fi
+	fi
+	return 0
+}
+# run_user_tool runs one account tool and, when it fails, names it and its exit status (P8), so that the line the caller
+# prints ("could not create the user") is never the only thing the operator learns.
+run_user_tool() {
+	tool_rc=0
+	"$@" || tool_rc=$?
+	if [ "$tool_rc" != 0 ]; then
+		echo "webkit-runner: $1 failed with exit status $tool_rc (the account tools print the reason above)" >&2
+		return 1
 	fi
 	return 0
 }

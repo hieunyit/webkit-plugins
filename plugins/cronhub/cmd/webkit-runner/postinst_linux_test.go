@@ -125,7 +125,7 @@ esac
 `)
 	for _, tool := range []string{"groupadd", "useradd", "addgroup", "adduser"} {
 		stub(filepath.Join(dir, "bin", tool), `echo "`+tool+` $*" >> "$LOG"
-exit "${STUB_ADD_RC:-0}"
+exit "${STUB_`+strings.ToUpper(tool)+`_RC:-${STUB_ADD_RC:-0}}"
 `)
 	}
 	binary := filepath.Join(dir, "webkit-runner")
