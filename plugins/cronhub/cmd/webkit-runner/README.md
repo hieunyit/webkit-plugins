@@ -389,6 +389,20 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
    commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
    (drain it first, as above); an older one cannot.
 
+**A host that would run the in-process model** (catalog entries, no `catalog_exec`, the unit still holds `CAP_SETUID`, no Phase 2
+drop-in: a fresh install with entries in `runner.json`, or a Phase 1 host that goes straight to this release) is refused by plain `setup`,
+which exits **9** after it has installed and enabled the launcher units and restarted nothing. The units are what
+`setup --catalog-launcher` checks first, so the command the refusal names works. The post-install script treats status 9 as "not
+yet": it goes on to the launcher restart and the Phase 2 flip (step 3), and **fails after the flip, before any restart,** if the
+flip did not switch the host (a failed check, a distribution outside the lab list, or `in_process` pinned). By hand, on such a host:
+
+    webkit-runner setup --config /etc/webkit-runner/runner.json    # installs the launcher units; exits 9
+    systemctl restart cronhub-task-launcher.service                # only if the launcher already ran (the check wants this release's binary)
+    webkit-runner setup --catalog-launcher                         # the Phase 2 switch (it restarts the runner through a drain probe)
+
+and then, for Phase 3 on a later upgrade or at once, `webkit-runner setup --runner-user` (see "Phase 3"). This host gets Phase 2 only
+from one run of the post-install script; Phase 3 comes at the next upgrade (but see "Re-running the script" below).
+
 **If `setup` fails** (the file is not valid for the new binary, or a systemctl step failed), steps 2 to 4 do not run
 and the script exits 1: the binary is already replaced, so restarting the launcher or the runner would load it with a
 file it refuses and take the runner down. A running runner and launcher keep running their old binaries with the
@@ -876,10 +890,11 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
 
 1. **Server before runners.** Deploy and approve the server (plugin) release first, then upgrade runners.
 2. Every runner must already be on Phase 2 (drop-in `10-catalog-launcher.conf`; `catalog_launcher/1` in the fleet view). A
-   host with catalog entries that is still `in_process` (a pin in `runner.json`, an unlisted distribution) makes plain `setup` fail early: the
-   package prints why, restarts nothing and the old runner keeps running. Fix it first: remove `catalog_exec` or set
-   `"launcher"` and run `webkit-runner setup --catalog-launcher`. A runner that keeps `in_process` under systemd refuses to
-   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (`systemd-detect-virt --container`, owner decision 2026-12-25).
+   host with catalog entries that is still `in_process` (a Phase 1 host, a pin in `runner.json`, an unlisted distribution) makes plain `setup`
+   exit 9 (after installing the launcher units): the package then tries the Phase 2 flip, and if that does not switch the host it
+   prints why and stops before any restart, so the old runner keeps running. Fix it first: remove `catalog_exec` or set
+   `"launcher"` and run `webkit-runner setup --catalog-launcher` (the launcher units are already installed; see "A host that would run the in-process model"). A runner that keeps `in_process` under systemd refuses to
+   start with exit status 8 (it is in `RestartPreventExitStatus=`). Only containers keep `in_process`: the image and system containers (as `setup` detects them: `/run/systemd/container`, `/.dockerenv`, PID 1's environment; owner decision 2026-12-25).
    A runner without catalog entries is not affected. Container detection: plain `setup` records the verdict in
    `/etc/webkit-runner/container` (root-owned, 0644; the container type and the `/etc/machine-id`; removed on a host that is not a
    container) and installs the drop-in `webkit-runner.service.d/05-record-container.conf`, whose `ExecStartPre=-+... setup
@@ -892,10 +907,11 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    finds it a plain locked system account) and runs `webkit-runner setup --runner-user --no-restart`, then restarts
    the runner once through the drain probe. It does this in a run of its own: a host whose Phase 2 drop-in this run has just
    installed gets Phase 3 at the next upgrade. It prints "runner-user flip skipped" with the reason when the Phase 2 drop-in is
-   absent or fresh, or when the host is on no lab distribution, has systemd older than 239, is a container, or has no
-   catalog entries and pins `in_process`; the host then stays on Phase 2. The reasons that make plain `setup` fail
-   (in_process with catalog entries, outside a container) stop the install earlier: `postinst` exits 1 before this step and
-   nothing is restarted. A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
+   absent or fresh, or when the host is on no lab distribution, has systemd older than 239, is a container (the marker), has
+   no catalog entries and pins `in_process`, or **the operator rolled Phase 3 back** (the marker
+   `/etc/webkit-runner/runner-user.disabled`, below); the host then stays on Phase 2. A host that would stay `in_process` with catalog
+   entries (setup's exit 9, then no Phase 2 flip) stops the install after step 3: `postinst` exits 1 before any restart and
+   nothing is restarted. If creating the user fails, the message names the tool and its exit status (`useradd failed with exit status N`). A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
    with `webkit-runner setup --runner-user --check`, and run the flip by hand.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P13.

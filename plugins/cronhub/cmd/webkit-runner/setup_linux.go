@@ -61,8 +61,18 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 				"Remove User=/Group= from the unit, or remove catalog_exec from runner.json", catalogExecInProcess, runnerUnit, userSet, causeSystemd255)
 		}
 	}
-	if err := setupInProcessRefusal(cfg, deps); err != nil {
-		return err
+	// A machine that would end in the in-process refusal still gets the launcher units first (nothing restarted), so that
+	// `setup --catalog-launcher`, which the refusal names, finds them: without this the two commands send each other the
+	// operator (B1, F2 of the Phase 3 VM lab).
+	if refusal := setupInProcessRefusal(cfg, deps); refusal != nil {
+		if setupNeedsLauncher(cfg) {
+			if _, err := installLauncherUnits(deps, false); err != nil {
+				return fmt.Errorf("%w (and the task launcher units could not be installed: %v)", refusal, err)
+			}
+			return fmt.Errorf("%w. The task launcher units were installed and enabled, which `webkit-runner setup --catalog-launcher` checks first; "+
+				"nothing was restarted. If the launcher was already running, `systemctl restart %s` first, so that the check sees this release's binary", refusal, launcherServiceUnit)
+		}
+		return refusal
 	}
 	if !setupNeedsLauncher(cfg) {
 		installed := false
@@ -89,14 +99,31 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 		fmt.Fprintln(out, "runner.json has no catalog entries and opts in to neither managed scripts nor root, and catalog_exec is not launcher: the task launcher was disabled and removed")
 		return nil
 	}
-	changed := false
+	if _, err := installLauncherUnits(deps, true); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
+	warnRunnerUser(deps, out)
+	warnReadWriteOverrides(cfg, deps, out)
+	return nil
+}
+
+// installLauncherUnits writes the launcher units when they differ, reloads systemd when a file changed (or an earlier run
+// left a reload pending), and enables the socket. restart also try-restarts the launcher when a file changed (a launcher
+// already running keeps its old binary and units until it restarts; running task units are separate units held by the
+// runner, so a restart of the launcher does not touch them, no drain needed). The refusal path of plain setup passes
+// false: it restarts nothing.
+func installLauncherUnits(deps setupDeps, restart bool) (changed bool, err error) {
+	unitDir, systemctl := deps.unitDir, deps.systemctl
+	socket := filepath.Join(unitDir, launcherSocketUnit)
+	service := filepath.Join(unitDir, launcherServiceUnit)
 	for path, text := range map[string]string{socket: expectedSocketText(unitDir), service: launcherServiceText} {
 		current, err := os.ReadFile(path)
 		if err == nil && bytes.Equal(current, []byte(text)) {
 			continue
 		}
 		if err := writeUnitFile(path, text); err != nil {
-			return err
+			return changed, err
 		}
 		changed = true
 	}
@@ -110,23 +137,18 @@ func runSetup(cfg config, configPath string, deps setupDeps, out io.Writer) erro
 	}
 	if changed {
 		if err := systemctl("daemon-reload"); err != nil {
-			return err
+			return changed, err
 		}
 	}
 	if err := systemctl("enable", "--now", launcherSocketUnit); err != nil {
-		return fmt.Errorf("enable the task launcher socket: %w", err)
+		return changed, fmt.Errorf("enable the task launcher socket: %w", err)
 	}
-	if changed {
-		// A launcher already running keeps its old binary and units until it restarts; running task units are separate
-		// units held by the runner, so a restart of the launcher does not touch them (no drain needed).
+	if changed && restart {
 		if err := systemctl("try-restart", launcherServiceUnit); err != nil {
-			return err
+			return changed, err
 		}
 	}
-	fmt.Fprintln(out, "the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)")
-	warnRunnerUser(deps, out)
-	warnReadWriteOverrides(cfg, deps, out)
-	return nil
+	return changed, nil
 }
 
 // runnerUnitUser returns "User=<name>" when the runner unit sets User= (as systemd resolved it), "" when it does not or

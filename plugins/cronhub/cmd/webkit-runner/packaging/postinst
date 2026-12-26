@@ -19,6 +19,9 @@ binary=/usr/local/bin/webkit-runner
 config=/etc/webkit-runner/runner.json
 osrelease=/etc/os-release
 dockerenv=/.dockerenv
+# Exit status of plain `setup` for a machine that would run the in-process model: the launcher units are installed and
+# nothing was restarted; step 2b makes the switch (exitSetupNeedsLauncherSwitch in catalogmodel_linux.go).
+setup_needs_switch_rc=9
 unitdir=/etc/systemd/system
 sbinpath=/usr/sbin:/sbin
 nologin_default=/usr/sbin/nologin
@@ -50,16 +53,16 @@ systemctl daemon-reload || true
 #    script says so and exits 1, so the installer shows the failure instead of a silently stale install. The binary on
 #    disk is already the new one: a later restart (a crash, a reboot) would run it, so fix runner.json (or roll back as
 #    the README says) soon.
-if [ -e "$config" ]; then
-	if ! "$binary" setup --config "$config"; then
-		if systemctl is-active --quiet "$unit"; then
-			state="The running webkit-runner and the task launcher were NOT restarted: they keep running their old binaries with the configuration they started with."
-		else
-			state="webkit-runner is not running and was NOT started; the task launcher was not restarted."
-		fi
-		cat >&2 <<MSG
-webkit-runner: '$binary setup --config $config' failed (see above). The new binary is installed, but it does not accept
-$config as it is, or the launcher units could not be installed. $state
+# fail_after_setup prints why nothing was restarted and ends the script with status 1.
+fail_after_setup() {
+	what=$1
+	if systemctl is-active --quiet "$unit"; then
+		state="The running webkit-runner and the task launcher were NOT restarted: they keep running their old binaries with the configuration they started with."
+	else
+		state="webkit-runner is not running and was NOT started; the task launcher was not restarted."
+	fi
+	cat >&2 <<MSG
+webkit-runner: $what $state
 
 A restart (including a reboot or a crash restart) would now run the new binary with this configuration and fail.
 Either fix $config, or roll back (README: revert runner.json to members the older release knows, then install the older
@@ -69,7 +72,21 @@ binary). Then run this script again, or:
 
 and restart the runner through a drain as in the README.
 MSG
-		exit 1
+	exit 1
+}
+setup_refused=0
+if [ -e "$config" ]; then
+	setup_rc=0
+	"$binary" setup --config "$config" || setup_rc=$?
+	if [ "$setup_rc" = "$setup_needs_switch_rc" ]; then
+		# B1/F2: a host that runs the in-process model (catalog entries, no Phase 2 drop-in) is refused by `setup`, which has
+		# installed the launcher units first and restarted nothing. Step 2b below makes the switch; if it does not, the
+		# script fails after it, before any restart.
+		setup_refused=1
+		echo "webkit-runner: setup installed the task launcher units and refused the in-process catalog model (see above); step 2b switches this host to the launcher model, and the install stops there if it cannot" >&2
+	elif [ "$setup_rc" != 0 ]; then
+		fail_after_setup "'$binary setup --config $config' failed (see above). The new binary is installed, but it does not accept
+$config as it is, or the launcher units could not be installed."
 	fi
 else
 	echo "webkit-runner: $config does not exist yet: skipping 'setup' (run '$binary setup --config $config' after configuring)" >&2
@@ -158,6 +175,14 @@ cause, run '$binary setup --catalog-launcher --no-restart --config $config' (or 
 restart the runner through a drain.
 MSG
 	fi
+fi
+
+# B1/F2: `setup` refused the in-process model and only the switch above can fix it. If it did not happen (a skip or a
+# failed check), the runner must not be restarted into the refusal (exit status 8, no restart helps): stop here, as setup
+# did before it learned to install the launcher units first.
+if [ "$setup_refused" = 1 ] && [ "$flipped" != 1 ]; then
+	fail_after_setup "'$binary setup --config $config' refused the in-process catalog model (see above), and the catalog-launcher flip of
+step 2b did not switch this host, so it would still run it. The launcher units are installed."
 fi
 
 # 2c. The Phase 3 flip (runner-privilege.md 3.3 and 3.5, OQ2; sub-PR 3D): create the system user `webkit-runner`, then
