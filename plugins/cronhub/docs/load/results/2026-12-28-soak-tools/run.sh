@@ -7,8 +7,9 @@
 # Touches only containers of its own compose project (cronhub-soak-<label>) and its own sidecar.
 set -u
 export PATH=/usr/local/go/bin:$PATH GOWORK=off GOMAXPROCS=4
-S=${S:-/tmp/claude-1000/s/657254658350/scratchpad/soak}
-repo=/home/sysadmin/plugins/cronhub-soak
+repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel) || exit 2
+: "${S:?set S to a scratch directory that holds ports.env (CRONHUB_LOAD_DB_PORT, CRONHUB_LOAD_PORT1, CRONHUB_LOAD_PORT2, CRONHUB_LOAD_MAILPIT_PORT)}"
+: "${CRONHUB_LOAD_CACHE:?set CRONHUB_LOAD_CACHE to the Webkit stage/image cache directory}"
 R=$repo/plugins/cronhub/docs/load/results
 tools=$R/2026-12-28-soak-tools
 label="$1"; shift
@@ -17,9 +18,10 @@ mkdir -p "$out"
 P=cronhub-soak-$label
 . $S/ports.env
 export CRONHUB_LOAD_PROJECT=cronhub-soak
-export DBPROF_DB_PORT=$CRONHUB_LOAD_DB_PORT CRONHUB_LOAD_DB_CPUS=12 CRONHUB_LOAD_CACHE=/tmp/claude-1000/s/657254658350/scratchpad/e1/cache
+export DBPROF_DB_PORT=$CRONHUB_LOAD_DB_PORT CRONHUB_LOAD_DB_CPUS=12 
+export CRONHUB_LOAD_CACHE
 export CRONHUB_LOAD_SESSION_ABSOLUTE=${SESSION_ABSOLUTE:-18h}
-export WEBKIT_REPO_URL=/home/sysadmin/webkit WEBKIT_REF=cab60665d1f3c365026df46d9708bd38b2e1e0de
+export WEBKIT_REPO_URL=${WEBKIT_REPO_URL:?set WEBKIT_REPO_URL to the Webkit checkout or URL} WEBKIT_REF=cab60665d1f3c365026df46d9708bd38b2e1e0de
 [ -n "${LOADGEN_ARGS:-}" ] && export CRONHUB_LOAD_LOADGEN_ARGS="$LOADGEN_ARGS"
 ok=0; waited=0
 while [ $ok -lt 15 ]; do

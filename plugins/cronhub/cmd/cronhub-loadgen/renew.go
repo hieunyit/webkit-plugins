@@ -68,8 +68,9 @@ func (w *world) logRenewal(e renewalEvent) {
 	w.renewMu.Unlock()
 }
 
-// renewCredential exchanges the current credential for a new one. It runs between two cycles of the runner's single
-// goroutine, so nothing else uses the client while it is swapped.
+// renewCredential exchanges the current credential for a new one. It runs between two cycles of the runner's own
+// goroutine; the prober goroutine may post as this runner at any time, so the client and token are swapped as one pair
+// under credMu (creds, setCreds).
 func (r *fakeRunner) renewCredential(ctx context.Context) {
 	started := time.Now()
 	ev := renewalEvent{At: started, RunnerIdx: r.idx}
@@ -105,7 +106,8 @@ func (r *fakeRunner) renewCredential(ctx context.Context) {
 	}
 	req := map[string]string{"plugin_id": "cronhub", "runner_id": r.id,
 		"csr_pem": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr}))}
-	status, cerr := r.postWith(ctx, r.client, "credential_renew", "/api/v1/auth/machine-renewals", r.bearer, req, &resp, http.StatusOK)
+	cur, bearer := r.creds()
+	status, cerr := r.postWith(ctx, cur, "credential_renew", "/api/v1/auth/machine-renewals", bearer, req, &resp, http.StatusOK)
 	if cerr != nil {
 		if ctx.Err() == nil {
 			fail(status, cerr.code)
@@ -129,9 +131,7 @@ func (r *fakeRunner) renewCredential(ctx context.Context) {
 	tr := c.Transport.(*http.Transport)
 	tr.MaxIdleConnsPerHost = 1
 	tr.IdleConnTimeout = 30 * time.Second
-	old := r.client
-	r.client, r.bearer = c, resp.Token
-	old.CloseIdleConnections()
+	r.setCreds(c, resp.Token).CloseIdleConnections()
 	r.credExpires, r.generation, r.renewFailures = resp.ExpiresAt, resp.Generation, 0
 	r.renewed++
 	r.scheduleRenewal(time.Now())

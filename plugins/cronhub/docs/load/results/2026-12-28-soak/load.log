@@ -51,7 +51,7 @@ subject=CN = webkit
 2026/12/25 22:38:53 [soak] measured window 15:42:00 .. 05:42:00
 2026/12/26 12:42:00 [soak] window finished: pausing 34 jobs and draining
 2026/12/26 12:43:00 [soak] drain: settled=true after 60.1s
-2026/12/26 12:45:42 [soak] done: 38 passed, 3 failed, 6 not measured; see /home/sysadmin/plugins/cronhub-soak/plugins/cronhub/docs/load/results/2026-12-28-soak/summary.md
+2026/12/26 12:45:42 [soak] done: 38 passed, 3 failed, 6 not measured; see <repo>/plugins/cronhub/docs/load/results/2026-12-28-soak/summary.md
 2026/12/26 12:45:42 loadgen: one or more thresholds failed
 Stack still running. Remove it with:
-  CRONHUB_LOAD_IMAGE=cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90 CRONHUB_LOAD_CERTS=/tmp/cronhub-load.s6e2jR/certs WEBKIT_TEST_ROOT=/tmp/claude-1000/s/657254658350/scratchpad/e1/cache/cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90/webkit docker compose --project-name cronhub-soak-soak --project-directory /home/sysadmin/plugins/cronhub-soak -f /home/sysadmin/plugins/cronhub-soak/docker-compose.test.yml -f /home/sysadmin/plugins/cronhub-soak/docker-compose.load.yml down -v --remove-orphans
+  CRONHUB_LOAD_IMAGE=cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90 CRONHUB_LOAD_CERTS=<tmp>/certs WEBKIT_TEST_ROOT=<scratch>/e1/cache/cab60665d1f3c365026df46d9708bd38b2e1e0de-3d224fbb7c90/webkit docker compose --project-name cronhub-soak-soak --project-directory <repo> -f <repo>/docker-compose.test.yml -f <repo>/docker-compose.load.yml down -v --remove-orphans

@@ -151,6 +151,8 @@ type fakeRunner struct {
 	env    string
 	token  string
 	bearer string
+	// credMu guards client and bearer: renewCredential swaps the pair while the prober goroutine posts as this runner.
+	credMu sync.RWMutex
 	client *http.Client
 	ep     int
 	// home is the endpoint this runner is spread to; after homeRetryAfter answered requests on a fallback it tries home again.
@@ -184,6 +186,22 @@ func newFake(w *world, idx int, prof profile, id, scope, env, enrollToken string
 		ep: idx % len(w.endpoints), home: idx % len(w.endpoints), rng: mrand.New(mrand.NewPCG(uint64(idx)+1, 0x9e3779b97f4a7c15))}
 }
 
+// creds returns the current client (certificate) and bearer token as one consistent pair.
+func (r *fakeRunner) creds() (*http.Client, string) {
+	r.credMu.RLock()
+	defer r.credMu.RUnlock()
+	return r.client, r.bearer
+}
+
+// setCreds replaces the pair and returns the old client.
+func (r *fakeRunner) setCreds(c *http.Client, bearer string) *http.Client {
+	r.credMu.Lock()
+	defer r.credMu.Unlock()
+	old := r.client
+	r.client, r.bearer = c, bearer
+	return old
+}
+
 func (r *fakeRunner) binding() binding {
 	return binding{protocolVersion, r.id, r.scope, r.env}
 }
@@ -215,7 +233,8 @@ func (e *callError) rejected() bool {
 // post sends one protocol request, records the sample and, after a transport failure, switches to the next replica
 // (what a health-checked load balancer in front of the replicas does for the real runner).
 func (r *fakeRunner) post(ctx context.Context, op, path string, payload, out any, accepted ...int) (int, *callError) {
-	return r.postWith(ctx, r.client, op, path, r.bearer, payload, out, accepted...)
+	client, bearer := r.creds()
+	return r.postWith(ctx, client, op, path, bearer, payload, out, accepted...)
 }
 
 // homeRetryAfter is the number of answered requests on a fallback replica after which a runner tries its home replica
@@ -231,8 +250,8 @@ func (r *fakeRunner) noteAnswered(ep int) {
 		if r.fallbackOK >= homeRetryAfter {
 			r.ep = r.home
 			r.fallbackOK = 0
-			if r.client != nil {
-				r.client.CloseIdleConnections()
+			if c, _ := r.creds(); c != nil {
+				c.CloseIdleConnections()
 			}
 		}
 	}
@@ -397,8 +416,7 @@ func (r *fakeRunner) enroll(ctx context.Context, caFile string) error {
 	tr := c.Transport.(*http.Transport)
 	tr.MaxIdleConnsPerHost = 1
 	tr.IdleConnTimeout = 30 * time.Second
-	r.client = c
-	r.bearer = resp.Token
+	r.setCreds(c, resp.Token)
 	r.token = ""
 	r.credExpires, r.generation = resp.ExpiresAt, resp.Generation
 	r.scheduleRenewal(time.Now())
@@ -666,7 +684,7 @@ func (w *world) probe(ctx context.Context, by, victim *fakeRunner) {
 		}
 	}
 	w.mu.Unlock()
-	if !found || by.client == nil {
+	if c, _ := by.creds(); !found || c == nil {
 		return
 	}
 	// 1. The probing host reports on a victim attempt through its own runner path.

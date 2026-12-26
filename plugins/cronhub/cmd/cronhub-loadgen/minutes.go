@@ -21,6 +21,7 @@ type minuteBucket struct {
 // runs and a crash does not lose it. Only the samples added since the last pass are read.
 type minuteWriter struct {
 	mu      sync.Mutex
+	once    sync.Once
 	rec     *recorder
 	f       *os.File
 	bw      *bufio.Writer
@@ -139,7 +140,10 @@ func (m *minuteWriter) run(ctx context.Context) {
 	}
 }
 
+// close writes the remaining minutes and closes the file; safe to call twice (deferred on early error returns).
 func (m *minuteWriter) close() {
-	m.flush(time.Now(), true)
-	_ = m.f.Close()
+	m.once.Do(func() {
+		m.flush(time.Now(), true)
+		_ = m.f.Close()
+	})
 }

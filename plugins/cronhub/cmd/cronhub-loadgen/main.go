@@ -177,6 +177,7 @@ func run(ctx context.Context, c *cfg) error {
 	}
 	mwCtx, stopMW := context.WithCancel(ctx)
 	defer stopMW()
+	defer mw.close()
 	go mw.run(mwCtx)
 	if err = waitHeartbeats(ctx, db, fx, c.hosts, 3*time.Minute); err != nil {
 		stopRunners()

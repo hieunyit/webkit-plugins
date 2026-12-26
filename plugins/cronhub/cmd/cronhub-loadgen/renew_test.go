@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -26,10 +28,29 @@ type fakeIssuer struct {
 	gen    int
 	calls  int
 	refuse bool
+	mu     sync.Mutex
+	// peers records the client certificate serial and CN presented on /ping
+	peerCN string
 }
 
 func (f *fakeIssuer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/ping" { // a protocol request with the credential the runner holds now
+		f.mu.Lock()
+		f.peerCN = ""
+		if len(r.TLS.PeerCertificates) == 1 {
+			f.peerCN = r.TLS.PeerCertificates[0].Subject.CommonName
+		}
+		f.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer wkmt_new" || f.peerCN != "r-1" {
+			http.Error(w, `{"code":"unauthenticated"}`, http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	f.mu.Lock()
 	f.calls++
+	f.mu.Unlock()
 	if r.URL.Path != "/api/v1/auth/machine-renewals" || r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer wkmt_old" {
 		http.Error(w, `{"code":"unauthenticated"}`, http.StatusUnauthorized)
 		return
@@ -74,7 +95,9 @@ func newRenewFixture(t *testing.T) (*fakeRunner, *fakeIssuer, *httptest.Server) 
 		t.Fatal(err)
 	}
 	iss := &fakeIssuer{t: t, ca: ca, caKey: caKey, gen: 4}
-	srv := httptest.NewTLSServer(iss)
+	srv := httptest.NewUnstartedServer(iss)
+	srv.TLS = &tls.Config{ClientAuth: tls.RequestClientCert}
+	srv.StartTLS()
 	caFile := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o644); err != nil {
 		t.Fatal(err)
@@ -107,8 +130,15 @@ func TestRenewCredentialSwapsCredentialAndSchedulesNext(t *testing.T) {
 	if r.bearer != "wkmt_new" || r.generation != 5 || iss.calls != 1 || r.w.credRenewed.Load() != 1 || r.w.credRenewFailed.Load() != 0 {
 		t.Fatalf("bearer %q generation %d calls %d renewed %d failed %d", r.bearer, r.generation, iss.calls, r.w.credRenewed.Load(), r.w.credRenewFailed.Load())
 	}
-	if len(r.client.Transport.(*http.Transport).TLSClientConfig.Certificates) != 1 {
+	if c, _ := r.creds(); len(c.Transport.(*http.Transport).TLSClientConfig.Certificates) != 1 {
 		t.Fatal("the new client has no client certificate")
+	}
+	// The renewed credential is accepted: a protocol request with the new client and token carries the new certificate (CN = runner id).
+	if st, cerr := r.post(context.Background(), "heartbeat", "/ping", map[string]string{}, nil, http.StatusNoContent); cerr != nil || st != http.StatusNoContent {
+		t.Fatalf("request with the renewed credential: status %d err %v", st, cerr)
+	}
+	if iss.peerCN != "r-1" {
+		t.Fatalf("server saw client certificate CN %q, want r-1", iss.peerCN)
 	}
 	if d := time.Until(r.nextRenew); d < 12*time.Hour || d > 13*time.Hour+time.Minute {
 		t.Fatalf("next renewal in %s, want about 13 h", d)
@@ -158,4 +188,30 @@ func TestRenewTestAfterRenewsOnce(t *testing.T) {
 	if !r.nextRenew.IsZero() {
 		t.Fatalf("a second renewal is scheduled: %s", r.nextRenew)
 	}
+}
+
+// The prober posts as another runner from its own goroutine while that runner renews; the client and token must be read
+// and swapped as one pair (run with -race: an unguarded r.client/r.bearer pair is reported here).
+func TestRenewalWhileAnotherGoroutinePostsIsRaceFree(t *testing.T) {
+	r, _, srv := newRenewFixture(t)
+	defer srv.Close()
+	r.credExpires = time.Now().Add(10 * time.Hour)
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			r.post(context.Background(), "probe", "/ping", map[string]string{}, nil, http.StatusNoContent)
+		}
+	}()
+	for i := 0; i < 3; i++ {
+		r.renewCredential(context.Background())
+	}
+	close(stop)
+	<-done
 }
