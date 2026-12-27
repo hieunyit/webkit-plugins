@@ -66,7 +66,7 @@ func (f *settingFixture) binding(runner uuid.UUID, kind string) {
 	entry := `{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1"}`
 	capabilities, profile := []string{managedScriptCapability}, `{"interpreters":["bash"],"accounts":["app"],"root":true}`
 	switch kind {
-	case "plain": // says it does not offer root
+	case "plain": // never opted in to root: no root member
 		profile = `{"interpreters":["bash"],"accounts":["app"]}`
 	case "root": // marks the catalog entry as root
 		entry = strings.TrimSuffix(entry, "}") + `,"root":true}`
@@ -74,6 +74,10 @@ func (f *settingFixture) binding(runner uuid.UUID, kind string) {
 	case "marks_none": // opted in to root, can mark, and did not mark this entry
 		capabilities = append(capabilities, catalogRootCapability)
 	case "unreported": // opted in to root, too old to mark entries
+	case "unreported_root_off": // opted in, too old to mark, root scripts not offered now (root directory refused)
+		profile = `{"interpreters":["bash"],"accounts":["app"],"root":false}`
+	case "no_profile": // a current runner stepped down for a server before the slots protocol
+		profile = `{}`
 	default:
 		f.t.Fatalf("binding kind %q", kind)
 	}
@@ -134,6 +138,8 @@ func TestSelfApprovalSettingApproveMatrix(t *testing.T) {
 		{"catalog on a root machine that marks other entries", "marks_none", "", false},
 		{"root catalog", "root", "", true},
 		{"unreported root", "unreported", "", true},
+		{"unreported with root false", "unreported_root_off", "", true},
+		{"empty profile", "no_profile", "", false}, // the documented window: nothing is known about root
 	}
 	for _, setting := range selfApprovalValues {
 		f.set(setting)
@@ -174,7 +180,7 @@ func TestSelfApprovalSettingApproveMatrix(t *testing.T) {
 func TestSelfApprovalSettingAnyRootTarget(t *testing.T) {
 	f := newSettingFixture(t)
 	f.set(selfApprovalForbiddenPrivileged)
-	for _, kind := range []string{"root", "unreported"} {
+	for _, kind := range []string{"root", "unreported", "unreported_root_off"} {
 		f.binding(f.runner, "plain")
 		other := f.secondRunner(kind)
 		job, _ := f.call("create_job", f.owner, uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Slug: "fan-" + kind, CatalogID: "system-check", CatalogVersion: "1",
@@ -302,6 +308,41 @@ func TestSelfApprovalSettingWrites(t *testing.T) {
 		if a.Code == "cronhub.settings" && (!slices.Contains(a.Fields, "self_approval") || !slices.Contains(a.Fields, "previous_self_approval")) {
 			t.Fatalf("settings audit fields = %v", a.Fields)
 		}
+	}
+}
+
+// The first write of a workspace's settings (If-Match "v0") stores the value and audits it against the default.
+func TestSelfApprovalSettingFirstWrite(t *testing.T) {
+	f := newSettingFixture(t)
+	f.exec(`DELETE FROM cronhub.scope_settings WHERE scope_id=$1`, f.scope)
+	f.binding(f.runner, "plain")
+	f.audit.entries = nil
+	value := selfApprovalForbidden
+	f.call("settings", f.owner, uuid.Nil, uuid.Nil, `"v0"`, changeRequest{CatalogID: "system-check", CatalogVersion: "1", PolicyID: "standard", PolicyVersion: "1", SelfApproval: &value, Reason: "t"}, 200)
+	if v, version := f.stored(); v != selfApprovalForbidden || version != 1 {
+		t.Fatalf("stored %q v%d", v, version)
+	}
+	if e := f.audit.entries[len(f.audit.entries)-1]; e.Action != "cronhub.settings" || e.Changes["previous_self_approval"] != selfApprovalAllowed || e.Changes["self_approval"] != selfApprovalForbidden {
+		t.Fatalf("audit %s %v", e.Action, e.Changes)
+	}
+	job := f.draft(f.owner)
+	f.approve(f.owner, job, 409)
+	if _, _, n := f.approval(*job.Revision); n != 0 {
+		t.Fatal("approval written")
+	}
+}
+
+// A script revision read names the author of the pinned version: the UI needs it to tell who may approve.
+func TestScriptRevisionReadsVersionAuthor(t *testing.T) {
+	f := newSettingFixture(t)
+	f.binding(f.runner, "plain")
+	job := f.scriptDraft(f.owner, f.scriptVersion(), "app")
+	var author string
+	if err := f.db.QueryRow(t.Context(), "SELECT d.to_jsonb->'script'->>'version_created_by' FROM ("+jobRevisionDetail+") d", f.scope, job.ID, *job.Revision).Scan(&author); err != nil {
+		t.Fatal(err)
+	}
+	if author != f.scriptAuthor.String() {
+		t.Fatalf("version_created_by = %q, want the script author %s", author, f.scriptAuthor)
 	}
 }
 

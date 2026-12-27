@@ -876,6 +876,12 @@ func TestScriptHardeningWithPostgres(t *testing.T) {
 	b := scriptBody("jobfield", "echo ok\n")
 	b["mode"] = "manual"
 	e.expect(e.write("create_script", uuid.Nil, 0, "", b, 422), 422, "validation_failed")
+	b = scriptBody("settingfield", "echo ok\n")
+	b["self_approval"] = "forbidden"
+	r := e.expect(e.write("create_script", uuid.Nil, 0, "", b, 422), 422, "validation_failed")
+	if got := r.json["errors"].([]any)[0].(map[string]any)["pointer"]; got != "/self_approval" {
+		t.Errorf("self_approval on a script operation: pointer %v", got)
+	}
 	s := e.create("ok", "echo 1\n")
 	e.write("archive_script", s.ID, 0, `"v1"`, map[string]any{"reason": "r", "env": "prod"}, 422)
 	// A non-canonical script id on the versions list is refused.

@@ -70,8 +70,10 @@ async function apply(value: string) {
   requestRaw.mockImplementation(async () => ({ data: { id: 's', version: 8 } }));
   await typeInto(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!, 'rule');
   await click(document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!);
-  await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
-  return { dialog, call: requestRaw.mock.calls.find((c) => c[1].method === 'PATCH')! };
+  const confirm = document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!;
+  const danger = confirm.className.includes('wk-danger');
+  await click(confirm);
+  return { dialog, danger, call: requestRaw.mock.calls.find((c) => c[1].method === 'PATCH')! };
 }
 
 describe('SettingsTab second-person approval', () => {
@@ -88,16 +90,18 @@ describe('SettingsTab second-person approval', () => {
     expect(approvalSelect()!.value).toBe('allowed');
     const applyButton = button('settings.applyApproval');
     expect(applyButton.disabled || applyButton.getAttribute('aria-disabled') === 'true').toBe(true);
-    const { dialog, call } = await apply('forbidden');
+    const { dialog, danger, call } = await apply('forbidden');
     expect(dialog).not.toContain('settings.approvalLoosened');
+    expect(danger).toBe(false);
     expect(call[1]).toMatchObject({ ifMatch: '"v7"', body: { self_approval: 'forbidden', reason: 'rule', catalog_id: 'backup' } });
     expect(call[1].body.max_run_cap_seconds).toBeUndefined();
   });
 
-  it('warns when the rule is loosened', async () => {
+  it('warns when the rule is loosened, with a danger confirm button', async () => {
     await renderWith('forbidden', ['cronhub:manage']);
-    const { dialog, call } = await apply('forbidden_privileged');
+    const { dialog, danger, call } = await apply('forbidden_privileged');
     expect(dialog).toContain('settings.approvalLoosened');
+    expect(danger).toBe(true);
     expect(call[1].body.self_approval).toBe('forbidden_privileged');
   });
 });

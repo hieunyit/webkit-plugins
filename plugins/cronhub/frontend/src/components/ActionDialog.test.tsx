@@ -1,6 +1,7 @@
 /// <reference types="vitest/globals" />
+import { QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@hieunyit/webkit-core';
-import { click, flush, mount, typeInto } from '../testing/harness';
+import { act, click, flush, mount, typeInto } from '../testing/harness';
 import { ActionDialog, type ActionSpec } from './ActionDialog';
 
 const requestRaw = vi.fn();
@@ -66,6 +67,22 @@ describe('ActionDialog', () => {
     await flush();
     expect(document.body.textContent).toContain('cronhub:errors.independentApproval');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('reads the current approval setting when an approval opens, even if a fresh copy is cached', async () => {
+    requestRaw.mockImplementation(async (path: string) => (path.includes('/revisions/')
+      ? { data: { task_kind: 'catalog', target_ids: [], created_by: 'someone', max_run_seconds: 3600, concurrency_policy: 'skip' } }
+      : { data: {} }));
+    const approve: ActionSpec = {
+      title: 'Approve', target: ['Job nightly'], confirmLabel: 'DoApprove', danger: false, confirm: true, approving: true,
+      revision: { jobId: 'j1', revisionId: 'r1' }, build: (reason) => ({ kind: 'approveRevision', id: 'j1', version: 4, revisionId: 'r1', reason }),
+    };
+    const view = await mount(<ActionDialog spec={null} onClose={() => undefined} />);
+    view.client.setDefaultOptions({ queries: { retry: false, staleTime: 60_000 } });
+    view.client.setQueryData(['cronhub', 'settings', '11111111-1111-4111-8111-111111111111'], { version: 1, self_approval: 'allowed' });
+    await act(async () => { view.root.render(<QueryClientProvider client={view.client}><ActionDialog spec={approve} onClose={() => undefined} /></QueryClientProvider>); });
+    await flush();
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/settings')).toBe(true);
   });
 
   it.each([
