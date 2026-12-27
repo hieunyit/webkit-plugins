@@ -22,10 +22,14 @@ import (
 //
 // The server builds every machine reply as a map[string]any with keys added conditionally (capability gated), not as
 // a named struct, so there is no struct type to reflect over. Instead the test reads the backend's own source with
-// go/parser and collects, per reply, the string keys of the map literals and of the `name["key"] = ...` assignments
-// that build it. The result is the union of every key the server can send, which is what the OpenAPI schema lists
-// (optional members included). A new key in any of these builders, or a new property in the schema, fails here until
-// both agree.
+// go/parser and collects, per reply, the string keys of the map literals (selected by a marker key) and of the
+// `name["key"] = ...` assignments to the listed variables in the named builder functions. The union is every key those
+// builders can send, which is what the OpenAPI schema lists (optional members included).
+//
+// Limits: only the listed functions are read. A key added in a helper not listed here, through another variable, or
+// computed rather than a string literal is not seen. What is guarded is the listed builders' literals: a map literal
+// there that no source selects fails (unaccounted), unless it is a known non-reply literal in nonReplyLiterals, so a
+// new return path in those functions cannot slip through. A new key assigned to an unlisted variable is not caught.
 
 type serverSource struct {
 	file string
@@ -41,6 +45,14 @@ type serverReply struct {
 	schema  string
 	item    string // property whose array items are the schema (the batch envelope's attempts); empty: the schema itself
 	sources []serverSource
+}
+
+// nonReplyLiterals are the map literals of the builder functions that are not part of a reply: audit notes and an
+// empty default. Keyed by file, function and the sorted keys joined by a comma.
+var nonReplyLiterals = map[string]bool{
+	"control_local.go localReport catalog_root,run_as": true, // audit note extra
+	"control_local.go localReport ":                    true, // audit note extra, filled later
+	"scripts_runtime.go fields ":                       true, // empty default of arguments
 }
 
 var scriptFields = serverSource{file: "scripts_runtime.go", fn: "fields", marker: "task_kind", idents: []string{"out"}}
@@ -64,9 +76,10 @@ func serverReplies() []serverReply {
 		{name: "local sync", schema: "LocalSyncReply", sources: []serverSource{{file: "control_local.go", fn: "localSync", marker: "server_time"}}},
 		{name: "local grant", schema: "LocalGrant", sources: []serverSource{
 			{file: "control_local.go", fn: "localGrant", marker: "state", idents: []string{"g"}},
+			{file: "control_local.go", fn: "localSync", marker: "state"}, // the stop grant of a held job the center does not know
 			scriptFields,
 		}},
-		{name: "local report", schema: "LocalReportReply", sources: []serverSource{{file: "control_local.go", fn: "localReport", marker: "execution_id"}}},
+		{name: "local report", schema: "LocalReportReply", sources: []serverSource{{file: "control_local.go", fn: "localReport", marker: "status"}}},
 	}
 }
 
@@ -157,6 +170,39 @@ func sourceKeys(t *testing.T, src serverSource) map[string]bool {
 	return keys
 }
 
+// mapLiterals lists the key sets of every map[string]any literal in the named function.
+func mapLiterals(t *testing.T, file, fn string) []map[string]bool {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]bool
+	for _, d := range f.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Name.Name != fn {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CompositeLit); ok {
+				if _, isMap := c.Type.(*ast.MapType); isMap {
+					lit := map[string]bool{}
+					for _, e := range c.Elts {
+						if kv, ok := e.(*ast.KeyValueExpr); ok {
+							if k, ok := stringLit(kv.Key); ok {
+								lit[k] = true
+							}
+						}
+					}
+					out = append(out, lit)
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
 func stringLit(e ast.Expr) (string, bool) {
 	b, ok := e.(*ast.BasicLit)
 	if !ok || b.Kind != token.STRING {
@@ -203,16 +249,44 @@ func TestServerRepliesMatchOpenAPIContract(t *testing.T) {
 			}
 			for k := range sent {
 				if !declared[k] {
-					t.Errorf("%s: the server may send %q, which OpenAPI %s does not list (a runner decodes strictly and would refuse the reply)", c.name, k, c.schema)
+					t.Errorf("%s: the server (%s %s) may send %q, which OpenAPI %s does not list (a runner decodes strictly and would refuse the reply)", c.name, c.sources[0].file, c.sources[0].fn, k, c.schema)
 				}
 			}
 		})
 	}
 }
 
+// Every map literal of a builder function is either selected by a source of some reply or a known non-reply literal.
+func TestServerReplyBuildersHaveNoUnaccountedLiteralsContract(t *testing.T) {
+	markers := map[[2]string][]string{}
+	for _, c := range serverReplies() {
+		for _, src := range c.sources {
+			k := [2]string{src.file, src.fn}
+			markers[k] = append(markers[k], src.marker)
+		}
+	}
+	for k, ms := range markers {
+		for _, lit := range mapLiterals(t, k[0], k[1]) {
+			selected := false
+			var names []string
+			for n := range lit {
+				names = append(names, n)
+				if slices.Contains(ms, n) {
+					selected = true
+				}
+			}
+			sort.Strings(names)
+			id := k[0] + " " + k[1] + " " + strings.Join(names, ",")
+			if !selected && !nonReplyLiterals[id] {
+				t.Errorf("%s: a map literal {%s} is neither a reply source of the contract nor in nonReplyLiterals; add it to serverReplies or the allowlist", k[1], strings.Join(names, ","))
+			}
+		}
+	}
+}
+
 // The extractor reads real source; this proves the reading on a known file: it must see both a literal key and a
 // conditional assignment of the check reply.
-func TestServerReplyKeyExtractorSeesConditionalKeys(t *testing.T) {
+func TestServerReplyKeyExtractorContract(t *testing.T) {
 	got := sourceKeys(t, serverSource{file: "control_machine.go", fn: "machineAttempt", marker: "canceled", idents: []string{"reply"}})
 	for _, k := range []string{"canceled", "expires_at", "cancel_requested"} {
 		if !got[k] {
