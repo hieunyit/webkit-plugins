@@ -1,0 +1,599 @@
+----
+time->Sun Dec 27 05:52:40 2026
+type=PROCTITLE msg=audit(1798350760.953:423): proctitle=73797374656D642D746D7066696C6573002D2D636C65616E
+type=SYSCALL msg=audit(1798350760.953:423): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffe1080a7f4 items=0 ppid=1 pid=4777 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-tmpfile" exe="/usr/bin/systemd-tmpfiles" subj=system_u:system_r:systemd_tmpfiles_t:s0 key=(null)
+type=AVC msg=audit(1798350760.953:423): avc:  denied  { net_admin } for  pid=4777 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:54:40 2026
+type=PROCTITLE msg=audit(1798350880.447:430): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798350880.447:430): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=5607c2a4b121 a2=a0042 a3=1a4 items=0 ppid=4997 pid=5247 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798350880.447:430): avc:  denied  { write } for  pid=5247 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:54:40 2026
+type=PROCTITLE msg=audit(1798350880.492:431): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798350880.492:431): arch=c000003e syscall=93 success=no exit=-13 a0=4 a1=0 a2=0 a3=0 items=0 ppid=4997 pid=5247 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798350880.492:431): avc:  denied  { setattr } for  pid=5247 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:54:40 2026
+type=PROCTITLE msg=audit(1798350880.498:432): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798350880.498:432): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=5607c2a7ad88 a2=a0042 a3=1a4 items=0 ppid=4997 pid=5247 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798350880.498:432): avc:  denied  { write } for  pid=5247 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:54:40 2026
+type=PROCTITLE msg=audit(1798350880.518:433): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798350880.518:433): arch=c000003e syscall=93 success=no exit=-13 a0=5 a1=0 a2=0 a3=0 items=0 ppid=4997 pid=5247 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798350880.518:433): avc:  denied  { setattr } for  pid=5247 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:12:57 2026
+type=PROCTITLE msg=audit(1798351977.079:1122): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798351977.079:1122): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798351977.079:1122): cwd="/"
+type=EXECVE msg=audit(1798351977.079:1122): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798351977.079:1122): arch=c000003e syscall=59 success=yes exit=0 a0=7fa5ee5f004a a1=7ffe77973fb0 a2=7fa5ee5ff060 a3=7fa5ef21d008 items=1 ppid=7352 pid=7354 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798351977.079:1122): avc:  denied  { siginh } for  pid=7354 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798351977.079:1122): avc:  denied  { rlimitinh } for  pid=7354 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798351977.079:1122): avc:  denied  { noatsecure } for  pid=7354 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:12:57 2026
+type=PROCTITLE msg=audit(1798351977.759:1128): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798351977.759:1128): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fa5ee7bdefa a2=80000 a3=0 items=0 ppid=1089 pid=7352 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=8 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798351977.759:1128): avc:  denied  { read } for  pid=7352 comm="sshd-session" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:12:59 2026
+type=PROCTITLE msg=audit(1798351979.386:1129): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798351979.386:1129): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffca00da544 items=0 ppid=1 pid=7356 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798351979.386:1129): avc:  denied  { net_admin } for  pid=7356 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:12:59 2026
+type=PROCTITLE msg=audit(1798351979.388:1130): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798351979.388:1130): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffca00da544 items=0 ppid=1 pid=7356 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798351979.388:1130): avc:  denied  { net_admin } for  pid=7356 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:13:00 2026
+type=PROCTITLE msg=audit(1798351980.081:1132): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798351980.081:1132): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798351980.081:1132): arch=c000003e syscall=59 success=yes exit=0 a0=7ff398b8b04a a1=7fff6cfda3c0 a2=7ff398b9a060 a3=7ff399d9e100 items=0 ppid=7357 pid=7358 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798351980.081:1132): avc:  denied  { siginh } for  pid=7358 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:13:00 2026
+type=PROCTITLE msg=audit(1798351980.512:1137): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798351980.512:1137): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7ff3997bdefa a2=80000 a3=0 items=0 ppid=1 pid=7357 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=9 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798351980.512:1137): avc:  denied  { read } for  pid=7357 comm="(systemd)" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:13:00 2026
+type=PROCTITLE msg=audit(1798351980.623:1139): proctitle="(systemd)"
+type=EXECVE msg=audit(1798351980.623:1139): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798351980.623:1139): arch=c000003e syscall=59 success=yes exit=0 a0=565528cf1b90 a1=565528c03f90 a2=565528b7f430 a3=7ff3996ffe7b items=0 ppid=1 pid=7357 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=9 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798351980.623:1139): avc:  denied  { siginh } for  pid=7357 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:16:00 2026
+type=PROCTITLE msg=audit(1798352160.384:1172): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798352160.384:1172): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352160.384:1172): cwd="/"
+type=EXECVE msg=audit(1798352160.384:1172): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352160.384:1172): arch=c000003e syscall=59 success=yes exit=0 a0=7ff99713204a a1=7ffcce33cc70 a2=7ff997141060 a3=7ff997b3f008 items=1 ppid=7411 pid=7413 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352160.384:1172): avc:  denied  { siginh } for  pid=7413 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352160.384:1172): avc:  denied  { rlimitinh } for  pid=7413 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352160.384:1172): avc:  denied  { noatsecure } for  pid=7413 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:16:01 2026
+type=PROCTITLE msg=audit(1798352161.037:1178): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798352161.037:1178): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7ff996fbdefa a2=80000 a3=0 items=0 ppid=1089 pid=7411 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=10 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352161.037:1178): avc:  denied  { read } for  pid=7411 comm="sshd-session" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:16:02 2026
+type=PROCTITLE msg=audit(1798352162.273:1179): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798352162.273:1179): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffcf8634954 items=0 ppid=1 pid=7415 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798352162.273:1179): avc:  denied  { net_admin } for  pid=7415 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:16:02 2026
+type=PROCTITLE msg=audit(1798352162.283:1180): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798352162.283:1180): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffcf8634954 items=0 ppid=1 pid=7415 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798352162.283:1180): avc:  denied  { net_admin } for  pid=7415 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:16:03 2026
+type=PROCTITLE msg=audit(1798352163.522:1182): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798352163.522:1182): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352163.522:1182): arch=c000003e syscall=59 success=yes exit=0 a0=7ff398b8b04a a1=7fff6cfda3c0 a2=7ff398b9a060 a3=7ff399d9e100 items=0 ppid=7416 pid=7417 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798352163.522:1182): avc:  denied  { siginh } for  pid=7417 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:16:03 2026
+type=PROCTITLE msg=audit(1798352163.970:1187): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798352163.970:1187): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7ff3997bdefa a2=80000 a3=0 items=0 ppid=1 pid=7416 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=11 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798352163.970:1187): avc:  denied  { read } for  pid=7416 comm="(systemd)" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:16:04 2026
+type=PROCTITLE msg=audit(1798352164.064:1189): proctitle="(systemd)"
+type=EXECVE msg=audit(1798352164.064:1189): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798352164.064:1189): arch=c000003e syscall=59 success=yes exit=0 a0=565528b04fe0 a1=565528ae5950 a2=565528d395b0 a3=7ff3996ffe7b items=0 ppid=1 pid=7416 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=11 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352164.064:1189): avc:  denied  { siginh } for  pid=7416 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:16:14 2026
+type=PROCTITLE msg=audit(1798352174.779:1205): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798352174.779:1205): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352174.779:1205): cwd="/"
+type=EXECVE msg=audit(1798352174.779:1205): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352174.779:1205): arch=c000003e syscall=59 success=yes exit=0 a0=7f94df3fd04a a1=7ffd6cad08c0 a2=7f94df40c060 a3=7f94df6c9008 items=1 ppid=7427 pid=7440 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352174.779:1205): avc:  denied  { siginh } for  pid=7440 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352174.779:1205): avc:  denied  { rlimitinh } for  pid=7440 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352174.779:1205): avc:  denied  { noatsecure } for  pid=7440 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:16:15 2026
+type=PROCTITLE msg=audit(1798352175.677:1211): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798352175.677:1211): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f94debbdefa a2=80000 a3=0 items=0 ppid=1089 pid=7427 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=12 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352175.677:1211): avc:  denied  { read } for  pid=7427 comm="sshd-session" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:16:33 2026
+type=PROCTITLE msg=audit(1798352193.743:1249): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798352193.743:1249): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352193.743:1249): cwd="/"
+type=EXECVE msg=audit(1798352193.743:1249): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352193.743:1249): arch=c000003e syscall=59 success=yes exit=0 a0=7fe4ea73204a a1=7ffc7b994c80 a2=7fe4ea741060 a3=7fe4eb141008 items=1 ppid=7490 pid=7494 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352193.743:1249): avc:  denied  { siginh } for  pid=7494 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352193.743:1249): avc:  denied  { rlimitinh } for  pid=7494 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352193.743:1249): avc:  denied  { noatsecure } for  pid=7494 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:16:34 2026
+type=PROCTITLE msg=audit(1798352194.365:1255): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798352194.365:1255): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fe4ea5bdefa a2=80000 a3=0 items=0 ppid=1089 pid=7490 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=13 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352194.365:1255): avc:  denied  { read } for  pid=7490 comm="sshd-session" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:20:14 2026
+type=PROCTITLE msg=audit(1798352414.913:16): proctitle=2F7573722F62696E2F646275732D62726F6B65722D6C61756E6368002D2D73636F70650073797374656D002D2D6175646974
+type=SYSCALL msg=audit(1798352414.913:16): arch=c000003e syscall=54 success=no exit=-1 a0=8 a1=1 a2=20 a3=7ffec5acbd74 items=0 ppid=1 pid=736 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="dbus-broker-lau" exe="/usr/bin/dbus-broker-launch" subj=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352414.913:16): avc:  denied  { net_admin } for  pid=736 comm="dbus-broker-lau" capability=12  scontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:20:14 2026
+type=PROCTITLE msg=audit(1798352414.980:17): proctitle=2F7573722F62696E2F646275732D62726F6B65722D6C61756E6368002D2D73636F70650073797374656D002D2D6175646974
+type=SYSCALL msg=audit(1798352414.980:17): arch=c000003e syscall=54 success=no exit=-1 a0=8 a1=1 a2=21 a3=7ffec5acbdc4 items=0 ppid=1 pid=736 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="dbus-broker-lau" exe="/usr/bin/dbus-broker-launch" subj=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352414.980:17): avc:  denied  { net_admin } for  pid=736 comm="dbus-broker-lau" capability=12  scontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:20:14 2026
+type=PROCTITLE msg=audit(1798352414.999:18): proctitle=2F7573722F62696E2F646275732D62726F6B65722D6C61756E6368002D2D73636F70650073797374656D002D2D6175646974
+type=SYSCALL msg=audit(1798352414.999:18): arch=c000003e syscall=54 success=no exit=-1 a0=8 a1=1 a2=20 a3=7ffec5acbdd4 items=0 ppid=1 pid=736 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="dbus-broker-lau" exe="/usr/bin/dbus-broker-launch" subj=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352414.999:18): avc:  denied  { net_admin } for  pid=736 comm="dbus-broker-lau" capability=12  scontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:20:16 2026
+type=PROCTITLE msg=audit(1798352416.104:24): proctitle=2F7573722F62696E2F646275732D62726F6B65722D6C61756E6368002D2D73636F70650073797374656D002D2D6175646974
+type=SYSCALL msg=audit(1798352416.104:24): arch=c000003e syscall=54 success=no exit=-1 a0=9 a1=1 a2=21 a3=7ffec5acbb54 items=0 ppid=1 pid=736 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="dbus-broker-lau" exe="/usr/bin/dbus-broker-launch" subj=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352416.104:24): avc:  denied  { net_admin } for  pid=736 comm="dbus-broker-lau" capability=12  scontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:20:16 2026
+type=PROCTITLE msg=audit(1798352416.132:25): proctitle=2F7573722F62696E2F646275732D62726F6B65722D6C61756E6368002D2D73636F70650073797374656D002D2D6175646974
+type=SYSCALL msg=audit(1798352416.132:25): arch=c000003e syscall=54 success=no exit=-1 a0=9 a1=1 a2=20 a3=7ffec5acbb64 items=0 ppid=1 pid=736 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="dbus-broker-lau" exe="/usr/bin/dbus-broker-launch" subj=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352416.132:25): avc:  denied  { net_admin } for  pid=736 comm="dbus-broker-lau" capability=12  scontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:20:32 2026
+type=AVC msg=audit(1798352432.407:33): avc:  denied  { sys_ptrace } for  pid=610 comm="systemd-journal" capability=19  scontext=system_u:system_r:syslogd_t:s0 tcontext=system_u:system_r:syslogd_t:s0 tclass=cap_userns permissive=0
+----
+time->Sun Dec 27 06:21:48 2026
+type=PROCTITLE msg=audit(1798352508.791:42): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E74006E6F6E6500686F73746E616D65
+type=PATH msg=audit(1798352508.791:42): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352508.791:42): item=0 name="/usr/bin/bash" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352508.791:42): cwd="/"
+type=EXECVE msg=audit(1798352508.791:42): argc=4 a0="/usr/bin/bash" a1="/usr/lib/NetworkManager/dispatcher.d/11-dhclient" a2="none" a3="hostname"
+type=SYSCALL msg=audit(1798352508.791:42): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0016fa0 a1=7ffc837a98c0 a2=55aab0010e50 a3=0 items=2 ppid=905 pid=916 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352508.791:42): avc:  denied  { siginh } for  pid=916 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352508.791:42): avc:  denied  { rlimitinh } for  pid=916 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352508.791:42): avc:  denied  { read write } for  pid=916 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352508.791:42): avc:  denied  { read write } for  pid=916 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352508.791:42): avc:  denied  { noatsecure } for  pid=916 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:50 2026
+type=PROCTITLE msg=audit(1798352510.320:44): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E74006E6F6E6500686F73746E616D65
+type=SYSCALL msg=audit(1798352510.320:44): arch=c000003e syscall=262 success=no exit=-13 a0=ffffff9c a1=5653b2346850 a2=7fff484183a0 a3=0 items=0 ppid=905 pid=916 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352510.320:44): avc:  denied  { search } for  pid=916 comm="11-dhclient" name="dhcp" dev="vda4" ino=25165971 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:object_r:dhcp_etc_t:s0 tclass=dir permissive=0
+----
+time->Sun Dec 27 06:21:50 2026
+type=PROCTITLE msg=audit(1798352510.453:45): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D64686370006E6F6E6500686F73746E616D65
+type=PATH msg=audit(1798352510.453:45): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352510.453:45): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352510.453:45): cwd="/"
+type=EXECVE msg=audit(1798352510.453:45): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp" a2="none" a3="hostname"
+type=SYSCALL msg=audit(1798352510.453:45): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0016fe0 a1=7ffc837a9bc0 a2=55aab0010e50 a3=0 items=2 ppid=905 pid=920 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-dhcp" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352510.453:45): avc:  denied  { siginh } for  pid=920 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352510.453:45): avc:  denied  { rlimitinh } for  pid=920 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352510.453:45): avc:  denied  { read write } for  pid=920 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352510.453:45): avc:  denied  { read write } for  pid=920 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352510.453:45): avc:  denied  { noatsecure } for  pid=920 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:52 2026
+type=PROCTITLE msg=audit(1798352512.948:47): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6F6E6F66666C696E65006E6F6E6500686F73746E616D65
+type=PATH msg=audit(1798352512.948:47): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352512.948:47): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352512.948:47): cwd="/"
+type=EXECVE msg=audit(1798352512.948:47): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-onoffline" a2="none" a3="hostname"
+type=SYSCALL msg=audit(1798352512.948:47): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0016e60 a1=7ffc837a9bc0 a2=55aab0010e50 a3=0 items=2 ppid=905 pid=930 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-onoff" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352512.948:47): avc:  denied  { siginh } for  pid=930 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352512.948:47): avc:  denied  { rlimitinh } for  pid=930 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352512.948:47): avc:  denied  { read write } for  pid=930 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352512.948:47): avc:  denied  { read write } for  pid=930 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352512.948:47): avc:  denied  { noatsecure } for  pid=930 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:55 2026
+type=PROCTITLE msg=audit(1798352515.020:49): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E740000636F6E6E65637469766974792D6368616E6765
+type=PATH msg=audit(1798352515.020:49): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352515.020:49): item=0 name="/usr/bin/bash" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352515.020:49): cwd="/"
+type=EXECVE msg=audit(1798352515.020:49): argc=4 a0="/usr/bin/bash" a1="/usr/lib/NetworkManager/dispatcher.d/11-dhclient" a2="" a3="connectivity-change"
+type=SYSCALL msg=audit(1798352515.020:49): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0017ed0 a1=7ffc837a9bc0 a2=7f9af4006f70 a3=0 items=2 ppid=905 pid=931 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352515.020:49): avc:  denied  { siginh } for  pid=931 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352515.020:49): avc:  denied  { rlimitinh } for  pid=931 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352515.020:49): avc:  denied  { read write } for  pid=931 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352515.020:49): avc:  denied  { read write } for  pid=931 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352515.020:49): avc:  denied  { noatsecure } for  pid=931 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:55 2026
+type=PROCTITLE msg=audit(1798352515.883:50): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E740000636F6E6E65637469766974792D6368616E6765
+type=SYSCALL msg=audit(1798352515.883:50): arch=c000003e syscall=262 success=no exit=-13 a0=ffffff9c a1=563f296f4980 a2=7ffc77975ec0 a3=0 items=0 ppid=905 pid=931 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352515.883:50): avc:  denied  { search } for  pid=931 comm="11-dhclient" name="dhcp" dev="vda4" ino=25165971 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:object_r:dhcp_etc_t:s0 tclass=dir permissive=0
+----
+time->Sun Dec 27 06:21:55 2026
+type=PROCTITLE msg=audit(1798352515.932:51): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D646863700000636F6E6E65637469766974792D6368616E6765
+type=PATH msg=audit(1798352515.932:51): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352515.932:51): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352515.932:51): cwd="/"
+type=EXECVE msg=audit(1798352515.932:51): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp" a2="" a3="connectivity-change"
+type=SYSCALL msg=audit(1798352515.932:51): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0018100 a1=7ffc837a9bc0 a2=7f9af4006f70 a3=0 items=2 ppid=905 pid=934 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-dhcp" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352515.932:51): avc:  denied  { siginh } for  pid=934 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352515.932:51): avc:  denied  { rlimitinh } for  pid=934 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352515.932:51): avc:  denied  { read write } for  pid=934 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352515.932:51): avc:  denied  { read write } for  pid=934 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352515.932:51): avc:  denied  { noatsecure } for  pid=934 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:57 2026
+type=PROCTITLE msg=audit(1798352517.677:52): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6F6E6F66666C696E650000636F6E6E65637469766974792D6368616E6765
+type=PATH msg=audit(1798352517.677:52): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352517.677:52): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352517.677:52): cwd="/"
+type=EXECVE msg=audit(1798352517.677:52): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-onoffline" a2="" a3="connectivity-change"
+type=SYSCALL msg=audit(1798352517.677:52): arch=c000003e syscall=59 success=yes exit=0 a0=55aab00061b0 a1=7ffc837a9bc0 a2=7f9af4006f70 a3=0 items=2 ppid=905 pid=937 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-onoff" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352517.677:52): avc:  denied  { siginh } for  pid=937 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352517.677:52): avc:  denied  { rlimitinh } for  pid=937 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352517.677:52): avc:  denied  { read write } for  pid=937 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352517.677:52): avc:  denied  { read write } for  pid=937 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352517.677:52): avc:  denied  { noatsecure } for  pid=937 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:58 2026
+type=PROCTITLE msg=audit(1798352518.491:53): proctitle=2F7573722F62696E2F6368726F6E7963006F6E6F66666C696E65
+type=PATH msg=audit(1798352518.491:53): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352518.491:53): cwd="/"
+type=EXECVE msg=audit(1798352518.491:53): argc=2 a0="/usr/bin/chronyc" a1="onoffline"
+type=SYSCALL msg=audit(1798352518.491:53): arch=c000003e syscall=59 success=yes exit=0 a0=5571e976a5e0 a1=5571e976a310 a2=5571e976ab50 a3=1b6 items=1 ppid=937 pid=940 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352518.491:53): avc:  denied  { siginh } for  pid=940 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352518.491:53): avc:  denied  { rlimitinh } for  pid=940 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352518.491:53): avc:  denied  { noatsecure } for  pid=940 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:21:59 2026
+type=PROCTITLE msg=audit(1798352519.519:54): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E7400657468300064686370342D6368616E6765
+type=PATH msg=audit(1798352519.519:54): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352519.519:54): item=0 name="/usr/bin/bash" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352519.519:54): cwd="/"
+type=EXECVE msg=audit(1798352519.519:54): argc=4 a0="/usr/bin/bash" a1="/usr/lib/NetworkManager/dispatcher.d/11-dhclient" a2="eth0" a3="dhcp4-change"
+type=SYSCALL msg=audit(1798352519.519:54): arch=c000003e syscall=59 success=yes exit=0 a0=7f9af0011dc0 a1=7ffc837a9bc0 a2=55aaafffce60 a3=0 items=2 ppid=905 pid=944 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352519.519:54): avc:  denied  { siginh } for  pid=944 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352519.519:54): avc:  denied  { rlimitinh } for  pid=944 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352519.519:54): avc:  denied  { read write } for  pid=944 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352519.519:54): avc:  denied  { read write } for  pid=944 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352519.519:54): avc:  denied  { noatsecure } for  pid=944 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:00 2026
+type=PROCTITLE msg=audit(1798352520.455:55): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E7400657468300064686370342D6368616E6765
+type=SYSCALL msg=audit(1798352520.455:55): arch=c000003e syscall=262 success=no exit=-13 a0=ffffff9c a1=559298937eb0 a2=7ffc3ba4ded0 a3=0 items=0 ppid=905 pid=944 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352520.455:55): avc:  denied  { search } for  pid=944 comm="11-dhclient" name="dhcp" dev="vda4" ino=25165971 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:object_r:dhcp_etc_t:s0 tclass=dir permissive=0
+----
+time->Sun Dec 27 06:22:00 2026
+type=PROCTITLE msg=audit(1798352520.516:56): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6468637000657468300064686370342D6368616E6765
+type=PATH msg=audit(1798352520.516:56): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352520.516:56): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352520.516:56): cwd="/"
+type=EXECVE msg=audit(1798352520.516:56): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp" a2="eth0" a3="dhcp4-change"
+type=SYSCALL msg=audit(1798352520.516:56): arch=c000003e syscall=59 success=yes exit=0 a0=55aaafffe960 a1=7ffc837a9bc0 a2=55aaafffce60 a3=0 items=2 ppid=905 pid=945 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-dhcp" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352520.516:56): avc:  denied  { siginh } for  pid=945 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352520.516:56): avc:  denied  { rlimitinh } for  pid=945 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352520.516:56): avc:  denied  { read write } for  pid=945 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352520.516:56): avc:  denied  { read write } for  pid=945 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352520.516:56): avc:  denied  { noatsecure } for  pid=945 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:02 2026
+type=PROCTITLE msg=audit(1798352522.570:57): proctitle=2F7573722F62696E2F6368726F6E79630072656C6F616400736F7572636573
+type=PATH msg=audit(1798352522.570:57): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352522.570:57): cwd="/"
+type=EXECVE msg=audit(1798352522.570:57): argc=3 a0="/usr/bin/chronyc" a1="reload" a2="sources"
+type=SYSCALL msg=audit(1798352522.570:57): arch=c000003e syscall=59 success=yes exit=0 a0=55a1effadbc0 a1=55a1effadab0 a2=55a1effabc10 a3=1b6 items=1 ppid=945 pid=952 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352522.570:57): avc:  denied  { siginh } for  pid=952 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352522.570:57): avc:  denied  { rlimitinh } for  pid=952 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352522.570:57): avc:  denied  { noatsecure } for  pid=952 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:03 2026
+type=PROCTITLE msg=audit(1798352523.705:58): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6F6E6F66666C696E6500657468300064686370342D6368616E6765
+type=PATH msg=audit(1798352523.705:58): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352523.705:58): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352523.705:58): cwd="/"
+type=EXECVE msg=audit(1798352523.705:58): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-onoffline" a2="eth0" a3="dhcp4-change"
+type=SYSCALL msg=audit(1798352523.705:58): arch=c000003e syscall=59 success=yes exit=0 a0=55aab00180b0 a1=7ffc837a9bc0 a2=55aaafffce60 a3=0 items=2 ppid=905 pid=953 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-onoff" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352523.705:58): avc:  denied  { siginh } for  pid=953 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352523.705:58): avc:  denied  { rlimitinh } for  pid=953 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352523.705:58): avc:  denied  { read write } for  pid=953 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352523.705:58): avc:  denied  { read write } for  pid=953 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352523.705:58): avc:  denied  { noatsecure } for  pid=953 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:04 2026
+type=PROCTITLE msg=audit(1798352524.813:59): proctitle=2F7573722F62696E2F6368726F6E7963006F6E6F66666C696E65
+type=PATH msg=audit(1798352524.813:59): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352524.813:59): cwd="/"
+type=EXECVE msg=audit(1798352524.813:59): argc=2 a0="/usr/bin/chronyc" a1="onoffline"
+type=SYSCALL msg=audit(1798352524.813:59): arch=c000003e syscall=59 success=yes exit=0 a0=56422647bd40 a1=56422647ba70 a2=56422647c2b0 a3=1b6 items=1 ppid=953 pid=956 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352524.813:59): avc:  denied  { siginh } for  pid=956 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352524.813:59): avc:  denied  { rlimitinh } for  pid=956 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352524.813:59): avc:  denied  { noatsecure } for  pid=956 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:05 2026
+type=PROCTITLE msg=audit(1798352525.901:60): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E74006C6F007570
+type=PATH msg=audit(1798352525.901:60): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352525.901:60): item=0 name="/usr/bin/bash" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352525.901:60): cwd="/"
+type=EXECVE msg=audit(1798352525.901:60): argc=4 a0="/usr/bin/bash" a1="/usr/lib/NetworkManager/dispatcher.d/11-dhclient" a2="lo" a3="up"
+type=SYSCALL msg=audit(1798352525.901:60): arch=c000003e syscall=59 success=yes exit=0 a0=55aab000e450 a1=7ffc837a9bc0 a2=7f9af401c800 a3=0 items=2 ppid=905 pid=963 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352525.901:60): avc:  denied  { siginh } for  pid=963 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352525.901:60): avc:  denied  { rlimitinh } for  pid=963 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352525.901:60): avc:  denied  { read write } for  pid=963 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352525.901:60): avc:  denied  { read write } for  pid=963 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352525.901:60): avc:  denied  { noatsecure } for  pid=963 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:06 2026
+type=PROCTITLE msg=audit(1798352526.672:61): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E74006C6F007570
+type=SYSCALL msg=audit(1798352526.672:61): arch=c000003e syscall=262 success=no exit=-13 a0=ffffff9c a1=564bff5fc140 a2=7ffe3e4ffec0 a3=0 items=0 ppid=905 pid=963 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352526.672:61): avc:  denied  { search } for  pid=963 comm="11-dhclient" name="dhcp" dev="vda4" ino=25165971 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:object_r:dhcp_etc_t:s0 tclass=dir permissive=0
+----
+time->Sun Dec 27 06:22:06 2026
+type=PROCTITLE msg=audit(1798352526.785:62): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D64686370006C6F007570
+type=PATH msg=audit(1798352526.785:62): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352526.785:62): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352526.785:62): cwd="/"
+type=EXECVE msg=audit(1798352526.785:62): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp" a2="lo" a3="up"
+type=SYSCALL msg=audit(1798352526.785:62): arch=c000003e syscall=59 success=yes exit=0 a0=7f9af4014c00 a1=7ffc837a9bc0 a2=7f9af401c800 a3=0 items=2 ppid=905 pid=966 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-dhcp" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352526.785:62): avc:  denied  { siginh } for  pid=966 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352526.785:62): avc:  denied  { rlimitinh } for  pid=966 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352526.785:62): avc:  denied  { read write } for  pid=966 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352526.785:62): avc:  denied  { read write } for  pid=966 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352526.785:62): avc:  denied  { noatsecure } for  pid=966 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:08 2026
+type=PROCTITLE msg=audit(1798352528.281:63): proctitle=2F7573722F62696E2F6368726F6E79630072656C6F616400736F7572636573
+type=PATH msg=audit(1798352528.281:63): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352528.281:63): cwd="/"
+type=EXECVE msg=audit(1798352528.281:63): argc=3 a0="/usr/bin/chronyc" a1="reload" a2="sources"
+type=SYSCALL msg=audit(1798352528.281:63): arch=c000003e syscall=59 success=yes exit=0 a0=55811ab5a0b0 a1=55811ab59fa0 a2=55811ab58130 a3=1b6 items=1 ppid=966 pid=969 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352528.281:63): avc:  denied  { siginh } for  pid=969 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352528.281:63): avc:  denied  { rlimitinh } for  pid=969 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352528.281:63): avc:  denied  { noatsecure } for  pid=969 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:09 2026
+type=PROCTITLE msg=audit(1798352529.187:64): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6F6E6F66666C696E65006C6F007570
+type=PATH msg=audit(1798352529.187:64): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352529.187:64): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352529.187:64): cwd="/"
+type=EXECVE msg=audit(1798352529.187:64): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-onoffline" a2="lo" a3="up"
+type=SYSCALL msg=audit(1798352529.187:64): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0018010 a1=7ffc837a9bc0 a2=7f9af401c800 a3=0 items=2 ppid=905 pid=970 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-onoff" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352529.187:64): avc:  denied  { siginh } for  pid=970 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352529.187:64): avc:  denied  { rlimitinh } for  pid=970 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352529.187:64): avc:  denied  { read write } for  pid=970 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352529.187:64): avc:  denied  { read write } for  pid=970 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352529.187:64): avc:  denied  { noatsecure } for  pid=970 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:09 2026
+type=PROCTITLE msg=audit(1798352529.901:65): proctitle=2F7573722F62696E2F6368726F6E7963006F6E6F66666C696E65
+type=PATH msg=audit(1798352529.901:65): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352529.901:65): cwd="/"
+type=EXECVE msg=audit(1798352529.901:65): argc=2 a0="/usr/bin/chronyc" a1="onoffline"
+type=SYSCALL msg=audit(1798352529.901:65): arch=c000003e syscall=59 success=yes exit=0 a0=55f239d13f00 a1=55f239d13cf0 a2=55f239d14440 a3=1b6 items=1 ppid=970 pid=972 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352529.901:65): avc:  denied  { siginh } for  pid=972 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352529.901:65): avc:  denied  { rlimitinh } for  pid=972 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352529.901:65): avc:  denied  { noatsecure } for  pid=972 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:10 2026
+type=PROCTITLE msg=audit(1798352530.579:66): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E740065746830007570
+type=PATH msg=audit(1798352530.579:66): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352530.579:66): item=0 name="/usr/bin/bash" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352530.579:66): cwd="/"
+type=EXECVE msg=audit(1798352530.579:66): argc=4 a0="/usr/bin/bash" a1="/usr/lib/NetworkManager/dispatcher.d/11-dhclient" a2="eth0" a3="up"
+type=SYSCALL msg=audit(1798352530.579:66): arch=c000003e syscall=59 success=yes exit=0 a0=7f9af401e6a0 a1=7ffc837a9bc0 a2=7f9af4020800 a3=0 items=2 ppid=905 pid=973 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352530.579:66): avc:  denied  { siginh } for  pid=973 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352530.579:66): avc:  denied  { rlimitinh } for  pid=973 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352530.579:66): avc:  denied  { read write } for  pid=973 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352530.579:66): avc:  denied  { read write } for  pid=973 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352530.579:66): avc:  denied  { noatsecure } for  pid=973 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:12 2026
+type=PROCTITLE msg=audit(1798352532.059:70): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E740065746830007570
+type=SYSCALL msg=audit(1798352532.059:70): arch=c000003e syscall=262 success=no exit=-13 a0=ffffff9c a1=55ae6a2feba0 a2=7ffc62c7eba0 a3=0 items=0 ppid=905 pid=973 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352532.059:70): avc:  denied  { search } for  pid=973 comm="11-dhclient" name="dhcp" dev="vda4" ino=25165971 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:object_r:dhcp_etc_t:s0 tclass=dir permissive=0
+----
+time->Sun Dec 27 06:22:12 2026
+type=PROCTITLE msg=audit(1798352532.129:71): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D646863700065746830007570
+type=PATH msg=audit(1798352532.129:71): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352532.129:71): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352532.129:71): cwd="/"
+type=EXECVE msg=audit(1798352532.129:71): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp" a2="eth0" a3="up"
+type=SYSCALL msg=audit(1798352532.129:71): arch=c000003e syscall=59 success=yes exit=0 a0=7f9af4005d80 a1=7ffc837a9bc0 a2=7f9af4020800 a3=0 items=2 ppid=905 pid=978 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-dhcp" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352532.129:71): avc:  denied  { siginh } for  pid=978 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352532.129:71): avc:  denied  { rlimitinh } for  pid=978 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352532.129:71): avc:  denied  { read write } for  pid=978 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352532.129:71): avc:  denied  { read write } for  pid=978 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352532.129:71): avc:  denied  { noatsecure } for  pid=978 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:13 2026
+type=PROCTITLE msg=audit(1798352533.620:72): proctitle=2F7573722F62696E2F6368726F6E79630072656C6F616400736F7572636573
+type=PATH msg=audit(1798352533.620:72): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352533.620:72): cwd="/"
+type=EXECVE msg=audit(1798352533.620:72): argc=3 a0="/usr/bin/chronyc" a1="reload" a2="sources"
+type=SYSCALL msg=audit(1798352533.620:72): arch=c000003e syscall=59 success=yes exit=0 a0=55a040aaef80 a1=55a040aaee70 a2=55a040aacd40 a3=1b6 items=1 ppid=978 pid=984 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352533.620:72): avc:  denied  { siginh } for  pid=984 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352533.620:72): avc:  denied  { rlimitinh } for  pid=984 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352533.620:72): avc:  denied  { noatsecure } for  pid=984 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:14 2026
+type=PROCTITLE msg=audit(1798352534.331:73): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6F6E6F66666C696E650065746830007570
+type=PATH msg=audit(1798352534.331:73): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352534.331:73): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352534.331:73): cwd="/"
+type=EXECVE msg=audit(1798352534.331:73): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-onoffline" a2="eth0" a3="up"
+type=SYSCALL msg=audit(1798352534.331:73): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0019ba0 a1=7ffc837a9bc0 a2=7f9af4020800 a3=0 items=2 ppid=905 pid=985 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-onoff" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352534.331:73): avc:  denied  { siginh } for  pid=985 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352534.331:73): avc:  denied  { rlimitinh } for  pid=985 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352534.331:73): avc:  denied  { read write } for  pid=985 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352534.331:73): avc:  denied  { read write } for  pid=985 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352534.331:73): avc:  denied  { noatsecure } for  pid=985 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:15 2026
+type=PROCTITLE msg=audit(1798352535.230:74): proctitle=2F7573722F62696E2F6368726F6E7963006F6E6F66666C696E65
+type=PATH msg=audit(1798352535.230:74): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352535.230:74): cwd="/"
+type=EXECVE msg=audit(1798352535.230:74): argc=2 a0="/usr/bin/chronyc" a1="onoffline"
+type=SYSCALL msg=audit(1798352535.230:74): arch=c000003e syscall=59 success=yes exit=0 a0=561a784b5e70 a1=561a784b5ae0 a2=561a784b63b0 a3=1b6 items=1 ppid=985 pid=986 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352535.230:74): avc:  denied  { siginh } for  pid=986 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352535.230:74): avc:  denied  { rlimitinh } for  pid=986 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352535.230:74): avc:  denied  { noatsecure } for  pid=986 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:16 2026
+type=PROCTITLE msg=audit(1798352536.324:75): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E740000636F6E6E65637469766974792D6368616E6765
+type=PATH msg=audit(1798352536.324:75): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352536.324:75): item=0 name="/usr/bin/bash" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352536.324:75): cwd="/"
+type=EXECVE msg=audit(1798352536.324:75): argc=4 a0="/usr/bin/bash" a1="/usr/lib/NetworkManager/dispatcher.d/11-dhclient" a2="" a3="connectivity-change"
+type=SYSCALL msg=audit(1798352536.324:75): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0019ea0 a1=7ffc837a9bc0 a2=7f9af401ed00 a3=0 items=2 ppid=905 pid=988 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352536.324:75): avc:  denied  { siginh } for  pid=988 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352536.324:75): avc:  denied  { rlimitinh } for  pid=988 comm="11-dhclient" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352536.324:75): avc:  denied  { read write } for  pid=988 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352536.324:75): avc:  denied  { read write } for  pid=988 comm="11-dhclient" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352536.324:75): avc:  denied  { noatsecure } for  pid=988 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:17 2026
+type=PROCTITLE msg=audit(1798352537.144:77): proctitle=2F7573722F62696E2F62617368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F31312D6468636C69656E740000636F6E6E65637469766974792D6368616E6765
+type=SYSCALL msg=audit(1798352537.144:77): arch=c000003e syscall=262 success=no exit=-13 a0=ffffff9c a1=564b7c9c0980 a2=7ffc18da7e30 a3=0 items=0 ppid=905 pid=988 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="11-dhclient" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 key=(null)
+type=AVC msg=audit(1798352537.144:77): avc:  denied  { search } for  pid=988 comm="11-dhclient" name="dhcp" dev="vda4" ino=25165971 scontext=system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 tcontext=system_u:object_r:dhcp_etc_t:s0 tclass=dir permissive=0
+----
+time->Sun Dec 27 06:22:17 2026
+type=PROCTITLE msg=audit(1798352537.203:78): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D646863700000636F6E6E65637469766974792D6368616E6765
+type=PATH msg=audit(1798352537.203:78): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352537.203:78): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352537.203:78): cwd="/"
+type=EXECVE msg=audit(1798352537.203:78): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp" a2="" a3="connectivity-change"
+type=SYSCALL msg=audit(1798352537.203:78): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0019ee0 a1=7ffc837a9bc0 a2=7f9af401ed00 a3=0 items=2 ppid=905 pid=990 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-dhcp" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352537.203:78): avc:  denied  { siginh } for  pid=990 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352537.203:78): avc:  denied  { rlimitinh } for  pid=990 comm="20-chrony-dhcp" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352537.203:78): avc:  denied  { read write } for  pid=990 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352537.203:78): avc:  denied  { read write } for  pid=990 comm="20-chrony-dhcp" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352537.203:78): avc:  denied  { noatsecure } for  pid=990 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:18 2026
+type=PROCTITLE msg=audit(1798352538.359:79): proctitle=2F7573722F62696E2F7368002F7573722F6C69622F4E6574776F726B4D616E616765722F646973706174636865722E642F32302D6368726F6E792D6F6E6F66666C696E650000636F6E6E65637469766974792D6368616E6765
+type=PATH msg=audit(1798352538.359:79): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PATH msg=audit(1798352538.359:79): item=0 name="/usr/bin/sh" inode=8395951 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:shell_exec_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352538.359:79): cwd="/"
+type=EXECVE msg=audit(1798352538.359:79): argc=4 a0="/usr/bin/sh" a1="/usr/lib/NetworkManager/dispatcher.d/20-chrony-onoffline" a2="" a3="connectivity-change"
+type=SYSCALL msg=audit(1798352538.359:79): arch=c000003e syscall=59 success=yes exit=0 a0=55aab0016eb0 a1=7ffc837a9bc0 a2=7f9af401ed00 a3=0 items=2 ppid=905 pid=996 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="20-chrony-onoff" exe="/usr/bin/bash" subj=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352538.359:79): avc:  denied  { siginh } for  pid=996 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352538.359:79): avc:  denied  { rlimitinh } for  pid=996 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352538.359:79): avc:  denied  { read write } for  pid=996 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352538.359:79): avc:  denied  { read write } for  pid=996 comm="20-chrony-onoff" path="socket:[26620]" dev="sockfs" ino=26620 scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:init_t:s0 tclass=unix_stream_socket permissive=0
+type=AVC msg=audit(1798352538.359:79): avc:  denied  { noatsecure } for  pid=996 comm="nm-dispatcher" scontext=system_u:system_r:NetworkManager_dispatcher_t:s0 tcontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:19 2026
+type=PROCTITLE msg=audit(1798352539.186:80): proctitle=2F7573722F62696E2F6368726F6E7963006F6E6F66666C696E65
+type=PATH msg=audit(1798352539.186:80): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352539.186:80): cwd="/"
+type=EXECVE msg=audit(1798352539.186:80): argc=2 a0="/usr/bin/chronyc" a1="onoffline"
+type=SYSCALL msg=audit(1798352539.186:80): arch=c000003e syscall=59 success=yes exit=0 a0=55beab3f35e0 a1=55beab3f3310 a2=55beab3f3b50 a3=1b6 items=1 ppid=996 pid=998 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="chronyc" exe="/usr/bin/chronyc" subj=system_u:system_r:chronyc_t:s0 key=(null)
+type=AVC msg=audit(1798352539.186:80): avc:  denied  { siginh } for  pid=998 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352539.186:80): avc:  denied  { rlimitinh } for  pid=998 comm="chronyc" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+type=AVC msg=audit(1798352539.186:80): avc:  denied  { noatsecure } for  pid=998 comm="20-chrony-onoff" scontext=system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 tcontext=system_u:system_r:chronyc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:22:58 2026
+type=PROCTITLE msg=audit(1798352578.176:84): proctitle=2F62696E2F7368002D630067726570202D71202D65202263726173686B65726E656C22202D652022666164756D7022202F70726F632F636D646C696E65
+type=EXECVE msg=audit(1798352578.176:84): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D71202D65202263726173686B65726E656C22202D652022666164756D7022202F70726F632F636D646C696E65
+type=SYSCALL msg=audit(1798352578.176:84): arch=c000003e syscall=59 success=yes exit=0 a0=55e917439d10 a1=55e917458d20 a2=55e91742d1e0 a3=1 items=0 ppid=1 pid=1084 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798352578.176:84): avc:  denied  { siginh } for  pid=1084 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:23:20 2026
+type=PROCTITLE msg=audit(1798352600.081:106): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798352600.081:106): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352600.081:106): cwd="/"
+type=EXECVE msg=audit(1798352600.081:106): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352600.081:106): arch=c000003e syscall=59 success=yes exit=0 a0=7ff2e454604a a1=7ffe4af89350 a2=7ff2e4555060 a3=7ff2e4f53008 items=1 ppid=1123 pid=1148 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352600.081:106): avc:  denied  { siginh } for  pid=1148 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352600.081:106): avc:  denied  { rlimitinh } for  pid=1148 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352600.081:106): avc:  denied  { noatsecure } for  pid=1148 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:23:23 2026
+type=PROCTITLE msg=audit(1798352603.060:112): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798352603.060:112): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7ff2e43bdefa a2=80000 a3=0 items=0 ppid=1088 pid=1123 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=1 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352603.060:112): avc:  denied  { read } for  pid=1123 comm="sshd-session" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:23:28 2026
+type=PROCTITLE msg=audit(1798352608.152:113): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798352608.152:113): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffc60abf134 items=0 ppid=1 pid=1160 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798352608.152:113): avc:  denied  { net_admin } for  pid=1160 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:23:28 2026
+type=PROCTITLE msg=audit(1798352608.172:114): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798352608.172:114): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffc60abf134 items=0 ppid=1 pid=1160 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798352608.172:114): avc:  denied  { net_admin } for  pid=1160 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 06:23:31 2026
+type=PROCTITLE msg=audit(1798352611.018:116): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798352611.018:116): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352611.018:116): arch=c000003e syscall=59 success=yes exit=0 a0=7f5afe96604a a1=7fff8a29fde0 a2=7f5afe975060 a3=7f5affb9c100 items=0 ppid=1172 pid=1176 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798352611.018:116): avc:  denied  { siginh } for  pid=1176 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 06:23:32 2026
+type=PROCTITLE msg=audit(1798352612.828:121): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798352612.828:121): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f5aff5bdefa a2=80000 a3=0 items=0 ppid=1 pid=1172 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=2 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798352612.828:121): avc:  denied  { read } for  pid=1172 comm="(systemd)" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:23:33 2026
+type=PROCTITLE msg=audit(1798352613.288:123): proctitle="(systemd)"
+type=EXECVE msg=audit(1798352613.288:123): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798352613.288:123): arch=c000003e syscall=59 success=yes exit=0 a0=55e9174c6730 a1=55e917425560 a2=55e9174c4600 a3=200 items=0 ppid=1 pid=1172 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=2 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352613.288:123): avc:  denied  { siginh } for  pid=1172 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:24:17 2026
+type=PROCTITLE msg=audit(1798352657.539:145): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798352657.539:145): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798352657.539:145): cwd="/"
+type=EXECVE msg=audit(1798352657.539:145): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798352657.539:145): arch=c000003e syscall=59 success=yes exit=0 a0=7f553fccf04a a1=7ffe8b848550 a2=7f553fcde060 a3=7f55406dc008 items=1 ppid=1302 pid=1322 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352657.539:145): avc:  denied  { siginh } for  pid=1322 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352657.539:145): avc:  denied  { rlimitinh } for  pid=1322 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798352657.539:145): avc:  denied  { noatsecure } for  pid=1322 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 06:24:19 2026
+type=PROCTITLE msg=audit(1798352659.564:151): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798352659.564:151): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f553fbbdefa a2=80000 a3=0 items=0 ppid=1088 pid=1302 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=3 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798352659.564:151): avc:  denied  { read } for  pid=1302 comm="sshd-session" name="shadow" dev="vda4" ino=25168123 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:27:10 2026
+type=PROCTITLE msg=audit(1798352830.450:185): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F6E6574776F726B6D616E61676572
+type=SYSCALL msg=audit(1798352830.450:185): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=55bf674af121 a2=a0042 a3=1a4 items=0 ppid=1528 pid=1903 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798352830.450:185): avc:  denied  { write } for  pid=1903 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:27:10 2026
+type=PROCTITLE msg=audit(1798352830.480:186): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F6E6574776F726B6D616E61676572
+type=SYSCALL msg=audit(1798352830.480:186): arch=c000003e syscall=93 success=no exit=-13 a0=4 a1=0 a2=0 a3=0 items=0 ppid=1528 pid=1903 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798352830.480:186): avc:  denied  { setattr } for  pid=1903 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:27:10 2026
+type=PROCTITLE msg=audit(1798352830.490:187): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F6E6574776F726B6D616E61676572
+type=SYSCALL msg=audit(1798352830.490:187): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=55bf674f4238 a2=a0042 a3=1a4 items=0 ppid=1528 pid=1903 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798352830.490:187): avc:  denied  { write } for  pid=1903 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:27:10 2026
+type=PROCTITLE msg=audit(1798352830.496:188): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F6E6574776F726B6D616E61676572
+type=SYSCALL msg=audit(1798352830.496:188): arch=c000003e syscall=93 success=no exit=-13 a0=5 a1=0 a2=0 a3=0 items=0 ppid=1528 pid=1903 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798352830.496:188): avc:  denied  { setattr } for  pid=1903 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 06:32:32 2026
+type=PROCTITLE msg=audit(1798353152.075:376): proctitle=73797374656D642D746D7066696C6573002D2D636C65616E
+type=SYSCALL msg=audit(1798353152.075:376): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7fff38315fa4 items=0 ppid=1 pid=2873 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-tmpfile" exe="/usr/bin/systemd-tmpfiles" subj=system_u:system_r:systemd_tmpfiles_t:s0 key=(null)
+type=AVC msg=audit(1798353152.075:376): avc:  denied  { net_admin } for  pid=2873 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capability permissive=0

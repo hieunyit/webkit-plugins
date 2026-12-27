@@ -1,0 +1,80 @@
+[   69.284871] localhost systemd[1]: Reached target Basic System.
+[  102.944271] localhost systemd[1]: systemd-tmpfiles-setup.service: Deactivated successfully.
+[  103.010748] localhost systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dsetup.service.mount: Deactivated successfully.
+[  103.251572] localhost systemd[1]: systemd-tmpfiles-setup-dev.service: Deactivated successfully.
+[  103.310024] localhost systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dsetup\x2ddev.service.mount: Deactivated successfully.
+[  150.246875] rocky9 kernel: audit: type=1400 audit(1798352392.491:5): avc:  denied  { net_admin } for  pid=621 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capa
+[  161.411385] rocky9 kernel: audit: type=1400 audit(1798352403.656:6): avc:  denied  { net_admin } for  pid=674 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capa
+[  172.720480] rocky9 systemd[1]: Reached target Basic System.
+[  351.186000] rocky9 systemd[1]: Reached target Multi-User System.
+[  353.944324] rocky9 webkit-runner[1103]: 2026/12/27 06:23:16 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  356.081589] rocky9 webkit-runner[1103]: 2026/12/27 06:23:18 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  360.279420] rocky9 webkit-runner[1103]: 2026/12/27 06:23:22 runner will retry: heartbeat: HTTPS request failed
+[  362.142715] rocky9 webkit-runner[1103]: 2026/12/27 06:23:24 runner will retry: heartbeat: HTTPS request failed
+[  365.516428] rocky9 webkit-runner[1103]: 2026/12/27 06:23:27 runner will retry: heartbeat: HTTPS request failed
+[  367.856791] rocky9 webkit-runner[1147]: 2026/12/27 06:23:30 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+[  368.625788] rocky9 webkit-runner[1147]: 2026/12/27 06:23:30 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  369.088692] rocky9 webkit-runner[1147]: 2026/12/27 06:23:31 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  369.144758] rocky9 webkit-runner[1103]: 2026/12/27 06:23:31 task launcher supports per-job memory limits: advertising memory_max/1
+[  369.144758] rocky9 webkit-runner[1103]: 2026/12/27 06:23:31 task launcher available: managed scripts and root tasks are offered again
+[  369.474491] rocky9 webkit-runner[1103]: 2026/12/27 06:23:31 runner will retry: heartbeat: HTTPS request failed
+[  369.687498] rocky9 webkit-runner[1103]: 2026/12/27 06:23:32 runner will retry: heartbeat: HTTPS request failed
+[  382.166995] rocky9 webkit-runner[1103]: 2026/12/27 06:23:44 runner will retry: heartbeat: HTTPS request failed
+[  387.786557] rocky9 systemd[1172]: Reached target Sockets.
+[  387.905719] rocky9 systemd[1172]: Reached target Basic System.
+[  401.382718] rocky9 webkit-runner[1147]: 2026/12/27 06:24:03 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  402.473827] rocky9 webkit-runner[1147]: 2026/12/27 06:24:04 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  405.288452] rocky9 webkit-runner[1103]: 2026/12/27 06:24:07 runner will retry: heartbeat: HTTPS request failed
+[  432.841929] rocky9 webkit-runner[1147]: 2026/12/27 06:24:35 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  433.079657] rocky9 webkit-runner[1147]: 2026/12/27 06:24:35 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  456.210894] rocky9 webkit-runner[1103]: 2026/12/27 06:24:58 runner will retry: heartbeat: HTTPS request failed
+[  463.560485] rocky9 webkit-runner[1147]: 2026/12/27 06:25:05 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  463.908685] rocky9 webkit-runner[1147]: 2026/12/27 06:25:06 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  496.700573] rocky9 webkit-runner[1147]: 2026/12/27 06:25:39 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  497.105632] rocky9 webkit-runner[1147]: 2026/12/27 06:25:39 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  529.916381] rocky9 webkit-runner[1147]: 2026/12/27 06:26:12 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  530.627444] rocky9 webkit-runner[1147]: 2026/12/27 06:26:12 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  561.371782] rocky9 webkit-runner[1147]: 2026/12/27 06:26:43 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  561.514066] rocky9 webkit-runner[1147]: 2026/12/27 06:26:43 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  573.829555] rocky9 webkit-runner[1147]: 2026/12/27 06:26:56 launcher: v=1 op=start attempt=c4d20f0d-1939-4751-8d95-3c058c9fd036 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  577.465363] rocky9 webkit-runner[1147]: 2026/12/27 06:26:59 launcher: v=1 op=stop attempt=c4d20f0d-1939-4751-8d95-3c058c9fd036 kind=- job=- account=- task=- outcome=ok
+[  591.829603] rocky9 webkit-runner[1147]: 2026/12/27 06:27:14 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  591.985487] rocky9 webkit-runner[1147]: 2026/12/27 06:27:14 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  601.089478] rocky9 webkit-runner[1147]: 2026/12/27 06:27:23 launcher: v=1 op=start attempt=25f23634-4557-4aad-bf25-d355358a6215 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  603.583908] rocky9 webkit-runner[1147]: 2026/12/27 06:27:25 launcher: v=1 op=stop attempt=25f23634-4557-4aad-bf25-d355358a6215 kind=- job=- account=- task=- outcome=ok
+[  615.598640] rocky9 webkit-runner[1147]: 2026/12/27 06:27:37 launcher: v=2 op=start attempt=f56d76a4-6493-40af-b1b6-dced245cc1db kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[  617.281595] rocky9 webkit-runner[1147]: 2026/12/27 06:27:39 launcher: v=1 op=stop attempt=f56d76a4-6493-40af-b1b6-dced245cc1db kind=- job=- account=- task=- outcome=ok
+[  622.373008] rocky9 webkit-runner[1147]: 2026/12/27 06:27:44 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  622.616017] rocky9 webkit-runner[1147]: 2026/12/27 06:27:44 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  654.467008] rocky9 webkit-runner[1147]: 2026/12/27 06:28:16 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  654.686748] rocky9 webkit-runner[1147]: 2026/12/27 06:28:17 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  657.922030] rocky9 webkit-runner[1147]: 2026/12/27 06:28:20 launcher: v=1 op=start attempt=f4bdd97d-1651-4a5b-b49e-391f8447dd22 kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  660.465606] rocky9 webkit-runner[1147]: 2026/12/27 06:28:22 launcher: v=1 op=stop attempt=f4bdd97d-1651-4a5b-b49e-391f8447dd22 kind=- job=- account=- task=- outcome=ok
+[  676.299702] rocky9 webkit-runner[1147]: 2026/12/27 06:28:38 launcher: v=1 op=start attempt=60c4bcaa-e64a-4b7b-81f9-1bba55f1e958 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  678.267494] rocky9 webkit-runner[1147]: 2026/12/27 06:28:40 launcher: v=1 op=stop attempt=60c4bcaa-e64a-4b7b-81f9-1bba55f1e958 kind=- job=- account=- task=- outcome=ok
+[  684.996755] rocky9 webkit-runner[1147]: 2026/12/27 06:28:47 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  685.198047] rocky9 webkit-runner[1147]: 2026/12/27 06:28:47 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  691.067475] rocky9 webkit-runner[1147]: 2026/12/27 06:28:53 launcher: v=2 op=start attempt=79a7a119-81fd-4d87-9f58-df9156425213 kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[  693.270432] rocky9 webkit-runner[1147]: 2026/12/27 06:28:55 launcher: v=1 op=stop attempt=79a7a119-81fd-4d87-9f58-df9156425213 kind=- job=- account=- task=- outcome=ok
+[  715.731472] rocky9 webkit-runner[1147]: 2026/12/27 06:29:18 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  715.931491] rocky9 webkit-runner[1147]: 2026/12/27 06:29:18 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  718.548950] rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+[  718.662330] rocky9 systemd[1]: webkit-runner.service: Consumed 1min 3.321s CPU time, 23.1M memory peak.
+[  733.212612] rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+[  733.231806] rocky9 systemd[1]: cronhub-task-launcher.service: Consumed 9.036s CPU time.
+[  733.297048] rocky9 systemd[1]: cronhub-task-launcher.socket: Deactivated successfully.
+[  734.292752] rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+[  736.821340] rocky9 webkit-runner[2526]: 2026/12/27 06:29:39 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+[  738.674057] rocky9 webkit-runner[2538]: 2026/12/27 06:29:41 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  739.109649] rocky9 webkit-runner[2538]: 2026/12/27 06:29:41 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  739.663452] rocky9 webkit-runner[2526]: 2026/12/27 06:29:42 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  739.791435] rocky9 webkit-runner[2526]: 2026/12/27 06:29:42 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  739.794882] rocky9 webkit-runner[2538]: 2026/12/27 06:29:42 task launcher supports per-job memory limits: advertising memory_max/1
+[  739.794882] rocky9 webkit-runner[2538]: 2026/12/27 06:29:42 task launcher available: managed scripts and root tasks are offered again
+[  761.295884] rocky9 webkit-runner[2526]: 2026/12/27 06:30:03 launcher: v=1 op=start attempt=f3556de2-bbc3-413e-ab7b-ac2bde1636aa kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  762.740721] rocky9 webkit-runner[2526]: 2026/12/27 06:30:05 launcher: v=1 op=stop attempt=f3556de2-bbc3-413e-ab7b-ac2bde1636aa kind=- job=- account=- task=- outcome=ok
+[  770.039832] rocky9 webkit-runner[2526]: 2026/12/27 06:30:12 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  770.146934] rocky9 webkit-runner[2526]: 2026/12/27 06:30:12 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  773.588709] rocky9 webkit-runner[2526]: 2026/12/27 06:30:15 launcher: v=1 op=start attempt=ee041a3b-8b0d-458b-9766-ebf8aece56d7 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  775.421596] rocky9 webkit-runner[2526]: 2026/12/27 06:30:17 launcher: v=1 op=stop attempt=ee041a3b-8b0d-458b-9766-ebf8aece56d7 kind=- job=- account=- task=- outcome=ok
+[  783.933031] rocky9 webkit-runner[2526]: 2026/12/27 06:30:26 launcher: v=2 op=start attempt=08268a38-2f0b-4de7-878f-38ea53fbbfd1 kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok

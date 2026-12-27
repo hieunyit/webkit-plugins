@@ -1,0 +1,29 @@
+     18 { noatsecure } nm-dispatcher system_u:system_r:NetworkManager_dispatcher_t:s0 process
+     12 { read write } 20-chrony-onoff system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 unix_stream_socket
+     12 { read write } 20-chrony-dhcp system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 unix_stream_socket
+     12 { read write } 11-dhclient system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 unix_stream_socket
+      8 { siginh } chronyc system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 process
+      8 { rlimitinh } chronyc system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 process
+      6 { siginh } unix_chkpwd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+      6 { siginh } 20-chrony-onoff system_u:system_r:NetworkManager_dispatcher_t:s0 process
+      6 { siginh } 20-chrony-dhcp system_u:system_r:NetworkManager_dispatcher_t:s0 process
+      6 { siginh } 11-dhclient system_u:system_r:NetworkManager_dispatcher_t:s0 process
+      6 { search } 11-dhclient system_u:system_r:NetworkManager_dispatcher_dhclient_t:s0 dir
+      6 { rlimitinh } unix_chkpwd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+      6 { rlimitinh } 20-chrony-onoff system_u:system_r:NetworkManager_dispatcher_t:s0 process
+      6 { rlimitinh } 20-chrony-dhcp system_u:system_r:NetworkManager_dispatcher_t:s0 process
+      6 { rlimitinh } 11-dhclient system_u:system_r:NetworkManager_dispatcher_t:s0 process
+      6 { read } sshd-session system_u:system_r:sshd_t:s0-s0:c0.c1023 file
+      6 { noatsecure } sshd-session system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+      6 { net_admin } systemd-user-ru system_u:system_r:systemd_logind_t:s0 capability
+      5 { noatsecure } 20-chrony-onoff system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 process
+      5 { net_admin } dbus-broker-lau system_u:system_r:system_dbusd_t:s0-s0:c0.c1023 capability
+      4 { write } rpm system_u:system_r:setroubleshootd_t:s0 file
+      4 { setattr } rpm system_u:system_r:setroubleshootd_t:s0 file
+      3 { siginh } unix_chkpwd system_u:system_r:init_t:s0 process
+      3 { siginh } systemd system_u:system_r:init_t:s0 process
+      3 { read } (systemd) system_u:system_r:init_t:s0 file
+      3 { noatsecure } 20-chrony-dhcp system_u:system_r:NetworkManager_dispatcher_chronyc_t:s0 process
+      2 { net_admin } systemd-tmpfile system_u:system_r:systemd_tmpfiles_t:s0 capability
+      1 { sys_ptrace } systemd-journal system_u:system_r:syslogd_t:s0 cap_userns
+      1 { siginh } sh system_u:system_r:init_t:s0 process

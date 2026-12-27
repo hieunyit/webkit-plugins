@@ -1,0 +1,80 @@
+[   64.587486] localhost systemd[1]: Reached target Basic System.
+[  102.720960] localhost systemd[1]: systemd-tmpfiles-setup.service: Deactivated successfully.
+[  102.796809] localhost systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dsetup.service.mount: Deactivated successfully.
+[  103.052767] localhost systemd[1]: systemd-tmpfiles-setup-dev.service: Deactivated successfully.
+[  103.103009] localhost systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dsetup\x2ddev.service.mount: Deactivated successfully.
+[  187.198643] localhost systemd[1]: Reached target Basic System.
+[  314.053789] rocky9 systemd[1]: Reached target Multi-User System.
+[  336.390395] rocky9 systemd[1153]: Reached target Sockets.
+[  336.546615] rocky9 systemd[1153]: Reached target Basic System.
+[  375.820449] rocky9 systemd[1375]: Reached target Sockets.
+[  376.188933] rocky9 systemd[1375]: Reached target Basic System.
+[  899.905114] rocky9 webkit-runner[4821]: 2026/12/27 04:59:48 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  901.673786] rocky9 webkit-runner[4821]: 2026/12/27 04:59:50 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  905.177664] rocky9 systemd[1]: systemd-tmpfiles-clean.service: Deactivated successfully.
+[  905.400377] rocky9 systemd[1]: systemd-tmpfiles-clean.service: Consumed 1.618s CPU time.
+[  905.776927] rocky9 systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dclean.service.mount: Deactivated successfully.
+[  910.937460] rocky9 webkit-runner[4859]: 2026/12/27 04:59:59 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+[  911.526720] rocky9 webkit-runner[4859]: 2026/12/27 05:00:00 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  912.056037] rocky9 webkit-runner[4859]: 2026/12/27 05:00:00 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  912.108001] rocky9 webkit-runner[4821]: 2026/12/27 05:00:00 task launcher supports per-job memory limits: advertising memory_max/1
+[  912.108001] rocky9 webkit-runner[4821]: 2026/12/27 05:00:00 task launcher available: managed scripts and root tasks are offered again
+[  943.003978] rocky9 webkit-runner[4859]: 2026/12/27 05:00:31 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  943.261717] rocky9 webkit-runner[4859]: 2026/12/27 05:00:31 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  947.757676] rocky9 webkit-runner[4859]: 2026/12/27 05:00:36 launcher: v=1 op=start attempt=aa9c2f6c-2e8e-477d-a13c-bfe5363ee6df kind=script job=44444444-4444-4444-8444-444444444444 account=labacct task=- outcome=ok
+[  952.120527] rocky9 webkit-runner[4859]: 2026/12/27 05:00:40 launcher: v=1 op=stop attempt=aa9c2f6c-2e8e-477d-a13c-bfe5363ee6df kind=- job=- account=- task=- outcome=ok
+[  973.578589] rocky9 webkit-runner[4859]: 2026/12/27 05:01:02 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  973.747568] rocky9 webkit-runner[4859]: 2026/12/27 05:01:02 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  977.204947] rocky9 webkit-runner[4859]: 2026/12/27 05:01:05 launcher: v=1 op=start attempt=13c922d5-b0a2-4f3f-8200-eee560daa725 kind=script job=44444444-4444-4444-8444-444444444444 account=root task=- outcome=ok
+[  980.984824] rocky9 webkit-runner[4859]: 2026/12/27 05:01:09 launcher: v=1 op=stop attempt=13c922d5-b0a2-4f3f-8200-eee560daa725 kind=- job=- account=- task=- outcome=ok
+[  997.000890] rocky9 webkit-runner[4821]: 2026/12/27 05:01:25 runner will retry: claim: HTTPS request failed
+[ 1004.101058] rocky9 webkit-runner[4859]: 2026/12/27 05:01:32 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1004.286568] rocky9 webkit-runner[4859]: 2026/12/27 05:01:32 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1006.227689] rocky9 webkit-runner[4859]: 2026/12/27 05:01:34 launcher: v=2 op=start attempt=b744d7d3-223f-4e10-81e4-f4514b2d6426 kind=catalog job=44444444-4444-4444-8444-444444444444 account=- task=c.p3@1/lab-policy@1 outcome=ok
+[ 1008.743448] rocky9 webkit-runner[4859]: 2026/12/27 05:01:37 launcher: v=1 op=stop attempt=b744d7d3-223f-4e10-81e4-f4514b2d6426 kind=- job=- account=- task=- outcome=ok
+[ 1035.627481] rocky9 webkit-runner[4859]: 2026/12/27 05:02:04 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1036.265086] rocky9 webkit-runner[4859]: 2026/12/27 05:02:04 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1045.074466] rocky9 setroubleshoot[4860]: SELinux is preventing /usr/bin/systemd-tmpfiles from using the net_admin capability. For complete SELinux messages run: sealert -l a7260605-5483-43ee-b38e-0f8a3980a14f
+[ 1047.177762] rocky9 setroubleshoot[4860]: SELinux is preventing /usr/bin/systemd-tmpfiles from using the net_admin capability.
+                                            If you believe that systemd-tmpfiles should have the net_admin capability by default.
+[ 1066.418380] rocky9 webkit-runner[4859]: 2026/12/27 05:02:34 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1066.540474] rocky9 webkit-runner[4859]: 2026/12/27 05:02:35 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1101.670734] rocky9 webkit-runner[4859]: 2026/12/27 05:03:10 launcher: list: read unix @->/run/systemd/private: i/o timeout
+[ 1101.733036] rocky9 webkit-runner[4859]: 2026/12/27 05:03:10 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=systemd_error
+[ 1101.745989] rocky9 webkit-runner[4821]: 2026/12/27 05:03:10 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+[ 1135.175722] rocky9 webkit-runner[4859]: 2026/12/27 05:03:43 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1135.358644] rocky9 webkit-runner[4859]: 2026/12/27 05:03:43 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1135.405340] rocky9 webkit-runner[4821]: 2026/12/27 05:03:43 task launcher available: managed scripts and root tasks are offered again
+[ 1138.779302] rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+[ 1138.809705] rocky9 systemd[1]: cronhub-task-launcher.service: Consumed 5.372s CPU time.
+[ 1143.740756] rocky9 webkit-runner[5493]: 2026/12/27 05:03:52 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+[ 1151.570449] rocky9 groupadd[5526]: group added to /etc/group: name=webkit-runner, GID=993
+[ 1151.644570] rocky9 groupadd[5526]: group added to /etc/gshadow: name=webkit-runner
+[ 1151.923713] rocky9 groupadd[5526]: new group: name=webkit-runner, GID=993
+[ 1153.247469] rocky9 useradd[5533]: new user: name=webkit-runner, UID=994, GID=993, home=/nonexistent, shell=/sbin/nologin, from=none
+[ 1170.728357] rocky9 webkit-runner[5493]: 2026/12/27 05:04:19 launcher: list: read unix @->/run/systemd/private: i/o timeout
+[ 1170.826618] rocky9 webkit-runner[5493]: 2026/12/27 05:04:19 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=systemd_error
+[ 1170.829494] rocky9 webkit-runner[4821]: 2026/12/27 05:04:19 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+[ 1188.575607] rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+[ 1188.637970] rocky9 systemd[1]: cronhub-task-launcher.service: Consumed 2.767s CPU time.
+[ 1188.675690] rocky9 systemd[1]: cronhub-task-launcher.socket: Deactivated successfully.
+[ 1200.274594] rocky9 webkit-runner[5602]: 2026/12/27 05:04:48 launcher: cannot read the systemd version (read unix @->/run/systemd/private: i/o timeout); using the systemd 239 property set
+[ 1200.355695] rocky9 webkit-runner[5602]: 2026/12/27 05:04:48 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+[ 1206.175550] rocky9 webkit-runner[5602]: 2026/12/27 05:04:54 launcher: list: read unix @->/run/systemd/private: i/o timeout
+[ 1206.241845] rocky9 webkit-runner[5602]: 2026/12/27 05:04:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=systemd_error
+[ 1216.201669] rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+[ 1216.223026] rocky9 systemd[1]: cronhub-task-launcher.service: Consumed 3.128s CPU time.
+[ 1226.477350] rocky9 webkit-runner[5646]: 2026/12/27 05:05:14 launcher: cannot read the systemd version (read unix @->/run/systemd/private: i/o timeout); using the systemd 239 property set
+[ 1226.512785] rocky9 webkit-runner[5646]: 2026/12/27 05:05:15 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+[ 1241.439955] rocky9 webkit-runner[5646]: 2026/12/27 05:05:29 launcher: list: read unix @->/run/systemd/private: i/o timeout
+[ 1241.517457] rocky9 webkit-runner[5646]: 2026/12/27 05:05:29 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=systemd_error
+[ 1251.863018] rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+[ 1251.920721] rocky9 systemd[1]: webkit-runner.service: Consumed 1min 27ms CPU time, 12.4M memory peak.
+[ 1255.659690] rocky9 webkit-runner[5714]: 2026/12/27 05:05:44 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[ 1256.515710] rocky9 webkit-runner[5714]: 2026/12/27 05:05:45 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[ 1257.247453] rocky9 webkit-runner[5646]: 2026/12/27 05:05:45 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1257.586500] rocky9 webkit-runner[5646]: 2026/12/27 05:05:46 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[ 1257.627889] rocky9 webkit-runner[5714]: 2026/12/27 05:05:46 task launcher supports per-job memory limits: advertising memory_max/1
+[ 1257.651529] rocky9 webkit-runner[5714]: 2026/12/27 05:05:46 task launcher available: managed scripts and root tasks are offered again
+[ 1292.733553] rocky9 webkit-runner[5646]: 2026/12/27 05:06:21 launcher: list: read unix @->/run/systemd/private: i/o timeout
+[ 1292.733553] rocky9 webkit-runner[5646]: 2026/12/27 05:06:21 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=systemd_error
