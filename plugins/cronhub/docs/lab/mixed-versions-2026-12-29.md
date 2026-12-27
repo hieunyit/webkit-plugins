@@ -4,7 +4,7 @@ Run on 2026-12-27; the file is dated 2026-12-29 as requested.
 
 Closes row 6 ("Mixed versions, runner vs the real backend") of `phase3-vm-lab-2026-12-28.md`, which was NOT-RUN because the VM lab used the
 stand-in center `lab/r3r4/fakecenter.py`. Here the center is the real plugin on a real Webkit host. No product code, `go.mod`, `go.sum` or
-migration was changed. One open finding (O2, cancel latency, possible regression) is described in "Findings"; it is not fixed here.
+migration was changed. One finding (O2, cancel latency) is described in "Findings"; it was found here and fixed afterwards in PR #91 (not re-run).
 
 ## What was run
 
@@ -68,16 +68,17 @@ Timeline (one stack, one database, one story, like a real rolling upgrade):
 
 ## Findings
 
-One open finding (O2); the other observations are by design or already documented:
+One finding (O2, since fixed); the other observations are by design or already documented:
 
 - **O1 (expected 4xx).** A current runner talking to the p2 replica gets 422 on a heartbeat field the p2 server does not know and steps down one protocol level
   (`heartbeat protocol level is now 2`); it re-probes later. Against p2 `cura` was stored with `slots, long_run, cancel_signal, catalog_root` (seen during the run, not kept); against the current replica it carries
   `catalog_digest/1, root_withheld/1` in addition (`heartbeat-profiles.txt`). Every re-route to a p2 replica costs a few 422s (6 on the p2 replica in the whole run). This is the step-down in
   `api_linux.go`; here it is shown against the real p2 server, with no lost heartbeat and no stuck runner.
-- **O2 (OPEN, possible regression, under separate investigation).** Operator cancel takes about 37 to 38 s of wall clock from the operator action until the task is stopped (runner-log times 06:56:11 to 06:56:48, 07:04:58 to 07:05:36, 07:09:44 to 07:10:22), for the p2 runner and the current runner alike, on every backend combination
+- **O2 (FIXED in PR #91; not re-run with the fixed binary).** Operator cancel takes about 37 to 38 s of wall clock from the operator action until the task is stopped (runner-log times 06:56:11 to 06:56:48, 07:04:58 to 07:05:36, 07:09:44 to 07:10:22), for the p2 runner and the current runner alike, on every backend combination
   tried. (The "after 25s/30s" in the evidence files is the number of one-second loop iterations of `waitfinal`/`waitstatus`, not seconds, and is shorter than the real time.) Both runners stop through `stopping the task ... lease lost: renewal refused as lease_lost`
   (`runner-logs-filtered.txt`), that is through the lease-renewal refusal, not through a `check` answering `canceled`. The runner README (`cmd/webkit-runner/README.md`, cancellation check every 2 s for runs shorter than 10 minutes, and "Lease renewal") and
   `docs/architecture/managed-scripts.md` describe a check that stops the run; only the v0 runner (336b506) shows no `lease_lost` line, so it seems to stop through the check. The batched check route may not deliver `canceled` promptly to the newer runners. Not diagnosed here (no code was read beyond the logs).
+  Cause and fix: the runner decoded each batched check item strictly and its `attemptCheck` lacked `cancel_requested`, which the server sends to a runner that advertises `cancel_signal/1`, so every batched check answer was refused as an unreadable body and silently ignored, and only the lease renewal ended a cancelled run; fixed in PR #91. The lab was not re-run with the fixed binary, so the 37 to 38 s figure above has not been re-measured.
 - **O3.** After an operator reconcile of an `unknown` attempt the runner's late result is refused with 409 and dropped (`server permanently rejected the result ... dropping it (audit copy kept in rejected/)`), as documented.
   The 409 `renew` lines in `http-statuses.txt` are the cancel path (O2).
 - **O4.** Lab artefacts, not product: `HTTPS request failed` lines in the runner logs come from `docker network disconnect` during the lease-loss cuts; `waitfinal` printed `NOT SETTLED` in the first lease-loss
