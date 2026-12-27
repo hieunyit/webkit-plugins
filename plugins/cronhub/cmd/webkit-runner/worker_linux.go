@@ -645,12 +645,15 @@ func (r *runner) checkRound(ctx context.Context) {
 		case retryable(err):
 			var body *bodyError
 			if errors.As(err, &body) {
-				r.logUnreadableCheck()
+				r.logUnreadableCheck("batched check answer")
 			}
 			r.pauseChecks(err)
 			return
 		default:
 			// A refusal of the batch says nothing about one attempt: ask one by one this round.
+			if errors.Is(err, errInvalidBatchedCheck) {
+				r.logUnreadableCheck("batched check answer (it does not describe the attempts asked about)")
+			}
 		}
 	}
 	for _, w := range due {
@@ -661,6 +664,10 @@ func (r *runner) checkRound(ctx context.Context) {
 		case ctx.Err() != nil:
 			return
 		default:
+			var body *bodyError
+			if errors.As(err, &body) {
+				r.logUnreadableCheck("check answer")
+			}
 			if _, definitive := rejected(err); definitive {
 				w.post(checkVerdict{lost: true})
 			} else if r.pauseChecks(err) {
@@ -670,10 +677,11 @@ func (r *runner) checkRound(ctx context.Context) {
 	}
 }
 
-// logUnreadableCheck logs, at most once per checkUnreadLogEvery, that the server answered a batched check with a body
-// this runner cannot read. The round then changes nothing (the lease renewal stays the authority), so without the
-// line an incompatible answer would silently leave cancels to the next renewal.
-func (r *runner) logUnreadableCheck() {
+// logUnreadableCheck logs, at most once per checkUnreadLogEvery (one budget for every kind of check answer), that the
+// server answered a check with something this runner cannot use. The round then changes nothing for that answer (the
+// lease renewal stays the authority), so without the line an incompatible answer would silently leave cancels to the
+// next renewal. A clock that stepped back (now before the last line) counts as due, so a step cannot silence the line.
+func (r *runner) logUnreadableCheck(what string) {
 	now := r.nowFunc()()
 	r.checkMu.Lock()
 	last := r.checkUnreadLogged
@@ -683,7 +691,7 @@ func (r *runner) logUnreadableCheck() {
 	}
 	r.checkMu.Unlock()
 	if due {
-		log.Printf("the server's batched check answer could not be read; running attempts are stopped only by their lease renewal until it can (logged at most every %s)", checkUnreadLogEvery)
+		log.Printf("the server's %s could not be used; while that lasts, running attempts are stopped only by their lease renewal (logged at most every %s)", what, checkUnreadLogEvery)
 	}
 }
 

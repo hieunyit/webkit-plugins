@@ -545,7 +545,11 @@ type batchAttempt struct {
 
 // attemptCheck is one answer of a batched check. Code is set (not_found) when the attempt does not exist for this
 // runner, with canceled true and no expiry. The answer is decoded strictly, so every member the server sends must be
-// here: a server that knows cancel_signal/1 adds cancel_requested to each item for this runner, which advertises it.
+// here: a server that knows cancel_signal/1 adds cancel_requested to each item for this runner, which advertises it
+// (TestRunnerReplyStructsCoverTheOpenAPIProperties keeps these structs in step with the OpenAPI).
+//
+// It does not embed lease: lease also carries remaining_seconds and renewal_no, which a batch item never has, so the
+// strict decoder would start accepting members the contract does not allow.
 type attemptCheck struct {
 	AttemptID               string    `json:"attempt_id"`
 	Canceled                *bool     `json:"canceled"`
@@ -555,6 +559,15 @@ type attemptCheck struct {
 	CancelRequested *bool  `json:"cancel_requested,omitempty"`
 	Code            string `json:"code,omitempty"`
 }
+
+// checkBatchReply is the answer of POST .../attempts/check.
+type checkBatchReply struct {
+	ProtocolVersion int            `json:"protocol_version"`
+	Attempts        []attemptCheck `json:"attempts"`
+}
+
+// errInvalidBatchedCheck: the batched answer was well formed JSON but does not describe the attempts asked about.
+var errInvalidBatchedCheck = errors.New("invalid batched check response")
 
 // checkBatch asks for the state of every held attempt in one request (POST .../attempts/check). The answers are
 // returned by attempt id; an attempt the server did not answer is simply absent.
@@ -568,20 +581,17 @@ func (a *apiClient) checkBatch(ctx context.Context, refs []attemptRef) (map[stri
 		body.Attempts = append(body.Attempts, batchAttempt{ref.AttemptID, ref.ExecutionID, ref.TargetID, ref.RevisionID})
 		wanted[ref.AttemptID] = true
 	}
-	var reply struct {
-		ProtocolVersion int            `json:"protocol_version"`
-		Attempts        []attemptCheck `json:"attempts"`
-	}
+	var reply checkBatchReply
 	if _, err := a.post(ctx, a.runnerPath()+"/attempts/check", body, &reply, http.StatusOK); err != nil {
 		return nil, err
 	}
 	if reply.ProtocolVersion != protocolVersion {
-		return nil, errors.New("invalid batched check response")
+		return nil, errInvalidBatchedCheck
 	}
 	out := make(map[string]attemptCheck, len(reply.Attempts))
 	for _, item := range reply.Attempts {
 		if !wanted[item.AttemptID] || item.Canceled == nil || (item.Code == "" && item.ExpiresAt.IsZero()) {
-			return nil, errors.New("invalid batched check response")
+			return nil, errInvalidBatchedCheck
 		}
 		out[item.AttemptID] = item
 	}
