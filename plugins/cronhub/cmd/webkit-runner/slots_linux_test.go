@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1538,5 +1539,64 @@ func TestHeartbeatSentFlagFollowsAcceptedHeartbeats(t *testing.T) {
 	status.Store(http.StatusNoContent)
 	if err := r.heartbeat(t.Context()); err != nil || !r.heartbeatSent.Load() {
 		t.Fatalf("accepted heartbeat: err=%v sent=%t", err, r.heartbeatSent.Load())
+	}
+}
+
+// A batched check answered 200 with a body the runner cannot read changes nothing (the lease renewal stays the
+// authority), but it is logged, at most once every ten minutes, so an incompatible answer is not silent.
+func TestUnreadableBatchedCheckIsLoggedAtMostEveryTenMinutes(t *testing.T) {
+	var batches atomic.Int32
+	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
+		batches.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": 1, "attempts": []map[string]any{{
+			"attempt_id": attemptN(1).AttemptID, "canceled": true, "expires_at": time.Now().Add(time.Minute), "member_from_the_future": 1,
+		}}})
+	})
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	r := &runner{client: client, now: func() time.Time { return now }}
+	w := newAttemptWorker(attemptN(1))
+	w.setStarted(now)
+	r.register(w)
+	lines := func() int { return strings.Count(logs.String(), "batched check answer could not be read") }
+	for _, step := range []struct {
+		after time.Duration
+		want  int
+	}{{0, 1}, {2 * time.Second, 1}, {9 * time.Minute, 1}, {10*time.Minute + 2*time.Second, 2}} {
+		now = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).Add(step.after)
+		r.checkRound(t.Context())
+		if got := lines(); got != step.want {
+			t.Fatalf("after %s: %d log lines, want %d:\n%s", step.after, got, step.want, logs.String())
+		}
+	}
+	if batches.Load() != 4 {
+		t.Fatalf("%d batched checks, want 4", batches.Load())
+	}
+	if v := w.take(); v.canceled || v.lost {
+		t.Fatalf("an unreadable answer must not deliver a verdict: %+v", v)
+	}
+}
+
+// The checker's ticker fires every checkInterval, but each round reads the clock a little after its tick and the
+// next check counts from that reading. A round that reads the clock a little sooner after its tick than the previous
+// one must still check: otherwise an attempt is checked every second tick (4 s) instead of every 2 s.
+func TestChecksAreDueEveryTickDespiteWakeupJitter(t *testing.T) {
+	r, _, _ := slotRunner(t, &fakeCentral{t: t}, executionConfig{CentralSlots: 1})
+	tick := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	w := newAttemptWorker(attemptN(1))
+	w.setStarted(tick)
+	r.register(w)
+	// Wake-up delays after each tick: 30 ms, then 5 ms (sooner), then 40 ms, then 1 ms.
+	for i, delay := range []time.Duration{30 * time.Millisecond, 5 * time.Millisecond, 40 * time.Millisecond, time.Millisecond} {
+		at := tick.Add(time.Duration(i)*checkInterval + delay)
+		if got := len(r.dueChecks(at, true)); got != 1 {
+			t.Fatalf("tick %d (read at +%s): %d due, want 1", i, delay, got)
+		}
+		// Never twice within one tick.
+		if got := len(r.dueChecks(at.Add(checkInterval/4), true)); got != 0 {
+			t.Fatalf("tick %d: checked again a quarter tick later", i)
+		}
 	}
 }
