@@ -26,10 +26,15 @@ import (
 // `name["key"] = ...` assignments to the listed variables in the named builder functions. The union is every key those
 // builders can send, which is what the OpenAPI schema lists (optional members included).
 //
-// Limits: only the listed functions are read. A key added in a helper not listed here, through another variable, or
-// computed rather than a string literal is not seen. What is guarded is the listed builders' literals: a map literal
-// there that no source selects fails (unaccounted), unless it is a known non-reply literal in nonReplyLiterals, so a
-// new return path in those functions cannot slip through. A new key assigned to an unlisted variable is not caught.
+// What is caught: any key, written as a string literal, that a listed builder puts into a map literal selected by a
+// source marker, or assigns to a listed variable (idents); and any other map literal in a listed builder function: it
+// must be selected by some source or be counted in nonReplyLiterals (exact count per function and shape, so an extra
+// literal of an allowlisted shape, or a stale entry, fails). A new return path in a listed function therefore cannot
+// slip through.
+//
+// Limits: a key added in a helper function that is not listed, by assignment to a variable that is not in idents (for
+// instance one more map assigned into a reply, or a key written into a selected literal's variable that idents does
+// not name), or computed instead of a string literal, is not seen. Values and types are not checked.
 
 type serverSource struct {
 	file string
@@ -48,11 +53,11 @@ type serverReply struct {
 }
 
 // nonReplyLiterals are the map literals of the builder functions that are not part of a reply: audit notes and an
-// empty default. Keyed by file, function and the sorted keys joined by a comma.
-var nonReplyLiterals = map[string]bool{
-	"control_local.go localReport catalog_root,run_as": true, // audit note extra
-	"control_local.go localReport ":                    true, // audit note extra, filled later
-	"scripts_runtime.go fields ":                       true, // empty default of arguments
+// empty default. Keyed by file, function and the sorted keys joined by a comma; the value is how many such literals the function has.
+var nonReplyLiterals = map[string]int{
+	"control_local.go localReport catalog_root,run_as": 1, // audit note extra
+	"control_local.go localReport ":                    1, // audit note extra, filled later
+	"scripts_runtime.go fields ":                       1, // empty default of arguments
 }
 
 var scriptFields = serverSource{file: "scripts_runtime.go", fn: "fields", marker: "task_kind", idents: []string{"out"}}
@@ -219,14 +224,16 @@ func TestServerRepliesMatchOpenAPIContract(t *testing.T) {
 	}
 	for _, c := range serverReplies() {
 		t.Run(c.name, func(t *testing.T) {
-			sent := map[string]bool{}
+			sent := map[string]string{} // key to the source that adds it
 			for _, src := range c.sources {
 				got := sourceKeys(t, src)
 				if len(got) == 0 {
 					t.Fatalf("%s %s yields no keys (the test would pass vacuously)", src.file, src.fn)
 				}
 				for k := range got {
-					sent[k] = true
+					if _, seen := sent[k]; !seen {
+						sent[k] = src.file + " " + src.fn
+					}
 				}
 			}
 			root, ok := doc.Components.Schemas[c.schema]
@@ -243,13 +250,13 @@ func TestServerRepliesMatchOpenAPIContract(t *testing.T) {
 			declared := map[string]bool{}
 			for _, p := range props {
 				declared[p] = true
-				if !sent[p] {
+				if _, ok := sent[p]; !ok {
 					t.Errorf("%s: OpenAPI %s lists %q but no server builder sends it", c.name, c.schema, p)
 				}
 			}
-			for k := range sent {
+			for k, from := range sent {
 				if !declared[k] {
-					t.Errorf("%s: the server (%s %s) may send %q, which OpenAPI %s does not list (a runner decodes strictly and would refuse the reply)", c.name, c.sources[0].file, c.sources[0].fn, k, c.schema)
+					t.Errorf("%s: the server (%s) may send %q, which OpenAPI %s does not list (a runner decodes strictly and would refuse the reply)", c.name, from, k, c.schema)
 				}
 			}
 		})
@@ -265,6 +272,7 @@ func TestServerReplyBuildersHaveNoUnaccountedLiteralsContract(t *testing.T) {
 			markers[k] = append(markers[k], src.marker)
 		}
 	}
+	seen := map[string]int{}
 	for k, ms := range markers {
 		for _, lit := range mapLiterals(t, k[0], k[1]) {
 			selected := false
@@ -277,9 +285,18 @@ func TestServerReplyBuildersHaveNoUnaccountedLiteralsContract(t *testing.T) {
 			}
 			sort.Strings(names)
 			id := k[0] + " " + k[1] + " " + strings.Join(names, ",")
-			if !selected && !nonReplyLiterals[id] {
-				t.Errorf("%s: a map literal {%s} is neither a reply source of the contract nor in nonReplyLiterals; add it to serverReplies or the allowlist", k[1], strings.Join(names, ","))
+			if selected {
+				continue
 			}
+			seen[id]++
+			if seen[id] > nonReplyLiterals[id] {
+				t.Errorf("%s: a map literal {%s} is neither a reply source of the contract nor counted in nonReplyLiterals (%d allowed); add it to serverReplies or the allowlist", k[1], strings.Join(names, ","), nonReplyLiterals[id])
+			}
+		}
+	}
+	for id, n := range nonReplyLiterals {
+		if seen[id] != n {
+			t.Errorf("nonReplyLiterals[%q] = %d but the source has %d such literals (stale or extra entry)", id, n, seen[id])
 		}
 	}
 }
