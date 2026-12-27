@@ -400,14 +400,8 @@ func evaluate(s *summary, c *cfg, steps []chaosStep) {
 	add(s, "R4", "no panic in Webkit logs, no deadlock and no lock timeout in PostgreSQL", "0",
 		fmt.Sprintf("panics=%d deadlock-log=%d pg_stat_database-deadlocks=%d lock-timeouts=%d", panics, s.LogHits["deadlock:db"], rep.Deadlocks, s.LogHits["lock_timeout:db"]),
 		yes(panics <= 0 && s.LogHits["deadlock:db"] <= 0 && rep.Deadlocks == 0 && s.LogHits["lock_timeout:db"] <= 0))
-	if len(rep.TopStatements) > 0 {
-		worstMean := 0.0
-		for _, t := range rep.TopStatements {
-			worstMean = max(worstMean, t.MeanMS)
-		}
-		add(s, "R5", "mean time of the heaviest statements (top 8 by total time)", "<= 50 ms", fmt.Sprintf("worst mean=%.1f ms over %d statements", worstMean, len(rep.TopStatements)), yes(worstMean <= 50))
-	} else {
-		add(s, "R5", "mean time of the heaviest statements", "<= 50 ms", "pg_stat_statements unavailable", nil)
+	for _, g := range append([]gateRow{requestStatementGate(rep.statementReport(), rep.StatementsRead > 0)}, retentionGates(rep.CoreJobs, rep.Retention)...) {
+		add(s, g.ID, g.What, g.Limit, g.Observed, g.OK)
 	}
 	// Single owner of the periodic jobs across replicas.
 	add(s, "H3", "scheduler and incident pass single-owner: no minute with two runs of one cronhub job", "0", fmt.Sprintf("duplicate (job, minute) pairs=%d; core job runs=%v", rep.CoreJobDuplicates, rep.CoreJobs), yes(rep.CoreJobDuplicates == 0))
@@ -579,8 +573,22 @@ func writeOutputs(c *cfg, s *summary, w *world, smp *sampler) error {
 	fmt.Fprintf(&b, "- executions %d, targets %d, attempts %d, by status %v\n- core job runs: %v\n- claim delay after tick (fast hosts, seconds): %v\n- last claim after tick per tick (seconds): %v\n- unknown after start (seconds): %+v\n- top statements:\n",
 		rep.Executions, rep.RequestedTargets, rep.Attempts, rep.ByStatus, rep.CoreJobs, rep.ClaimDelay, rep.QueueDrain, rep.UnknownLatency)
 	for _, t := range rep.TopStatements {
-		fmt.Fprintf(&b, "  - %.1f ms mean, %.0f ms max, %d calls: `%s`\n", t.MeanMS, t.MaxMS, t.Calls, strings.ReplaceAll(t.Query, "`", "'"))
+		fmt.Fprintf(&b, "  - %.1f ms mean, %.0f ms max, %d calls, %.1f s total, %s: `%s`\n", t.MeanMS, t.MaxMS, t.Calls, t.TotalMS/1000, t.Class, strings.ReplaceAll(t.Query, "`", "'"))
 	}
+	fmt.Fprintf(&b, "- statements read: %d (top by total time); by class: %v\n- excluded from R5 by rule:\n", rep.StatementsRead, rep.StatementClasses)
+	var srcs []string
+	for k := range rep.StatementSources {
+		srcs = append(srcs, k)
+	}
+	sort.Strings(srcs)
+	for _, k := range srcs {
+		t := rep.StatementSources[k]
+		fmt.Fprintf(&b, "  - %s: %d statements, %d calls, %.1f s total, worst mean %.1f ms\n", k, t.N, t.Calls, t.TotalMS/1000, t.WorstMS)
+	}
+	for _, w := range rep.StatementWarnings {
+		fmt.Fprintf(&b, "- WARNING %s\n", w)
+	}
+	fmt.Fprintf(&b, "- retention: old attempts at window start %d, end %d; retention DELETE rows %d (-1: not measured)\n", rep.Retention.OldStart, rep.Retention.OldEnd, rep.Retention.DeletedAttempts)
 	if len(s.Events) > 0 {
 		b.WriteString("\n## Chaos events\n\n")
 		for _, e := range s.Events {

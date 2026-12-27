@@ -12,33 +12,38 @@ import (
 
 // ledgerReport is the post-run reconciliation of the plugin's ledger. Every query is read-only.
 type ledgerReport struct {
-	Executions        int64            `json:"executions"`
-	RequestedTargets  int64            `json:"requested_targets"`
-	Attempts          int64            `json:"attempts"`
-	ByStatus          map[string]int64 `json:"attempts_by_status"`
-	NonFinal          int64            `json:"non_final_attempts"`
-	ExtraAttempts     int64            `json:"targets_with_more_than_one_attempt"`
-	DuplicateTicks    int64            `json:"duplicate_ticks"`
-	DuplicateTargets  int64            `json:"duplicate_targets"`
-	MultiRunning      int64            `json:"attempts_with_multiple_running_events"`
-	MultiClaim        int64            `json:"attempts_claimed_more_than_once"`
-	AssignmentsMulti  int64            `json:"jobs_with_two_unreleased_assignments"`
-	AssignmentOverlap int64            `json:"overlapping_assignments"`
-	TickGaps          []tickGap        `json:"tick_gaps"`
-	DropAttempts      int              `json:"dropped_attempts_checked"`
-	DropNotUnknown    int              `json:"dropped_attempts_not_unknown"`
-	UnknownLatency    quant            `json:"unknown_after_start_seconds"`
-	ClaimDelay        map[string]quant `json:"claim_delay_after_tick_seconds"`
-	QueueDrain        map[string]quant `json:"last_claim_after_tick_seconds_by_job_kind"`
-	TickToCreate      quant            `json:"tick_to_execution_created_seconds"`
-	ClaimedInMinute   map[string]any   `json:"claimed_inside_own_minute"`
-	Incidents         map[string]int64 `json:"incidents_by_kind"`
-	CoreJobs          []coreJob        `json:"core_jobs"`
-	CoreJobDuplicates int64            `json:"core_jobs_duplicate_minutes"`
-	ByMinute          []ledgerMinute   `json:"-"` // ledger-by-minute.csv
-	Deadlocks         int64            `json:"pg_deadlocks"`
-	MaxLiveLeases     int64            `json:"max_runners_with_two_live_leases_sampled"`
-	TopStatements     []statement      `json:"top_statements"`
+	Executions        int64                 `json:"executions"`
+	RequestedTargets  int64                 `json:"requested_targets"`
+	Attempts          int64                 `json:"attempts"`
+	ByStatus          map[string]int64      `json:"attempts_by_status"`
+	NonFinal          int64                 `json:"non_final_attempts"`
+	ExtraAttempts     int64                 `json:"targets_with_more_than_one_attempt"`
+	DuplicateTicks    int64                 `json:"duplicate_ticks"`
+	DuplicateTargets  int64                 `json:"duplicate_targets"`
+	MultiRunning      int64                 `json:"attempts_with_multiple_running_events"`
+	MultiClaim        int64                 `json:"attempts_claimed_more_than_once"`
+	AssignmentsMulti  int64                 `json:"jobs_with_two_unreleased_assignments"`
+	AssignmentOverlap int64                 `json:"overlapping_assignments"`
+	TickGaps          []tickGap             `json:"tick_gaps"`
+	DropAttempts      int                   `json:"dropped_attempts_checked"`
+	DropNotUnknown    int                   `json:"dropped_attempts_not_unknown"`
+	UnknownLatency    quant                 `json:"unknown_after_start_seconds"`
+	ClaimDelay        map[string]quant      `json:"claim_delay_after_tick_seconds"`
+	QueueDrain        map[string]quant      `json:"last_claim_after_tick_seconds_by_job_kind"`
+	TickToCreate      quant                 `json:"tick_to_execution_created_seconds"`
+	ClaimedInMinute   map[string]any        `json:"claimed_inside_own_minute"`
+	Incidents         map[string]int64      `json:"incidents_by_kind"`
+	CoreJobs          []coreJob             `json:"core_jobs"`
+	CoreJobDuplicates int64                 `json:"core_jobs_duplicate_minutes"`
+	ByMinute          []ledgerMinute        `json:"-"` // ledger-by-minute.csv
+	Deadlocks         int64                 `json:"pg_deadlocks"`
+	MaxLiveLeases     int64                 `json:"max_runners_with_two_live_leases_sampled"`
+	TopStatements     []statement           `json:"top_statements"`
+	StatementClasses  map[string]classTotal `json:"statement_classes,omitempty"`
+	StatementSources  map[string]classTotal `json:"statements_excluded_by_source,omitempty"`
+	StatementWarnings []string              `json:"statement_warnings,omitempty"`
+	StatementsRead    int                   `json:"statements_read"`
+	Retention         retentionReport       `json:"retention"`
 }
 
 // ledgerMinute is the fast-host view of the Central ticks scheduled in one minute (D2 and D1 over time).
@@ -71,13 +76,20 @@ type coreJob struct {
 	P95      float64 `json:"p95_seconds"`
 	Max      float64 `json:"max_seconds"`
 	Attempts int64   `json:"max_attempt"`
+	// Retried counts runs with attempt > 1 (a failure or timeout that was requeued and then ran again);
+	// RunningOver counts unfinished runs started more than 10.5 s before the reconciliation, RunningAge is the oldest.
+	Retried     int64   `json:"runs_with_attempt_gt_1"`
+	RunningOver int64   `json:"unfinished_runs_older_than_10_5s"`
+	RunningAge  float64 `json:"oldest_unfinished_run_seconds"`
 }
 
 type statement struct {
-	Query  string  `json:"query"`
-	Calls  int64   `json:"calls"`
-	MeanMS float64 `json:"mean_ms"`
-	MaxMS  float64 `json:"max_ms"`
+	Query   string  `json:"query"`
+	Calls   int64   `json:"calls"`
+	MeanMS  float64 `json:"mean_ms"`
+	MaxMS   float64 `json:"max_ms"`
+	Class   string  `json:"class,omitempty"`
+	TotalMS float64 `json:"total_ms,omitempty"`
 }
 
 func one[T any](ctx context.Context, db *pgxpool.Pool, sql string, args ...any) (T, error) {
@@ -324,13 +336,15 @@ func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, sinc
 	}
 	irows.Close()
 	crows, err := q(ctx, db, `SELECT name, status, count(*), coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM (finished_at-started_at))),0),
- coalesce(max(extract(epoch FROM (finished_at-started_at))),0), max(attempt) FROM core.jobs WHERE name LIKE 'cronhub.%' AND created_at >= $1 GROUP BY 1,2 ORDER BY 1,2`, since)
+ coalesce(max(extract(epoch FROM (finished_at-started_at))),0), max(attempt), count(*) FILTER (WHERE attempt > 1),
+ count(*) FILTER (WHERE finished_at IS NULL AND started_at < now() - interval '10.5 seconds'),
+ coalesce(max(extract(epoch FROM (now()-started_at))) FILTER (WHERE finished_at IS NULL AND started_at IS NOT NULL),0) FROM core.jobs WHERE name LIKE 'cronhub.%' AND created_at >= $1 GROUP BY 1,2 ORDER BY 1,2`, since)
 	if err != nil {
 		return nil, err
 	}
 	for crows.Next() {
 		var c coreJob
-		if err = crows.Scan(&c.Name, &c.Status, &c.N, &c.P95, &c.Max, &c.Attempts); err != nil {
+		if err = crows.Scan(&c.Name, &c.Status, &c.N, &c.P95, &c.Max, &c.Attempts, &c.Retried, &c.RunningOver, &c.RunningAge); err != nil {
 			return nil, err
 		}
 		r.CoreJobs = append(r.CoreJobs, c)
@@ -340,18 +354,6 @@ func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, sinc
  GROUP BY 1,2 HAVING count(*)>1) x`, since)
 	if err != nil {
 		return nil, err
-	}
-	srows, err := q(ctx, db, `SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 160), calls, mean_exec_time, max_exec_time FROM pg_stat_statements
- WHERE query NOT LIKE '%pg_stat%' ORDER BY mean_exec_time * calls DESC LIMIT 8`)
-	if err == nil {
-		for srows.Next() {
-			var s statement
-			if err = srows.Scan(&s.Query, &s.Calls, &s.MeanMS, &s.MaxMS); err != nil {
-				break
-			}
-			r.TopStatements = append(r.TopStatements, s)
-		}
-		srows.Close()
 	}
 	return r, nil
 }
@@ -365,4 +367,16 @@ func inWindows(ws []window, t time.Time) bool {
 		}
 	}
 	return false
+}
+
+// statementReport rebuilds the split of the R5 statements from the report fields (they are what the JSON keeps).
+func (r *ledgerReport) statementReport() statementReport {
+	return statementReport{Top: r.TopStatements, Class: r.StatementClasses, BySource: r.StatementSources, Examined: r.StatementsRead, DeletedAttempts: r.Retention.DeletedAttempts, Warnings: r.StatementWarnings}
+}
+
+// setStatements stores a classified pg_stat_statements read in the report.
+func (r *ledgerReport) setStatements(sr statementReport) {
+	r.TopStatements, r.StatementClasses, r.StatementSources, r.StatementsRead = sr.Top, sr.Class, sr.BySource, sr.Examined
+	r.Retention.DeletedAttempts = sr.DeletedAttempts
+	r.StatementWarnings = sr.Warnings
 }

@@ -55,6 +55,7 @@ type cfg struct {
 	skipBurst      bool
 	runnerJitter   bool
 	renewTestAfter time.Duration
+	seedOld        int64
 }
 
 func main() {
@@ -70,7 +71,7 @@ func main() {
 	flag.StringVar(&c.ca, "ca", "", "server CA file")
 	flag.StringVar(&c.inviteAdmin, "invite-admin", "", "invitation URL of the author (from `webkit create-admin`)")
 	flag.StringVar(&c.inviteReviewer, "invite-reviewer", "", "invitation URL of the approver")
-	flag.StringVar(&c.pg, "pg", "", "PostgreSQL URL reachable from this host (read-only checks)")
+	flag.StringVar(&c.pg, "pg", "", "PostgreSQL URL reachable from this host (checks, and the seed of -seed-old-attempts)")
 	flag.IntVar(&c.hosts, "hosts", 100, "number of fake hosts")
 	flag.IntVar(&c.setupPar, "setup-par", 16, "concurrent registrations in setup (the pre-0.5 plugin wedges its 4 connection pool above 3, see docs/load)")
 	flag.BoolVar(&c.setupOnly, "setup-only", false, "enroll the fleet and publish the jobs, pause them and stop (data for incident-bench)")
@@ -80,6 +81,7 @@ func main() {
 	flag.DurationVar(&c.poll, "poll", 5*time.Second, "runner poll_seconds")
 	flag.BoolVar(&c.runnerJitter, "runner-jitter", true, "model the runner's burst smoothing: poll jitter and Retry-After on 429/503 (false: fixed poll, as before)")
 	flag.DurationVar(&c.renewTestAfter, "renew-test-after", 0, "test aid: every runner renews its credential this long after enrollment (0: when 11 h are left, as the real runner)")
+	flag.Int64Var(&c.seedOld, "seed-old-attempts", 0, "before the warm-up, seed about this many finished attempts 31-61 days old (a retention workload; trigger_kind manual, so the run checks do not count them)")
 	flag.Float64Var(&c.slowFrac, "slow", 0.10, "fraction of slow hosts")
 	flag.Float64Var(&c.dropFrac, "drop", 0.05, "fraction of hosts that drop the connection mid-run")
 	flag.StringVar(&c.out, "out", "", "output directory")
@@ -203,6 +205,13 @@ func run(ctx context.Context, c *cfg) error {
 		logf("re-elevate: %v", err)
 	}
 
+	if c.seedOld > 0 {
+		if err = seedOldLedger(ctx, db, fx.scopeID, c.seedOld, c.out, logf); err != nil {
+			stopRunners()
+			return fmt.Errorf("seed-old: %w", err)
+		}
+	}
+
 	// Timeline: warm-up, then the measured window starts on a minute boundary so burst classes line up.
 	start := time.Now()
 	measureFrom := start.Add(c.warmup).Truncate(time.Minute).Add(time.Minute)
@@ -232,6 +241,7 @@ func run(ctx context.Context, c *cfg) error {
 	if d := time.Until(measureFrom); d > 0 {
 		sleepCtx(ctx, d)
 	}
+	oldStart := countOldAttempts(ctx, db) // before the reset: this scan is not part of the statements the gate reads
 	_, _ = db.Exec(ctx, `SELECT pg_stat_statements_reset()`)
 	dl0, _ := one[int64](ctx, db, `SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`)
 	sleepCtx(ctx, time.Until(measureTo))
@@ -240,6 +250,12 @@ func run(ctx context.Context, c *cfg) error {
 		stopRunners()
 		return ctx.Err()
 	}
+	// pg_stat_statements is read at the end of the window, before the drain and the reconciliation queries of this tool.
+	rawStmts, stmtErr := readStatements(context.Background(), db)
+	if stmtErr != nil {
+		logf("pg_stat_statements unavailable: %v", stmtErr)
+	}
+	oldEnd := countOldAttempts(context.Background(), db)
 	logf("window finished: pausing %d jobs and draining", len(fx.jobs))
 	<-chaosDone
 	if err = fx.pauseJobs(ctx); err != nil {
@@ -277,6 +293,8 @@ func run(ctx context.Context, c *cfg) error {
 		return fmt.Errorf("reconcile: %w", err)
 	}
 	rep.MaxLiveLeases = maxLive.Load()
+	rep.setStatements(splitStatements(rawStmts, 8))
+	rep.Retention.OldStart, rep.Retention.OldEnd = oldStart, oldEnd
 	if dl, e := one[int64](context.Background(), db, `SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`); e == nil {
 		rep.Deadlocks = dl - dl0
 	}
