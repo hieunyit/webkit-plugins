@@ -47,7 +47,25 @@ validation_failed` lists `errors[]` entries with a JSON `pointer` for a body
 field (for example `/schedule`) or a `parameter` for a query parameter (for
 example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
 is `503`. A holder of `cronhub:approve` may approve their own revision
-(recorded as `approval_kind: self`, audit action `cronhub.self_approve`); `self_action_forbidden` is deprecated and no longer returned since 0.6.0. The runner protocol reads only the status code of an error.
+(recorded as `approval_kind: self`, audit action `cronhub.self_approve`) unless the workspace requires a second person
+(below); `self_action_forbidden` is deprecated and no longer returned since 0.6.0. The runner protocol reads only the status code of an error.
+
+A workspace can require a second person with the setting `self_approval` (Settings tab, or `PATCH /cronhub/settings`
+with `cronhub:manage`, an elevated session, `If-Match`, `Idempotency-Key` and a reason):
+
+| `self_approval` | An independent approver is needed for |
+|---|---|
+| `allowed` (default) | nothing: authors may approve their own revision |
+| `forbidden_privileged` | a managed script; a catalog entry that a target marks as root, or that targets a machine opted in to root whose runner is too old to mark entries |
+| `forbidden` | every revision |
+
+Independent means the approver wrote neither the revision nor, for a script revision, the script version it pins. The
+server checks at approve and again at publish (`409 independent_approval_required`), so tightening also covers approved
+revisions that are not published yet; create a new revision (or roll back again) and have someone else approve it.
+Published jobs keep running. The audit entry of a settings change records `previous_self_approval` and
+`self_approval`. Limits: whoever may change the settings can loosen it again (visible in the audit trail, not
+prevented). "Runs as root" for a catalog entry is what the runner reports, checked when approving and publishing; an
+entry that turns root on the machine after publication is not re-checked (`root_new_digest` still fires).
 
 `jobs`, `runs`, `runners` and `catalog` are keyset-paginated: `page_size`
 (default 50, maximum 200), `page_token` and optional `include_total=true`; the
@@ -199,8 +217,12 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   blocking tier and the hidden-character 422 (with its line number) only show where to fix the text. Space-like characters
   (U+00A0, U+3000, U+2000-200A, ...) are drawn as `U+XXXX` markers in the viewer, the diff and the editor notice. A `429`
   from the diff endpoint (4 concurrent per process, 1 per actor) shows a busy message with a retry button.
-  Not yet in the UI because the API does not accept it before B6: the job revision editor's task kind "script" with
-  version, `run_as` and arguments, the script diff in the approve dialog, and typed Manual-run inputs.
+  Script jobs (B6, commit e024536, PR #18): the job revision editor takes task kind "script" with a script and version
+  picker (revoked versions disabled), `run_as` limited to the accounts every target offers (root with a red warning), and
+  typed arguments from the parameters contract. The approve dialog shows the interpreter, digest and account of the
+  revision, the side-by-side diff against the active version (or the full source of a new script; both only for holders of
+  `cronhub:write` or `cronhub:approve`), and the contract and argument changes. The Manual-run dialog takes typed inputs for
+  the manual parameters, sent as `arguments`.
 - Writes go through `useCronHubMutation`: scope, `If-Match` (standard strong ETag `"v3"` through `versionIfMatch`),
   an `Idempotency-Key` reused for retries of the same payload, and distinct messages for
   403/404/409/412/415/422/428 by problem `code`. Forms use `FormDialog` + zod; a 412 keeps local edits
@@ -278,6 +300,11 @@ pilot runbook). A backlog after the upgrade drains over several 5 minute passes.
   - The Calendar tab is a read-only agenda of the upcoming runs of published central and local jobs (`GET /cronhub/calendar`, window of at most 31 days, computed in each job's own time zone); it is a preview, not a record of what ran. Maintenance windows do not exist in the product yet, so nothing is overlaid. The execution timeline on the detail page is built from the fields the API already returns (planned instant, creation, attempt start and finish), not from a state-transition log.
   - No count of machines still pending acknowledgement of a pause or disable, because the API has no per-machine acknowledgement data.
   - The runner API does not expose the service account a runner is bound to, so the UI cannot hide re-enroll for runners bound to accounts the caller does not own; core answers 403 and the UI explains it.
-- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `cab6066` (master after PR #183 per-job lease `module.JobHandler.Lease` and PR #184 two-transaction machine request with migration `202612291000`, on top of PR #178 Redis stream entry release backoff, #171 jobs tick alignment and Redis dispatch claim takeover, #175 `module.NoReplayStore()`, #176 machine-auth DB cost); the harness checks out the same commit.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `v1.0.0` (commit `487f7e9`), the first release; it includes per-job leases (`module.JobHandler.Lease`, PR #183), the two-transaction machine request (PR #184, migration `202612291000`) and `module.NoReplayStore()` (#175). The harness checks out the same tag.
 - The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.
 - Upgrade notes (ledger retention, migration 00035): two indexes built `CONCURRENTLY` on `job_executions` (no transaction, additive). Server first; no runner change, no API change, no `plugin.yaml` change (no new approval). The first passes after the upgrade delete everything older than 30 days in batches, so expect extra write load on `cronhub.*` for the first hours on a long-lived database. The `cronhub.execution_daily` dataset now accepts at most 30 days (it was 31): a client that asks for 31 gets `out_of_range`. Rolling back to a build without the sweep is safe: the rows already deleted are gone, nothing else changes.
+- Upgrade notes (second-person approval, migration 00036): adds `scope_settings.self_approval` with the default
+  `allowed`, so nothing changes until a workspace picks another value. No `plugin.yaml` change (no new approval) and no
+  runner change. Upgrade **every replica** before setting `forbidden_privileged` or `forbidden`: a replica of an earlier
+  build does not check it, and for the same reason rolling the application back stops the enforcement (the column stays).
+- Upgrade notes (Webkit core pin `cab6066` to `v1.0.0`): no `plugin.yaml` or capability change (no new approval) and no CronHub migration. Webkit adds core migrations `202612291400`-`202612291402` (jobs and event deliveries: `unregistered_since`, wake-up trigger) and `202612291500` (`core_api.audit_append` refuses `changes` above 1 MiB): run `webkit migrate` before the new binary (Helm does it in its hook). A replica that claims a job its build does not register now puts it back instead of spending an attempt. With the chart's PrometheusRule enabled, `WebkitAuditPluginPending` warns when more than 2 000 plugin audit entries (all plugins) stay queued for 10 minutes; CronHub's audited writes are refused at `plugins.audit_max_pending` (default 10 000 per plugin, not new). In production a `WEBKIT_KEYS_PAGE_TOKEN` under 32 bytes now refuses the start even with `config.strict=false`. The other 1.0.0 changes are in the core's `docs/guides/upgrading.md`; which of them a deployment still needs depends on the core commit it runs.

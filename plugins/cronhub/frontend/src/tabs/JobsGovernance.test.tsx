@@ -159,3 +159,45 @@ describe('publish dialog copy', () => {
     expect(run.job_id).toBe('j');
   });
 });
+
+describe('approve dialog in a workspace that requires another approver', () => {
+  const submit = () => document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
+  async function open(selfApproval: string) {
+    const inner = requestRaw.getMockImplementation()!;
+    requestRaw.mockImplementation(async (path: string, init: unknown) =>
+      path === '/cronhub/settings' ? { data: { version: 1, self_approval: selfApproval } } : inner(path, init));
+    jobs = [{ ...base, latest_state: 'submitted' }];
+    await render(['cronhub:approve']);
+    await click(rowButton('actions.approve'));
+    await settle();
+  }
+  const required = () => document.body.querySelector('[data-testid="independent-approver-required"]');
+
+  it('tells the author and offers no submit', async () => {
+    await open('forbidden');
+    expect(required()?.textContent).toContain('job.independentRequired');
+    expect(submit().disabled).toBe(true);
+    expect(document.body.querySelector('[data-testid="self-approval-notice"]')).toBeNull();
+  });
+
+  it('lets someone else approve', async () => {
+    revisionAuthor = 'someone-else';
+    await open('forbidden');
+    expect(required()).toBeNull();
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('under forbidden_privileged, an author may still approve a revision that runs nothing as root', async () => {
+    rootTargets = { root_target_ids: [], root_unreported_target_ids: [] };
+    await open('forbidden_privileged');
+    expect(required()).toBeNull();
+    expect(submit().disabled).toBe(false);
+  });
+
+  it.each(['root_target_ids', 'root_unreported_target_ids'])('under forbidden_privileged, %s needs another approver', async (field) => {
+    rootTargets = { root_target_ids: [], root_unreported_target_ids: [], [field]: ['x'] };
+    await open('forbidden_privileged');
+    expect(required()).not.toBeNull();
+    expect(submit().disabled).toBe(true);
+  });
+});

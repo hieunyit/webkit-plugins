@@ -47,7 +47,25 @@ validation_failed` liệt kê các mục `errors[]` với `pointer` JSON cho tr�
 (ví dụ `/schedule`) hoặc `parameter` cho tham số query (ví
 dụ `scope_id`). Authz từ chối thì trả `403`; hạ tầng Authz lỗi thì
 trả `503`. Người có `cronhub:approve` được duyệt revision của chính mình
-(ghi là `approval_kind: self`, hành động audit `cronhub.self_approve`); `self_action_forbidden` đã lỗi thời và không còn được trả từ 0.6.0. Giao thức runner chỉ đọc mã trạng thái của lỗi.
+(ghi là `approval_kind: self`, hành động audit `cronhub.self_approve`) trừ khi workspace yêu cầu người thứ hai
+(bên dưới); `self_action_forbidden` đã lỗi thời và không còn được trả từ 0.6.0. Giao thức runner chỉ đọc mã trạng thái của lỗi.
+
+Workspace có thể yêu cầu người thứ hai bằng cài đặt `self_approval` (tab Cài đặt, hoặc `PATCH /cronhub/settings`
+với `cronhub:manage`, phiên nâng quyền, `If-Match`, `Idempotency-Key` và lý do):
+
+| `self_approval` | Cần người duyệt độc lập cho |
+|---|---|
+| `allowed` (mặc định) | không gì cả: tác giả được duyệt revision của chính mình |
+| `forbidden_privileged` | script quản lý; mục catalog được một đích đánh dấu là root, hoặc nhắm tới máy đã bật root mà runner quá cũ để đánh dấu mục |
+| `forbidden` | mọi revision |
+
+Độc lập nghĩa là người duyệt không viết revision đó, và với revision script cũng không viết version script mà nó ghim. Server
+kiểm lúc duyệt và kiểm lại lúc publish (`409 independent_approval_required`), nên việc siết lại áp dụng cả cho revision đã duyệt
+mà chưa publish; khi đó hãy tạo revision mới (hoặc quay lui lần nữa) và nhờ người khác duyệt.
+Job đã publish vẫn chạy tiếp. Bản ghi audit của một lần đổi cài đặt có `previous_self_approval` và
+`self_approval`. Giới hạn: người đổi được cài đặt có thể nới lỏng trở lại (thấy được trong audit, không bị
+ngăn). "Chạy với quyền root" của một mục catalog là điều runner tự báo, được kiểm lúc duyệt và publish; mục
+chuyển thành root trên máy sau khi publish không được kiểm lại (`root_new_digest` vẫn phát).
 
 `jobs`, `runs`, `runners` và `catalog` phân trang keyset: `page_size`
 (mặc định 50, tối đa 200), `page_token` và tuỳ chọn `include_total=true`;
@@ -199,8 +217,12 @@ Mã nguồn ở `frontend/src`; `frontend/api/schema.d.ts` và `schema.zod.ts` �
   chặn và lỗi 422 về ký tự ẩn (kèm số dòng) chỉ chỉ ra chỗ cần sửa. Các ký tự giống dấu cách
   (U+00A0, U+3000, U+2000-200A, ...) được vẽ thành dấu `U+XXXX` trong trình xem, phần so sánh và thông báo của trình soạn. `429`
   từ endpoint so sánh (4 lượt đồng thời mỗi process, 1 lượt mỗi người) hiện thông báo bận kèm nút thử lại.
-  Chưa có trên giao diện vì API chưa nhận trước B6: loại task "script" trong trình soạn revision với
-  version, `run_as` và tham số, phần so sánh script trong hộp duyệt, và ô nhập có kiểu khi chạy tay.
+  Job script (B6, commit e024536, PR #18): trình soạn revision nhận loại task "script" với ô chọn script và
+  version (version đã thu hồi bị khoá), `run_as` giới hạn ở các tài khoản mà mọi đích đều có (root kèm cảnh báo đỏ), và
+  tham số có kiểu theo hợp đồng tham số. Hộp thoại duyệt hiện trình thông dịch, digest và tài khoản của
+  revision, phần so sánh hai cột với version đang hoạt động (hoặc toàn bộ mã nguồn của script mới; cả hai chỉ dành cho người có
+  `cronhub:write` hoặc `cronhub:approve`), cùng các thay đổi về hợp đồng và tham số. Hộp thoại Chạy tay nhận giá trị có kiểu cho
+  các tham số nhập tay, gửi trong `arguments`.
 - Thao tác ghi đi qua `useCronHubMutation`: scope, `If-Match` (ETag mạnh chuẩn `"v3"` qua `versionIfMatch`),
   một `Idempotency-Key` dùng lại khi thử lại cùng nội dung, và thông báo riêng cho
   403/404/409/412/415/422/428 theo `code`. Form dùng `FormDialog` + zod; 412 giữ nguyên phần đang sửa
@@ -278,6 +300,11 @@ runbook pilot). Phần tồn sau khi nâng cấp được dọn qua nhiều lư�
   - Tab Calendar là lịch chỉ đọc của các lượt sắp chạy thuộc job central và local đã publish (`GET /cronhub/calendar`, khoảng tối đa 31 ngày, tính theo múi giờ riêng của từng job); nó là bản xem trước, không phải bản ghi những gì đã chạy. Sản phẩm chưa có khung bảo trì nên không có gì chồng lên. Dòng thời gian ở trang chi tiết execution dựng từ các trường API đã trả (thời điểm dự kiến, lúc tạo, lúc attempt bắt đầu và kết thúc), không từ nhật ký chuyển trạng thái.
   - Không có số máy còn chờ xác nhận tạm dừng hay tắt, vì API không có dữ liệu xác nhận theo từng máy.
   - API runner không cho biết runner gắn với service account nào, nên giao diện không ẩn được nút ghi danh lại với runner gắn vào account mà người gọi không sở hữu; lõi trả 403 và giao diện giải thích.
-- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit `cab6066` (master sau PR #183 lease theo từng job `module.JobHandler.Lease` và PR #184 request máy dùng hai transaction với migration `202612291000`, trên nền PR #178 giãn cách khi nhả entry của Redis stream, #171 căn tick của job và tiếp quản lượt phát qua Redis, #175 `module.NoReplayStore()`, #176 chi phí DB của xác thực máy); bộ test checkout đúng commit đó.
+- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit `v1.0.0` (commit `487f7e9`), bản phát hành đầu tiên; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
 - Bộ test đầu cuối từ giao diện tới runner (`scripts/e2e.sh`, `e2e/`) chạy một container runner thật với bộ Compose có TLS/mTLS; bộ `compose-test.sh` thường vẫn không có runner.
 - Ghi chú nâng cấp (thời hạn giữ sổ ghi, migration 00035): hai index dựng bằng `CONCURRENTLY` trên `job_executions` (không transaction, chỉ thêm). Server trước; runner, API và `plugin.yaml` không đổi (không cần duyệt lại). Các lượt đầu sau khi nâng cấp xoá mọi thứ cũ hơn 30 ngày theo lô, nên sẽ có thêm tải ghi trên `cronhub.*` trong vài giờ đầu với database đã chạy lâu. Dataset `cronhub.execution_daily` nay nhận tối đa 30 ngày (trước là 31): client yêu cầu 31 nhận `out_of_range`. Lùi về bản không có bước dọn này vẫn an toàn: các dòng đã xoá thì mất, ngoài ra không gì đổi.
+- Ghi chú nâng cấp (duyệt bởi người thứ hai, migration 00036): thêm `scope_settings.self_approval` với mặc định
+  `allowed`, nên không gì đổi tới khi workspace chọn giá trị khác. `plugin.yaml` không đổi (không cần duyệt lại) và
+  runner không đổi. Nâng cấp **mọi replica** trước khi đặt `forbidden_privileged` hoặc `forbidden`: replica của bản
+  trước không kiểm cài đặt này, và cũng vì vậy lùi ứng dụng về bản cũ sẽ ngừng việc kiểm (cột vẫn còn).
+- Ghi chú nâng cấp (ghim lõi Webkit từ `cab6066` lên `v1.0.0`): `plugin.yaml` và capability không đổi (không cần duyệt lại), không có migration CronHub. Webkit thêm các migration lõi `202612291400`-`202612291402` (job và lượt giao sự kiện: `unregistered_since`, trigger đánh thức) và `202612291500` (`core_api.audit_append` từ chối `changes` trên 1 MiB): chạy `webkit migrate` trước khi dùng binary mới (Helm làm việc này trong hook). Replica nhận một job mà bản build của nó không đăng ký nay trả job lại thay vì tốn một lượt thử. Khi bật PrometheusRule của chart, `WebkitAuditPluginPending` cảnh báo nếu hơn 2 000 bản ghi audit của plugin (mọi plugin) nằm chờ quá 10 phút; các thao tác ghi có audit của CronHub bị từ chối ở `plugins.audit_max_pending` (mặc định 10 000 mỗi plugin, không phải điểm mới). Ở production, `WEBKIT_KEYS_PAGE_TOKEN` dưới 32 byte nay làm app từ chối khởi động kể cả khi `config.strict=false`. Các thay đổi khác của 1.0.0 nằm trong `docs/guides/upgrading.md` của lõi; bản triển khai còn cần những thay đổi nào tuỳ vào commit lõi đang chạy.

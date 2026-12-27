@@ -75,7 +75,7 @@ jobs:
           node-version: 22
       - name: Run host compose test
         env:
-          GITHUB_TOKEN: ${{ github.token }} # Webkit staging expands the short go.mod pin through the GitHub API
+          GITHUB_TOKEN: ${{ github.token }} # Webkit staging expands a pseudo-version's short SHA through the GitHub API (a tag pin needs no expansion)
         run: ./scripts/compose-test.sh
 
   webkit-host-frontend:

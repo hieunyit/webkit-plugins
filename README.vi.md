@@ -59,8 +59,8 @@ gồm các task vô hại dạng `/usr/bin/dash -c ...`. Sau đó script chạy 
 
 Bộ test là một kịch bản tuần tự (workers: 1, các file chạy theo thứ tự): quản trị viên đăng nhập với MFA và nâng quyền; người dùng chỉ thấy
 service account của chính mình; đăng ký runner qua giao diện, token ghi danh dùng một lần, ghi danh mTLS và
-heartbeat kèm catalog; tạo job, từ chối tự duyệt (`409 self_action_forbidden`), người thứ hai duyệt và
-publish, chế độ manual và central; một lượt chạy do runner thực thi với output đã che, kiểm
+heartbeat kèm catalog; tạo job, người thứ hai duyệt và
+publish, một revision tự duyệt được gắn nhãn đúng như vậy, chế độ manual và central; một lượt chạy do runner thực thi với output đã che, kiểm
 quyền xem log và quyền tải log riêng; một attempt `unknown` (runner bị kill giữa chừng) được đối soát qua giao diện với `If-Match`, lý do và
 bản ghi audit. Các mục trong kế hoạch mà sản phẩm chưa có được đánh dấu `test.fixme` kèm tham chiếu kế hoạch
 (`tests/99-plan-gaps.spec.ts`). Trường hợp chế độ Local bật tuỳ chọn của workspace, tạo và publish một job Local, rồi chờ runner nhận lịch và xác nhận tạm dừng. Người dùng, vai trò, nhóm workspace và service
@@ -152,5 +152,5 @@ go test -race -p 1 ./backend/...
 - Tick của Central phải được nhận trong đúng phút đã lên lịch; nếu không, nó được ghi là missed.
 - Danh sách bị giới hạn 500 dòng, không phân trang.
 - Tab Discovery (observation) và giao diện xem trước bản nháp của CH04/CH10 đã bị gỡ cùng frontend demo; phần observation ở backend vẫn còn. Để sau.
-- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit `cab6066` (master sau PR #183 lease theo từng job `module.JobHandler.Lease` và PR #184 request máy dùng hai transaction với migration `202612291000`, trên nền PR #178 giãn cách khi nhả entry của Redis stream, #171 căn tick của job và tiếp quản lượt phát qua Redis, #175 `module.NoReplayStore()`, #176 chi phí DB của xác thực máy); bộ test checkout đúng commit đó.
+- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit `v1.0.0` (commit `487f7e9`), bản phát hành đầu tiên; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
 - Phần được test đầu cuối (từ giao diện tới runner) nằm trong `scripts/e2e.sh`; xem mục "Test đầu cuối" ở trên để biết nó kiểm những gì và các mục kế hoạch còn mở.
