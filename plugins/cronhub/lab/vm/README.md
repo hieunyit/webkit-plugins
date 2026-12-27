@@ -20,6 +20,7 @@ Images (`vm.sh up` checks these SHA-256 values and fails on mismatch; not commit
 | Image | URL | SHA-256 |
 |---|---|---|
 | Rocky 8 GenericCloud | https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base.latest.x86_64.qcow2 | e56066c58606191e96184de9a9183a3af33c59bcbd8740d8b10ca054a7a89c14 |
+| Rocky 9 GenericCloud (cgroup v2, SELinux) | https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2 | 4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e (from the official `.CHECKSUM` file) |
 | Ubuntu 20.04 cloud | https://cloud-images.ubuntu.com/releases/focal/release/ubuntu-20.04-server-cloudimg-amd64.img | 18f2977d77dfea1b74aee14533bd21c34f789139e949c57023b7364894b7e5e9 |
 | Ubuntu 22.04 cloud (cgroup v2) | https://cloud-images.ubuntu.com/releases/jammy/release/ubuntu-22.04-server-cloudimg-amd64.img | 3b788f8261b332ecda073aae2d3eed458b54a824479c045a4902bc4861932143 (from the official `release/SHA256SUMS`) |
 

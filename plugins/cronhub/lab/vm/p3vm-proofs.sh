@@ -46,7 +46,7 @@ pkg_downgrade() { local v=$1 rc
   else dnf -y --disablerepo='*' downgrade "$PK/webkit-runner-$v-1.x86_64.rpm" > "$RES/pkg-$v.log" 2>&1; rc=$?; fi
   echo $rc
 }
-AVCQ='ausearch -m avc,user_avc,selinux_err'
+AVCQ='ausearch --input-logs -m avc,user_avc,selinux_err'
 selinux_on() { [ "$(getenforce 2>/dev/null)" = Enforcing ]; }
 catalog_setup() { # a catalog entry run as labuser (as the product lab does), through the launcher
   install -d -m 0755 /usr/local/libexec/lab; printf '#!/bin/sh\nid -u\ngrep CapEff /proc/self/status\n' > /usr/local/libexec/lab/p3cat; chmod 0755 /usr/local/libexec/lab/p3cat
@@ -72,7 +72,15 @@ runs_good() { [[ $1 == *"acct=succeeded log='$(id -u labuser)"* && $1 == *"root=
 step_prep() {
   { echo "kernel: $(uname -r)"; echo "systemd: $(systemctl --version | head -1)"; echo "cgroup fs: $(stat -fc %T /sys/fs/cgroup)"; grep -h PRETTY_NAME /etc/os-release
     echo "mounts: $(grep -c ' cgroup2\? ' /proc/mounts) cgroup mounts: $(awk '$3 ~ /^cgroup/ {print $2":"$3}' /proc/mounts | tr '\n' ' ')"
-    echo "virt: $(systemd-detect-virt) container: $(systemd-detect-virt --container; true)"; echo "selinux: $(getenforce 2>&1)"; echo "cmdline: $(cat /proc/cmdline)"; } > "$RES/env.txt"
+    echo "virt: $(systemd-detect-virt) container: $(systemd-detect-virt --container; true)"; echo "selinux: $(getenforce 2>&1)"; echo "cmdline: $(cat /proc/cmdline)"; echo "memory: $(free -m | tr '\n' ';')"; echo "swap: $(swapon --noheadings --show | wc -l) devices"; } > "$RES/env.txt"
+  if [ "$KIND" = deb ]; then   # LAB harness: under TCG cloud-init, apt-daily and unattended-upgrades hold the dpkg lock and the CPU
+    cloud-init status --wait > "$RES/cloud-init-status.txt" 2>&1 || true
+    systemctl mask --now apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service unattended-upgrades.service >/dev/null 2>&1
+    echo "harness: cloud-init waited, apt-daily*/unattended-upgrades masked" >> "$RES/steps.log"
+  fi
+  if [ "$KIND" = rpm ]; then   # LAB harness: keep the journal across the reboot (Rocky cloud images log to /run only)
+    mkdir -p /var/log/journal; systemctl restart systemd-journald; echo "harness: persistent journal enabled" >> "$RES/steps.log"
+  fi
   if [ "$KIND" = rpm ]; then
     command -v python3 >/dev/null || dnf -y --disablerepo='*' install "$P"/rpm-deps/*.rpm > "$RES/prep-deps.log" 2>&1 || true
     systemctl mask --now dnf-makecache.timer dnf-makecache.service >/dev/null 2>&1   # a metadata refresh in TCG holds the dnf lock for 10+ minutes
@@ -157,7 +165,7 @@ step_runs() {
   grep -q '"c.p3"' $CFG || { catalog_setup; systemctl restart cronhub-task-launcher.service webkit-runner.service; wait_runner; } # item 1/2 functional: script runs and catalog under Phase 3, plus SELinux labels
   local r; r=$(runs_ok); runs_good "$r"; record RUNS-P3 $? "Phase 3 (runner $(runner_user)): $r"
   if selinux_on; then
-    record SELINUX-LABELS 0 "$(ls -dZ /run/webkit-runner /run/webkit-runner/* /run/cronhub-task-launcher.sock /var/lib/webkit-runner /usr/local/bin/webkit-runner 2>&1 | tr '\n' ';'); runner proc: $(ps -o label= -p "$(runner_pid)")"
+    record SELINUX-LABELS 0 "$(ls -dZ /run/webkit-runner /run/webkit-runner/* /run/cronhub-task-launcher.sock /var/lib/webkit-runner /usr/local/bin/webkit-runner 2>&1 | tr '\n' ';'); runner proc: $(ps -o label= -p "$(runner_pid)"); launcher proc: $(ps -o label= -p "$(systemctl show -p MainPID --value cronhub-task-launcher.service)" 2>&1); socket units: $(ls -dZ /run/webkit-runner /run/webkit-runner/exec.sock 2>&1 | tr '\n' ';')"
   fi
 }
 step_cgroup() { # item 3: detection and behaviour on v1 / hybrid
@@ -276,6 +284,9 @@ step_avc() { # dontaudit is off (semodule -DB), so stock-OS noise shows too; the
     awk -v t="$t0" '{ match($0,/audit\(([0-9]+)/,m); if (m[1]+0 >= t) print }' "$RES/avc-all.txt" | sed -E 's/.*denied +(\{[^}]*\}).*comm="([^"]*)".*scontext=([^ ]*) .*tclass=([^ ]*).*/\1 \2 \3 \4/' | sort | uniq -c | sort -rn > "$RES/avc-summary.txt"
     mine=$(grep -ciE 'webkit|cronhub|launcher|unconfined_service_t|python|labctl|p3cat|task-exec|lab-center' "$RES/avc-all.txt")
     k=$(journalctl --no-pager 2>/dev/null | grep -c 'avc:  denied')
+    ausearch --input-logs -m avc,user_avc,selinux_err > "$RES/ausearch.txt" 2>&1 || true
+    journalctl --no-pager -k 2>/dev/null | grep -E 'avc: +denied' > "$RES/avc-journal.txt" 2>&1 || true
+    grep -iE 'webkit|cronhub|launcher|unconfined_service_t|python|labctl|p3cat|task-exec|lab-center' "$RES/ausearch.txt" > "$RES/avc-cronhub-matches.txt" 2>&1 || true
     [ "$mine" = 0 ]; record AVC $? "SELinux $(getenforce), dontaudit off (semodule -DB), auditd active; AVC/USER_AVC/SELINUX_ERR records in /var/log/audit/audit.log*: $tot, since the lab started: $since; records naming webkit|cronhub|launcher|unconfined_service_t|python|labctl|task-exec: $mine. The $since records are stock-OS inherited-state denials (siginh/rlimitinh/noatsecure of sshd, NetworkManager hooks, useradd/groupadd, net_admin of polkitd/tmpfiles): avc-summary.txt"
   else record AVC 2 "no SELinux on this guest"; fi
 }
@@ -336,6 +347,21 @@ step_hidepid2() { # F1: gid exemption with the launcher drop-in; undo removes it
   local gone la; gone=$([ -e $LGD ] && echo STILL-THERE || echo gone); la=$(systemctl is-active cronhub-task-launcher.service cronhub-task-launcher.socket | tr '\n' ' '); r2=$(runs_ok)
   [ "$gone" = gone ] && runs_good "$r2"; record F1-UNDO $? "after setup --runner-user --undo: 20-runner-group.conf $gone; launcher/socket active: $la; $(phase_now); runs: $r2"
   log webkit-runner setup --runner-user --config $CFG; systemctl restart webkit-runner.service; wait_runner
+}
+step_hidepid3() { # follow-up of F1-PLAIN on systemd >= 247: does the host's plain hidepid=2 reach the runner at all? Observation plus the real outcome (runs)
+  local mi_host mi_run r chk crc p
+  mount -o remount,hidepid=2,gid=0 /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner; r=$(runs_ok)
+  p=$(runner_pid); mi_host=$(awk '$5=="/proc"' /proc/self/mountinfo | cut -c1-200); mi_run=$(awk '$5=="/proc"' /proc/$p/mountinfo | cut -c1-200)
+  webkit-runner setup --runner-user --check --config $CFG > "$RES/hidepid3-check.txt" 2>&1; crc=$?
+  mount -o remount,hidepid=0,gid=0 /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner
+  runs_good "$r"; record F1-PLAIN-NS $? "plain hidepid=2 on $(uname -r) systemd $(systemctl --version | awk 'NR==1{print $2}'): host /proc line: '$mi_host'; the runner's own /proc line: '$mi_run'; setup --runner-user --check rc=$crc; runs with the runner and launcher restarted under that mount: $r; which sandbox property gives a unit a fresh /proc: hidepid3-sandbox-probe.txt (step sandbox-probe)"
+}
+step_sandbox_probe() { # which unit sandbox property gives a service its own procfs instance (and so hides the host's hidepid from it)
+  mount -o remount,hidepid=2,gid=0 /proc
+  { echo "host: $(grep -E ' / /proc ' /proc/self/mountinfo | cut -c1-140)"
+    for p in ProtectSystem=strict ProtectKernelTunables=yes ProtectKernelLogs=yes ProtectControlGroups=yes ProtectKernelModules=yes ProtectHome=yes PrivateTmp=yes; do
+      echo "$p: $(systemd-run --quiet --wait --pipe -p $p sh -c 'grep -E " / /proc " /proc/self/mountinfo' 2>&1 | cut -c1-140)"; done; } > "$RES/hidepid3-sandbox-probe.txt"
+  mount -o remount,hidepid=0,gid=0 /proc
 }
 step_n4() { # N2: rollback sticks across an upgrade, an explicit setup --runner-user lifts it
   local mk mkst rc msg r

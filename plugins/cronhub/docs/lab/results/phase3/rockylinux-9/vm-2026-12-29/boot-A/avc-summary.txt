@@ -1,0 +1,12 @@
+     14 { siginh } sh system_u:system_r:init_t:s0 process
+     13 { siginh } unix_chkpwd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+     13 { rlimitinh } unix_chkpwd system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+     13 { read } sshd-session system_u:system_r:sshd_t:s0-s0:c0.c1023 file
+     13 { noatsecure } sshd-session system_u:system_r:sshd_t:s0-s0:c0.c1023 process
+     10 { net_admin } systemd-user-ru system_u:system_r:systemd_logind_t:s0 capability
+      6 { write } rpm system_u:system_r:setroubleshootd_t:s0 file
+      6 { siginh } unix_chkpwd system_u:system_r:init_t:s0 process
+      6 { siginh } systemd system_u:system_r:init_t:s0 process
+      6 { setattr } rpm system_u:system_r:setroubleshootd_t:s0 file
+      6 { read } (systemd) system_u:system_r:init_t:s0 file
+      1 { net_admin } systemd-tmpfile system_u:system_r:systemd_tmpfiles_t:s0 capability

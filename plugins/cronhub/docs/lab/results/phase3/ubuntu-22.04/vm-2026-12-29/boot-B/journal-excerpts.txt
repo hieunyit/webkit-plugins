@@ -1,0 +1,148 @@
+Dec 27 07:20:03.736514 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:20:03.769682 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:20:59.482174 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:21:00.568926 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:21:03.639854 ubuntu2204 webkit-runner[2068]: 2026/12/27 07:21:03 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:21:03.902216 ubuntu2204 webkit-runner[2053]: 2026/12/27 07:21:03 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:21:03.911729 ubuntu2204 webkit-runner[2053]: 2026/12/27 07:21:03 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:21:16.411759 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:21:16.514478 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:21:16.748564 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:21:19.446847 ubuntu2204 webkit-runner[2119]: 2026/12/27 07:21:19 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:21:19.690123 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:21:20.892887 ubuntu2204 webkit-runner[2123]: 2026/12/27 07:21:20 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:21:20.943476 ubuntu2204 webkit-runner[2123]: 2026/12/27 07:21:20 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:22:56.968093 ubuntu2204 webkit-runner[2123]: 2026/12/27 07:22:56 task launcher unavailable (list refused: systemd_error): managed scripts and root tasks are neither offered nor started
+Dec 27 07:23:11.931262 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:23:12.002933 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:23:12.224195 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:23:13.138679 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:23:13.180320 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:23:13.293915 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:23:16.013447 ubuntu2204 webkit-runner[2415]: 2026/12/27 07:23:15 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:23:27.104959 ubuntu2204 webkit-runner[2123]: 2026/12/27 07:23:27 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:23:31.043367 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:23:32.006890 ubuntu2204 webkit-runner[2491]: 2026/12/27 07:23:32 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:23:32.016977 ubuntu2204 webkit-runner[2491]: 2026/12/27 07:23:32 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:25:57.216361 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:25:57.255084 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:25:57.470804 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:25:59.959348 ubuntu2204 webkit-runner[2771]: 2026/12/27 07:25:59 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:26:14.748818 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:26:14.786399 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:26:14.868598 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:26:14.876076 ubuntu2204 systemd[1]: Stopping CronHub task launcher socket...
+Dec 27 07:26:14.949846 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:26:14.972903 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:26:15.098886 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:26:23.333874 ubuntu2204 webkit-runner[2875]: 2026/12/27 07:26:23 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 27 07:26:26.215227 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:26:26.254445 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:26:26.357553 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:26:34.814723 ubuntu2204 webkit-runner[2914]: 2026/12/27 07:26:34 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 27 07:26:43.237317 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:26:43.968155 ubuntu2204 webkit-runner[2975]: 2026/12/27 07:26:43 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:26:43.972383 ubuntu2204 webkit-runner[2975]: 2026/12/27 07:26:43 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:28:18.721301 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:28:18.794269 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:28:19.026324 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:28:21.491794 ubuntu2204 webkit-runner[3141]: 2026/12/27 07:28:21 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:28:22.291861 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:28:23.393831 ubuntu2204 webkit-runner[3152]: 2026/12/27 07:28:23 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:28:23.393831 ubuntu2204 webkit-runner[3152]: 2026/12/27 07:28:23 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:30:04.694633 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:30:05.365783 ubuntu2204 webkit-runner[3372]: 2026/12/27 07:30:05 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:30:05.365783 ubuntu2204 webkit-runner[3372]: 2026/12/27 07:30:05 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:30:40.141858 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:30:40.197285 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:30:40.359588 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:30:40.361381 ubuntu2204 systemd[1]: Stopping CronHub task launcher socket...
+Dec 27 07:30:40.421616 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:30:40.455005 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:30:40.551752 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:30:43.245896 ubuntu2204 webkit-runner[3452]: 2026/12/27 07:30:43 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:30:52.848036 ubuntu2204 webkit-runner[3452]: 2026/12/27 07:30:52 launcher: refused a connection: outcome=peer_refused detail="peer uid 997 is not 0"
+Dec 27 07:30:52.964144 ubuntu2204 webkit-runner[3372]: 2026/12/27 07:30:52 task launcher unavailable (start failed: read unix @->/run/cronhub-task-launcher.sock: read: connection reset by peer): managed scripts and root tasks are neither offered nor started
+Dec 27 07:30:53.024393 ubuntu2204 webkit-runner[3452]: 2026/12/27 07:30:53 launcher: refused a connection: outcome=peer_refused detail="peer uid 997 is not 0"
+Dec 27 07:30:53.095586 ubuntu2204 webkit-runner[3452]: 2026/12/27 07:30:53 launcher: refused a connection: outcome=peer_refused detail="peer uid 997 is not 0"
+Dec 27 07:30:57.034452 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:30:57.111386 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:30:57.149946 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:30:57.150675 ubuntu2204 systemd[1]: Stopping CronHub task launcher socket...
+Dec 27 07:30:57.188423 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:30:57.232814 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:30:57.292159 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:30:59.393848 ubuntu2204 webkit-runner[3478]: 2026/12/27 07:30:59 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:31:23.580647 ubuntu2204 webkit-runner[3372]: 2026/12/27 07:31:23 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:31:36.335896 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:31:36.448246 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:31:36.592020 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:31:36.593571 ubuntu2204 systemd[1]: Stopping CronHub task launcher socket...
+Dec 27 07:31:36.714585 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:31:36.806998 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:31:37.023058 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:31:37.242403 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:31:37.280063 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:31:37.357764 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:31:39.459514 ubuntu2204 webkit-runner[3567]: 2026/12/27 07:31:39 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:31:40.860050 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:31:42.512484 ubuntu2204 webkit-runner[3577]: 2026/12/27 07:31:42 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:31:42.528888 ubuntu2204 webkit-runner[3577]: 2026/12/27 07:31:42 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:31:46.491025 ubuntu2204 webkit-runner[3603]: Usage of setup:
+Dec 27 07:31:48.554693 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:31:50.111263 ubuntu2204 webkit-runner[3609]: 2026/12/27 07:31:50 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:31:50.167812 ubuntu2204 webkit-runner[3609]: 2026/12/27 07:31:50 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:32:18.490087 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:32:18.568369 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:32:18.675616 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:32:27.031357 ubuntu2204 webkit-runner[3674]: 2026/12/27 07:32:27 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 27 07:32:30.893812 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:32:30.987922 ubuntu2204 webkit-runner[3609]: 2026/12/27 07:32:30 task launcher unavailable (invalid launcher reply: EOF): managed scripts and root tasks are neither offered nor started
+Dec 27 07:32:30.991111 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:32:31.075846 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:32:31.076708 ubuntu2204 systemd[1]: Stopping CronHub task launcher socket...
+Dec 27 07:32:31.128763 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:32:31.173365 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:32:31.254687 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:32:39.697994 ubuntu2204 webkit-runner[3733]: 2026/12/27 07:32:39 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 27 07:32:41.354586 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:32:41.399436 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:32:41.487949 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:32:50.211404 ubuntu2204 webkit-runner[3770]: 2026/12/27 07:32:50 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 0)
+Dec 27 07:32:57.108141 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:33:01.318540 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:33:02.347125 ubuntu2204 webkit-runner[3841]: 2026/12/27 07:33:02 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:33:02.364642 ubuntu2204 webkit-runner[3841]: 2026/12/27 07:33:02 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:34:37.540148 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:34:38.383181 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:34:42.260217 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:39:44.099411 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:39:44.266166 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:40:09.244998 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:40:11.947243 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:40:16.715615 ubuntu2204 webkit-runner[714]: 2026/12/27 07:40:16 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:40:17.331508 ubuntu2204 webkit-runner[659]: 2026/12/27 07:40:17 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:40:17.347331 ubuntu2204 webkit-runner[659]: 2026/12/27 07:40:17 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:43:24.011189 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:43:24.069752 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:43:24.171004 ubuntu2204 systemd[1]: Closed CronHub task launcher socket.
+Dec 27 07:43:24.182099 ubuntu2204 systemd[1]: Stopping CronHub task launcher socket...
+Dec 27 07:43:24.261690 ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+Dec 27 07:43:24.314612 ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+Dec 27 07:43:24.386433 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:43:24.610487 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:43:24.648250 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:43:24.711122 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:43:26.888812 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:43:26.964039 ubuntu2204 webkit-runner[1240]: 2026/12/27 07:43:26 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:43:27.851724 ubuntu2204 webkit-runner[1251]: 2026/12/27 07:43:27 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:43:27.869707 ubuntu2204 webkit-runner[1251]: 2026/12/27 07:43:27 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:45:12.310555 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+Dec 27 07:45:12.407170 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+Dec 27 07:45:12.541001 ubuntu2204 systemd[1]: Started CronHub task launcher.
+Dec 27 07:45:13.890061 ubuntu2204 webkit-runner[1503]: Usage of setup:
+Dec 27 07:45:15.077362 ubuntu2204 webkit-runner[1491]: 2026/12/27 07:45:15 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+Dec 27 07:45:16.135205 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+Dec 27 07:45:16.885947 ubuntu2204 webkit-runner[1510]: 2026/12/27 07:45:16 task launcher supports per-job memory limits: advertising memory_max/1
+Dec 27 07:45:16.902846 ubuntu2204 webkit-runner[1510]: 2026/12/27 07:45:16 task launcher available: managed scripts and root tasks are offered again
+Dec 27 07:47:14.885882 ubuntu2204 sudo[1727]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/usr/bin/bash -c '#012cd /results#012cp center/renewals.jsonl /results/renewals.jsonl 2>/dev/null#012journalctl --no-pager -o short-precise | grep -E "peer_refused|proc_hidepid|credential renewal|Started Web

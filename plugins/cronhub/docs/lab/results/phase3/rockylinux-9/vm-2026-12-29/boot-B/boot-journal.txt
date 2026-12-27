@@ -1,0 +1,1142 @@
+[    0.000000] localhost kernel: Linux version 5.14.0-741.22.1.el9_9.x86_64 (mockbuild@hou1-build-x86-01.releng.rockylinux.org) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-17), GNU ld version 2.35.2-72.el9) #1 SMP PREEMPT_DYNAMIC Thu Nov 12 15:18:14 UTC 2026
+[    0.000000] localhost kernel: The list of certified hardware and cloud instances for Enterprise Linux 9 can be viewed at the Red Hat Ecosystem Catalog, https://catalog.redhat.com.
+[    0.000000] localhost kernel: Command line: BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64 console=ttyS0,115200n8 no_timer_check crashkernel=1G-4G:192M,4G-64G:256M,64G-:512M net.ifnames=0 root=UUID=4b883d19-3310-42e5-914d-1e815228e12a
+[    0.000000] localhost kernel: BIOS-provided physical RAM map:
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x0000000000100000-0x00000000bffd9fff] usable
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x00000000bffda000-0x00000000bfffffff] reserved
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+[    0.000000] localhost kernel: BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] localhost kernel: NX (Execute Disable) protection: active
+[    0.000000] localhost kernel: APIC: Static calls initialized
+[    0.000000] localhost kernel: SMBIOS 3.0.0 present.
+[    0.000000] localhost kernel: DMI: QEMU Ubuntu 24.04 PC v2 (i440FX + PIIX, arch_caps fix, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] localhost kernel: tsc: Fast TSC calibration using PIT
+[    0.000000] localhost kernel: tsc: Detected 2200.007 MHz processor
+[    0.030076] localhost kernel: e820: update [mem 0x00000000-0x00000fff] usable ==> reserved
+[    0.030521] localhost kernel: e820: remove [mem 0x000a0000-0x000fffff] usable
+[    0.031124] localhost kernel: last_pfn = 0xbffda max_arch_pfn = 0x10000000000
+[    0.032829] localhost kernel: MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.033309] localhost kernel: x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.073803] localhost kernel: found SMP MP-table at [mem 0x000f5470-0x000f547f]
+[    0.077192] localhost kernel: Using GB pages for direct mapping
+[    0.087756] localhost kernel: RAMDISK: [mem 0x2e31a000-0x33184fff]
+[    0.089067] localhost kernel: ACPI: Early table checksum verification disabled
+[    0.089937] localhost kernel: ACPI: RSDP 0x00000000000F5280 000014 (v00 BOCHS )
+[    0.090666] localhost kernel: ACPI: RSDT 0x00000000BFFE1CB9 000034 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.092105] localhost kernel: ACPI: FACP 0x00000000BFFE1B65 000074 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.093487] localhost kernel: ACPI: DSDT 0x00000000BFFE0040 001B25 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.093793] localhost kernel: ACPI: FACS 0x00000000BFFE0000 000040
+[    0.093941] localhost kernel: ACPI: APIC 0x00000000BFFE1BD9 000080 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.094015] localhost kernel: ACPI: HPET 0x00000000BFFE1C59 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.094089] localhost kernel: ACPI: WAET 0x00000000BFFE1C91 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.094322] localhost kernel: ACPI: Reserving FACP table memory at [mem 0xbffe1b65-0xbffe1bd8]
+[    0.094388] localhost kernel: ACPI: Reserving DSDT table memory at [mem 0xbffe0040-0xbffe1b64]
+[    0.094410] localhost kernel: ACPI: Reserving FACS table memory at [mem 0xbffe0000-0xbffe003f]
+[    0.094424] localhost kernel: ACPI: Reserving APIC table memory at [mem 0xbffe1bd9-0xbffe1c58]
+[    0.094439] localhost kernel: ACPI: Reserving HPET table memory at [mem 0xbffe1c59-0xbffe1c90]
+[    0.094454] localhost kernel: ACPI: Reserving WAET table memory at [mem 0xbffe1c91-0xbffe1cb8]
+[    0.100793] localhost kernel: No NUMA configuration found
+[    0.100885] localhost kernel: Faking a node at [mem 0x0000000000000000-0x00000000bffd9fff]
+[    0.102687] localhost kernel: NODE_DATA(0) allocated [mem 0xbffaf000-0xbffd9fff]
+[    0.129852] localhost kernel: crashkernel reserved: 0x00000000b3000000 - 0x00000000bf000000 (192 MB)
+[    0.227100] localhost kernel: Zone ranges:
+[    0.227200] localhost kernel:   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.227406] localhost kernel:   DMA32    [mem 0x0000000001000000-0x00000000bffd9fff]
+[    0.227440] localhost kernel:   Normal   empty
+[    0.227490] localhost kernel:   Device   empty
+[    0.227521] localhost kernel: Movable zone start for each node
+[    0.227588] localhost kernel: Early memory node ranges
+[    0.227653] localhost kernel:   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.228208] localhost kernel:   node   0: [mem 0x0000000000100000-0x00000000bffd9fff]
+[    0.228911] localhost kernel: Initmem setup node 0 [mem 0x0000000000001000-0x00000000bffd9fff]
+[    0.231265] localhost kernel: On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.232084] localhost kernel: On node 0, zone DMA: 97 pages in unavailable ranges
+[    0.238018] localhost kernel: On node 0, zone DMA32: 38 pages in unavailable ranges
+[    0.239705] localhost kernel: ACPI: PM-Timer IO Port: 0x608
+[    0.241019] localhost kernel: ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.242242] localhost kernel: IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.242552] localhost kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.243185] localhost kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+[    0.243289] localhost kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[    0.243539] localhost kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+[    0.243572] localhost kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+[    0.244145] localhost kernel: ACPI: Using ACPI (MADT) for SMP configuration information
+[    0.244262] localhost kernel: ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.245228] localhost kernel: CPU topo: Max. logical packages:   1
+[    0.245285] localhost kernel: CPU topo: Max. logical dies:       1
+[    0.245313] localhost kernel: CPU topo: Max. dies per package:   1
+[    0.245429] localhost kernel: CPU topo: Max. threads per core:   1
+[    0.245657] localhost kernel: CPU topo: Num. cores per package:     2
+[    0.245698] localhost kernel: CPU topo: Num. threads per package:   2
+[    0.245721] localhost kernel: CPU topo: Allowing 2 present CPUs plus 0 hotplug CPUs
+[    0.247887] localhost kernel: PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.248004] localhost kernel: PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x0009ffff]
+[    0.248070] localhost kernel: PM: hibernation: Registered nosave memory: [mem 0x000a0000-0x000effff]
+[    0.248087] localhost kernel: PM: hibernation: Registered nosave memory: [mem 0x000f0000-0x000fffff]
+[    0.248330] localhost kernel: [mem 0xc0000000-0xfffbffff] available for PCI devices
+[    0.248498] localhost kernel: Booting paravirtualized kernel on bare hardware
+[    0.249233] localhost kernel: clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.278038] localhost kernel: setup_percpu: NR_CPUS:8192 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+[    0.281455] localhost kernel: percpu: Embedded 64 pages/cpu s225280 r8192 d28672 u1048576
+[    0.282412] localhost kernel: pcpu-alloc: s225280 r8192 d28672 u1048576 alloc=1*2097152
+[    0.282625] localhost kernel: pcpu-alloc: [0] 0 1 
+[    0.284672] localhost kernel: Kernel command line: BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64 console=ttyS0,115200n8 no_timer_check crashkernel=1G-4G:192M,4G-64G:256M,64G-:512M net.ifnames=0 root=UUID=4b883d19-3310-42e5-914d-1e815228e12a
+[    0.287248] localhost kernel: Unknown kernel command line parameters "BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64", will be passed to user space.
+[    0.289463] localhost kernel: random: crng init done
+[    0.292237] localhost kernel: Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.293560] localhost kernel: Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.299063] localhost kernel: Fallback order for Node 0: 0 
+[    0.299786] localhost kernel: Built 1 zonelists, mobility grouping on.  Total pages: 773850
+[    0.299841] localhost kernel: Policy zone: DMA32
+[    0.301705] localhost kernel: mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.351549] localhost kernel: SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.357596] localhost kernel: ftrace: allocating 50076 entries in 196 pages
+[    0.445875] localhost kernel: ftrace: allocated 196 pages with 3 groups
+[    0.468909] localhost kernel: Dynamic Preempt: voluntary
+[    0.479284] localhost kernel: rcu: Preemptible hierarchical RCU implementation.
+[    0.479426] localhost kernel: rcu:         RCU event tracing is enabled.
+[    0.479642] localhost kernel: rcu:         RCU restricting CPUs from NR_CPUS=8192 to nr_cpu_ids=2.
+[    0.481031] localhost kernel:         Trampoline variant of Tasks RCU enabled.
+[    0.481106] localhost kernel:         Rude variant of Tasks RCU enabled.
+[    0.481173] localhost kernel:         Tracing variant of Tasks RCU enabled.
+[    0.482156] localhost kernel: rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.482380] localhost kernel: rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.485484] localhost kernel: RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.485557] localhost kernel: RCU Tasks Rude: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.485592] localhost kernel: RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.529658] localhost kernel: NR_IRQS: 524544, nr_irqs: 440, preallocated irqs: 16
+[    0.553516] localhost kernel: rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.568485] localhost kernel: kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.583084] localhost kernel: Console: colour VGA+ 80x25
+[    0.588634] localhost kernel: printk: console [ttyS0] enabled
+[    0.641549] localhost kernel: ACPI: Core revision 20230331
+[    0.652997] localhost kernel: clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+[    0.665052] localhost kernel: APIC: Switch to symmetric I/O mode setup
+[    0.674460] localhost kernel: ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.677494] localhost kernel: tsc: Marking TSC unstable due to TSCs unsynchronized
+[    0.680084] localhost kernel: Calibrating delay loop (skipped), value calculated using timer frequency.. 4400.01 BogoMIPS (lpj=2200007)
+[    0.687876] localhost kernel: x86/cpu: User Mode Instruction Prevention (UMIP) activated
+[    0.701145] localhost kernel: Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+[    0.702154] localhost kernel: Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+[    0.705420] localhost kernel: mitigations: Enabled attack vectors: user_kernel, user_user, guest_host, guest_guest, SMT mitigations: auto
+[    0.707944] localhost kernel: Speculative Store Bypass: Vulnerable
+[    0.708896] localhost kernel: Spectre V2 : Mitigation: Retpolines
+[    0.709934] localhost kernel: Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.710826] localhost kernel: Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+[    0.720241] localhost kernel: x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+[    0.725436] localhost kernel: x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+[    0.726730] localhost kernel: x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+[    0.728683] localhost kernel: x86/fpu: Supporting XSAVE feature 0x008: 'MPX bounds registers'
+[    0.729680] localhost kernel: x86/fpu: Supporting XSAVE feature 0x010: 'MPX CSR'
+[    0.730720] localhost kernel: x86/fpu: Supporting XSAVE feature 0x200: 'Protection Keys User registers'
+[    0.732173] localhost kernel: x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+[    0.733862] localhost kernel: x86/fpu: xstate_offset[3]:  960, xstate_sizes[3]:   64
+[    0.734670] localhost kernel: x86/fpu: xstate_offset[4]: 1024, xstate_sizes[4]:   64
+[    0.736512] localhost kernel: x86/fpu: xstate_offset[9]: 2688, xstate_sizes[9]:    8
+[    0.737661] localhost kernel: x86/fpu: Enabled xstate features 0x21f, context size is 2696 bytes, using 'standard' format.
+[    1.126464] localhost kernel: Freeing SMP alternatives memory: 40K
+[    1.128191] localhost kernel: pid_max: default: 32768 minimum: 301
+[    1.144378] localhost kernel: LSM: initializing lsm=lockdown,capability,landlock,yama,integrity,selinux,bpf
+[    1.150845] localhost kernel: landlock: Up and running.
+[    1.151182] localhost kernel: Yama: becoming mindful.
+[    1.153928] localhost kernel: SELinux:  Initializing.
+[    1.159630] localhost kernel: LSM support for eBPF active
+[    1.171319] localhost kernel: Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    1.172075] localhost kernel: Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    1.353611] localhost kernel: smpboot: CPU0: AMD QEMU TCG CPU version 2.5+ (family: 0x6, model: 0x6, stepping: 0x3)
+[    1.380527] localhost kernel: Performance Events: PMU not available due to virtualization, using software events only.
+[    1.384950] localhost kernel: signal: max sigframe size: 3632
+[    1.392750] localhost kernel: rcu: Hierarchical SRCU implementation.
+[    1.393043] localhost kernel: rcu:         Max phase no-delay instances is 400.
+[    1.416310] localhost kernel: NMI watchdog: Perf NMI watchdog permanently disabled
+[    1.429281] localhost kernel: smp: Bringing up secondary CPUs ...
+[    1.444828] localhost kernel: smpboot: x86: Booting SMP configuration:
+[    1.445000] localhost kernel: .... node  #0, CPUs:      #1
+[    1.565370] localhost kernel: smp: Brought up 1 node, 2 CPUs
+[    1.566110] localhost kernel: smpboot: Total of 2 processors activated (8803.09 BogoMIPS)
+[    1.651463] localhost kernel: node 0 deferred pages initialised in 55ms
+[    1.653809] localhost kernel: Memory: 2750004K/3145184K available (16384K kernel code, 5858K rwdata, 14096K rodata, 4232K init, 7056K bss, 391228K reserved, 0K cma-reserved)
+[    1.686007] localhost kernel: devtmpfs: initialized
+[    1.706689] localhost kernel: x86/mm: Memory block size: 128MB
+[    1.748111] localhost kernel: clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    1.750822] localhost kernel: futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+[    1.763491] localhost kernel: pinctrl core: initialized pinctrl subsystem
+[    1.841419] localhost kernel: NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    1.864053] localhost kernel: DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[    1.865350] localhost kernel: DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    1.865790] localhost kernel: DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    1.867439] localhost kernel: audit: initializing netlink subsys (disabled)
+[    1.876758] localhost kernel: audit: type=2000 audit(1798352243.210:1): state=initialized audit_enabled=0 res=1
+[    1.902997] localhost kernel: thermal_sys: Registered thermal governor 'fair_share'
+[    1.903314] localhost kernel: thermal_sys: Registered thermal governor 'step_wise'
+[    1.903529] localhost kernel: thermal_sys: Registered thermal governor 'user_space'
+[    1.906666] localhost kernel: cpuidle: using governor menu
+[    1.915675] localhost kernel: acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+[    1.930494] localhost kernel: PCI: Using configuration type 1 for base access
+[    1.939029] localhost kernel: mtrr: your CPUs had inconsistent fixed MTRR settings
+[    1.939354] localhost kernel: mtrr: your CPUs had inconsistent variable MTRR settings
+[    1.939440] localhost kernel: mtrr: your CPUs had inconsistent MTRRdefType settings
+[    1.939477] localhost kernel: mtrr: probably your BIOS does not setup all CPUs.
+[    1.939504] localhost kernel: mtrr: corrected configuration.
+[    2.062407] localhost kernel: kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[    2.171463] localhost kernel: HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    2.171807] localhost kernel: HugeTLB: 16380 KiB vmemmap can be freed for a 1.00 GiB page
+[    2.171911] localhost kernel: HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    2.171944] localhost kernel: HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+[    2.185756] localhost kernel: Demotion targets for Node 0: null
+[    2.197116] localhost kernel: cryptd: max_cpu_qlen set to 1000
+[    2.212016] localhost kernel: ACPI: Added _OSI(Module Device)
+[    2.212192] localhost kernel: ACPI: Added _OSI(Processor Device)
+[    2.212231] localhost kernel: ACPI: Added _OSI(Processor Aggregator Device)
+[    2.248657] localhost kernel: ACPI: 1 ACPI AML tables successfully acquired and loaded
+[    2.281801] localhost kernel: ACPI: \_SB_: platform _OSC: OS support mask [006e7eff]
+[    2.292611] localhost kernel: ACPI: Interpreter enabled
+[    2.296188] localhost kernel: ACPI: PM: (supports S0 S3 S4 S5)
+[    2.296445] localhost kernel: ACPI: Using IOAPIC for interrupt routing
+[    2.300282] localhost kernel: PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    2.300423] localhost kernel: PCI: Using E820 reservations for host bridge windows
+[    2.303509] localhost kernel: ACPI: Enabled 2 GPEs in block 00 to 0F
+[    2.400668] localhost kernel: ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+[    2.401760] localhost kernel: acpi PNP0A03:00: _OSC: OS supports [ASPM ClockPM Segments MSI EDR HPX-Type3]
+[    2.402930] localhost kernel: acpi PNP0A03:00: _OSC: not requesting OS control; OS requires [ExtendedConfig ASPM ClockPM MSI]
+[    2.403603] localhost kernel: acpi PNP0A03:00: _OSC: platform retains control of PCIe features (AE_ERROR)
+[    2.403611] localhost kernel: acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    2.423266] localhost kernel: acpiphp: Slot [3] registered
+[    2.423611] localhost kernel: acpiphp: Slot [4] registered
+[    2.423611] localhost kernel: acpiphp: Slot [5] registered
+[    2.426772] localhost kernel: acpiphp: Slot [6] registered
+[    2.427176] localhost kernel: acpiphp: Slot [7] registered
+[    2.427386] localhost kernel: acpiphp: Slot [8] registered
+[    2.427872] localhost kernel: acpiphp: Slot [9] registered
+[    2.428134] localhost kernel: acpiphp: Slot [10] registered
+[    2.428367] localhost kernel: acpiphp: Slot [11] registered
+[    2.428634] localhost kernel: acpiphp: Slot [12] registered
+[    2.428940] localhost kernel: acpiphp: Slot [13] registered
+[    2.429221] localhost kernel: acpiphp: Slot [14] registered
+[    2.429531] localhost kernel: acpiphp: Slot [15] registered
+[    2.429984] localhost kernel: acpiphp: Slot [16] registered
+[    2.430323] localhost kernel: acpiphp: Slot [17] registered
+[    2.430748] localhost kernel: acpiphp: Slot [18] registered
+[    2.431022] localhost kernel: acpiphp: Slot [19] registered
+[    2.431284] localhost kernel: acpiphp: Slot [20] registered
+[    2.431745] localhost kernel: acpiphp: Slot [21] registered
+[    2.432079] localhost kernel: acpiphp: Slot [22] registered
+[    2.432497] localhost kernel: acpiphp: Slot [23] registered
+[    2.433020] localhost kernel: acpiphp: Slot [24] registered
+[    2.433688] localhost kernel: acpiphp: Slot [25] registered
+[    2.434109] localhost kernel: acpiphp: Slot [26] registered
+[    2.434385] localhost kernel: acpiphp: Slot [27] registered
+[    2.434788] localhost kernel: acpiphp: Slot [28] registered
+[    2.435095] localhost kernel: acpiphp: Slot [29] registered
+[    2.435635] localhost kernel: acpiphp: Slot [30] registered
+[    2.436160] localhost kernel: acpiphp: Slot [31] registered
+[    2.436982] localhost kernel: PCI host bridge to bus 0000:00
+[    2.437934] localhost kernel: pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+[    2.438458] localhost kernel: pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+[    2.438486] localhost kernel: pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+[    2.438611] localhost kernel: pci_bus 0000:00: root bus resource [mem 0xc0000000-0xfebfffff window]
+[    2.438611] localhost kernel: pci_bus 0000:00: root bus resource [mem 0x100000000-0x17fffffff window]
+[    2.438611] localhost kernel: pci_bus 0000:00: root bus resource [bus 00-ff]
+[    2.441458] localhost kernel: pci 0000:00:00.0: [8086:1237] type 00 class 0x060000 conventional PCI endpoint
+[    2.452539] localhost kernel: pci 0000:00:01.0: [8086:7000] type 00 class 0x060100 conventional PCI endpoint
+[    2.455797] localhost kernel: pci 0000:00:01.1: [8086:7010] type 00 class 0x010180 conventional PCI endpoint
+[    2.459117] localhost kernel: pci 0000:00:01.1: BAR 4 [io  0xc120-0xc12f]
+[    2.459866] localhost kernel: pci 0000:00:01.1: BAR 0 [io  0x01f0-0x01f7]: legacy IDE quirk
+[    2.459968] localhost kernel: pci 0000:00:01.1: BAR 1 [io  0x03f6]: legacy IDE quirk
+[    2.460042] localhost kernel: pci 0000:00:01.1: BAR 2 [io  0x0170-0x0177]: legacy IDE quirk
+[    2.460124] localhost kernel: pci 0000:00:01.1: BAR 3 [io  0x0376]: legacy IDE quirk
+[    2.463723] localhost kernel: pci 0000:00:01.3: [8086:7113] type 00 class 0x068000 conventional PCI endpoint
+[    2.464871] localhost kernel: pci 0000:00:01.3: quirk: [io  0x0600-0x063f] claimed by PIIX4 ACPI
+[    2.465042] localhost kernel: pci 0000:00:01.3: quirk: [io  0x0700-0x070f] claimed by PIIX4 SMB
+[    2.467866] localhost kernel: pci 0000:00:02.0: [1234:1111] type 00 class 0x030000 conventional PCI endpoint
+[    2.471684] localhost kernel: pci 0000:00:02.0: BAR 0 [mem 0xfd000000-0xfdffffff pref]
+[    2.471904] localhost kernel: pci 0000:00:02.0: BAR 2 [mem 0xfeb90000-0xfeb90fff]
+[    2.471956] localhost kernel: pci 0000:00:02.0: ROM [mem 0xfeb80000-0xfeb8ffff pref]
+[    2.473124] localhost kernel: pci 0000:00:02.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+[    2.477663] localhost kernel: pci 0000:00:03.0: [1af4:1000] type 00 class 0x020000 conventional PCI endpoint
+[    2.480707] localhost kernel: pci 0000:00:03.0: BAR 0 [io  0xc100-0xc11f]
+[    2.480997] localhost kernel: pci 0000:00:03.0: BAR 4 [mem 0xfe000000-0xfe003fff 64bit pref]
+[    2.481143] localhost kernel: pci 0000:00:03.0: ROM [mem 0xfeb00000-0xfeb7ffff pref]
+[    2.500647] localhost kernel: pci 0000:00:04.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    2.501611] localhost kernel: pci 0000:00:04.0: BAR 0 [io  0xc000-0xc07f]
+[    2.501752] localhost kernel: pci 0000:00:04.0: BAR 1 [mem 0xfeb91000-0xfeb91fff]
+[    2.502651] localhost kernel: pci 0000:00:04.0: BAR 4 [mem 0xfe004000-0xfe007fff 64bit pref]
+[    2.521318] localhost kernel: pci 0000:00:05.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    2.524611] localhost kernel: pci 0000:00:05.0: BAR 0 [io  0xc080-0xc0ff]
+[    2.524963] localhost kernel: pci 0000:00:05.0: BAR 1 [mem 0xfeb92000-0xfeb92fff]
+[    2.525648] localhost kernel: pci 0000:00:05.0: BAR 4 [mem 0xfe008000-0xfe00bfff 64bit pref]
+[    2.552104] localhost kernel: ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+[    2.555938] localhost kernel: ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+[    2.557511] localhost kernel: ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+[    2.559229] localhost kernel: ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+[    2.560007] localhost kernel: ACPI: PCI: Interrupt link LNKS configured for IRQ 9
+[    2.571900] localhost kernel: iommu: Default domain type: Translated
+[    2.572057] localhost kernel: iommu: DMA domain TLB invalidation policy: lazy mode
+[    2.578510] localhost kernel: SCSI subsystem initialized
+[    2.581132] localhost kernel: ACPI: bus type USB registered
+[    2.582464] localhost kernel: usbcore: registered new interface driver usbfs
+[    2.583331] localhost kernel: usbcore: registered new interface driver hub
+[    2.583720] localhost kernel: usbcore: registered new device driver usb
+[    2.586102] localhost kernel: pps_core: LinuxPPS API ver. 1 registered
+[    2.586634] localhost kernel: pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    2.586823] localhost kernel: PTP clock support registered
+[    2.591749] localhost kernel: EDAC MC: Ver: 3.0.0
+[    2.651376] localhost kernel: NetLabel: Initializing
+[    2.651723] localhost kernel: NetLabel:  domain hash size = 128
+[    2.651789] localhost kernel: NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    2.655276] localhost kernel: NetLabel:  unlabeled traffic allowed by default
+[    2.655811] localhost kernel: PCI: Using ACPI for IRQ routing
+[    2.656279] localhost kernel: PCI: pci_cache_line_size set to 64 bytes
+[    2.658189] localhost kernel: e820: reserve RAM buffer [mem 0x0009fc00-0x0009ffff]
+[    2.659244] localhost kernel: e820: reserve RAM buffer [mem 0xbffda000-0xbfffffff]
+[    2.678611] localhost kernel: pci 0000:00:02.0: vgaarb: setting as boot VGA device
+[    2.678611] localhost kernel: pci 0000:00:02.0: vgaarb: bridge control possible
+[    2.678611] localhost kernel: pci 0000:00:02.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+[    2.678873] localhost kernel: vgaarb: loaded
+[    2.690102] localhost kernel: hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+[    2.690880] localhost kernel: hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+[    2.699611] localhost kernel: clocksource: Switched to clocksource hpet
+[    3.103053] localhost kernel: VFS: Disk quotas dquot_6.6.0
+[    3.104909] localhost kernel: VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    3.112403] localhost kernel: pnp: PnP ACPI init
+[    3.120434] localhost kernel: pnp 00:02: [dma 2]
+[    3.127006] localhost kernel: pnp: PnP ACPI: found 6 devices
+[    3.202087] localhost kernel: clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[    3.208120] localhost kernel: NET: Registered PF_INET protocol family
+[    3.214031] localhost kernel: IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    3.233144] localhost kernel: tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    3.233601] localhost kernel: Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    3.234555] localhost kernel: TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    3.237230] localhost kernel: TCP bind hash table entries: 32768 (order: 7, 524288 bytes, linear)
+[    3.239233] localhost kernel: TCP: Hash tables configured (established 32768 bind 32768)
+[    3.247181] localhost kernel: MPTCP token hash table entries: 4096 (order: 4, 98304 bytes, linear)
+[    3.248233] localhost kernel: UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    3.249362] localhost kernel: UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    3.255477] localhost kernel: NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    3.257134] localhost kernel: NET: Registered PF_XDP protocol family
+[    3.259157] localhost kernel: pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+[    3.259288] localhost kernel: pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+[    3.259327] localhost kernel: pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+[    3.259360] localhost kernel: pci_bus 0000:00: resource 7 [mem 0xc0000000-0xfebfffff window]
+[    3.259387] localhost kernel: pci_bus 0000:00: resource 8 [mem 0x100000000-0x17fffffff window]
+[    3.262818] localhost kernel: pci 0000:00:01.0: PIIX3: Enabling Passive Release
+[    3.263110] localhost kernel: pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+[    3.263324] localhost kernel: PCI: CLS 0 bytes, default 64
+[    3.267047] localhost kernel: ACPI: bus type thunderbolt registered
+[    3.286582] localhost kernel: Trying to unpack rootfs image as initramfs...
+[    3.349214] localhost kernel: Initialise system trusted keyrings
+[    3.355127] localhost kernel: Key type blacklist registered
+[    3.359137] localhost kernel: workingset: timestamp_bits=36 max_order=20 bucket_order=0
+[    3.361238] localhost kernel: zbud: loaded
+[    3.399347] localhost kernel: integrity: Platform Keyring initialized
+[    3.401343] localhost kernel: integrity: Machine keyring initialized
+[   11.339012] localhost kernel: Freeing initrd memory: 80300K
+[   15.167542] localhost kernel: NET: Registered PF_ALG protocol family
+[   15.169096] localhost kernel: xor: automatically using best checksumming function   avx       
+[   15.169339] localhost kernel: Key type asymmetric registered
+[   15.169566] localhost kernel: Asymmetric key parser 'x509' registered
+[   15.171445] localhost kernel: Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+[   15.177550] localhost kernel: io scheduler mq-deadline registered
+[   15.178122] localhost kernel: io scheduler kyber registered
+[   15.179320] localhost kernel: io scheduler bfq registered
+[   15.265025] localhost kernel: atomic64_test: passed for x86-64 platform with CX8 and with SSE
+[   15.284606] localhost kernel: shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+[   15.299900] localhost kernel: input: Power Button as /devices/platform/LNXPWRBN:00/input/input0
+[   15.303972] localhost kernel: ACPI: button: Power Button [PWRF]
+[   15.846543] localhost kernel: ACPI: \_SB_.LNKC: Enabled at IRQ 11
+[   16.468883] localhost kernel: ACPI: \_SB_.LNKD: Enabled at IRQ 10
+[   17.073107] localhost kernel: ACPI: \_SB_.LNKA: Enabled at IRQ 10
+[   17.081907] localhost kernel: Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[   17.095069] localhost kernel: 00:04: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[   17.136918] localhost kernel: Non-volatile memory driver v1.3
+[   17.157389] localhost kernel: rdac: device handler registered
+[   17.159745] localhost kernel: hp_sw: device handler registered
+[   17.159953] localhost kernel: emc: device handler registered
+[   17.163060] localhost kernel: alua: device handler registered
+[   17.177022] localhost kernel: usbcore: registered new interface driver usbserial_generic
+[   17.181177] localhost kernel: usbserial: USB Serial support registered for generic
+[   17.187094] localhost kernel: i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+[   17.200326] localhost kernel: serio: i8042 KBD port at 0x60,0x64 irq 1
+[   17.201286] localhost kernel: serio: i8042 AUX port at 0x60,0x64 irq 12
+[   17.208453] localhost kernel: mousedev: PS/2 mouse device common for all mice
+[   17.222461] localhost kernel: rtc_cmos 00:05: RTC can wake from S4
+[   17.223681] localhost kernel: input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+[   17.251143] localhost kernel: rtc_cmos 00:05: registered as rtc0
+[   17.256496] localhost kernel: rtc_cmos 00:05: setting system clock to 2026-12-27T06:17:39 UTC (1798352259)
+[   17.264790] localhost kernel: rtc_cmos 00:05: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+[   17.269372] localhost kernel: amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+[   17.287105] localhost kernel: hid: raw HID events driver (C) Jiri Kosina
+[   17.289543] localhost kernel: usbcore: registered new interface driver usbhid
+[   17.289860] localhost kernel: usbhid: USB HID core driver
+[   17.290485] localhost kernel: drop_monitor: Initializing network drop monitor service
+[   17.876474] localhost kernel: Initializing XFRM netlink socket
+[   17.879404] localhost kernel: NET: Registered PF_INET6 protocol family
+[   20.476266] localhost kernel: input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+[   20.753517] localhost kernel: Segment Routing with IPv6
+[   20.755938] localhost kernel: NET: Registered PF_PACKET protocol family
+[   20.760004] localhost kernel: mpls_gso: MPLS GSO support
+[   20.772206] localhost kernel: IPI shorthand broadcast: enabled
+[   20.773473] localhost kernel: AVX2 version of gcm_enc/dec engaged.
+[   20.781062] localhost kernel: AES CTR mode by8 optimization enabled
+[   20.806037] localhost kernel: registered taskstats version 1
+[   20.824825] localhost kernel: Loading compiled-in X.509 certificates
+[   20.876377] localhost kernel: Loaded X.509 cert 'Rocky Enterprise Software Foundation: Rocky Linux kernel signing key: a68ebf3a859f162cfa7a09b460895e3ee5e1f790'
+[   20.877535] localhost kernel: Loaded X.509 cert 'Rocky Enterprise Software Foundation: Rocky Linux Driver Signing Cert 101: ce537f0c615c038114acbb01233a5b62b93a1971'
+[   20.878652] localhost kernel: Loaded X.509 cert 'Rocky Enterprise Software Foundation: Rocky Linux Kpatch Signing Cert 101: b5ee07c737e57ecbeaed493a51379763b06312c5'
+[   20.879473] localhost kernel: Loaded X.509 cert 'Rocky Enterprise Software Foundation: Rocky Linux IMA Intermediate CA: 01'
+[   20.880141] localhost kernel: Loaded X.509 cert 'Rocky Enterprise Software Foundation: Nvidia GPU OOT Signing 101: 816ba9c770e6960cefe378020865d4ebbc352a7d'
+[   20.992784] localhost kernel: Demotion targets for Node 0: null
+[   20.993267] localhost kernel: page_owner is disabled
+[   20.998073] localhost kernel: Key type .fscrypt registered
+[   20.998266] localhost kernel: Key type fscrypt-provisioning registered
+[   21.003203] localhost kernel: Key type big_key registered
+[   21.396550] localhost kernel: Key type encrypted registered
+[   21.400216] localhost kernel: ima: No TPM chip found, activating TPM-bypass!
+[   21.401714] localhost kernel: Loading compiled-in module X.509 certificates
+[   21.416020] localhost kernel: Loaded X.509 cert 'Rocky Enterprise Software Foundation: Rocky Linux kernel signing key: a68ebf3a859f162cfa7a09b460895e3ee5e1f790'
+[   21.416469] localhost kernel: ima: Allocated hash algorithm: sha256
+[   21.425058] localhost kernel: ima: No architecture policies found
+[   21.429158] localhost kernel: evm: Initialising EVM extended attributes:
+[   21.429396] localhost kernel: evm: security.selinux
+[   21.429564] localhost kernel: evm: security.SMACK64 (disabled)
+[   21.429990] localhost kernel: evm: security.SMACK64EXEC (disabled)
+[   21.430021] localhost kernel: evm: security.SMACK64TRANSMUTE (disabled)
+[   21.430040] localhost kernel: evm: security.SMACK64MMAP (disabled)
+[   21.430058] localhost kernel: evm: security.apparmor (disabled)
+[   21.430075] localhost kernel: evm: security.ima
+[   21.430092] localhost kernel: evm: security.capability
+[   21.430171] localhost kernel: evm: HMAC attrs: 0x1
+[   26.685524] localhost kernel: Running certificate verification RSA selftest
+[   26.707901] localhost kernel: Loaded X.509 cert 'Certificate verification self-testing key: f58703bb33ce1b73ee02eccdee5b8817518fe3db'
+[   26.723480] localhost kernel: Running certificate verification ECDSA selftest
+[   26.752137] localhost kernel: Loaded X.509 cert 'Certificate verification ECDSA self-testing key: 2900bcea1deb7bc8479a84a23d758efdfdd2b2d3'
+[   26.864374] localhost kernel: Unstable clock detected, switching default tracing clock to "global"
+                                 If you want to keep using the local clock, then add:
+                                   "trace_clock=local"
+                                 on the kernel command line
+[   26.879156] localhost kernel: clk: Disabling unused clocks
+[   27.104481] localhost kernel: Freeing unused decrypted memory: 2028K
+[   27.484507] localhost kernel: Freeing unused kernel image (initmem) memory: 4232K
+[   27.487223] localhost kernel: Write protecting the kernel read-only data: 30720k
+[   27.496065] localhost kernel: Freeing unused kernel image (rodata/data gap) memory: 240K
+[   27.986095] localhost kernel: x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[   27.989349] localhost kernel: Run /init as init process
+[   27.989841] localhost kernel:   with arguments:
+[   27.990006] localhost kernel:     /init
+[   27.990061] localhost kernel:   with environment:
+[   27.990092] localhost kernel:     HOME=/
+[   27.990123] localhost kernel:     TERM=linux
+[   27.990132] localhost kernel:     BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64
+[   29.023580] localhost systemd[1]: systemd 252-79.el9_9.rocky.0.1 running in system mode (+PAM +AUDIT +SELINUX -APPARMOR +IMA +SMACK +SECCOMP +GCRYPT +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN -IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT -QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK +XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+[   29.036935] localhost systemd[1]: Detected virtualization qemu.
+[   29.038363] localhost systemd[1]: Detected architecture x86-64.
+[   29.038508] localhost systemd[1]: Running in initrd.
+[   29.065347] localhost systemd[1]: No hostname configured, using default hostname.
+[   29.068462] localhost systemd[1]: Hostname set to <localhost>.
+[   29.083199] localhost systemd[1]: Initializing machine ID from random generator.
+[   42.826532] localhost systemd[1]: Queued start job for default target Initrd Default Target.
+[   42.925410] localhost systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+[   42.939919] localhost systemd[1]: Reached target Local Encrypted Volumes.
+[   42.945444] localhost systemd[1]: Reached target Initrd /usr File System.
+[   42.951017] localhost systemd[1]: Reached target Local File Systems.
+[   42.956144] localhost systemd[1]: Reached target Path Units.
+[   42.963514] localhost systemd[1]: Reached target Slice Units.
+[   42.970344] localhost systemd[1]: Reached target Swaps.
+[   42.976361] localhost systemd[1]: Reached target Timer Units.
+[   42.995028] localhost systemd[1]: Listening on D-Bus System Message Bus Socket.
+[   43.008441] localhost systemd[1]: Listening on Journal Socket (/dev/log).
+[   43.019822] localhost systemd[1]: Listening on Journal Socket.
+[   43.029400] localhost systemd[1]: Listening on udev Control Socket.
+[   43.037965] localhost systemd[1]: Listening on udev Kernel Socket.
+[   43.044006] localhost systemd[1]: Reached target Socket Units.
+[   43.121194] localhost systemd[1]: Starting Create List of Static Device Nodes...
+[   43.244420] localhost systemd[1]: Starting Journal Service...
+[   43.332706] localhost systemd[1]: Starting Load Kernel Modules...
+[   44.345631] localhost systemd[1]: Starting Create System Users...
+[   44.561010] localhost systemd[1]: Starting Setup Virtual Console...
+[   44.897466] localhost kernel: i2c_dev: i2c /dev entries driver
+[   45.009582] localhost systemd[1]: Finished Create List of Static Device Nodes.
+[   45.128069] localhost systemd[1]: Finished Load Kernel Modules.
+[   45.225199] localhost systemd[1]: Starting Apply Kernel Variables...
+[   45.417302] localhost systemd[1]: Finished Setup Virtual Console.
+[   45.466526] localhost systemd[1]: dracut ask for additional cmdline parameters was skipped because no trigger condition checks were met.
+[   45.581539] localhost systemd[1]: Starting dracut cmdline hook...
+[   46.390256] localhost systemd[1]: Finished Apply Kernel Variables.
+[   46.430039] localhost systemd[1]: Finished Create System Users.
+[   46.482974] localhost systemd[1]: Starting Create Static Device Nodes in /dev...
+[   46.842843] localhost systemd-journald[237]: Journal started
+[   46.854268] localhost systemd-journald[237]: Runtime Journal (/run/log/journal/289b088156fa448bb7a871082af9f246) is 6.9M, max 55.4M, 48.5M free.
+[   46.985267] localhost systemd[1]: Started Journal Service.
+[   46.885819] localhost systemd-modules-load[238]: Inserted module 'i2c_dev'
+[   46.914904] localhost systemd-modules-load[238]: Module 'msr' is built in
+[   46.954603] localhost systemd-sysusers[239]: Creating group 'users' with GID 100.
+[   46.991983] localhost systemd-sysusers[239]: Creating group 'dbus' with GID 81.
+[   47.017668] localhost systemd-sysusers[239]: Creating user 'dbus' (System Message Bus) with UID 81 and GID 81.
+[   47.028311] localhost systemd[1]: Starting Create Volatile Files and Directories...
+[   47.088901] localhost systemd[1]: Finished Create Static Device Nodes in /dev.
+[   47.486027] localhost dracut-cmdline[245]: dracut-9.9 (Blue Onyx) dracut-057-126.git20260813.el9
+[   47.668262] localhost dracut-cmdline[245]: Using kernel command line parameters:    BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64 console=ttyS0,115200n8 no_timer_check crashkernel=1G-4G:192M,4G-64G:256M,64G-:512M net.ifnames=0 root=UUID=4b883d19-3310-42e5-914d-1e815228e12a
+[   47.750895] localhost systemd[1]: Finished Create Volatile Files and Directories.
+[   53.576242] localhost systemd[1]: Finished dracut cmdline hook.
+[   53.621972] localhost systemd[1]: Starting dracut pre-udev hook...
+[   55.475704] localhost kernel: device-mapper: core: CONFIG_IMA_DISABLE_HTABLE is disabled. Duplicate IMA measurements will not be recorded in the IMA log.
+[   55.486121] localhost kernel: device-mapper: uevent: version 1.0.3
+[   55.509277] localhost kernel: device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[   57.816394] localhost kernel: RPC: Registered named UNIX socket transport module.
+[   57.817075] localhost kernel: RPC: Registered udp transport module.
+[   57.817129] localhost kernel: RPC: Registered tcp transport module.
+[   57.817164] localhost kernel: RPC: Registered tcp-with-tls transport module.
+[   57.817200] localhost kernel: RPC: Registered tcp NFSv4.1 backchannel transport module.
+[   59.671441] localhost rpc.statd[364]: Version 2.5.4 starting
+[   59.811985] localhost rpc.statd[364]: Initializing NSM state
+[   60.403865] localhost rpc.idmapd[369]: Setting log level to 0
+[   61.631424] localhost systemd[1]: Finished dracut pre-udev hook.
+[   61.787532] localhost systemd[1]: Starting Rule-based Manager for Device Events and Files...
+[   62.558012] localhost systemd-udevd[382]: Using default interface naming scheme 'rhel-9.0'.
+[   62.844430] localhost systemd[1]: Started Rule-based Manager for Device Events and Files.
+[   62.918387] localhost systemd[1]: Starting dracut pre-trigger hook...
+[   63.852659] localhost dracut-pre-trigger[384]: rd.md=0: removing MD RAID activation
+[   66.394265] localhost systemd[1]: Finished dracut pre-trigger hook.
+[   66.449969] localhost systemd[1]: Starting Coldplug All udev Devices...
+[   69.245668] localhost systemd[1]: Finished Coldplug All udev Devices.
+[   69.270439] localhost systemd[1]: Reached target System Initialization.
+[   69.284871] localhost systemd[1]: Reached target Basic System.
+[   69.327820] localhost systemd[1]: nm-initrd.service was skipped because of an unmet condition check (ConditionPathExists=/run/NetworkManager/initrd/neednet).
+[   69.332724] localhost systemd[1]: Reached target Network.
+[   69.350563] localhost systemd[1]: nm-wait-online-initrd.service was skipped because of an unmet condition check (ConditionPathExists=/run/NetworkManager/initrd/neednet).
+[   69.424372] localhost systemd[1]: Starting dracut initqueue hook...
+[   69.497961] localhost systemd[1]: Started Hardware RNG Entropy Gatherer Daemon.
+[   69.762415] localhost systemd[1]: Created slice Slice /system/modprobe.
+[   69.884473] localhost systemd[1]: Starting Load Kernel Module configfs...
+[   70.017611] localhost rngd[425]: Disabling 7: PKCS11 Entropy generator (pkcs11)
+[   70.033400] localhost rngd[425]: Disabling 5: NIST Network Entropy Beacon (nist)
+[   70.033400] localhost rngd[425]: Disabling 9: Qrypt quantum entropy beacon (qrypt)
+[   70.033400] localhost rngd[425]: Initializing available sources
+[   70.043754] localhost rngd[425]: [hwrng ]: Initialization Failed
+[   70.047863] localhost rngd[425]: [rdrand]: Enabling RDSEED rng support
+[   70.053373] localhost rngd[425]: [rdrand]: Initialized
+[   70.058910] localhost rngd[425]: [jitter]: JITTER timeout set to 5 sec
+[   70.290519] localhost systemd[1]: modprobe@configfs.service: Deactivated successfully.
+[   70.317707] localhost systemd[1]: Finished Load Kernel Module configfs.
+[   70.436440] localhost systemd[1]: Mounting Kernel Configuration File System...
+[   70.854375] localhost systemd[1]: Mounted Kernel Configuration File System.
+[   73.122563] localhost rngd[425]: [jitter]: Initializing AES buffer
+[   77.647550] localhost rngd[425]: [jitter]: Unable to obtain AES key, disabling JITTER source
+[   77.774491] localhost rngd[425]: [jitter]: Initialization Failed
+[   77.774491] localhost rngd[425]: [namedpipe]: Initialization Failed
+[   78.224478] localhost kernel: virtio_blk virtio1: 2/0/0 default/read/poll queues
+[   78.584683] localhost kernel: virtio_blk virtio1: [vda] 25165824 512-byte logical blocks (12.9 GB/12.0 GiB)
+[   78.994275] localhost kernel:  vda: vda1 vda2 vda3 vda4
+[   79.112414] localhost kernel: virtio_blk virtio2: 2/0/0 default/read/poll queues
+[   79.226084] localhost kernel: virtio_blk virtio2: [vdb] 732 512-byte logical blocks (375 kB/366 KiB)
+[   80.472348] localhost systemd-udevd[442]: Network interface NamePolicy= disabled on kernel command line.
+[   81.771293] localhost kernel: libata version 3.00 loaded.
+[   81.965598] localhost systemd[1]: Found device /dev/disk/by-uuid/4b883d19-3310-42e5-914d-1e815228e12a.
+[   82.121994] localhost systemd[1]: Reached target Initrd Root Device.
+[   82.232507] localhost kernel: ata_piix 0000:00:01.1: version 2.13
+[   82.397303] localhost kernel: scsi host0: ata_piix
+[   82.461265] localhost kernel: scsi host1: ata_piix
+[   82.490121] localhost kernel: ata1: PATA max MWDMA2 cmd 0x1f0 ctl 0x3f6 bmdma 0xc120 irq 14 lpm-pol 0
+[   82.490915] localhost kernel: ata2: PATA max MWDMA2 cmd 0x170 ctl 0x376 bmdma 0xc128 irq 15 lpm-pol 0
+[   82.676934] localhost kernel: ata2: found unknown device (class 0)
+[   82.721008] localhost kernel: ata2.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+[   82.792359] localhost kernel: scsi 1:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 5
+[   83.269154] localhost kernel: ACPI: bus type drm_connector registered
+[   83.880374] localhost kernel: bochs-drm 0000:00:02.0: vgaarb: deactivate vga console
+[   83.896413] localhost kernel: Console: switching to colour dummy device 80x25
+[   83.912441] localhost kernel: [drm] Found bochs VGA, ID 0xb0c5.
+[   83.912901] localhost kernel: [drm] Framebuffer size 16384 kB @ 0xfd000000, mmio @ 0xfeb90000.
+[   83.945445] localhost kernel: [drm] Initialized bochs-drm 1.0.0 for 0000:00:02.0 on minor 0
+[   83.982536] localhost kernel: scsi 1:0:0:0: Attached scsi generic sg0 type 5
+[   84.245265] localhost kernel: fbcon: bochs-drmdrmfb (fb0) is primary device
+[   84.351512] localhost kernel: Console: switching to colour frame buffer device 160x50
+[   84.401226] localhost kernel: sr 1:0:0:0: [sr0] scsi3-mmc drive: 4x/4x cd/rw xa/form2 tray
+[   84.402311] localhost kernel: cdrom: Uniform CD-ROM driver Revision: 3.20
+[   84.451304] localhost kernel: bochs-drm 0000:00:02.0: [drm] fb0: bochs-drmdrmfb frame buffer device
+[   84.479113] localhost kernel: sr 1:0:0:0: Attached scsi CD-ROM sr0
+[   86.817262] localhost systemd[1]: Finished dracut initqueue hook.
+[   86.832580] localhost systemd[1]: Reached target Preparation for Remote File Systems.
+[   86.838340] localhost systemd[1]: Reached target Remote Encrypted Volumes.
+[   86.853298] localhost systemd[1]: Reached target Remote File Systems.
+[   86.887811] localhost systemd[1]: Starting dracut pre-mount hook...
+[   87.826501] localhost systemd[1]: Finished dracut pre-mount hook.
+[   87.873568] localhost systemd[1]: Starting File System Check on /dev/disk/by-uuid/4b883d19-3310-42e5-914d-1e815228e12a...
+[   88.763687] localhost systemd-fsck[490]: /usr/sbin/fsck.xfs: XFS file system.
+[   88.836909] localhost systemd[1]: Finished File System Check on /dev/disk/by-uuid/4b883d19-3310-42e5-914d-1e815228e12a.
+[   88.882419] localhost systemd[1]: Mounting /sysroot...
+[   95.336111] localhost kernel: SGI XFS with ACLs, security attributes, scrub, quota, no debug enabled
+[   95.471531] localhost kernel: XFS (vda4): Mounting V5 Filesystem 4b883d19-3310-42e5-914d-1e815228e12a
+[   95.687461] localhost kernel: XFS (vda4): Ending clean mount
+[   95.681818] localhost systemd[1]: Mounted /sysroot.
+[   95.692776] localhost systemd[1]: Reached target Initrd Root File System.
+[   95.759817] localhost systemd[1]: Starting Mountpoints Configured in the Real Root...
+[   96.704571] localhost systemd[1]: initrd-parse-etc.service: Deactivated successfully.
+[   96.717031] localhost systemd[1]: Finished Mountpoints Configured in the Real Root.
+[   96.721464] localhost systemd[1]: Reached target Initrd File Systems.
+[   96.725271] localhost systemd[1]: Reached target Initrd Default Target.
+[   96.730431] localhost systemd[1]: dracut mount hook was skipped because no trigger condition checks were met.
+[   96.773435] localhost systemd[1]: Starting dracut pre-pivot and cleanup hook...
+[  101.055546] localhost rpc.idmapd[369]: exiting on signal 15
+[  101.811815] localhost systemd[1]: var-lib-nfs-rpc_pipefs.mount: Deactivated successfully.
+[  102.123620] localhost systemd[1]: Finished dracut pre-pivot and cleanup hook.
+[  102.199857] localhost systemd[1]: Starting Cleaning Up and Shutting Down Daemons...
+[  102.600714] localhost systemd[1]: Stopped target Network.
+[  102.608888] localhost systemd[1]: Stopped target Remote Encrypted Volumes.
+[  102.616969] localhost systemd[1]: Stopped target Timer Units.
+[  102.626903] localhost systemd[1]: dbus.socket: Deactivated successfully.
+[  102.634804] localhost systemd[1]: Closed D-Bus System Message Bus Socket.
+[  102.646572] localhost systemd[1]: dracut-pre-pivot.service: Deactivated successfully.
+[  102.651544] localhost systemd[1]: Stopped dracut pre-pivot and cleanup hook.
+[  102.659984] localhost systemd[1]: dracut-pre-pivot.service: Consumed 5.394s CPU time.
+[  102.665289] localhost systemd[1]: Stopped target Initrd Default Target.
+[  102.671944] localhost systemd[1]: Stopped target Initrd Root Device.
+[  102.681891] localhost systemd[1]: Stopped target Initrd /usr File System.
+[  102.692468] localhost systemd[1]: Stopped target Remote File Systems.
+[  102.700544] localhost systemd[1]: Stopped target Preparation for Remote File Systems.
+[  102.703813] localhost systemd[1]: dracut-pre-mount.service: Deactivated successfully.
+[  102.709969] localhost systemd[1]: Stopped dracut pre-mount hook.
+[  102.720619] localhost systemd[1]: dracut-initqueue.service: Deactivated successfully.
+[  102.726558] localhost systemd[1]: Stopped dracut initqueue hook.
+[  102.733948] localhost systemd[1]: dracut-initqueue.service: Consumed 1.872s CPU time.
+[  102.736974] localhost rngd[425]: [rdrand]: Shutting down
+[  102.748979] localhost systemd[1]: Stopping Hardware RNG Entropy Gatherer Daemon...
+[  102.759867] localhost systemd[1]: systemd-vconsole-setup.service: Deactivated successfully.
+[  102.767922] localhost systemd[1]: Stopped Setup Virtual Console.
+[  102.815414] localhost systemd[1]: rngd.service: Deactivated successfully.
+[  102.830432] localhost systemd[1]: Stopped Hardware RNG Entropy Gatherer Daemon.
+[  102.834545] localhost systemd[1]: rngd.service: Consumed 6.892s CPU time.
+[  102.845554] localhost systemd[1]: Stopped target Basic System.
+[  102.870957] localhost systemd[1]: Stopped target Path Units.
+[  102.878275] localhost systemd[1]: Stopped target Slice Units.
+[  102.879666] localhost systemd[1]: Stopped target Socket Units.
+[  102.881370] localhost systemd[1]: Stopped target System Initialization.
+[  102.883987] localhost systemd[1]: Stopped target Local Encrypted Volumes.
+[  102.885807] localhost systemd[1]: systemd-ask-password-console.path: Deactivated successfully.
+[  102.887637] localhost systemd[1]: Stopped Dispatch Password Requests to Console Directory Watch.
+[  102.899833] localhost systemd[1]: Stopped target Local File Systems.
+[  102.903944] localhost systemd[1]: Stopped target Swaps.
+[  102.908978] localhost systemd[1]: systemd-sysctl.service: Deactivated successfully.
+[  102.912709] localhost systemd[1]: Stopped Apply Kernel Variables.
+[  102.931480] localhost systemd[1]: systemd-modules-load.service: Deactivated successfully.
+[  102.936858] localhost systemd[1]: Stopped Load Kernel Modules.
+[  102.944271] localhost systemd[1]: systemd-tmpfiles-setup.service: Deactivated successfully.
+[  102.947947] localhost systemd[1]: Stopped Create Volatile Files and Directories.
+[  102.956871] localhost systemd[1]: systemd-udev-trigger.service: Deactivated successfully.
+[  102.960781] localhost systemd[1]: Stopped Coldplug All udev Devices.
+[  102.965935] localhost systemd[1]: systemd-udev-trigger.service: Consumed 2.738s CPU time.
+[  102.968359] localhost systemd[1]: dracut-pre-trigger.service: Deactivated successfully.
+[  102.971619] localhost systemd[1]: Stopped dracut pre-trigger hook.
+[  102.976100] localhost systemd[1]: dracut-pre-trigger.service: Consumed 3.450s CPU time.
+[  102.996963] localhost systemd[1]: Stopping Rule-based Manager for Device Events and Files...
+[  103.010748] localhost systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dsetup.service.mount: Deactivated successfully.
+[  103.016607] localhost systemd[1]: run-credentials-systemd\x2dsysctl.service.mount: Deactivated successfully.
+[  103.045326] localhost systemd[1]: initrd-cleanup.service: Deactivated successfully.
+[  103.055541] localhost systemd[1]: Finished Cleaning Up and Shutting Down Daemons.
+[  103.079556] localhost systemd[1]: systemd-udevd.service: Deactivated successfully.
+[  103.091269] localhost systemd[1]: Stopped Rule-based Manager for Device Events and Files.
+[  103.099451] localhost systemd[1]: systemd-udevd.service: Consumed 21.988s CPU time.
+[  103.131781] localhost systemd[1]: systemd-udevd-control.socket: Deactivated successfully.
+[  103.138555] localhost systemd[1]: Closed udev Control Socket.
+[  103.145767] localhost systemd[1]: systemd-udevd-kernel.socket: Deactivated successfully.
+[  103.149703] localhost systemd[1]: Closed udev Kernel Socket.
+[  103.161297] localhost systemd[1]: dracut-pre-udev.service: Deactivated successfully.
+[  103.169195] localhost systemd[1]: Stopped dracut pre-udev hook.
+[  103.174358] localhost systemd[1]: dracut-pre-udev.service: Consumed 8.647s CPU time.
+[  103.178647] localhost systemd[1]: dracut-cmdline.service: Deactivated successfully.
+[  103.184899] localhost systemd[1]: Stopped dracut cmdline hook.
+[  103.190624] localhost systemd[1]: dracut-cmdline.service: Consumed 7.503s CPU time.
+[  103.238961] localhost systemd[1]: Starting Cleanup udev Database...
+[  103.251572] localhost systemd[1]: systemd-tmpfiles-setup-dev.service: Deactivated successfully.
+[  103.253032] localhost systemd[1]: Stopped Create Static Device Nodes in /dev.
+[  103.263847] localhost systemd[1]: kmod-static-nodes.service: Deactivated successfully.
+[  103.269835] localhost systemd[1]: Stopped Create List of Static Device Nodes.
+[  103.271422] localhost systemd[1]: systemd-sysusers.service: Deactivated successfully.
+[  103.279483] localhost systemd[1]: Stopped Create System Users.
+[  103.310024] localhost systemd[1]: run-credentials-systemd\x2dtmpfiles\x2dsetup\x2ddev.service.mount: Deactivated successfully.
+[  103.319955] localhost systemd[1]: run-credentials-systemd\x2dsysusers.service.mount: Deactivated successfully.
+[  103.598997] localhost systemd[1]: initrd-udevadm-cleanup-db.service: Deactivated successfully.
+[  103.603399] localhost systemd[1]: Finished Cleanup udev Database.
+[  103.615304] localhost systemd[1]: Reached target Switch Root.
+[  103.652020] localhost systemd[1]: Starting Switch Root...
+[  104.032576] localhost systemd[1]: Switching root.
+[  104.319741] localhost systemd-journald[237]: Received SIGTERM from PID 1 (systemd).
+[  104.214605] localhost systemd-journald[237]: Journal stopped
+[  106.086181] rocky9 kernel: audit: type=1404 audit(1798352348.329:2): enforcing=1 old_enforcing=0 auid=4294967295 ses=4294967295 enabled=1 old-enabled=1 lsm=selinux res=1
+[  108.028200] rocky9 kernel: SELinux:  policy capability network_peer_controls=1
+[  108.028503] rocky9 kernel: SELinux:  policy capability open_perms=1
+[  108.028550] rocky9 kernel: SELinux:  policy capability extended_socket_class=1
+[  108.028891] rocky9 kernel: SELinux:  policy capability always_check_network=0
+[  108.028914] rocky9 kernel: SELinux:  policy capability cgroup_seclabel=1
+[  108.028926] rocky9 kernel: SELinux:  policy capability nnp_nosuid_transition=1
+[  108.028937] rocky9 kernel: SELinux:  policy capability genfs_seclabel_symlinks=1
+[  108.640079] rocky9 kernel: audit: type=1403 audit(1798352350.884:3): auid=4294967295 ses=4294967295 lsm=selinux res=1
+[  108.691212] rocky9 systemd[1]: Successfully loaded SELinux policy in 2.621931s.
+[  110.007133] rocky9 systemd[1]: Relabelled /dev, /dev/shm, /run, /sys/fs/cgroup in 978.791ms.
+[  110.159836] rocky9 systemd[1]: systemd 252-79.el9_9.rocky.0.1 running in system mode (+PAM +AUDIT +SELINUX -APPARMOR +IMA +SMACK +SECCOMP +GCRYPT +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN -IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT -QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK +XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+[  110.174095] rocky9 kernel: hrtimer: interrupt took 11052000 ns
+[  110.174878] rocky9 systemd[1]: Detected virtualization qemu.
+[  110.176026] rocky9 systemd[1]: Detected architecture x86-64.
+[  110.233765] rocky9 systemd[1]: Hostname set to <rocky9>.
+[  114.603908] rocky9 systemd-rc-local-generator[564]: /etc/rc.d/rc.local is not marked executable, skipping.
+[  124.228008] rocky9 systemd[1]: initrd-switch-root.service: Deactivated successfully.
+[  124.250876] rocky9 systemd[1]: Stopped Switch Root.
+[  124.292152] rocky9 systemd[1]: systemd-journald.service: Scheduled restart job, restart counter is at 1.
+[  124.328941] rocky9 systemd[1]: Created slice Slice /system/getty.
+[  124.350829] rocky9 systemd[1]: Created slice Slice /system/serial-getty.
+[  124.372932] rocky9 systemd[1]: Created slice Slice /system/sshd-keygen.
+[  124.398172] rocky9 systemd[1]: Created slice User and Session Slice.
+[  124.409423] rocky9 systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+[  124.416154] rocky9 systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+[  124.436381] rocky9 systemd[1]: Set up automount Arbitrary Executable File Formats File System Automount Point.
+[  124.443492] rocky9 systemd[1]: Reached target Local Encrypted Volumes.
+[  124.447433] rocky9 systemd[1]: Stopped target Switch Root.
+[  124.450227] rocky9 systemd[1]: Stopped target Initrd File Systems.
+[  124.453670] rocky9 systemd[1]: Stopped target Initrd Root File System.
+[  124.458854] rocky9 systemd[1]: Reached target Local Integrity Protected Volumes.
+[  124.463086] rocky9 systemd[1]: Reached target Path Units.
+[  124.466497] rocky9 systemd[1]: Reached target rpc_pipefs.target.
+[  124.469375] rocky9 systemd[1]: Reached target Slice Units.
+[  124.472487] rocky9 systemd[1]: Reached target Swaps.
+[  124.475176] rocky9 systemd[1]: Reached target Local Verity Protected Volumes.
+[  124.675150] rocky9 systemd[1]: Listening on RPCbind Server Activation Socket.
+[  124.683338] rocky9 systemd[1]: Reached target RPC Port Mapper.
+[  124.758291] rocky9 systemd[1]: Listening on Process Core Dump Socket.
+[  124.773859] rocky9 systemd[1]: Listening on initctl Compatibility Named Pipe.
+[  124.817443] rocky9 systemd[1]: Listening on udev Control Socket.
+[  124.833308] rocky9 systemd[1]: Listening on udev Kernel Socket.
+[  124.926610] rocky9 systemd[1]: Mounting Huge Pages File System...
+[  124.997264] rocky9 systemd[1]: Mounting POSIX Message Queue File System...
+[  125.165224] rocky9 systemd[1]: Mounting Kernel Debug File System...
+[  125.392233] rocky9 systemd[1]: Mounting Kernel Trace File System...
+[  125.410912] rocky9 systemd[1]: Kernel Module supporting RPCSEC_GSS was skipped because of an unmet condition check (ConditionPathExists=/etc/krb5.keytab).
+[  125.537176] rocky9 systemd[1]: Starting Create List of Static Device Nodes...
+[  125.648217] rocky9 systemd[1]: Starting Load Kernel Module configfs...
+[  127.791358] rocky9 systemd[1]: Starting Load Kernel Module drm...
+[  132.083284] rocky9 systemd[1]: Starting Load Kernel Module efi_pstore...
+[  132.217209] rocky9 systemd[1]: Starting Load Kernel Module fuse...
+[  132.359425] rocky9 systemd[1]: Starting Read and set NIS domainname from /etc/sysconfig/network...
+[  132.395380] rocky9 systemd[1]: Stopped Journal Service.
+[  132.409063] rocky9 systemd[1]: systemd-journald.service: Consumed 3.111s CPU time.
+[  132.630527] rocky9 systemd[1]: Starting Journal Service...
+[  135.269378] rocky9 systemd-journald[610]: Journal started
+[  135.299993] rocky9 systemd-journald[610]: Runtime Journal (/run/log/journal/3d077afb35bc43a0a5606fa66b8c762d) is 6.9M, max 55.4M, 48.5M free.
+[  135.319647] rocky9 systemd[1]: Queued start job for default target Multi-User System.
+[  135.394294] rocky9 systemd[1]: systemd-journald.service: Deactivated successfully.
+[  135.403479] rocky9 systemd[1]: systemd-journald.service: Consumed 3.111s CPU time.
+[  135.548076] rocky9 kernel: fuse: init (API version 7.37)
+[  139.649529] rocky9 systemd[1]: Starting Load Kernel Modules...
+[  140.072321] rocky9 kernel: audit: type=1400 audit(1798352382.315:4): avc:  denied  { net_admin } for  pid=611 comm="systemd-modules" capability=12  scontext=system_u:system_r:systemd_modules_load_t:s0 tcontext=system_u:system_r:systemd_modules_load_t:s0 tclass=capability permissive=0
+[  140.046451] rocky9 systemd-modules-load[611]: Module 'msr' is built in
+[  140.387397] rocky9 systemd[1]: Starting Generate network units from Kernel command line...
+[  140.405411] rocky9 systemd[1]: TPM2 PCR Machine ID Measurement was skipped because of an unmet condition check (ConditionPathExists=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f).
+[  140.487282] rocky9 systemd[1]: Starting Remount Root and Kernel File Systems...
+[  140.537053] rocky9 systemd[1]: Repartition Root Disk was skipped because no trigger condition checks were met.
+[  145.975909] rocky9 systemd[1]: Starting Coldplug All udev Devices...
+[  146.103941] rocky9 systemd[1]: Started Journal Service.
+[  146.050635] rocky9 systemd[1]: Mounted Huge Pages File System.
+[  146.070499] rocky9 systemd[1]: Mounted POSIX Message Queue File System.
+[  146.084532] rocky9 systemd[1]: Mounted Kernel Debug File System.
+[  146.098627] rocky9 systemd[1]: Mounted Kernel Trace File System.
+[  146.130787] rocky9 systemd[1]: Finished Create List of Static Device Nodes.
+[  146.155888] rocky9 systemd[1]: modprobe@configfs.service: Deactivated successfully.
+[  146.168722] rocky9 systemd[1]: Finished Load Kernel Module configfs.
+[  146.190954] rocky9 systemd[1]: modprobe@drm.service: Deactivated successfully.
+[  146.203571] rocky9 systemd[1]: Finished Load Kernel Module drm.
+[  146.235943] rocky9 systemd[1]: modprobe@efi_pstore.service: Deactivated successfully.
+[  146.249979] rocky9 systemd[1]: Finished Load Kernel Module efi_pstore.
+[  146.272686] rocky9 systemd[1]: modprobe@fuse.service: Deactivated successfully.
+[  146.287788] rocky9 systemd[1]: Finished Load Kernel Module fuse.
+[  146.298558] rocky9 systemd[1]: modprobe@fuse.service: Consumed 1.573s CPU time.
+[  146.323492] rocky9 systemd[1]: Finished Read and set NIS domainname from /etc/sysconfig/network.
+[  146.351041] rocky9 systemd[1]: Finished Load Kernel Modules.
+[  146.375987] rocky9 systemd[1]: Finished Generate network units from Kernel command line.
+[  146.398900] rocky9 systemd[1]: Finished Remount Root and Kernel File Systems.
+[  146.488691] rocky9 systemd[1]: Mounting FUSE Control File System...
+[  146.514584] rocky9 systemd[1]: First Boot Wizard was skipped because of an unmet condition check (ConditionFirstBoot=yes).
+[  146.564989] rocky9 systemd[1]: Rebuild Hardware Database was skipped because of an unmet condition check (ConditionNeedsUpdate=/etc).
+[  148.216883] rocky9 systemd[1]: Starting Flush Journal to Persistent Storage...
+[  148.233960] rocky9 systemd[1]: Platform Persistent Storage Archival was skipped because of an unmet condition check (ConditionDirectoryNotEmpty=/sys/fs/pstore).
+[  148.328494] rocky9 systemd[1]: Starting Load/Save OS Random Seed...
+[  148.450491] rocky9 systemd[1]: Starting Apply Kernel Variables...
+[  148.486675] rocky9 systemd[1]: Create System Users was skipped because no trigger condition checks were met.
+[  148.826500] rocky9 systemd[1]: Starting Create Static Device Nodes in /dev...
+[  149.150379] rocky9 systemd-journald[610]: Time spent on flushing to /var/log/journal/3d077afb35bc43a0a5606fa66b8c762d is 1.420075s for 762 entries.
+[  149.150379] rocky9 systemd-journald[610]: System Journal (/var/log/journal/3d077afb35bc43a0a5606fa66b8c762d) is 16.0M, max 1.0G, 1.0G free.
+[  149.268967] rocky9 systemd-journald[610]: Received client request to flush runtime journal.
+[  150.246875] rocky9 kernel: audit: type=1400 audit(1798352392.491:5): avc:  denied  { net_admin } for  pid=621 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capability permissive=0
+[  150.844499] rocky9 systemd[1]: Mounted FUSE Control File System.
+[  150.884393] rocky9 systemd[1]: Finished Load/Save OS Random Seed.
+[  150.886332] rocky9 systemd[1]: First Boot Complete was skipped because of an unmet condition check (ConditionFirstBoot=yes).
+[  150.889044] rocky9 systemd[1]: Finished Apply Kernel Variables.
+[  150.937952] rocky9 systemd[1]: Finished Flush Journal to Persistent Storage.
+[  151.252598] rocky9 systemd[1]: Finished Create Static Device Nodes in /dev.
+[  151.270815] rocky9 systemd[1]: Reached target Preparation for Local File Systems.
+[  151.294466] rocky9 systemd[1]: Set up automount EFI System Partition Automount.
+[  151.383337] rocky9 systemd[1]: Starting Rule-based Manager for Device Events and Files...
+[  151.739523] rocky9 systemd[1]: Finished Coldplug All udev Devices.
+[  152.193996] rocky9 systemd-udevd[624]: Using default interface naming scheme 'rhel-9.0'.
+[  152.907457] rocky9 systemd[1]: Started Rule-based Manager for Device Events and Files.
+[  153.422607] rocky9 systemd[1]: Starting Load Kernel Module configfs...
+[  153.647799] rocky9 systemd[1]: modprobe@configfs.service: Deactivated successfully.
+[  153.656819] rocky9 systemd[1]: Finished Load Kernel Module configfs.
+[  155.133561] rocky9 systemd[1]: Condition check resulted in /dev/ttyS0 being skipped.
+[  156.226014] rocky9 systemd-udevd[629]: Network interface NamePolicy= disabled on kernel command line.
+[  158.443699] rocky9 systemd[1]: Condition check resulted in /dev/disk/by-uuid/702aba90-c69c-4fea-9f78-16b469555573 being skipped.
+[  158.466828] rocky9 systemd[1]: boot.mount: Directory /boot to mount over is not empty, mounting anyway.
+[  158.502672] rocky9 systemd[1]: Mounting /boot...
+[  158.940110] rocky9 kernel: XFS (vda3): Mounting V5 Filesystem 702aba90-c69c-4fea-9f78-16b469555573
+[  158.842781] rocky9 systemd[1]: Condition check resulted in /dev/disk/by-uuid/59AB-0276 being skipped.
+[  159.102043] rocky9 kernel: XFS (vda3): Ending clean mount
+[  159.129533] rocky9 systemd[1]: Mounted /boot.
+[  159.221316] rocky9 systemd[1]: Mounting /boot/efi...
+[  160.349804] rocky9 systemd[1]: Mounted /boot/efi.
+[  160.372655] rocky9 systemd[1]: Reached target Local File Systems.
+[  160.396951] rocky9 systemd[1]: Rebuild Dynamic Linker Cache was skipped because no trigger condition checks were met.
+[  160.412043] rocky9 systemd[1]: Mark the need to relabel after reboot was skipped because of an unmet condition check (ConditionSecurity=!selinux).
+[  160.422060] rocky9 systemd[1]: Set Up Additional Binary Formats was skipped because no trigger condition checks were met.
+[  160.425946] rocky9 systemd[1]: Update Boot Loader Random Seed was skipped because no trigger condition checks were met.
+[  160.491506] rocky9 systemd[1]: Starting Automatic Boot Loader Update...
+[  160.497510] rocky9 systemd[1]: Commit a transient machine-id on disk was skipped because of an unmet condition check (ConditionPathIsMountPoint=/etc/machine-id).
+[  160.616502] rocky9 systemd[1]: Starting Create Volatile Files and Directories...
+[  161.296557] rocky9 systemd[1]: efi.automount: Got automount request for /efi, triggered by 672 (bootctl)
+[  161.411385] rocky9 kernel: audit: type=1400 audit(1798352403.656:6): avc:  denied  { net_admin } for  pid=674 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capability permissive=0
+[  161.359055] rocky9 systemd[1]: Created slice Slice /system/systemd-fsck.
+[  161.496409] rocky9 systemd[1]: Starting File System Check on /dev/vda2...
+[  162.829553] rocky9 systemd[1]: Finished File System Check on /dev/vda2.
+[  162.942868] rocky9 systemd[1]: Mounting EFI System Partition Automount...
+[  163.637570] rocky9 systemd[1]: Mounted EFI System Partition Automount.
+[  164.036589] rocky9 systemd[1]: Finished Automatic Boot Loader Update.
+[  165.405906] rocky9 systemd[1]: Finished Create Volatile Files and Directories.
+[  165.479753] rocky9 systemd[1]: Starting Security Auditing Service...
+[  165.603778] rocky9 systemd[1]: Starting RPC Bind...
+[  165.638765] rocky9 systemd[1]: Rebuild Journal Catalog was skipped because of an unmet condition check (ConditionNeedsUpdate=/var).
+[  165.649498] rocky9 systemd[1]: Update is Completed was skipped because no trigger condition checks were met.
+[  166.217487] rocky9 auditd[694]: audit dispatcher initialized with q_depth=2000 and 1 active plugins
+[  166.491564] rocky9 auditd[694]: Init complete, auditd 3.1.5 listening for events (startup state enable)
+[  167.329941] rocky9 systemd[1]: Started RPC Bind.
+[  168.864472] rocky9 augenrules[701]: /sbin/augenrules: No change
+[  169.983382] rocky9 augenrules[725]: No rules
+[  169.983382] rocky9 augenrules[725]: enabled 1
+[  169.983382] rocky9 augenrules[725]: failure 1
+[  169.983382] rocky9 augenrules[725]: pid 694
+[  169.983382] rocky9 augenrules[725]: rate_limit 0
+[  169.983382] rocky9 augenrules[725]: backlog_limit 8192
+[  169.983382] rocky9 augenrules[725]: lost 0
+[  169.983382] rocky9 augenrules[725]: backlog 0
+[  169.983382] rocky9 augenrules[725]: backlog_wait_time 60000
+[  169.983382] rocky9 augenrules[725]: backlog_wait_time_actual 0
+[  169.983382] rocky9 augenrules[725]: enabled 1
+[  169.983382] rocky9 augenrules[725]: failure 1
+[  169.983382] rocky9 augenrules[725]: pid 694
+[  169.983382] rocky9 augenrules[725]: rate_limit 0
+[  169.983382] rocky9 augenrules[725]: backlog_limit 8192
+[  169.983382] rocky9 augenrules[725]: lost 0
+[  169.983382] rocky9 augenrules[725]: backlog 0
+[  169.983382] rocky9 augenrules[725]: backlog_wait_time 60000
+[  169.983382] rocky9 augenrules[725]: backlog_wait_time_actual 0
+[  169.983382] rocky9 augenrules[725]: enabled 1
+[  169.983382] rocky9 augenrules[725]: failure 1
+[  169.983382] rocky9 augenrules[725]: pid 694
+[  169.983382] rocky9 augenrules[725]: rate_limit 0
+[  169.983382] rocky9 augenrules[725]: backlog_limit 8192
+[  169.983382] rocky9 augenrules[725]: lost 0
+[  169.983382] rocky9 augenrules[725]: backlog 0
+[  169.983382] rocky9 augenrules[725]: backlog_wait_time 60000
+[  169.983382] rocky9 augenrules[725]: backlog_wait_time_actual 0
+[  170.057884] rocky9 systemd[1]: Started Security Auditing Service.
+[  170.139800] rocky9 systemd[1]: Starting Record System Boot/Shutdown in UTMP...
+[  171.034636] rocky9 systemd[1]: Finished Record System Boot/Shutdown in UTMP.
+[  171.052427] rocky9 systemd[1]: Reached target System Initialization.
+[  171.073184] rocky9 systemd[1]: Started Daily rotation of log files.
+[  171.099590] rocky9 systemd[1]: Started Weekly RAID setup health check.
+[  171.122626] rocky9 systemd[1]: Started Daily Cleanup of Temporary Directories.
+[  171.135467] rocky9 systemd[1]: Reached target Timer Units.
+[  171.265861] rocky9 systemd[1]: Starting CronHub task launcher socket...
+[  171.367998] rocky9 systemd[1]: Listening on D-Bus System Message Bus Socket.
+[  171.392041] rocky9 systemd[1]: Listening on SSSD Kerberos Cache Manager responder socket.
+[  171.575818] rocky9 systemd[1]: Starting D-Bus System Message Bus...
+[  171.625912] rocky9 systemd[1]: TPM2 PCR Barrier (Initialization) was skipped because of an unmet condition check (ConditionPathExists=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f).
+[  171.679808] rocky9 systemd[1]: Listening on CronHub task launcher socket.
+[  171.698925] rocky9 systemd[1]: Reached target Socket Units.
+[  172.575357] rocky9 systemd[1]: Started D-Bus System Message Bus.
+[  172.720480] rocky9 systemd[1]: Reached target Basic System.
+[  172.896510] rocky9 systemd[1]: Starting NTP client/server...
+[  173.079045] rocky9 systemd[1]: Starting Cloud-init: Local Stage (pre-network)...
+[  173.236363] rocky9 systemd[1]: Starting Restore /run/initramfs on shutdown...
+[  173.700775] rocky9 systemd[1]: Started irqbalance daemon.
+[  173.767033] rocky9 systemd[1]: Software RAID monitoring and management was skipped because of an unmet condition check (ConditionPathExists=/etc/mdadm.conf).
+[  173.793664] rocky9 systemd[1]: Load CPU microcode update was skipped because of an unmet condition check (ConditionPathExists=/sys/devices/system/cpu/microcode/reload).
+[  173.943810] rocky9 dbus-broker-lau[736]: Ready
+[  174.125057] rocky9 systemd[1]: Started Hardware RNG Entropy Gatherer Daemon.
+[  174.192591] rocky9 systemd[1]: OpenSSH ecdsa Server Key Generation was skipped because of an unmet condition check (ConditionPathExists=!/run/systemd/generator.early/multi-user.target.wants/cloud-init.target).
+[  174.201008] rocky9 systemd[1]: OpenSSH ed25519 Server Key Generation was skipped because of an unmet condition check (ConditionPathExists=!/run/systemd/generator.early/multi-user.target.wants/cloud-init.target).
+[  174.226826] rocky9 systemd[1]: OpenSSH rsa Server Key Generation was skipped because of an unmet condition check (ConditionPathExists=!/run/systemd/generator.early/multi-user.target.wants/cloud-init.target).
+[  174.242443] rocky9 systemd[1]: Reached target sshd-keygen.target.
+[  174.268547] rocky9 systemd[1]: System Security Services Daemon was skipped because no trigger condition checks were met.
+[  174.280983] rocky9 systemd[1]: Reached target User and Group Name Lookups.
+[  174.958689] rocky9 systemd[1]: Starting User Login Management...
+[  175.273500] rocky9 systemd[1]: Finished Restore /run/initramfs on shutdown.
+[  176.086698] rocky9 rngd[749]: Disabling 7: PKCS11 Entropy generator (pkcs11)
+[  176.177496] rocky9 rngd[749]: Disabling 5: NIST Network Entropy Beacon (nist)
+[  176.177496] rocky9 rngd[749]: Disabling 9: Qrypt quantum entropy beacon (qrypt)
+[  176.177496] rocky9 rngd[749]: Disabling 10: Named pipe entropy input (namedpipe)
+[  176.177496] rocky9 rngd[749]: Disabling 6: JITTER Entropy generator (jitter)
+[  176.177496] rocky9 rngd[749]: Disabling 11: Radiacode radiation detector entropy source (radiacode)
+[  176.177496] rocky9 rngd[749]: Disabling 8: RTLSDR software defined radio generator (rtlsdr)
+[  176.512758] rocky9 rngd[749]: Initializing available sources
+[  176.527651] rocky9 rngd[749]: [hwrng ]: Initialization Failed
+[  176.553750] rocky9 rngd[749]: [rdrand]: Enabling RDSEED rng support
+[  176.556249] rocky9 rngd[749]: [rdrand]: Initialized
+[  176.591825] rocky9 rngd[749]: Process privileges have been dropped to 2:2
+[  176.625549] rocky9 systemd[1]: Starting SETroubleshoot daemon for processing new SELinux denial logs...
+[  180.401808] rocky9 chronyd[759]: chronyd version 4.8 starting (+CMDMON +REFCLOCK +RTC +PRIVDROP +SCFILTER +SIGND +NTS +SECHASH +IPV6 +DEBUG)
+[  180.784511] rocky9 chronyd[759]: Loaded 0 symmetric keys
+[  180.883472] rocky9 chronyd[759]: Using right/UTC timezone to obtain leap second data
+[  180.915620] rocky9 chronyd[759]: Frequency -2.615 +/- 2.392 ppm read from /var/lib/chrony/drift
+[  180.987528] rocky9 chronyd[759]: Loaded seccomp filter (level 2)
+[  181.054555] rocky9 systemd[1]: Started NTP client/server.
+[  181.588042] rocky9 systemd-logind[751]: Watching system buttons on /dev/input/event0 (Power Button)
+[  181.640763] rocky9 systemd-logind[751]: Watching system buttons on /dev/input/event1 (AT Translated Set 2 keyboard)
+[  181.653589] rocky9 systemd-logind[751]: New seat seat0.
+[  181.735635] rocky9 systemd[1]: Started User Login Management.
+[  190.046799] rocky9 irqbalance[748]: Cannot change IRQ 25 affinity: Operation not permitted
+[  190.101398] rocky9 irqbalance[748]: IRQ 25 affinity is now unmanaged
+[  190.131707] rocky9 irqbalance[748]: Cannot change IRQ 26 affinity: Operation not permitted
+[  190.159582] rocky9 irqbalance[748]: IRQ 26 affinity is now unmanaged
+[  202.183995] rocky9 kernel: parport_pc 00:03: reported by Plug and Play ACPI
+[  202.208966] rocky9 kernel: parport0: PC-style at 0x378, irq 7 [PCSPP,TRISTATE]
+[  209.696306] rocky9 systemd[1]: Started SETroubleshoot daemon for processing new SELinux denial logs.
+[  213.160494] rocky9 kernel: piix4_smbus 0000:00:01.3: SMBus Host Controller at 0x700, revision 0
+[  213.201054] rocky9 kernel: i2c i2c-0: 1/1 memory slots populated (from DMI)
+[  213.201450] rocky9 kernel: i2c i2c-0: Memory type 0x07 not supported yet, not instantiating SPD
+[  215.150908] rocky9 cloud-init[856]: Cloud-init v. 24.4-8.el9_8.1.rocky.0.1 running 'init-local' at Sun, 27 Dec 2026 06:20:53 +0000. Up 211.34 seconds.
+[  215.461767] rocky9 kernel: input: PC Speaker as /devices/platform/pcspkr/input/input4
+[  222.599435] rocky9 kernel: ISO 9660 Extensions: Microsoft Joliet Level 3
+[  223.025431] rocky9 kernel: ISO 9660 Extensions: RRIP_1991A
+[  223.789770] rocky9 systemd[1]: run-cloud\x2dinit-tmp-tmp8wk2bdcr.mount: Deactivated successfully.
+[  229.797785] rocky9 systemd[1]: Created slice Slice /system/dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged.
+[  231.325704] rocky9 systemd[1]: Started dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged@0.service.
+[  238.993369] rocky9 systemd[1]: setroubleshootd.service: Deactivated successfully.
+[  239.061430] rocky9 systemd[1]: setroubleshootd.service: Consumed 32.175s CPU time.
+[  243.569716] rocky9 systemd[1]: Finished Cloud-init: Local Stage (pre-network).
+[  243.700540] rocky9 systemd[1]: Reached target Preparation for Network.
+[  243.983849] rocky9 systemd[1]: Starting Network Manager...
+[  247.366464] rocky9 NetworkManager[896]: <info>  [1798352489.6944] NetworkManager (version 1.54.4-3.el9) is starting... (boot:4097ce35-0e38-45af-be00-e6acdf8f7bc8)
+[  247.444281] rocky9 NetworkManager[896]: <info>  [1798352489.7330] Read config: /etc/NetworkManager/NetworkManager.conf, /run/NetworkManager/conf.d/15-carrier-timeout.conf
+[  250.848383] rocky9 NetworkManager[896]: <info>  [1798352493.1922] manager[0x55a1672c8000]: monitoring kernel firmware directory '/lib/firmware'.
+[  251.892943] rocky9 systemd[1]: Starting Hostname Service...
+[  257.723236] rocky9 systemd[1]: Started Hostname Service.
+[  258.257623] rocky9 NetworkManager[896]: <info>  [1798352500.6098] hostname: hostname: using hostnamed
+[  258.293466] rocky9 NetworkManager[896]: <info>  [1798352500.6213] hostname: static hostname changed from (none) to "rocky9"
+[  258.465748] rocky9 NetworkManager[896]: <info>  [1798352500.8203] dns-mgr: init: dns=default,systemd-resolved rc-manager=symlink (auto)
+[  259.448149] rocky9 kernel: kvm_amd: Nested Virtualization enabled
+[  259.454258] rocky9 kernel: kvm_amd: Nested Paging enabled
+[  259.531581] rocky9 kernel: kvm_amd: Virtual GIF supported
+[  259.532180] rocky9 kernel: kvm_amd: PMU virtualization is disabled
+[  260.452749] rocky9 NetworkManager[896]: <info>  [1798352502.7944] manager[0x55a1672c8000]: rfkill: Wi-Fi hardware radio set enabled
+[  260.590014] rocky9 NetworkManager[896]: <info>  [1798352502.8182] manager[0x55a1672c8000]: rfkill: WWAN hardware radio set enabled
+[  261.102859] rocky9 NetworkManager[896]: <info>  [1798352503.4572] Loaded device plugin: NMTeamFactory (/usr/lib64/NetworkManager/1.54.4-3.el9/libnm-device-plugin-team.so)
+[  261.121025] rocky9 NetworkManager[896]: <info>  [1798352503.4683] manager: rfkill: Wi-Fi enabled by radio killswitch; enabled by state file
+[  261.141504] rocky9 NetworkManager[896]: <info>  [1798352503.4856] manager: rfkill: WWAN enabled by radio killswitch; enabled by state file
+[  261.163748] rocky9 NetworkManager[896]: <info>  [1798352503.4993] manager: Networking is enabled by state file
+[  261.213380] rocky9 NetworkManager[896]: <info>  [1798352503.5680] settings: Loaded settings plugin: keyfile (internal)
+[  261.280921] rocky9 NetworkManager[896]: <info>  [1798352503.6260] settings: Loaded settings plugin: ifcfg-rh ("/usr/lib64/NetworkManager/1.54.4-3.el9/libnm-settings-plugin-ifcfg-rh.so")
+[  262.472758] rocky9 NetworkManager[896]: <info>  [1798352504.7932] Warning: the ifcfg-rh plugin is deprecated, please migrate connections to the keyfile format using "nmcli connection migrate"
+[  262.956728] rocky9 NetworkManager[896]: <info>  [1798352505.3110] dhcp: init: Using DHCP client 'internal'
+[  263.026041] rocky9 NetworkManager[896]: <info>  [1798352505.3631] manager: (lo): new Loopback device (/org/freedesktop/NetworkManager/Devices/1)
+[  263.239566] rocky9 systemd[1]: Starting Network Manager Script Dispatcher Service...
+[  263.540445] rocky9 NetworkManager[896]: <info>  [1798352505.8948] device (lo): state change: unmanaged -> unavailable (reason 'connection-assumed', managed-type: 'external')
+[  263.675799] rocky9 NetworkManager[896]: <info>  [1798352506.0296] device (lo): state change: unavailable -> disconnected (reason 'connection-assumed', managed-type: 'external')
+[  263.840691] rocky9 NetworkManager[896]: <info>  [1798352506.1873] device (lo): Activation: starting connection 'lo' (30895645-8d07-4784-abef-51f0e5c65fde)
+[  264.024845] rocky9 NetworkManager[896]: <info>  [1798352506.3764] manager: (eth0): new Ethernet device (/org/freedesktop/NetworkManager/Devices/2)
+[  264.164819] rocky9 NetworkManager[896]: <info>  [1798352506.5176] device (eth0): state change: unmanaged -> unavailable (reason 'managed', managed-type: 'external')
+[  265.031519] rocky9 NetworkManager[896]: <info>  [1798352507.3851] bus-manager: acquired D-Bus service "org.freedesktop.NetworkManager"
+[  265.056678] rocky9 systemd[1]: Started Network Manager.
+[  265.287399] rocky9 systemd[1]: Reached target Network.
+[  265.364916] rocky9 NetworkManager[896]: <info>  [1798352507.7042] device (lo): state change: disconnected -> prepare (reason 'none', managed-type: 'external')
+[  265.440377] rocky9 NetworkManager[896]: <info>  [1798352507.7950] device (lo): state change: prepare -> config (reason 'none', managed-type: 'external')
+[  265.553993] rocky9 NetworkManager[896]: <info>  [1798352507.9034] device (lo): state change: config -> ip-config (reason 'none', managed-type: 'external')
+[  265.773781] rocky9 NetworkManager[896]: <info>  [1798352508.1281] device (eth0): carrier: link connected
+[  265.814575] rocky9 systemd[1]: Starting Network Manager Wait Online...
+[  265.968668] rocky9 NetworkManager[896]: <info>  [1798352508.3189] device (lo): state change: ip-config -> ip-check (reason 'none', managed-type: 'external')
+[  266.177011] rocky9 systemd[1]: Starting GSSAPI Proxy Daemon...
+[  266.268485] rocky9 NetworkManager[896]: <info>  [1798352508.6229] device (eth0): state change: unavailable -> disconnected (reason 'carrier-changed', managed-type: 'full')
+[  266.386538] rocky9 systemd[1]: Started Network Manager Script Dispatcher Service.
+[  266.658574] rocky9 NetworkManager[896]: <info>  [1798352509.0125] policy: auto-activating connection 'System eth0' (5fb06bd0-0bb0-7ffb-45f1-d6edd65f3e03)
+[  266.846782] rocky9 NetworkManager[896]: <info>  [1798352509.1995] device (eth0): Activation: starting connection 'System eth0' (5fb06bd0-0bb0-7ffb-45f1-d6edd65f3e03)
+[  266.885851] rocky9 NetworkManager[896]: <info>  [1798352509.2404] device (eth0): state change: disconnected -> prepare (reason 'none', managed-type: 'full')
+[  267.042457] rocky9 NetworkManager[896]: <info>  [1798352509.3962] manager: NetworkManager state is now CONNECTING
+[  267.151934] rocky9 NetworkManager[896]: <info>  [1798352509.4961] device (eth0): state change: prepare -> config (reason 'none', managed-type: 'full')
+[  267.384685] rocky9 NetworkManager[896]: <info>  [1798352509.7381] device (eth0): state change: config -> ip-config (reason 'none', managed-type: 'full')
+[  267.580034] rocky9 NetworkManager[896]: <info>  [1798352509.9348] dhcp4 (eth0): activation: beginning transaction (timeout in 45 seconds)
+[  267.740580] rocky9 NetworkManager[896]: <info>  [1798352510.0941] device (lo): state change: ip-check -> secondaries (reason 'none', managed-type: 'external')
+[  267.989333] rocky9 NetworkManager[896]: <info>  [1798352510.3364] dhcp4 (eth0): state changed new lease, address=10.0.2.15
+[  268.112934] rocky9 systemd[1]: Starting SETroubleshoot daemon for processing new SELinux denial logs...
+[  268.468653] rocky9 NetworkManager[896]: <info>  [1798352510.8219] policy: set 'System eth0' (eth0) as default for IPv4 routing and DNS
+[  269.393596] rocky9 NetworkManager[896]: <info>  [1798352511.7472] device (lo): state change: secondaries -> activated (reason 'none', managed-type: 'external')
+[  269.628822] rocky9 NetworkManager[896]: <info>  [1798352511.9834] device (lo): Activation: successful, device activated.
+[  269.765904] rocky9 systemd[1]: Started GSSAPI Proxy Daemon.
+[  269.900003] rocky9 systemd[1]: RPC security service for NFS client and server was skipped because of an unmet condition check (ConditionPathExists=/etc/krb5.keytab).
+[  269.935405] rocky9 systemd[1]: Reached target NFS client services.
+[  269.960889] rocky9 systemd[1]: Reached target Preparation for Remote File Systems.
+[  269.988621] rocky9 systemd[1]: Reached target Remote File Systems.
+[  270.022923] rocky9 systemd[1]: TPM2 PCR Barrier (User) was skipped because of an unmet condition check (ConditionPathExists=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f).
+[  270.352538] rocky9 NetworkManager[896]: <info>  [1798352512.7049] device (eth0): state change: ip-config -> ip-check (reason 'none', managed-type: 'full')
+[  270.883957] rocky9 NetworkManager[896]: <info>  [1798352513.2383] device (eth0): state change: ip-check -> secondaries (reason 'none', managed-type: 'full')
+[  271.004565] rocky9 NetworkManager[896]: <info>  [1798352513.3365] device (eth0): state change: secondaries -> activated (reason 'none', managed-type: 'full')
+[  271.239432] rocky9 NetworkManager[896]: <info>  [1798352513.5822] manager: NetworkManager state is now CONNECTED_SITE
+[  271.431477] rocky9 NetworkManager[896]: <info>  [1798352513.7615] device (eth0): Activation: successful, device activated.
+[  271.631959] rocky9 NetworkManager[896]: <info>  [1798352513.9861] manager: NetworkManager state is now CONNECTED_GLOBAL
+[  271.758687] rocky9 NetworkManager[896]: <info>  [1798352514.1130] manager: startup complete
+[  272.564006] rocky9 systemd[1]: Finished Network Manager Wait Online.
+[  272.774532] rocky9 NetworkManager[896]: <info>  [1798352515.1287] policy: set 'System eth0' (eth0) as default for IPv6 routing and DNS
+[  272.952995] rocky9 systemd[1]: Starting Cloud-init: Network Stage...
+[  282.479449] rocky9 chronyd[759]: Selected source 115.165.161.155 (2.rocky.pool.ntp.org)
+[  282.578790] rocky9 chronyd[759]: System clock TAI offset set to 37 seconds
+[  285.734079] rocky9 nfsrahead[961]: skipping non-NFS device 11:0
+[  285.879548] rocky9 nfsrahead[962]: skipping non-NFS device 252:0
+[  285.936518] rocky9 nfsrahead[964]: skipping non-NFS device 252:16
+[  289.066983] rocky9 systemd[1]: systemd-hostnamed.service: Deactivated successfully.
+[  289.128877] rocky9 systemd[1]: systemd-hostnamed.service: Consumed 2.840s CPU time.
+[  294.381058] rocky9 systemd[1]: dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged@0.service: Deactivated successfully.
+[  294.458447] rocky9 systemd[1]: dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged@0.service: Consumed 19.993s CPU time.
+[  307.965602] rocky9 systemd[1]: NetworkManager-dispatcher.service: Deactivated successfully.
+[  308.026854] rocky9 systemd[1]: NetworkManager-dispatcher.service: Consumed 12.843s CPU time.
+[  311.346378] rocky9 systemd[1]: Started SETroubleshoot daemon for processing new SELinux denial logs.
+[  315.508571] rocky9 cloud-init[1027]: Cloud-init v. 24.4-8.el9_8.1.rocky.0.1 running 'init' at Sun, 27 Dec 2026 06:22:34 +0000. Up 312.53 seconds.
+[  317.511716] rocky9 cloud-init[1027]: ci-info: ++++++++++++++++++++++++++++++++++++++Net device info++++++++++++++++++++++++++++++++++++++
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: | Device |  Up  |          Address           |      Mask     | Scope  |     Hw-Address    |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |  eth0  | True |         10.0.2.15          | 255.255.255.0 | global | 52:54:00:12:34:56 |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |  eth0  | True | fec0::5054:ff:fe12:3456/64 |       .       |  site  | 52:54:00:12:34:56 |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |  eth0  | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | 52:54:00:12:34:56 |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   lo   | True |         127.0.0.1          |   255.0.0.0   |  host  |         .         |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   lo   | True |          ::1/128           |       .       |  host  |         .         |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +++++++++++++++++++++++++++Route IPv4 info++++++++++++++++++++++++++++
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +-------+-------------+----------+---------------+-----------+-------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: | Route | Destination | Gateway  |    Genmask    | Interface | Flags |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +-------+-------------+----------+---------------+-----------+-------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   0   |   0.0.0.0   | 10.0.2.2 |    0.0.0.0    |    eth0   |   UG  |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   1   |   10.0.2.0  | 0.0.0.0  | 255.255.255.0 |    eth0   |   U   |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +-------+-------------+----------+---------------+-----------+-------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +++++++++++++++++++Route IPv6 info+++++++++++++++++++
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +-------+-------------+---------+-----------+-------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: | Route | Destination | Gateway | Interface | Flags |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: +-------+-------------+---------+-----------+-------+
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   1   |  fe80::/64  |    ::   |    eth0   |   U   |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   2   |  fec0::/64  |    ::   |    eth0   |   U   |
+[  317.511716] rocky9 cloud-init[1027]: ci-info: |   3   |     ::/0    | fe80::2 |    eth0   |   UG  |
+[  317.878745] rocky9 cloud-init[1027]: ci-info: |   5   |    local    |    ::   |    eth0   |   U   |
+[  317.878745] rocky9 cloud-init[1027]: ci-info: |   6   |    local    |    ::   |    eth0   |   U   |
+[  317.878745] rocky9 cloud-init[1027]: ci-info: |   7   |  multicast  |    ::   |    eth0   |   U   |
+[  317.878745] rocky9 cloud-init[1027]: ci-info: +-------+-------------+---------+-----------+-------+
+[  323.009243] rocky9 kernel: ppdev: user-space parallel port driver
+[  325.664690] rocky9 systemd[1]: Listening on Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[  334.659482] rocky9 systemd[1]: Finished Cloud-init: Network Stage.
+[  334.702870] rocky9 systemd[1]: Reached target Cloud-config availability.
+[  334.719026] rocky9 systemd[1]: Reached target Network is Online.
+[  334.818887] rocky9 systemd[1]: Starting Cloud-init: Config Stage...
+[  335.105759] rocky9 systemd[1]: Starting Crash recovery kernel arming...
+[  335.362320] rocky9 systemd[1]: Starting Notify NFS peers of a restart...
+[  335.596764] rocky9 systemd[1]: Starting System Logging Service...
+[  335.899471] rocky9 systemd[1]: Starting OpenSSH server daemon...
+[  336.282041] rocky9 systemd[1]: Starting Permit User Sessions...
+[  336.312815] rocky9 sm-notify[1085]: Version 2.5.4 starting
+[  337.124900] rocky9 systemd[1]: Starting Webkit CronHub runner...
+[  337.857007] rocky9 systemd[1]: Started Notify NFS peers of a restart.
+[  339.108838] rocky9 systemd[1]: Finished Permit User Sessions.
+[  339.636687] rocky9 systemd[1]: Started Command Scheduler.
+[  339.894868] rocky9 sshd[1088]: Server listening on 0.0.0.0 port 22.
+[  339.942991] rocky9 sshd[1088]: Server listening on :: port 22.
+[  340.325585] rocky9 systemd[1]: Started Getty on tty1.
+[  340.846782] rocky9 systemd[1]: Started Serial Getty on ttyS0.
+[  340.962817] rocky9 systemd[1]: Reached target Login Prompts.
+[  340.968904] rocky9 crond[1093]: (CRON) STARTUP (1.5.7)
+[  341.096557] rocky9 crond[1093]: (CRON) INFO (Syslog will be used instead of sendmail.)
+[  341.125664] rocky9 crond[1093]: (CRON) INFO (RANDOM_DELAY will be scaled with factor 8% if used.)
+[  341.141387] rocky9 crond[1093]: (CRON) INFO (running with inotify support)
+[  341.204502] rocky9 systemd[1]: Started OpenSSH server daemon.
+[  343.570768] rocky9 systemd[1]: Started System Logging Service.
+[  343.692827] rocky9 rsyslogd[1086]: [origin software="rsyslogd" swVersion="8.2604.0-4.el9_9.1" x-pid="1086" x-info="https://www.rsyslog.com"] start
+[  350.937416] rocky9 systemd[1]: Started Webkit CronHub runner.
+[  351.186000] rocky9 systemd[1]: Reached target Multi-User System.
+[  351.611850] rocky9 systemd[1]: Starting Record Runlevel Change in UTMP...
+[  353.944324] rocky9 webkit-runner[1103]: 2026/12/27 06:23:16 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[  354.374666] rocky9 systemd[1]: systemd-update-utmp-runlevel.service: Deactivated successfully.
+[  354.459967] rocky9 systemd[1]: Finished Record Runlevel Change in UTMP.
+[  356.081589] rocky9 webkit-runner[1103]: 2026/12/27 06:23:18 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[  357.291789] rocky9 systemd[1]: Started CronHub task launcher.
+[  359.110049] rocky9 sshd-session[1123]: Accepted publickey for lab from 10.0.2.2 port 35808 ssh2: ED25519 SHA256:R3fxH2zzSakqbIQZYhqR9Uv1T2Je3x7t+APvCq1jy6I
+[  360.279420] rocky9 webkit-runner[1103]: 2026/12/27 06:23:22 runner will retry: heartbeat: HTTPS request failed
+[  362.142715] rocky9 webkit-runner[1103]: 2026/12/27 06:23:24 runner will retry: heartbeat: HTTPS request failed
+[  363.300889] rocky9 systemd-logind[751]: New session 1 of user lab.
+[  363.594546] rocky9 systemd[1]: Created slice User Slice of UID 1000.
+[  363.921653] rocky9 systemd[1]: Starting User Runtime Directory /run/user/1000...
+[  364.223033] rocky9 rsyslogd[1086]: imjournal: journal files changed, reloading...  [v8.2604.0-4.el9_9.1 try https://www.rsyslog.com/e/0 ]
+[  365.516428] rocky9 webkit-runner[1103]: 2026/12/27 06:23:27 runner will retry: heartbeat: HTTPS request failed
+[  367.044737] rocky9 systemd[1]: Finished User Runtime Directory /run/user/1000.
+[  367.675421] rocky9 systemd[1]: Starting User Manager for UID 1000...
+[  367.856791] rocky9 webkit-runner[1147]: 2026/12/27 06:23:30 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+[  368.625788] rocky9 webkit-runner[1147]: 2026/12/27 06:23:30 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  369.088692] rocky9 webkit-runner[1147]: 2026/12/27 06:23:31 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  369.144758] rocky9 webkit-runner[1103]: 2026/12/27 06:23:31 task launcher supports per-job memory limits: advertising memory_max/1
+[  369.144758] rocky9 webkit-runner[1103]: 2026/12/27 06:23:31 task launcher available: managed scripts and root tasks are offered again
+[  369.474491] rocky9 webkit-runner[1103]: 2026/12/27 06:23:31 runner will retry: heartbeat: HTTPS request failed
+[  369.687498] rocky9 webkit-runner[1103]: 2026/12/27 06:23:32 runner will retry: heartbeat: HTTPS request failed
+[  370.731812] rocky9 systemd[1172]: pam_unix(systemd-user:session): session opened for user lab(uid=1000) by lab(uid=0)
+[  382.166995] rocky9 webkit-runner[1103]: 2026/12/27 06:23:44 runner will retry: heartbeat: HTTPS request failed
+[  384.194461] rocky9 systemd[1172]: Queued start job for default target Main User Target.
+[  384.722651] rocky9 systemd[1172]: Created slice User Application Slice.
+[  384.833572] rocky9 systemd[1172]: Started Mark boot as successful after the user session has run 2 minutes.
+[  384.881089] rocky9 systemd[1172]: Started Daily Cleanup of User's Temporary Directories.
+[  384.892470] rocky9 systemd[1172]: Reached target Paths.
+[  384.908349] rocky9 systemd[1172]: Reached target Timers.
+[  385.260779] rocky9 systemd[1172]: Starting D-Bus User Message Bus Socket...
+[  385.664365] rocky9 systemd[1172]: Starting Create User's Volatile Files and Directories...
+[  387.719054] rocky9 systemd[1172]: Listening on D-Bus User Message Bus Socket.
+[  387.786557] rocky9 systemd[1172]: Reached target Sockets.
+[  387.872959] rocky9 systemd[1172]: Finished Create User's Volatile Files and Directories.
+[  387.905719] rocky9 systemd[1172]: Reached target Basic System.
+[  387.934475] rocky9 systemd[1]: Started User Manager for UID 1000.
+[  388.095571] rocky9 systemd[1172]: Reached target Main User Target.
+[  388.113879] rocky9 systemd[1172]: Startup finished in 15.402s.
+[  388.232415] rocky9 systemd[1]: Started Session 1 of User lab.
+[  388.685763] rocky9 sshd-session[1123]: pam_unix(sshd:session): session opened for user lab(uid=1000) by lab(uid=0)
+[  392.745423] rocky9 systemd[1]: Started dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged@1.service.
+[  401.382718] rocky9 webkit-runner[1147]: 2026/12/27 06:24:03 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  402.473827] rocky9 webkit-runner[1147]: 2026/12/27 06:24:04 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  405.288452] rocky9 webkit-runner[1103]: 2026/12/27 06:24:07 runner will retry: heartbeat: HTTPS request failed
+[  405.370884] rocky9 sshd-session[1233]: Received disconnect from 10.0.2.2 port 35808:11: disconnected by user
+[  405.627769] rocky9 sshd-session[1233]: Disconnected from user lab 10.0.2.2 port 35808
+[  406.230736] rocky9 sshd-session[1123]: pam_unix(sshd:session): session closed for user lab
+[  406.817537] rocky9 systemd[1]: session-1.scope: Deactivated successfully.
+[  406.998758] rocky9 systemd[1]: session-1.scope: Consumed 6.136s CPU time.
+[  407.315797] rocky9 systemd-logind[751]: Session 1 logged out. Waiting for processes to exit.
+[  407.766843] rocky9 systemd-logind[751]: Removed session 1.
+[  416.306657] rocky9 sshd-session[1302]: Accepted publickey for lab from 10.0.2.2 port 44408 ssh2: ED25519 SHA256:R3fxH2zzSakqbIQZYhqR9Uv1T2Je3x7t+APvCq1jy6I
+[  416.841504] rocky9 cloud-init[1316]: Cloud-init v. 24.4-8.el9_8.1.rocky.0.1 running 'modules:config' at Sun, 27 Dec 2026 06:24:09 +0000. Up 406.81 seconds.
+[  418.138521] rocky9 systemd-logind[751]: New session 3 of user lab.
+[  418.775362] rocky9 systemd[1]: Started Session 3 of User lab.
+[  419.645828] rocky9 sshd-session[1302]: pam_unix(sshd:session): session opened for user lab(uid=1000) by lab(uid=0)
+[  421.487764] rocky9 systemd[1]: Finished Cloud-init: Config Stage.
+[  422.113986] rocky9 systemd[1]: Starting Cloud-init: Final Stage...
+[  432.841929] rocky9 webkit-runner[1147]: 2026/12/27 06:24:35 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  433.079657] rocky9 webkit-runner[1147]: 2026/12/27 06:24:35 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  438.168586] rocky9 sudo[1393]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/bin/mkdir -p /results
+[  438.904763] rocky9 sudo[1393]: pam_unix(sudo:session): session opened for user root(uid=0) by lab(uid=1000)
+[  439.831513] rocky9 sudo[1393]: pam_unix(sudo:session): session closed for user root
+[  444.172859] rocky9 sudo[1409]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/bin/chmod 0777 /results
+[  445.067746] rocky9 sudo[1409]: pam_unix(sudo:session): session opened for user root(uid=0) by lab(uid=1000)
+[  445.701889] rocky9 sudo[1409]: pam_unix(sudo:session): session closed for user root
+[  449.032337] rocky9 sudo[1335]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/bin/bash /opt/p3vm/p3vm-proofs.sh rpm /results reboot-post runs undo avc
+[  449.794865] rocky9 sudo[1335]: pam_unix(sudo:session): session opened for user root(uid=0) by lab(uid=1000)
+[  456.210894] rocky9 webkit-runner[1103]: 2026/12/27 06:24:58 runner will retry: heartbeat: HTTPS request failed
+[  463.560485] rocky9 webkit-runner[1147]: 2026/12/27 06:25:05 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[  463.908685] rocky9 webkit-runner[1147]: 2026/12/27 06:25:06 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[  464.022626] rocky9 systemd[1]: dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged@1.service: Deactivated successfully.
+[  464.107896] rocky9 systemd[1]: dbus-:1.2-org.fedoraproject.SetroubleshootPrivileged@1.service: Consumed 21.846s CPU time.
