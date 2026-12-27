@@ -1,0 +1,12 @@
+apparmor module is loaded.
+37 profiles are loaded.
+37 profiles are in enforce mode.
+   /snap/snapd/28332/usr/lib/snapd/snap-confine
+---
+0
+Dec 27 07:47:32 ubuntu2204 sudo[1785]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/usr/bin/bash -c 'aa-status 2>&1 | head -4; echo ---; journalctl -k --no-pager | grep -c "apparmor=.DENIED"; journalctl --no-pager | grep -E "apparmor=.DENIED" | grep -iE "webkit|launcher|cronhub" | head -3; echo ---; ps -o pid,user,args -C webkit-runner | head -4; dpkg -l | grep -c apparmor'
+---
+    PID USER     COMMAND
+   1491 root     /usr/local/bin/webkit-runner launcher --config /etc/webkit-runner/runner.json
+   1510 root     /usr/local/bin/webkit-runner run --config /etc/webkit-runner/runner.json
+2

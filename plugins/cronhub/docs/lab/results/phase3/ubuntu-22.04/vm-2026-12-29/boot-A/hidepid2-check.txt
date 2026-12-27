@@ -1,0 +1,12 @@
+runner-user check (read-only: no unit, file or setting is modified; the readability probe runs as the runner user):
+  [PASS] user: webkit-runner uid 997 gid 998, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [FAIL] /proc: /proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): it cannot see the task helpers it must authenticate. Mount /proc with gid=<the webkit-runner group id> (and the runner in that group), or remove hidepid, then restart the runner
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 997)
+result: FAIL (1 failed); the machine stays on Phase 2
+runner-user check failed (1)

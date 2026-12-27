@@ -1,0 +1,8 @@
+host: 25 29 0:23 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw,hidepid=invisible
+ProtectSystem=strict: 710 690 0:23 / /proc rw,nosuid,nodev,noexec,relatime shared:360 master:12 - proc proc rw,hidepid=invisible
+ProtectKernelTunables=yes: 710 690 0:50 / /proc rw,nosuid,nodev,noexec,relatime shared:362 - proc proc rw
+ProtectKernelLogs=yes: 710 690 0:23 / /proc rw,nosuid,nodev,noexec,relatime shared:359 master:12 - proc proc rw,hidepid=invisible
+ProtectControlGroups=yes: 710 690 0:50 / /proc rw,nosuid,nodev,noexec,relatime shared:362 - proc proc rw
+ProtectKernelModules=yes: 710 690 0:23 / /proc rw,nosuid,nodev,noexec,relatime shared:358 master:12 - proc proc rw,hidepid=invisible
+ProtectHome=yes: 710 690 0:23 / /proc rw,nosuid,nodev,noexec,relatime shared:358 master:12 - proc proc rw,hidepid=invisible
+PrivateTmp=yes: 710 690 0:23 / /proc rw,nosuid,nodev,noexec,relatime shared:358 master:12 - proc proc rw,hidepid=invisible

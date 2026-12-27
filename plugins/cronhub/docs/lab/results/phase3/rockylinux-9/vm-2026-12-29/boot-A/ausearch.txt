@@ -1,0 +1,496 @@
+----
+time->Sun Dec 27 04:59:50 2026
+type=PROCTITLE msg=audit(1798347590.325:453): proctitle=73797374656D642D746D7066696C6573002D2D636C65616E
+type=SYSCALL msg=audit(1798347590.325:453): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffc6162bc44 items=0 ppid=1 pid=4846 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-tmpfile" exe="/usr/bin/systemd-tmpfiles" subj=system_u:system_r:systemd_tmpfiles_t:s0 key=(null)
+type=AVC msg=audit(1798347590.325:453): avc:  denied  { net_admin } for  pid=4846 comm="systemd-tmpfile" capability=12  scontext=system_u:system_r:systemd_tmpfiles_t:s0 tcontext=system_u:system_r:systemd_tmpfiles_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:02:09 2026
+type=PROCTITLE msg=audit(1798347729.926:470): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798347729.926:470): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=558ce2e5b121 a2=a0042 a3=1a4 items=0 ppid=5067 pid=5335 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798347729.926:470): avc:  denied  { write } for  pid=5335 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:02:09 2026
+type=PROCTITLE msg=audit(1798347729.973:471): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798347729.973:471): arch=c000003e syscall=93 success=no exit=-13 a0=4 a1=0 a2=0 a3=0 items=0 ppid=5067 pid=5335 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798347729.973:471): avc:  denied  { setattr } for  pid=5335 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:02:09 2026
+type=PROCTITLE msg=audit(1798347729.985:472): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798347729.985:472): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=558ce2ea0238 a2=a0042 a3=1a4 items=0 ppid=5067 pid=5335 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798347729.985:472): avc:  denied  { write } for  pid=5335 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:02:10 2026
+type=PROCTITLE msg=audit(1798347730.003:473): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F73797374656D64
+type=SYSCALL msg=audit(1798347730.003:473): arch=c000003e syscall=93 success=no exit=-13 a0=5 a1=0 a2=0 a3=0 items=0 ppid=5067 pid=5335 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798347730.003:473): avc:  denied  { setattr } for  pid=5335 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:27:29 2026
+type=PROCTITLE msg=audit(1798349249.445:1803): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349249.445:1803): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349249.445:1803): cwd="/"
+type=EXECVE msg=audit(1798349249.445:1803): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349249.445:1803): arch=c000003e syscall=59 success=yes exit=0 a0=7fb20463704a a1=7ffee07b3570 a2=7fb204646060 a3=7fb205044008 items=1 ppid=8970 pid=8973 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349249.445:1803): avc:  denied  { siginh } for  pid=8973 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349249.445:1803): avc:  denied  { rlimitinh } for  pid=8973 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349249.445:1803): avc:  denied  { noatsecure } for  pid=8973 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:27:30 2026
+type=PROCTITLE msg=audit(1798349250.550:1810): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349250.550:1810): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fb2045bdefa a2=80000 a3=0 items=0 ppid=1094 pid=8970 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=9 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349250.550:1810): avc:  denied  { read } for  pid=8970 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:27:31 2026
+type=PROCTITLE msg=audit(1798349251.875:1811): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349251.875:1811): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffe8aa80ec4 items=0 ppid=1 pid=8975 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349251.875:1811): avc:  denied  { net_admin } for  pid=8975 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:27:31 2026
+type=PROCTITLE msg=audit(1798349251.885:1812): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349251.885:1812): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffe8aa80ec4 items=0 ppid=1 pid=8975 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349251.885:1812): avc:  denied  { net_admin } for  pid=8975 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:27:32 2026
+type=PROCTITLE msg=audit(1798349252.784:1814): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798349252.784:1814): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349252.784:1814): arch=c000003e syscall=59 success=yes exit=0 a0=7fd5eb3f004a a1=7ffd55baabb0 a2=7fd5eb3ff060 a3=7fd5eb628100 items=0 ppid=8976 pid=8977 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798349252.784:1814): avc:  denied  { siginh } for  pid=8977 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:27:33 2026
+type=PROCTITLE msg=audit(1798349253.212:1819): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798349253.212:1819): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fd5eb5bdefa a2=80000 a3=0 items=0 ppid=1 pid=8976 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=10 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798349253.212:1819): avc:  denied  { read } for  pid=8976 comm="(systemd)" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:27:33 2026
+type=PROCTITLE msg=audit(1798349253.335:1821): proctitle="(systemd)"
+type=EXECVE msg=audit(1798349253.335:1821): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798349253.335:1821): arch=c000003e syscall=59 success=yes exit=0 a0=565425bba440 a1=565425d01c10 a2=565425adce50 a3=7fd5eb4ffe7b items=0 ppid=1 pid=8976 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=10 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349253.335:1821): avc:  denied  { siginh } for  pid=8976 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:28:36 2026
+type=PROCTITLE msg=audit(1798349316.730:1862): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349316.730:1862): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349316.730:1862): cwd="/"
+type=EXECVE msg=audit(1798349316.730:1862): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349316.730:1862): arch=c000003e syscall=59 success=yes exit=0 a0=7f3b730ca04a a1=7ffc51cf7880 a2=7f3b730d9060 a3=7f3b73ad6008 items=1 ppid=9076 pid=9078 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349316.730:1862): avc:  denied  { siginh } for  pid=9078 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349316.730:1862): avc:  denied  { rlimitinh } for  pid=9078 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349316.730:1862): avc:  denied  { noatsecure } for  pid=9078 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:28:37 2026
+type=PROCTITLE msg=audit(1798349317.424:1868): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349317.424:1868): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f3b72fbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9076 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=11 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349317.424:1868): avc:  denied  { read } for  pid=9076 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:28:38 2026
+type=PROCTITLE msg=audit(1798349318.445:1869): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349318.445:1869): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffe87f46314 items=0 ppid=1 pid=9080 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349318.445:1869): avc:  denied  { net_admin } for  pid=9080 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:28:38 2026
+type=PROCTITLE msg=audit(1798349318.447:1870): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349318.447:1870): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffe87f46314 items=0 ppid=1 pid=9080 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349318.447:1870): avc:  denied  { net_admin } for  pid=9080 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:28:39 2026
+type=PROCTITLE msg=audit(1798349319.211:1872): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798349319.211:1872): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349319.211:1872): arch=c000003e syscall=59 success=yes exit=0 a0=7fd5eb3f004a a1=7ffd55baabb0 a2=7fd5eb3ff060 a3=7fd5eb628100 items=0 ppid=9081 pid=9082 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798349319.211:1872): avc:  denied  { siginh } for  pid=9082 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:28:39 2026
+type=PROCTITLE msg=audit(1798349319.590:1877): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798349319.590:1877): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fd5eb5bdefa a2=80000 a3=0 items=0 ppid=1 pid=9081 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=12 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798349319.590:1877): avc:  denied  { read } for  pid=9081 comm="(systemd)" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:28:39 2026
+type=PROCTITLE msg=audit(1798349319.659:1879): proctitle="(systemd)"
+type=EXECVE msg=audit(1798349319.659:1879): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798349319.659:1879): arch=c000003e syscall=59 success=yes exit=0 a0=565425c08180 a1=565425dd4c00 a2=565425dbc210 a3=200 items=0 ppid=1 pid=9081 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=12 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349319.659:1879): avc:  denied  { siginh } for  pid=9081 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:29:32 2026
+type=PROCTITLE msg=audit(1798349372.902:1923): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349372.902:1923): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349372.902:1923): cwd="/"
+type=EXECVE msg=audit(1798349372.902:1923): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349372.902:1923): arch=c000003e syscall=59 success=yes exit=0 a0=7ff92bee404a a1=7ffcd1b56a00 a2=7ff92bef3060 a3=7ff92c8f1008 items=1 ppid=9185 pid=9187 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349372.902:1923): avc:  denied  { siginh } for  pid=9187 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349372.902:1923): avc:  denied  { rlimitinh } for  pid=9187 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349372.902:1923): avc:  denied  { noatsecure } for  pid=9187 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:29:33 2026
+type=PROCTITLE msg=audit(1798349373.949:1929): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349373.949:1929): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7ff92bdbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9185 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=13 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349373.949:1929): avc:  denied  { read } for  pid=9185 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:29:35 2026
+type=PROCTITLE msg=audit(1798349375.307:1930): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349375.307:1930): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffd4c63f8d4 items=0 ppid=1 pid=9189 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349375.307:1930): avc:  denied  { net_admin } for  pid=9189 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:29:35 2026
+type=PROCTITLE msg=audit(1798349375.319:1931): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349375.319:1931): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffd4c63f8d4 items=0 ppid=1 pid=9189 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349375.319:1931): avc:  denied  { net_admin } for  pid=9189 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:29:36 2026
+type=PROCTITLE msg=audit(1798349376.002:1933): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798349376.002:1933): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349376.002:1933): arch=c000003e syscall=59 success=yes exit=0 a0=7fd5eb3f004a a1=7ffd55baabb0 a2=7fd5eb3ff060 a3=7fd5eb628100 items=0 ppid=9190 pid=9191 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798349376.002:1933): avc:  denied  { siginh } for  pid=9191 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:29:36 2026
+type=PROCTITLE msg=audit(1798349376.547:1938): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798349376.547:1938): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fd5eb5bdefa a2=80000 a3=0 items=0 ppid=1 pid=9190 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=14 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798349376.547:1938): avc:  denied  { read } for  pid=9190 comm="(systemd)" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:29:36 2026
+type=PROCTITLE msg=audit(1798349376.654:1940): proctitle="(systemd)"
+type=EXECVE msg=audit(1798349376.654:1940): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798349376.654:1940): arch=c000003e syscall=59 success=yes exit=0 a0=565425cf5f90 a1=565425cfeb00 a2=565425ad9960 a3=7fd5eb4ffe7b items=0 ppid=1 pid=9190 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=14 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349376.654:1940): avc:  denied  { siginh } for  pid=9190 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:29:56 2026
+type=PROCTITLE msg=audit(1798349396.065:1963): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349396.065:1963): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349396.065:1963): cwd="/"
+type=EXECVE msg=audit(1798349396.065:1963): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349396.065:1963): arch=c000003e syscall=59 success=yes exit=0 a0=7f670e4e404a a1=7ffc76995600 a2=7f670e4f3060 a3=7f670eef2008 items=1 ppid=9223 pid=9225 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349396.065:1963): avc:  denied  { siginh } for  pid=9225 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349396.065:1963): avc:  denied  { rlimitinh } for  pid=9225 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349396.065:1963): avc:  denied  { noatsecure } for  pid=9225 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:29:57 2026
+type=PROCTITLE msg=audit(1798349397.172:1969): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349397.172:1969): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f670e3bdefa a2=80000 a3=0 items=0 ppid=1094 pid=9223 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=15 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349397.172:1969): avc:  denied  { read } for  pid=9223 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:32:03 2026
+type=PROCTITLE msg=audit(1798349523.443:2048): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349523.443:2048): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349523.443:2048): cwd="/"
+type=EXECVE msg=audit(1798349523.443:2048): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349523.443:2048): arch=c000003e syscall=59 success=yes exit=0 a0=7f62201dd04a a1=7fffbcae6270 a2=7f62201ec060 a3=7f6220586008 items=1 ppid=9486 pid=9488 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349523.443:2048): avc:  denied  { siginh } for  pid=9488 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349523.443:2048): avc:  denied  { rlimitinh } for  pid=9488 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349523.443:2048): avc:  denied  { noatsecure } for  pid=9488 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:04 2026
+type=PROCTITLE msg=audit(1798349524.257:2054): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349524.257:2054): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f621f9bdefa a2=80000 a3=0 items=0 ppid=1094 pid=9486 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=16 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349524.257:2054): avc:  denied  { read } for  pid=9486 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:32:12 2026
+type=PROCTITLE msg=audit(1798349532.972:2067): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349532.972:2067): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349532.972:2067): arch=c000003e syscall=59 success=yes exit=0 a0=565425b0af50 a1=565425ac3aa0 a2=565425ba9880 a3=1 items=0 ppid=1 pid=9520 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349532.972:2067): avc:  denied  { siginh } for  pid=9520 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:16 2026
+type=PROCTITLE msg=audit(1798349536.154:2070): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349536.154:2070): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349536.154:2070): arch=c000003e syscall=59 success=yes exit=0 a0=565425d46420 a1=565425c489f0 a2=565425c482d0 a3=1 items=0 ppid=1 pid=9524 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349536.154:2070): avc:  denied  { siginh } for  pid=9524 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:18 2026
+type=PROCTITLE msg=audit(1798349538.472:2073): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349538.472:2073): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349538.472:2073): arch=c000003e syscall=59 success=yes exit=0 a0=565425b3bb80 a1=565425aecd90 a2=565425c6de20 a3=1 items=0 ppid=1 pid=9528 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349538.472:2073): avc:  denied  { siginh } for  pid=9528 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:20 2026
+type=PROCTITLE msg=audit(1798349540.868:2076): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349540.868:2076): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349540.868:2076): arch=c000003e syscall=59 success=yes exit=0 a0=565425d26400 a1=565425aebad0 a2=565425cfacc0 a3=1 items=0 ppid=1 pid=9532 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349540.868:2076): avc:  denied  { siginh } for  pid=9532 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:23 2026
+type=PROCTITLE msg=audit(1798349543.430:2079): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349543.430:2079): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349543.430:2079): arch=c000003e syscall=59 success=yes exit=0 a0=565425b97010 a1=565425bfacd0 a2=565425bf78d0 a3=1 items=0 ppid=1 pid=9537 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349543.430:2079): avc:  denied  { siginh } for  pid=9537 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:25 2026
+type=PROCTITLE msg=audit(1798349545.968:2083): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349545.968:2083): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349545.968:2083): arch=c000003e syscall=59 success=yes exit=0 a0=565425adc2d0 a1=565425c48940 a2=565425b11090 a3=1 items=0 ppid=1 pid=9541 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349545.968:2083): avc:  denied  { siginh } for  pid=9541 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:27 2026
+type=PROCTITLE msg=audit(1798349547.911:2086): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349547.911:2086): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349547.911:2086): arch=c000003e syscall=59 success=yes exit=0 a0=565425c6cc10 a1=565425b08d30 a2=565425d6e660 a3=1 items=0 ppid=1 pid=9546 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349547.911:2086): avc:  denied  { siginh } for  pid=9546 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:38 2026
+type=PROCTITLE msg=audit(1798349558.732:2102): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349558.732:2102): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349558.732:2102): cwd="/"
+type=EXECVE msg=audit(1798349558.732:2102): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349558.732:2102): arch=c000003e syscall=59 success=yes exit=0 a0=7f500db1a04a a1=7ffde5c93f30 a2=7f500db29060 a3=7f500e527008 items=1 ppid=9552 pid=9554 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349558.732:2102): avc:  denied  { siginh } for  pid=9554 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349558.732:2102): avc:  denied  { rlimitinh } for  pid=9554 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349558.732:2102): avc:  denied  { noatsecure } for  pid=9554 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:39 2026
+type=PROCTITLE msg=audit(1798349559.488:2108): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349559.488:2108): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f500d9bdefa a2=80000 a3=0 items=0 ppid=1094 pid=9552 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=17 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349559.488:2108): avc:  denied  { read } for  pid=9552 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:32:50 2026
+type=PROCTITLE msg=audit(1798349570.342:2121): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349570.342:2121): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349570.342:2121): arch=c000003e syscall=59 success=yes exit=0 a0=565425adcc40 a1=565425aec6a0 a2=565425c66f20 a3=1 items=0 ppid=1 pid=9594 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349570.342:2121): avc:  denied  { siginh } for  pid=9594 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:55 2026
+type=PROCTITLE msg=audit(1798349575.200:2125): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349575.200:2125): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349575.200:2125): arch=c000003e syscall=59 success=yes exit=0 a0=565425c7ac50 a1=565425aed5d0 a2=565425ab67e0 a3=1 items=0 ppid=1 pid=9601 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349575.200:2125): avc:  denied  { siginh } for  pid=9601 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:32:58 2026
+type=PROCTITLE msg=audit(1798349578.078:2128): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349578.078:2128): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349578.078:2128): arch=c000003e syscall=59 success=yes exit=0 a0=565425c1e1d0 a1=565425c48790 a2=565425d973e0 a3=1 items=0 ppid=1 pid=9605 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349578.078:2128): avc:  denied  { siginh } for  pid=9605 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:02 2026
+type=PROCTITLE msg=audit(1798349582.026:2131): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349582.026:2131): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349582.026:2131): arch=c000003e syscall=59 success=yes exit=0 a0=565425d24900 a1=565425bf78d0 a2=565425ba9880 a3=1 items=0 ppid=1 pid=9609 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349582.026:2131): avc:  denied  { siginh } for  pid=9609 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:05 2026
+type=PROCTITLE msg=audit(1798349585.874:2134): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349585.874:2134): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349585.874:2134): arch=c000003e syscall=59 success=yes exit=0 a0=565425b3a9c0 a1=565425cdbea0 a2=565425ba9880 a3=1 items=0 ppid=1 pid=9613 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349585.874:2134): avc:  denied  { siginh } for  pid=9613 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:08 2026
+type=PROCTITLE msg=audit(1798349588.861:2137): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349588.861:2137): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349588.861:2137): arch=c000003e syscall=59 success=yes exit=0 a0=565425c59bb0 a1=565425d91230 a2=565425adf3f0 a3=1 items=0 ppid=1 pid=9617 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349588.861:2137): avc:  denied  { siginh } for  pid=9617 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:11 2026
+type=PROCTITLE msg=audit(1798349591.882:2140): proctitle=2F62696E2F7368002D630067726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=EXECVE msg=audit(1798349591.882:2140): argc=3 a0="/bin/sh" a1="-c" a2=67726570202D452022202F202F70726F632022202F70726F632F73656C662F6D6F756E74696E666F
+type=SYSCALL msg=audit(1798349591.882:2140): arch=c000003e syscall=59 success=yes exit=0 a0=565425b3b590 a1=565425bb3100 a2=565425d266c0 a3=1 items=0 ppid=1 pid=9621 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sh" exe="/usr/bin/bash" subj=system_u:system_r:initrc_t:s0 key=(null)
+type=AVC msg=audit(1798349591.882:2140): avc:  denied  { siginh } for  pid=9621 comm="sh" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:initrc_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:23 2026
+type=PROCTITLE msg=audit(1798349603.723:2156): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349603.723:2156): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349603.723:2156): cwd="/"
+type=EXECVE msg=audit(1798349603.723:2156): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349603.723:2156): arch=c000003e syscall=59 success=yes exit=0 a0=7f453ad1704a a1=7ffe75798290 a2=7f453ad26060 a3=7f453b724008 items=1 ppid=9627 pid=9629 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349603.723:2156): avc:  denied  { siginh } for  pid=9629 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349603.723:2156): avc:  denied  { rlimitinh } for  pid=9629 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349603.723:2156): avc:  denied  { noatsecure } for  pid=9629 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:24 2026
+type=PROCTITLE msg=audit(1798349604.981:2162): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349604.981:2162): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f453abbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9627 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=18 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349604.981:2162): avc:  denied  { read } for  pid=9627 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:33:27 2026
+type=PROCTITLE msg=audit(1798349607.108:2164): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798349607.108:2164): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349607.108:2164): arch=c000003e syscall=59 success=yes exit=0 a0=7fd5eb3f004a a1=7ffd55baabb0 a2=7fd5eb3ff060 a3=7fd5eb628100 items=0 ppid=9632 pid=9633 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798349607.108:2164): avc:  denied  { siginh } for  pid=9633 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:27 2026
+type=PROCTITLE msg=audit(1798349607.849:2169): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798349607.849:2169): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fd5eb5bdefa a2=80000 a3=0 items=0 ppid=1 pid=9632 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=19 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798349607.849:2169): avc:  denied  { read } for  pid=9632 comm="(systemd)" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:33:27 2026
+type=PROCTITLE msg=audit(1798349607.950:2171): proctitle="(systemd)"
+type=EXECVE msg=audit(1798349607.950:2171): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798349607.950:2171): arch=c000003e syscall=59 success=yes exit=0 a0=565425bf8f00 a1=565425b2dcd0 a2=565425d45a90 a3=7fd5eb4ffe7b items=0 ppid=1 pid=9632 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=19 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349607.950:2171): avc:  denied  { siginh } for  pid=9632 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:33:46 2026
+type=PROCTITLE msg=audit(1798349626.545:2184): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349626.545:2184): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=557b41352121 a2=a0042 a3=1a4 items=0 ppid=9595 pid=9678 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349626.545:2184): avc:  denied  { write } for  pid=9678 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:33:46 2026
+type=PROCTITLE msg=audit(1798349626.558:2185): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349626.558:2185): arch=c000003e syscall=93 success=no exit=-13 a0=4 a1=0 a2=0 a3=0 items=0 ppid=9595 pid=9678 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349626.558:2185): avc:  denied  { setattr } for  pid=9678 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:33:46 2026
+type=PROCTITLE msg=audit(1798349626.565:2186): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349626.565:2186): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=557b41397238 a2=a0042 a3=1a4 items=0 ppid=9595 pid=9678 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349626.565:2186): avc:  denied  { write } for  pid=9678 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:33:46 2026
+type=PROCTITLE msg=audit(1798349626.572:2187): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349626.572:2187): arch=c000003e syscall=93 success=no exit=-13 a0=5 a1=0 a2=0 a3=0 items=0 ppid=9595 pid=9678 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349626.572:2187): avc:  denied  { setattr } for  pid=9678 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:34:02 2026
+type=PROCTITLE msg=audit(1798349642.695:2206): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349642.695:2206): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349642.695:2206): cwd="/"
+type=EXECVE msg=audit(1798349642.695:2206): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349642.695:2206): arch=c000003e syscall=59 success=yes exit=0 a0=7eff48a5f04a a1=7ffce6fd66c0 a2=7eff48a6e060 a3=7eff4946e008 items=1 ppid=9679 pid=9682 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349642.695:2206): avc:  denied  { siginh } for  pid=9682 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349642.695:2206): avc:  denied  { rlimitinh } for  pid=9682 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349642.695:2206): avc:  denied  { noatsecure } for  pid=9682 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:34:03 2026
+type=PROCTITLE msg=audit(1798349643.648:2212): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349643.648:2212): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7eff489bdefa a2=80000 a3=0 items=0 ppid=1094 pid=9679 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=20 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349643.648:2212): avc:  denied  { read } for  pid=9679 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:34:04 2026
+type=PROCTITLE msg=audit(1798349644.965:2213): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349644.965:2213): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7fffbc5b2274 items=0 ppid=1 pid=9684 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349644.965:2213): avc:  denied  { net_admin } for  pid=9684 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:34:04 2026
+type=PROCTITLE msg=audit(1798349644.979:2214): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349644.979:2214): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7fffbc5b2274 items=0 ppid=1 pid=9684 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349644.979:2214): avc:  denied  { net_admin } for  pid=9684 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:34:05 2026
+type=PROCTITLE msg=audit(1798349645.852:2216): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798349645.852:2216): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349645.852:2216): arch=c000003e syscall=59 success=yes exit=0 a0=7fd5eb3f004a a1=7ffd55baabb0 a2=7fd5eb3ff060 a3=7fd5eb628100 items=0 ppid=9685 pid=9686 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798349645.852:2216): avc:  denied  { siginh } for  pid=9686 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:34:06 2026
+type=PROCTITLE msg=audit(1798349646.221:2221): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798349646.221:2221): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fd5eb5bdefa a2=80000 a3=0 items=0 ppid=1 pid=9685 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=21 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798349646.221:2221): avc:  denied  { read } for  pid=9685 comm="(systemd)" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:34:06 2026
+type=PROCTITLE msg=audit(1798349646.287:2223): proctitle="(systemd)"
+type=EXECVE msg=audit(1798349646.287:2223): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798349646.287:2223): arch=c000003e syscall=59 success=yes exit=0 a0=565425b051d0 a1=565425bf7840 a2=565425c5e470 a3=100000 items=0 ppid=1 pid=9685 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=21 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349646.287:2223): avc:  denied  { siginh } for  pid=9685 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:34:23 2026
+type=PROCTITLE msg=audit(1798349663.162:2244): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349663.162:2244): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349663.162:2244): cwd="/"
+type=EXECVE msg=audit(1798349663.162:2244): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349663.162:2244): arch=c000003e syscall=59 success=yes exit=0 a0=7f53480f604a a1=7ffc3f403480 a2=7f5348105060 a3=7f5348b03008 items=1 ppid=9718 pid=9720 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349663.162:2244): avc:  denied  { siginh } for  pid=9720 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349663.162:2244): avc:  denied  { rlimitinh } for  pid=9720 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349663.162:2244): avc:  denied  { noatsecure } for  pid=9720 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:34:24 2026
+type=PROCTITLE msg=audit(1798349664.399:2250): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349664.399:2250): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f5347fbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9718 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=22 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349664.399:2250): avc:  denied  { read } for  pid=9718 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:34:51 2026
+type=PROCTITLE msg=audit(1798349691.437:2290): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349691.437:2290): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349691.437:2290): cwd="/"
+type=EXECVE msg=audit(1798349691.437:2290): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349691.437:2290): arch=c000003e syscall=59 success=yes exit=0 a0=7fc43ed0504a a1=7fff80ac30e0 a2=7fc43ed14060 a3=7fc43f70d008 items=1 ppid=9795 pid=9797 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349691.437:2290): avc:  denied  { siginh } for  pid=9797 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349691.437:2290): avc:  denied  { rlimitinh } for  pid=9797 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349691.437:2290): avc:  denied  { noatsecure } for  pid=9797 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:34:52 2026
+type=PROCTITLE msg=audit(1798349692.359:2296): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349692.359:2296): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fc43ebbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9795 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=23 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349692.359:2296): avc:  denied  { read } for  pid=9795 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:10 2026
+type=PROCTITLE msg=audit(1798349710.382:2329): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349710.382:2329): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349710.382:2329): cwd="/"
+type=EXECVE msg=audit(1798349710.382:2329): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349710.382:2329): arch=c000003e syscall=59 success=yes exit=0 a0=7fa8fed4604a a1=7ffe5917b480 a2=7fa8fed55060 a3=7fa8ff757008 items=1 ppid=9834 pid=9836 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349710.382:2329): avc:  denied  { siginh } for  pid=9836 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349710.382:2329): avc:  denied  { rlimitinh } for  pid=9836 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349710.382:2329): avc:  denied  { noatsecure } for  pid=9836 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:35:11 2026
+type=PROCTITLE msg=audit(1798349711.408:2335): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349711.408:2335): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fa8febbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9834 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=24 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349711.408:2335): avc:  denied  { read } for  pid=9834 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:38 2026
+type=PROCTITLE msg=audit(1798349738.391:2362): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349738.391:2362): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349738.391:2362): cwd="/"
+type=EXECVE msg=audit(1798349738.391:2362): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349738.391:2362): arch=c000003e syscall=59 success=yes exit=0 a0=7f10f40f104a a1=7fff98acab50 a2=7f10f4100060 a3=7f10f4b00008 items=1 ppid=9878 pid=9880 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349738.391:2362): avc:  denied  { siginh } for  pid=9880 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349738.391:2362): avc:  denied  { rlimitinh } for  pid=9880 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349738.391:2362): avc:  denied  { noatsecure } for  pid=9880 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:35:40 2026
+type=PROCTITLE msg=audit(1798349740.146:2369): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349740.146:2369): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f10f3fbdefa a2=80000 a3=0 items=0 ppid=1094 pid=9878 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=25 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349740.146:2369): avc:  denied  { read } for  pid=9878 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:40 2026
+type=PROCTITLE msg=audit(1798349740.590:2370): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349740.590:2370): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=5581b380b121 a2=a0042 a3=1a4 items=0 ppid=9793 pid=9881 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349740.590:2370): avc:  denied  { write } for  pid=9881 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:40 2026
+type=PROCTITLE msg=audit(1798349740.622:2371): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349740.622:2371): arch=c000003e syscall=93 success=no exit=-13 a0=4 a1=0 a2=0 a3=0 items=0 ppid=9793 pid=9881 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349740.622:2371): avc:  denied  { setattr } for  pid=9881 comm="rpm" name="rpmdb.sqlite-wal" dev="vda4" ino=607189 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:40 2026
+type=PROCTITLE msg=audit(1798349740.639:2372): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349740.639:2372): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=5581b3850238 a2=a0042 a3=1a4 items=0 ppid=9793 pid=9881 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349740.639:2372): avc:  denied  { write } for  pid=9881 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:40 2026
+type=PROCTITLE msg=audit(1798349740.650:2373): proctitle=72706D002D7166002F7661722F6C69622F73656C696E75782F74617267657465642F6163746976652F6D6F64756C65732F3130302F737368
+type=SYSCALL msg=audit(1798349740.650:2373): arch=c000003e syscall=93 success=no exit=-13 a0=5 a1=0 a2=0 a3=0 items=0 ppid=9793 pid=9881 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="rpm" exe="/usr/bin/rpm" subj=system_u:system_r:setroubleshootd_t:s0 key=(null)
+type=AVC msg=audit(1798349740.650:2373): avc:  denied  { setattr } for  pid=9881 comm="rpm" name="rpmdb.sqlite-shm" dev="vda4" ino=607188 scontext=system_u:system_r:setroubleshootd_t:s0 tcontext=system_u:object_r:rpm_var_lib_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:42 2026
+type=PROCTITLE msg=audit(1798349742.305:2375): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349742.305:2375): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=21 a3=7ffc66aaa7d4 items=0 ppid=1 pid=9884 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349742.305:2375): avc:  denied  { net_admin } for  pid=9884 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:35:42 2026
+type=PROCTITLE msg=audit(1798349742.326:2376): proctitle=2F7573722F6C69622F73797374656D642F73797374656D642D757365722D72756E74696D652D6469720073746172740031303030
+type=SYSCALL msg=audit(1798349742.326:2376): arch=c000003e syscall=54 success=no exit=-1 a0=3 a1=1 a2=20 a3=7ffc66aaa7d4 items=0 ppid=1 pid=9884 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="systemd-user-ru" exe="/usr/lib/systemd/systemd-user-runtime-dir" subj=system_u:system_r:systemd_logind_t:s0 key=(null)
+type=AVC msg=audit(1798349742.326:2376): avc:  denied  { net_admin } for  pid=9884 comm="systemd-user-ru" capability=12  scontext=system_u:system_r:systemd_logind_t:s0 tcontext=system_u:system_r:systemd_logind_t:s0 tclass=capability permissive=0
+----
+time->Sun Dec 27 05:35:43 2026
+type=PROCTITLE msg=audit(1798349743.533:2379): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=EXECVE msg=audit(1798349743.533:2379): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349743.533:2379): arch=c000003e syscall=59 success=yes exit=0 a0=7fd5eb3f004a a1=7ffd55baabb0 a2=7fd5eb3ff060 a3=7fd5eb628100 items=0 ppid=9885 pid=9886 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0 key=(null)
+type=AVC msg=audit(1798349743.533:2379): avc:  denied  { siginh } for  pid=9886 comm="unix_chkpwd" scontext=system_u:system_r:init_t:s0 tcontext=system_u:system_r:chkpwd_t:s0 tclass=process permissive=0
+----
+time->Sun Dec 27 05:35:43 2026
+type=PROCTITLE msg=audit(1798349743.961:2384): proctitle="(systemd)"
+type=SYSCALL msg=audit(1798349743.961:2384): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7fd5eb5bdefa a2=80000 a3=0 items=0 ppid=1 pid=9885 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=26 comm="(systemd)" exe="/usr/lib/systemd/systemd" subj=system_u:system_r:init_t:s0 key=(null)
+type=AVC msg=audit(1798349743.961:2384): avc:  denied  { read } for  pid=9885 comm="(systemd)" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0
+----
+time->Sun Dec 27 05:35:44 2026
+type=PROCTITLE msg=audit(1798349744.079:2386): proctitle="(systemd)"
+type=EXECVE msg=audit(1798349744.079:2386): argc=2 a0="/usr/lib/systemd/systemd" a1="--user"
+type=SYSCALL msg=audit(1798349744.079:2386): arch=c000003e syscall=59 success=yes exit=0 a0=565425c2e630 a1=565425bf5250 a2=565425ae7ee0 a3=7fd5eb4ffe7b items=0 ppid=1 pid=9885 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=(none) ses=26 comm="systemd" exe="/usr/lib/systemd/systemd" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349744.079:2386): avc:  denied  { siginh } for  pid=9885 comm="systemd" scontext=system_u:system_r:init_t:s0 tcontext=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:36:00 2026
+type=PROCTITLE msg=audit(1798349760.662:2407): proctitle=2F7573722F7362696E2F756E69785F63686B707764006C61620063686B657870697279
+type=PATH msg=audit(1798349760.662:2407): item=0 name="/lib64/ld-linux-x86-64.so.2" inode=8734070 dev=fc:04 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:ld_so_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(1798349760.662:2407): cwd="/"
+type=EXECVE msg=audit(1798349760.662:2407): argc=3 a0="/usr/sbin/unix_chkpwd" a1="lab" a2="chkexpiry"
+type=SYSCALL msg=audit(1798349760.662:2407): arch=c000003e syscall=59 success=yes exit=0 a0=7f84ebdde04a a1=7ffcf2b0d020 a2=7f84ebded060 a3=7f84ec0aa008 items=1 ppid=9923 pid=9926 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="unix_chkpwd" exe="/usr/sbin/unix_chkpwd" subj=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349760.662:2407): avc:  denied  { siginh } for  pid=9926 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349760.662:2407): avc:  denied  { rlimitinh } for  pid=9926 comm="unix_chkpwd" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+type=AVC msg=audit(1798349760.662:2407): avc:  denied  { noatsecure } for  pid=9926 comm="sshd-session" scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:system_r:chkpwd_t:s0-s0:c0.c1023 tclass=process permissive=0
+----
+time->Sun Dec 27 05:36:01 2026
+type=PROCTITLE msg=audit(1798349761.326:2413): proctitle=737368642D73657373696F6E3A206C6162205B707269765D
+type=SYSCALL msg=audit(1798349761.326:2413): arch=c000003e syscall=257 success=no exit=-13 a0=ffffff9c a1=7f84eb5bdefa a2=80000 a3=0 items=0 ppid=1094 pid=9923 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=27 comm="sshd-session" exe="/usr/libexec/openssh/sshd-session" subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 key=(null)
+type=AVC msg=audit(1798349761.326:2413): avc:  denied  { read } for  pid=9923 comm="sshd-session" name="shadow" dev="vda4" ino=25168114 scontext=system_u:system_r:sshd_t:s0-s0:c0.c1023 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0

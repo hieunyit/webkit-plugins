@@ -1560,7 +1560,7 @@ func TestUnreadableBatchedCheckIsLoggedAtMostEveryTenMinutes(t *testing.T) {
 	w := newAttemptWorker(attemptN(1))
 	w.setStarted(now)
 	r.register(w)
-	lines := func() int { return strings.Count(logs.String(), "batched check answer could not be read") }
+	lines := func() int { return strings.Count(logs.String(), "batched check answer could not be used") }
 	for _, step := range []struct {
 		after time.Duration
 		want  int
@@ -1598,5 +1598,38 @@ func TestChecksAreDueEveryTickDespiteWakeupJitter(t *testing.T) {
 		if got := len(r.dueChecks(at.Add(checkInterval/4), true)); got != 0 {
 			t.Fatalf("tick %d: checked again a quarter tick later", i)
 		}
+	}
+}
+
+// A run older than youngRunAge on a batched server is checked every longRunCheckInterval, exactly, whatever the
+// wake-up jitter: neither a tick early nor 2 s late.
+func TestOldRunsAreCheckedEveryTenSecondsDespiteWakeupJitter(t *testing.T) {
+	r, _, _ := slotRunner(t, &fakeCentral{t: t}, executionConfig{CentralSlots: 1})
+	started := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	w := newAttemptWorker(attemptN(1))
+	w.setStarted(started)
+	r.register(w)
+	first := started.Add(youngRunAge + time.Minute)
+	if got := len(r.dueChecks(first, true)); got != 1 {
+		t.Fatalf("first check of an old run: %d due, want 1", got)
+	}
+	// Next check is 10 s after the reading (due from half a tick early); ticks are 2 s apart with a little jitter.
+	jitter := []time.Duration{40 * time.Millisecond, time.Millisecond, 30 * time.Millisecond, 5 * time.Millisecond}
+	for i, d := range jitter {
+		at := first.Add(time.Duration(i+1) * checkInterval).Add(d)
+		if got := len(r.dueChecks(at, true)); got != 0 {
+			t.Fatalf("read at +%s: an old run was checked before its %s", at.Sub(first), longRunCheckInterval)
+		}
+	}
+	// 10 s after the reading (inside the half-tick slack the schedule allows) it is due, and then not again.
+	at := first.Add(longRunCheckInterval)
+	if got := len(r.dueChecks(at, true)); got != 1 {
+		t.Fatalf("10 s later: %d due, want 1", got)
+	}
+	if got := len(r.dueChecks(at.Add(checkInterval), true)); got != 0 {
+		t.Fatal("checked again one tick after a slow check")
+	}
+	if got := len(r.dueChecks(at.Add(longRunCheckInterval-checkInterval/2), true)); got != 1 {
+		t.Fatalf("a slow check is due 10 s after the previous one (read half a tick early): %d due, want 1", got)
 	}
 }
