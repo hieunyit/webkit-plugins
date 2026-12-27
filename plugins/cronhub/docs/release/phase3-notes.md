@@ -82,6 +82,17 @@ first (checklist above). The digest is advisory (a compromised runner can hide i
   while on a kernel older than 5.8 the units see the host's mount; `setup --runner-user` (check (g)) measures the runner's and
   the launcher's namespace and, when the host's `/proc` has `hidepid`, also probes the unit's current settings with
   `systemd-run`, instead of reading the operator's shell (lab finding F3).
+  A running launcher is read from `/proc/<MainPID>/mountinfo` and its unit's `PrivatePIDs=` (unreadable settings fail). The
+  launcher is socket-activated and usually stopped: it then passes on the host view when the host's `/proc` hides nothing and
+  its unit sets no `ProtectProc=`, `ProcSubset=` or `PrivatePIDs=`; otherwise check (g) probes it in a transient unit as root
+  with the launcher unit's sandbox properties and capability bounding set plus the `webkit-runner` group, and a probe that
+  fails (or an unreadable or empty `CapabilityBoundingSet=`) fails the check (fail closed). After the switch restarts
+  the runner, the flip measures the new process the same way: a hidden `/proc` makes `setup --runner-user` exit non-zero with
+  a `[FAIL] /proc` line and no "restarted" success line (the runner stays on the new user; fix `/proc` or run `--undo`). With
+  `--no-restart` (postinst), or when the runner was not active before the flip, there is no restart and nothing more is
+  measured. `PrivatePIDs=yes` (systemd 257 and later) on the runner or the launcher unit gives it a PID namespace of its own,
+  in which it sees none of the other's processes: check (g) fails for it. Older
+  systemd has no `PrivatePIDs=` and shows nothing for it; that is not an error.
 - **Rollback sticks.** `setup --runner-user --undo` writes `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644);
   `postinst` prints "runner-user flip skipped" and keeps the host on Phase 2 while it exists (read like the container marker: a
   regular file, no link, root-owned, not writable by others; anything else is reported and ignored). `setup --runner-user` removes it.
