@@ -1,0 +1,30 @@
+## P3-3 cancel across replicas: attempt created by the p2 replica (NULL runner_id), runners on the CURRENT replica, cancel issued on the CURRENT replica
+queued: 2 attempts with runner_id NULL
+2 attempt(s) running after 1s
+task processes before cancel: p2a=1 cura=1
+{"id":"93665a65-6d18-46eb-a431-96399a6e1d14","version":4}
+
+{"id":"aa0e4d17-3f46-495c-8f22-29c633a3fcf8","version":4}
+
+4 attempt(s) cancelled after 30s
+0afe31dc|cura|aa0e4d17-3f46-495c-8f22-29c633a3fcf8|5|cancelled||1|1|4
+0afe31dc|p2a|93665a65-6d18-46eb-a431-96399a6e1d14|5|cancelled||1|1|4
+task processes after cancel: p2a=0 cura=0
+
+## P3-4 lease loss: runners cut from the network (lease is 120 s)
+2 attempt(s) running after 1s
+server side: no attempt running after 107s cut; statuses:
+cc973d28|cura|40a3d2b5-9556-4dbd-8d61-820a0f2a579b|4|unknown||1|0|3
+cc973d28|p2a|9da22d50-aa78-4084-9d61-0764b596510a|4|unknown||1|0|3
+task processes in p2a while cut: 0
+task processes in cura while cut: 0
+2 attempt(s) unknown after 0s
+cc973d28|cura|40a3d2b5-9556-4dbd-8d61-820a0f2a579b|4|unknown||1|0|3
+cc973d28|p2a|9da22d50-aa78-4084-9d61-0764b596510a|4|unknown||1|0|3
+task processes in p2a after reconnect: 0
+task processes in cura after reconnect: 0
+operator reconcile via replica <port-old>: {"id":"9da22d50-aa78-4084-9d61-0764b596510a","version":5,"outcome":"failed"}
+operator reconcile via replica <port-old>: {"id":"40a3d2b5-9556-4dbd-8d61-820a0f2a579b","version":5,"outcome":"failed"}
+cc973d28|cura|40a3d2b5-9556-4dbd-8d61-820a0f2a579b|5|failed||1|0|4
+cc973d28|p2a|9da22d50-aa78-4084-9d61-0764b596510a|5|failed||1|0|4
+DONE

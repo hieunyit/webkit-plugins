@@ -1,0 +1,11 @@
+## P3-6 interleaved fleet: 2 runners (p2a p2b) on the p2 replica, 3 (cura curb v0b) on the current replica; operator runs alternate between the replicas
+task starts before: p2a=9 cura=9 p2b=0 curb=0 v0b=0 
+   cura succeeded: 6
+   curb succeeded: 6
+   p2a succeeded: 6
+   p2b succeeded: 6
+   v0b succeeded: 6
+attempts of jall: 30 ; succeeded: 30
+task starts after:  p2a=15 cura=15 p2b=6 curb=6 v0b=6  (each +6 expected)
+NULL runner_id attempts among jall: 15, set: 15
+DONE

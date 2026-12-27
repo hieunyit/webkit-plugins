@@ -1,0 +1,13 @@
+## P3-1 attempt created by the p2 replica (runner_id NULL), claimed and finished by runners on the CURRENT replica
+created via p2 replica while runners are down; queued attempts:
+0dd7635e-744d-4c64-8292-0df49809cae1|queued|NULL|cura
+85668871-1070-4918-bd70-f21fe4ed34db|queued|NULL|p2a
+settled after 0s
+25d08b55|cura|0dd7635e-744d-4c64-8292-0df49809cae1|4|succeeded||1|1|3
+25d08b55|p2a|85668871-1070-4918-bd70-f21fe4ed34db|4|succeeded||1|1|3
+  attempt 85668871 replica-old: 
+  attempt 85668871 replica-new: start 200,result 204,
+  attempt 0dd7635e replica-old: 
+  attempt 0dd7635e replica-new: start 200,result 204,
+task starts: p2a=6 cura=6  (cumulative: j1 x3 earlier, jc, jl, plus this run; compared with the database in the integrity check)
+NULL runner_id attempts now: 4

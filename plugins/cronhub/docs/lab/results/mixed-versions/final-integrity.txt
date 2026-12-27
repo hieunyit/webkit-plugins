@@ -1,0 +1,39 @@
+-- integrity: all
+   cura: db started=18 attempts=18 attempt_no>1=0 open=0 | container task starts=18
+   curb: db started=9 attempts=9 attempt_no>1=0 open=0 | container task starts=9
+   p2a: db started=18 attempts=18 attempt_no>1=0 open=0 | container task starts=18
+   p2b: db started=9 attempts=9 attempt_no>1=0 open=0 | container task starts=9
+   p2c: db started=3 attempts=3 attempt_no>1=0 open=0 | container task starts=3
+   v0b: db started=9 attempts=9 attempt_no>1=0 open=0 | container task starts=9
+   results rows per attempt >1: 0; attempts with duplicate event versions: 0; executions: 18; targets without attempt: 0
+
+status counts:
+cancelled|10
+failed|4
+succeeded|52
+executions by job:
+j1|5|10
+jall|6|30
+jc|2|4
+jcf|1|6
+jfin|2|12
+jl|1|2
+jl2|1|2
+audit (cronhub.* and auth.machine_issued):
+auth.machine_issued|10
+cronhub.approve|7
+cronhub.bind|6
+cronhub.cancel|10
+cronhub.create_job|7
+cronhub.machine_claim|66
+cronhub.machine_result|64
+cronhub.machine_start|66
+cronhub.publish|7
+cronhub.reconcile|4
+cronhub.run|18
+cronhub.settings|1
+audit chain check: events=419, plugin quarantine/capability_violation rows: 0
+core.jobs cronhub.*:
+cronhub.archive_reconcile|succeeded|4
+cronhub.dispatch|succeeded|17
+cronhub.incidents|succeeded|17
