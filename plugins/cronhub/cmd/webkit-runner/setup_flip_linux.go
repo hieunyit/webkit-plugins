@@ -261,6 +261,8 @@ type restartPlan struct {
 	confirm  func(out io.Writer) (ok bool)
 	// strict: a restarted process that does not confirm is an error (exit status 1), not a warning.
 	strict bool
+	// verify (optional) runs after a confirmed restart and before the success line; its error fails the run.
+	verify func(out io.Writer) error
 }
 
 // drainProbe is the probe of packaging/postinst: `drain --wait --timeout 0`. nil means nothing is in flight; the errors
@@ -312,6 +314,11 @@ func restartRunnerWith(ctx context.Context, cfg config, deps setupDeps, noRestar
 				return fmt.Errorf("%s was restarted but its main process does not have the new %s", runnerUnit, plan.what)
 			}
 			return nil
+		}
+		if plan.verify != nil {
+			if err := plan.verify(out); err != nil {
+				return err
+			}
 		}
 		fmt.Fprintf(out, "%s restarted with the new %s\n", runnerUnit, plan.what)
 		return nil

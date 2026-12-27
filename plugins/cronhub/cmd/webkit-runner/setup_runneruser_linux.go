@@ -580,25 +580,32 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 
 	// Step 5: restart through the drain probe, then read the new process. A new process that is not the runner user with
 	// no capability and no extra group is an error, so that postinst does not report a flip that did not happen.
-	procHidden := false
 	err = restartRunnerWith(ctx, cfg, deps, noRestart, out, restartPlan{
 		what:   "runner user",
 		strict: true,
 		upToDate: func() (bool, error) {
 			return runnerProcessIs(deps, id)
 		},
+		// The new process is the one to measure: its own namespace (/proc/<MainPID>/mountinfo) and, if that does not
+		// decide, the probe. A hidden /proc is a failed flip, whatever the uid is. No success line is printed before it.
+		verify: func(out io.Writer) error {
+			procHidden := false
+			checkRunnerProcView(ctx, deps, id, func(ok bool, format string, args ...any) {
+				tag := "PASS"
+				if !ok {
+					tag, procHidden = "FAIL", true
+				}
+				fmt.Fprintf(out, "  [%s] %s\n", tag, fmt.Sprintf(format, args...))
+			}, out)
+			if procHidden {
+				fmt.Fprintf(out, "FAIL: %s was restarted as the runner user, but /proc is hidden from it (see above): it cannot read its helpers. Fix /proc (hidepid with gid=) and restart it, or roll back with `webkit-runner setup --runner-user --undo`\n", runnerUnit)
+				return errors.New("the runner was restarted as the runner user, but /proc is hidden from it")
+			}
+			return nil
+		},
 		confirm: func(out io.Writer) bool {
 			ok, err := runnerProcessIs(deps, id)
 			if ok {
-				// The new process is the one to measure: its own namespace (/proc/<MainPID>/mountinfo) and, if that does
-				// not decide, the probe. A hidden /proc is a failed flip, whatever the uid is.
-				checkRunnerProcView(ctx, deps, id, func(ok bool, format string, args ...any) {
-					tag := "PASS"
-					if !ok {
-						tag, procHidden = "FAIL", true
-					}
-					fmt.Fprintf(out, "  [%s] %s\n", tag, fmt.Sprintf(format, args...))
-				}, out)
 				return true
 			}
 			got := "another uid, a capability or a supplementary group"
@@ -610,9 +617,6 @@ func runRunnerUserFlip(ctx context.Context, cfg config, configPath string, undo,
 			return false
 		},
 	})
-	if err == nil && procHidden {
-		return errors.New("the runner was restarted as the runner user, but /proc is hidden from it (see FAIL above): it cannot read its helpers; fix /proc (hidepid with gid=) and restart it, or roll back with `webkit-runner setup --runner-user --undo`")
-	}
 	return err
 }
 

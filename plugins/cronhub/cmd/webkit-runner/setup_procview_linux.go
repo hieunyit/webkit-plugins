@@ -32,9 +32,12 @@ import (
 //     reads /proc/1/status and /proc/1/cgroup, as peer_linux.go reads a helper's. Readable means visible; any failure of
 //     the probe fails the check (fail closed).
 //
-// Without systemd (systemctl show fails) the check is what it was before: the shell's mount table. The launcher is checked
-// in its own namespace while it runs, with the groups it has after the switch (root and the runner group of the drop-in
-// 20-runner-group.conf). hidepid_linux.go stays the gate that decides at runner start.
+// Without systemd (systemctl show fails) the check is what it was before: the shell's mount table. The launcher, with the
+// groups it has after the switch (root and the runner group of the drop-in 20-runner-group.conf), is checked in its own
+// namespace while it runs (its /proc/<MainPID>/mountinfo, and its unit's PrivatePIDs=, which fails closed when unreadable).
+// While it does not run (socket activation, the common case) it passes when the host's /proc hides nothing and its unit
+// sets no ProtectProc=, ProcSubset= or PrivatePIDs=; otherwise a probe as root in a transient unit with its sandbox
+// properties, capability bounding set and the runner group decides (fail closed). hidepid_linux.go stays the gate that decides at runner start.
 
 // procProbeMarker starts the verdict line of `webkit-runner probe-proc`.
 const procProbeMarker = "proc-probe:"
@@ -197,7 +200,8 @@ func procMountLine(mountinfo []byte) string {
 	return found
 }
 
-// checkProcView is check (g): one PASS or FAIL line for the runner, one for the launcher when it runs (else a note).
+// checkProcView is check (g): one PASS or FAIL line for the runner, one for the launcher (read from its namespace while it runs, probed or
+// passed on the host view while it does not; a note only when it is still starting or systemd gives no MainPID).
 func checkProcView(ctx context.Context, deps setupDeps, id runnerIdentity, report func(ok bool, format string, args ...any), out io.Writer) {
 	if !id.ok || id.uid == 0 {
 		return // check (c) fails
@@ -266,6 +270,16 @@ func checkLauncherProcView(ctx context.Context, deps setupDeps, id runnerIdentit
 	case !execedUnitBinary(deps, lpid):
 		fmt.Fprintf(out, "  [note] %s (pid %s) is still starting (it does not run its binary yet), so its view of /proc is not measured\n", launcherServiceUnit, lpid)
 	default:
+		// A PID namespace of its own (systemd 257+) shows no hidepid in its mount table and none of the runner's processes.
+		props, err := unitProcSettings(deps, launcherServiceUnit)
+		if err != nil {
+			report(false, "/proc: %s runs (pid %s) but its sandbox settings cannot be read, so PrivatePIDs= is unknown (%v): cannot tell whether it can see the runner (fail closed)", launcherServiceUnit, lpid, err)
+			break
+		}
+		if privatePIDs(props) {
+			report(false, "/proc: %s (pid %s) has PrivatePIDs=yes (systemd 257 and later): it would see no process of the runner and refuse it (peer_refused). Remove PrivatePIDs= from the launcher unit", launcherServiceUnit, lpid)
+			break
+		}
 		data, err := deps.readFile(filepath.Join(deps.procDir, lpid, "mountinfo"))
 		if err != nil {
 			fmt.Fprintf(out, "  [note] the launcher's view of /proc is not measured: %v\n", err)
@@ -352,12 +366,29 @@ func checkLauncherProcViewByProbe(ctx context.Context, deps setupDeps, id runner
 		fail("%s has PrivatePIDs=yes (systemd 257 and later): it would see no process of the runner and refuse it (peer_refused). Remove PrivatePIDs= from the launcher unit", launcherServiceUnit)
 		return
 	}
+	// The host's view: when it hides nothing and the unit sets nothing that can hide, the launcher sees all (as for the
+	// runner), and no transient unit is needed.
+	host, hostErr := deps.readFile(filepath.Join(deps.procDir, "1", "mountinfo"))
+	if hostErr != nil {
+		host, hostErr = deps.readFile(filepath.Join(deps.procDir, "self", "mountinfo"))
+	}
+	if hostErr == nil && !procSettingsMayHide(props) {
+		if hostHidden, _ := procHidepid(host, []uint32{0, id.gid}); !hostHidden {
+			report(true, "/proc: not hidden from %s (it %s: the host's mount table, and the unit sets no ProtectProc=, ProcSubset= or PrivatePIDs=)", launcherServiceUnit, state)
+			return
+		}
+	}
 	caps, err := deps.show("CapabilityBoundingSet", launcherServiceUnit)
 	if err != nil {
 		fail("%s %s and its CapabilityBoundingSet= cannot be read for a probe (%v) (fail closed)", launcherServiceUnit, state, err)
 		return
 	}
-	props = append(props, "CapabilityBoundingSet="+strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(caps), "CapabilityBoundingSet=")),
+	caps = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(caps), "CapabilityBoundingSet="))
+	if caps == "" {
+		fail("%s %s and systemd shows no CapabilityBoundingSet= value for it: cannot tell which capabilities the probe must have (fail closed)", launcherServiceUnit, state)
+		return
+	}
+	props = append(props, "CapabilityBoundingSet="+caps,
 		"SupplementaryGroups="+strconv.FormatUint(uint64(id.gid), 10))
 	visible, detail, err := procProbeFunc(deps)(ctx, procProbeBinary(deps), runnerIdentity{uid: 0, gid: 0, ok: true}, props)
 	switch {

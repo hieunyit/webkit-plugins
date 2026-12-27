@@ -144,11 +144,17 @@ func TestProcViewLauncherNamespace(t *testing.T) {
 
 // The launcher is socket-activated and usually does not run: its view is probed in a transient unit as root with the
 // launcher's own settings, its capability bounding set and the runner group, and a failed probe fails closed.
+// hiddenHostRun is a run whose host /proc has hidepid (so a stopped launcher needs the probe) and whose runner passes.
+func hiddenHostRun(t *testing.T) *ruRun {
+	r := newRURun(t)
+	r.unitMount, r.hidepidMount = unitFreshMount, hostHidepidMount
+	r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
+	return r
+}
+
 func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
 	t.Run("visible", func(t *testing.T) {
-		r := newRURun(t)
-		r.unitMount = unitFreshMount
-		r.effective = nil
+		r := hiddenHostRun(t)
 		r.setProp("ProtectKernelTunables "+launcherServiceUnit, "yes")
 		r.setProp("CapabilityBoundingSet "+launcherServiceUnit, "cap_wake_alarm")
 		if err := r.check(); err != nil {
@@ -161,8 +167,7 @@ func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
 		}
 	})
 	t.Run("hidden", func(t *testing.T) {
-		r := newRURun(t)
-		r.unitMount = unitFreshMount
+		r := hiddenHostRun(t)
 		r.launcherProbe = func([]string) (bool, string, error) { return false, "open /proc/1/cgroup: permission denied", nil }
 		if err := r.check(); err == nil {
 			t.Fatalf("passed:\n%s", r.out.String())
@@ -170,8 +175,7 @@ func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
 		r.wantProc(t, false, "hidden from "+launcherServiceUnit, "peer_refused", "/proc/1/cgroup")
 	})
 	t.Run("probe fails", func(t *testing.T) {
-		r := newRURun(t)
-		r.unitMount = unitFreshMount
+		r := hiddenHostRun(t)
 		r.launcherProbe = func([]string) (bool, string, error) { return false, "", errors.New("systemd-run: exit status 1") }
 		if err := r.check(); err == nil {
 			t.Fatalf("passed:\n%s", r.out.String())
@@ -179,8 +183,7 @@ func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
 		r.wantProc(t, false, "Fail closed", "systemd-run")
 	})
 	t.Run("settings unreadable", func(t *testing.T) {
-		r := newRURun(t)
-		r.unitMount = unitFreshMount
+		r := hiddenHostRun(t)
 		d := r.deps()
 		show := d.show
 		d.show = func(p, u string) (string, error) {
@@ -198,8 +201,7 @@ func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
 		}
 	})
 	t.Run("PrivatePIDs", func(t *testing.T) {
-		r := newRURun(t)
-		r.unitMount = unitFreshMount
+		r := hiddenHostRun(t)
 		r.setProp("PrivatePIDs "+launcherServiceUnit, "yes")
 		if err := r.check(); err == nil {
 			t.Fatalf("passed:\n%s", r.out.String())
@@ -207,6 +209,92 @@ func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
 		r.wantProc(t, false, "PrivatePIDs=yes")
 		if len(r.launcherProbeProps) != 0 {
 			t.Fatal("probed a unit that has its own PID namespace")
+		}
+	})
+}
+
+func TestProcViewLauncherStoppedShortcutAndEdges(t *testing.T) {
+	t.Run("host hides nothing: no probe", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		r.wantProc(t, true, "not hidden from "+launcherServiceUnit+" (it is not running")
+		if len(r.launcherProbeProps) != 0 {
+			t.Fatal("probed although nothing can hide /proc")
+		}
+	})
+	t.Run("ProtectProc set: probe", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.setProp("ProtectProc "+launcherServiceUnit, "invisible")
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		if len(r.launcherProbeProps) != 1 {
+			t.Fatalf("probes %q", r.launcherProbeProps)
+		}
+	})
+	t.Run("CapabilityBoundingSet unreadable", func(t *testing.T) {
+		r := hiddenHostRun(t)
+		r.apply()
+		d := r.deps()
+		show := d.show
+		d.show = func(p, u string) (string, error) {
+			if u == launcherServiceUnit && p == "CapabilityBoundingSet" {
+				return "", errors.New("boom")
+			}
+			return show(p, u)
+		}
+		var out bytes.Buffer
+		if err := runRunnerUserCheck(context.Background(), r.cfg, shippedConfigPath, d, &out); err == nil || !strings.Contains(out.String(), "CapabilityBoundingSet= cannot be read") {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+	})
+	t.Run("CapabilityBoundingSet empty", func(t *testing.T) {
+		r := hiddenHostRun(t)
+		r.launcherCaps = ""
+		r.setProp("CapabilityBoundingSet "+launcherServiceUnit, "")
+		if err := r.check(); err == nil || !strings.Contains(r.out.String(), "shows no CapabilityBoundingSet= value") {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		if len(r.launcherProbeProps) != 0 {
+			t.Fatal("probed with an empty capability set")
+		}
+	})
+}
+
+// A running launcher is read from its mount table; PrivatePIDs= is not visible there and is read from the unit.
+func TestProcViewRunningLauncherPrivatePIDs(t *testing.T) {
+	run := func(t *testing.T) *ruRun {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.setProp("MainPID "+launcherServiceUnit, "5151")
+		r.dropIns["/fakeproc/5151/mountinfo"] = unitFreshMount
+		return r
+	}
+	t.Run("PrivatePIDs=yes", func(t *testing.T) {
+		r := run(t)
+		r.setProp("PrivatePIDs "+launcherServiceUnit, "yes")
+		if err := r.check(); err == nil {
+			t.Fatalf("passed:\n%s", r.out.String())
+		}
+		r.wantProc(t, false, launcherServiceUnit+" (pid 5151) has PrivatePIDs=yes")
+	})
+	t.Run("settings unreadable", func(t *testing.T) {
+		r := run(t)
+		d := r.deps()
+		show := d.show
+		d.show = func(p, u string) (string, error) {
+			if u == launcherServiceUnit && p == "ProtectProc" {
+				return "", errors.New("boom")
+			}
+			return show(p, u)
+		}
+		var out bytes.Buffer
+		if err := runRunnerUserCheck(context.Background(), r.cfg, shippedConfigPath, d, &out); err == nil || !strings.Contains(out.String(), "PrivatePIDs= is unknown") {
+			t.Fatalf("%v\n%s", err, out.String())
 		}
 	})
 }
@@ -290,6 +378,9 @@ func TestRunnerUserFlipChecksProcViewAfterRestart(t *testing.T) {
 		err := flipOnPhase2(r)
 		if err == nil || !strings.Contains(err.Error(), "/proc is hidden") {
 			t.Fatalf("err %v\n%s", err, r.out.String())
+		}
+		if strings.Contains(r.out.String(), "restarted with the new runner user") {
+			t.Fatalf("success line after a failed re-check:\n%s", r.out.String())
 		}
 		if !strings.Contains(r.out.String(), "[FAIL] /proc: in the namespace of "+runnerUnit) {
 			t.Fatalf("no FAIL line:\n%s", r.out.String())

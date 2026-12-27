@@ -46,6 +46,7 @@ type ruRun struct {
 	procProbe           func(props []string) (visible bool, detail string, err error)
 	procProbeProps      [][]string
 	procProbeBinary     string
+	launcherCaps        string                                                        // CapabilityBoundingSet of the launcher unit as systemd shows it
 	mountAfterRestart   string                                                        // the unit mount table of the process that try-restart starts ("" leaves it)
 	launcherProbe       func(props []string) (visible bool, detail string, err error) // nil: visible
 	launcherProbeProps  [][]string
@@ -66,6 +67,7 @@ func newRURun(t *testing.T) *ruRun {
 	r.group = fmt.Sprintf("root:x:0:\n%s:x:%d:\ndocker:x:998:dev\n", runnerUserName, r.gid)
 	r.runtime = fakeDir{uid: r.uid, gid: 0, mode: fs.ModeDir | fs.ModeSetgid | 0o750}
 	r.mainUID, r.mainCapEff = fmt.Sprint(r.uid), capsNone
+	r.launcherCaps = "cap_wake_alarm"
 	r.effective = map[string]string{"User": runnerUserName, "Group": runnerUserName, "CapabilityBoundingSet": "", "RuntimeDirectory": "", "SupplementaryGroups": "", "ReadWritePaths": runnerUserRWPath}
 	// Phase 2 is switched: its drop-in is there and systemd shows the empty bounding set.
 	if err := os.MkdirAll(filepath.Dir(f.dropIn()), 0o755); err != nil {
@@ -105,6 +107,9 @@ func (r *ruRun) apply() {
 	}
 	r.dropIns["/fakeproc/4242/mountinfo"] = r.unitMount
 	r.dropIns["/fakeproc/4242/status"] = fmt.Sprintf("Name:\twebkit-runner\nUid:\t%s\t%s\t%s\t%s\nGroups:\t%s\nCapEff:\t%s\n", r.mainUID, r.mainUID, r.mainUID, r.mainUID, r.mainGroups, r.mainCapEff)
+	if r.launcherCaps != "" {
+		r.setProp("CapabilityBoundingSet "+launcherServiceUnit, r.launcherCaps)
+	}
 	for k, v := range r.effective {
 		r.setProp(k+" "+runnerUnit, v)
 	}
