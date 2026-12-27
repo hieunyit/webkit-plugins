@@ -490,6 +490,11 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   capabilities (a server before Local mode) it advertises nothing, never gets a
   long revision and caps itself at one hour. Nothing breaks; the new features
   wait for the server.
+* **Cancel through the periodic check.** Runner builds from `cc7f194` up to the fix of the batched check answer
+  could not read that answer from a server that knows `cancel_signal/1` (it carries `cancel_requested`): every
+  batched check was ignored, and a cancelled run stopped only at its next lease renewal (about 40 s). Run a runner
+  with the fix together with such a server. A batched check answer the runner cannot read is now logged, at most
+  every 10 minutes.
 * **State format.** `attempt.json` of earlier releases becomes
   `attempts/<attempt_id>.json`: a new runner moves an existing file there at
   start (same content, atomic rename). A runner that finds both an `attempt.json`

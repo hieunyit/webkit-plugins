@@ -32,6 +32,8 @@ const (
 
 	checkInterval     = 2 * time.Second
 	heartbeatInterval = 15 * time.Second
+	// checkUnreadLogEvery bounds the log line of a batched check answer that cannot be read (one per interval).
+	checkUnreadLogEvery = 10 * time.Minute
 	// maxLease is the lease term of a claim and of each renewal (backend ledger.LeaseTerm).
 	maxLease = 120 * time.Second
 
@@ -112,6 +114,8 @@ type runner struct {
 	// monotonic reading is kept, and it is clamped when read, so a clock step cannot park the checker).
 	checkMu     sync.Mutex
 	checkResume time.Time
+	// checkUnreadLogged is when an unreadable batched check answer was last logged (logUnreadableCheck), under checkMu.
+	checkUnreadLogged time.Time
 	// onFirstRenewal is called, when set, after the lease of an attempt was renewed for the first time. The runner
 	// itself persists that fact in the attempt record (see unknownRetryDeadline); this is only a test hook.
 	onFirstRenewal func()

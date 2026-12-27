@@ -593,7 +593,10 @@ func (r *runner) dueChecks(now time.Time, slow bool) []*attemptWorker {
 	var due []*attemptWorker
 	for _, w := range workers {
 		w.mu.Lock()
-		if !w.started.IsZero() && !now.Before(w.nextCheck) {
+		// Due up to half a tick early: nextCheck counts from when the previous round read the clock, a little after its
+		// tick, so without the slack a round that reads the clock a little sooner after the next tick skips it and
+		// the attempt is checked every second tick (4 s) instead of every tick.
+		if !w.started.IsZero() && !now.Add(checkInterval/2).Before(w.nextCheck) {
 			interval := checkInterval
 			if slow && now.Sub(w.started) >= youngRunAge {
 				interval = longRunCheckInterval
@@ -640,6 +643,10 @@ func (r *runner) checkRound(ctx context.Context) {
 			client.noBatchCheck.Store(true)
 			log.Printf("the server has no batched check route; checking attempts one at a time")
 		case retryable(err):
+			var body *bodyError
+			if errors.As(err, &body) {
+				r.logUnreadableCheck()
+			}
 			r.pauseChecks(err)
 			return
 		default:
@@ -660,6 +667,23 @@ func (r *runner) checkRound(ctx context.Context) {
 				return
 			}
 		}
+	}
+}
+
+// logUnreadableCheck logs, at most once per checkUnreadLogEvery, that the server answered a batched check with a body
+// this runner cannot read. The round then changes nothing (the lease renewal stays the authority), so without the
+// line an incompatible answer would silently leave cancels to the next renewal.
+func (r *runner) logUnreadableCheck() {
+	now := r.nowFunc()()
+	r.checkMu.Lock()
+	last := r.checkUnreadLogged
+	due := last.IsZero() || now.Sub(last) >= checkUnreadLogEvery || now.Before(last)
+	if due {
+		r.checkUnreadLogged = now
+	}
+	r.checkMu.Unlock()
+	if due {
+		log.Printf("the server's batched check answer could not be read; running attempts are stopped only by their lease renewal until it can (logged at most every %s)", checkUnreadLogEvery)
 	}
 }
 

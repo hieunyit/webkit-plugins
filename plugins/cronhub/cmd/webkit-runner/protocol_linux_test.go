@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -208,5 +209,44 @@ func TestMonitorStopsTaskOnControllerCancellationAndLostLease(t *testing.T) {
 				t.Fatalf("status=%s, want %s", result.status, tc.status)
 			}
 		})
+	}
+}
+
+// A server that knows cancel_signal/1 adds cancel_requested to every item of a batched check answer for a runner that
+// advertises it, which this runner always does. The batched answer is decoded strictly, so the member must be known:
+// otherwise every batched check fails to decode, no verdict reaches the worker and an operator cancel stops the task
+// only at the next lease renewal (409 lease_lost), up to a lease third later.
+func TestBatchedCheckWithCancelRequestedStopsTheTask(t *testing.T) {
+	var batches, others atomic.Int32
+	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/api/v1/cronhub/runners/"+testBinding().RunnerID+"/attempts/check" {
+			others.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		batches.Add(1)
+		// The exact shape of the server's answer (backend checkAttempts) for an attempt in cancel_requested.
+		_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": 1, "attempts": []map[string]any{{
+			"attempt_id": testAttempt(testBinding()).AttemptID, "canceled": true, "cancel_requested": true,
+			"expires_at": time.Now().Add(time.Minute), "ceiling_remaining_seconds": 3600,
+		}}})
+	})
+	if !slices.Contains(advertisedCapabilities(config{}), cancelSignalCapability) {
+		t.Fatal("the runner no longer advertises cancel_signal/1; this test assumes it does")
+	}
+	r := runner{client: client, config: config{LogLimitBytes: 128}, monitorTick: time.Hour, runTask: func(ctx context.Context, task task, limit int, patterns []*regexp.Regexp) outcome {
+		return execute(ctx, task, nil, limit, patterns)
+	}}
+	w := newAttemptWorker(testAttempt(testBinding()))
+	r.register(w)
+	w.setStarted(time.Now())
+	r.checkRound(t.Context()) // the verdict waits in the worker until the monitor looks
+	if batches.Load() != 1 || others.Load() != 0 {
+		t.Fatalf("%d batched and %d other requests, want one batched check", batches.Load(), others.Load())
+	}
+	result := r.monitor(t.Context(), task{Executable: "/usr/bin/sleep", Args: []string{"30"}, WorkingDir: "/", TimeoutSeconds: 10}, w,
+		monitorPlan{leaseExpires: time.Now().Add(time.Minute)})
+	if result.status != "cancelled" {
+		t.Fatalf("status=%s, want cancelled: the batched check answer was not delivered", result.status)
 	}
 }
