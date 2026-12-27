@@ -41,6 +41,7 @@ type ledgerReport struct {
 	TopStatements     []statement           `json:"top_statements"`
 	StatementClasses  map[string]classTotal `json:"statement_classes,omitempty"`
 	StatementSources  map[string]classTotal `json:"statements_excluded_by_source,omitempty"`
+	StatementWarnings []string              `json:"statement_warnings,omitempty"`
 	StatementsRead    int                   `json:"statements_read"`
 	Retention         retentionReport       `json:"retention"`
 }
@@ -75,6 +76,11 @@ type coreJob struct {
 	P95      float64 `json:"p95_seconds"`
 	Max      float64 `json:"max_seconds"`
 	Attempts int64   `json:"max_attempt"`
+	// Retried counts runs with attempt > 1 (a failure or timeout that was requeued and then ran again);
+	// RunningOver counts unfinished runs started more than 10.5 s before the reconciliation, RunningAge is the oldest.
+	Retried     int64   `json:"runs_with_attempt_gt_1"`
+	RunningOver int64   `json:"unfinished_runs_older_than_10_5s"`
+	RunningAge  float64 `json:"oldest_unfinished_run_seconds"`
 }
 
 type statement struct {
@@ -330,13 +336,15 @@ func reconcile(ctx context.Context, db *pgxpool.Pool, f *fixture, w *world, sinc
 	}
 	irows.Close()
 	crows, err := q(ctx, db, `SELECT name, status, count(*), coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM (finished_at-started_at))),0),
- coalesce(max(extract(epoch FROM (finished_at-started_at))),0), max(attempt) FROM core.jobs WHERE name LIKE 'cronhub.%' AND created_at >= $1 GROUP BY 1,2 ORDER BY 1,2`, since)
+ coalesce(max(extract(epoch FROM (finished_at-started_at))),0), max(attempt), count(*) FILTER (WHERE attempt > 1),
+ count(*) FILTER (WHERE finished_at IS NULL AND started_at < now() - interval '10.5 seconds'),
+ coalesce(max(extract(epoch FROM (now()-started_at))) FILTER (WHERE finished_at IS NULL AND started_at IS NOT NULL),0) FROM core.jobs WHERE name LIKE 'cronhub.%' AND created_at >= $1 GROUP BY 1,2 ORDER BY 1,2`, since)
 	if err != nil {
 		return nil, err
 	}
 	for crows.Next() {
 		var c coreJob
-		if err = crows.Scan(&c.Name, &c.Status, &c.N, &c.P95, &c.Max, &c.Attempts); err != nil {
+		if err = crows.Scan(&c.Name, &c.Status, &c.N, &c.P95, &c.Max, &c.Attempts, &c.Retried, &c.RunningOver, &c.RunningAge); err != nil {
 			return nil, err
 		}
 		r.CoreJobs = append(r.CoreJobs, c)
@@ -363,11 +371,12 @@ func inWindows(ws []window, t time.Time) bool {
 
 // statementReport rebuilds the split of the R5 statements from the report fields (they are what the JSON keeps).
 func (r *ledgerReport) statementReport() statementReport {
-	return statementReport{Top: r.TopStatements, Class: r.StatementClasses, BySource: r.StatementSources, Examined: r.StatementsRead, DeletedAttempts: r.Retention.DeletedAttempts}
+	return statementReport{Top: r.TopStatements, Class: r.StatementClasses, BySource: r.StatementSources, Examined: r.StatementsRead, DeletedAttempts: r.Retention.DeletedAttempts, Warnings: r.StatementWarnings}
 }
 
 // setStatements stores a classified pg_stat_statements read in the report.
 func (r *ledgerReport) setStatements(sr statementReport) {
 	r.TopStatements, r.StatementClasses, r.StatementSources, r.StatementsRead = sr.Top, sr.Class, sr.BySource, sr.Examined
 	r.Retention.DeletedAttempts = sr.DeletedAttempts
+	r.StatementWarnings = sr.Warnings
 }

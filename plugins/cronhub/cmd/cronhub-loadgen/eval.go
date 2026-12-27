@@ -585,6 +585,9 @@ func writeOutputs(c *cfg, s *summary, w *world, smp *sampler) error {
 		t := rep.StatementSources[k]
 		fmt.Fprintf(&b, "  - %s: %d statements, %d calls, %.1f s total, worst mean %.1f ms\n", k, t.N, t.Calls, t.TotalMS/1000, t.WorstMS)
 	}
+	for _, w := range rep.StatementWarnings {
+		fmt.Fprintf(&b, "- WARNING %s\n", w)
+	}
 	fmt.Fprintf(&b, "- retention: old attempts at window start %d, end %d; retention DELETE rows %d (-1: not measured)\n", rep.Retention.OldStart, rep.Retention.OldEnd, rep.Retention.DeletedAttempts)
 	if len(s.Events) > 0 {
 		b.WriteString("\n## Chaos events\n\n")

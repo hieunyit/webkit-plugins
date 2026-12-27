@@ -20,7 +20,13 @@ func TestClassifyStatement(t *testing.T) {
 		{"DELETE FROM cronhub.execution_attempts WHERE id = ANY($1)", classBackground},
 		{"DELETE FROM cronhub.job_executions WHERE id = ANY($1)", classBackground},
 		{"SELECT c.id, c.created_at, (SELECT count(*) FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id WHERE t.execution_id=c.id) AS attempts", classBackground},
-		{"WITH ticks AS ( SELECT j.id AS job_id FROM cronhub.jobs j", classBackground},
+		{"WITH ticks AS ( SELECT j.id AS job_id, j.scope_id, j.env, j.active_revision_id AS revision_id, g.t, r.target_ids FROM cronhub.jobs j JOIN cronhub.job_revisions r ON r.id=j.active_revision_id CROSS JOIN LATERAL generate_series($2) ), ex AS ( INSERT INTO cronhub.job_executions (id, scope_id) SELECT 1", classHarness},
+		{"DELETE FROM cronhub.incident_events WHERE finished_at <= $1", classBackground},
+		{"DELETE FROM cronhub.incident_pair_state WHERE last_success_at <= $1", classBackground},
+		// endEventsSQL runs in the result API (MirrorFinished): counted.
+		{"DELETE FROM cronhub.incident_events e USING ( SELECT t.job_id, t.runner_id, a.finished_at FROM cronhub.execution_attempts a", classUnclassified},
+		// Core's plugin_backends() reads pg_stat_activity but is not the harness.
+		{"SELECT a.pid, a.usename::text, a.backend_start FROM pg_stat_activity a", classUnclassified},
 		{"SELECT (SELECT count(*) FROM cronhub.job_executions WHERE created_at < now() - interval $1), (SELECT count(*) FROM cronhub.job_executions)", classHarness},
 		{"SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()", classHarness},
 		{"SELECT $1||n.nspname||pgstatindex(c.oid::regclass)", classHarness},
@@ -119,13 +125,19 @@ func TestRetentionGates(t *testing.T) {
 			map[string]string{"R6-budget": "PASS", "R6-runs": "PASS", "R6-drain": "PASS"}},
 		{"slow pass", []coreJob{{Name: retentionJob, Status: "succeeded", N: 5, Max: 11.2}}, retentionReport{OldStart: 10, OldEnd: 5, DeletedAttempts: -1},
 			map[string]string{"R6-budget": "FAIL", "R6-runs": "PASS", "R6-drain": "PASS"}},
-		{"timed out", append(append([]coreJob{}, ok...), coreJob{Name: retentionJob, Status: "timed_out", N: 1, Max: 30}), retentionReport{OldStart: 10, OldEnd: 5, DeletedAttempts: -1},
-			map[string]string{"R6-budget": "FAIL", "R6-runs": "FAIL", "R6-drain": "PASS"}},
+		{"requeued then succeeded", []coreJob{{Name: retentionJob, Status: "succeeded", N: 5, Max: 10.3, Retried: 1}}, retentionReport{OldStart: 10, OldEnd: 5, DeletedAttempts: -1},
+			map[string]string{"R6-budget": "PASS", "R6-runs": "FAIL", "R6-drain": "PASS"}},
+		{"cancelled", []coreJob{{Name: retentionJob, Status: "cancelled", N: 1, Max: 3}}, retentionReport{OldStart: 10, OldEnd: 5, DeletedAttempts: -1},
+			map[string]string{"R6-budget": "PASS", "R6-runs": "FAIL", "R6-drain": "PASS"}},
+		{"running past budget", []coreJob{{Name: retentionJob, Status: "running", N: 1, RunningOver: 1, RunningAge: 40}}, retentionReport{OldStart: 10, OldEnd: 5, DeletedAttempts: -1},
+			map[string]string{"R6-budget": "FAIL", "R6-runs": "PASS", "R6-drain": "PASS"}},
 		{"failed in budget", []coreJob{{Name: retentionJob, Status: "failed", N: 1, Max: 2}}, retentionReport{OldStart: 10, OldEnd: 5, DeletedAttempts: -1},
 			map[string]string{"R6-budget": "PASS", "R6-runs": "FAIL", "R6-drain": "PASS"}},
 		{"backlog grows", ok, retentionReport{OldStart: 100, OldEnd: 101, DeletedAttempts: 5},
 			map[string]string{"R6-budget": "PASS", "R6-runs": "PASS", "R6-drain": "FAIL"}},
 		{"unchanged backlog", ok, retentionReport{OldStart: 100, OldEnd: 100, DeletedAttempts: 0},
+			map[string]string{"R6-budget": "PASS", "R6-runs": "PASS", "R6-drain": "FAIL"}},
+		{"backlog gone", ok, retentionReport{OldStart: 100, OldEnd: 0, DeletedAttempts: 100},
 			map[string]string{"R6-budget": "PASS", "R6-runs": "PASS", "R6-drain": "PASS"}},
 		{"no history", ok, retentionReport{OldStart: 0, OldEnd: 0, DeletedAttempts: -1},
 			map[string]string{"R6-budget": "PASS", "R6-runs": "PASS", "R6-drain": "NM"}},
@@ -144,7 +156,7 @@ func TestRetentionGates(t *testing.T) {
 	}
 }
 
-// TestSoak2Offline classifies the last pg_stat_statements snapshot of the committed soak2 results (no database). The
+// TestSoak2Offline classifies the latest pg_stat_statements snapshot (the largest t) of the committed soak2 results (no database). The
 // numbers are logged for the PR; the assertions only protect the rules.
 func TestSoak2Offline(t *testing.T) {
 	f, err := os.Open("../../docs/load/results/2026-12-29-soak2/samples.jsonl.gz")
@@ -162,6 +174,8 @@ func TestSoak2Offline(t *testing.T) {
 		top bool
 	}
 	last := map[key]rawStatement{}
+	lastT := map[key]float64{}
+	maxT := 0.0
 	sc := bufio.NewScanner(zr)
 	sc.Buffer(make([]byte, 1<<20), 1<<24)
 	for sc.Scan() {
@@ -176,19 +190,26 @@ func TestSoak2Offline(t *testing.T) {
 				Rows  int64   `json:"rows"`
 				QT    string  `json:"qt"`
 			} `json:"r"`
+			T float64 `json:"t"`
 		}
-		if json.Unmarshal(sc.Bytes(), &d) != nil || d.K != "pgss" {
+		if json.Unmarshal(sc.Bytes(), &d) != nil || d.K != "pgss" || !d.R.Top { // top level only, as readStatements does
 			continue
 		}
 		mean := 0.0
 		if d.R.Calls > 0 {
 			mean = d.R.TE / float64(d.R.Calls)
 		}
-		last[key{d.R.Q, d.R.U, d.R.Top}] = rawStatement{Query: d.R.QT, Calls: d.R.Calls, MeanMS: mean, Rows: d.R.Rows, TotalMS: d.R.TE}
+		maxT = max(maxT, d.T)
+		k := key{d.R.Q, d.R.U, d.R.Top}
+		lastT[k] = d.T
+		last[k] = rawStatement{Query: d.R.QT, Calls: d.R.Calls, MeanMS: mean, Rows: d.R.Rows, TotalMS: d.R.TE}
 	}
+	// Only the latest snapshot (largest t): rows that vanished after a pg_stat_statements reset must not be merged in.
 	var raw []rawStatement
-	for _, s := range last {
-		raw = append(raw, s)
+	for k, s := range last {
+		if lastT[k] == maxT {
+			raw = append(raw, s)
+		}
 	}
 	r := splitStatements(raw, 8)
 	for _, s := range r.Top {
@@ -200,5 +221,20 @@ func TestSoak2Offline(t *testing.T) {
 		if strings.HasPrefix(s.Query, "DELETE FROM cronhub.") {
 			t.Errorf("retention statement counted: %s", s.Query)
 		}
+	}
+}
+
+func TestPluginRoleWarningAndMerge(t *testing.T) {
+	raw := []rawStatement{
+		{Query: "SELECT a FROM cronhub.x", Calls: 10, MeanMS: 1, MaxMS: 5, TotalMS: 10, Role: "webkit"},
+		{Query: "SELECT  a FROM cronhub.x", Calls: 30, MeanMS: 3, MaxMS: 12000, TotalMS: 90, Role: "webkit_plugin_cronhub"},
+		{Query: "SELECT b FROM cronhub.y", Calls: 1, MeanMS: 1, MaxMS: 20000, TotalMS: 1, Role: "webkit"},
+	}
+	r := splitStatements(raw, 8)
+	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "webkit_plugin_cronhub") {
+		t.Fatalf("warnings %v", r.Warnings)
+	}
+	if len(r.Top) != 2 || r.Top[0].Calls != 40 || r.Top[0].MeanMS != 2.5 {
+		t.Fatalf("merged %+v", r.Top)
 	}
 }

@@ -192,8 +192,8 @@ are no pilot-specific thresholds. Latencies are client-side in the lab. In produ
 | R3 | DB CPU mean <= 60 % (100-host gate). **Accepted for the pilot at 300 hosts: 73-79 %** (above 79 %: investigate and add no hosts; **85 %: stop the rollout immediately**) | monitor, section 5; expected values per wave in 3.3 |
 | R3 connections | <= 80 % of `max_connections` | |
 | R4 | no replica restart not requested, no `deadlock detected`, no lock timeout | |
-| R5 | request-path statements (machine API, UI and API routes): top 8 by total time, mean <= 50 ms; background jobs (retention, dispatch, incident pass) and sampler/collector statements excluded (owner decision 2026-12-27) | |
-| R6 | retention (`cronhub.archive_reconcile`): each pass <= 10.5 s (10 s budget plus one batch), no failed or timed-out pass, and attempts older than 30 days not increasing over the observation window; not measured when there is no old history (owner decision 2026-12-27) | `core.jobs` durations and status; count of `cronhub.execution_attempts` with `finished_at` older than 30 days at the start and end |
+| R5 | request-path statements (machine API, UI and API routes): top 8 by total time, mean <= 50 ms; background job statements (retention batches, incident-pass prune) and sampler/collector statements excluded; a statement text shared with a request stays counted (owner decision 2026-12-27) | |
+| R6 | retention (`cronhub.archive_reconcile`): each pass <= 10.5 s (10 s budget plus one batch), no failed, cancelled or retried pass (`core.jobs` attempt > 1), both over the whole observation, and attempts older than 30 days falling (or gone) between the start and end of the window; not measured when there is no old history (owner decision 2026-12-27) | `core.jobs` durations and status; count of `cronhub.execution_attempts` with `finished_at` older than 30 days at the start and end |
 | I1, I3, I4 | incident pass p95 <= 5 s, no seq scan on `execution_attempts`, dispatch p95 <= 10 s | rerun4 at 1 000 hosts: pass |
 
 ### 3.2 Wave table

@@ -47,24 +47,21 @@ func (r stmtRule) match(q string) bool {
 // stmtRules are tried in order: harness, background, request. The texts are the ones pg_stat_statements shows
 // (constants replaced by $n).
 var stmtRules = []stmtRule{
-	// Harness: the sampler/collector and the loadgen itself. None of these is issued by the plugin or by Webkit.
-	{class: classHarness, source: "soak-collector / sampler: pg_stat_* views", all: []string{"pg_stat_"}},
-	{class: classHarness, source: "soak-collector: pgstattuple/pgstatindex", all: []string{"pgstat"}},
-	{class: classHarness, source: "soak-collector: relation sizes", all: []string{"pg_total_relation_size("}},
-	{class: classHarness, source: "soak-collector: database size", all: []string{"pg_database_size("}},
+	// Harness: the sampler/collector and the loadgen itself. None of these is issued by the plugin or by Webkit. All
+	// rules are prefixes of the text pg_stat_statements shows.
+	{class: classHarness, source: "soak-collector: gauges (relations, activity, db, wal, bgwriter, audit, proofs)", prefix: "SELECT row_to_json(x) FROM (SELECT "},
+	{class: classHarness, source: "soak-collector / sampler: pg_stat_activity and pg_stat_statements snapshots", prefix: "SELECT json_build_object($1,$2,$3,json_build_object("},
+	{class: classHarness, source: "soak-collector: pgstattuple/pgstatindex", prefix: "SELECT $1||n.nspname||"},
+	{class: classHarness, source: "loadgen dbSampler: connections", prefix: "SELECT count(*) FROM pg_stat_activity WHERE datname="},
 	{class: classHarness, source: "soak-collector: retention counter (old rows)", prefix: "SELECT (SELECT count(*) FROM cronhub.job_executions WHERE created_at <"},
-	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), ", all: []string{" FROM cronhub.", "min("}},
-	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), ", all: []string{" FROM core.audit_events"}},
-	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), ", all: []string{" FROM cronhub.execution_targets"}},
-	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), ", all: []string{" FROM cronhub.execution_attempts"}},
-	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), ", all: []string{" FROM cronhub.attempt_results"}},
-	{class: classHarness, source: "soak-collector: audit/proof gauges", prefix: "SELECT row_to_json(x) FROM (SELECT $1 k,"},
+	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), coalesce(extract($1 FROM now()-min("},
+	{class: classHarness, source: "soak-collector: row counts and oldest row", prefix: "SELECT count(*), $1 FROM cronhub."},
 	{class: classHarness, source: "soak-collector: core job log", prefix: "SELECT id, name, status, created_at, run_at, started_at, finished_at, attempt, round("},
-	{class: classHarness, source: "soak-collector: pg_stat_statements snapshot", all: []string{"total_exec_time"}},
 	{class: classHarness, source: "loadgen dbSampler: runners with two live leases", prefix: "SELECT count(*) FROM (SELECT t.runner_id FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE a.status IN"},
-	{class: classHarness, source: "loadgen: old-history counts and ledger reconciliation", all: []string{"finished_at < now() - interval"}},
-	{class: classHarness, source: "loadgen: ledger reconciliation (core job runs)", all: []string{"FROM core.jobs WHERE name LIKE"}},
-	{class: classHarness, source: "loadgen: seed-old-attempts", prefix: "INSERT INTO cronhub.job_executions (id, scope_id, env, job_id, revision_id, trigger_kind, actor_id, idempotency_key, created_at)"},
+	{class: classHarness, source: "loadgen: old-history counts (window start/end, seed-old)", prefix: "SELECT count(*) FROM cronhub.execution_attempts WHERE finished_at < now() - interval"},
+	{class: classHarness, source: "loadgen: ledger reconciliation (core job runs)", prefix: "SELECT name, status, count(*), coalesce(percentile_cont("},
+	// The seed statement runs as superuser with statement_timeout = 0 (seedold.go); its text is long, hence the two anchors.
+	{class: classHarness, source: "loadgen: seed-old-attempts", prefix: "WITH ticks AS ( SELECT j.id AS job_id, j.scope_id, j.env, j.active_revision_id AS revision_id, g.t, r.target_ids", all: []string{"INSERT INTO cronhub.job_executions"}},
 
 	// Background: statements of the plugin's periodic jobs (core.jobs names cronhub.*), not of a request.
 	{class: classBackground, source: "cronhub.archive_reconcile: ledger retention, candidates", prefix: "SELECT c.id, c.created_at, (SELECT count(*) FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a"},
@@ -80,9 +77,10 @@ var stmtRules = []stmtRule{
 	{class: classBackground, source: "cronhub.archive_reconcile: ledger retention, batch delete", prefix: "DELETE FROM cronhub.execution_targets WHERE id = ANY($1)"},
 	{class: classBackground, source: "cronhub.archive_reconcile: ledger retention, batch delete", prefix: "DELETE FROM cronhub.job_executions WHERE id = ANY($1)"},
 	{class: classBackground, source: "cronhub.archive_reconcile: renewal sweep", prefix: "WITH doomed AS", all: []string{"cronhub.attempt_lease_renewals"}},
-	{class: classBackground, source: "cronhub.dispatch: scheduler tick generation", prefix: "WITH ticks AS ("},
-	{class: classBackground, source: "cronhub.incidents: incident pass", prefix: "DELETE FROM cronhub.incident_events"},
-	{class: classBackground, source: "cronhub.incidents: incident pass", prefix: "DELETE FROM cronhub.incident_pair_state"},
+	// Only the prune statements of the incident pass (incidents.go): endEventsSQL (DELETE ... incident_events e USING)
+	// also runs in the result API (MirrorFinished), so it stays counted.
+	{class: classBackground, source: "cronhub.incidents: incident pass prune", prefix: "DELETE FROM cronhub.incident_events WHERE finished_at <= $1"},
+	{class: classBackground, source: "cronhub.incidents: incident pass prune", prefix: "DELETE FROM cronhub.incident_pair_state WHERE last_success_at <= $1"},
 	{class: classBackground, source: "cronhub.incidents: incident pass", prefix: "WITH wins AS (", all: []string{"cronhub.execution_attempts"}},
 	{class: classBackground, source: "cronhub.incidents: incident pass", prefix: "WITH ev AS (", all: []string{"cronhub.incident"}},
 
@@ -124,6 +122,7 @@ type rawStatement struct {
 	MaxMS   float64
 	Rows    int64
 	TotalMS float64
+	Role    string // pg_stat_statements userid::regrole; empty when not read
 }
 
 // classClass is what was removed from or kept in R5 for one class.
@@ -132,6 +131,7 @@ type classTotal struct {
 	Calls   int64   `json:"calls"`
 	TotalMS float64 `json:"total_ms"`
 	WorstMS float64 `json:"worst_mean_ms"`
+	MaxMS   float64 `json:"max_exec_ms"`
 }
 
 // statementReport is the result of splitting a pg_stat_statements read.
@@ -142,7 +142,15 @@ type statementReport struct {
 	Examined int
 	// DeletedAttempts is the sum of rows of the retention batch DELETE on execution_attempts; -1 when not read.
 	DeletedAttempts int64
+	// Warnings are reported in the summary, they are not a gate.
+	Warnings []string
 }
+
+// pluginRolePrefix is the role prefix of Webkit plugin backends; statementTimeoutMS the plugin pool's statement_timeout.
+const (
+	pluginRolePrefix   = "webkit_plugin_"
+	statementTimeoutMS = 10000.0
+)
 
 const retentionAttemptDelete = "DELETE FROM cronhub.execution_attempts WHERE id = ANY($1)"
 
@@ -151,6 +159,11 @@ func splitStatements(raw []rawStatement, n int) statementReport {
 	rep := statementReport{Class: map[string]classTotal{}, BySource: map[string]classTotal{}, Examined: len(raw), DeletedAttempts: -1}
 	var counted []statement
 	for _, r := range raw {
+		if strings.HasPrefix(r.Role, pluginRolePrefix) && r.MaxMS >= statementTimeoutMS {
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("plugin role %s: statement with max_exec_time %.0f ms (statement_timeout %.0f ms): %.100s", r.Role, r.MaxMS, statementTimeoutMS, strings.Join(strings.Fields(r.Query), " ")))
+		}
+	}
+	for _, r := range mergeByText(raw) {
 		class, src := classifyStatement(r.Query)
 		if strings.HasPrefix(strings.Join(strings.Fields(r.Query), " "), retentionAttemptDelete) {
 			rep.DeletedAttempts = max(rep.DeletedAttempts, 0) + r.Rows
@@ -161,6 +174,7 @@ func splitStatements(raw []rawStatement, n int) statementReport {
 			t.Calls += r.Calls
 			t.TotalMS += r.TotalMS
 			t.WorstMS = max(t.WorstMS, r.MeanMS)
+			t.MaxMS = max(t.MaxMS, r.MaxMS)
 			m[k] = t
 		}
 		add(rep.Class, class)
@@ -182,12 +196,37 @@ func splitStatements(raw []rawStatement, n int) statementReport {
 	return rep
 }
 
+// mergeByText joins the rows of one statement text (pg_stat_statements keeps one row per role and database): calls and
+// time add up, the mean is recomputed, the maximum is the largest.
+func mergeByText(raw []rawStatement) []rawStatement {
+	idx := map[string]int{}
+	var out []rawStatement
+	for _, r := range raw {
+		k := strings.Join(strings.Fields(r.Query), " ")
+		i, ok := idx[k]
+		if !ok {
+			idx[k] = len(out)
+			out = append(out, r)
+			continue
+		}
+		m := &out[i]
+		m.Calls += r.Calls
+		m.Rows += r.Rows
+		m.TotalMS += r.TotalMS
+		m.MaxMS = max(m.MaxMS, r.MaxMS)
+		if m.Calls > 0 {
+			m.MeanMS = m.TotalMS / float64(m.Calls)
+		}
+	}
+	return out
+}
+
 // excludedText is the part of the R5 result that says what was removed, so the filter cannot hide anything.
 func (r statementReport) excludedText() string {
 	var parts []string
 	for _, c := range []string{classBackground, classHarness} {
 		if t, ok := r.Class[c]; ok {
-			parts = append(parts, fmt.Sprintf("%s %d statements %.1f s total (worst mean %.1f ms)", c, t.N, t.TotalMS/1000, t.WorstMS))
+			parts = append(parts, fmt.Sprintf("%s %d statements %.1f s total (worst mean %.1f ms, max %.0f ms)", c, t.N, t.TotalMS/1000, t.WorstMS, t.MaxMS))
 		} else {
 			parts = append(parts, c+" 0 statements")
 		}
@@ -199,10 +238,22 @@ func (r statementReport) excludedText() string {
 }
 
 // readStatements reads the heaviest statements by total time. 400 rows keep the excluded totals meaningful; the
-// text is cut at 400 characters, enough for every rule above.
+// text is cut at 800 characters, enough for every rule above. Only top-level statements are read when pg_stat_statements
+// has the column (PG 14+), so a statement nested in a function (the checks inside core_api.machine_require) is not
+// counted twice; the time of the calling statement includes it. The role is read for the report only: in the soak the
+// collector and the loadgen use the same database role as the Webkit application, so a role cannot tell harness from
+// request and the class does not depend on it.
 func readStatements(ctx context.Context, db *pgxpool.Pool) ([]rawStatement, error) {
-	rows, err := db.Query(ctx, `SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 400), calls, mean_exec_time, max_exec_time, rows, mean_exec_time * calls FROM pg_stat_statements
- ORDER BY mean_exec_time * calls DESC LIMIT 400`)
+	top, err := one[bool](ctx, db, `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'pg_stat_statements'::regclass AND attname = 'toplevel' AND NOT attisdropped)`)
+	if err != nil {
+		return nil, err
+	}
+	where := ""
+	if top {
+		where = "WHERE toplevel "
+	}
+	rows, err := db.Query(ctx, `SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 800), calls, mean_exec_time, max_exec_time, rows, mean_exec_time * calls, userid::regrole::text FROM pg_stat_statements
+ `+where+`ORDER BY mean_exec_time * calls DESC LIMIT 400`)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +261,7 @@ func readStatements(ctx context.Context, db *pgxpool.Pool) ([]rawStatement, erro
 	var out []rawStatement
 	for rows.Next() {
 		var s rawStatement
-		if err = rows.Scan(&s.Query, &s.Calls, &s.MeanMS, &s.MaxMS, &s.Rows, &s.TotalMS); err != nil {
+		if err = rows.Scan(&s.Query, &s.Calls, &s.MeanMS, &s.MaxMS, &s.Rows, &s.TotalMS, &s.Role); err != nil {
 			return out, err
 		}
 		out = append(out, s)
