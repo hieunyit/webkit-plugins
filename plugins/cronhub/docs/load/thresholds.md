@@ -70,7 +70,15 @@ serving again).
 | R2 | Webkit replica RSS <= 1 GiB at 1 000 hosts; growth from end of warm-up to end of run <= 25 % (leak check) |
 | R3 | PostgreSQL CPU mean <= 200 % at 1 000 hosts (<= 60 % at 100); `pg_stat_activity` connections <= 80 % of `max_connections` |
 | R4 | No replica restart not requested by the drill (OOM, panic); no `deadlock detected` and no `lock timeout` in the PostgreSQL log |
-| R5 | Slowest statement class from `pg_stat_statements` has a mean <= 50 ms in normal load (a larger value is reported with its EXPLAIN) |
+| R5 | Owner decision 2026-12-27: among the statements that serve requests (machine API: claim, heartbeat, start/renew/check, result; UI and API routes), the top 8 by total time from `pg_stat_statements` have a mean <= 50 ms in normal load (a larger value is reported with its EXPLAIN). Statements of background jobs (`cronhub.archive_reconcile` retention batches and renewal sweep, `cronhub.dispatch`, `cronhub.incidents`) and of the harness (sampler, soak collector, old-history counts) are excluded from R5; background statements are judged by R6. The result column lists what was excluded (statements and total time per class). `pg_stat_statements` is read at the end of the measured window, after a reset at its start |
+| R6-budget | Owner decision 2026-12-27: every `cronhub.archive_reconcile` pass takes <= 10.5 s (the 10 s budget plus at most one batch of about 0.5 s); from the core job log (`finished_at - started_at`) |
+| R6-runs | Owner decision 2026-12-27: no `cronhub.archive_reconcile` run failed or timed out (any status other than succeeded, running, queued) |
+| R6-drain | Owner decision 2026-12-27: deletion keeps up with new history: attempts finished more than 30 days ago do not increase between the start and the end of the window (two counts, no per-minute scan). In a window shorter than 30 days nothing new ages past 30 days, so this needs a backlog (`-seed-old-attempts` or an old database) and shows that the sweep deletes; with no old attempt at either end it is NOT MEASURED, not a pass. In a longer window it holds only if deletion is at least as fast as the creation rate of 30 days earlier |
+
+R5 classification (`cmd/cronhub-loadgen/statements.go`) is fail-closed: a statement leaves R5 only if it matches an explicit
+exclusion rule (text prefix of the normalised statement plus the job or harness component that issues it). A statement that
+matches no rule is counted as `unclassified`, so a new slow request statement cannot be hidden by a missing rule. Request rules
+only label. Reports written before 2026-12-27 used the old definition of R5 (every statement, top 8) and are not rewritten.
 
 ## 6. High availability (2 replicas, 100 hosts, 12 minutes, one replica killed mid-burst)
 
