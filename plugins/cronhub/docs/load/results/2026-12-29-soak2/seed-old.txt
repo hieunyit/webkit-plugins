@@ -1,0 +1,14 @@
+seed-old before: cronhub.job_executions 0
+seed-old before: cronhub.execution_targets 0
+seed-old before: cronhub.execution_attempts 0
+seed-old before: cronhub.execution_events 0
+seed-old before: cronhub.attempt_results 0
+seed-old before: attempts finished more than 30 days ago 0
+seed-old: 151200 attempts per day unthinned, keep 7936/10000 of the ticks to reach about 3600000
+seed-old: inserted 3595268 attempts in 21m58s (at 2026-12-26T14:25:09Z UTC)
+seed-old after: cronhub.job_executions 1037802
+seed-old after: cronhub.execution_targets 3498534
+seed-old after: cronhub.execution_attempts 3497127
+seed-old after: cronhub.execution_events 6874281
+seed-old after: cronhub.attempt_results 3375131
+seed-old after: attempts finished more than 30 days ago 3494967

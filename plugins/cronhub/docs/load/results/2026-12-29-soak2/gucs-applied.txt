@@ -1,0 +1,4 @@
+ALTER SYSTEM SET pg_stat_statements.track_planning = on
+ALTER SYSTEM SET log_checkpoints = on
+ALTER SYSTEM SET log_autovacuum_min_duration = 0
+t

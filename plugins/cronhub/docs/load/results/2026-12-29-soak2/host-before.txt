@@ -1,0 +1,9 @@
+start 2026-12-26T14:02:27Z waited 300s
+ 21:02:27 up 74 days,  7:05,  7 users,  load average: 0.41, 1.32, 1.95
+idle: 97 %
+webkit-redis-1 Up 12 days (healthy)
+webkit-mailpit-1 Up 2 weeks (healthy)
+webkit-db-1 Up 2 weeks (healthy)
+load.sh finished rc=1 2026-12-27T04:32:11Z
+end 2026-12-27T04:34:00Z rc=1
+ 11:34:00 up 74 days, 21:37,  7 users,  load average: 1.90, 2.40, 2.31
