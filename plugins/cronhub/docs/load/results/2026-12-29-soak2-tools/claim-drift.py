@@ -11,7 +11,7 @@ cl = {}
 for l in f:
     if '"k":"pgss"' not in l: continue
     o = json.loads(l); r = o["r"]
-    if r["top"] and re.search(r"WITH cand AS MATERIALIZED|SET status='claimed'", r["qt"]) or r["qt"].startswith("WITH mine AS MATERIALIZED"): cl.setdefault(o["t"], []).append(r)
+    if r["top"] and (re.search(r"WITH cand AS MATERIALIZED|SET status='claimed'", r["qt"]) or r["qt"].startswith("WITH mine AS MATERIALIZED")): cl.setdefault(o["t"], []).append(r)
 ts = sorted(cl); p = None; hour = collections.defaultdict(float); rows = []
 for t in ts:
     s = lambda k: sum(x[k] for x in cl[t])

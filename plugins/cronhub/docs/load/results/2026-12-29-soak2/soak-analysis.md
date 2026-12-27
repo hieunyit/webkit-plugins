@@ -38,7 +38,7 @@
 | 12 | 0.58 | 6.54 | 0.0 | 31.3 | 35 | 15 | 3 | 0.9 | 0 | 5357 | 4 | 0 |
 | 13 | 0.59 | 6.58 | 0.0 | 31.9 | 40 | 15 | 3 | 0.8 | 0 | 5378 | 3 | 0 |
 
-### Replica webkit (RSS MB, goroutines, FDs, heap in use MB), hourly mean and max
+### Replica webkit (RSS MiB, goroutines, FDs, heap in use MiB), hourly mean and max
 
 | hour | RSS mean | RSS max | goroutines mean | goroutines max | FDs mean | FDs max | heap MB mean | heap objects mean | threads |
 |---|---|---|---|---|---|---|---|---|---|
@@ -137,20 +137,20 @@
 
 | series | unit | first-hours mean | last-hour mean | slope per hour | R2 | change over 7 d (straight line) | verdict |
 |---|---|---|---|---|---|---|---|
-| webkit RSS | MB | 97.23 | 100.19 | +0.1729 | 0.46 | +29.1 | flat/bounded |
-| webkit heap in use | MB | 36.36 | 37.79 | +0.0628 | 0.02 | +10.5 | flat/bounded |
+| webkit RSS | MiB | 97.23 | 100.19 | +0.1729 | 0.46 | +29.1 | flat/bounded |
+| webkit heap in use | MiB | 36.36 | 37.79 | +0.0628 | 0.02 | +10.5 | flat/bounded |
 | webkit goroutines |  | 181.98 | 181.73 | -0.0031 | 0.00 | -0.5 | flat/bounded |
 | webkit open FDs |  | 181.62 | 182.07 | -0.0030 | 0.00 | -0.5 | flat/bounded |
 | webkit threads |  | 10.00 | 10.00 | +0.0000 | 0.00 | +0.0 | flat/bounded |
 | webkit heap objects | k | 209.76 | 211.35 | +0.4635 | 0.00 | +77.9 | flat/bounded |
-| webkit2 RSS | MB | 94.80 | 97.90 | +0.1876 | 0.64 | +31.5 | flat/bounded |
-| webkit2 heap in use | MB | 33.78 | 35.56 | +0.0716 | 0.02 | +12.0 | flat/bounded |
+| webkit2 RSS | MiB | 94.80 | 97.90 | +0.1876 | 0.64 | +31.5 | flat/bounded |
+| webkit2 heap in use | MiB | 33.78 | 35.56 | +0.0716 | 0.02 | +12.0 | flat/bounded |
 | webkit2 goroutines |  | 180.55 | 180.59 | +0.0062 | 0.00 | +1.0 | flat/bounded |
 | webkit2 open FDs |  | 179.98 | 180.11 | +0.0181 | 0.00 | +3.0 | flat/bounded |
 | webkit2 threads |  | 10.00 | 11.00 | +0.0894 | 0.60 | +15.0 | growing |
 | webkit2 heap objects | k | 207.14 | 207.80 | -0.2381 | 0.00 | -40.0 | flat/bounded |
 | PostgreSQL client connections |  | 31.15 | 31.71 | +0.0093 | 0.00 | +1.6 | flat/bounded |
-| database size | MB | 5093.21 | 5362.22 | +21.5120 | 1.00 | +3614.0 | flat/bounded |
+| database size | MiB | 5093.21 | 5362.22 | +21.5120 | 1.00 | +3614.0 | flat/bounded |
 | machine p95 normal (hourly) | ms | 10.89 | 10.97 | -0.0555 | 0.10 | -9.3 | flat/bounded |
 | machine p99 normal (hourly) | ms | 14.42 | 14.89 | -0.0923 | 0.10 | -15.5 | flat/bounded |
 | machine p95 burst (hourly) | ms | 13.36 | 13.42 | -0.0992 | 0.18 | -16.7 | flat/bounded |

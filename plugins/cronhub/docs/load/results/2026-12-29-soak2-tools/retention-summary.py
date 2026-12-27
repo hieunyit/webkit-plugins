@@ -34,12 +34,16 @@ for l in op("samples.jsonl"):
     for k, p in pat.items():
         if r["qt"].startswith(p):
             a = snap[o["t"]][k]; a[0] += r["calls"]; a[1] += r["te"] + r["tp"]; a[2] += r["rows"]
-st_t = sorted(snap); ph = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0.0, 0]))
-for a, b in zip(st_t, st_t[1:]):
+# the counters were reset at the window start (T0): a snapshot taken before T0 belongs to the previous counting period and is dropped; the first snapshot
+# inside the window counts in full (baseline 0 at the reset). Each delta is assigned to the hour in which its snapshot ended (20 minute granularity).
+st_t = sorted(t for t in snap if t >= T0); ph = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0.0, 0]))
+zero = collections.defaultdict(lambda: [0, 0.0, 0])
+for a, b in zip([None] + st_t, st_t):
     h = hr(b)
     if h is None: continue
     for k in pat:
-        for i in range(3): ph[h][k][i] += snap[b][k][i] - snap[a][k][i]
+        base = zero[k] if a is None else snap[a][k]
+        for i in range(3): ph[h][k][i] += snap[b][k][i] - base[i]
 rel = rd("soak-relations.csv")
 def relser(name): return [(int(r["t"]), r) for r in rel if r["rel"] == name and r["schema"] == "cronhub"]
 print("| hour (UTC start) | runs | run ms p50 / max | not succeeded | old attempts left at end of hour | deleted attempts | per run | DELETE attempts calls | rows per call | ms per call | attempts per s of DELETE time | all retention statements, cores |\n|---|---|---|---|---|---|---|---|---|---|---|---|")

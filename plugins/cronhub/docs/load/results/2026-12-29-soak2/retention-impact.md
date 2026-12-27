@@ -74,7 +74,7 @@ reference run, all hours (no deletion)
 | start | 3 | 30 | 34 | 37 | 80 | 0 of 168 |
 | start | 4 | 28 | 33 | 36 | 150 | 0 of 168 |
 
-### 3. R5 and statement time, from the last pg_stat_statements snapshot inside the window (toplevel)
+### 3. R5 and statement time, from the last pg_stat_statements snapshot inside the window (toplevel; the gate in summary.md reads the end of the run, 720.3 ms for the harness counter instead of the 723.6 ms of this snapshot)
 
 - top 8 by total time, all statements: worst mean 723.6 ms execution (SELECT (SELECT count(*) FROM cronhub.job_executions WHERE created_at <...); the 8: 0.88 ms x 4450027; 0.29 ms x 4295411; 139.42 ms x 4868; 723.60 ms x 834; 1.50 ms x 253377; 0.10 ms x 3206632; 0.04 ms x 230286; 0.07 ms x 4451376
 - top 8 by total time, without the harness' own statements: worst mean 139.4 ms execution (DELETE FROM cronhub.execution_attempts WHERE id = ANY($1)...); the 8: 0.88 ms x 4450027; 0.29 ms x 4295411; 139.42 ms x 4868; 1.50 ms x 253377; 0.10 ms x 3206632; 0.04 ms x 230286; 0.07 ms x 4451376; 39.45 ms x 4868

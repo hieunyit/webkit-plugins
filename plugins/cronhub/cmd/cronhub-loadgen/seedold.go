@@ -12,7 +12,7 @@ import (
 )
 
 // seedOldLedger gives the 30 day ledger retention (cronhub.archive_reconcile) something to delete while the load runs.
-// It inserts finished history 31 to 60 days old for the jobs and runners of the run: executions, targets, attempts,
+// It inserts finished history 31 to 61 days old for the jobs and runners of the run: executions, targets, attempts,
 // events and results, about n attempts in total, one day per transaction.
 //
 // The seeded executions have trigger_kind 'manual' (random actor and idempotency key, no scheduled_for_utc), so the
@@ -43,7 +43,7 @@ func seedOldLedger(ctx context.Context, db *pgxpool.Pool, scope string, n int64,
 	if perDay == 0 {
 		return fmt.Errorf("seed-old: no jobs with targets in scope %s", scope)
 	}
-	const days = 30 // days 31..60
+	const days = 30 // days 31..60: the day d slice spans (d+1)..d days back, so ages are 31 to 61 days
 	keep := min(int64(10000), max(int64(1), n*10000/(perDay*days)))
 	say("seed-old: %d attempts per day unthinned, keep %d/10000 of the ticks to reach about %d", perDay, keep, n)
 	now := time.Now().UTC().Truncate(time.Minute)

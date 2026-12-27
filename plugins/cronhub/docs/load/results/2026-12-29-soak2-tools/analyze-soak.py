@@ -189,7 +189,7 @@ P(f"# Soak analysis: {S['label']} ({S['hosts']} hosts, window {S['measure_from']
 tbl("Load, latency and gates per hour", [("requests", "req", 0), ("req/s", "rps", 1), ("p95 normal ms", "p95n", 1), ("p99 normal ms", "p99n", 1), ("p95 burst ms", "p95b", 1), ("p99 burst ms", "p99b", 1), ("worst-minute p99 ms", "worst99", 0),
     ("D5 5xx", "s5xx", 0), ("transport/timeouts", "transport", 0), ("D6 401/403", "c401_403", 0), ("429", "c429", 0), ("UI errors", "ui_err", 0), ("D2 % (fast)", "d2", 2), ("D1 burst last claim p50 s", "d1_p50", 1), ("D1 max s", "d1_max", 1)])
 tbl("PostgreSQL per hour", [("DB cores (R3 = x100 %)", "db_cores", 2), ("DB ms/request", "db_ms_per_req", 2), ("throttled s", "db_throttled_s", 1), ("conns mean", "conns_mean", 1), ("conns max", "conns_max", 0), ("plugin conns max", "cron_conns_max", 0), ("idle in xact max", "idle_xact_max", 0), ("oldest xact s max", "oldest_xact_max", 1), ("lock waiters max", "lockw_max", 0), ("DB size MB (end)", "db_size_mb", 0), ("machine_tx_proofs max", "proofs_max", 0), ("deadlocks (cum.)", "deadlocks", 0)])
-tbl("Replica webkit (RSS MB, goroutines, FDs, heap in use MB), hourly mean and max", [("RSS mean", lambda x: (x.get("rss_webkit_mean") or 0) / 1048576 or None, 1), ("RSS max", lambda x: (x.get("rss_webkit_max") or 0) / 1048576 or None, 1), ("goroutines mean", "gor_webkit_mean", 0), ("goroutines max", "gor_webkit_max", 0), ("FDs mean", "fds_webkit_mean", 0), ("FDs max", "fds_webkit_max", 0), ("heap MB mean", lambda x: (x.get("heap_webkit_mean") or 0) / 1048576 or None, 1), ("heap objects mean", "objs_webkit_mean", 0), ("threads", "thr_webkit_max", 0)])
+tbl("Replica webkit (RSS MiB, goroutines, FDs, heap in use MiB), hourly mean and max", [("RSS mean", lambda x: (x.get("rss_webkit_mean") or 0) / 1048576 or None, 1), ("RSS max", lambda x: (x.get("rss_webkit_max") or 0) / 1048576 or None, 1), ("goroutines mean", "gor_webkit_mean", 0), ("goroutines max", "gor_webkit_max", 0), ("FDs mean", "fds_webkit_mean", 0), ("FDs max", "fds_webkit_max", 0), ("heap MB mean", lambda x: (x.get("heap_webkit_mean") or 0) / 1048576 or None, 1), ("heap objects mean", "objs_webkit_mean", 0), ("threads", "thr_webkit_max", 0)])
 tbl("Replica webkit2", [("RSS mean", lambda x: (x.get("rss_webkit2_mean") or 0) / 1048576 or None, 1), ("RSS max", lambda x: (x.get("rss_webkit2_max") or 0) / 1048576 or None, 1), ("goroutines mean", "gor_webkit2_mean", 0), ("goroutines max", "gor_webkit2_max", 0), ("FDs mean", "fds_webkit2_mean", 0), ("FDs max", "fds_webkit2_max", 0), ("heap MB mean", lambda x: (x.get("heap_webkit2_mean") or 0) / 1048576 or None, 1), ("heap objects mean", "objs_webkit2_mean", 0), ("threads", "thr_webkit2_max", 0)])
 tbl("Plugin pool and queues per hour (both replicas)", [("acquired max (of 16)", "acq_max", 0), ("in-flight max", "inflight_max", 0), ("pool waits", "poolwaits", 0), ("pool wait s", "poolwait_s", 2), ("concurrency rejections", "rejected", 0), ("audit pending max", "audit_pending_max", 0)])
 tbl("Scheduled core jobs per hour (duration ms of the job run; queue delay = started - run_at)", [("dispatch n", "dispatch_n", 0), ("dispatch p50", "dispatch_p50", 0), ("dispatch p95", "dispatch_p95", 0), ("dispatch max", "dispatch_max", 0), ("dispatch queue p95", "dispatch_qp95", 0), ("dispatch not ok", "dispatch_notok", 0),
@@ -220,7 +220,7 @@ def trend(label, pts, unit, scale=1.0, skip_min=30):
     return (label, unit, first, last, b, r2, d7, verdict)
 TR = []
 for svc in ("webkit", "webkit2"):
-    for nm, k, sc, u in (("RSS", "process_resident_memory_bytes", 1 / 1048576, "MB"), ("heap in use", "go_memstats_heap_inuse_bytes", 1 / 1048576, "MB"), ("goroutines", "go_goroutines", 1, ""), ("open FDs", "process_open_fds", 1, ""), ("threads", "go_threads", 1, ""), ("heap objects", "go_memstats_heap_objects", 1e-3, "k")):
+    for nm, k, sc, u in (("RSS", "process_resident_memory_bytes", 1 / 1048576, "MiB"), ("heap in use", "go_memstats_heap_inuse_bytes", 1 / 1048576, "MiB"), ("goroutines", "go_goroutines", 1, ""), ("open FDs", "process_open_fds", 1, ""), ("threads", "go_threads", 1, ""), ("heap objects", "go_memstats_heap_objects", 1e-3, "k")):
         r = trend(f"{svc} {nm}", [(a[0], a[1]) for a in series.get((svc, k), [])], u, sc)
         if r: TR.append(r)
 # per-minute DB connections, db size, host-visible plugin conns
@@ -230,7 +230,7 @@ for l in (opn("soak-activity.jsonl") or []):
     tc = sum(r["n"] for r in o["rows"] if r["k"] == "conn"); conn_pts.append((o["t"], tc))
     for r in o["rows"]:
         if r["k"] == "db": size_pts.append((o["t"], r["size"]))
-for label, pts, u, sc in (("PostgreSQL client connections", conn_pts, "", 1), ("database size", size_pts, "MB", 1 / 1048576)):
+for label, pts, u, sc in (("PostgreSQL client connections", conn_pts, "", 1), ("database size", size_pts, "MiB", 1 / 1048576)):
     r = trend(label, pts, u, sc)
     if r: TR.append(r)
 # hourly series

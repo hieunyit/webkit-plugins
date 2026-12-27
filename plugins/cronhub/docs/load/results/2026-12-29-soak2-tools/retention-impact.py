@@ -62,7 +62,7 @@ def tab(acc, label):
             pr(f"| {o} | {m} | {sum(x[0]*x[1] for x in v)/n:.0f} | {sum(x[0]*x[2] for x in v)/n:.0f} | {st.mean(x[3] for x in v):.0f} | {max(x[3] for x in v):.0f} | {sum(1 for x in v if x[3] >= 300)} of {len(v)} |")
 tab(lat(d), "this run (minute%5 = 0 holds the deletion and the burst tick)")
 if ref: pr(""); tab(lat(ref), "reference run, all hours (no deletion)")
-pr("\n### 3. R5 and statement time, from the last pg_stat_statements snapshot inside the window (toplevel)\n")
+pr("\n### 3. R5 and statement time, from the last pg_stat_statements snapshot inside the window (toplevel; the gate in summary.md reads the end of the run, 720.3 ms for the harness counter instead of the 723.6 ms of this snapshot)\n")
 HARN = re.compile(r"^SELECT \(SELECT count\(\*\) FROM cronhub\.job_executions WHERE created_at < now\(\) - interval|^SELECT count\(\*\), (\$1|coalesce\(extract\(\$1 FROM now\(\)-min)|pgstatindex|pgstattuple|pg_total_relation_size\(s\.relid\)|pg_database_size|json_build_object|pg_stat_bgwriter|pg_stat_io|pg_stat_wal|pg_stat_statements", re.S)
 COLL = re.compile(r"^SELECT \(SELECT count\(\*\) FROM cronhub\.job_executions WHERE created_at < now\(\) - interval")
 RET = re.compile(r"DELETE FROM cronhub\.(execution_attempts|execution_targets|job_executions|execution_events|attempt_results|online_claims|attempt_log_chunks|attempt_lease_renewals) WHERE|SELECT c\.id, c\.created_at, \(SELECT count\(\*\) FROM cronhub\.execution_targets|SELECT id FROM cronhub\.execution_(attempts WHERE target_id|targets WHERE execution_id) = ANY")
