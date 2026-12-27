@@ -852,9 +852,8 @@ kèm ghim `in_process`), nên script sau cài đặt không bao giờ khởi đ�
 
 **Unit có `User=` trên systemd 255** (xem "Ghi chú về systemd 255" bên dưới) khởi động runner không có `CAP_SETUID` trong
 tập hiệu lực, dù tập bounding vẫn còn. Khi đó catalog không chạy trong process được, nên runner
-không đặt `catalog_exec` cũng chọn mô hình launcher ở đó, nhưng ghi log ở mỗi lần khởi động: `WARNING: ... the unit sets User=
-with NoNewPrivileges and a seccomp filter; systemd 255 drops CAP_SETUID; remove User=/Group= from webkit-runner.service
-...; running the catalog through the launcher meanwhile`. Cách sửa nằm trong ghi chú đó.
+không đặt `catalog_exec` cũng chọn mô hình launcher ở đó, nhưng ghi log ở mỗi lần khởi động:
+`WARNING: ... the unit sets User= with NoNewPrivileges and a seccomp filter; systemd 255 drops CAP_SETUID; remove User=/Group= from webkit-runner.service ...; running the catalog through the launcher meanwhile`. Cách sửa nằm trong ghi chú đó.
 
 Sau khi chuyển, không còn cần `catalog-concurrency.conf`. Launcher cũng từ chối kiểu bắt đầu catalog cũ, trong đó
 runner nêu tên file thực thi (`config_refused`), trên máy như vậy: khi drop-in còn đó, hoặc khi

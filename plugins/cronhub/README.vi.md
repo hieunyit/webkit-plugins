@@ -7,6 +7,8 @@ các runner Linux thực thi. Dashboard của nó đọc từ API và hiện tr�
 cài đặt, lượt chạy và log theo từng workspace. Backend cũng giữ các endpoint observation
 và status.
 
+Hướng dẫn, quyết định và bằng chứng lab: [mục lục tài liệu](docs/README.vi.md).
+
 ## Phần điều khiển
 
 Người có quyền Webkit phù hợp quản lý được việc gắn runner, cài đặt catalog/policy

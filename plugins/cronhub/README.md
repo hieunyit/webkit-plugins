@@ -7,6 +7,8 @@ Linux runners. Its API-backed dashboard shows scoped runner, job, revision,
 settings, execution, and log state. The backend also retains the observations
 and status endpoints.
 
+Guides, decisions and lab evidence: [documentation index](docs/README.md).
+
 ## Control plane
 
 Users with the relevant Webkit permissions can manage runner bindings, scope
