@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers that pin the Webkit checkout used by the CronHub harnesses to
 # the commit recorded in plugins/cronhub/go.mod (unless WEBKIT_REF is set).
-# Sourced by scripts/test-webkit-host.sh and scripts/compose-test.sh.
+# Sourced by test-webkit-host.sh, compose-test.sh, e2e.sh and load.sh.
 
 WEBKIT_MODULE="github.com/hieunyit/webkit"
 
