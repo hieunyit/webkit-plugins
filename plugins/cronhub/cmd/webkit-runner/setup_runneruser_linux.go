@@ -264,16 +264,9 @@ func runnerUserChecks(ctx context.Context, cfg config, configPath string, deps s
 			report(true, "state directory %s: owned by the runner or handed over by systemd at the next start", cfg.StateDir)
 		}
 	}
-	// (g) /proc is not hidden from the runner (hidepid without a gid= exemption).
-	if data, err := deps.readFile(filepath.Join(deps.procDir, "self", "mountinfo")); err == nil && id.ok {
-		if hidden, why := procHidepid(data, []uint32{id.gid}); hidden {
-			report(false, "/proc: %s", why)
-		} else {
-			report(true, "/proc: not hidden from the runner user")
-		}
-	} else if err != nil {
-		fmt.Fprintf(out, "  [note] cannot read the mount table, so hidepid is not checked: %v\n", err)
-	}
+	// (g) /proc is not hidden from the runner or the launcher (hidepid without a gid= exemption) in the namespace of their
+	// units, not of this shell (setup_procview_linux.go).
+	checkProcView(ctx, deps, id, report, out)
 	// (d) What the runner user itself can read: a probe as that user, never as root (ACLs and SELinux decide).
 	if id.ok && id.uid != 0 && deps.probeRunner != nil {
 		var probeOut strings.Builder

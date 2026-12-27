@@ -40,6 +40,11 @@ func main() {
 		}
 		os.Exit(0)
 	}
+	// The probe of check (g) of `setup --runner-user`, run by systemd-run as the runner user (setup_procview_linux.go).
+	if len(os.Args) == 2 && os.Args[1] == "probe-proc" {
+		runProbeProc("/proc", os.Stdout)
+		os.Exit(0)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := runCLI(ctx, os.Args[1:], os.Stdin); err != nil {

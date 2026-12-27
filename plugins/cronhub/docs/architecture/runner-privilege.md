@@ -785,7 +785,18 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     other than the exact value of the Phase 3 drop-in; no catalog entry or account on the reserved identity; the state
     directory is the runner's with no foreign file, by a descriptor walk that opens nothing the runner planted (the default
     directory may still be root's while the effective `StateDirectory=` is `webkit-runner`: systemd hands it over at the next
-    start; any other needs `migrate-state --to-user` first); `/proc` is not hidden; and a probe **re-exec'd as
+    start; any other needs `migrate-state --to-user` first); `/proc` is not hidden from the runner **as its unit sees it**
+    (F3 of the Phase 3 VM lab: `ProtectKernelTunables=` and `ProtectControlGroups=` give the unit a procfs of its own without
+    the host's `hidepid=` on systemd 247+ with kernel 5.8+, while on a kernel older than 5.8 it sees the host's mount): the
+    mount table of the running runner's main process (`/proc/<MainPID>/mountinfo`, once it runs its binary, evaluated with
+    the runner's own group, never with the groups of the Phase 2 root process); a not-hidden reading decides alone only when
+    the host's `/proc` (PID 1's mount table) has no `hidepid` and the unit sets no `ProtectProc=`/`ProcSubset=`, else
+    (and when the runner is not running and the host has `hidepid`) a `systemd-run` probe as the runner user with the unit's
+    current effective
+    `ProtectKernelTunables=`, `ProtectControlGroups=`, `ProtectProc=`, `ProcSubset=` and `MountAPIVFS=` that must read
+    `/proc/1/status` and `/proc/1/cgroup` (`<unit binary> probe-proc`; a failed probe fails the check) must pass too; the
+    running launcher's mount table with root and the runner group (its groups after the switch); without systemd, the host's
+    mount table as before. The start-time check of the runner (`hidepid_linux.go`) stays the gate; and a probe **re-exec'd as
     the runner user** (`probe-read`, hidden `--as-owner`, no supplementary group) reads `runner.json`, the CA file and passes
     `trustedExecutable` for every catalog entry.
   - `--undo` drains, stops the runner, runs `migrate-state --to-root`, removes the drop-in and the tmpfiles file, writes the
