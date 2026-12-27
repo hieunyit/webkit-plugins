@@ -140,14 +140,183 @@ func TestProcViewLauncherNamespace(t *testing.T) {
 			}
 		})
 	}
-	// Not running (socket activation): a note, not a failure.
+}
+
+// The launcher is socket-activated and usually does not run: its view is probed in a transient unit as root with the
+// launcher's own settings, its capability bounding set and the runner group, and a failed probe fails closed.
+func TestProcViewLauncherProbeWhenNotRunning(t *testing.T) {
+	t.Run("visible", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.effective = nil
+		r.setProp("ProtectKernelTunables "+launcherServiceUnit, "yes")
+		r.setProp("CapabilityBoundingSet "+launcherServiceUnit, "cap_wake_alarm")
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		r.wantProc(t, true, launcherServiceUnit+" in a transient unit")
+		want := [][]string{{"ProtectKernelTunables=yes", "CapabilityBoundingSet=cap_wake_alarm", fmt.Sprintf("SupplementaryGroups=%d", r.gid)}}
+		if !reflect.DeepEqual(r.launcherProbeProps, want) {
+			t.Fatalf("launcher probe properties %q, want %q", r.launcherProbeProps, want)
+		}
+	})
+	t.Run("hidden", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.launcherProbe = func([]string) (bool, string, error) { return false, "open /proc/1/cgroup: permission denied", nil }
+		if err := r.check(); err == nil {
+			t.Fatalf("passed:\n%s", r.out.String())
+		}
+		r.wantProc(t, false, "hidden from "+launcherServiceUnit, "peer_refused", "/proc/1/cgroup")
+	})
+	t.Run("probe fails", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.launcherProbe = func([]string) (bool, string, error) { return false, "", errors.New("systemd-run: exit status 1") }
+		if err := r.check(); err == nil {
+			t.Fatalf("passed:\n%s", r.out.String())
+		}
+		r.wantProc(t, false, "Fail closed", "systemd-run")
+	})
+	t.Run("settings unreadable", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		d := r.deps()
+		show := d.show
+		d.show = func(p, u string) (string, error) {
+			if u == launcherServiceUnit && p == "ProtectProc" {
+				return "", errors.New("boom")
+			}
+			return show(p, u)
+		}
+		var out bytes.Buffer
+		if err := runRunnerUserCheck(context.Background(), r.cfg, shippedConfigPath, d, &out); err == nil {
+			t.Fatalf("passed:\n%s", out.String())
+		}
+		if !strings.Contains(out.String(), "[FAIL] /proc: "+launcherServiceUnit) || !strings.Contains(out.String(), "fail closed") {
+			t.Fatalf("no failure:\n%s", out.String())
+		}
+	})
+	t.Run("PrivatePIDs", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.setProp("PrivatePIDs "+launcherServiceUnit, "yes")
+		if err := r.check(); err == nil {
+			t.Fatalf("passed:\n%s", r.out.String())
+		}
+		r.wantProc(t, false, "PrivatePIDs=yes")
+		if len(r.launcherProbeProps) != 0 {
+			t.Fatal("probed a unit that has its own PID namespace")
+		}
+	})
+}
+
+// PrivatePIDs= (systemd 257) gives the unit a procfs of its own that shows only its own processes: the runner could not
+// read its helpers. It is read like the other properties; older systemd shows nothing and the property is left out.
+func TestProcViewPrivatePIDs(t *testing.T) {
+	t.Run("running runner is not passed on the mount table alone", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.effective["PrivatePIDs"] = "yes"
+		if err := r.check(); err == nil {
+			t.Fatalf("passed:\n%s", r.out.String())
+		}
+		r.wantProc(t, false, runnerUnit+" has PrivatePIDs=yes")
+	})
+	t.Run("passed to the probe", func(t *testing.T) {
+		r := newRURun(t)
+		r.runnerStopped, r.hidepidMount = true, hostHidepidMount
+		r.effective["ProtectProc"] = "default"
+		r.effective["PrivatePIDs"] = "no"
+		r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		want := [][]string{{"ProtectProc=default", "PrivatePIDs=no"}}
+		if !reflect.DeepEqual(r.procProbeProps, want) {
+			t.Fatalf("probe properties %q, want %q", r.procProbeProps, want)
+		}
+	})
+}
+
+// The probe runs the binary of the unit (deps.binary), not the one that runs setup or the default install path.
+func TestProcViewProbeUsesTheUnitBinary(t *testing.T) {
+	const other = "/opt/cronhub-test/webkit-runner"
+	if other == installedBinary {
+		t.Fatal("test binary equals the installed path")
+	}
 	r := newRURun(t)
-	if err := r.check(); err != nil {
-		t.Fatalf("%v\n%s", err, r.out.String())
+	r.runnerStopped, r.hidepidMount = true, hostHidepidMount
+	r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
+	r.apply()
+	d := r.deps()
+	d.binary = other
+	var out bytes.Buffer
+	if err := runRunnerUserCheck(context.Background(), r.cfg, shippedConfigPath, d, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !strings.Contains(r.out.String(), "[note] "+launcherServiceUnit+" is not running") {
-		t.Fatalf("no note:\n%s", r.out.String())
+	if r.procProbeBinary != other || r.launcherProbeBinary != other {
+		t.Fatalf("runner probe ran %q, launcher probe ran %q, want %q", r.procProbeBinary, r.launcherProbeBinary, other)
 	}
+	// Without deps.binary the installed path is the default.
+	d.binary = ""
+	out.Reset()
+	if err := runRunnerUserCheck(context.Background(), r.cfg, shippedConfigPath, d, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if r.procProbeBinary != installedBinary || r.launcherProbeBinary != installedBinary {
+		t.Fatalf("default binary: runner %q, launcher %q, want %q", r.procProbeBinary, r.launcherProbeBinary, installedBinary)
+	}
+}
+
+// flipOnPhase2 runs the flip against a runner that is root until try-restart.
+func flipOnPhase2(r *ruRun) error {
+	r.mainUID, r.mainCapEff = "0", capsNone
+	r.apply()
+	d := r.deps()
+	r.mainUID = fmt.Sprint(r.uid)
+	r.out.Reset()
+	r.events = nil
+	r.dropIns["/fakeproc/4242/status"] = rootStatus
+	return runRunnerUserFlip(context.Background(), r.cfg, shippedConfigPath, false, false, d, &r.out)
+}
+
+// After the flip restarts the runner, the new process is measured: a hidden /proc is a failed flip.
+func TestRunnerUserFlipChecksProcViewAfterRestart(t *testing.T) {
+	t.Run("hidden after the restart", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		r.mountAfterRestart = hostHidepidMount // the new process has the host's hidepid view
+		err := flipOnPhase2(r)
+		if err == nil || !strings.Contains(err.Error(), "/proc is hidden") {
+			t.Fatalf("err %v\n%s", err, r.out.String())
+		}
+		if !strings.Contains(r.out.String(), "[FAIL] /proc: in the namespace of "+runnerUnit) {
+			t.Fatalf("no FAIL line:\n%s", r.out.String())
+		}
+	})
+	t.Run("not hidden after the restart", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount = unitFreshMount
+		if err := flipOnPhase2(r); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		if strings.Count(r.out.String(), "[PASS] /proc: not hidden from the runner user in the namespace of "+runnerUnit) != 2 {
+			t.Fatalf("want the check before and after the restart:\n%s", r.out.String())
+		}
+	})
+	t.Run("--no-restart measures nothing more", func(t *testing.T) {
+		r := newRURun(t)
+		r.mainUID = ""
+		r.dropIns["/fakeproc/4242/status"] = rootStatus
+		r.unitMount = unitFreshMount
+		if err := r.switchTo(false, true); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(r.out.String(), "namespace of "+runnerUnit); n != 1 {
+			t.Fatalf("%d runner /proc lines, want only the pre-flip check:\n%s", n, r.out.String())
+		}
+	})
 }
 
 // The runner does not run: the probe in a transient unit with the unit's own settings decides, fail closed.

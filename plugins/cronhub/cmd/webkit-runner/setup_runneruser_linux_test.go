@@ -26,30 +26,34 @@ type ruRun struct {
 	group    string
 	events   []string
 	// runtime is what lstat answers for /run/webkit-runner after systemd-tmpfiles ran (nil: it is missing).
-	runtime           fs.FileInfo
-	tmpfilesErr       error
-	probeErr          error
-	probeUID          []uint32
-	migrateErr        error
-	migrations        []bool
-	mainGroups        string // Groups: of the new main process
-	restores          int
-	stateOwner        uint32 // what lstat says owns the state directory (0: the real owner)
-	mainUID           string // Uid: of the new main process after try-restart ("" leaves the process as it was)
-	mainCapEff        string
-	effective         map[string]string // what systemd shows after the reload
-	startUID          string            // Uid: of the main process after `start`
-	foreignOwner      map[string]uint32
-	hidepidMount      string // the mount table of the shell that runs setup (/proc/self/mountinfo)
-	unitMount         string // the mount table in the runner unit's namespace (/proc/<MainPID>/mountinfo)
-	runnerStopped     bool   // MainPID 0
-	procProbe         func(props []string) (visible bool, detail string, err error)
-	procProbeProps    [][]string
-	procProbeBinary   string
-	pid1Mount         *string           // PID 1's mount table (nil: missing, the shell's decides)
-	exes              map[string]string // /proc/<pid>/exe targets; the runner and launcher run the installed binary by default
-	reloadFailures    int
-	shadow, loginDefs string // "" means the usual
+	runtime             fs.FileInfo
+	tmpfilesErr         error
+	probeErr            error
+	probeUID            []uint32
+	migrateErr          error
+	migrations          []bool
+	mainGroups          string // Groups: of the new main process
+	restores            int
+	stateOwner          uint32 // what lstat says owns the state directory (0: the real owner)
+	mainUID             string // Uid: of the new main process after try-restart ("" leaves the process as it was)
+	mainCapEff          string
+	effective           map[string]string // what systemd shows after the reload
+	startUID            string            // Uid: of the main process after `start`
+	foreignOwner        map[string]uint32
+	hidepidMount        string // the mount table of the shell that runs setup (/proc/self/mountinfo)
+	unitMount           string // the mount table in the runner unit's namespace (/proc/<MainPID>/mountinfo)
+	runnerStopped       bool   // MainPID 0
+	procProbe           func(props []string) (visible bool, detail string, err error)
+	procProbeProps      [][]string
+	procProbeBinary     string
+	mountAfterRestart   string                                                        // the unit mount table of the process that try-restart starts ("" leaves it)
+	launcherProbe       func(props []string) (visible bool, detail string, err error) // nil: visible
+	launcherProbeProps  [][]string
+	launcherProbeBinary string
+	pid1Mount           *string           // PID 1's mount table (nil: missing, the shell's decides)
+	exes                map[string]string // /proc/<pid>/exe targets; the runner and launcher run the installed binary by default
+	reloadFailures      int
+	shadow, loginDefs   string // "" means the usual
 }
 
 func newRURun(t *testing.T) *ruRun {
@@ -126,6 +130,9 @@ func (r *ruRun) deps() setupDeps {
 		}
 		r.events = append(r.events, event)
 		if args[0] == "try-restart" && args[1] == runnerUnit && r.mainUID != "" {
+			if r.mountAfterRestart != "" {
+				r.unitMount = r.mountAfterRestart
+			}
 			r.apply()
 		}
 		if args[0] == "start" && args[1] == runnerUnit && r.startUID != "" {
@@ -185,15 +192,27 @@ func (r *ruRun) deps() setupDeps {
 		}
 		return os.Readlink(path)
 	}
-	if r.procProbe != nil {
-		d.probeProc = func(_ context.Context, binary string, id runnerIdentity, props []string) (bool, string, error) {
-			r.procProbeBinary = binary
-			if id.uid != r.uid || id.gid != r.gid {
-				r.t.Fatalf("probe as %d:%d, want the runner %d:%d", id.uid, id.gid, r.uid, r.gid)
+	d.probeProc = func(_ context.Context, binary string, id runnerIdentity, props []string) (bool, string, error) {
+		if id.uid == 0 { // the launcher: root, group 0, the runner group added as a property
+			r.launcherProbeBinary = binary
+			if id.gid != 0 {
+				r.t.Fatalf("launcher probe with gid %d, want 0", id.gid)
 			}
-			r.procProbeProps = append(r.procProbeProps, props)
-			return r.procProbe(props)
+			r.launcherProbeProps = append(r.launcherProbeProps, props)
+			if r.launcherProbe != nil {
+				return r.launcherProbe(props)
+			}
+			return true, "(uid 0; /proc rw - proc proc rw)", nil
 		}
+		r.procProbeBinary = binary
+		if id.uid != r.uid || id.gid != r.gid {
+			r.t.Fatalf("probe as %d:%d, want the runner %d:%d", id.uid, id.gid, r.uid, r.gid)
+		}
+		if r.procProbe == nil {
+			return false, "", errors.New("no probe in this build")
+		}
+		r.procProbeProps = append(r.procProbeProps, props)
+		return r.procProbe(props)
 	}
 	d.migrateState = func(_ context.Context, _ config, toUser bool, _ io.Writer) error {
 		r.events = append(r.events, fmt.Sprintf("migrate-state toUser=%v", toUser))

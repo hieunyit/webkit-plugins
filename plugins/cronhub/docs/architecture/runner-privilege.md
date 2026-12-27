@@ -332,7 +332,12 @@ only root CronHub service that is always present. Root work happens only in task
   - `SO_PEERCRED` and `SO_PEERPIDFD` work for a non-root peer. The pidfd path is unchanged. The non-root runner can
     read `/proc/<helper>/cgroup` (mode 0444) **unless** `/proc` is mounted with `hidepid=1/2/invisible`. On such hosts
     it cannot authenticate helpers. The fix is the procfs `gid=` exemption or `ProcSubset=`/`ProtectProc=` review.
-    This must be detected at start and reported.
+    This must be detected at start and reported. `setup --runner-user` check (g) also measures it in the units' own
+    namespaces: the runner from `/proc/<MainPID>/mountinfo` or a `systemd-run` probe, the launcher the same way, or, while
+    the socket-activated launcher is stopped, by a probe as root with its sandbox properties, capability bounding set and
+    the runner group (fail closed). After the flip restarts the runner it measures the new process and fails the flip
+    when `/proc` is hidden (not with `--no-restart`). `PrivatePIDs=yes` (systemd 257+) on either unit fails the check:
+    the unit would see none of the other's processes.
   - **T26 (double read, kernels before 6.5).** On the launcher socket the residual becomes "a `webkit-runner` process
     inside the runner's cgroup at both reads", and that is only the runner. A reused PID owned by root reports uid 0
     and is refused once the migration window closes. For the launcher socket T26 is therefore **effectively
