@@ -1,0 +1,11 @@
+# Trees, builds and images
+cur  = origin/master 3bf995e, plugin.yaml version 0.6.0, migrations 00001-00035
+p2   = dabe590 (Phase 2 release tree), plugin.yaml version 0.6.0, migrations 00001-00030
+v0   = 336b506 (before the Phase 2 mechanism), runner only
+Webkit core for both backend images: cab60665d1f3 (the pin of 3bf995e); the p2 plugin tree compiled and ran against it unmodified
+runner-cur sha256 967cfdbec242006e... CGO_ENABLED=0 -trimpath
+runner-p2 sha256 a46aaff02a208f4b... CGO_ENABLED=0 -trimpath
+runner-v0 sha256 42456e77b59e9db5... CGO_ENABLED=0 -trimpath
+cronhub-mixed-img:cur ae463d36af6c
+cronhub-mixed-img:p2 239ea76780a1
+db: postgres:16 (--cpus 1.5), redis:7.2-alpine, replicas --cpus 1 each, runners --cpus 0.3 in debian:12 containers, cap-drop ALL + SETUID SETGID KILL, no-new-privileges, tini via docker --init, foreground (no systemd)

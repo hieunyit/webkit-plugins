@@ -1,0 +1,20 @@
+## P1 cancel (backend old p2, schema 00030): hang task on both runners
+2 attempt(s) running after 1s
+sh: 1: cannot open /proc/90/cmdline: No such file
+sh: 1: cannot open /proc/91/cmdline: No such file
+sh: 1: cannot open /proc/100/cmdline: No such file
+sh: 1: cannot open /proc/99/cmdline: No such file
+task processes before cancel: p2a=1 cura=1
+{"id":"6dd88746-2fde-4a1c-9499-18121775b801","version":4}
+
+{"id":"982acd64-3ad8-4e90-bfd1-6022ef7afb96","version":4}
+
+settled after 25s
+95f0e1fe|cura|982acd64-3ad8-4e90-bfd1-6022ef7afb96|5|cancelled|n/a|1|1|4
+95f0e1fe|p2a|6dd88746-2fde-4a1c-9499-18121775b801|5|cancelled|n/a|1|1|4
+sh: 1: cannot open /proc/112/cmdline: No such file
+sh: 1: cannot open /proc/113/cmdline: No such file
+sh: 1: cannot open /proc/120/cmdline: No such file
+sh: 1: cannot open /proc/121/cmdline: No such file
+task processes after cancel: p2a=0 cura=0
+task starts: p2a=2 cura=2

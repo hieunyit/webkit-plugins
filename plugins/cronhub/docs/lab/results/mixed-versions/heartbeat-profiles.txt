@@ -1,0 +1,8 @@
+cura|{slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1}|{"slots": 1, "max_run_seconds": 21600}
+curb|{slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1}|{"slots": 1, "max_run_seconds": 21600}
+p2a|{slots/1,long_run/1,cancel_signal/1}|{"slots": 1, "max_run_seconds": 21600}
+p2b|{slots/1,long_run/1,cancel_signal/1}|{"slots": 1, "max_run_seconds": 21600}
+p2c|{slots/1,long_run/1,cancel_signal/1}|{"slots": 1, "max_run_seconds": 21600}
+v0b|{slots/1,long_run/1}|{"slots": 1, "max_run_seconds": 21600}
+
+managed_script/1 advertised by any container runner: 0
