@@ -43,7 +43,25 @@ validation_failed` lists `errors[]` entries with a JSON `pointer` for a body
 field (for example `/schedule`) or a `parameter` for a query parameter (for
 example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
 is `503`. A holder of `cronhub:approve` may approve their own revision
-(recorded as `approval_kind: self`, audit action `cronhub.self_approve`); `self_action_forbidden` is deprecated and no longer returned since 0.6.0. The runner protocol reads only the status code of an error.
+(recorded as `approval_kind: self`, audit action `cronhub.self_approve`) unless the workspace requires a second person
+(below); `self_action_forbidden` is deprecated and no longer returned since 0.6.0. The runner protocol reads only the status code of an error.
+
+A workspace can require a second person with the setting `self_approval` (Settings tab, or `PATCH /cronhub/settings`
+with `cronhub:manage`, an elevated session, `If-Match`, `Idempotency-Key` and a reason):
+
+| `self_approval` | An independent approver is needed for |
+|---|---|
+| `allowed` (default) | nothing: authors may approve their own revision |
+| `forbidden_privileged` | a managed script; a catalog entry that a target marks as root, or that targets a machine opted in to root whose runner is too old to mark entries |
+| `forbidden` | every revision |
+
+Independent means the approver wrote neither the revision nor, for a script revision, the script version it pins. The
+server checks at approve and again at publish (`409 independent_approval_required`), so tightening also covers approved
+revisions that are not published yet; create a new revision (or roll back again) and have someone else approve it.
+Published jobs keep running. The audit entry of a settings change records `previous_self_approval` and
+`self_approval`. Limits: whoever may change the settings can loosen it again (visible in the audit trail, not
+prevented). "Runs as root" for a catalog entry is what the runner reports, checked when approving and publishing; an
+entry that turns root on the machine after publication is not re-checked (`root_new_digest` still fires).
 
 `jobs`, `runs`, `runners` and `catalog` are keyset-paginated: `page_size`
 (default 50, maximum 200), `page_token` and optional `include_total=true`; the
@@ -281,4 +299,8 @@ pilot runbook). A backlog after the upgrade drains over several 5 minute passes.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `v1.0.0` (commit `487f7e9`), the first release; it includes per-job leases (`module.JobHandler.Lease`, PR #183), the two-transaction machine request (PR #184, migration `202612291000`) and `module.NoReplayStore()` (#175). The harness checks out the same tag.
 - The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.
 - Upgrade notes (ledger retention, migration 00035): two indexes built `CONCURRENTLY` on `job_executions` (no transaction, additive). Server first; no runner change, no API change, no `plugin.yaml` change (no new approval). The first passes after the upgrade delete everything older than 30 days in batches, so expect extra write load on `cronhub.*` for the first hours on a long-lived database. The `cronhub.execution_daily` dataset now accepts at most 30 days (it was 31): a client that asks for 31 gets `out_of_range`. Rolling back to a build without the sweep is safe: the rows already deleted are gone, nothing else changes.
-- Upgrade notes (Webkit core pin `cab6066` to `v1.0.0`): no `plugin.yaml` or capability change (no new approval) and no CronHub migration. Webkit adds core migrations `202612291400`-`202612291402` (jobs and event deliveries: `unregistered_since`, wake-up trigger) and `202612291500` (`core_api.audit_append` refuses `changes` above 1 MiB): run `webkit migrate` before the new binary (Helm does it in its hook). A replica that claims a job its build does not register now puts it back instead of spending an attempt. The alert `WebkitAuditPluginPending` warns at 2 000 queued plugin audit entries; CronHub's audited writes are refused at 10 000 (the limit is not new). The other 1.0.0 changes are in the core's `docs/guides/upgrading.md`; which of them a deployment still needs depends on the core commit it runs.
+- Upgrade notes (second-person approval, migration 00036): adds `scope_settings.self_approval` with the default
+  `allowed`, so nothing changes until a workspace picks another value. No `plugin.yaml` change (no new approval) and no
+  runner change. Upgrade **every replica** before setting `forbidden_privileged` or `forbidden`: a replica of an earlier
+  build does not check it, and for the same reason rolling the application back stops the enforcement (the column stays).
+- Upgrade notes (Webkit core pin `cab6066` to `v1.0.0`): no `plugin.yaml` or capability change (no new approval) and no CronHub migration. Webkit adds core migrations `202612291400`-`202612291402` (jobs and event deliveries: `unregistered_since`, wake-up trigger) and `202612291500` (`core_api.audit_append` refuses `changes` above 1 MiB): run `webkit migrate` before the new binary (Helm does it in its hook). A replica that claims a job its build does not register now puts it back instead of spending an attempt. With the chart's PrometheusRule enabled, `WebkitAuditPluginPending` warns when more than 2 000 plugin audit entries (all plugins) stay queued for 10 minutes; CronHub's audited writes are refused at `plugins.audit_max_pending` (default 10 000 per plugin, not new). In production a `WEBKIT_KEYS_PAGE_TOKEN` under 32 bytes now refuses the start even with `config.strict=false`. The other 1.0.0 changes are in the core's `docs/guides/upgrading.md`; which of them a deployment still needs depends on the core commit it runs.

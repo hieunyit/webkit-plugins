@@ -242,6 +242,7 @@ export const RevisionScriptSchema = /* @__PURE__ */ (() =>
     slug: z.string(),
     name: z.string(),
     version_number: z.int().min(1),
+    version_created_by: z.uuid().optional(),
     interpreter: z.enum(['bash', 'sh', 'python3']),
     parameters: z.array(ScriptParameterSchema),
     archived: z.boolean(),
@@ -331,6 +332,7 @@ export const SettingsSchema = /* @__PURE__ */ (() =>
     version: z.int(),
     offline_max_seconds: z.int(),
     max_run_cap_seconds: z.int(),
+    self_approval: z.enum(['allowed', 'forbidden_privileged', 'forbidden']),
     catalog_id: z.string().nullable(),
     catalog_version: z.string().nullable(),
     policy_id: z.string().nullable(),
@@ -345,6 +347,7 @@ export const UpdateSettingsSchema = /* @__PURE__ */ (() =>
     policy_version: z.string(),
     offline_max_seconds: z.int().min(0).max(14400).optional(),
     max_run_cap_seconds: z.int().min(60).max(21600).optional(),
+    self_approval: z.enum(['allowed', 'forbidden_privileged', 'forbidden']).optional(),
     reason: z.string(),
   }))();
 

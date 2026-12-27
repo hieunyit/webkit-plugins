@@ -55,6 +55,19 @@ describe('ActionDialog', () => {
     expect(requestRaw).toHaveBeenCalledTimes(1);
   });
 
+  it('says why a publication was refused when the approval is not independent', async () => {
+    requestRaw.mockImplementation(async () => { throw problem(409, 'independent_approval_required'); });
+    const publish: ActionSpec = { title: 'Publish', target: ['Job nightly'], confirmLabel: 'DoPublish', danger: false, confirm: true, build: (reason) => ({ kind: 'publishRevision', id: 'j1', version: 4, revisionId: 'r1', reason }) };
+    const onClose = vi.fn();
+    await mount(<ActionDialog spec={publish} onClose={onClose} />);
+    await typeInto(reasonInput(), 'because');
+    await click(submit());
+    await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
+    await flush();
+    expect(document.body.textContent).toContain('cronhub:errors.independentApproval');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it.each([
     [403, 'cronhub:errors.forbidden'],
     [412, 'cronhub:errors.stale'],

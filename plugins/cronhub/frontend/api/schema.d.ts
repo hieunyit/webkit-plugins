@@ -937,7 +937,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
-            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, script_contains_secret, script_version_unchanged, script_revoked, script_archived, script_quota_exceeded, unavailable, internal, ...). self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered. */
+            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, script_contains_secret, script_version_unchanged, script_revoked, script_archived, script_quota_exceeded, independent_approval_required, unavailable, internal, ...). independent_approval_required (409, approve and publish) means the workspace setting self_approval asks for another approver. self_action_forbidden is deprecated and no longer returned since 0.6.0, but stays registered. */
             code: string;
             request_id: string;
             /** @description Present on 422 validation_failed. Each entry has a JSON pointer (body field) or a parameter (query). */
@@ -1277,6 +1277,11 @@ export interface components {
             slug: string;
             name: string;
             version_number: number;
+            /**
+             * Format: uuid
+             * @description Author of the pinned script version.
+             */
+            version_created_by?: string;
             /** @enum {string} */
             interpreter: "bash" | "sh" | "python3";
             parameters: components["schemas"]["ScriptParameter"][];
@@ -1330,6 +1335,11 @@ export interface components {
             offline_max_seconds: number;
             /** @description Largest max_run_seconds a revision may carry in this workspace (60-21600, default 21600). */
             max_run_cap_seconds: number;
+            /**
+             * @description Who may approve their own revision in this workspace: allowed (anyone holding cronhub:approve, the default), forbidden_privileged (not for a managed script or a revision that runs, or may run, as root), forbidden (never).
+             * @enum {string}
+             */
+            self_approval: "allowed" | "forbidden_privileged" | "forbidden";
             catalog_id: string | null;
             catalog_version: string | null;
             policy_id: string | null;
@@ -1343,6 +1353,11 @@ export interface components {
             offline_max_seconds?: number;
             /** @description Largest max_run_seconds a revision may carry. Lowering it never stops a running attempt; a stored revision above it can no longer be approved, published or run (409) and its scheduled and queued work ends policy_denied. */
             max_run_cap_seconds?: number;
+            /**
+             * @description Omitted keeps the current value (a new workspace starts as allowed). forbidden_privileged and forbidden ask for an approver who wrote neither the revision nor its script version, at approve and at publish; published jobs keep running. Whoever may change the settings can loosen it again; the audit entry records the old and new value.
+             * @enum {string}
+             */
+            self_approval?: "allowed" | "forbidden_privileged" | "forbidden";
             reason: string;
         };
         CreateJob: {
@@ -4550,7 +4565,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Conflict (the revision is not submitted, or already decided). self_action_forbidden is deprecated and no longer returned since 0.6.0 */
+            /** @description Conflict (the revision is not submitted, or already decided), or independent_approval_required (the workspace setting self_approval asks for an approver who wrote neither the revision nor its script version). self_action_forbidden is deprecated and no longer returned since 0.6.0 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4693,7 +4708,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict (the revision is not approved or not newer than the active one), or independent_approval_required (the stored approval does not satisfy the workspace setting self_approval) */
             409: {
                 headers: {
                     [name: string]: unknown;

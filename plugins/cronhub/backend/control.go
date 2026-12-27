@@ -48,6 +48,8 @@ type changeRequest struct {
 	// written. MaxRunCapSeconds is the workspace cap on it (settings only, 60-21600, default 21600).
 	MaxRunSeconds    *int `json:"max_run_seconds,omitempty"`
 	MaxRunCapSeconds *int `json:"max_run_cap_seconds,omitempty"`
+	// SelfApproval is the workspace choice on self-approval (settings only; control_approval.go). Absent: unchanged.
+	SelfApproval *string `json:"self_approval,omitempty"`
 	// MemoryMax is the per-job memory limit of a script revision, in bytes (backend/memory_max.go). Absent: a revise
 	// keeps the latest revision's value, a new job has none; null clears it to the machine default.
 	MemoryMax memoryField `json:"memory_max,omitzero"`
@@ -80,10 +82,12 @@ type change struct {
 	pin *scriptPin
 	// memory is the resolved memory_max of the revision (nil: the machine default): the request's value, the latest
 	// revision's for an unnamed revise, the stored one for an approval, a publication, a run or a rollback.
-	memory   *int64
-	now      time.Time
-	op       string
-	machines module.Machines
+	memory *int64
+	// selfApproval is the workspace setting, read under FOR SHARE by checkTargets.
+	selfApproval string
+	now          time.Time
+	op           string
+	machines     module.Machines
 }
 type changed struct {
 	ID       uuid.UUID          `json:"id"`
@@ -195,6 +199,9 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		}
 		if o.op == "publish" {
 			fields = append(fields, "approval_kind", "script_author_approved", "root_target_ids")
+		}
+		if o.op == "settings" {
+			fields = append(fields, "self_approval", "previous_self_approval")
 		}
 		// Script revisions (section 4.3): the account and the pinned version ride on every revision write and
 		// transition; a Manual run also records its values.

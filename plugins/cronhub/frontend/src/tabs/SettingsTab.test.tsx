@@ -54,3 +54,50 @@ describe('SettingsTab run maximum limit', () => {
     expect(apply.disabled || apply.getAttribute('aria-disabled') === 'true').toBe(true);
   });
 });
+
+const approvalSelect = () => document.body.querySelector<HTMLSelectElement>('select[aria-label="settings.approvalChoice"]');
+const button = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === label)!;
+async function renderWith(selfApproval: string, granted: string[]) {
+  state.granted = new Set(granted);
+  requestRaw.mockImplementation(async (path: string) => (path === '/cronhub/settings' ? { data: { ...settings, self_approval: selfApproval } } : { data: { items: [] } }));
+  await mountAt(<SettingsTab />, '/cronhub/settings');
+  await settle();
+}
+async function apply(value: string) {
+  await typeInto(approvalSelect()!, value);
+  await click(button('settings.applyApproval'));
+  const dialog = document.body.querySelector('[role="dialog"]')!.textContent!;
+  requestRaw.mockImplementation(async () => ({ data: { id: 's', version: 8 } }));
+  await typeInto(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!, 'rule');
+  await click(document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!);
+  await click(document.body.querySelector<HTMLButtonElement>('[data-testid="wk-confirm-submit"]')!);
+  return { dialog, call: requestRaw.mock.calls.find((c) => c[1].method === 'PATCH')! };
+}
+
+describe('SettingsTab second-person approval', () => {
+  it('explains the three choices to everyone and gives the control only to managers', async () => {
+    await renderWith('forbidden_privileged', []);
+    for (const key of ['approvalHelp_allowed', 'approvalHelp_forbidden_privileged', 'approvalHelp_forbidden', 'approvalNote']) {
+      expect(document.body.textContent).toContain(`settings.${key}`);
+    }
+    expect(approvalSelect()).toBeNull();
+  });
+
+  it('a manager tightens it: the PATCH carries self_approval with the settings version and no loosening warning', async () => {
+    await renderWith('allowed', ['cronhub:manage']);
+    expect(approvalSelect()!.value).toBe('allowed');
+    const applyButton = button('settings.applyApproval');
+    expect(applyButton.disabled || applyButton.getAttribute('aria-disabled') === 'true').toBe(true);
+    const { dialog, call } = await apply('forbidden');
+    expect(dialog).not.toContain('settings.approvalLoosened');
+    expect(call[1]).toMatchObject({ ifMatch: '"v7"', body: { self_approval: 'forbidden', reason: 'rule', catalog_id: 'backup' } });
+    expect(call[1].body.max_run_cap_seconds).toBeUndefined();
+  });
+
+  it('warns when the rule is loosened', async () => {
+    await renderWith('forbidden', ['cronhub:manage']);
+    const { dialog, call } = await apply('forbidden_privileged');
+    expect(dialog).toContain('settings.approvalLoosened');
+    expect(call[1].body.self_approval).toBe('forbidden_privileged');
+  });
+});

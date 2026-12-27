@@ -28,8 +28,10 @@ var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog
 const rootTargetColumns = `CASE WHEN r.task_kind='` + taskKindCatalog + `' THEN (SELECT coalesce(array_agg(b.runner_id ORDER BY b.runner_id),'{}')
    FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND ` + catalogRootSQL + `) END AS root_target_ids,
  CASE WHEN r.task_kind='` + taskKindCatalog + `' THEN (SELECT coalesce(array_agg(b.runner_id ORDER BY b.runner_id),'{}')
-   FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND b.profile @> '{"root":true}'::jsonb
-   AND NOT b.capabilities @> ARRAY['` + catalogRootCapability + `']) END AS root_unreported_target_ids`
+   FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND ` + rootUnreportedSQL + `) END AS root_unreported_target_ids`
+
+// rootUnreportedSQL holds when the binding b opted in to root but runs a runner that cannot mark root catalog entries.
+const rootUnreportedSQL = `b.profile @> '{"root":true}'::jsonb AND NOT b.capabilities @> ARRAY['` + catalogRootCapability + `']`
 
 const revisionStateExpr = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
       WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END)`
@@ -46,7 +48,7 @@ const jobRevisionJoins = `cronhub.job_revisions r
 // its own permission (D5). script is null for a catalog revision.
 const revisionScriptColumns = `r.task_kind,r.script_version_id,encode(r.script_digest,'hex') AS script_digest,r.run_as,r.arguments,
  CASE WHEN r.script_version_id IS NOT NULL THEN jsonb_build_object('script_id',sv_s.id,'slug',sv_s.slug,'name',sv_s.name,
-   'version_number',sv.version_number,'interpreter',sv.interpreter,'parameters',sv.parameters,
+   'version_number',sv.version_number,'version_created_by',sv.created_by,'interpreter',sv.interpreter,'parameters',sv.parameters,
    'archived',sv_s.archived_at IS NOT NULL,'revoked',EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=sv.id)) END AS script`
 
 const revisionScriptJoins = `LEFT JOIN cronhub.script_versions sv ON sv.id=r.script_version_id LEFT JOIN cronhub.scripts sv_s ON sv_s.id=sv.script_id`

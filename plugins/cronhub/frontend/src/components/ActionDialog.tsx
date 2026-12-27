@@ -7,6 +7,7 @@ import { performAction, type CronHubAction } from '../api/actions';
 import { CRONHUB_QUERY_ROOT, useCronHubApi, type Mutation } from '../api/client';
 import { useCronHubMutation } from '../api/useCronHubMutation';
 import { reasonFormSchema, type ReasonValues } from '../lib/validation';
+import { approvalBlocked } from '../lib/rules';
 import { argumentIssues, isRoot, manualParameters, scriptWriteProblems, toArguments, type ArgumentDraft, type ArgumentValues } from '../lib/scriptJobs';
 import { ScriptArguments } from './ScriptArguments';
 import { ScriptReview } from './ScriptReview';
@@ -74,6 +75,22 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   const manual = manualParameters(scriptRevision?.script?.parameters);
   const issues = argumentIssues(manual, args, { root: isRoot(scriptRevision?.run_as), optional: (p) => scriptRevision?.arguments?.[p.name] !== undefined });
 
+  // Approving: what the workspace's self_approval setting would refuse is said here and not offered. The server decides.
+  const approval = spec?.approving ? spec.revision : undefined;
+  const userId = useAuth().user?.id;
+  const approvalRevision = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, approval?.jobId ?? '', approval?.revisionId ?? ''],
+    enabled: !!scopeId && !!approval,
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions/{revision}', { path: { id: approval?.jobId ?? '', revision: approval?.revisionId ?? '' }, query: { scope_id: scopeId } }),
+  });
+  const settings = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
+    enabled: !!scopeId && !!approval,
+    refetchOnMount: 'always',
+    queryFn: () => api.GET('/cronhub/settings', { query: { scope_id: scopeId } }),
+  });
+  const blocked = !!approval && approvalBlocked(settings.data?.self_approval, approvalRevision.data, userId);
+
   useEffect(() => {
     if (!spec) return;
     setStage('reason');
@@ -101,6 +118,7 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
     }
   };
   const submitReason = form.handleSubmit(async (values) => {
+    if (blocked) return;
     if (spec?.manualRun && issues.size > 0) {
       setShowIssues(true);
       return;
@@ -124,10 +142,11 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
         isDirty={form.formState.isDirty}
         submitLabel={spec.confirm ? t('common.continue') : spec.confirmLabel}
         onSubmit={submitReason}
+        submitDisabled={blocked}
         size={spec.approving || spec.manualRun ? 'lg' : undefined}
       >
         <FormErrorSummary errors={[...errors, ...(failure && stage === 'reason' ? [failure] : [])]} />
-        <TargetSummary lines={spec.target} revision={spec.revision} approving={spec.approving} inFlightJobId={spec.inFlightJobId} drain={spec.drain} />
+        <TargetSummary lines={spec.target} revision={spec.revision} approving={spec.approving} blocked={blocked} inFlightJobId={spec.inFlightJobId} drain={spec.drain} />
         {spec.manualRun && scriptRevision && (
           manual.length === 0
             ? <p className="text-sm text-[var(--wk-muted-fg)]">{t('job.script.noManualParameters')}</p>
@@ -163,12 +182,12 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   );
 }
 
-function TargetSummary({ lines, revision, approving, inFlightJobId, drain }: { lines: string[]; revision?: { jobId: string; revisionId: string; activeRevisionId?: string | null }; approving?: boolean; inFlightJobId?: string; drain?: { jobId: string; activeRevisionId: string | null; local: boolean } }) {
+function TargetSummary({ lines, revision, approving, blocked, inFlightJobId, drain }: { lines: string[]; revision?: { jobId: string; revisionId: string; activeRevisionId?: string | null }; approving?: boolean; blocked?: boolean; inFlightJobId?: string; drain?: { jobId: string; activeRevisionId: string | null; local: boolean } }) {
   const { t } = useTranslation('cronhub');
   return (
     <section aria-label={t('common.target')} className="space-y-1 rounded-[var(--wk-r-2)] bg-[var(--wk-subtle)] p-3 text-sm">
       {lines.map((line) => <p key={line}>{line}</p>)}
-      {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} activeRevisionId={revision.activeRevisionId} approving={approving} />}
+      {revision && <RevisionSummary jobId={revision.jobId} revisionId={revision.revisionId} activeRevisionId={revision.activeRevisionId} approving={approving} blocked={blocked} />}
       {drain?.activeRevisionId && <DrainNotes jobId={drain.jobId} revisionId={drain.activeRevisionId} local={drain.local} />}
       {inFlightJobId && <InFlightRuns jobId={inFlightJobId} />}
     </section>
@@ -176,7 +195,7 @@ function TargetSummary({ lines, revision, approving, inFlightJobId, drain }: { l
 }
 
 /** Reads the exact revision an approve/publish will act on (it is immutable) and states what it contains. */
-function RevisionSummary({ jobId, revisionId, activeRevisionId, approving }: { jobId: string; revisionId: string; activeRevisionId?: string | null; approving?: boolean }) {
+function RevisionSummary({ jobId, revisionId, activeRevisionId, approving, blocked }: { jobId: string; revisionId: string; activeRevisionId?: string | null; approving?: boolean; blocked?: boolean }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const api = useCronHubApi();
@@ -204,7 +223,8 @@ function RevisionSummary({ jobId, revisionId, activeRevisionId, approving }: { j
       <p>{t('job.maxRunLine', { duration: formatDuration(r.max_run_seconds, t) })}</p>
       {r.task_kind === 'script' && <p data-testid="memory-line">{t('job.memoryLine', { size: typeof r.memory_max === 'number' ? formatMemory(r.memory_max) : t('job.memoryDefault') })}</p>}
       <p>{t('job.policyLine', { policy: r.concurrency_policy === 'parallel' ? t('job.policyParallelCount', { count: r.max_parallel }) : t(`job.policyName.${r.concurrency_policy}`) })}</p>
-      {approving && userId && r.created_by === userId && (
+      {blocked && <Alert variant="warning" data-testid="independent-approver-required">{t('job.independentRequired')}</Alert>}
+      {approving && !blocked && userId && r.created_by === userId && (
         <Alert variant="warning" data-testid="self-approval-notice">{t('job.selfApprovalNotice')}</Alert>
       )}
     </>

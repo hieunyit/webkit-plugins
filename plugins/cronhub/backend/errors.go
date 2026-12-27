@@ -31,6 +31,9 @@ const (
 	codeScriptRevoked   = "script_revoked"
 	codeScriptArchived  = "script_archived"
 	codeScriptQuota     = "script_quota_exceeded"
+
+	// The workspace setting self_approval asks for a second person (approve and publish).
+	codeIndependentApproval = "independent_approval_required"
 )
 
 func init() {
@@ -44,6 +47,7 @@ func init() {
 	apierr.Register(codeScriptRevoked, http.StatusConflict, "The script version is revoked")
 	apierr.Register(codeScriptArchived, http.StatusConflict, "The script is archived")
 	apierr.Register(codeScriptQuota, http.StatusConflict, "The workspace script quota is exhausted")
+	apierr.Register(codeIndependentApproval, http.StatusConflict, "This workspace requires an independent approver")
 }
 
 // errIdempotencyReused marks an Idempotency-Key replayed with a different request fingerprint.
