@@ -1,0 +1,8 @@
+400 /cronhub/runs?limit=200 {"code":"invalid_request","detail":"Unsupported filter parameter \"limit\"","instance":"/api/v1/cronhub/runs","request_id":"01a2b657-2409-7255-84e8-04
+200 /cronhub/overview {"runners":{"online":6,"offline":0,"unknown":0,"disabled":0},"incidents":{"acknowledged":0,"open_warning":0,"open_critical":2},"generated_at":"2026-12
+200 /cronhub/dashboard {"jobs":7,"failed":4,"queued":0,"runners":6,"running":0,"succeeded":52,"scheduler_checked_at":null}
+200 /cronhub/runners {"items":[{"id":"4d5f026b-3278-4376-82a4-c37a2a6be47f","env":"dev","name":"cura","enabled":true,"profile":{"slots":1,"max_run_seconds":21600},"version
+200 /cronhub/incidents {"items":[{"id":"6380d877-7dc3-4163-87db-15416dc55e33","env":"dev","kind":"attempt_failed","detail":{"attempt_id":"40a3d2b5-9556-4dbd-8d61-820a0f2a579
+200 /cronhub/calendar?from=2026-12-27T00:00:00Z&to=2026-12-28T00:00:00Z {"from":"2026-12-27T00:00:00Z","until":"2027-01-03T00:00:00Z","jobs":[],"jobs_truncated":false,"items":[],"has_more":false}
+runs listed: 0
+Counter()

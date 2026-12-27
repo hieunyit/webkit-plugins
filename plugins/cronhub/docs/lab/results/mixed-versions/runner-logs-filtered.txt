@@ -1,0 +1,68 @@
+== runner p2a
+      1 06:55:15 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 06:55:15 catalog model: in_process (execution.catalog_exec)
+      1 06:56:48 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+      1 07:03:26 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:03:26 catalog model: in_process (execution.catalog_exec)
+      1 07:04:16 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:16 catalog model: in_process (execution.catalog_exec)
+      1 07:04:35 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:35 catalog model: in_process (execution.catalog_exec)
+      1 07:04:55 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:55 catalog model: in_process (execution.catalog_exec)
+      1 07:05:36 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+      1 07:08:16 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:08:16 catalog model: in_process (execution.catalog_exec)
+      1 07:08:17 server permanently rejected the result for attempt <id> with status 409; dropping it (audit copy kept in rejected/)
+      1 07:09:22 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:22 catalog model: in_process (execution.catalog_exec)
+      1 07:10:22 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+== runner cura
+      1 06:55:18 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 06:55:18 catalog model: in_process (execution.catalog_exec)
+      1 06:55:18 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+      1 06:56:48 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+      1 07:03:29 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:03:29 catalog model: in_process (execution.catalog_exec)
+      1 07:03:29 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+      1 07:04:16 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:16 catalog model: in_process (execution.catalog_exec)
+      1 07:04:36 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:36 catalog model: in_process (execution.catalog_exec)
+      1 07:04:37 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+      1 07:04:55 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:55 catalog model: in_process (execution.catalog_exec)
+      1 07:05:36 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+      1 07:08:17 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:08:17 catalog model: in_process (execution.catalog_exec)
+      1 07:08:17 server permanently rejected the result for attempt <id> with status 409; dropping it (audit copy kept in rejected/)
+      1 07:09:22 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:22 catalog model: in_process (execution.catalog_exec)
+      1 07:10:23 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+== runner p2b
+      1 07:04:59 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:04:59 catalog model: in_process (execution.catalog_exec)
+      1 07:08:17 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:08:17 catalog model: in_process (execution.catalog_exec)
+      1 07:09:22 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:22 catalog model: in_process (execution.catalog_exec)
+      1 07:09:30 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:30 catalog model: in_process (execution.catalog_exec)
+      1 07:10:22 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+== runner curb
+      1 07:05:02 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:05:02 catalog model: in_process (execution.catalog_exec)
+      1 07:08:17 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:08:17 catalog model: in_process (execution.catalog_exec)
+      1 07:09:22 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:22 catalog model: in_process (execution.catalog_exec)
+      1 07:10:23 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+== runner v0b
+      1 07:05:04 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:08:18 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:23 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:34 catalog model: in_process; catalog entries run in the runner's own cgroup
+== runner p2c
+      1 07:09:19 catalog model: in_process; catalog entries run in the runner's own cgroup
+      1 07:09:19 catalog model: in_process (execution.catalog_exec)
+      1 07:10:22 stopping the task of attempt <id>: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)

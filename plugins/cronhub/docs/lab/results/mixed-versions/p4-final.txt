@@ -1,0 +1,28 @@
+## P4 old replica retired: only the current replica serves; every runner re-routed to it
+NULL runner_id attempts left by the p2 replica (00033 not rerun): 23 of 48
+NULL by status: succeeded=19 failed=2 cancelled=2 
+ Container cronhub-mixed-s1-webkit-old-1 Stopped 
+enrolled p2 runner p2c against the current backend alone; heartbeat ages: cura=6s curb=5s p2a=5s p2b=6s p2c=9s v0b=5s 
+## P4 renewal against the current backend: p2 runner, v0 runner
+renewal p2b: generation 5 -> 9 after 0s; file expires_at now: "expires_at":"2026-12-28T07:09:30Z"; server expires_at: 2026-12-28 07:09:30+00
+renewal v0b: generation 7 -> 10 after 0s; file expires_at now: "expires_at":"2026-12-28T07:09:34Z"; server expires_at: 2026-12-28 07:09:34+00
+settled after 1s
+settled after 1s
+jfin: 12 succeeded of 12
+## P4 cancel on the current backend for every runner version (p2, v0, current)
+6 attempt(s) running after 1s
+6 attempt(s) cancelled after 30s
+   cura cancelled
+   curb cancelled
+   p2a cancelled
+   p2b cancelled
+   p2c cancelled
+   v0b cancelled
+   task processes in p2a: 0
+   task processes in cura: 0
+   task processes in p2b: 0
+   task processes in curb: 0
+   task processes in v0b: 0
+   task processes in p2c: 0
+NULL runner_id attempts at the end: 23 of 66; open attempts: 0
+DONE

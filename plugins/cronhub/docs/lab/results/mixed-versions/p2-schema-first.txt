@@ -1,0 +1,11 @@
+## P2 rolling upgrade step 1: schema first (migrate with the current image while the p2 replica keeps serving)
+before: max migration 30, attempts 8
+migrations applied
+migrate took 3 s
+after: max migration 35; runner_id column: 1; NULL runner_id attempts (backfilled by 00032/00033): 0 of 8; invalid indexes: 0; attempts_open_by_runner: 1
+## P2 old (p2) replica serving on the migrated schema: run j1 on both runners
+settled after 1s
+3495a60c|cura|df6cb81a-a6a7-4836-b6ed-a577307b9871|4|succeeded||1|1|3
+3495a60c|p2a|9f065404-3e32-4d8c-baf1-1a1077be7c36|4|succeeded||1|1|3
+attempts created by the p2 replica after 00032 have runner_id NULL: NULL count now 2
+heartbeats still accepted: last_seen cura|00:00:06.460014 p2a|00:00:08.896997 

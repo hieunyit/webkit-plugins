@@ -1,0 +1,6 @@
+#!/bin/dash
+# lab task: records each real start in /tmp/mix-exec.log, then either hangs (flag file) or echoes and exits.
+echo "$(date +%s) pid=$$" >> /tmp/mix-exec.log
+echo "mixed-lab-start"
+if [ -e /tmp/mix-hang ]; then exec sleep 900; fi
+echo "mixed-lab-done"

@@ -1,0 +1,8 @@
+## P1 credential renewal (backend old p2)
+renewal p2a: generation 1 -> 3 after 0s; file expires_at now: "expires_at":"2026-12-28T07:03:26Z"; server expires_at: 2026-12-28 07:03:26+00
+renewal cura: generation 2 -> 4 after 0s; file expires_at now: "expires_at":"2026-12-28T07:03:29Z"; server expires_at: 2026-12-28 07:03:29+00
+settled after 1s
+34ff18de|cura|8b11c2a6-feb0-4513-a283-cb426f3a7868|4|succeeded|n/a|1|1|3
+34ff18de|p2a|94ca5478-2eff-40a5-a184-eac677b12af7|4|succeeded|n/a|1|1|3
+d2579b23|cura|c53bcc53-31cf-48ee-ab69-831183dc718e|4|succeeded|n/a|1|1|3
+d2579b23|p2a|1f1cac41-0bbd-4af8-ab0d-6c4cd881c8df|4|succeeded|n/a|1|1|3

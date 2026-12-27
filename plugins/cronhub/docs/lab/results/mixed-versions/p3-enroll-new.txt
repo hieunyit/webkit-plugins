@@ -1,0 +1,14 @@
+## P3-5 fresh enrollment against the CURRENT backend (both replicas up): p2 runner, v0 runner (336b506), current runner
+== p2b runner log
+2026/12/27 07:04:59 catalog model: in_process (execution.catalog_exec)
+2026/12/27 07:04:59 catalog model: in_process; catalog entries run in the runner's own cgroup
+== curb runner log
+2026/12/27 07:05:02 catalog model: in_process (execution.catalog_exec)
+2026/12/27 07:05:02 catalog model: in_process; catalog entries run in the runner's own cgroup
+== v0b runner log
+2026/12/27 07:05:04 catalog model: in_process; catalog entries run in the runner's own cgroup
+cura|[{"sha256": "1672b10cfb572c5feeb0f5fd47cac1f3966b15343b60adc1d55b228b38710763", "task_id": "mix.task", "policy_id": "mix-policy", "task_version": "1.0.0", "policy_version": "1.0.0"}]|{slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1}|{"slots": 1, "max_run_seconds": 21600}
+curb|[{"sha256": "1672b10cfb572c5feeb0f5fd47cac1f3966b15343b60adc1d55b228b38710763", "task_id": "mix.task", "policy_id": "mix-policy", "task_version": "1.0.0", "policy_version": "1.0.0"}]|{slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1}|{"slots": 1, "max_run_seconds": 21600}
+p2a|[{"task_id": "mix.task", "policy_id": "mix-policy", "task_version": "1.0.0", "policy_version": "1.0.0"}]|{slots/1,long_run/1,cancel_signal/1}|{"slots": 1, "max_run_seconds": 21600}
+p2b|[{"task_id": "mix.task", "policy_id": "mix-policy", "task_version": "1.0.0", "policy_version": "1.0.0"}]|{slots/1,long_run/1,cancel_signal/1}|{"slots": 1, "max_run_seconds": 21600}
+v0b|[{"task_id": "mix.task", "policy_id": "mix-policy", "task_version": "1.0.0", "policy_version": "1.0.0"}]|{slots/1,long_run/1}|{"slots": 1, "max_run_seconds": 21600}
