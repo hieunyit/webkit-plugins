@@ -8,6 +8,8 @@ WEBKIT_MODULE="github.com/hieunyit/webkit"
 # webkit_ref_from_go_mod <plugin_root>
 # Prints the ref pinned for WEBKIT_MODULE in <plugin_root>/go.mod: the trailing
 # 12-hex commit for a pseudo-version, or the tag for a release version.
+# Pseudo-versions come as vX.0.0-<time>-<sha> (no earlier tag) and, once a tag
+# exists, as vX.Y.Z-0.<time>-<sha> or vX.Y.Z-rc1.0.<time>-<sha>.
 webkit_ref_from_go_mod() {
 	local gomod="$1/go.mod" version ref
 	if [[ ! -f "$gomod" ]]; then
@@ -26,10 +28,10 @@ webkit_ref_from_go_mod() {
 		echo "webkit-ref: $WEBKIT_MODULE is not required in $gomod" >&2
 		return 1
 	fi
-	if [[ "$version" =~ -[0-9]{14}-([0-9a-f]{12})$ ]]; then
+	if [[ "$version" =~ [-.][0-9]{14}-([0-9a-f]{12})(\+incompatible)?$ ]]; then
 		ref="${BASH_REMATCH[1]}"
-	elif [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-		ref="$version"
+	elif [[ "$version" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)(\+incompatible)?$ ]]; then
+		ref="${BASH_REMATCH[1]}"
 	else
 		echo "webkit-ref: cannot derive a Webkit ref from version '$version' in $gomod" >&2
 		return 1
@@ -75,4 +77,5 @@ webkit_fetch() {
 		fi
 	fi
 	git -C "$dir" checkout -q FETCH_HEAD
+	echo "Webkit commit: $(git -C "$dir" rev-parse HEAD)"
 }

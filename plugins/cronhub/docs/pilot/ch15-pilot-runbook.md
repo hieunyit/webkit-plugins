@@ -251,10 +251,10 @@ checklist P1).
 
 | Family | Versions | Evidence | Open |
 |---|---|---|---|
-| Ubuntu | 20.04 (systemd 245, cgroup hybrid, kernel 5.4), 22.04 (249), 24.04 (255, kernel 6.8) | container lab 19/19 each ([r3r4](../lab/r3r4-lab-2026-12-24.md)); VM lab on 20.04 | 22.04 and 24.04 not in a VM; 20.04 is cgroup hybrid: memory limit does not bound swap (4.6) |
+| Ubuntu | 20.04 (systemd 245, cgroup hybrid, kernel 5.4), 22.04 (249), 24.04 (255, kernel 6.8) | container lab 19/19 each ([r3r4](../lab/r3r4-lab-2026-12-24.md)); VM lab on 20.04 (hybrid); VM lab on 22.04.5 (cgroup v2, apt): fresh install, upgrade, rollback, reboot, renewal and mixed-version stand-in PASS, real backend NOT-RUN ([Dec 29 lab](../lab/phase3-vm-lab-2026-12-29-rocky9-jammy.md)) | 24.04 not in a VM; 22.04 has no SELinux (AppArmor: no denials seen, no CronHub profile); 20.04 is cgroup hybrid: memory limit does not bound swap (4.6) |
 | Debian | 11 (247), 12 (252) | container lab 19/19 each | no VM guest run for Debian 11 or 12 |
-| Rocky | 8 (systemd 239, cgroup v1, SELinux enforcing, kernel 4.18), 9 (252, dbus-broker) | container lab 19/19; VM lab on Rocky 8 after the PR #29 fix: 18/19 (R13 fails its coverage criterion only; 0 allowed) ([vm](../lab/vm-lab-2026-12-24.md)) | Rocky 9 not run in a VM; SELinux only the targeted policy on Rocky 8.10 with default booleans |
-| RHEL, Alma | 8, 9 | **not tested directly**; the docs treat them with Rocky ([managed-scripts.md](../architecture/managed-scripts.md) host table) | Owner decision 2026-12-25: **Rocky lab results are accepted as evidence for RHEL and Alma.** Caveat: only Rocky 8 was lab-tested with SELinux enforcing (targeted, default booleans); Rocky 9, Ubuntu 22.04 and Debian 11 had no VM run |
+| Rocky | 8 (systemd 239, cgroup v1, SELinux enforcing, kernel 4.18), 9 (252, dbus-broker) | container lab 19/19; VM lab on Rocky 8 after the PR #29 fix: 18/19 (R13 fails its coverage criterion only; 0 allowed) ([vm](../lab/vm-lab-2026-12-24.md)); VM lab on Rocky 8.10 with SELinux enforcing: runner-user flip, runs, labels and no CronHub AVC PASS ([Dec 28 lab](../lab/phase3-vm-lab-2026-12-28.md)); VM lab on Rocky 9.9 with SELinux enforcing and cgroup v2: the same proofs PASS, plus reboot and mixed-version stand-in ([Dec 29 lab](../lab/phase3-vm-lab-2026-12-29-rocky9-jammy.md)) | SELinux only the targeted policy with default booleans (dontaudit off in the lab), an unconfined service domain (the product ships no SELinux module); Rocky 9 real backend NOT-RUN in a VM |
+| RHEL, Alma | 8, 9 | **not tested directly**; the docs treat them with Rocky ([managed-scripts.md](../architecture/managed-scripts.md) host table) | Owner decision 2026-12-25: **Rocky lab results are accepted as evidence for RHEL and Alma.** Caveat: only Rocky 8.10 and Rocky 9.9 were lab-tested in a VM with SELinux enforcing (targeted, default booleans); Debian 11 had no VM run |
 
 All hosts need systemd 239 or later and `/run/dbus` (the unit does not start without it, `status=226/NAMESPACE`). A host
 without systemd (a container) runs catalog tasks only.
@@ -679,8 +679,8 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 | T11 | Several concurrent tasks can together exceed RAM (each capped at 80 %) |
 | Kill switch | Does not contain a root script already running; up to 2 s of full root |
 | Bus | Non-root task units have no D-Bus: no `systemctl` from non-root scripts |
-| SELinux / VM | Only Rocky 8.10 (targeted policy, default booleans) had a VM proof with SELinux enforcing. **No VM run for Rocky 9, Ubuntu 22.04, Ubuntu 24.04, Debian 11 or Debian 12** (container lab only); Alma and RHEL by analogy with Rocky (owner decision 2026-12-25); R13 coverage under emulation is weak |
-| Server capacity | 1 000 hosts at poll 5 s is **not releasable** on current evidence: D5, D6, R3 open (rerun4 section 9) |
+| SELinux / VM | VM proofs with SELinux enforcing exist for Rocky 8.10 ([Dec 28 lab](../lab/phase3-vm-lab-2026-12-28.md)) and Rocky 9.9, cgroup v2 ([Dec 29 lab](../lab/phase3-vm-lab-2026-12-29-rocky9-jammy.md)): targeted policy, default booleans, an unconfined service domain only, no CronHub AVC. Ubuntu 22.04.5 has a VM run on the Phase 3 tree (same Dec 29 lab; no SELinux). **Not run in a VM:** Ubuntu 24.04, Debian 11 and Debian 12 (container lab only); a Phase 3 VM against the real backend (mixed versions were a stand-in center only); the 200-run latency gate and catalog parity under the Phase 3 unit; the spool after migration; RHEL 8 `RestrictSUIDSGID`; `SocketGroup=` with a missing group. Alma and RHEL by analogy with Rocky (owner decision 2026-12-25); R13 coverage under emulation is weak. Finding F3 of the Dec 29 lab (`setup --runner-user --check` refused a plain `hidepid=2` host whose runner works) is fixed in PRs #94 and #95, not re-run in a VM |
+| Server capacity | 1 000 hosts at poll 5 s is **not releasable** on current evidence. With `limits.db_pool: 8` (E1, [report](../load/report-2026-12-27-e1-dbpool.md)) D5 and D6 were 0 in both 1 000-host runs, but R3 stayed at the limit (189 % and 200 % against 200 %) and run1000a failed D2 (99.03 %, attributed to a cold-start tick in the warm-up, not proven). With pool 4 ([rerun5](../load/report-2026-12-26-rerun5.md)) D5 and D6 failed at 1 000 hosts. Open: R3, and the cap of 64 in burst minutes (rerun4 section 9). The claim-query fix of 2026-12-29 ([report](../load/report-2026-12-29-claim-plan.md)) has no 1 000-host measurement |
 | Not measured | Rollback drill, 30-minute windows, poll 2 s, R2 growth, burst class in HA |
 
 ## 9. Exit criteria and data for the go/no-go towards 1 000 hosts
@@ -702,7 +702,8 @@ no open critical incident without an owner; one HA drill passed (if 2 replicas);
 6. Memory-policy events: OOM kills, hosts with cgroup v1 and swap.
 7. Upgrade and rollback timings, number of attempts that became `unknown` because of them.
 8. A fresh 1 000-host projection: re-run rerun4's 1 000-host profile on the fixed Webkit. Open items there: D5 (482 and 7 261),
-   D6, R3 (206-226 % against 200 %), concurrency cap in burst minutes.
+   D6, R3 (206-226 % against 200 %), concurrency cap in burst minutes. Since then, with `limits.db_pool: 8` (E1, [report](../load/report-2026-12-27-e1-dbpool.md)):
+   D5 and D6 were 0 in both 1 000-host runs; R3 was 189 % and 200 %; run1000a failed D2 (99.03 %, not proven).
 
 **Go towards 1 000 hosts only if:** the pilot exit holds; D2 holds at 99.5 % or above on real traffic; and the owner has
 a decision on the Webkit machine-request-path work (fewer round trips, rerun4 section 10 item 2) or a new approved R3
