@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # LAB ONLY (Phase 3 VM lab, docs/lab/phase3-vm-lab-2026-12-28.md): runs INSIDE a VM as root, step by step, with a REAL package manager.
 #   p3vm-proofs.sh <deb|rpm> <results-dir> STEP...
-# Steps (state persists in the guest between calls; order matters): prep install0 up1 up2 runs cgroup renew hidepid mixed reboot-pre reboot-post undo avc
+# Steps (state persists in the guest between calls; order matters): prep install0 up1 up2 runs cgroup renew mixed reboot-pre reboot-post undo avc; round 2/3: fresh reset2 f2 hidepid2 hidepid3 sandbox-probe n4
 # Needs /opt/p3vm: bin/{v0,p2,cur}, certs, r3r4, pkg/ (webkit-runner_<ver>.deb|rpm: 0.5.0 = pre-Phase-2 tree, 0.8.0 = Phase 2 tree,
 # 0.9.0 and 0.9.1 = the tree under test), and (rpm) rpm-deps/ with python3 and its dependencies.
 # The package layout is the lab's (README: /usr/local/bin/webkit-runner, /etc/systemd/system/webkit-runner.service); the postinst is the product's.
@@ -282,11 +282,11 @@ step_avc() { # dontaudit is off (semodule -DB), so stock-OS noise shows too; the
     tot=$(wc -l < "$RES/avc-all.txt")
     since=$(awk -v t="$t0" '{ match($0,/audit\(([0-9]+)/,m); if (m[1]+0 >= t) c++ } END {print c+0}' "$RES/avc-all.txt")
     awk -v t="$t0" '{ match($0,/audit\(([0-9]+)/,m); if (m[1]+0 >= t) print }' "$RES/avc-all.txt" | sed -E 's/.*denied +(\{[^}]*\}).*comm="([^"]*)".*scontext=([^ ]*) .*tclass=([^ ]*).*/\1 \2 \3 \4/' | sort | uniq -c | sort -rn > "$RES/avc-summary.txt"
-    mine=$(grep -ciE 'webkit|cronhub|launcher|unconfined_service_t|python|labctl|p3cat|task-exec|lab-center' "$RES/avc-all.txt")
+    mine=$(grep -ciE 'webkit|cronhub|launcher|unconfined_service_t|python|labctl|p3cat|task-exec|lab-center|exec.sock|var_run_t.*webkit' "$RES/avc-all.txt")
     k=$(journalctl --no-pager 2>/dev/null | grep -c 'avc:  denied')
     ausearch --input-logs -m avc,user_avc,selinux_err > "$RES/ausearch.txt" 2>&1 || true
     journalctl --no-pager -k 2>/dev/null | grep -E 'avc: +denied' > "$RES/avc-journal.txt" 2>&1 || true
-    grep -iE 'webkit|cronhub|launcher|unconfined_service_t|python|labctl|p3cat|task-exec|lab-center' "$RES/ausearch.txt" > "$RES/avc-cronhub-matches.txt" 2>&1 || true
+    grep -iE 'webkit|cronhub|launcher|unconfined_service_t|python|labctl|p3cat|task-exec|lab-center|exec.sock|var_run_t.*webkit' "$RES/ausearch.txt" > "$RES/avc-cronhub-matches.txt" 2>&1 || true
     [ "$mine" = 0 ]; record AVC $? "SELinux $(getenforce), dontaudit off (semodule -DB), auditd active; AVC/USER_AVC/SELINUX_ERR records in /var/log/audit/audit.log*: $tot, since the lab started: $since; records naming webkit|cronhub|launcher|unconfined_service_t|python|labctl|task-exec: $mine. The $since records are stock-OS inherited-state denials (siginh/rlimitinh/noatsecure of sshd, NetworkManager hooks, useradd/groupadd, net_admin of polkitd/tmpfiles): avc-summary.txt"
   else record AVC 2 "no SELinux on this guest"; fi
 }
@@ -349,7 +349,7 @@ step_hidepid2() { # F1: gid exemption with the launcher drop-in; undo removes it
   log webkit-runner setup --runner-user --config $CFG; systemctl restart webkit-runner.service; wait_runner
 }
 step_hidepid3() { # follow-up of F1-PLAIN on systemd >= 247: does the host's plain hidepid=2 reach the runner at all? Observation plus the real outcome (runs)
-  local mi_host mi_run r chk crc p
+  local mi_host mi_run r crc p
   mount -o remount,hidepid=2,gid=0 /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner; r=$(runs_ok)
   p=$(runner_pid); mi_host=$(awk '$5=="/proc"' /proc/self/mountinfo | cut -c1-200); mi_run=$(awk '$5=="/proc"' /proc/$p/mountinfo | cut -c1-200)
   webkit-runner setup --runner-user --check --config $CFG > "$RES/hidepid3-check.txt" 2>&1; crc=$?

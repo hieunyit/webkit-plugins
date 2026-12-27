@@ -19,8 +19,8 @@ Image checksums (SHA-256, from the official files): Rocky 9 `4f88f420...6d50e` (
 `PASS` = the criterion of the script held. `FAIL` = it did not (described under Findings, never fixed here). `NOT-RUN` = not attempted, with the reason.
 Evidence: `docs/lab/results/phase3/<distro>/vm-2026-12-29/boot-A|boot-B/proofs.jsonl` (the `evidence` field is the one-line evidence) plus the named files.
 (The directories `docs/lab/results/phase3/rockylinux-9` and `ubuntu-22.04` already hold the container lab; the VM evidence is in the `vm-2026-12-29`
-subdirectory so nothing there is overwritten.) Each distro was run in two boots of a fresh overlay: boot A = `prep fresh reset2 f2 hidepid2 hidepid3 n4 avc`
-(Ubuntu: without `avc`), boot B = `prep install0 up1 up2 runs cgroup renew mixed reboot-pre`, reboot, `reboot-post runs undo avc`.
+subdirectory so nothing there is overwritten.) Each distro was run in two boots of a fresh overlay: boot A = `prep fresh reset2 f2 hidepid2 n4 avc` on Rocky (then, run separately afterwards, `avc` twice more and `hidepid3`) and `prep fresh reset2 f2 hidepid2 hidepid3 n4` on Ubuntu (then `sandbox-probe`)
+boot B = `prep install0 up1 up2 runs cgroup renew mixed reboot-pre`, reboot, `reboot-post runs undo avc`.
 
 | # | Item (proof id) | Rocky 9 (v2, enforcing, dnf) | Ubuntu 22.04 (v2, apt) |
 |---|---|---|---|
@@ -29,13 +29,13 @@ subdirectory so nothing there is overwritten.) Each distro was run in two boots 
 | 3 | Phase 1 host WITH a catalog entry straight to the current tree (F2): `RESET2`, `F2-UP1`, `F2-UP2` | **PASS** (rpm rc 0, Phase 2 first, Phase 3 at the next upgrade) | **PASS** (dpkg `install ok installed`, no `half-configured`) |
 | 4 | Rollback `setup --runner-user --undo`, then package downgrade to the Phase 2 tree: `UNDO`, `DOWNGRADE` | **PASS** | **PASS** |
 | 5 | Rollback sticks across a package re-run, explicit setup lifts it (N2): `N2-STICKS`, `N2-LIFTED` | **PASS** | **PASS** |
-| 6 | cgroup v2 behaviour: `CGROUP` | **PASS** (runner and `cronhub-task-<id>.service` on `0::/system.slice/...`; a 300 MiB allocation under the 64 MiB non-root limit is killed and the attempt is `failed`; `setup --runner-user --check` rc 0) | **PASS** (same) |
-| 7 | `hidepid=2,gid=<webkit-runner gid>` (documented exemption), launcher drop-in (F1): `F1-GID-EXEMPTION`, `F1-UNDO` | **PASS** (`20-runner-group.conf` present, runs succeed, 0 `peer_refused`; `--undo` removes it) | **PASS** (same) |
+| 6 | cgroup v2 behaviour: `CGROUP` | **PASS** (runner and `cronhub-task-<id>.service` on `0::/system.slice/...`; a 300 MiB allocation under the 64 MiB non-root limit ends `failed` with `Killed` in the task log (that the kill came from the memory cgroup is inferred: there is no `oom_kill`/`memory.events` evidence); `setup --runner-user --check` rc 0) | **PASS** (same) |
+| 7 | `hidepid=2,gid=<webkit-runner gid>` (documented exemption), launcher drop-in (F1): `F1-GID-EXEMPTION`, `F1-UNDO` | **PASS** (`20-runner-group.conf` present, runs succeed, 0 `peer_refused`; `--undo` removes it; this PASS does not test `gid=` itself: no unit sees `gid=` on these distros, see F3) | **PASS** (same) |
 | 7 | Plain `hidepid=2`: runner journal names `proc_hidepid` (`F1-PLAIN`) | **FAIL** (finding F3: no runner message, the runner is not affected; `setup --runner-user --check` rc 1) | **FAIL** (finding F3, same) |
 | 7 | Plain `hidepid=2`: what happens to runs (`F1-PLAIN-NS`) | **PASS** (account, root and catalog runs `succeeded` with both services restarted under the mount) | **PASS** (same) |
 | 8 | Reboot: tmpfiles, socket and runner order, owners, container marker not triggered: `REBOOT` | **PASS** (boot id changed; tmpfiles-setup 160.6 s < launcher socket 171.7 s <= runner 350.9 s monotonic, TCG; `/run/webkit-runner` `2750 webkit-runner:root`, `exec.sock` `660 webkit-runner:root`; `systemd-detect-virt --container` `none`, `/etc/webkit-runner/container` absent; runs succeed) | **PASS** (80.1 s < 140.1 s <= 165.1 s; same owners and marker) |
 | 9 | Mixed versions, real binaries, stand-in center `lab/r3r4/fakecenter.py`: `MIXED-A` (Phase 2 root runner against the current launcher), `MIXED-B` (current runner against a Phase 2 launcher) | **PASS** both (A: account and root scripts `succeeded`; B: scripts `failed`, launcher `peer_refused detail="peer uid 994 is not 0"`, runner `connection reset by peer`) | **PASS** both (B: `peer uid 997 is not 0`) |
-| 9 | Mixed versions, runner vs the real backend | **NOT-RUN** | **NOT-RUN** |
+| 9 | Mixed versions, runner vs the real backend | **NOT-RUN** in the VM; see `docs/lab/mixed-versions-2026-12-29.md` (PR #90): a container lab, trees `3bf995e`/`dabe590`/`336b506`, finding O2 fixed in #91; its managed scripts and runner-user flip were NOT-RUN. The combination VM + Phase 3 + real backend has not been run | **NOT-RUN** (same) |
 | 10 | Credential renewal after the state went to `webkit-runner`: `RENEW` | **PASS** (generation 1 to 2, file `webkit-runner 600`, heartbeat and a script run succeed with the new certificate) | **PASS** (same) |
 | 11 | SELinux enforcing: runner-user flip, launcher, account/root/catalog runs, labels, no CronHub AVC: `RUNS-P3`, `SELINUX-LABELS`, `AVC` | **PASS** (labels below; 0 AVC records name webkit, cronhub, launcher, python, task-exec, `lab-center`; `unconfined_service_t` appears only as the label of the two services, never in a denial) | n/a (no SELinux; AppArmor see above) |
 
@@ -68,9 +68,9 @@ The counts grow with every ssh login of the harness. `avc-cronhub-matches.txt` i
 
 ## Findings
 
-### F3. `hidepid=2` on the host does not reach the runner or the launcher on systemd 249 and later: the `proc_hidepid` message and check (g) describe a situation that does not occur (low, no operational harm)
+### F3. Host `hidepid=2` does not reach the runner or the launcher (observed on systemd 249/252, kernel 5.14/5.15): the setup check (g) refuses a host that would work, so a plain-hidepid host never reaches Phase 3 by package install (medium-low, fail-closed)
 
-Where: `cmd/webkit-runner/hidepid_linux.go` (runner start-up check) and `setup --runner-user --check` check (g), both read `/proc/self/mountinfo`.
+Where: `setup --runner-user` check (g) (`runnerUserChecks`, `cmd/webkit-runner/setup_runneruser_linux.go:163`, block 267-276) is wrong: it reads `/proc/self/mountinfo` in the namespace of the operator's shell or of the postinst. The runner start-up check (`hidepid_linux.go:76-88`, reads `/proc/self/mountinfo` inside the unit's namespace) is correct. Check (g) runs in `--check` (:426) and in the flip command (:482); the postinst runs `setup --runner-user --no-restart` (`packaging/postinst:300`).
 
 Evidence: on Rocky 9 (systemd 252) and Ubuntu 22.04 (systemd 249), with the host mounted `rw,nosuid,nodev,noexec,relatime,hidepid=invisible` (kernel 5.8 and later
 print the name, not `2`; the product already matches `invisible`), the runner's own `/proc/<runner pid>/mountinfo` shows a different procfs instance
@@ -81,15 +81,15 @@ and the launcher unit, give the service a fresh procfs mount (`0:50` / `0:51`) w
 
 1. Plain host `hidepid=2` does not break the runner: all three run kinds succeed with both services restarted under the mount (`F1-PLAIN-NS`), so the runner never logs `proc_hidepid`
    and `F1-PLAIN` (which expects that message) cannot pass here. The criterion of that proof comes from Ubuntu 20.04 and Rocky 8 (systemd 245 and 239), where the unit does see the host mount.
-2. `webkit-runner setup --runner-user --check` run from the operator's shell reads the host namespace and reports `[FAIL] /proc: ... hidepid ...` rc 1 ("the machine stays on Phase 2")
-   although the runner would work: a host with plain `hidepid=2` on these distros is refused the flip by the check without need. Fail-closed and fixable by `gid=`, so low severity.
-3. The F1 fix (launcher `SupplementaryGroups=webkit-runner` drop-in) works (`F1-GID-EXEMPTION`: present, runs succeed, 0 `peer_refused`), but on these two distros this lab does not
-   show that it is necessary, because the launcher does not see the host hidepid either (no control run without the drop-in was made). The case where it is required (systemd 245 and 239) was shown in round 2.
+2. `webkit-runner setup --runner-user --check` run from the operator's shell reads the host namespace (check (g)) and reports `[FAIL] /proc: ... hidepid ...` rc 1 ("the machine stays on Phase 2")
+   although the runner would work. Because the postinst runs the same check, a Rocky 9 or Ubuntu 22.04 host with plain `hidepid=2` never moves to Phase 3 through a package install: it stays on Phase 2 (runner root). Fail-closed, not a safety defect, fixable with `gid=`; medium-low.
+3. The F1 fix (launcher `SupplementaryGroups=webkit-runner` drop-in) works (`F1-GID-EXEMPTION`: present, runs succeed, 0 `peer_refused`), but this PASS does not test `gid=` on these distros (no unit sees `gid=`: the runner is shown above, the launcher's own mountinfo was not measured directly). The drop-in is almost certainly not needed here because the launcher unit has the same two properties; this lab
+   does not show that it is necessary (no control run without the drop-in was made). The case where it is required (systemd 245 and 239) was shown in round 2.
 
 Minimal repro (Rocky 9 or Ubuntu 22.04, Phase 3 host): `mount -o remount,hidepid=2,gid=0 /proc; systemctl restart cronhub-task-launcher webkit-runner`; run any managed script
 (succeeds); `journalctl -u webkit-runner | grep proc_hidepid` (empty); `webkit-runner setup --runner-user --check` (rc 1);
 `grep ' /proc ' /proc/$(systemctl show -p MainPID --value webkit-runner)/mountinfo` (no `hidepid`). Restore with `mount -o remount,hidepid=0,gid=0 /proc`.
-Option for the product (not applied): have the check read the runner unit's namespace or say that on systemd with a private procfs it is advisory.
+Proposed fix (not applied here, a separate PR): check (g) reads `/proc/<MainPID of webkit-runner.service>/mountinfo` while the runner runs (the Phase 3 drop-in, lines 55-66, adds no namespace property); when it is not running, probe with `systemd-run --wait --pipe --uid=webkit-runner -p ProtectKernelTunables=yes -p ProtectControlGroups=yes` whether a uid 0 PID is visible in `/proc`; without systemd keep the current behaviour. `hidepid_linux.go` stays the fail-closed gate.
 
 No other product defect was found in the rows above.
 
@@ -124,7 +124,7 @@ launcher's SELinux label in `SELINUX-LABELS`, `ausearch` and journal output in `
 - **One window per fact**, no repetition for flakiness. One clean reboot, not a crash or stale `/run`.
 - **Package layout is the lab's** (the repository ships no spec or nfpm file); the postinst is the product's. 0.9.x and 1.0.x are the same binary, so each "upgrade" changes only version and scriptlet state.
 - **SELinux**: unconfined service domain only (see above); `dontaudit` off, so stock denials show. Rocky 9 `SELinux` was enforcing throughout; permissive was not tried.
-- **cgroup**: the OOM proof ends with the kernel kill (`Killed`) on both guests; the launcher's memory-limit journal line is empty in the evidence, so the `MemoryMax` path is inferred from the code, as in round 1. No swap was configured (`env.txt`).
+- **cgroup**: the OOM proof ends with the kernel kill (`Killed`) on both guests; the launcher's memory-limit journal line is empty in the evidence, so the memory-cgroup kill is inferred (only `Killed` is in the task log; no `oom_kill` or `memory.events`) and the `MemoryMax` path from the code, as in round 1. No swap was configured (`env.txt`).
 - **Ubuntu 22.04 AppArmor** was only inspected for denials (none), no CronHub profile exists. Ubuntu 22.04 `avc` has no equivalent step.
-- **Harness artefacts kept in `proofs.jsonl`**: Rocky boot A holds three `AVC` entries: the first (5 records) used `ausearch -ts`, which returned `<no matches>`; the second and third also returned `<no matches>` because `ausearch` read the pipe on stdin under ssh, not the log (fixed with `--input-logs`; the criterion rested on the `audit.log` grep, which was right in all three). The final entry is the valid one. `hidepid3-sandbox-probe.txt` on Rocky came from the same commands run by hand before the `sandbox-probe` step existed; Ubuntu's came from the step. The first in-step probe of `hidepid3` printed empty text (shell quoting), which is why the step was split.
-- **NOT-RUN, from the plan's "Still VM-only" list and not in this task's scope**: RHEL 8 `RestrictSUIDSGID`; `SocketGroup=` with a missing group; the socket restart with a running task; the 200-run latency gate and catalog parity under the Phase 3 unit; the spool after migration; Ubuntu 24.04 and Debian in a VM; the real backend.
+- **Harness artefacts kept in `proofs.jsonl`**: Rocky boot A holds three `AVC` entries: the first (5 records) used `ausearch -ts`, which returned `<no matches>`; the second and third also returned `<no matches>` because `ausearch` read the pipe on stdin under ssh, not the log (fixed with `--input-logs`; the criterion rested on the `audit.log` grep, which was right in all three). The final entry is the valid one. `hidepid3-sandbox-probe.txt` on Rocky came from the same commands run by hand before the `sandbox-probe` step existed; Ubuntu's came from the step. The `F1-PLAIN-NS` entries in both boot-A `proofs.jsonl` were produced by the script version before the step was split (its in-step probe printed empty `[-p ...: ]`), not by the committed code; the committed `hidepid3` has no probe. Rocky boot A did not run in the order listed above: the first `AVC` ran before `F1-PLAIN-NS`, and `hidepid3` was run separately afterwards. Not yet applied: the AVC grep pattern for the next run also includes `exec.sock|var_run_t.*webkit`.
+- **NOT-RUN, from the plan's "Still VM-only" list and not in this task's scope**: RHEL 8 `RestrictSUIDSGID`; `SocketGroup=` with a missing group; the socket restart with a running task; the 200-run latency gate and catalog parity under the Phase 3 unit; the spool after migration; Ubuntu 24.04 and Debian in a VM; the real backend in the VM (see row 9).
