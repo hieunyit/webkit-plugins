@@ -70,7 +70,17 @@ serving again).
 | R2 | Webkit replica RSS <= 1 GiB at 1 000 hosts; growth from end of warm-up to end of run <= 25 % (leak check) |
 | R3 | PostgreSQL CPU mean <= 200 % at 1 000 hosts (<= 60 % at 100); `pg_stat_activity` connections <= 80 % of `max_connections` |
 | R4 | No replica restart not requested by the drill (OOM, panic); no `deadlock detected` and no `lock timeout` in the PostgreSQL log |
-| R5 | Slowest statement class from `pg_stat_statements` has a mean <= 50 ms in normal load (a larger value is reported with its EXPLAIN) |
+| R5 | Owner decision 2026-12-27: among the statements that serve requests (machine API: claim, heartbeat, start/renew/check, result; UI and API routes), the top 8 by total time from `pg_stat_statements` have a mean <= 50 ms in normal load (a larger value is reported with its EXPLAIN). Excluded: statements of background jobs (the `cronhub.archive_reconcile` retention batches and renewal sweep, the prune statements of the `cronhub.incidents` pass) and of the harness (sampler, soak collector, old-history counts, the seed). Background statements are judged by R6. A statement text shared by a request and a background job (for example `endEventsSQL`, which runs from `ledger.Ingest` for the machine result API and for the dispatch reconcile) stays counted. The result column lists what was excluded (statements, total time, worst mean and max per class). `pg_stat_statements` is read at the end of the measured window, after a reset at its start, top-level statements only, rows of one text merged across roles |
+| R6-budget | Owner decision 2026-12-27: every `cronhub.archive_reconcile` pass takes <= 10.5 s (the 10 s budget plus at most one batch of about 0.5 s), from the core job log (`finished_at - started_at`); an unfinished run started more than 10.5 s before the end-of-run reconciliation also fails. Counted over the whole run (warm-up and drain included), not only the measured window |
+| R6-runs | Owner decision 2026-12-27: no `cronhub.archive_reconcile` run ended failed or cancelled, and none ran again after a failure or timeout (`core.jobs` has no timed_out status: such a run is requeued and ends succeeded with attempt > 1). Whole run, as R6-budget |
+| R6-drain | Owner decision 2026-12-27: deletion keeps up with new history: attempts finished more than 30 days ago (two counts, no per-minute scan) fall between the start and the end of the window, or are gone (end < start, or end = 0). End equal to start above zero fails. In a window shorter than 30 days nothing new ages past 30 days, so this needs a backlog (`-seed-old-attempts` or an old database); with no old attempt at either end it is NOT MEASURED, not a pass. In a longer window the count falls only if deletion is at least as fast as the creation rate of 30 days earlier |
+
+R5 classification (`cmd/cronhub-loadgen/statements.go`) is fail-closed: a statement leaves R5 only if it matches an explicit
+exclusion rule (text prefix of the normalised statement plus the job or harness component that issues it). A statement that
+matches no rule is counted as `unclassified`, so a new slow request statement cannot be hidden by a missing rule. Request rules
+only label. The database role is reported but does not classify (the collector and the loadgen use the same role as the Webkit
+application). A warning line is printed if a statement of a plugin role has a max execution time at the 10 s statement_timeout.
+Reports written before 2026-12-27 used the old definition of R5 (every statement, top 8) and are not rewritten.
 
 ## 6. High availability (2 replicas, 100 hosts, 12 minutes, one replica killed mid-burst)
 

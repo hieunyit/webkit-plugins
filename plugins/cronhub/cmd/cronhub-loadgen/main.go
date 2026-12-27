@@ -241,6 +241,7 @@ func run(ctx context.Context, c *cfg) error {
 	if d := time.Until(measureFrom); d > 0 {
 		sleepCtx(ctx, d)
 	}
+	oldStart := countOldAttempts(ctx, db) // before the reset: this scan is not part of the statements the gate reads
 	_, _ = db.Exec(ctx, `SELECT pg_stat_statements_reset()`)
 	dl0, _ := one[int64](ctx, db, `SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`)
 	sleepCtx(ctx, time.Until(measureTo))
@@ -249,6 +250,12 @@ func run(ctx context.Context, c *cfg) error {
 		stopRunners()
 		return ctx.Err()
 	}
+	// pg_stat_statements is read at the end of the window, before the drain and the reconciliation queries of this tool.
+	rawStmts, stmtErr := readStatements(context.Background(), db)
+	if stmtErr != nil {
+		logf("pg_stat_statements unavailable: %v", stmtErr)
+	}
+	oldEnd := countOldAttempts(context.Background(), db)
 	logf("window finished: pausing %d jobs and draining", len(fx.jobs))
 	<-chaosDone
 	if err = fx.pauseJobs(ctx); err != nil {
@@ -286,6 +293,8 @@ func run(ctx context.Context, c *cfg) error {
 		return fmt.Errorf("reconcile: %w", err)
 	}
 	rep.MaxLiveLeases = maxLive.Load()
+	rep.setStatements(splitStatements(rawStmts, 8))
+	rep.Retention.OldStart, rep.Retention.OldEnd = oldStart, oldEnd
 	if dl, e := one[int64](context.Background(), db, `SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`); e == nil {
 		rep.Deadlocks = dl - dl0
 	}

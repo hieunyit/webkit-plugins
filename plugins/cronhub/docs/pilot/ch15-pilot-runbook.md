@@ -139,7 +139,7 @@ Rules for the pilot:
   continuing (owner decision 2026-12-25). The lab is one host that also runs the load generator, so these are **not production
   sizing** ([thresholds.md](../load/thresholds.md)).
 - R3 is measured from the DB host's CPU monitoring (P2); production queries are in Appendix A.
-- Enable `pg_stat_statements` on the pilot database: gate R5 and the diagnosis in section 7 (playbook 6) use it.
+- Enable `pg_stat_statements` on the pilot database: gates R5 and R6 and the diagnosis in section 7 (playbook 6) use it.
 - Keep PostgreSQL logging of `deadlock detected` and lock timeouts visible (gate R4).
 - Migrations: the 0.6 migrations are additive. 00020, 00023, 00025 and 00027 build indexes `CONCURRENTLY` (no transaction).
   00024 (and 00026) take a short table lock on `cronhub.incidents` and `cronhub.incident_notify_state` to re-add their CHECK
@@ -192,7 +192,8 @@ are no pilot-specific thresholds. Latencies are client-side in the lab. In produ
 | R3 | DB CPU mean <= 60 % (100-host gate). **Accepted for the pilot at 300 hosts: 73-79 %** (above 79 %: investigate and add no hosts; **85 %: stop the rollout immediately**) | monitor, section 5; expected values per wave in 3.3 |
 | R3 connections | <= 80 % of `max_connections` | |
 | R4 | no replica restart not requested, no `deadlock detected`, no lock timeout | |
-| R5 | slowest statement class mean <= 50 ms | |
+| R5 | request-path statements (machine API, UI and API routes): top 8 by total time, mean <= 50 ms; background job statements (retention batches, incident-pass prune) and sampler/collector statements excluded; a statement text shared with a request stays counted (owner decision 2026-12-27) | |
+| R6 | retention (`cronhub.archive_reconcile`): each pass <= 10.5 s (10 s budget plus one batch), no failed, cancelled or retried pass (`core.jobs` attempt > 1), both over the whole observation, and attempts older than 30 days falling (or gone) between the start and end of the window; not measured when there is no old history (owner decision 2026-12-27) | `core.jobs` durations and status; count of `cronhub.execution_attempts` with `finished_at` older than 30 days at the start and end |
 | I1, I3, I4 | incident pass p95 <= 5 s, no seq scan on `execution_attempts`, dispatch p95 <= 10 s | rerun4 at 1 000 hosts: pass |
 
 ### 3.2 Wave table
@@ -692,7 +693,7 @@ no open critical incident without an owner; one HA drill passed (if 2 replicas);
 **Data to collect (per wave, kept in a results directory with the rerun4 layout, no secrets):**
 
 1. Commit SHAs (plugin, Webkit pin), runner version, host spec, DB spec, and distro/kernel/systemd/cgroup per host group.
-2. Per-gate pass/fail with numbers: D1, D2 (Appendix A Q1 and the Q2 `core.jobs` start-lag series), D3-D7, latency p95 by class, R1-R5, H1-H6, with
+2. Per-gate pass/fail with numbers: D1, D2 (Appendix A Q1 and the Q2 `core.jobs` start-lag series), D3-D7, latency p95 by class, R1-R6, H1-H6, with
    `NOT MEASURED` where not measured.
 3. DB: CPU as % of one core from the DB host (P2) against the estimate of 3.3, DB ms per request, commits and WAL per request, `pg_stat_statements` top groups
    (compare with rerun4 section 4), connections.
