@@ -1,0 +1,77 @@
+Webkit ref: cab60665d1f3c365026df46d9708bd38b2e1e0de (source: WEBKIT_REF override)
+Image cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-3b68de52241d already built.
+Certificate request self-signature ok
+subject=CN = webkit
+ Network cronhub-soak2-soak_default Creating 
+ Network cronhub-soak2-soak_default Creating 
+ Network cronhub-soak2-soak_default Created 
+ Network cronhub-soak2-soak_default Created 
+ Container cronhub-soak2-soak-redis-1 Creating 
+ Container cronhub-soak2-soak-mailpit-1 Creating 
+ Container cronhub-soak2-soak-db-1 Creating 
+ Container cronhub-soak2-soak-mailpit-1 Created 
+ Container cronhub-soak2-soak-redis-1 Created 
+ Container cronhub-soak2-soak-db-1 Created 
+ Container cronhub-soak2-soak-mailpit-1 Starting 
+ Container cronhub-soak2-soak-db-1 Starting 
+ Container cronhub-soak2-soak-redis-1 Starting 
+ Container cronhub-soak2-soak-mailpit-1 Started 
+ Container cronhub-soak2-soak-db-1 Started 
+ Container cronhub-soak2-soak-redis-1 Started 
+ Container cronhub-soak2-soak-db-1 Running 
+ Container cronhub-soak2-soak-redis-1 Running 
+ Container cronhub-soak2-soak-migrate-1 Creating 
+ Container cronhub-soak2-soak-migrate-1 Created 
+ Container cronhub-soak2-soak-webkit-1 Creating 
+ Container cronhub-soak2-soak-webkit-1 Created 
+ Container cronhub-soak2-soak-db-1 Waiting 
+ Container cronhub-soak2-soak-db-1 Healthy 
+ Container cronhub-soak2-soak-migrate-1 Starting 
+ Container cronhub-soak2-soak-migrate-1 Started 
+ Container cronhub-soak2-soak-migrate-1 Waiting 
+ Container cronhub-soak2-soak-db-1 Waiting 
+ Container cronhub-soak2-soak-redis-1 Waiting 
+ Container cronhub-soak2-soak-db-1 Healthy 
+ Container cronhub-soak2-soak-redis-1 Healthy 
+ Container cronhub-soak2-soak-migrate-1 Exited 
+ Container cronhub-soak2-soak-webkit-1 Starting 
+ Container cronhub-soak2-soak-webkit-1 Started 
+ Container cronhub-soak2-soak-webkit2-1 Creating 
+ Container cronhub-soak2-soak-webkit2-1 Created 
+ Container cronhub-soak2-soak-webkit2-1 Starting 
+ Container cronhub-soak2-soak-webkit2-1 Started 
+ Container cronhub-soak2-soak-webkit-run-8d616b3d17ab Creating 
+ Container cronhub-soak2-soak-webkit-run-8d616b3d17ab Created 
+ Container cronhub-soak2-soak-webkit-run-4662e773d336 Creating 
+ Container cronhub-soak2-soak-webkit-run-4662e773d336 Created 
+2026/12/26 21:03:01 chaos step 15h0m0s:restart:webkit2 is after the measured window and is skipped
+2026/12/26 21:03:01 [soak] bootstrap: 300 hosts against 2 replica(s)
+2026/12/26 21:03:04 [soak] bootstrap done in 3.0s (300 enrolled)
+2026/12/26 21:03:11 [soak] 34 jobs published
+2026/12/26 21:03:11 [soak] seed-old before: cronhub.job_executions 0
+2026/12/26 21:03:11 [soak] seed-old before: cronhub.execution_targets 0
+2026/12/26 21:03:11 [soak] seed-old before: cronhub.execution_attempts 0
+2026/12/26 21:03:11 [soak] seed-old before: cronhub.execution_events 0
+2026/12/26 21:03:11 [soak] seed-old before: cronhub.attempt_results 0
+2026/12/26 21:03:11 [soak] seed-old before: attempts finished more than 30 days ago 0
+2026/12/26 21:03:11 [soak] seed-old: 151200 attempts per day unthinned, keep 7936/10000 of the ticks to reach about 3600000
+2026/12/26 21:05:59 [soak] seed-old: day 35 done, 600777 attempts so far, 2m48s
+2026/12/26 21:08:57 [soak] seed-old: day 40 done, 1198860 attempts so far, 5m46s
+2026/12/26 21:12:13 [soak] seed-old: day 45 done, 1799166 attempts so far, 9m2s
+2026/12/26 21:15:34 [soak] seed-old: day 50 done, 2396388 attempts so far, 12m23s
+2026/12/26 21:19:31 [soak] seed-old: day 55 done, 2991225 attempts so far, 16m20s
+2026/12/26 21:25:05 [soak] seed-old: day 60 done, 3595268 attempts so far, 21m54s
+2026/12/26 21:25:09 [soak] seed-old: inserted 3595268 attempts in 21m58s (at 2026-12-26T14:25:09Z UTC)
+2026/12/26 21:25:10 [soak] seed-old after: cronhub.job_executions 1037802
+2026/12/26 21:25:10 [soak] seed-old after: cronhub.execution_targets 3498534
+2026/12/26 21:25:11 [soak] seed-old after: cronhub.execution_attempts 3497127
+2026/12/26 21:25:12 [soak] seed-old after: cronhub.execution_events 6874281
+2026/12/26 21:25:12 [soak] seed-old after: cronhub.attempt_results 3375131
+2026/12/26 21:25:13 [soak] seed-old after: attempts finished more than 30 days ago 3494967
+2026/12/26 21:25:13 [soak] measured window 14:29:00 .. 04:29:00
+2026/12/27 11:29:00 [soak] window finished: pausing 34 jobs and draining
+2026/12/27 11:30:00 [soak] drain: settled=true after 60.1s
+2026/12/27 11:32:10 [soak] done: 39 passed, 2 failed, 6 not measured; see <results>/summary.md
+2026/12/27 11:32:10 loadgen: one or more thresholds failed
+Stack still running. Remove it with:
+  CRONHUB_LOAD_IMAGE=cronhub-webkit-load:cab60665d1f3c365026df46d9708bd38b2e1e0de-3b68de52241d CRONHUB_LOAD_CERTS=<tmp>/certs WEBKIT_TEST_ROOT=<webkit-cache> docker compose --project-name cronhub-soak2-soak --project-directory <repo> -f <repo>/compose down -v --remove-orphans

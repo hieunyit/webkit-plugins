@@ -16,7 +16,10 @@ for l in _open(f"{d}/samples.jsonl"):
             if tend is None or r["t"] > tend: last = {} if tend != r["t"] else last; tend = r["t"]
         last[(r["r"]["q"], r["r"]["u"])] = r["r"]
 Wp = tend - t_from
-G = [("claim query (CronHub)", r"WITH cand AS MATERIALIZED|UPDATE cronhub\.execution_attempts a SET status='claimed'|FROM cronhub\.execution_attempts a JOIN cronhub\.execution_targets t ON t\.id=a\.target_id\s+JOIN cronhub\.job_executions e|^SELECT e\.id,t\.id,a\.id,r\.id"),
+G = [("ledger retention (archive_reconcile: candidate select, child and parent DELETEs)", r"DELETE FROM cronhub\.(execution_attempts|execution_targets|job_executions|execution_events|attempt_results|online_claims|attempt_log_chunks|attempt_lease_renewals) WHERE|SELECT c\.id, c\.created_at, \(SELECT count\(\*\) FROM cronhub\.execution_targets|SELECT id FROM cronhub\.execution_(attempts WHERE target_id|targets WHERE execution_id) = ANY"),
+     ("HARNESS retention counter (collector, once a minute)", r"SELECT \(SELECT count\(\*\) FROM cronhub\.job_executions WHERE created_at < now\(\) - interval"),
+     ("HARNESS other collectors/samplers (row counts, sizes, bloat, db stats)", r"^SELECT count\(\*\), (\$1|coalesce\(extract\(\$1 FROM now\(\)-min)|pgstatindex|pgstattuple|pg_total_relation_size\(s\.relid\)|pg_database_size|json_build_object|pg_stat_bgwriter|pg_stat_io|pg_stat_wal|pg_stat_statements"),
+     ("claim query (CronHub, read-only claim since #85)", r"^WITH mine AS MATERIALIZED|WITH cand AS MATERIALIZED|UPDATE cronhub\.execution_attempts a SET status='claimed'|FROM cronhub\.execution_attempts a JOIN cronhub\.execution_targets t ON t\.id=a\.target_id\s+JOIN cronhub\.job_executions e|^SELECT e\.id,t\.id,a\.id,r\.id"),
      ("machine_require (Webkit, incl. its nested statements)", r"machine_require"),
      ("machine proof insert (Webkit, own commit)", r"INSERT INTO core\.machine_tx_proofs"),
      ("scope provider lookup (groups_public/runners)", r"groups_public"),

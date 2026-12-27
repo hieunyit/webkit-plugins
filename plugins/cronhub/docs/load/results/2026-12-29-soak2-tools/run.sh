@@ -45,7 +45,7 @@ flog() { # <service>: follow one replica container (it survives restarts), keep 
     docker inspect $c >/dev/null 2>&1 || { [ -f "$out/.stop" ] && break; continue; }
     docker logs -f -t --since "$since" $c 2>&1 | awk -v pat="$logpat" -v keep="$out/server-logs-$svc.log" -v cnt="$out/server-logmsgs-$svc.txt" '
       { if (match($0, /"msg":"[^"]*"/)) m[substr($0, RSTART+7, RLENGTH-8)]++; else m["(no msg)"]++; n++
-        if ($0 ~ pat && $0 !~ /"msg":"http request".*"status":(200|204|304)/) print $0 >> keep; fflush(keep) }
+        if ($0 ~ pat && $0 !~ /"msg":"http request".*"status":(200|204|304)/) { print $0 >> keep; fflush(keep) } }
       END { print "# stream ended " n " lines" >> cnt; for (k in m) print m[k], k >> cnt }'
     since=$(date -u +%FT%TZ)
     [ -f "$out/.stop" ] && break
