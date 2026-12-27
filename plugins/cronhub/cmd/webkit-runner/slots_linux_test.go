@@ -147,6 +147,9 @@ func (f *fakeCentral) handler() http.HandlerFunc {
 					item := lease()
 					item["attempt_id"] = a.AttemptID
 					item["canceled"] = f.cancel[a.AttemptID]
+					// The real server adds this member for a runner that advertises cancel_signal/1, as every
+					// runner of this release does in production.
+					item["cancel_requested"] = f.cancel[a.AttemptID]
 					items = append(items, item)
 				}
 			}

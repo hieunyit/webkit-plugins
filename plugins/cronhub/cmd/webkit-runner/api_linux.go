@@ -544,13 +544,16 @@ type batchAttempt struct {
 }
 
 // attemptCheck is one answer of a batched check. Code is set (not_found) when the attempt does not exist for this
-// runner, with canceled true and no expiry.
+// runner, with canceled true and no expiry. The answer is decoded strictly, so every member the server sends must be
+// here: a server that knows cancel_signal/1 adds cancel_requested to each item for this runner, which advertises it.
 type attemptCheck struct {
 	AttemptID               string    `json:"attempt_id"`
 	Canceled                *bool     `json:"canceled"`
 	ExpiresAt               time.Time `json:"expires_at"`
 	CeilingRemainingSeconds *int      `json:"ceiling_remaining_seconds,omitempty"`
-	Code                    string    `json:"code,omitempty"`
+	// CancelRequested is accepted but not used: the periodic check stops the run on canceled, whatever the cause.
+	CancelRequested *bool  `json:"cancel_requested,omitempty"`
+	Code            string `json:"code,omitempty"`
 }
 
 // checkBatch asks for the state of every held attempt in one request (POST .../attempts/check). The answers are
