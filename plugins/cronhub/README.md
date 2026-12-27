@@ -1,5 +1,7 @@
 # CronHub
 
+**English** · [Tiếng Việt](README.vi.md)
+
 CronHub is a Webkit plugin for governed scheduled and manual jobs executed by
 Linux runners. Its API-backed dashboard shows scoped runner, job, revision,
 settings, execution, and log state. The backend also retains the observations
