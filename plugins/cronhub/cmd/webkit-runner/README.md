@@ -943,7 +943,19 @@ the launcher drop-in `cronhub-task-launcher.service.d/20-runner-group.conf` (`Su
 connection with `peer_refused` (the Phase 3 VM lab, F1). The drop-in is not in the base unit because the group does not exist before
 Phase 3. A runner whose `/proc` is mounted with `hidepid` and **no** exemption for its group fails clearly: it logs `proc_hidepid: ...`,
 stays up (heartbeat and incident visible) with the catalog and scripts withheld, and `setup --runner-user --check` fails
-(`[FAIL] /proc`). If the launcher still refuses the runner, the runner logs `launcher_peer_refused: ...` once per streak, with this
+(`[FAIL] /proc`). What counts is the `/proc` **the units see**, not the operator's shell: `ProtectKernelTunables=yes` and
+`ProtectControlGroups=yes` give both units a procfs of their own without the host's `hidepid=` on systemd 247 and later with
+kernel 5.8 and later (Rocky 9, Ubuntu 22.04: plain `hidepid=2` on the host does not reach them), while on kernel 4.18 and 5.4
+(Rocky 8, Ubuntu 20.04) they see the host's mount and need `gid=`. The check therefore reads
+`/proc/$(systemctl show -p MainPID --value webkit-runner)/mountinfo` while the runner runs its binary (not the systemd helper
+of the first moments after a start, whose `/proc` is not yet the unit's), with the runner's group whatever the running process
+is, and the launcher's the same way (with root and the `webkit-runner` group) while it runs. If the unit now sets
+`ProtectProc=` or `ProcSubset=`, a not-hidden reading of the running process does not count and the probe decides. When the
+runner does not run and the shell sees `hidepid`, it starts a probe instead: `systemd-run --wait --pipe --collect
+--uid=webkit-runner --gid=webkit-runner -p ...` with the runner unit's effective `ProtectKernelTunables=`,
+`ProtectControlGroups=`, `ProtectProc=`, `ProcSubset=` and `MountAPIVFS=`, running `webkit-runner probe-proc`, which must read
+`/proc/1/status` and `/proc/1/cgroup`. A probe that cannot run fails the check (start the runner and run it again, or use
+`gid=`). Without systemd the shell's mount table decides, as before. The line says which view it measured. If the launcher still refuses the runner, the runner logs `launcher_peer_refused: ...` once per streak, with this
 hint; the launcher's journal has the detail. Apply a `gid=` change with `systemctl restart cronhub-task-launcher.service webkit-runner.service`.
 
     webkit-runner setup --runner-user --check      # report only: PASS or FAIL per check, nothing changed
@@ -955,7 +967,7 @@ hint; the launcher's journal has the detail. Apply a `gid=` change with `systemc
    entry or account uses the reserved identity; the state directory is the runner's with nothing foreign in it, checked by a
    descriptor walk that never follows or opens what the runner planted (or the default directory while the effective
    `StateDirectory=` is `webkit-runner`, which systemd then hands over at the next start; any other root-owned directory needs
-   `migrate-state --to-user` first); `/proc` is not hidden; and a **probe run as the runner user** can read `runner.json`, the CA file and every catalog
+   `migrate-state --to-user` first); `/proc` is not hidden in the runner's and the launcher's namespace (see "`/proc` and `hidepid`"); and a **probe run as the runner user** can read `runner.json`, the CA file and every catalog
    executable (a read as root would pass on files the runner cannot open). The executable check **stats** the file (found, root-owned,
    protected, executable, in a trusted directory); it does not open it. A root-only executable (`0711`, `0700`) therefore passes,
    but the runner user cannot read it to compute its catalog digest (D3): such an entry runs normally and is advertised **without a digest**.

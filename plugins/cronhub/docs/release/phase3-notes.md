@@ -77,6 +77,10 @@ first (checklist above). The digest is advisory (a compromised runner can hide i
   launcher in that group too. With plain `hidepid` (no `gid=`) the runner logs a clear `proc_hidepid` failure, stays up with the
   catalog withheld, and `setup --runner-user --check` fails. A launcher that still refuses the runner shows as
   `launcher_peer_refused` in the runner log.
+  This is about the `/proc` the units see: on systemd 247+ with kernel 5.8+ (Rocky 9, Ubuntu 22.04) `ProtectKernelTunables=`
+  and `ProtectControlGroups=` give them a procfs without the host's `hidepid=`, so plain host `hidepid=2` does not affect them,
+  and `setup --runner-user` (check (g)) measures the runner's and the launcher's namespace (or probes one with `systemd-run`)
+  instead of the operator's shell (lab finding F3).
 - **Rollback sticks.** `setup --runner-user --undo` writes `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644);
   `postinst` prints "runner-user flip skipped" and keeps the host on Phase 2 while it exists (read like the container marker: a
   regular file, no link, root-owned, not writable by others; anything else is reported and ignored). `setup --runner-user` removes it.

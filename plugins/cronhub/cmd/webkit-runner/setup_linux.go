@@ -223,6 +223,7 @@ func realSetupDeps() setupDeps {
 		tmpfilesCreate: execSystemctlTmpfiles,
 		lstat:          os.Lstat,
 		probeRunner:    probeRunnerReads,
+		probeProc:      probeProcAsRunner,
 		restoreRuntime: restoreRuntimeDir,
 		migrateState: func(_ context.Context, cfg config, toUser bool, out io.Writer) error {
 			return runMigrateState(cfg, toUser, realMigrateDeps(), out)

@@ -51,7 +51,10 @@ type setupDeps struct {
 	tmpfilesCreate func(path string) error                                                              // systemd-tmpfiles --create PATH
 	lstat          func(path string) (fs.FileInfo, error)                                               // does not follow links
 	probeRunner    func(ctx context.Context, id runnerIdentity, configPath string, out io.Writer) error // reads as the runner user
-	migrateState   func(ctx context.Context, cfg config, toUser bool, out io.Writer) error              // migrate-state
+	// probeProc runs `webkit-runner probe-proc` as the runner user in a transient unit with the given properties (check (g),
+	// setup_procview_linux.go): visible is true when /proc shows PID 1's status and cgroup there.
+	probeProc    func(ctx context.Context, id runnerIdentity, props []string) (visible bool, detail string, err error)
+	migrateState func(ctx context.Context, cfg config, toUser bool, out io.Writer) error // migrate-state
 	// restoreRuntime puts /run/webkit-runner back as it was before systemd-tmpfiles (prev nil with prevErr: it did not exist).
 	restoreRuntime func(path string, prev fs.FileInfo, prevErr error) error
 	// runnerUserDisabled is the marker that `setup --runner-user --undo` leaves and `setup --runner-user` removes

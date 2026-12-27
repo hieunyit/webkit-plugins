@@ -40,7 +40,12 @@ type ruRun struct {
 	effective         map[string]string // what systemd shows after the reload
 	startUID          string            // Uid: of the main process after `start`
 	foreignOwner      map[string]uint32
-	hidepidMount      string
+	hidepidMount      string // the mount table of the shell that runs setup (/proc/self/mountinfo)
+	unitMount         string // the mount table in the runner unit's namespace (/proc/<MainPID>/mountinfo)
+	runnerStopped     bool   // MainPID 0
+	procProbe         func(props []string) (visible bool, detail string, err error)
+	procProbeProps    [][]string
+	exes              map[string]string // /proc/<pid>/exe targets; the runner and launcher run the installed binary by default
 	reloadFailures    int
 	shadow, loginDefs string // "" means the usual
 }
@@ -85,6 +90,10 @@ func (r *ruRun) apply() {
 	}
 	r.dropIns[filepath.Join("/fakeproc", "self", "mountinfo")] = r.hidepidMount
 	r.setProp("MainPID "+runnerUnit, "4242")
+	if r.runnerStopped {
+		r.setProp("MainPID "+runnerUnit, "0")
+	}
+	r.dropIns["/fakeproc/4242/mountinfo"] = r.unitMount
 	r.dropIns["/fakeproc/4242/status"] = fmt.Sprintf("Name:\twebkit-runner\nUid:\t%s\t%s\t%s\t%s\nGroups:\t%s\nCapEff:\t%s\n", r.mainUID, r.mainUID, r.mainUID, r.mainUID, r.mainGroups, r.mainCapEff)
 	for k, v := range r.effective {
 		r.setProp(k+" "+runnerUnit, v)
@@ -161,6 +170,24 @@ func (r *ruRun) deps() setupDeps {
 		return r.probeErr
 	}
 	d.restoreRuntime = func(string, fs.FileInfo, error) error { r.restores++; return nil }
+	d.readlink = func(path string) (string, error) {
+		if target, ok := r.exes[path]; ok {
+			return target, nil
+		}
+		if path == "/fakeproc/4242/exe" || path == "/fakeproc/5151/exe" {
+			return installedBinary, nil
+		}
+		return os.Readlink(path)
+	}
+	if r.procProbe != nil {
+		d.probeProc = func(_ context.Context, id runnerIdentity, props []string) (bool, string, error) {
+			if id.uid != r.uid || id.gid != r.gid {
+				r.t.Fatalf("probe as %d:%d, want the runner %d:%d", id.uid, id.gid, r.uid, r.gid)
+			}
+			r.procProbeProps = append(r.procProbeProps, props)
+			return r.procProbe(props)
+		}
+	}
 	d.migrateState = func(_ context.Context, _ config, toUser bool, _ io.Writer) error {
 		r.events = append(r.events, fmt.Sprintf("migrate-state toUser=%v", toUser))
 		r.migrations = append(r.migrations, toUser)
@@ -307,7 +334,8 @@ func TestRunnerUserSwitchChangesNothingWhenACheckFails(t *testing.T) {
 			r.runnerIsAnotherUID()
 		},
 		"hidepid without exemption": func(r *ruRun) {
-			r.hidepidMount = "1 0 0:5 / /proc rw - proc proc rw,hidepid=2\n"
+			// The runner's namespace shows the host's mount (kernel 4.18, 5.4): the shell's view does not matter.
+			r.unitMount = "1 0 0:5 / /proc rw - proc proc rw,hidepid=2\n"
 		},
 		"probe cannot read":         func(r *ruRun) { r.probeErr = errors.New("1 path(s) unreadable") },
 		"systemctl show is failing": func(r *ruRun) { r.showErr = errors.New("no bus") },
