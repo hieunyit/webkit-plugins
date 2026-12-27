@@ -45,6 +45,8 @@ type ruRun struct {
 	runnerStopped     bool   // MainPID 0
 	procProbe         func(props []string) (visible bool, detail string, err error)
 	procProbeProps    [][]string
+	procProbeBinary   string
+	pid1Mount         *string           // PID 1's mount table (nil: missing, the shell's decides)
 	exes              map[string]string // /proc/<pid>/exe targets; the runner and launcher run the installed binary by default
 	reloadFailures    int
 	shadow, loginDefs string // "" means the usual
@@ -89,6 +91,10 @@ func (r *ruRun) apply() {
 		r.dropIns["/etc/login.defs"] = r.loginDefs
 	}
 	r.dropIns[filepath.Join("/fakeproc", "self", "mountinfo")] = r.hidepidMount
+	delete(r.dropIns, "/fakeproc/1/mountinfo")
+	if r.pid1Mount != nil {
+		r.dropIns["/fakeproc/1/mountinfo"] = *r.pid1Mount
+	}
 	r.setProp("MainPID "+runnerUnit, "4242")
 	if r.runnerStopped {
 		r.setProp("MainPID "+runnerUnit, "0")
@@ -180,7 +186,8 @@ func (r *ruRun) deps() setupDeps {
 		return os.Readlink(path)
 	}
 	if r.procProbe != nil {
-		d.probeProc = func(_ context.Context, id runnerIdentity, props []string) (bool, string, error) {
+		d.probeProc = func(_ context.Context, binary string, id runnerIdentity, props []string) (bool, string, error) {
+			r.procProbeBinary = binary
 			if id.uid != r.uid || id.gid != r.gid {
 				r.t.Fatalf("probe as %d:%d, want the runner %d:%d", id.uid, id.gid, r.uid, r.gid)
 			}

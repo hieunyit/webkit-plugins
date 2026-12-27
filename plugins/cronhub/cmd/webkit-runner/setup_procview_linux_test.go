@@ -62,12 +62,17 @@ func (r *ruRun) wantProc(t *testing.T, pass bool, contains ...string) {
 func TestProcViewRunnerNamespaceNotShell(t *testing.T) {
 	r := newRURun(t)
 	r.hidepidMount, r.unitMount = hostHidepidMount, unitFreshMount
+	r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994; /proc rw - proc proc rw)", nil }
 	if err := r.check(); err != nil {
 		t.Fatalf("%v\n%s", err, r.out.String())
 	}
-	r.wantProc(t, true, "namespace of "+runnerUnit+" (pid 4242)")
-	if len(r.procProbeProps) != 0 {
-		t.Fatal("probe run although the runner's namespace was read")
+	// The host's /proc has hidepid: the reading of the running process is confirmed by the probe with the current settings.
+	r.wantProc(t, true, runnerUnit+" runs (pid 4242", "transient unit")
+	if len(r.procProbeProps) != 1 {
+		t.Fatalf("probe runs %d, want 1", len(r.procProbeProps))
+	}
+	if want := r.deps().binary; r.procProbeBinary != want && !(want == "" && r.procProbeBinary == installedBinary) {
+		t.Fatalf("probe binary %q, want the unit's %q", r.procProbeBinary, want)
 	}
 	// The switch itself (postinst runs it) passes the check too.
 	r.mainUID = fmt.Sprint(r.uid)
@@ -92,6 +97,7 @@ func TestProcViewRunnerNamespaceHiddenFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRURun(t)
 			r.hidepidMount, r.unitMount = tc.shell, tc.unit
+			r.procProbe = func([]string) (bool, string, error) { return true, "visible", nil }
 			if tc.unit == "" {
 				r.unitMount = hidepidGIDMount(r.gid)
 			}
@@ -99,7 +105,7 @@ func TestProcViewRunnerNamespaceHiddenFails(t *testing.T) {
 			if (err == nil) != tc.pass {
 				t.Fatalf("err %v, want pass %v\n%s", err, tc.pass, r.out.String())
 			}
-			r.wantProc(t, tc.pass, "namespace of "+runnerUnit)
+			r.wantProc(t, tc.pass, "pid 4242")
 			if !tc.pass && !strings.Contains(r.procLines(), "gid=") {
 				t.Fatalf("no hint:\n%s", r.procLines())
 			}
@@ -159,7 +165,7 @@ func TestProcViewProbeWhenRunnerStopped(t *testing.T) {
 		if err := r.check(); err != nil {
 			t.Fatalf("%v\n%s", err, r.out.String())
 		}
-		r.wantProc(t, true, "transient unit", "this shell sees hidepid")
+		r.wantProc(t, true, "transient unit", "the host's /proc has hidepid")
 		want := [][]string{{"ProtectKernelTunables=yes", "ProtectControlGroups=yes", "ProtectProc=default"}}
 		if !reflect.DeepEqual(r.procProbeProps, want) {
 			t.Fatalf("probe properties %q, want %q", r.procProbeProps, want)
@@ -230,7 +236,7 @@ func TestProcViewProbeWhenRunnerStopped(t *testing.T) {
 		if err := r.check(); err != nil {
 			t.Fatalf("%v\n%s", err, r.out.String())
 		}
-		r.wantProc(t, true, "is not running: the mount table of this shell")
+		r.wantProc(t, true, "is not running: the host's mount table")
 	})
 	t.Run("shell clean, ProtectProc=invisible: probe", func(t *testing.T) {
 		r := newRURun(t)
@@ -272,7 +278,7 @@ func TestProcViewWithoutSystemdKeepsShellView(t *testing.T) {
 		r.hidepidMount, r.unitMount = tc.mount, unitFreshMount
 		r.showErr = errors.New("no bus")
 		_ = r.check() // other checks fail too without systemd
-		r.wantProc(t, tc.pass, "the mount table of this shell")
+		r.wantProc(t, tc.pass, "the host's mount table")
 	}
 }
 
@@ -378,7 +384,7 @@ func TestProcViewNotYetExecedProcessIsNotMeasured(t *testing.T) {
 	// A runner that runs a binary replaced by an upgrade (postinst) is measured.
 	r := newRURun(t)
 	r.exes = map[string]string{"/fakeproc/4242/exe": installedBinary + " (deleted)"}
-	r.hidepidMount, r.unitMount = hostHidepidMount, unitFreshMount
+	r.hidepidMount, r.unitMount = plainMount, unitFreshMount
 	if err := r.check(); err != nil {
 		t.Fatalf("%v\n%s", err, r.out.String())
 	}
@@ -396,12 +402,12 @@ func TestProbeProcAsRunnerReadsOutput(t *testing.T) {
 	}
 	id := runnerIdentity{ok: true, uid: 994, gid: 993}
 	stub(`echo "proc-probe: visible (uid 994; $*)"`)
-	visible, detail, err := probeProcAsRunner(context.Background(), id, []string{"ProtectKernelTunables=yes"})
-	if !visible || err != nil || !strings.Contains(detail, "--uid=994 --gid=993 -p ProtectKernelTunables=yes "+installedBinary+" probe-proc") {
+	visible, detail, err := probeProcAsRunner(context.Background(), "/opt/wr/webkit-runner", id, []string{"ProtectKernelTunables=yes"})
+	if !visible || err != nil || !strings.Contains(detail, "--uid=994 --gid=993 -p ProtectKernelTunables=yes /opt/wr/webkit-runner probe-proc") {
 		t.Fatalf("visible %v detail %q err %v", visible, detail, err)
 	}
 	stub(`echo "Unknown assignment: ProtectProc=default" >&2; exit 1`)
-	if visible, _, err := probeProcAsRunner(context.Background(), id, nil); visible || err == nil || !strings.Contains(err.Error(), "Unknown assignment") {
+	if visible, _, err := probeProcAsRunner(context.Background(), installedBinary, id, nil); visible || err == nil || !strings.Contains(err.Error(), "Unknown assignment") {
 		t.Fatalf("visible %v err %v", visible, err)
 	}
 }
@@ -422,4 +428,75 @@ func TestProcViewRunningButSettingsMayHideProbes(t *testing.T) {
 		t.Fatalf("probe %q", r.procProbeProps)
 	}
 	r.wantProc(t, false, "remove ProtectProc=")
+}
+
+// Review of daa6eec (reproduced on systemd 249): a drop-in with ProtectKernelTunables=no and ProtectControlGroups=no added
+// while the runner runs, with only a daemon-reload, leaves the old process on its own procfs (visible) until the restart
+// of the flip, which gives it the host's hidepid. The host has hidepid, so the probe with the current settings must pass
+// too: here it does not, and the check fails.
+func TestProcViewRunningVisibleButProbeHiddenFails(t *testing.T) {
+	r := newRURun(t)
+	r.effective["ProtectKernelTunables"] = "no"
+	r.effective["ProtectControlGroups"] = "no"
+	r.hidepidMount, r.unitMount = hostHidepidMount, unitFreshMount
+	r.procProbe = func([]string) (bool, string, error) {
+		return false, "open /proc/1/status: no such file or directory", nil
+	}
+	if err := r.check(); err == nil {
+		t.Fatalf("passed on the namespace of the old process:\n%s", r.out.String())
+	}
+	if len(r.procProbeProps) != 1 || !strings.Contains(strings.Join(r.procProbeProps[0], " "), "ProtectKernelTunables=no ProtectControlGroups=no") {
+		t.Fatalf("probe %q", r.procProbeProps)
+	}
+	r.wantProc(t, false, "transient unit", "/proc/1/status", "gid=")
+	// A probe that cannot run fails closed here as well.
+	r.procProbe = func([]string) (bool, string, error) { return false, "", errors.New("systemd-run: exit status 1") }
+	if err := r.check(); err == nil {
+		t.Fatalf("passed:\n%s", r.out.String())
+	}
+	r.wantProc(t, false, "runs (pid 4242", "Fail closed")
+}
+
+// The host's view is PID 1's mount table (the namespace units start from), not the shell's; the shell's only when PID 1's
+// cannot be read.
+func TestProcViewHostIsPID1MountTable(t *testing.T) {
+	hidden := hostHidepidMount
+	r := newRURun(t)
+	r.runnerStopped, r.hidepidMount, r.pid1Mount = true, plainMount, &hidden // the shell in a namespace of its own
+	r.procProbe = func([]string) (bool, string, error) {
+		return false, "open /proc/1/status: no such file or directory", nil
+	}
+	if err := r.check(); err == nil {
+		t.Fatalf("passed on the shell's view:\n%s", r.out.String())
+	}
+	if len(r.procProbeProps) != 1 {
+		t.Fatalf("probe runs %d, want 1", len(r.procProbeProps))
+	}
+	clean := plainMount
+	r = newRURun(t)
+	r.runnerStopped, r.hidepidMount, r.pid1Mount = true, hostHidepidMount, &clean
+	r.procProbe = func([]string) (bool, string, error) {
+		t.Fatal("probe although PID 1 sees no hidepid")
+		return false, "", nil
+	}
+	if err := r.check(); err != nil {
+		t.Fatalf("%v\n%s", err, r.out.String())
+	}
+	r.wantProc(t, true, "the host's mount table")
+}
+
+// Root as the runner user is refused by check (c); check (g) says nothing then.
+func TestProcViewSkipsRootIdentity(t *testing.T) {
+	var out bytes.Buffer
+	failed := 0
+	report := func(ok bool, format string, args ...any) {
+		if !ok {
+			failed++
+		}
+		fmt.Fprintf(&out, format, args...)
+	}
+	checkProcView(context.Background(), setupDeps{}, runnerIdentity{ok: true, uid: 0, gid: 0}, report, &out)
+	if failed != 0 || out.Len() != 0 {
+		t.Fatalf("check (g) for uid 0: %q", out.String())
+	}
 }

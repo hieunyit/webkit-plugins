@@ -15,7 +15,7 @@ import (
 
 // Check (g) of `setup --runner-user` (F3 of the Phase 3 VM lab): is /proc hidden from the runner and the launcher in the
 // namespace of their units? ProtectKernelTunables= and ProtectControlGroups= give a unit a procfs of its own on systemd
-// 247 and later with kernel 5.8 and later, without the host's hidepid=; on older kernels (4.18, 5.4) the unit sees the
+// 247 and later with kernel 5.8 and later, without the host's hidepid=; on a kernel older than 5.8 the unit sees the
 // host's mount. The mount table of the shell that runs setup (or of the postinst) is therefore not the runner's. The check
 // looks, in this order:
 //
@@ -23,9 +23,10 @@ import (
 //     systemd forked but has not exec'd yet is not measured, see execedUnitBinary). The Phase 3 drop-in adds no
 //     namespace property, so the Phase 2 process shows the namespace the Phase 3 one will get; the groups are the ones the
 //     runner will have (its own group only), never those of the running process (root before the switch). A process
-//     that is not hidden counts only while the unit sets no ProtectProc= or ProcSubset= (they may have been added after
-//     it started); else step 3 decides;
-//  2. when it does not run: at the shell's mount table. Not hidden there, and the unit sets no ProtectProc= or
+//     that is not hidden counts on its own only while the host's /proc (PID 1's mount table) hides nothing and the unit
+//     sets no ProtectProc= or ProcSubset=: a drop-in added after the start with only a daemon-reload (ProtectKernelTunables=no,
+//     ProtectProc=) shows only at the next start, so otherwise the probe of step 3 must pass too;
+//  2. when it does not run: at the host's mount table (PID 1's, else this shell's). Not hidden there, and the unit sets no ProtectProc= or
 //     ProcSubset=, means not hidden in the unit either (a unit's procfs never adds hidepid by itself);
 //  3. else at a probe: a transient unit (systemd-run) as the runner user with the unit's effective namespace settings
 //     reads /proc/1/status and /proc/1/cgroup, as peer_linux.go reads a helper's. Readable means visible; any failure of
@@ -123,10 +124,10 @@ func parseProcProbe(output string, runErr error) (visible bool, detail string, e
 }
 
 // probeProcAsRunner is deps.probeProc in production.
-func probeProcAsRunner(ctx context.Context, id runnerIdentity, props []string) (bool, string, error) {
+func probeProcAsRunner(ctx context.Context, binary string, id runnerIdentity, props []string) (bool, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, procProbeTimeout)
 	defer cancel()
-	argv := procProbeArgv(installedBinary, id, props)
+	argv := procProbeArgv(binary, id, props)
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -185,10 +186,14 @@ func procMountLine(mountinfo []byte) string {
 
 // checkProcView is check (g): one PASS or FAIL line for the runner, one for the launcher when it runs (else a note).
 func checkProcView(ctx context.Context, deps setupDeps, id runnerIdentity, report func(ok bool, format string, args ...any), out io.Writer) {
-	if !id.ok {
-		return
+	if !id.ok || id.uid == 0 {
+		return // check (c) fails
 	}
-	host, hostErr := deps.readFile(filepath.Join(deps.procDir, "self", "mountinfo"))
+	// The host's view: PID 1's mount table (systemd's, the namespace units start from), else this shell's.
+	host, hostErr := deps.readFile(filepath.Join(deps.procDir, "1", "mountinfo"))
+	if hostErr != nil {
+		host, hostErr = deps.readFile(filepath.Join(deps.procDir, "self", "mountinfo"))
+	}
 	hostHidden, hostWhy := false, ""
 	if hostErr == nil {
 		hostHidden, hostWhy = procHidepid(host, []uint32{id.gid})
@@ -200,30 +205,33 @@ func checkProcView(ctx context.Context, deps setupDeps, id runnerIdentity, repor
 		case hostErr != nil:
 			fmt.Fprintf(out, "  [note] cannot read the mount table, so hidepid is not checked: %v\n", hostErr)
 		case hostHidden:
-			report(false, "/proc: %s (the mount table of this shell: systemd does not tell the runner's main process: %v)", hostWhy, err)
+			report(false, "/proc: %s (the host's mount table: systemd does not tell the runner's main process: %v)", hostWhy, err)
 		default:
-			report(true, "/proc: not hidden from the runner user (the mount table of this shell)")
+			report(true, "/proc: not hidden from the runner user (the host's mount table: systemd does not tell the runner's main process)")
 		}
 		return
 	}
-	measured := false
+	measured, state := false, "is not running"
 	if running && execedUnitBinary(deps, pid) {
 		if data, err := deps.readFile(filepath.Join(deps.procDir, pid, "mountinfo")); err == nil {
 			hidden, why := procHidepid(data, []uint32{id.gid})
+			state = fmt.Sprintf("runs (pid %s, not hidden in its namespace, which may predate a drop-in)", pid)
 			switch props, err := unitProcSettings(deps, runnerUnit); {
 			case hidden:
 				measured = true
 				report(false, "/proc: in the namespace of %s (pid %s): %s", runnerUnit, pid, why)
-			case err == nil && !procSettingsMayHide(props):
+			case err == nil && !procSettingsMayHide(props) && hostErr == nil && !hostHidden:
 				measured = true
 				report(true, "/proc: not hidden from the runner user in the namespace of %s (pid %s)", runnerUnit, pid)
 			}
-			// Else the unit now sets ProtectProc= or ProcSubset= (perhaps after the process started, with only a
-			// daemon-reload), or they cannot be read: the probe with the current settings decides.
+			// Else the reading is not enough on its own: the host's /proc hides PIDs (a drop-in added after the start
+			// with only a daemon-reload, such as ProtectKernelTunables=no, would show only at the next start; the PID
+			// may also have been reused), the unit now sets ProtectProc= or ProcSubset=, or the settings cannot be read.
+			// The probe with the current settings decides.
 		}
 	}
 	if !measured {
-		checkProcViewByProbe(ctx, deps, id, hostErr, hostHidden, hostWhy, report)
+		checkProcViewByProbe(ctx, deps, id, state, hostErr, hostHidden, hostWhy, report)
 	}
 	// The launcher reads /proc/<runner pid>/cgroup (F1). After the switch it is root with the runner group.
 	switch lpid, lrunning, err := unitMainPID(deps, launcherServiceUnit); {
@@ -247,33 +255,38 @@ func checkProcView(ctx context.Context, deps setupDeps, id runnerIdentity, repor
 	}
 }
 
-// checkProcViewByProbe decides check (g) for the runner when its main process cannot be read.
-func checkProcViewByProbe(ctx context.Context, deps setupDeps, id runnerIdentity, hostErr error, hostHidden bool, hostWhy string, report func(ok bool, format string, args ...any)) {
+// checkProcViewByProbe decides check (g) for the runner when the reading of its main process does not decide alone
+// (state says why, after the unit's name).
+func checkProcViewByProbe(ctx context.Context, deps setupDeps, id runnerIdentity, state string, hostErr error, hostHidden bool, hostWhy string, report func(ok bool, format string, args ...any)) {
 	props, err := unitProcSettings(deps, runnerUnit)
 	if err != nil {
-		report(false, "/proc: %s is not running and its sandbox settings cannot be read for a probe (%v): cannot tell whether /proc hides the task helpers from it (fail closed)", runnerUnit, err)
+		report(false, "/proc: %s %s and its sandbox settings cannot be read for a probe (%v): cannot tell whether /proc hides the task helpers from it (fail closed)", runnerUnit, state, err)
 		return
 	}
 	if hostErr == nil && !hostHidden && !procSettingsMayHide(props) {
-		report(true, "/proc: not hidden from the runner user (%s is not running: the mount table of this shell, and the unit sets no ProtectProc= or ProcSubset=)", runnerUnit)
+		report(true, "/proc: not hidden from the runner user (%s %s: the host's mount table, and the unit sets no ProtectProc= or ProcSubset=)", runnerUnit, state)
 		return
 	}
 	why := "the unit's ProtectProc=/ProcSubset="
 	if hostErr != nil {
-		why = "the mount table of this shell cannot be read: " + hostErr.Error()
+		why = "the host's mount table cannot be read: " + hostErr.Error()
 	} else if hostHidden {
-		why = "this shell sees hidepid"
+		why = "the host's /proc has hidepid"
 	}
 	probe := deps.probeProc
 	if probe == nil {
-		probe = func(context.Context, runnerIdentity, []string) (bool, string, error) {
+		probe = func(context.Context, string, runnerIdentity, []string) (bool, string, error) {
 			return false, "", fmt.Errorf("no probe in this build")
 		}
 	}
-	visible, detail, err := probe(ctx, id, props)
+	binary := deps.binary
+	if binary == "" {
+		binary = installedBinary
+	}
+	visible, detail, err := probe(ctx, binary, id, props)
 	switch {
 	case err != nil:
-		report(false, "/proc: %s is not running and %s, and the probe as the %s user in a transient unit with the unit's settings (%s) failed: %v. Fail closed: start %s and run the check again, or mount /proc with gid=<the %s group id>", runnerUnit, why, runnerUserName, strings.Join(props, " "), err, runnerUnit, runnerUserName)
+		report(false, "/proc: %s %s and %s, and the probe as the %s user in a transient unit with the unit's current settings (%s) failed: %v. Fail closed: fix the probe and run the check again, or mount /proc with gid=<the %s group id>", runnerUnit, state, why, runnerUserName, strings.Join(props, " "), err, runnerUserName)
 	case !visible:
 		msg := hostWhy
 		if msg == "" {
@@ -281,6 +294,6 @@ func checkProcViewByProbe(ctx context.Context, deps setupDeps, id runnerIdentity
 		}
 		report(false, "/proc: hidden from the %s user in a transient unit with the settings of %s (%s): %s. %s", runnerUserName, runnerUnit, strings.Join(props, " "), detail, msg)
 	default:
-		report(true, "/proc: not hidden from the %s user in a transient unit with the settings of %s (%s, although %s): %s", runnerUserName, runnerUnit, strings.Join(props, " "), why, detail)
+		report(true, "/proc: not hidden from the %s user in a transient unit with the current settings of %s (%s; %s %s, and %s): %s", runnerUserName, runnerUnit, strings.Join(props, " "), runnerUnit, state, why, detail)
 	}
 }
