@@ -20,8 +20,9 @@ import (
 // The runner decodes every server reply strictly (decodeJSON: DisallowUnknownFields), by design: a member the server
 // adds must be gated by a capability the runner advertises. A runner struct that lacks a member the server sends for
 // an advertising runner therefore turns the whole reply into a bodyError. This is how a batched check lost every
-// answer once cancel_requested was missing from attemptCheck. These tests read the plugin's OpenAPI (the contract the
-// server is generated and checked against) and require every reply struct of the runner to declare every property the
+// answer once cancel_requested was missing from attemptCheck. These tests read the plugin's OpenAPI (the hand-written
+// contract the server's replies are meant to follow; server against OpenAPI is not checked mechanically, only the
+// runner against OpenAPI is) and require every reply struct of the runner to declare every property the
 // OpenAPI gives that reply.
 //
 // Not checked here: the enrollment and renewal credential replies (the credentials struct). They belong to Webkit
