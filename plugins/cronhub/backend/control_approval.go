@@ -24,8 +24,8 @@ const (
 var selfApprovalValues = []string{selfApprovalAllowed, selfApprovalForbiddenPrivileged, selfApprovalForbidden}
 
 // privilegedCatalogSQL holds when a target of the catalog revision $1 runs, or may run, its entry as root: the
-// runner marked the entry (root_target_ids), or it opted in to root and is too old to mark entries
-// (root_unreported_target_ids). The unreported case counts as root: the check fails closed.
+// runner marked the entry (root_target_ids), or it may run root work and does not mark entries
+// (root_unreported_target_ids, rootUnreportedSQL). The unreported case counts as root: the check fails closed.
 const privilegedCatalogSQL = `SELECT EXISTS(SELECT FROM cronhub.job_revisions r JOIN cronhub.runner_bindings b ON b.runner_id=ANY(r.target_ids)
  WHERE r.id=$1 AND (` + catalogRootSQL + ` OR (` + rootUnreportedSQL + `)))`
 

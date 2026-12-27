@@ -1267,7 +1267,7 @@ export interface components {
             script: components["schemas"]["RevisionScript"] | null;
             /** @description Catalog revisions: the targets whose last heartbeat marked the revision's catalog entry as running as root (tasks[].root), sorted; empty when none did. Advisory, like profile.root: the runner holds its own configuration and the center cannot verify the mark. Read from the bindings as they are now, not as they were at approval. null for a script revision (its run_as says it). */
             root_target_ids?: string[] | null;
-            /** @description Catalog revisions: the targets that opted in to root (profile.root true) but do not send the capability catalog_root/1, so their runner is too old to mark root catalog entries and the absence of a mark says nothing. null for a script revision. */
+            /** @description Catalog revisions: the targets whose profile has the root member, true or false (machines opted in to managed scripts or root), but that do not send the capability catalog_root/1, so their runner does not mark root catalog entries and the absence of a mark says nothing. null for a script revision. */
             root_unreported_target_ids?: string[] | null;
         };
         /** @description The script version a script revision pins (metadata only; the source is on the script version route with its own permission). */

@@ -708,8 +708,12 @@ changed after approval and a forged or stale advertisement.
     `runner_root_withheld` while a root job targets the runner (in §4.4, after `runner_launcher_unavailable`).
   - **Approver.** The revision reads (`GET /cronhub/jobs/{id}/revisions` and `.../{revision}`) carry, for a catalog
     revision, `root_target_ids` (targets whose last heartbeat marked the entry) and `root_unreported_target_ids`
-    (targets with `profile.root` true but without `catalog_root/1`: a runner too old to mark, where the entry may still
-    run as root). Both are null for a script revision. The approve and publish dialogs show the first with the root
+    (targets whose profile has the `root` member, true or false, but without `catalog_root/1`: a runner that does not
+    mark, where the entry may still run as root). `profile.root` says whether root scripts are offered now, not whether
+    the machine opted in: it is false while the root working directory is refused, and root catalog entries stay
+    advertised then. Only a machine opted in to managed scripts or root sends the member, and every current runner sends
+    `catalog_root/1` with it unless it stepped down for an older server. An older scripts-only machine is therefore
+    listed too, since nothing it sends tells it apart. Both are null for a script revision. The approve and publish dialogs show the first with the root
     badge and a danger notice, the second as a warning. `GET /cronhub/catalog` gains `root`. The approve,
     `self_approve` and publish audit of a catalog revision record `root_target_ids` (an empty list is a recorded "none
     reported"). These read the bindings as they are at that moment, disabled and revoked bindings included (owner
@@ -1424,7 +1428,7 @@ default role is `owner`, and super admin has it because Webkit gives super admin
 
 | Actor (the author of the revision) | Approve own revision |
 |---|---|
-| Holds `cronhub:approve` on the job's scope (default: `owner`; super admin) | Allowed. Recorded as `approval_kind = self`. |
+| Holds `cronhub:approve` on the job's scope (default: `owner`; super admin) | Allowed, unless §5.4 applies. Recorded as `approval_kind = self`. |
 | Lacks `cronhub:approve` (default: `editor`, `viewer`) | Cannot approve anything, so **`403`** from the existing permission check at the route and again in the transaction. Another user with `cronhub:approve` must approve. |
 | Any token, machine or MCP actor | Refused. `humanChange` already requires a user session. |
 
@@ -1436,7 +1440,8 @@ approved. A single owner can therefore draft, approve and publish alone. That is
 its consequence.
 
 **The stable code `self_action_forbidden` (409) becomes unreachable.** Every caller of `approve` or `reject` already
-holds `cronhub:approve`, so nobody can be refused for being the author. The code is not deleted:
+holds `cronhub:approve`, so nobody can be refused for being the author, unless §5.4 applies (it has its own code). The
+code is not deleted:
 
 - `apierr.Register` keeps it and the OpenAPI keeps it, marked *deprecated, no longer returned since 0.6.0*, so older
   clients that switch on it still compile.
@@ -1492,9 +1497,15 @@ version, whether or not that version is new to the job (stricter than the `scrip
   `409 independent_approval_required`. A new code rather than `self_action_forbidden`: the refused publisher need not be
   the author. Publish judges the stored approval by the current setting, so tightening covers approved, unpublished
   revisions. A rollback creates a new revision that needs its own approval. Published jobs are not stopped.
+- A job published before the tightening keeps running and can still be started manually with new arguments. After
+  tightening, review the published revisions with `approval_kind = self`, and also those with
+  `script_author_approved = true`, which are stored as `independent`.
 - It is changed like the other settings (`cronhub:manage`); the audit entry has the old and new value.
 - Residual: a holder of `cronhub:manage` can loosen it, approve, and tighten it again. The audit trail shows it; nothing
   prevents it. The root state of a catalog entry is the runner's claim and is not re-checked after publication.
+- Residual window: a current runner that stepped down for a server older than the slots protocol sends an empty profile
+  `{}` and probes the newer levels only every 10 minutes (and after a credential renewal). Shortly after that server is
+  upgraded, the runner's root catalog entries are neither marked nor listed as unreported.
 
 ## 6. Managed scripts (D5)
 

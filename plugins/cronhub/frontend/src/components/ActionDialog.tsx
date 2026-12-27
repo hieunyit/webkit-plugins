@@ -86,7 +86,8 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec | nul
   const settings = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
     enabled: !!scopeId && !!approval,
-    refetchOnMount: 'always',
+    // The query is mounted disabled, so only staleness makes opening the dialog read the current setting.
+    staleTime: 0,
     queryFn: () => api.GET('/cronhub/settings', { query: { scope_id: scopeId } }),
   });
   const blocked = !!approval && approvalBlocked(settings.data?.self_approval, approvalRevision.data, userId);
