@@ -260,12 +260,11 @@ request, nên đồng hồ runner và server không cần khớp nhau.
 Lệnh huỷ của người vận hành là ngoại lệ duy nhất: nó để attempt ở
 `cancel_requested`, khi đó gia hạn trả 409 `lease_lost` nhưng check trả
 `canceled`. Sau `lease_lost`, runner check một lần trước khi kill
-task. Runner công bố `cancel_signal/1`, và server biết năng lực này thêm
+task. Runner công bố `cancel_signal/1`, và server thêm
 `cancel_requested` vào phản hồi check: chỉ true khi người vận hành huỷ rõ
 ràng. Khi đó attempt kết thúc `cancelled`; nếu `cancel_requested` là false (attempt
 đã bị đối soát thành `unknown`, bị thu hồi, lease hết hạn)
-hoặc check lỗi thì kết thúc `unknown`. Server không gửi trường này
-giữ quy tắc trước: chỉ `canceled` là đủ để kết thúc `cancelled`. `lease_expired`,
+hoặc check lỗi thì kết thúc `unknown`. `lease_expired`,
 `lease_revoked` và các từ chối khác không bao giờ hỏi check. Check
 định kỳ không đổi: nó dừng lượt chạy khi có `canceled`, dù nguyên nhân nào.
 
@@ -471,11 +470,9 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   `runner will retry: heartbeat: …` và runner thử lại theo lịch thường với cùng nội dung. Chỉ 422 mới có thêm dòng
   nêu tên các trường bị từ chối, tối đa mỗi 10 phút. Nâng server trước runner, lên cùng bản hoặc mới hơn: server coi tham chiếu
   đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì.
-* **Huỷ qua check định kỳ.** Các bản build runner từ `cc7f194` tới bản sửa phản hồi check theo lô
-  không đọc được phản hồi đó từ server biết `cancel_signal/1` (nó mang `cancel_requested`): mọi
-  check theo lô bị bỏ qua, và lượt chạy bị huỷ chỉ dừng ở lần gia hạn lease kế tiếp (khoảng 40 giây). Dùng runner
-  đã có bản sửa với server như vậy. Phản hồi check theo lô mà runner không đọc được nay được ghi log, tối đa
-  mỗi 10 phút một lần.
+* **Huỷ qua check định kỳ.** Lượt chạy bị huỷ dừng ở lần check định kỳ kế tiếp (khi gặp `canceled`; phản hồi cũng
+  mang `cancel_requested`, chỉ lần check sau `lease_lost` dùng tới). Phản hồi check theo lô mà runner không đọc được
+  được ghi log, tối đa mỗi 10 phút một lần.
 * **Bus bị che.** Unit đi kèm nay che các endpoint quản lý unit của systemd
   và cấm các syscall kiểu ptrace (xem "Build và cấu hình").
   Trước khi nâng cấp:

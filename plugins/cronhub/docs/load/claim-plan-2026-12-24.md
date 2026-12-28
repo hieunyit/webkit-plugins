@@ -1,5 +1,7 @@
 # Claim query planning cost, 2026-12-24
 
+> **Historical (2026-12-28):** the claim's `long_run/1` = 3600 rule described here was removed (#108; the server no longer gates on `long_run/1`); this report is kept as the measurement record.
+
 Follow-up of CH14 rerun finding "next bottleneck 1": the runner claim statement (`claimAttempt`, `backend/control_machine.go`)
 cost 28.2 ms of planning per call at 1000 hosts (4 928 calls, 47 % of all planning time in `report-2026-12-23-rerun.md`).
 

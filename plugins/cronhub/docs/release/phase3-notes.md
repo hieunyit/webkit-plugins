@@ -45,14 +45,16 @@ the owner on 2026-12-25. Do not tag until the owner says so and every line below
 ## Ordering: server before runners
 
 1. Deploy and approve the plugin (server) release **first**. Runners advertise capabilities (`catalog_launcher/1`,
-   `catalog_digest/1`, `local_run_as/1`); a server that does not know a member refuses it with 422 `unknown_field`, and
-   the runner steps down one heartbeat level and probes again every 10 minutes. That works, but it hides the fleet-view
-   state the rollout is watched by.
+   `catalog_digest/1`, `local_run_as/1`); a server that does not know a member refuses the heartbeat, which the runner logs
+   and retries (it no longer steps down: superseded 2026-12-28, compatibility removed in #104–#108, no older deployments),
+   so the fleet view stays stale until the server is upgraded.
 2. Then upgrade runners, in the waves of the pilot runbook. Within a host the order is the one in `postinst`: setup,
    launcher restart, Phase 2 flip, user creation and Phase 3 flip, one drain probe, one runner restart.
 3. Never roll runners back below Phase 3 before `setup --runner-user --undo` (see the README).
 
 ## T13 digest baseline note
+
+> **Superseded 2026-12-28 (no older deployments):** there is no deployed server without d059be6 to protect against. The note is kept as the record of the release ordering at the time; for new installs the baseline is simply the server's behaviour.
 
 Server release d059be6 (D1) makes the first digested `code_ref` of a **root** catalog entry that the runner has already
 started as root a **silent baseline**: the digest is recorded and no incident opens. Only a **new** root entry (a first start)
