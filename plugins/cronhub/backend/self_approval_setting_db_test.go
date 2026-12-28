@@ -71,11 +71,11 @@ func (f *settingFixture) binding(runner uuid.UUID, kind string) {
 	case "root": // marks the catalog entry as root
 		entry = strings.TrimSuffix(entry, "}") + `,"root":true}`
 		capabilities = append(capabilities, catalogRootCapability)
+	case "root_off": // opted in, can mark, root not offered now (root directory refused), marks nothing
+		capabilities = append(capabilities, catalogRootCapability)
+		profile = `{"interpreters":["bash"],"accounts":["app"],"root":false}`
 	case "marks_none": // opted in to root, can mark, and did not mark this entry
 		capabilities = append(capabilities, catalogRootCapability)
-	case "unreported": // opted in to root, too old to mark entries
-	case "unreported_root_off": // opted in, too old to mark, root scripts not offered now (root directory refused)
-		profile = `{"interpreters":["bash"],"accounts":["app"],"root":false}`
 	case "no_profile": // a current runner stepped down for a server before the slots protocol
 		profile = `{}`
 	default:
@@ -133,12 +133,11 @@ func TestSelfApprovalSettingApproveMatrix(t *testing.T) {
 		privileged           bool
 	}{
 		{"script", "plain", "app", true},
-		{"root script", "unreported", runAsRoot, true},
+		{"root script", "marks_none", runAsRoot, true},
 		{"catalog", "plain", "", false},
 		{"catalog on a root machine that marks other entries", "marks_none", "", false},
 		{"root catalog", "root", "", true},
-		{"unreported root", "unreported", "", true},
-		{"unreported with root false", "unreported_root_off", "", true},
+		{"root machine with root offered but no root entry", "root_off", "", false},
 		{"empty profile", "no_profile", "", false}, // the documented window: nothing is known about root
 	}
 	for _, setting := range selfApprovalValues {
@@ -180,7 +179,7 @@ func TestSelfApprovalSettingApproveMatrix(t *testing.T) {
 func TestSelfApprovalSettingAnyRootTarget(t *testing.T) {
 	f := newSettingFixture(t)
 	f.set(selfApprovalForbiddenPrivileged)
-	for _, kind := range []string{"root", "unreported", "unreported_root_off"} {
+	for _, kind := range []string{"root"} {
 		f.binding(f.runner, "plain")
 		other := f.secondRunner(kind)
 		job, _ := f.call("create_job", f.owner, uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Slug: "fan-" + kind, CatalogID: "system-check", CatalogVersion: "1",

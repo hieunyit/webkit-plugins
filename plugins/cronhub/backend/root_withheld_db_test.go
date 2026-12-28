@@ -31,22 +31,10 @@ func offeredProfile() *runnerProfile {
 	return &runnerProfile{Accounts: []string{"backup"}, Root: &yes, Launcher: &yes, Interpreters: []string{"bash"}, ManagedScripts: &yes}
 }
 
-// legacyProfile is the heartbeat of a runner before root_withheld/1: root false says only that root is not offered.
+// legacyProfile is the heartbeat of a runner that names no reason: root false says only that root is not offered.
 func legacyProfile(launcher bool) *runnerProfile {
 	no := false
 	return &runnerProfile{Accounts: []string{"backup"}, Root: &no, Launcher: &launcher, Interpreters: []string{"bash"}}
-}
-
-// legacy turns the stored binding of each runner into a row recorded before the protocol floor: without catalog_root/1
-// and root_withheld/1. The route refuses such a heartbeat now, so the row is written directly.
-func (f *withheldFixture) legacy(runners ...*longRunner) {
-	f.t.Helper()
-	for _, r := range runners {
-		if _, err := f.db.Exec(context.Background(), `UPDATE cronhub.runner_bindings SET capabilities=array_remove(array_remove(capabilities,$2),$3) WHERE runner_id=$1`,
-			r.id, catalogRootCapability, rootWithheldCapability); err != nil {
-			f.t.Fatal(err)
-		}
-	}
 }
 
 type withheldFixture struct {
@@ -225,7 +213,7 @@ func TestRunnerRootWithheldIncidentForRootCatalogJobs(t *testing.T) {
 	// is not the job's, so that runner has nothing to withhold.
 	beatCatalog(t, named, tasksOf(other), append(append([]string{}, withheldCaps...), catalogRootCapability), withheldProfile("deny_root", systemCheck))
 	beatCatalog(t, elsewhere, tasksOf(other), append(append([]string{}, withheldCaps...), catalogRootCapability), withheldProfile("deny_root", taskRef{"unrelated", "1", "standard", "1"}))
-	// A runner before root_withheld/1 loses the entry without saying why: the rule cannot see a catalog entry.
+	// A runner that names no reason loses the entry without saying why: the rule cannot see a catalog entry.
 	beatCatalog(t, legacy, tasksOf(other), append(append([]string{}, scriptCaps...), catalogRootCapability), legacyProfile(true))
 	if st := f.pass(); st.Opened != 1 {
 		t.Fatalf("opened %d (open %v)", st.Opened, f.open())
@@ -275,28 +263,25 @@ func TestRunnerRootWithheldIncidentNeedsARootJobAndAnEnabledRunner(t *testing.T)
 	}
 }
 
-// A runner before root_withheld/1 (no capability) is judged by profile.root false, for root script jobs only, and not
-// when the launcher is down (runner_launcher_unavailable says that). The cause is not_reported.
-func TestRunnerRootWithheldIncidentOldRunnerFallback(t *testing.T) {
+// A runner that turned root off and names no reason is judged by profile.root false, for root script jobs only, and not
+// when the launcher is down (runner_launcher_unavailable says that). The cause is root_off.
+func TestRunnerRootWithheldIncidentRootFalseFallback(t *testing.T) {
 	f := newWithheldFixture(t)
-	old := f.rootRunner("old", scriptCaps)
-	oldDown := f.rootRunner("old-launcher-down", scriptCaps)
-	oldSilent := f.rootRunner("old-no-profile", scriptCaps)
+	down := f.rootRunner("launcher-down", withheldCaps)
+	silent := f.rootRunner("no-profile", withheldCaps)
 	current := f.rootRunner("current-no-reason", withheldCaps)
-	for _, r := range []*longRunner{old, oldDown, oldSilent, current} {
+	for _, r := range []*longRunner{down, silent, current} {
 		f.rootJob("job-"+r.id.String()[:8], governance.Manual, r)
 	}
-	f.beat(old, legacyProfile(true))
-	f.beat(oldDown, legacyProfile(false))
-	f.beat(oldSilent, nil) // no profile at all: root is not said to be false
-	f.legacy(old, oldDown, oldSilent)
-	f.beat(current, legacyProfile(true)) // says root_withheld/1 and sends no reason: root_off (G1), see the test of that name
+	f.beat(down, legacyProfile(false))
+	f.beat(silent, nil)                  // no profile at all: root is not said to be false
+	f.beat(current, legacyProfile(true)) // sends no reason: root_off (G1), see the test of that name
 	// The runner whose launcher is down opens runner_launcher_unavailable instead.
-	if st := f.pass(); st.Opened != 3 {
+	if st := f.pass(); st.Opened != 2 {
 		t.Fatalf("opened %d: %v", st.Opened, f.open())
 	}
-	f.expect(map[string]string{"old": "warning|runner|true|not_reported", "current-no-reason": "warning|runner|true|root_off"})
-	// A runner with the capability that reports a reason while launcher is false is not counted either: #43 owns it.
+	f.expect(map[string]string{"current-no-reason": "warning|runner|true|root_off"})
+	// A runner that reports a reason while launcher is false is not counted either: #43 owns it.
 	both := f.rootRunner("current-launcher-down", withheldCaps)
 	f.rootJob("job-both", governance.Manual, both)
 	bothProfile := withheldProfile("deny_root")
@@ -306,18 +291,16 @@ func TestRunnerRootWithheldIncidentOldRunnerFallback(t *testing.T) {
 	if st := f.pass(); st.Opened != 1 { // runner_launcher_unavailable only
 		t.Fatalf("a runner with launcher false opened %d", st.Opened)
 	}
-	f.expect(map[string]string{"old": "warning|runner|true|not_reported", "current-no-reason": "warning|runner|true|root_off"})
-	// The same runner upgrades and starts to say why: the incident follows the reported cause.
-	old.cap = withheldCaps
-	f.beat(old, withheldProfile("root_dir_refused"))
+	f.expect(map[string]string{"current-no-reason": "warning|runner|true|root_off"})
+	// The same runner starts to say why: the incident follows the reported cause.
+	f.beat(current, withheldProfile("root_dir_refused"))
 	if st := f.pass(); st.Opened != 0 || st.Refreshed != 1 {
-		t.Fatalf("upgrade: %+v", st)
+		t.Fatalf("a reason: %+v", st)
 	}
-	f.expect(map[string]string{"old": "warning|runner|true|root_dir_refused", "current-no-reason": "warning|runner|true|root_off"})
+	f.expect(map[string]string{"current-no-reason": "warning|runner|true|root_dir_refused"})
 	// Its launcher goes down: runner_launcher_unavailable takes over and this one clears.
-	f.beat(old, legacyProfile(false))
-	f.legacy(old)
-	if st := f.pass(); st.Resolved != 1 || st.Opened != 1 || len(f.open()) != 1 {
+	f.beat(current, legacyProfile(false))
+	if st := f.pass(); st.Resolved != 1 || st.Opened != 1 {
 		t.Fatalf("launcher down: %+v %v", st, f.open())
 	}
 }
@@ -332,28 +315,24 @@ func TestRunnerRootWithheldIncidentRootOffCause(t *testing.T) {
 	offDown := f.rootRunner("root-off-launcher-down", withheldCaps)
 	member := f.rootRunner("with-member", withheldCaps)
 	catalogOnly := f.bind("catalog-only", withheldCaps...)
-	old := f.rootRunner("old", scriptCaps)
 	beatCatalog(t, catalogOnly, []heartbeatTask{{taskRef: systemCheck, Root: true}}, append(append([]string{}, withheldCaps...), catalogRootCapability), offeredProfile())
-	for _, r := range []*longRunner{off, offDown, member, old} {
+	for _, r := range []*longRunner{off, offDown, member} {
 		f.rootJob("job-"+r.id.String()[:8], governance.Manual, r)
 	}
 	f.job("check", nil, catalogOnly.id) // a root catalog job only: no script revision targets catalog-only
 	f.beat(off, legacyProfile(true))
 	f.beat(offDown, legacyProfile(false))
 	f.beat(member, withheldProfile("deny_root"))
-	f.beat(old, legacyProfile(true))
-	f.legacy(old)
 	// The catalog-only runner turns root off and, being current but silent, names nothing: the entry just leaves the
 	// catalog. Nothing can show that it was withheld, so it does not fire (the cost is a missed incident, never a false one).
 	beatCatalog(t, catalogOnly, nil, append(append([]string{}, withheldCaps...), catalogRootCapability), legacyProfile(true))
 	// offDown opens runner_launcher_unavailable instead, which is not counted here.
-	if st := f.pass(); st.Opened != 4 { // root-off, with-member, old, and runner_launcher_unavailable
+	if st := f.pass(); st.Opened != 3 { // root-off, with-member and runner_launcher_unavailable
 		t.Fatalf("opened %d: %v", st.Opened, f.open())
 	}
 	f.expect(map[string]string{
 		"root-off":    "warning|runner|true|root_off",
 		"with-member": "warning|runner|true|deny_root",
-		"old":         "warning|runner|true|not_reported",
 	})
 	// The same runner then reports a reason: the incident follows it and does not double.
 	f.beat(off, withheldProfile("root_dir_refused"))
@@ -363,7 +342,6 @@ func TestRunnerRootWithheldIncidentRootOffCause(t *testing.T) {
 	f.expect(map[string]string{
 		"root-off":    "warning|runner|true|root_dir_refused",
 		"with-member": "warning|runner|true|deny_root",
-		"old":         "warning|runner|true|not_reported",
 	})
 	// Root is offered again: it resolves.
 	f.beat(off, offeredProfile())

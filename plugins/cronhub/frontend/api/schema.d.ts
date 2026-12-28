@@ -1020,10 +1020,10 @@ export interface components {
                 attempt_id?: string;
                 runner_name?: string;
                 /**
-                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner with the capability that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only); not_reported is a runner before the capability whose profile says root false (root script jobs only).
+                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only).
                  * @enum {string}
                  */
-                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "root_off" | "not_reported";
+                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "root_off";
             };
         };
         IncidentList: {
@@ -1267,8 +1267,6 @@ export interface components {
             script: components["schemas"]["RevisionScript"] | null;
             /** @description Catalog revisions: the targets whose last heartbeat marked the revision's catalog entry as running as root (tasks[].root), sorted; empty when none did. Advisory, like profile.root: the runner holds its own configuration and the center cannot verify the mark. Read from the bindings as they are now, not as they were at approval. null for a script revision (its run_as says it). */
             root_target_ids?: string[] | null;
-            /** @description Catalog revisions: the targets whose profile has the root member, true or false (machines opted in to managed scripts or root), but that do not send the capability catalog_root/1, so their runner does not mark root catalog entries and the absence of a mark says nothing. null for a script revision. */
-            root_unreported_target_ids?: string[] | null;
         };
         /** @description The script version a script revision pins (metadata only; the source is on the script version route with its own permission). */
         RevisionScript: {

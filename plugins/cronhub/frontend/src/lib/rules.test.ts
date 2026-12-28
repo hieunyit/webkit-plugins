@@ -35,7 +35,7 @@ describe('incident rules', () => {
 });
 
 describe('approvalBlocked', () => {
-  const script = { task_kind: 'script' as const, created_by: 'author', script: { version_created_by: 'writer' } as never, root_target_ids: null, root_unreported_target_ids: null };
+  const script = { task_kind: 'script' as const, created_by: 'author', script: { version_created_by: 'writer' } as never, root_target_ids: null };
   it('refuses the revision author and the script version author of a script', () => {
     for (const setting of ['forbidden_privileged', 'forbidden'] as const) {
       expect(approvalBlocked(setting, script, 'author')).toBe(true);

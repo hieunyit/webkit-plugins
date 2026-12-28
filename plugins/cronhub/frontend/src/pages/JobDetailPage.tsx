@@ -84,7 +84,7 @@ export default function JobDetailPage() {
             <div><dt className="font-medium">{t('job.offlineMinutes')}</dt><dd>{job.offline_ttl_seconds ? Math.round(job.offline_ttl_seconds / 60) : t('common.notSet')}</dd></div>
           )}
         </dl>
-        {catalog && latest.data && <CatalogRootTargets root={latest.data.root_target_ids ?? []} unreported={latest.data.root_unreported_target_ids ?? []} />}
+        {catalog && latest.data && <CatalogRootTargets root={latest.data.root_target_ids ?? []} />}
         {job.mode === 'local' && <LocalOwnersPanel job={job} />}
         <RevisionHistory job={job} />
       </DetailPage>

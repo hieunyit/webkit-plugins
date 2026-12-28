@@ -143,8 +143,6 @@
     "catalogRoot": {
       "targets_one": "Runs as root on {{names}}: that machine says it runs this catalog entry as root. Approve it as if you were giving it a root shell.",
       "targets_other": "Runs as root on {{count}} targets ({{names}}): those machines say they run this catalog entry as root. Approve it as if you were giving it a root shell.",
-      "unreported_one": "{{names}} is opted in to scripts or root, but its runner is too old to say which catalog entries run as root: this entry may run as root there.",
-      "unreported_other": "{{count}} targets ({{names}}) are opted in to scripts or root, but their runners are too old to say which catalog entries run as root: this entry may run as root there.",
       "disabled": "{{name}} (disabled)",
       "revoked": "{{name}} (revoked)"
     },
@@ -710,8 +708,7 @@
       "memory_cap_unknown": "The root memory cap cannot be computed (set execution.limits.root.memory_max in runner.json)",
       "deny_root": "The deny-root kill switch is on",
       "root_dir_refused": "The host checks refused the root working directory",
-      "root_off": "Root was turned off on the runner (the runner gave no other reason)",
-      "not_reported": "Root is not offered and the runner is too old to say why"
+      "root_off": "Root was turned off on the runner (the runner gave no other reason)"
     },
     "fields": {
       "kind": "Kind",

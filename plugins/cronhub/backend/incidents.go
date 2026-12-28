@@ -88,21 +88,20 @@ var incidentKindLabels = map[string][2]string{
 // Central or Local, a script revision with run_as root or a catalog revision whose entry the runner names in
 // profile.root_withheld_tasks (a withheld entry leaves the catalog, so the marks of catalog_root/1 cannot show it).
 //
-// Two ways to know the runner withholds root. A runner that advertises root_withheld/1 and sends profile.root_withheld
-// (memory_cap_unknown, deny_root or root_dir_refused) says why, and its detail.cause is that value. Otherwise the rule
-// falls back to profile.root false with launcher not false and no root_withheld member, for script revisions only: a
-// root script revision can be created only while the target advertises root true (run_as_not_offered), so a later root
-// false is a withdrawal, and launcher false is excluded because runner_launcher_unavailable already says that. The
-// fallback cannot see catalog entries (a withheld one is not in the catalog and only a root_withheld member names it).
-// Its cause depends on the runner: a runner with the capability that sends no member says the admin turned root off
-// (owner decision G1 2026-12-25), cause root_off; a runner before the capability cannot say, cause not_reported. A
-// member always decides the cause; one SELECT row per binding is what keeps one runner to one incident. Both ways exclude launcher false, so
+// Two ways to know the runner withholds root. A runner that sends profile.root_withheld (memory_cap_unknown,
+// deny_root or root_dir_refused) says why, and its detail.cause is that value. Otherwise the rule falls back to
+// profile.root false with launcher not false and no root_withheld member, for script revisions only: a root script
+// revision can be created only while the target advertises root true (run_as_not_offered), so a later root false is a
+// withdrawal, and launcher false is excluded because runner_launcher_unavailable already says that. The fallback cannot
+// see catalog entries (a withheld one is not in the catalog and only a root_withheld member names it). Its cause is
+// root_off: the admin turned root off (owner decision G1 2026-12-25). Every accepted heartbeat carries root_withheld/1
+// (the protocol floor), so no runner is judged by a capability here. A member always decides the cause; one SELECT row
+// per binding is what keeps one runner to one incident. Both ways exclude launcher false, so
 // runner_launcher_unavailable and this incident never both fire for one runner.
-// The name of the capability is spelled as a literal, like the launcher rule's.
 const incidentRootWithheldBranch = `SELECT r.scope_id, r.env, 'runner_root_withheld', 'runner', r.id::text, NULL, r.id, r.name, NULL, NULL, NULL, r.name
   FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
   WHERE b.revoked_at IS NULL AND b.disabled_at IS NULL AND NOT coalesce(b.profile, '{}'::jsonb) @> '{"root": true}'::jsonb AND (
-    (b.capabilities @> ARRAY['root_withheld/1'] AND coalesce(b.profile, '{}'::jsonb) ? 'root_withheld'
+    (coalesce(b.profile, '{}'::jsonb) ? 'root_withheld'
         AND NOT coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb)
     OR (coalesce(b.profile, '{}'::jsonb) @> '{"root": false}'::jsonb AND NOT coalesce(b.profile, '{}'::jsonb) ? 'root_withheld'
         AND NOT coalesce(b.profile, '{}'::jsonb) @> '{"launcher": false}'::jsonb))
@@ -110,7 +109,7 @@ const incidentRootWithheldBranch = `SELECT r.scope_id, r.env, 'runner_root_withh
     SELECT FROM cronhub.jobs j JOIN cronhub.job_revisions v ON v.id=j.active_revision_id
     WHERE j.scope_id=r.scope_id AND j.archived_at IS NULL AND r.id = ANY(v.target_ids) AND (
       (v.task_kind='script' AND v.run_as='root')
-      OR (v.task_kind='catalog' AND b.capabilities @> ARRAY['root_withheld/1']
+      OR (v.task_kind='catalog'
           AND coalesce(b.profile->'root_withheld_tasks', '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('task_id',v.catalog_id,'task_version',v.catalog_version,
             'policy_id',v.policy_id,'policy_version',v.policy_version)))))`
 
@@ -218,7 +217,7 @@ WITH ev AS (
            'execution_id', (array_agg(r.execution_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
            'attempt_id', (array_agg(r.attempt_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
            'runner_name', (array_agg(r.runner_name ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
-           'cause', (array_agg(CASE WHEN r.kind='runner_root_withheld' THEN coalesce(rb.profile->>'root_withheld', CASE WHEN rb.capabilities @> ARRAY['root_withheld/1'] THEN 'root_off' ELSE 'not_reported' END) END))[1])) AS detail
+           'cause', (array_agg(CASE WHEN r.kind='runner_root_withheld' THEN coalesce(rb.profile->>'root_withheld', 'root_off') END))[1])) AS detail
   FROM raw r LEFT JOIN cronhub.runner_bindings rb ON rb.runner_id=r.runner_id
   LEFT JOIN cronhub.incidents i ON i.scope_id=r.scope_id AND i.kind=r.kind AND i.subject_key=r.subject_key AND i.status <> 'resolved'
   GROUP BY r.scope_id, r.kind, r.subject_key, i.id, i.last_event_at
@@ -336,7 +335,7 @@ WITH fin AS MATERIALIZED (
            'execution_id', (array_agg(r.execution_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
            'attempt_id', (array_agg(r.attempt_id ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
            'runner_name', (array_agg(r.runner_name ORDER BY r.event_at DESC NULLS LAST, r.attempt_id))[1],
-           'cause', (array_agg(CASE WHEN r.kind='runner_root_withheld' THEN coalesce(rb.profile->>'root_withheld', CASE WHEN rb.capabilities @> ARRAY['root_withheld/1'] THEN 'root_off' ELSE 'not_reported' END) END))[1])) AS detail
+           'cause', (array_agg(CASE WHEN r.kind='runner_root_withheld' THEN coalesce(rb.profile->>'root_withheld', 'root_off') END))[1])) AS detail
   FROM raw r LEFT JOIN cronhub.runner_bindings rb ON rb.runner_id=r.runner_id
   LEFT JOIN cronhub.incidents i ON i.scope_id=r.scope_id AND i.kind=r.kind AND i.subject_key=r.subject_key AND i.status <> 'resolved'
   GROUP BY r.scope_id, r.kind, r.subject_key, i.id, i.last_event_at

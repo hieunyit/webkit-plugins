@@ -7,6 +7,7 @@ info:
     - version: 0.6.0
       date: '2026-12-23'
       changes:
+        - 'Drop the unreported root state (no deployments exist; no migration), on top of the runner protocol floor below. Revision reads (JobRevision) no longer carry root_unreported_target_ids: every stored heartbeat carries catalog_root/1, so a target either marks the entry (root_target_ids) or says it does not run as root, and a runner that cannot report is refused at the heartbeat and has nothing stored. The self_approval setting forbidden_privileged therefore keys on root_target_ids and root script revisions only. Incident.detail.cause of runner_root_withheld loses the value not_reported (a runner that sends profile.root false and no reason is root_off). Breaking for a client that read root_unreported_target_ids or matched cause not_reported, which no released client does, so no version bump.'
         - 'Runner protocol floor (no deployments exist; no migration). POST /cronhub/runners/{runner_id}/heartbeat answers 422 with code runner_protocol_too_old, and records nothing (no catalog, capability, profile or last-seen update), to a heartbeat that lacks a profile or any capability every runner of this release always sends: slots/1, long_run/1, cancel_signal/1, catalog_root/1, catalog_digest/1 and root_withheld/1, plus local_overlap/1 and local_run_as/1 when it advertises local_schedule/1. errors[] names /capabilities (the missing ones are listed in detail) and /profile, both with code required. The center therefore reads those capabilities as always present: a root mark, digest and root_withheld of a stored heartbeat are stored as sent. Descriptions and a new error code only, so no version bump.'
         - 'No compatibility with runners that predate the current heartbeat (no deployments exist; no migration). The center now treats slots/1, long_run/1, cancel_signal/1, local_overlap/1, local_run_as/1 and catalog_digest/1 as always present: claim, start and check replies always carry max_run_seconds (claim), ceiling_remaining_seconds, cancel_requested (check) and job_id/scheduled_for (claim); the default max_run_seconds is no longer lowered to 3600 for a target without long_run/1; a revision no longer fails with 422 /target_ids/<i> for a missing long_run/1 or local_overlap/1; a Local grant of format 3 or 4 may go to any local_schedule/1 runner; run_as of a Local report and sha256 of a catalog entry are stored whatever the capabilities say. A heartbeat without a profile still means one slot. catalog_root/1 and root_withheld/1 are unchanged. Descriptions only, so no version bump.'
         - 'Optional second-person approval per workspace (docs/architecture/managed-scripts.md section 5; migration 00036). GET /cronhub/settings returns self_approval (allowed, forbidden_privileged or forbidden; default allowed, which is the previous behaviour) and PATCH /cronhub/settings takes it as an optional field: omitted keeps the stored value, any other value is 422 /self_approval. forbidden_privileged asks for an independent approver on a script revision and on a catalog revision that has a root_target_ids or root_unreported_target_ids entry; forbidden asks for one on every revision. Independent means the approver wrote neither the revision nor, for a script revision, the script version it pins. New stable code independent_approval_required (409) from POST .../approve, and from POST .../publish when the stored approval does not satisfy the current setting (also for revisions approved before the setting was tightened; published jobs keep running). A rollback creates a new revision, so its approval follows the current setting. RevisionScript gains version_created_by. The settings audit entry records self_approval and previous_self_approval. self_action_forbidden stays deprecated. Additive, so no version bump.'
@@ -5531,9 +5532,9 @@ components:
             runner_name:
               type: string
             cause:
-              description: 'Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner with the capability that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only); not_reported is a runner before the capability whose profile says root false (root script jobs only).'
+              description: 'Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only).'
               type: string
-              enum: [memory_cap_unknown, deny_root, root_dir_refused, root_off, not_reported]
+              enum: [memory_cap_unknown, deny_root, root_dir_refused, root_off]
           additionalProperties: false
       required:
       - id
@@ -6012,12 +6013,6 @@ components:
           - type: 'null'
         root_target_ids:
           description: 'Catalog revisions: the targets whose last heartbeat marked the revision''s catalog entry as running as root (tasks[].root), sorted; empty when none did. Advisory, like profile.root: the runner holds its own configuration and the center cannot verify the mark. Read from the bindings as they are now, not as they were at approval. null for a script revision (its run_as says it).'
-          type: [array, 'null']
-          items:
-            type: string
-            format: uuid
-        root_unreported_target_ids:
-          description: 'Catalog revisions: the targets whose profile has the root member, true or false (machines opted in to managed scripts or root), but that do not send the capability catalog_root/1, so their runner does not mark root catalog entries and the absence of a mark says nothing. null for a script revision.'
           type: [array, 'null']
           items:
             type: string
