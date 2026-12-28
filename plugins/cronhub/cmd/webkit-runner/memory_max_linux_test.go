@@ -34,7 +34,7 @@ func TestScriptAssignmentMemoryMax(t *testing.T) {
 		}
 	}
 	// A catalog claim has no per-job limit.
-	catalog := assignment{attemptRef: attemptN(1), TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", ExpiresAt: scriptOffer(1).ExpiresAt}
+	catalog := assignment{attemptRef: attemptN(1), TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", ExpiresAt: scriptOffer(1).ExpiresAt, MaxRunSeconds: defaultMaxRunSeconds}
 	one := int64(1 << 30)
 	catalog.MemoryMax = &one
 	if err := catalog.validate(b); err == nil {

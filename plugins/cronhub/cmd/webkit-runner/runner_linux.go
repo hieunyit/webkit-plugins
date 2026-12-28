@@ -34,6 +34,8 @@ const (
 	heartbeatInterval = 15 * time.Second
 	// checkUnreadLogEvery bounds the log line of a batched check answer that cannot be read (one per interval).
 	checkUnreadLogEvery = 10 * time.Minute
+	// heartbeatRefusedLogEvery bounds the log line of a heartbeat the server refuses with 422 (one per interval).
+	heartbeatRefusedLogEvery = 10 * time.Minute
 	// maxLease is the lease term of a claim and of each renewal (backend ledger.LeaseTerm).
 	maxLease = 120 * time.Second
 
@@ -116,6 +118,8 @@ type runner struct {
 	checkResume time.Time
 	// checkUnreadLogged is when an unreadable batched check answer was last logged (logUnreadableCheck), under checkMu.
 	checkUnreadLogged time.Time
+	// heartbeatRefusedLogged is when a refused heartbeat (422) was last logged with the fields it names, under checkMu.
+	heartbeatRefusedLogged time.Time
 	// onFirstRenewal is called, when set, after the lease of an attempt was renewed for the first time. The runner
 	// itself persists that fact in the attempt record (see unknownRetryDeadline); this is only a test hook.
 	onFirstRenewal func()
@@ -274,8 +278,7 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			}
 			previous := r.api()
 			previous.http.CloseIdleConnections()
-			// A new client starts at the full protocol level and learns the server again with the next heartbeat, which
-			// is sent at once: a renewal is also a moment to notice a server that was upgraded meanwhile.
+			// The next heartbeat is sent at once with the new credential.
 			client.clock = previous.clock
 			client.advertise = previous.advertise
 			r.nextHeartbeat = time.Time{}
@@ -425,8 +428,7 @@ func (r *runner) hostView() hostView {
 }
 
 // catalogKeys lists the catalog tasks whose executables are currently trusted, each marked root when it runs as
-// uid 0 and carrying the SHA-256 of its executable (the heartbeat sends the mark and the digest only to a server that
-// knows them, see heartbeatTasks).
+// uid 0 and carrying the SHA-256 of its executable (both go in every heartbeat, see heartbeatBody).
 func (r *runner) catalogKeys() []heartbeatTask {
 	tasks := make([]heartbeatTask, 0, len(r.config.Tasks))
 	paths := make(map[string]bool, len(r.config.Tasks))
@@ -471,11 +473,34 @@ func (r *runner) heartbeat(ctx context.Context) error {
 		return nil
 	}
 	if err := r.client.heartbeat(ctx, r.catalogKeys()); err != nil {
+		r.logRefusedHeartbeat(err)
 		return err
 	}
 	r.nextHeartbeat = time.Now().Add(heartbeatInterval)
 	r.heartbeatSent.Store(true)
 	return nil
+}
+
+// logRefusedHeartbeat says, at most once per heartbeatRefusedLogEvery, which fields the server named when it refused
+// the heartbeat with 422. The heartbeat is never reduced to get past a refusal: the runner keeps sending the current
+// body on its normal schedule, so without the line a runner this server does not accept would only show a status.
+// Only the pointers and codes refusedFields lets through are logged. A clock that stepped back counts as due.
+func (r *runner) logRefusedHeartbeat(err error) {
+	var refused *statusError
+	if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity {
+		return
+	}
+	now := r.nowFunc()()
+	r.checkMu.Lock()
+	last := r.heartbeatRefusedLogged
+	due := last.IsZero() || now.Sub(last) >= heartbeatRefusedLogEvery || now.Before(last)
+	if due {
+		r.heartbeatRefusedLogged = now
+	}
+	r.checkMu.Unlock()
+	if due {
+		log.Printf("the server refused the heartbeat (422, code %q, fields %q); the runner keeps sending the current heartbeat (logged at most every %s)", refused.code, refused.problems, heartbeatRefusedLogEvery)
+	}
 }
 
 func (r *runner) catalogTask(a assignment) (task, error) {

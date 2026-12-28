@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -92,12 +91,8 @@ func (r *runner) pools() *slotPools {
 	return r.slots
 }
 
-// centralSlots is how many Central attempts this runner may hold: the configured number when the server takes the
-// slots protocol (held_attempt_ids, batched check), otherwise one, exactly as in earlier releases.
+// centralSlots is how many Central attempts this runner may hold: the configured number, at most maxCentralSlots.
 func (r *runner) centralSlots() int {
-	if !r.api().slotsAccepted() {
-		return 1
-	}
 	return min(r.config.Execution.central(), maxCentralSlots)
 }
 
@@ -311,9 +306,6 @@ func (r *runner) work(ctx context.Context, record *attemptRecord, w *attemptWork
 	r.wakeUp()
 }
 
-// runLimit is the longest this attempt may run from its start: the smallest of the catalog entry, the revision's
-// maximum (sent by a server that knows long_run/1) and this machine's cap. A server that sends no maximum has the
-// older lease ceiling of one hour from the claim, so the limit stays at one hour there.
 // startedOutcome adapts a managed outcome to an attempt the center already counts as started: policy_denied (the
 // launcher could not be reached, or refused the configuration) is no longer possible there, so it ends failed,
 // without the reason (none goes with failed) but with the log that says why.
@@ -326,23 +318,13 @@ func startedOutcome(o outcome) outcome {
 
 // scriptLimit is runLimit for a script: the revision's maximum and the machine cap (a script has no catalog timeout).
 func (r *runner) scriptLimit(offer assignment) time.Duration {
-	limit := r.config.Execution.maxRun()
-	if offer.MaxRunSeconds > 0 {
-		limit = min(limit, offer.MaxRunSeconds)
-	} else {
-		limit = min(limit, legacyMaxRunSeconds)
-	}
-	return time.Duration(limit) * time.Second
+	return time.Duration(min(r.config.Execution.maxRun(), offer.MaxRunSeconds)) * time.Second
 }
 
+// runLimit is the longest this attempt may run from its start: the smallest of the catalog entry, the revision's
+// maximum (the claim always carries it, see assignment.validate) and this machine's cap.
 func (r *runner) runLimit(t task, offer assignment) time.Duration {
-	limit := min(t.TimeoutSeconds, r.config.Execution.maxRun())
-	if offer.MaxRunSeconds > 0 {
-		limit = min(limit, offer.MaxRunSeconds)
-	} else {
-		limit = min(limit, legacyMaxRunSeconds)
-	}
-	return time.Duration(limit) * time.Second
+	return time.Duration(min(t.TimeoutSeconds, r.config.Execution.maxRun(), offer.MaxRunSeconds)) * time.Second
 }
 
 func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *attemptWorker) outcome {
@@ -396,7 +378,7 @@ func (r *runner) runAssignment(ctx context.Context, record *attemptRecord, w *at
 	if *active.Canceled {
 		return outcome{status: "cancelled"}
 	}
-	// The start and check answers carry only the server's absolute lease end (older servers answer nothing else),
+	// The start and check answers carry only the server's absolute lease end,
 	// so the first deadline is bounded by one lease term on the runner clock; renewals then use durations.
 	now := r.nowFunc()()
 	leaseExpires := earliest(offer.ExpiresAt, active.ExpiresAt, now.Add(maxLease))
@@ -581,9 +563,8 @@ func (r *runner) checkLoop(ctx context.Context) {
 }
 
 // dueChecks lists the running attempts whose turn it is and schedules their next one: every checkInterval while a
-// run is young, every longRunCheckInterval once it is older than youngRunAge (batched servers only; an older
-// server keeps the two-second cadence it always had).
-func (r *runner) dueChecks(now time.Time, slow bool) []*attemptWorker {
+// run is young, every longRunCheckInterval once it is older than youngRunAge.
+func (r *runner) dueChecks(now time.Time) []*attemptWorker {
 	r.mu.Lock()
 	workers := make([]*attemptWorker, 0, len(r.active))
 	for _, w := range r.active {
@@ -598,7 +579,7 @@ func (r *runner) dueChecks(now time.Time, slow bool) []*attemptWorker {
 		// the attempt is checked every second tick (4 s) instead of every tick.
 		if !w.started.IsZero() && !now.Add(checkInterval/2).Before(w.nextCheck) {
 			interval := checkInterval
-			if slow && now.Sub(w.started) >= youngRunAge {
+			if now.Sub(w.started) >= youngRunAge {
 				interval = longRunCheckInterval
 			}
 			w.nextCheck = now.Add(interval)
@@ -609,51 +590,45 @@ func (r *runner) dueChecks(now time.Time, slow bool) []*attemptWorker {
 	return due
 }
 
-// checkRound does one pass of the checker: one batched request for every attempt that is due when the server has
-// the route, one request per attempt otherwise. A failure that says nothing about an attempt (network, 5xx, 429, a
+// checkRound does one pass of the checker: one batched request for every attempt that is due, and one request per
+// attempt when the batch is refused or its answer cannot be used. A failure that says nothing about an attempt (network, 5xx, 429, a
 // credential problem) changes nothing: the lease is the authority and its renewal ends a run that has lost it.
 func (r *runner) checkRound(ctx context.Context) {
 	if r.checksPaused() {
 		return // the server asked (Retry-After) to be left alone for a moment; the lease renewal is the authority
 	}
 	client := r.api()
-	batched := client.slotsAccepted() && !client.noBatchCheck.Load()
 	sentAt := r.nowFunc()()
-	due := r.dueChecks(sentAt, batched)
+	due := r.dueChecks(sentAt)
 	if len(due) == 0 {
 		return
 	}
-	if batched {
-		refs := make([]attemptRef, 0, len(due))
+	refs := make([]attemptRef, 0, len(due))
+	for _, w := range due {
+		refs = append(refs, w.ref)
+	}
+	items, err := client.checkBatch(ctx, refs)
+	switch {
+	case err == nil:
 		for _, w := range due {
-			refs = append(refs, w.ref)
+			if item, ok := items[w.id]; ok {
+				w.post(verdictOf(item.Canceled, item.Code != "", item.CeilingRemainingSeconds, sentAt))
+			}
 		}
-		items, err := client.checkBatch(ctx, refs)
-		switch {
-		case err == nil:
-			for _, w := range due {
-				if item, ok := items[w.id]; ok {
-					w.post(verdictOf(item.Canceled, item.Code != "", item.CeilingRemainingSeconds, sentAt))
-				}
-			}
-			return
-		case ctx.Err() != nil:
-			return
-		case routeMissing(err):
-			client.noBatchCheck.Store(true)
-			log.Printf("the server has no batched check route; checking attempts one at a time")
-		case retryable(err):
-			var body *bodyError
-			if errors.As(err, &body) {
-				r.logUnreadableCheck("batched check answer")
-			}
-			r.pauseChecks(err)
-			return
-		default:
-			// A refusal of the batch says nothing about one attempt: ask one by one this round.
-			if errors.Is(err, errInvalidBatchedCheck) {
-				r.logUnreadableCheck("batched check answer (it does not describe the attempts asked about)")
-			}
+		return
+	case ctx.Err() != nil:
+		return
+	case retryable(err):
+		var body *bodyError
+		if errors.As(err, &body) {
+			r.logUnreadableCheck("batched check answer")
+		}
+		r.pauseChecks(err)
+		return
+	default:
+		// A refusal of the batch says nothing about one attempt: ask one by one this round.
+		if errors.Is(err, errInvalidBatchedCheck) {
+			r.logUnreadableCheck("batched check answer (it does not describe the attempts asked about)")
 		}
 	}
 	for _, w := range due {
@@ -728,10 +703,4 @@ func verdictOf(canceled *bool, missing bool, ceilingRemaining *int, sent time.Ti
 		v.ceiling = sent.Add(time.Duration(*ceilingRemaining)*time.Second - ceilingMargin)
 	}
 	return v
-}
-
-// routeMissing: the server has no such route (404 or 405 without the stable not_found code of a missing record).
-func routeMissing(err error) bool {
-	var refused *statusError
-	return errors.As(err, &refused) && (refused.status == http.StatusNotFound || refused.status == http.StatusMethodNotAllowed) && refused.code != codeNotFound
 }

@@ -321,16 +321,15 @@ cho runner biết trần còn bao nhiêu (`ceiling_remaining_seconds`
 trong phản hồi nhận việc, bắt đầu và check, đo như lease nên đồng hồ
 không cần khớp). Trần tính từ lúc nhận việc còn đồng hồ đếm tính từ lúc
 bắt đầu, nên bắt đầu chậm làm ngắn lượt chạy thay vì biến hết giờ thành
-`unknown`: kết quả là `timed_out`, được báo trong 120 giây ân hạn. Server
-không gửi mức tối đa (bản trước 0.6) có trần một giờ, nên
-runner tự giới hạn ở một giờ.
+`unknown`: kết quả là `timed_out`, được báo trong 120 giây ân hạn. Lượt nhận việc
+không có mức tối đa bị từ chối là không hợp lệ.
 
 Các attempt đang chạy được kiểm chung bằng một request (`POST
 .../attempts/check`): mỗi 2 giây khi có lượt chạy dưới 10 phút, mỗi
 10 giây sau đó. Check lỗi (mạng, 5xx, 429, lỗi thông tin đăng nhập) không
 dừng task; gia hạn lease mới là nơi quyết định, và nó dừng lượt chạy đã mất
-lease. Server cũ không có route này nhận một check cho mỗi attempt, mỗi
-2 giây.
+lease. Nếu lô bị từ chối hoặc không dùng được phản hồi, vòng đó check từng attempt
+riêng; vòng sau lại hỏi theo lô.
 
 ## Sổ tay drain và nâng cấp
 
@@ -470,28 +469,15 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   `systemctl` và các client bus khác trong script bằng lệnh grep bên dưới. Chạy lại
   `webkit-runner setup` sau khi nâng cấp để unit launcher có các
   dòng mới (setup tự nạp lại systemd và khởi động lại launcher).
-* **Server trước.** Runner 0.6 gửi `profile` trong heartbeat và
-  `held_attempt_ids` khi nhận việc, và dùng check theo lô. Server
-  chưa có chúng từ chối trường lạ với 422: runner khi đó gửi lại
-  heartbeat không có profile, rồi không có năng lực nếu server từ chối
-  cả phần đó, và ghi log mức nó dừng lại. Chỉ 422 nêu tên một trường lạ
-  mới làm nó lùi mức, và runner dưới mức đầy đủ thử lại mức đầy đủ
-  mỗi 10 phút và sau mỗi lần gia hạn thông tin đăng nhập, nên server nâng cấp
-  tại chỗ được nhận ra mà không cần khởi động lại. Mức mới nhất thêm `root: true` cho mỗi
-  mục catalog chạy với uid 0, cùng năng lực `catalog_root/1`;
-  server chưa có báo cáo catalog root từ chối dấu này, và runner khi đó
-  gửi mức đầy đủ (kể cả profile) không có dấu. Máy không có
-  mục catalog root không bao giờ lùi mức vì lý do này. Trên đó một mức, mỗi mục catalog mang `sha256` (
-  SHA-256 của file thực thi, tối đa 256 MiB, có cache theo dấu file) với năng lực `catalog_digest/1`; server
-  không biết nó từ chối trường này và runner lùi một mức, vẫn giữ dấu root. Mức cao nhất thêm, chỉ khi root đang bị giữ lại, `profile.root_withheld` và `profile.root_withheld_tasks` với năng lực `root_withheld/1` (luôn gửi ở mức đó); server cũ hơn từ chối trường này và runner lùi một mức, giữ digest và dấu, còn máy không giữ lại root thì không bao giờ lùi mức vì nó. Báo cáo Local
-  của một tick catalog đã bắt đầu mang `run_as` (`root` hoặc `catalog`, năng lực `local_run_as/1`); server từ chối
-  nó sẽ nhận lại báo cáo không có trường này, và runner ngừng gửi. Nâng server trước runner: server coi tham chiếu đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì. Khi không có profile (server có
-  `long_run/1` nhưng chưa có giao thức slot), runner vẫn công bố `long_run/1`,
-  nên server đó gửi `max_run_seconds` cùng trần và lượt chạy có thể dài tới 6 giờ;
-  runner giữ một slot Central và check từng attempt. Khi không có
-  năng lực nào (server trước chế độ Local), nó không công bố gì, không bao giờ nhận
-  revision dài và tự giới hạn ở một giờ. Không gì hỏng; tính năng mới
-  chờ server.
+* **Server trước.** Runner luôn gửi heartbeat đầy đủ và không bao giờ lùi mức. Heartbeat mang `profile`,
+  các năng lực (trong đó có `catalog_root/1`, `catalog_digest/1` và `root_withheld/1`), `root: true` cho mỗi mục
+  catalog chạy với uid 0, và `sha256` cho mỗi mục catalog (SHA-256 của file thực thi, tối đa 256 MiB, có cache theo
+  dấu file); khi root đang bị giữ lại, nó thêm `profile.root_withheld` và `profile.root_withheld_tasks`. Khi nhận việc
+  runner gửi `held_attempt_ids` và check theo lô. Báo cáo Local của một tick catalog đã bắt đầu mang `run_as` (`root`
+  hoặc `catalog`, năng lực `local_run_as/1`). Server từ chối heartbeat (bất kỳ mã nào) là một lỗi: mỗi lần thử ghi dòng
+  `runner will retry: heartbeat: …` và runner thử lại theo lịch thường với cùng nội dung. Chỉ 422 mới có thêm dòng
+  nêu tên các trường bị từ chối, tối đa mỗi 10 phút. Nâng server trước runner, lên cùng bản hoặc mới hơn: server coi tham chiếu
+  đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì.
 * **Huỷ qua check định kỳ.** Các bản build runner từ `cc7f194` tới bản sửa phản hồi check theo lô
   không đọc được phản hồi đó từ server biết `cancel_signal/1` (nó mang `cancel_requested`): mọi
   check theo lô bị bỏ qua, và lượt chạy bị huỷ chỉ dừng ở lần gia hạn lease kế tiếp (khoảng 40 giây). Dùng runner
@@ -537,8 +523,6 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   không thay nó), nên hãy thay bằng bản của lần phát hành này và chạy
   `systemctl daemon-reload` trong chuỗi drain, cài và khởi động thường lệ. Bản
   cũ dưới `/etc/systemd/system/` cần thêm các dòng bằng tay. Thiếu chúng, runner từ chối khởi động (mã 7).
-* Server không biết `long_run/1` không bao giờ giao cho runner này lượt chạy dài
-  hơn một giờ (nó không giao revision mà nó không biết runner có chạy được không).
 
 Dàn đều tải. Chu kỳ đầu của một process chờ một phần ngẫu nhiên của `poll_seconds` (phân bố đều trong [0, poll)), và mỗi
 lượt hỏi thường chờ `poll_seconds` rút ngắn tối đa 20 %, nên các máy khởi động cùng lúc sẽ lệch dần nhau thay vì
@@ -565,7 +549,7 @@ làm xong. Dùng lưu trữ bền cho thư mục trạng thái riêng.
 ## Lịch Local (ngoại tuyến)
 
 Đặt `"local_schedule": true` trong cấu hình runner để cho phép trung tâm giao cho máy này lịch của các job Local
-(mặc định tắt). Nâng server trước: server chưa có chế độ Local từ chối phần `capabilities` trong heartbeat (runner lùi mức và chế độ Local khi đó vẫn tắt).
+(mặc định tắt). Nâng server trước: server chưa có chế độ Local từ chối phần `capabilities` trong heartbeat (heartbeat bị từ chối và ghi log, chế độ Local không khởi động).
 
 - Trung tâm gửi một snapshot (lịch, múi giờ, tham chiếu task và policy trong catalog, thời hạn ngoại tuyến, digest).
   Runner kiểm digest, cú pháp lịch và việc task cùng policy có trong catalog của chính nó, lưu bền snapshot
@@ -636,10 +620,8 @@ chúng lúc khởi động, launcher chạy ở mỗi yêu cầu bắt đầu, c
 chỉ tắt phần liên quan, ghi log dạng `runner configuration: account "x" is disabled on this machine: …`:
 tài khoản rời profile của heartbeat, root thành false, hoặc mục catalog không còn được công bố. Lượt chạy vẫn
 nêu tên nó bị từ chối trước khi bắt đầu, là `policy_denied` (hoặc `failed` với attempt Central đã bắt đầu) kèm
-dòng log `not started: … (config_refused): <why>`. Server từ migration 00030 trở đi còn nhận lý do
-`config_refused` (Central hiện nó trên attempt). Server cũ hơn từ chối giá trị này với 422 `/reason` `not_in_enum`:
-runner khi đó gửi cùng kết quả không kèm lý do, ghi log một lần, và không gửi lại giá trị đó; dòng log là
-lời giải thích ở trường hợp ấy. Attempt bị từ chối mà ở trung tâm đã bắt đầu thì kết thúc `failed` và không mang lý do.
+dòng log `not started: … (config_refused): <why>`. Server (migration 00030) còn nhận lý do
+`config_refused` (Central hiện nó trên attempt); dòng log cũng mang lời giải thích. Attempt bị từ chối mà ở trung tâm đã bắt đầu thì kết thúc `failed` và không mang lý do.
 
 * Mỗi đường dẫn ghi được cũng được kiểm ở nơi nó thật sự trỏ tới, vì systemd đi theo liên kết trong `ReadWritePaths=`.
 * Tài khoản, hoặc mục catalog không root, không được thuộc nhóm tương đương root, dù là nhóm chính hay
@@ -684,7 +666,7 @@ lời giải thích ở trường hợp ấy. Attempt bị từ chối mà ở t
   mới thu hẹp phạm vi). Runner khi đó giữ `task_launcher/1`, `managed_script/1`, `memory_max/1` và công việc quản lý
   lẫn catalog không root, và giữ lại root: `root: false` trong profile, mục catalog root bị bỏ khỏi
   `tasks[]`, việc bắt đầu root bị từ chối là `config_refused` (hãy đặt `execution.limits.root.memory_max`), một dòng log khi thay đổi.
-  Sự cố launcher không sẵn sàng không phát, vì launcher vẫn chạy. Thay vào đó heartbeat nói vì sao root bị giữ lại (`profile.root_withheld`, năng lực `root_withheld/1`: `memory_cap_unknown`, `deny_root` hoặc `root_dir_refused`) và trung tâm mở `runner_root_withheld` khi có job root nhắm tới runner này. Server trước bản đó từ chối trường này và runner lùi một mức heartbeat (xem ghi chú nâng cấp).
+  Sự cố launcher không sẵn sàng không phát, vì launcher vẫn chạy. Thay vào đó heartbeat nói vì sao root bị giữ lại (`profile.root_withheld`, năng lực `root_withheld/1`: `memory_cap_unknown`, `deny_root` hoặc `root_dir_refused`) và trung tâm mở `runner_root_withheld` khi có job root nhắm tới runner này.
 * `capture_script_output` giữ output của script trong log của attempt (cùng giới hạn và che dữ liệu như task catalog). Với lượt
   có thể kéo dài hơn một giờ, log giữ nửa đầu và nửa cuối của giới hạn, có dấu
   `[… truncated …]` ở giữa.
