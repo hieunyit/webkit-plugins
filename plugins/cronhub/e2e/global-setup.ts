@@ -1,5 +1,5 @@
 // Seeds the suite through Webkit's own APIs, as an operator would: invitations -> password -> MFA enrollment for three
-// humans, then (as the elevated admin) a CronHub group (the scope), custom roles, role bindings and service accounts.
+// humans, then (as the elevated admin) a CronHub group (the scope), custom roles and role bindings for the humans (a runner needs neither: the core manages its identity).
 // Nothing here touches the database directly. Output: .state/fixtures.json (never committed).
 import { rmSync } from 'node:fs';
 import { ApiSession } from './lib/api';
@@ -48,12 +48,11 @@ export default async function globalSetup(): Promise<void> {
 
   // Super admin (the invited admin) can do everything; the other roles are deliberately narrow. Like real users of the
   // plugin, the two humans hold their narrow roles on the workspace group only (nothing system-wide), so every UI and
-  // API case also proves that a workspace-bound role works. The runner identity must be scoped as well.
+  // API case also proves that a workspace-bound role works. A runner needs no role: the core manages its identity.
   const reviewerRole = await role(`E2E CronHub reviewer${SFX}`, ['cronhub:read', 'cronhub:approve', 'cronhub:publish']);
   const operatorRole = await role(`E2E CronHub operator${SFX}`, ['cronhub:read', 'cronhub:run']);
   // Can read logs but not download them: proves the two permissions are separate (tests/03).
   const logReaderRole = await role(`E2E CronHub log reader${SFX}`, ['cronhub:logs']);
-  const runnerRole = await role(`E2E CronHub runner identity${SFX}`, ['cronhub:runner']);
   await bind('user', reviewer.person.userId, reviewerRole);
   await bind('user', reviewer.person.userId, logReaderRole);
   await bind('user', limited.person.userId, operatorRole);
@@ -67,18 +66,9 @@ export default async function globalSetup(): Promise<void> {
     }
   }
 
-  // The runner's identity is a service account owned by the human who enrolls it; core refuses anyone else's account.
-  const sa = async (name: string, owner: Person) => {
-    const created = await api.ok('POST', '/service-accounts', { name, owner_user_id: owner.userId });
-    await bind('service_account', created.id, runnerRole);
-    return { id: created.id as string, name };
-  };
-  const serviceAccounts = { admin: await sa(`e2e-runner-sa-admin${SFX}`, admin.person), reviewer: await sa(`e2e-runner-sa-reviewer${SFX}`, reviewer.person) };
-
   const fixtures: Fixtures = {
     people: { admin: admin.person, reviewer: reviewer.person, limited: limited.person },
     group: { id: group.id, name: group.name },
-    serviceAccounts,
     adminSession: { cookie: api.cookie, csrf: api.csrf },
   };
   writeFixtures(fixtures);

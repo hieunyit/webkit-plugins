@@ -978,6 +978,8 @@ export interface components {
             name: string;
             last_seen_at: string | null;
             version: number | null;
+            /** @description The user who registered (or last re-enrolled) the runner; null for a runner that was never bound or was bound before this field existed. Display only, it never gates the runner. */
+            enrolled_by: string | null;
             revoked_at: string | null;
             disabled_at: string | null;
             enabled: boolean;
@@ -1443,8 +1445,6 @@ export interface components {
         CreateRunner: {
             env: string;
             name: string;
-            /** Format: uuid */
-            service_account_id: string;
             reason: string;
         };
         Reason: {

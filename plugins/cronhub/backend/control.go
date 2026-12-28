@@ -27,19 +27,18 @@ var (
 )
 
 type changeRequest struct {
-	Env              string          `json:"env,omitempty"`
-	Slug             string          `json:"slug,omitempty"`
-	Name             string          `json:"name,omitempty"`
-	ServiceAccountID *uuid.UUID      `json:"service_account_id,omitempty"`
-	CatalogID        string          `json:"catalog_id,omitempty"`
-	CatalogVersion   string          `json:"catalog_version,omitempty"`
-	PolicyID         string          `json:"policy_id,omitempty"`
-	PolicyVersion    string          `json:"policy_version,omitempty"`
-	Mode             governance.Mode `json:"mode,omitempty"`
-	TargetIDs        []uuid.UUID     `json:"target_ids,omitempty"`
-	Schedule         string          `json:"schedule,omitempty"`
-	Timezone         string          `json:"timezone,omitempty"`
-	Outcome          string          `json:"outcome,omitempty"`
+	Env            string          `json:"env,omitempty"`
+	Slug           string          `json:"slug,omitempty"`
+	Name           string          `json:"name,omitempty"`
+	CatalogID      string          `json:"catalog_id,omitempty"`
+	CatalogVersion string          `json:"catalog_version,omitempty"`
+	PolicyID       string          `json:"policy_id,omitempty"`
+	PolicyVersion  string          `json:"policy_version,omitempty"`
+	Mode           governance.Mode `json:"mode,omitempty"`
+	TargetIDs      []uuid.UUID     `json:"target_ids,omitempty"`
+	Schedule       string          `json:"schedule,omitempty"`
+	Timezone       string          `json:"timezone,omitempty"`
+	Outcome        string          `json:"outcome,omitempty"`
 	// OfflineTTLSeconds is the offline validity window of a Local revision (seconds past the last confirmation);
 	// OfflineMaxSeconds is the workspace opt-in, 0 switching Local mode off (settings only).
 	OfflineTTLSeconds *int `json:"offline_ttl_seconds,omitempty"`

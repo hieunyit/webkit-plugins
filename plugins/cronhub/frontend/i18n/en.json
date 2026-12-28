@@ -74,7 +74,6 @@
   },
   "runner": {
     "name": "Runner name",
-    "serviceAccount": "Service account ID",
     "register": "Register runner",
     "oneTimeToken": "One-time enrollment token",
     "tokenWarning": "Copy this token now and store it securely. It is shown only once and cannot be retrieved later; closing this window discards it.",
@@ -94,8 +93,7 @@
       "revoke": "The runner's current credential is invalidated permanently. The runner can only come back through Re-enroll, which issues a new enrollment token.",
       "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
     },
-    "noOwnServiceAccount": "You do not own an active service account. To register a runner you must own a service account that has the cronhub:runner permission on this workspace. Create one or ask an administrator.",
-    "registerForbidden": "Runner registration was denied. The service account must be owned by you and hold the cronhub:runner permission on this workspace.",
+    "registerForbidden": "Runner registration was denied: you need cronhub:manage on this workspace.",
     "copyToken": "Copy token",
     "tokenCopied": "Token copied",
     "tokenCopyFailed": "Could not copy. Select the token and copy it manually.",
@@ -118,6 +116,8 @@
       "in_process_launcher": "In-process (launcher available for scripts and root)",
       "in_process": "In-process"
     },
+    "registeredBy": "Registered by",
+    "registeredByUnknown": "Not recorded",
     "detailTitle": "Runner {{name}}",
     "catalogExecution": "Catalog execution",
     "capabilities": "Capabilities",
@@ -565,7 +565,6 @@
     "scheduleRequired": "A central job needs a cron schedule.",
     "timezoneInvalid": "Enter a valid IANA time zone, for example Asia/Ho_Chi_Minh.",
     "nameRequired": "Enter a runner name.",
-    "serviceAccountRequired": "Choose a service account.",
     "outcomeRequired": "Choose an outcome.",
     "offlineInvalid": "Enter whole minutes between 5 and 240.",
     "contentRequired": "Enter the script source.",

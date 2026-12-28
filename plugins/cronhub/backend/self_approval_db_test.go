@@ -53,7 +53,7 @@ func newSelfApprovalFixture(t *testing.T) *selfApprovalFixture {
 	f.perms[f.owner] = all
 	f.perms[f.editor] = map[string]bool{"cronhub:write": true}
 	f.perms[f.reviewer] = map[string]bool{"cronhub:approve": true, "cronhub:publish": true}
-	machines := &testControlMachines{sa: uuid.New(), allow: true}
+	machines := &testControlMachines{allow: true}
 	f.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: f.audit, Machines: machines, Human: module.HumanFunc(func(ctx context.Context, _ pgx.Tx, i module.HumanIntent) (module.HumanRef, error) {
 		f.calls++
 		a, _ := module.ActorFrom(ctx)
@@ -72,7 +72,7 @@ func newSelfApprovalFixture(t *testing.T) *selfApprovalFixture {
 	if _, err := db.Exec(t.Context(), `INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'r','test')`, f.runner, f.scope); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(t.Context(), `INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,generation,catalog) VALUES($1,gen_random_uuid(),1,'[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1"}]')`, f.runner); err != nil {
+	if _, err := db.Exec(t.Context(), `INSERT INTO cronhub.runner_bindings(runner_id,generation,catalog) VALUES($1,1,'[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1"}]')`, f.runner); err != nil {
 		t.Fatal(err)
 	}
 	return f

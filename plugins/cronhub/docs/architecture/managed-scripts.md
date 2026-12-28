@@ -143,8 +143,8 @@ batched check, Local sync and report, script fetch) calls `Machines.RequireInTx`
 every domain and audit write, as the Webkit contract asks. The earlier call at the top of the transaction is gone:
 the host middleware has already authenticated the credential for the request, the final call's row locks cover
 revocation and expiry until commit, and a refusal rolls back everything before it. The binding lookup that opens the
-transaction is keyed by the caller's service account (`b.service_account_id` = the host-set actor, one active credential
-per account), so before the gate a credential only reads, locks or writes its own runner's rows; another runner's ids
+transaction is keyed by the caller's runner id (`r.id` = the host-set actor of type `machine`, whose id is the runner id since
+the core manages the runner identity, Webkit PR #219), so before the gate a credential only reads, locks or writes its own runner's rows; another runner's ids
 answer the same 404 as unknown ones, and the refused-fetch log of §6.5 names the caller's own runner. This also fixes an
 older hole: a valid credential sending another runner's ids took `FOR UPDATE` on that runner's binding before any
 identity check (cross-runner lock and 404/403 oracle). The renewal move above needs the verified generation before the
@@ -1992,7 +1992,7 @@ generated clients and a diff review.
 | T22 | T | Request injection into unit properties. | Properties are never taken from the request; the only request fields are a UUID, an account name looked up in local config, an integer range and an op enum. `launcher/2` adds the catalog key: four names of the config's ID shape (never starting with `-`), looked up in the launcher's own `runner.json` and passed to the helper as separate `ExecStart=` arguments, never as properties. | — |
 | T23 | S | A root process moves itself into `webkit-runner.service`'s cgroup to pass the peer check. | Writing to another unit's `cgroup.procs` needs write access to cgroupfs, which `ProtectControlGroups=yes` removes for the runner, the launcher and every task unit, root units included (§4.4 step 2); the README recommends it for other services. | An unsandboxed root process can do it, but it could already call the bus itself, so it gains nothing. |
 | T19 | D | A hung job under the 6 h default holds its slot and skips its own ticks. | Editor copy recommends a lower `max_run_seconds` for short jobs; `skipped_overlap` and `timed_out` are visible; cancel releases it. | Up to 6 h of skipped ticks per (job, runner) with the default (D9). |
-| T24 | S/D | A runner credential sends another runner's ids to lock that runner's binding (stalling its claims and renewals), to probe which bindings exist, or to have a refused script fetch logged in the other runner's name. | The binding lookup is keyed by the caller's service account, so a foreign or unknown runner, scope or environment is the same 404 without any lock or work; `Machines.RequireInTx` stays the single final gate (§2.3). | — |
+| T24 | S/D | A runner credential sends another runner's ids to lock that runner's binding (stalling its claims and renewals), to probe which bindings exist, or to have a refused script fetch logged in the other runner's name. | The binding lookup is keyed by the caller's runner id (the `machine` actor), so a foreign or unknown runner, scope or environment is the same 404 without any lock or work; `Machines.RequireInTx` stays the single final gate (§2.3). | — |
 | T15 | E | `owner` (or a custom role with approve + publish) granted broadly, so many people can publish alone. | IAM binding changes are audited by core. The CronHub settings page shows "N people can approve and publish alone here". | Organizational |
 | T16 | D | A queued or parallel policy amplifies a misbehaving job. | Pending ≤ 1, parallel ≤ 8, an unknown run blocks everything, retry is 0. | — |
 

@@ -3,7 +3,7 @@
 [English](README.md) · **Tiếng Việt**
 
 Runner cần một host Webkit đã bật các route máy của CronHub và một
-service account gắn riêng cho runner này. Sau khi ghi danh, nó nối thẳng tới
+runner đã được đăng ký trong CronHub (chỉ cần tên và môi trường; không dùng service account). Sau khi ghi danh, nó nối thẳng tới
 origin HTTPS đã cấu hình bằng TLS 1.3 và TLS hai chiều.
 Dùng chứng chỉ server mà Linux tin cậy, hoặc đặt `ca_file` tới một gói PEM được bảo
 vệ. Client không đi theo chuyển hướng và không dùng cấu hình proxy HTTP.
