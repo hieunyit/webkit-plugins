@@ -1,5 +1,7 @@
 # CronHub mixed versions, runner against the real backend (container lab)
 
+> **Historical (2026-12-28):** mixed-version compatibility was removed (#104–#108; there are no older deployments). This report and its evidence are kept as the record of what the compatibility code did; it does not describe current behaviour.
+
 Run on 2026-12-27; the file is dated 2026-12-29 as requested.
 
 Closes row 6 ("Mixed versions, runner vs the real backend") of `phase3-vm-lab-2026-12-28.md`, which was NOT-RUN because the VM lab used the

@@ -1,5 +1,7 @@
 # CronHub mixed versions, part 2: NULL `runner_id` attempts, mid-run replica switch, backfill and migration under load (container lab)
 
+> **Historical (2026-12-28):** mixed-version compatibility was removed (#104–#108; there are no older deployments). This report and its evidence are kept as the record of what the compatibility code did; it does not describe current behaviour.
+
 Run on 2026-12-28. Part 1 is `mixed-versions-2026-12-29.md` (evidence in `results/mixed-versions/`); this file covers the items it listed under "What is not covered"
 that concern the claim fix (#85: `execution_attempts.runner_id`, migrations 00032-00034, the `mine` CTE and its `runner_id IS NULL` branch in `claimQuery`),
 plus the re-run of O2 (cancel latency) now that #91 is merged. No product code, `go.mod`, `go.sum` or migration was changed. No product bug was found.

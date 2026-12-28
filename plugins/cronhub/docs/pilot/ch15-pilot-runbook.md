@@ -437,7 +437,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   `plugin_unavailable` with `reason=concurrency` or the rate ceiling is logged by the host, not the plugin.
 - **Runner exit codes:** 3 re-enrollment required, 6 the bus came back into the runner's namespace (systemd restarts it),
   7 the unit does not hide the bus (not restarted, fix the unit), 1 credential expired before renewal; `drain --wait
-  --timeout`: 4 attempts remain, 5 attempts in a pre-0.6 runner.
+  --timeout`: 4 attempts remain.
 
 ## 6. Operations
 
@@ -479,7 +479,7 @@ sudo systemctl start webkit-runner
 ```
 
 `drain` creates `<state_dir>/drain`; `drain --wait --timeout 5m` exits 4 if attempts remain; `drain --wait --timeout 0` only
-reports (0 nothing in flight, 4 can drain, 5 pre-0.6 runner: never send `SIGUSR1` to it). **After `--timeout` expires with exit 4
+reports (0 nothing in flight, 4 can drain). **After `--timeout` expires with exit 4
 the drain stays requested**: the runner claims nothing, so its Central ticks become `missed`, and it exits 0 and stays stopped
 once it is empty. The only ways out are to let it finish and then `systemctl start webkit-runner`, or to restart it, which loses
 the runs in flight (`unknown`). Local ticks during a drain are `skipped_overlap`. While a runner is stopped, Central attempts for
@@ -551,9 +551,8 @@ file(s) (4.5): they act within 2 seconds and need no change to `runner.json`.
    (`uid 0 needs execution.allow_root`) and the runner refuses to start. Also remove `managed_scripts` and the root accounts if
    they are not wanted. The launcher sees an `allow_root` removal at once; the runner only after a restart.
 2. **`sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`** (never a bare restart). Confirm
-   `drain --wait --timeout 0` exits 0 and `<state_dir>/attempts/` is gone. An older runner cannot read the `attempts/` directory or
-   the new Local state file: **downgrade only from a drained state**. A runner that finds both `attempt.json` and a non-empty
-   `attempts/` refuses to start.
+   `drain --wait --timeout 0` exits 0 (nothing in flight: `<state_dir>/attempts/` holds no `*.json` records; the directory itself stays).
+   **Downgrade only from a drained state**.
 3. **On a host that the Phase 2 flip switched** (the drop-in `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf` exists), run
    `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --undo --no-restart` with the binary that is **still installed**, before
    replacing it. Without this step an older binary under the empty-bounding-set drop-in fails every in-process catalog start with
