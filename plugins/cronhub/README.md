@@ -252,7 +252,7 @@ executions, because a fan-out execution can hold thousands of attempts and a sta
 database; an execution larger than that is cut into slices of whole targets over several transactions. A pass keeps taking
 batches for up to 10 seconds, so the drain follows the database speed: about 9 000 attempts per pass, 2.6 million a day,
 about 1.8 times the growth of 1 000 runners ticking every minute (measured on a 2 CPU container with full child rows; see the
-pilot runbook). A backlog after the upgrade drains over several 5 minute passes. `FOR UPDATE SKIP LOCKED` keeps two sweepers from conflicting.
+pilot runbook ([on-call guide](docs/pilot/oncall.md))). A backlog after the upgrade drains over several 5 minute passes. `FOR UPDATE SKIP LOCKED` keeps two sweepers from conflicting.
 
 - Unfinished work is never deleted however old it is: an execution with a queued, claimed, running, cancel-requested or
   unknown attempt, or a target with no attempt yet, stays whole. An `unknown` attempt stays until someone reconciles it,

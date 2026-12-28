@@ -12,6 +12,8 @@ itself: the numbers are lab numbers from [report-2026-12-25-rerun4.md](../load/r
 [report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md) and gates from
 [thresholds.md](../load/thresholds.md).
 
+**On call?** Start with the one-page [on-call guide](oncall.md).
+
 Sources: [plugin README](../../README.md) · [runner README](../../cmd/webkit-runner/README.md) ·
 [managed-scripts.md](../architecture/managed-scripts.md) · [runner-privilege.md](../architecture/runner-privilege.md) ·
 [local-mode.md](../architecture/local-mode.md) · [CH12-incidents.md](../architecture/CH12-incidents.md) ·
@@ -274,7 +276,9 @@ organisation's existing configuration-management tool. Files and what the runner
 | `/etc/webkit-runner/deny-scripts`, `/etc/webkit-runner/deny-root` | **any content, owner or mode** (a file that cannot be checked counts as present); manage them as present or absent files in the tool |
 | the enrollment token file, for example `/run/webkit-runner.enrollment` | root-only; never managed by the tool; deleted after enrollment |
 
-The deb or rpm packaging is not described in the runner README except the `postinst`; the manual steps below are the README's. On
+A deb and an rpm can be built but are neither signed nor published
+([runner README](../../cmd/webkit-runner/README.md) "Packages", which also lists what was not tested); the manual steps below are the README's
+install by hand. On
 RHEL, Rocky and Alma `sudo` has no `/usr/local/bin` in its `secure_path`, so every command below uses the full path
 `/usr/local/bin/webkit-runner`.
 
