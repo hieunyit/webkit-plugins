@@ -524,13 +524,10 @@ func (errCredentialRenewed) Error() string { return "cronhub: machine credential
 //
 // mine is the runner's open attempts (migrations 00032-00034: attempts.runner_id and the partial index attempts_open_by_runner),
 // read once and used for the candidate list, the unfinished list and the lease count, so none of them walks the status index
-// of the whole table or the runner's target history. The second branch (runner_id IS NULL) keeps an open attempt written by a
-// replica on the previous build visible; the target's runner is still checked against $1 everywhere (t.runner_id, ot.runner_id),
-// so a NULL row of another runner is never offered. A later release drops that branch and makes the column NOT NULL.
+// of the whole table or the runner's target history. runner_id is NOT NULL (00037); the target's runner is still checked
+// against $1 everywhere (t.runner_id, ot.runner_id).
 var claimQuery = `WITH mine AS MATERIALIZED (
- SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id=$1 AND finished_at IS NULL
- UNION ALL
- SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id IS NULL AND finished_at IS NULL),
+ SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id=$1 AND finished_at IS NULL),
 cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
  FROM mine a JOIN cronhub.execution_targets t ON t.id=a.target_id
