@@ -49,7 +49,7 @@ test('running the published job shows an execution that succeeds on the runner',
 });
 
 test('the execution page shows its attempt and the captured, redacted output', async () => {
-  await admin.goto(`/cronhub/executions/${executionId}?scope=${readFixtures().group.id}`);
+  await admin.goto(`/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${readFixtures().group.id}`)}`);
   await expect(admin.getByRole('heading', { name: SLUG })).toBeVisible();
   const attempts = admin.getByRole('table');
   await expect(attempts).toContainText('Succeeded');
@@ -69,7 +69,7 @@ test('a user without cronhub:logs sees the execution but neither the log nor the
   await limitedCtx.storageState({ path: storagePath('limited') });
   const scope = readFixtures().group.id;
 
-  await limited.goto(`/cronhub/executions/${executionId}?scope=${scope}`);
+  await limited.goto(`/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`);
   await expect(limited.getByRole('heading', { name: SLUG })).toBeVisible();
   await expect(limited.getByRole('table')).toContainText('Succeeded');
   await expect(limited.getByText('Execution log')).toHaveCount(0);

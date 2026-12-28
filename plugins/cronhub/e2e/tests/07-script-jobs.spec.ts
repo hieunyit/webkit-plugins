@@ -158,7 +158,7 @@ test('a new script version and a new revision: the approver sees the diff agains
 test('the jobs list filters by task type and by root', async () => {
   const { group } = readFixtures();
   const scope = encodeURIComponent(`cronhub.cronhub_group:${group.id}`);
-  await admin.goto(`/cronhub/jobs?scope=${scope}&task_kind=script&run_as=root`);
+  await admin.goto(`/cronhub/jobs?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}&task_kind=script&run_as=root`);
   await expect(row(admin, JOB)).toBeVisible();
   await expect(row(admin, 'e2e-echo')).toHaveCount(0);
 });

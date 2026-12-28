@@ -80,7 +80,7 @@ test('a read-only user sees the script and its digest but never the source or th
   await signIn(viewer, 'limited', 'recovery');
   await ctx.storageState({ path: storagePath('limited') });
   const scope = encodeURIComponent(`cronhub.cronhub_group:${group.id}`);
-  await viewer.goto(`/cronhub/scripts?scope=${scope}`);
+  await viewer.goto(`/cronhub/scripts?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`);
   await expect(row(viewer, SLUG)).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Create script' })).toBeDisabled();
   await row(viewer, SLUG).click();
