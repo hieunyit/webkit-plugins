@@ -270,7 +270,7 @@ func TestLocalSiblingHorizonFollowsThePolicy(t *testing.T) {
 // Heartbeat accepts local_overlap/1 and stores it next to the other capabilities.
 func TestHeartbeatStoresTheOverlapCapability(t *testing.T) {
 	h := newLocalHarness(t)
-	caps := []string{"slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"}
+	caps := []string{"local_schedule/1", "local_overlap/1"}
 	if code, out := h.post("heartbeat", map[string]any{"tasks": []taskRef{{"demo", "1", "policy", "1"}}, "capabilities": caps}); code != 204 {
 		t.Fatalf("heartbeat: %d %v", code, out)
 	}

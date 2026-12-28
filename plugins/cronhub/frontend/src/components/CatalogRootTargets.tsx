@@ -7,20 +7,20 @@ import { useScopeId } from '../lib/scope';
 import { RootBadge } from './badges';
 
 /**
- * The targets whose last heartbeat said they run a catalog entry as root (ADR 4.3), with the root badge, and the
- * targets whose runner is too old to say. Both are what the machines report about themselves, not a server check.
+ * The targets whose last heartbeat said they run a catalog entry as root (ADR 4.3), with the root badge. It is what the
+ * machines report about themselves, not a server check.
  * A disabled or revoked runner is still listed (its catalog may come back with it) and says so next to its name.
  */
-export function CatalogRootTargets({ root, unreported }: { root: readonly string[]; unreported: readonly string[] }) {
+export function CatalogRootTargets({ root }: { root: readonly string[] }) {
   const { t } = useTranslation('cronhub');
   const api = useCronHubApi();
   const scopeId = useScopeId();
   const runners = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'runners', 'all', scopeId],
-    enabled: !!scopeId && root.length + unreported.length > 0,
+    enabled: !!scopeId && root.length > 0,
     queryFn: () => collectAll((page_token) => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } })),
   });
-  if (root.length + unreported.length === 0) return null;
+  if (root.length === 0) return null;
   const name = (id: string) => {
     const r = runners.data?.find((x) => x.id === id);
     if (!r) return id;
@@ -35,9 +35,6 @@ export function CatalogRootTargets({ root, unreported }: { root: readonly string
         <Alert variant="danger" data-testid="catalog-root-targets">
           <RootBadge /> {t('job.catalogRoot.targets', { count: root.length, names: names(root) })}
         </Alert>
-      )}
-      {unreported.length > 0 && (
-        <Alert variant="warning" data-testid="catalog-root-unreported">{t('job.catalogRoot.unreported', { count: unreported.length, names: names(unreported) })}</Alert>
       )}
     </>
   );

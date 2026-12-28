@@ -937,7 +937,7 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
-            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, script_contains_secret, script_version_unchanged, script_revoked, script_archived, script_quota_exceeded, independent_approval_required, unavailable, internal, ...). independent_approval_required (409, approve and publish) means the workspace setting self_approval asks for another approver. */
+            /** @description Stable machine code (invalid_request, permission_denied, not_found, invalid_state_transition, etag_mismatch, if_match_required, validation_failed, idempotency_key_reused, script_contains_secret, script_version_unchanged, script_revoked, script_archived, script_quota_exceeded, independent_approval_required, runner_protocol_too_old, unavailable, internal, ...). independent_approval_required (409, approve and publish) means the workspace setting self_approval asks for another approver. runner_protocol_too_old (422, heartbeat) means the runner does not advertise every baseline capability or sends no profile, so the runner must be upgraded. */
             code: string;
             request_id: string;
             /** @description Present on 422 validation_failed. Each entry has a JSON pointer (body field) or a parameter (query). */
@@ -1020,10 +1020,10 @@ export interface components {
                 attempt_id?: string;
                 runner_name?: string;
                 /**
-                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner with the capability that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only); not_reported is a runner before the capability whose profile says root false (root script jobs only).
+                 * @description Only on runner_root_withheld: why the runner withholds root work. memory_cap_unknown, deny_root and root_dir_refused are what a runner with root_withheld/1 reports; root_off is a runner that sends profile.root false and no root_withheld (the admin turned root off; root script jobs only).
                  * @enum {string}
                  */
-                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "root_off" | "not_reported";
+                cause?: "memory_cap_unknown" | "deny_root" | "root_dir_refused" | "root_off";
             };
         };
         IncidentList: {
@@ -1267,8 +1267,6 @@ export interface components {
             script: components["schemas"]["RevisionScript"] | null;
             /** @description Catalog revisions: the targets whose last heartbeat marked the revision's catalog entry as running as root (tasks[].root), sorted; empty when none did. Advisory, like profile.root: the runner holds its own configuration and the center cannot verify the mark. Read from the bindings as they are now, not as they were at approval. null for a script revision (its run_as says it). */
             root_target_ids?: string[] | null;
-            /** @description Catalog revisions: the targets whose profile has the root member, true or false (machines opted in to managed scripts or root), but that do not send the capability catalog_root/1, so their runner does not mark root catalog entries and the absence of a mark says nothing. null for a script revision. */
-            root_unreported_target_ids?: string[] | null;
         };
         /** @description The script version a script revision pins (metadata only; the source is on the script version route with its own permission). */
         RevisionScript: {
@@ -1634,9 +1632,9 @@ export interface components {
             scope_id: string;
             environment: string;
             tasks?: components["schemas"]["HeartbeatTask"][];
-            /** @description What the runner understands, as name/version. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256). local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4; memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) and cancel_signal/1 are advertised by every runner, and the center always sends max_run_seconds, ceiling_remaining_seconds and cancel_requested; root_withheld/1 says this heartbeat tells why the runner withholds root (profile.root_withheld and root_withheld_tasks, present only while it does), so a profile without the member means it is not withholding for one of those causes. */
+            /** @description What the runner understands, as name/version. Required baseline, refused with 422 runner_protocol_too_old when any is missing, namely slots/1, long_run/1, cancel_signal/1, catalog_root/1, catalog_digest/1 and root_withheld/1, plus local_overlap/1 and local_run_as/1 with local_schedule/1. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256). local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4; memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) and cancel_signal/1 are advertised by every runner, and the center always sends max_run_seconds, ceiling_remaining_seconds and cancel_requested; root_withheld/1 says this heartbeat tells why the runner withholds root (profile.root_withheld and root_withheld_tasks, present only while it does), so a profile without the member means it is not withholding for one of those causes. */
             capabilities?: string[];
-            /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, a profile without it means one slot; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile. */
+            /** @description What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, a profile without it means one slot; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Required: a heartbeat without a profile is refused with 422 runner_protocol_too_old. */
             profile?: {
                 slots?: number;
                 max_run_seconds?: number;
@@ -6397,7 +6395,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed (errors[] carries pointer or parameter) */
+            /** @description Validation failed (errors[] carries pointer or parameter), or the heartbeat is below the runner protocol floor (code runner_protocol_too_old; errors[] names /capabilities and /profile, and nothing from the heartbeat is recorded) */
             422: {
                 headers: {
                     [name: string]: unknown;

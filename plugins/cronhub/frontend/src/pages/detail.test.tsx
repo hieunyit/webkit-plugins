@@ -77,7 +77,7 @@ describe('JobDetailPage', () => {
 
   it('shows which targets run the latest catalog revision as root, with their binding state (ADR 4.3)', async () => {
     requestRaw.mockImplementation(async (path: string) => {
-      if (path === '/cronhub/jobs/job-1/revisions/r') return { data: { id: 'r', root_target_ids: ['x', 'z'], root_unreported_target_ids: [] } };
+      if (path === '/cronhub/jobs/job-1/revisions/r') return { data: { id: 'r', root_target_ids: ['x', 'z'] } };
       if (path === '/cronhub/runners') return { data: { items: [{ id: 'x', name: 'db-1', revoked_at: null, disabled_at: null }, { id: 'z', name: 'db-2', revoked_at: null, disabled_at: '2026-12-20T00:00:00Z' }] } };
       if (path.endsWith('/revisions')) return { data: { items: [], total_size: 0 } };
       return { data: job };
@@ -92,7 +92,7 @@ describe('JobDetailPage', () => {
 
   it('shows no root notice for a catalog revision without root targets, nor for a script job', async () => {
     requestRaw.mockImplementation(async (path: string) => {
-      if (path === '/cronhub/jobs/job-1/revisions/r') return { data: { id: 'r', root_target_ids: [], root_unreported_target_ids: [] } };
+      if (path === '/cronhub/jobs/job-1/revisions/r') return { data: { id: 'r', root_target_ids: [] } };
       if (path.endsWith('/revisions')) return { data: { items: [], total_size: 0 } };
       return { data: job };
     });

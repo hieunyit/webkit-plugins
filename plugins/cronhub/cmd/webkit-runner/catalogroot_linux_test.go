@@ -203,6 +203,20 @@ func TestRefusedHeartbeatIsLoggedOncePerInterval(t *testing.T) {
 	}
 }
 
+// The floor refusal (the runner is older than the server accepts) is named in the log line, with its code and fields.
+func TestProtocolFloorRefusalIsNamedInTheLog(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	r := &runner{now: func() time.Time { return time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC) }}
+	r.logRefusedHeartbeat(&statusError{status: http.StatusUnprocessableEntity, code: "runner_protocol_too_old", problems: []string{"/capabilities required"}})
+	for _, want := range []string{"runner_protocol_too_old", "/capabilities required", "older than the server accepts"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("log %q lacks %q", out.String(), want)
+		}
+	}
+}
+
 // A machine that withholds root says why, and which root entries it leaves out, in every heartbeat.
 func TestHeartbeatCarriesTheRootWithheldReason(t *testing.T) {
 	s := rootCatalogRunner(t)

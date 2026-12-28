@@ -100,7 +100,7 @@ func TestMachineGateIsSingleAndFinal(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := func() map[string]any {
-		return map[string]any{"protocol_version": 1, "runner_id": h.runner, "scope_id": h.scope, "environment": "test", "tasks": []taskRef{}}
+		return map[string]any{"protocol_version": 1, "runner_id": h.runner, "scope_id": h.scope, "environment": "test", "tasks": []taskRef{}, "capabilities": baselineCapabilities, "profile": map[string]any{}}
 	}
 	var sawWrite bool
 	g.seen = func(tx pgx.Tx) {
@@ -186,7 +186,7 @@ func TestMachineForeignRunnerRefusedBeforeAnyWork(t *testing.T) {
 		"other env":    {"runner_id": h.runner, "scope_id": h.scope, "environment": "prod"},
 	}
 	ops := map[string]map[string]any{
-		"heartbeat":      {"tasks": []taskRef{}},
+		"heartbeat":      {"tasks": []taskRef{}, "capabilities": baselineCapabilities, "profile": map[string]any{}},
 		"claim":          {},
 		"local_sync":     {},
 		"attempts_check": {"attempts": []attemptTarget{{Attempt: attempt, Execution: uuid.New(), Target: uuid.New(), Revision: uuid.New()}}},

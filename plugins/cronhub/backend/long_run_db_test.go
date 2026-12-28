@@ -186,7 +186,43 @@ func (r *longRunner) base() machineMessage {
 }
 
 // send posts op with the runner's current attempt addressing and returns the status and the decoded body.
+//
+// A heartbeat is lifted to the protocol floor first (atFloor), like every runner of this release sends it; sendRaw
+// posts the message as given.
 func (r *longRunner) send(op string, m machineMessage) (int, map[string]json.RawMessage) {
+	if op == "heartbeat" {
+		m = atFloor(m)
+	}
+	return r.sendRaw(op, m)
+}
+
+// floorList returns caps with the baseline capabilities the test did not name added (the Local ones next to
+// local_schedule/1), in the order of the baseline list.
+func floorList(caps []string) []string {
+	caps = slices.Clone(caps)
+	need := slices.Clone(baselineCapabilities)
+	if slices.Contains(caps, localCapability) {
+		need = append(need, localBaselineCapabilities...)
+	}
+	for _, c := range need {
+		if !slices.Contains(caps, c) {
+			caps = append(caps, c)
+		}
+	}
+	return caps
+}
+
+// atFloor adds what every runner sends and the test did not say: the baseline capabilities (and the Local ones next to
+// local_schedule/1) and a profile.
+func atFloor(m machineMessage) machineMessage {
+	m.Capabilities = floorList(m.Capabilities)
+	if m.Profile == nil {
+		m.Profile = &runnerProfile{}
+	}
+	return m
+}
+
+func (r *longRunner) sendRaw(op string, m machineMessage) (int, map[string]json.RawMessage) {
 	r.h.t.Helper()
 	data, _ := json.Marshal(m)
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
