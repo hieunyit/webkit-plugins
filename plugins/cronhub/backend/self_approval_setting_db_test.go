@@ -76,7 +76,7 @@ func (f *settingFixture) binding(runner uuid.UUID, kind string) {
 		profile = `{"interpreters":["bash"],"accounts":["app"],"root":false}`
 	case "marks_none": // opted in to root, can mark, and did not mark this entry
 		capabilities = append(capabilities, catalogRootCapability)
-	case "no_profile": // a current runner stepped down for a server before the slots protocol
+	case "no_profile": // a binding row with an empty profile and no catalog (a binding that has not sent an accepted heartbeat)
 		profile = `{}`
 	default:
 		f.t.Fatalf("binding kind %q", kind)
@@ -137,8 +137,8 @@ func TestSelfApprovalSettingApproveMatrix(t *testing.T) {
 		{"catalog", "plain", "", false},
 		{"catalog on a root machine that marks other entries", "marks_none", "", false},
 		{"root catalog", "root", "", true},
-		{"root machine with root offered but no root entry", "root_off", "", false},
-		{"empty profile", "no_profile", "", false}, // the documented window: nothing is known about root
+		{"root machine with root not offered now and no root entry", "root_off", "", false},
+		{"empty profile", "no_profile", "", false}, // nothing is known about root
 	}
 	for _, setting := range selfApprovalValues {
 		f.set(setting)

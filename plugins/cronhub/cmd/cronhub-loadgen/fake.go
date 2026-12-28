@@ -424,11 +424,20 @@ func (r *fakeRunner) enroll(ctx context.Context, caFile string) error {
 	return nil
 }
 
-func (r *fakeRunner) heartbeat(ctx context.Context) *callError {
-	body := struct {
+// heartbeatBody is the heartbeat of a current runner: the catalog, the capabilities every runner always sends (the
+// server's protocol floor refuses a heartbeat without them, 422 runner_protocol_too_old) and a profile. The fake
+// runner never owns a Local schedule, so it does not advertise local_schedule/1 and the Local ones are not required.
+func heartbeatBody(b binding, tasks []map[string]string) any {
+	return struct {
 		binding
-		Tasks []map[string]string `json:"tasks"`
-	}{r.binding(), []map[string]string{catalogTask}}
+		Tasks        []map[string]string `json:"tasks"`
+		Capabilities []string            `json:"capabilities"`
+		Profile      map[string]any      `json:"profile"`
+	}{b, tasks, []string{"slots/1", "long_run/1", "cancel_signal/1", "catalog_root/1", "catalog_digest/1", "root_withheld/1"}, map[string]any{}}
+}
+
+func (r *fakeRunner) heartbeat(ctx context.Context) *callError {
+	body := heartbeatBody(r.binding(), []map[string]string{catalogTask})
 	_, err := r.post(ctx, "heartbeat", r.runnerPath()+"/heartbeat", body, nil, http.StatusNoContent)
 	if err == nil {
 		r.nextHeartbeat = time.Now().Add(heartbeatInterval)
@@ -695,10 +704,8 @@ func (w *world) probe(ctx context.Context, by, victim *fakeRunner) {
 	status, err := by.post(ctx, "probe", by.runnerPath()+"/attempts/"+ref.AttemptID+"/result", rep, nil, http.StatusNoContent)
 	w.judge(status, err)
 	// 2. The probing host speaks for the victim host.
-	hb := struct {
-		binding
-		Tasks []map[string]string `json:"tasks"`
-	}{victim.binding(), nil}
+	// It carries the floor too, so the only reason to refuse it is the ownership check (404), never a 422 floor refusal.
+	hb := heartbeatBody(victim.binding(), nil)
 	w.probes.Add(1)
 	status, err = by.post(ctx, "probe", victim.runnerPath()+"/heartbeat", hb, nil, http.StatusNoContent)
 	w.judge(status, err)
