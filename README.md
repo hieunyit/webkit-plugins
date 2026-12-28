@@ -26,7 +26,23 @@ that CronHub's status endpoint rejects anonymous requests, and checks the SPA
 route. The host needs Docker, Docker Compose, Git, and curl. If Node.js/npm are
 not installed, the script uses the Node Docker image for plugin synchronization.
 
-Open `http://localhost:28080/cronhub/jobs`. To create a real local admin and
+The stack serves **HTTPS** (TLS 1.3) on `127.0.0.1:28443` with throwaway
+certificates and a machine CA, so runner registration works here. Open
+`https://localhost:28443/cronhub/jobs`. The script prints the server CA path and
+its SHA-256 fingerprint: either import that CA into your browser/OS trust store,
+or accept the certificate warning. Runners use the same file as `ca_file`.
+
+To reach it from another machine either bind and name the host explicitly (the
+server certificate then includes that name, and a warning is printed because the
+stack uses fixed development keys):
+
+```sh
+WEBKIT_TEST_BIND=0.0.0.0 WEBKIT_TEST_PUBLIC_HOST=demo.example.test ./scripts/compose-test.sh --keep
+```
+
+or keep the default loopback bind and use an SSH tunnel
+(`ssh -L 28443:127.0.0.1:28443 user@host`, then open `https://localhost:28443`).
+`WEBKIT_TEST_HTTPS_PORT` changes the port. To create a real local admin and
 receive its invite in Mailpit, run:
 
 ```sh
@@ -35,8 +51,8 @@ receive its invite in Mailpit, run:
 
 Open `http://localhost:28025` and follow the invite. The helper reads the
 temporary build path saved by `compose-test.sh --keep`, so Compose receives the
-required `WEBKIT_TEST_ROOT` automatically. Ports can be changed with
-`WEBKIT_TEST_HTTP_PORT`, `WEBKIT_TEST_DB_PORT`, and
+required `WEBKIT_TEST_ROOT` automatically. Other ports can be changed with
+`WEBKIT_TEST_DB_PORT` and
 `CRONHUB_TEST_MAILPIT_PORT`. Stop the stack and remove its database volume with
 the cleanup command printed by `compose-test.sh`.
 

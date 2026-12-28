@@ -25,7 +25,22 @@ health của Webkit, kiểm endpoint status của CronHub từ chối request �
 route của SPA. Máy cần Docker, Docker Compose, Git và curl. Nếu chưa cài Node.js/npm,
 script dùng image Docker của Node để đồng bộ plugin.
 
-Mở `http://localhost:28080/cronhub/jobs`. Để tạo một tài khoản quản trị thật trên máy và
+Bộ này phục vụ **HTTPS** (TLS 1.3) tại `127.0.0.1:28443` với chứng chỉ dùng một lần và
+CA cho máy, nên đăng ký runner hoạt động được. Mở `https://localhost:28443/cronhub/jobs`.
+Script in ra đường dẫn CA của server và vân tay SHA-256: hoặc nhập CA đó vào kho tin cậy
+của trình duyệt/hệ điều hành, hoặc chấp nhận cảnh báo chứng chỉ. Runner dùng cùng tệp này
+làm `ca_file`.
+
+Để truy cập từ máy khác, hoặc bind và đặt tên host rõ ràng (chứng chỉ server khi đó có
+tên này, và script in cảnh báo vì bộ này dùng khoá dev cố định):
+
+```sh
+WEBKIT_TEST_BIND=0.0.0.0 WEBKIT_TEST_PUBLIC_HOST=demo.example.test ./scripts/compose-test.sh --keep
+```
+
+hoặc giữ bind loopback mặc định và dùng SSH tunnel
+(`ssh -L 28443:127.0.0.1:28443 user@host`, rồi mở `https://localhost:28443`).
+`WEBKIT_TEST_HTTPS_PORT` đổi cổng. Để tạo một tài khoản quản trị thật trên máy và
 nhận lời mời trong Mailpit, chạy:
 
 ```sh
@@ -34,7 +49,7 @@ nhận lời mời trong Mailpit, chạy:
 
 Mở `http://localhost:28025` rồi làm theo lời mời. Script phụ này đọc đường dẫn build tạm mà
 `compose-test.sh --keep` đã lưu, nên Compose tự nhận được biến `WEBKIT_TEST_ROOT` cần
-thiết. Đổi cổng bằng `WEBKIT_TEST_HTTP_PORT`, `WEBKIT_TEST_DB_PORT` và
+thiết. Đổi các cổng khác bằng `WEBKIT_TEST_DB_PORT` và
 `CRONHUB_TEST_MAILPIT_PORT`. Để dừng bộ này và xoá volume database, chạy lệnh dọn dẹp mà
 `compose-test.sh` in ra.
 
