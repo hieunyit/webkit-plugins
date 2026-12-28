@@ -10,6 +10,8 @@
 #   scripts/load.sh rollback            upgrade 0.4.x -> 0.5.0 on a populated database, then roll the plugin build back
 #
 # Common options: --keep (leave the stack running and print how to remove it), --out DIR.
+# CRONHUB_LOAD_TAMPER_EVIDENCE=none|hash_chain (default none) sets Webkit's audit.tamper_evidence on every replica.
+# CRONHUB_LOAD_WEBKIT_CPUS (3, per replica) and CRONHUB_LOAD_DB_CPUS (5) may not exceed the host's CPU count.
 # Only the Compose project named below (default cronhub-ch14, plus -<mode>) is ever created or removed. Results go to
 # plugins/cronhub/docs/load/results/<date>-<label>/ and contain no secrets.
 set -euo pipefail
@@ -26,7 +28,7 @@ source "$repo_root/scripts/lib/stage-webkit.sh"
 source "$repo_root/scripts/lib/e2e-certs.sh"
 
 mode="${1:-}"
-[[ -n "$mode" ]] || { sed -n 2,16p "${BASH_SOURCE[0]}" >&2; exit 2; }
+[[ -n "$mode" ]] || { sed -n 2,18p "${BASH_SOURCE[0]}" >&2; exit 2; }
 shift
 
 hosts=100 duration=30m warmup=3m poll=5s replicas=2 chaos="" label="" keep=0 out_dir="" drain=6m
@@ -59,6 +61,13 @@ case "$mode" in
 	rollback) hosts=20 duration=9m warmup=1m replicas=1 drain=4m; : "${label:=rollback}" ;;
 	*) echo "unknown mode $mode" >&2; exit 2 ;;
 esac
+
+export CRONHUB_LOAD_TAMPER_EVIDENCE="${CRONHUB_LOAD_TAMPER_EVIDENCE:-none}"
+case "$CRONHUB_LOAD_TAMPER_EVIDENCE" in
+	none|hash_chain) ;;
+	*) echo "CRONHUB_LOAD_TAMPER_EVIDENCE must be none or hash_chain" >&2; exit 2 ;;
+esac
+export CRONHUB_LOAD_WEBKIT_CPUS="${CRONHUB_LOAD_WEBKIT_CPUS:-3}" CRONHUB_LOAD_DB_CPUS="${CRONHUB_LOAD_DB_CPUS:-5}"
 
 project="${CRONHUB_LOAD_PROJECT:-cronhub-ch14}-${label}"
 project="${project//[^a-z0-9-]/-}"
@@ -168,6 +177,7 @@ run_loadgen() { # <label> <replicas> <hosts> <duration> <warmup> <chaos> <outdir
 		-invite-admin "$(invite admin)" -invite-reviewer "$(invite reviewer)" -pg "$pg_url" \
 		-hosts "$n" -duration "$dur" -warmup "$wu" -poll "$poll" -drain "$drain" -out "$od" -label "$lbl" \
 		-compose "$compose_arg" \
+		-tamper-evidence "$CRONHUB_LOAD_TAMPER_EVIDENCE" -cpu-limits "webkit=$CRONHUB_LOAD_WEBKIT_CPUS db=$CRONHUB_LOAD_DB_CPUS" \
 		-project "$project" -chaos "$ch" -webkit-ref "$WEBKIT_REF_USED" -plugin-sha "$plugin_sha" ${CRONHUB_LOAD_LOADGEN_ARGS:-}
 }
 

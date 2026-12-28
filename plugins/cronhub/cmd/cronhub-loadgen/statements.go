@@ -49,6 +49,7 @@ func (r stmtRule) match(q string) bool {
 var stmtRules = []stmtRule{
 	// Harness: the sampler/collector and the loadgen itself. None of these is issued by the plugin or by Webkit. All
 	// rules are prefixes of the text pg_stat_statements shows.
+	{class: classHarness, source: "loadgen: audit queue, chain and WAL samples", prefix: "SELECT /* loadgen-audit */ "},
 	{class: classHarness, source: "soak-collector: gauges (relations, activity, db, wal, bgwriter, audit, proofs)", prefix: "SELECT row_to_json(x) FROM (SELECT "},
 	{class: classHarness, source: "soak-collector / sampler: pg_stat_activity and pg_stat_statements snapshots", prefix: "SELECT json_build_object($1,$2,$3,json_build_object("},
 	{class: classHarness, source: "soak-collector: pgstattuple/pgstatindex", prefix: "SELECT $1||n.nspname||"},
@@ -116,13 +117,13 @@ func classifyStatement(q string) (class, source string) {
 
 // rawStatement is a pg_stat_statements row before classification.
 type rawStatement struct {
-	Query   string
-	Calls   int64
-	MeanMS  float64
-	MaxMS   float64
-	Rows    int64
-	TotalMS float64
-	Role    string // pg_stat_statements userid::regrole; empty when not read
+	Query   string  `json:"query"`
+	Calls   int64   `json:"calls"`
+	MeanMS  float64 `json:"mean_ms"`
+	MaxMS   float64 `json:"max_ms"`
+	Rows    int64   `json:"rows"`
+	TotalMS float64 `json:"total_ms"`
+	Role    string  `json:"role,omitempty"` // pg_stat_statements userid::regrole; empty when not read
 }
 
 // classClass is what was removed from or kept in R5 for one class.
