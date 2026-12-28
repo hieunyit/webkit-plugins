@@ -52,8 +52,9 @@ webkit_root="$tmp_root/webkit"
 certs_dir="$tmp_root/certs"
 export WEBKIT_TEST_ROOT="$webkit_root"
 export CRONHUB_E2E_CERTS="$certs_dir"
+export CRONHUB_TLS_CERTS="$certs_dir"
 compose=(docker compose --project-name "$project" --project-directory "$repo_root"
-	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.e2e.yml")
+	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml" -f "$repo_root/docker-compose.e2e.yml")
 stack_started=0
 browser_name="${project}-browser"
 browser_started=0
@@ -71,9 +72,9 @@ cleanup() {
 	fi
 	rm -rf "$e2e_dir/.state"
 	if [[ "$keep_stack" == 1 && "$stack_started" == 1 ]]; then
-		printf 'E2E stack is still running (https://localhost:%s). Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_E2E_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s down -v\n' \
-			"$WEBKIT_TEST_HTTP_PORT" "$webkit_root" "$certs_dir" "$project" "$repo_root" \
-			"$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.e2e.yml"
+		printf 'E2E stack is still running (https://localhost:%s). Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_E2E_CERTS=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s -f %s down -v\n' \
+			"$WEBKIT_TEST_HTTP_PORT" "$webkit_root" "$certs_dir" "$certs_dir" "$project" "$repo_root" \
+			"$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$repo_root/docker-compose.e2e.yml"
 	else
 		if [[ "$stack_started" == 1 ]]; then
 			"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
@@ -142,7 +143,7 @@ export NODE_EXTRA_CA_CERTS="$certs_dir/server-ca.crt"
 export E2E_BASE_URL="$base_url"
 export E2E_CERTS_DIR="$certs_dir"
 export E2E_COMPOSE_PROJECT="$project"
-export E2E_COMPOSE_FILES="$repo_root/docker-compose.test.yml:$repo_root/docker-compose.e2e.yml"
+export E2E_COMPOSE_FILES="$repo_root/docker-compose.test.yml:$repo_root/docker-compose.tls.yml:$repo_root/docker-compose.e2e.yml"
 export E2E_COMPOSE_DIR="$repo_root"
 export E2E_INVITE_ADMIN="${invites[0]}" E2E_INVITE_REVIEWER="${invites[1]}" E2E_INVITE_LIMITED="${invites[2]}"
 npx playwright test "${pw_args[@]}"

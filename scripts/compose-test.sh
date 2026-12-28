@@ -8,7 +8,12 @@ webkit_repo="${WEBKIT_REPO_URL:-https://github.com/hieunyit/webkit.git}"
 source "$repo_root/scripts/lib/webkit-ref.sh"
 webkit_resolve_ref "$plugin_root"
 webkit_ref="$WEBKIT_RESOLVED_REF"
+# shellcheck source=lib/e2e-certs.sh
+source "$repo_root/scripts/lib/e2e-certs.sh"
 project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
+https_port="${WEBKIT_TEST_HTTPS_PORT:-28443}"
+bind_addr="${WEBKIT_TEST_BIND:-127.0.0.1}"
+public_host="${WEBKIT_TEST_PUBLIC_HOST:-localhost}"
 state_file="${TMPDIR:-/tmp}/cronhub-compose-test.${project}.webkit-root"
 keep_stack=0
 stack_started=0
@@ -16,13 +21,21 @@ if [[ "${1:-}" == "--keep" ]]; then keep_stack=1; fi
 
 tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/cronhub-compose-test.XXXXXX")"
 webkit_root="$tmp_root/webkit"
+certs_dir="$tmp_root/certs"
 export WEBKIT_TEST_ROOT="$webkit_root"
-compose=(docker compose --project-name "$project" --project-directory "$repo_root" -f "$repo_root/docker-compose.test.yml")
+export CRONHUB_TLS_CERTS="$certs_dir"
+export WEBKIT_TEST_HTTP_PORT="$https_port"
+export WEBKIT_TEST_BIND="$bind_addr"
+export WEBKIT_TEST_PUBLIC_HOST="$public_host"
+compose_files=(-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml")
+compose=(docker compose --project-name "$project" --project-directory "$repo_root" "${compose_files[@]}")
 
 cleanup() {
 	if [[ "$keep_stack" == 1 && "$stack_started" == 1 ]]; then
-		printf '%s\n' "$webkit_root" > "$state_file"
-		printf 'Test stack is still running. Stop it with: docker compose --project-name %s --project-directory %s -f %s down -v\n' "$project" "$repo_root" "$repo_root/docker-compose.test.yml"
+		# One value per line: build root, certs dir, public host, HTTPS port.
+		printf '%s\n%s\n%s\n%s\n' "$webkit_root" "$certs_dir" "$public_host" "$https_port" > "$state_file"
+		printf 'Test stack is still running. Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s down -v\n' \
+			"$webkit_root" "$certs_dir" "$project" "$repo_root" "$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml"
 		printf 'Temporary Webkit build source: %s\n' "$webkit_root"
 	else
 		rm -f "$state_file"
@@ -34,6 +47,20 @@ trap cleanup EXIT
 
 command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo 'curl is required.' >&2; exit 1; }
+command -v openssl >/dev/null 2>&1 || { echo 'openssl is required.' >&2; exit 1; }
+if [[ "$bind_addr" != 127.0.0.1 ]]; then
+	echo "WARNING: binding to ${bind_addr}. This stack uses fixed development keys, an empty database and throwaway certificates; expose it only on a trusted network." >&2
+fi
+
+# Throwaway certificates: a server CA that signs the Webkit certificate and the
+# machine CA that signs runner client certificates. The server certificate
+# also covers WEBKIT_TEST_PUBLIC_HOST so remote runners can verify it.
+extra_hosts=()
+if [[ "$public_host" != localhost ]]; then extra_hosts=("$public_host"); fi
+CRONHUB_CERT_DAYS="${CRONHUB_CERT_DAYS:-30}" e2e_make_certs "$certs_dir" "${extra_hosts[@]}"
+server_ca="$certs_dir/server-ca.crt"
+base_url="https://${public_host}:${https_port}"
+curl_tls=(--cacert "$server_ca" --resolve "${public_host}:${https_port}:127.0.0.1")
 
 # shellcheck source=lib/stage-webkit.sh
 source "$repo_root/scripts/lib/stage-webkit.sh"
@@ -43,10 +70,9 @@ cd "$plugin_root"
 "${compose[@]}" up --build -d
 stack_started=1
 
-http_port="${WEBKIT_TEST_HTTP_PORT:-28080}"
 ready=0
 for _ in $(seq 1 90); do
-	if curl --silent --fail "http://127.0.0.1:${http_port}/healthz" >/dev/null; then
+	if curl --silent --fail "${curl_tls[@]}" "${base_url}/healthz" >/dev/null; then
 		ready=1
 		break
 	fi
@@ -58,25 +84,28 @@ if [[ "$ready" != 1 ]]; then
 	exit 1
 fi
 
-plugin_status="$(curl --silent --show-error -o "$tmp_root/cronhub-status.json" -w '%{http_code}' "http://127.0.0.1:${http_port}/api/v1/cronhub/status")"
+plugin_status="$(curl --silent --show-error "${curl_tls[@]}" -o "$tmp_root/cronhub-status.json" -w '%{http_code}' "${base_url}/api/v1/cronhub/status")"
 if [[ "$plugin_status" != 401 ]]; then
 	cat "$tmp_root/cronhub-status.json" >&2 || true
 	"${compose[@]}" logs --no-color webkit migrate
 	echo "Expected CronHub route to be registered and protected (401); got HTTP ${plugin_status}." >&2
 	exit 1
 fi
-cronhub_page="$(curl --silent --show-error -o "$tmp_root/cronhub-page.html" -w '%{http_code}' "http://127.0.0.1:${http_port}/cronhub/jobs")"
+cronhub_page="$(curl --silent --show-error "${curl_tls[@]}" -o "$tmp_root/cronhub-page.html" -w '%{http_code}' "${base_url}/cronhub/jobs")"
 if [[ "$cronhub_page" != 200 ]] || ! grep -Eq '<div id="root"|<div id="app"' "$tmp_root/cronhub-page.html"; then
 	cat "$tmp_root/cronhub-page.html" >&2 || true
 	"${compose[@]}" logs --no-color webkit
 	echo "Expected Webkit SPA shell for /cronhub/jobs; got HTTP ${cronhub_page}." >&2
 	exit 1
 fi
-cronhub_root="$(curl --silent --show-error -o /dev/null -w '%{http_code}' "http://127.0.0.1:${http_port}/cronhub")"
+cronhub_root="$(curl --silent --show-error "${curl_tls[@]}" -o /dev/null -w '%{http_code}' "${base_url}/cronhub")"
 if [[ "$cronhub_root" != 200 ]]; then
 	echo "Expected Webkit SPA shell for /cronhub; got HTTP ${cronhub_root}." >&2
 	exit 1
 fi
 
 printf 'PASS: Webkit is healthy, CronHub API is protected, and /cronhub plus /cronhub/jobs are served by the integrated Webkit SPA.\n'
-printf 'Webkit + CronHub: http://127.0.0.1:%s/cronhub/jobs\n' "$http_port"
+printf 'Webkit + CronHub: %s/cronhub/jobs\n' "$base_url"
+printf 'Server CA (trust it in the browser or pass it to runners as ca_file): %s\n' "$server_ca"
+printf 'Server CA SHA-256: %s\n' "$(openssl x509 -in "$server_ca" -noout -fingerprint -sha256 | cut -d= -f2)"
+printf 'Webkit runs with a machine CA configured, so runner enrollment is available.\n'
