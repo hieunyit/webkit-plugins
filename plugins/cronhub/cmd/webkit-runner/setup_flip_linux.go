@@ -227,8 +227,7 @@ func runningRunnerHoldsSetuid(deps setupDeps) (bool, error) {
 
 // restartRunnerForCapabilities restarts a running runner whose capability set differs from the unit's (wantSetuid),
 // only when the drain probe reports nothing in flight: the rule of packaging/postinst. With attempts in flight it
-// restarts nothing, prints the drain commands and returns errDrainPending (exit status 4), or errDrainUnsupported (5)
-// for a runner before 0.6. The unit change is already in place then; it takes effect at the next start.
+// restarts nothing, prints the drain commands and returns errDrainPending (exit status 4). The unit change is already in place then; it takes effect at the next start.
 func restartRunnerForCapabilities(ctx context.Context, cfg config, deps setupDeps, wantSetuid, noRestart bool, out io.Writer) error {
 	return restartRunnerWith(ctx, cfg, deps, noRestart, out, restartPlan{
 		what: "capability set",
@@ -266,7 +265,7 @@ type restartPlan struct {
 }
 
 // drainProbe is the probe of packaging/postinst: `drain --wait --timeout 0`. nil means nothing is in flight; the errors
-// are errDrainPending and errDrainUnsupported, or a failure of the probe itself. It is run as the runner user when that
+// is errDrainPending, or a failure of the probe itself. It is run as the runner user when that
 // user owns the state directory (never in this root process). The caller has checked the directory (stateDirOK).
 func drainProbe(ctx context.Context, cfg config, deps setupDeps, out io.Writer) error {
 	fmt.Fprintln(out, "drain probe before the restart (webkit-runner drain --wait --timeout 0):")
@@ -322,10 +321,6 @@ func restartRunnerWith(ctx context.Context, cfg config, deps setupDeps, noRestar
 		}
 		fmt.Fprintf(out, "%s restarted with the new %s\n", runnerUnit, plan.what)
 		return nil
-	case errors.Is(err, errDrainUnsupported):
-		fmt.Fprintf(out, "the running runner predates drain and has attempts in flight: it was NOT restarted. Repeat until nothing is in flight, then restart:\n"+
-			"    webkit-runner drain --wait --timeout 0 --config /etc/webkit-runner/runner.json && systemctl restart %s\n", runnerUnit)
-		return err
 	case errors.Is(err, errDrainPending):
 		fmt.Fprintf(out, "attempts are in flight: the runner was NOT restarted and keeps its old %s. Drain it, then start it:\n"+
 			"    webkit-runner drain --wait --config /etc/webkit-runner/runner.json\n    systemctl start %s\n"+

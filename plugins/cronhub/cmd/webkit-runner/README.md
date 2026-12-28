@@ -359,16 +359,10 @@ sudo systemctl start webkit-runner
 | `webkit-runner drain` | Creates the drain file and returns (exit 0). |
 | `webkit-runner drain --wait` | Creates it and waits, without limit, until the attempt records and Local runs are gone. |
 | `webkit-runner drain --wait --timeout 5m` | The same, for at most 5 minutes; exit status 4 if attempts remain. |
-| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight), 4 (attempts in flight, the runner can drain) or 5 (attempts in flight in a runner before 0.6, which cannot drain). |
+| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight) or 4 (attempts in flight). |
 
 `drain --wait` returns when the records are gone **and** the runner process has exited (it reads the state directory
 lock), so an install that follows never replaces the binary under a runner that is still shutting down.
-
-**First upgrade from 0.5.** A 0.5 runner does not know the drain file, and `SIGUSR1` kills it (its runs become
-`unknown`): never send that signal to a runner older than 0.6. `drain` refuses to ask such a runner (exit 5, nothing
-written). Wait instead until `webkit-runner drain --wait --timeout 0` exits 0 and then `systemctl restart
-webkit-runner`. A 0.5 runner has gaps between attempts (a probe can exit 0 just before it claims the next one), so
-pause the machine's jobs first, or accept that one attempt can become `unknown`. From 0.6 on, the drain above applies.
 
 If the runner is not running and records remain, `drain --wait` says so and exits
 4 instead of waiting: start the runner so it can report them. A starting runner
@@ -385,10 +379,9 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
 2. `systemctl try-restart cronhub-task-launcher.service` (no drain needed).
 3. The Phase 2 flip (below).
 4. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
-   flight; otherwise it leaves the old binary running and prints the drain commands above (for a runner before 0.6 it
-   prints the wait-then-restart command instead). There is no blocking `ExecReload`. The probe and the restart are two
-   commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
-   (drain it first, as above); an older one cannot.
+   flight; otherwise it leaves the old binary running and prints the drain commands above. There is no blocking
+   `ExecReload`. The probe and the restart are two commands: a runner that claims work between them leaves that attempt
+   `unknown`. Drain the runner first (as above) to close the window.
 
 **A host that would run the in-process model** (catalog entries, no `catalog_exec`, the unit still holds `CAP_SETUID`, no Phase 2
 drop-in: a fresh install with entries in `runner.json`, or a Phase 1 host that goes straight to this release) is refused by plain `setup`,
@@ -483,16 +476,6 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   batched check was ignored, and a cancelled run stopped only at its next lease renewal (about 40 s). Run a runner
   with the fix together with such a server. A batched check answer the runner cannot read is now logged, at most
   every 10 minutes.
-* **State format.** `attempt.json` of earlier releases becomes
-  `attempts/<attempt_id>.json`: a new runner moves an existing file there at
-  start (same content, atomic rename). A runner that finds both an `attempt.json`
-  and a non-empty `attempts/` refuses to start. After a clean drain `attempts/`
-  is removed, so the state looks like the old one.
-* **Downgrade only from a drained state.** An older runner does not know
-  `attempts/` and would silently ignore the attempts in it. Drain, confirm
-  `drain --wait --timeout 0` exits 0 and that `<state_dir>/attempts/` is gone,
-  then install the older binary. If records remain, start the new runner and let
-  it report them first.
 * **Bus hidden.** The shipped unit now hides systemd's unit-management
   endpoints and forbids ptrace-class syscalls (see "Build and configure").
   Before you upgrade:
@@ -810,8 +793,7 @@ operator can run it by hand on any host.
    its drop-in again, reloads and fails.
 4. It restarts the runner only through the drain probe of the post-install script: `drain --wait --timeout 0`, then
    `systemctl try-restart webkit-runner` when nothing is in flight. With attempts in flight it restarts nothing, keeps
-   the drop-in (the runner gets it at its next start), prints the drain commands and exits 4 (5 for a runner before
-   0.6). A stopped runner is not started. `--no-restart` stops after step 3 and leaves the restart to the caller.
+   the drop-in (the runner gets it at its next start), prints the drain commands and exits 4. A stopped runner is not started. `--no-restart` stops after step 3 and leaves the restart to the caller.
    After a restart it reads the new main process's `CapEff`: it reports "restarted with the new capability set" only
    when that matches, and warns otherwise.
 
@@ -971,7 +953,7 @@ hint; the launcher's journal has the detail. Apply a `gid=` change with `systemc
    systemd and verifies the effective unit (User, Group, empty bounding set, `RuntimeDirectory=` and `SupplementaryGroups=`,
    the runtime directory in `ReadWritePaths=`). If anything in steps 2 to 4 fails, everything this run wrote is taken back (the
    drop-in, the socket variant with a socket restart, the tmpfiles file, and the owner and mode of `/run/webkit-runner`).
-5. It restarts the runner only through the drain probe (exit 4 with attempts in flight, 5 for a runner before 0.6), then
+5. It restarts the runner only through the drain probe (exit 4 with attempts in flight), then
    reads the new main process: it succeeds only for the runner's uid with an empty `CapEff` and no supplementary group
    other than the runner's own primary group (`Groups:` is empty, or only the `webkit-runner` gid, which `initgroups` adds; any other
    group, also from NSS, fails), and **exits non-zero otherwise**. The launcher's added group is the launcher's: the runner's own

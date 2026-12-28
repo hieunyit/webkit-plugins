@@ -35,7 +35,6 @@ type setupRun struct {
 	// the drain probe of the Phase 2 switch (setup_flip_linux_test.go)
 	stateDir    string
 	runnerGone  bool // no process holds the state directory
-	runnerOld   bool // the process predates drain
 	stateDirErr error
 }
 

@@ -171,7 +171,7 @@ func TestRecoveryReportsUnknownWithoutStartingTask(t *testing.T) {
 	state := &stateStore{dir: t.TempDir()}
 	offer := assignment{attemptRef: testAttempt(b), TaskID: "report.test", TaskVersion: "1",
 		PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(-time.Second), MaxRunSeconds: defaultMaxRunSeconds}
-	if err := state.write(attemptFile, &attemptRecord{Offer: offer, StartEventID: testAttempt(b).AttemptID}); err != nil {
+	if err := state.writeAttempt(&attemptRecord{Offer: offer, StartEventID: testAttempt(b).AttemptID}); err != nil {
 		t.Fatal(err)
 	}
 	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
@@ -461,7 +461,7 @@ func TestPermanentlyRejectedResultIsRetiredAndClaimingContinues(t *testing.T) {
 			StartEventID: "10000000-0000-4000-8000-0000000000aa",
 		}
 		record.Result = &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"}
-		if err := state.write(attemptFile, record); err != nil {
+		if err := state.writeAttempt(&record); err != nil {
 			t.Fatal(err)
 		}
 		var claims atomic.Int32
@@ -508,7 +508,7 @@ func TestRetryableReportFailuresKeepTheSpool(t *testing.T) {
 			StartEventID: "10000000-0000-4000-8000-0000000000aa",
 			Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"},
 		}
-		if err := state.write(attemptFile, record); err != nil {
+		if err := state.writeAttempt(&record); err != nil {
 			t.Fatal(err)
 		}
 		client := testHTTPS(t, func(w http.ResponseWriter, r *http.Request) {
@@ -582,7 +582,7 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 		StartEventID: "10000000-0000-4000-8000-0000000000aa",
 		Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "unknown"},
 	}
-	if err := state.write(attemptFile, record); err != nil {
+	if err := state.writeAttempt(&record); err != nil {
 		t.Fatal(err)
 	}
 	var reports atomic.Int32
@@ -629,7 +629,7 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 
 	// The wait is bounded: a 409 that persists beyond the grace is retired as before.
 	accept.Store(false)
-	if err := state.write(attemptFile, record); err != nil {
+	if err := state.writeAttempt(&record); err != nil {
 		t.Fatal(err)
 	}
 	clock = expires.Add(unknownRetryGrace)
