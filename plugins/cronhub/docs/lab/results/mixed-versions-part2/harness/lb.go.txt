@@ -1,0 +1,63 @@
+package main
+
+// lb: lab TCP forwarder. :8080 -> target read from /run/target (host:port) on every accepted connection. When the
+// file changes, every open connection is closed (a load balancer that moved its pool); clients redial the new target.
+import (
+	"io"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"time"
+	"fmt"
+)
+
+var (
+	mu    sync.Mutex
+	conns = map[net.Conn]bool{}
+)
+
+func target() string { b, _ := os.ReadFile("/run/target"); return strings.TrimSpace(string(b)) }
+
+func main() {
+	ln, err := net.Listen("tcp", ":8080")
+	if err != nil {
+		panic(err)
+	}
+	cur := target()
+	go func() {
+		for range time.Tick(100 * time.Millisecond) {
+			if t := target(); t != cur {
+				fmt.Fprintf(os.Stderr, "%s target %s -> %s\n", time.Now().UTC().Format("15:04:05.000"), cur, t)
+				cur = t
+				mu.Lock()
+				for c := range conns {
+					c.Close()
+				}
+				conns = map[net.Conn]bool{}
+				mu.Unlock()
+			}
+		}
+	}()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			continue
+		}
+		go func(c net.Conn) {
+			t := target()
+			u, err := net.DialTimeout("tcp", t, 3*time.Second)
+			if err != nil {
+				c.Close()
+				return
+			}
+			mu.Lock()
+			conns[c], conns[u] = true, true
+			mu.Unlock()
+			go func() { io.Copy(u, c); u.Close(); c.Close() }()
+			io.Copy(c, u)
+			u.Close()
+			c.Close()
+		}(c)
+	}
+}

@@ -1,0 +1,21 @@
+# Trees, builds and images
+cur = origin/master c113c52 (plugin.yaml version "0.6.0"), migrations 00001-00036, runner built from the same tree
+p2  = dabe590 (Phase 2 release tree), migrations 00001-00030, runner built from the same tree
+Webkit core for both backend images: v1.0.0 = 487f7e9cd171 (the pin in the go.mod of cur). Part 1 used cab60665d1f3 (go.mod pin of its day); v1.0.0 is 88 commits later and adds four core migrations (202612291400-202612291500); both replicas here share it, the p2 plugin tree compiled and ran against it unmodified.
+runner-cur sha256 3a5f7fb58249eba2... CGO_ENABLED=0 -trimpath
+runner-p2  sha256 a46aaff02a208f4b... CGO_ENABLED=0 -trimpath
+image cronhub-mix2-img:p2 95450b359bf6
+image cronhub-mix2-img:cur 5d39a1a31ec6
+db: postgres:16 --cpus 1 (log_lock_waits=on, deadlock_timeout=100ms, log_min_duration_statement=500), redis:7.2-alpine, replicas --cpus 1 each, runners and lb --cpus 0.3 / 0.2 (debian:12, cap-drop ALL + SETUID SETGID KILL, no-new-privileges, tini via --init, foreground, catalog_exec in_process)
+database name webkit_test, WEBKIT_TEST_ALLOW_DROP=1 set (nothing was dropped), own compose project cronhub-mix2, own network cronhub-mix2_default
+host ports (127.0.0.1 only), checked with docker port: db, webkit-old and webkit-new each on a random free 127.0.0.1 port (shown as <port-db>, <port-old>, <port-new>)
+5432/tcp -> 127.0.0.1:<port-db>
+8080/tcp -> 127.0.0.1:<port-old>
+8080/tcp -> 127.0.0.1:<port-new>
+containers started by this lab: cronhub-mix2-db-1 cronhub-mix2-lb cronhub-mix2-mailpit-1 cronhub-mix2-redis-1 cronhub-mix2-rn-cura cronhub-mix2-rn-curb cronhub-mix2-rn-p2a cronhub-mix2-webkit-new-1 cronhub-mix2-webkit-old-1 
+core and plugin migrations at the end: cronhub max 36
+
+# Runner capabilities stored at the end (from the last accepted heartbeat; S7 left the current runners talking to the p2 replica, so they are stepped down to protocol level 2 and carry no catalog_digest/root_withheld)
+cura {slots/1,long_run/1,cancel_signal/1,catalog_root/1} {"slots": 1, "max_run_seconds": 21600}
+curb {slots/1,long_run/1,cancel_signal/1,catalog_root/1} {"slots": 2, "max_run_seconds": 21600}
+p2a {slots/1,long_run/1,cancel_signal/1} {"slots": 1, "max_run_seconds": 21600}

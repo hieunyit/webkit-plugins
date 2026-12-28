@@ -1,0 +1,47 @@
+-- integrity: 
+   cura: db started=100012 attempts=100012 attempt_no>1=0 open=0 | container task starts=12
+   curb: db started=11 attempts=12 attempt_no>1=0 open=0 | container task starts=11
+   p2a: db started=100012 attempts=100012 attempt_no>1=0 open=0 | container task starts=12
+   results rows per attempt >1: 0; attempts with duplicate event versions: 0; executions: 200015; targets without attempt: 0
+
+open attempts now: 0
+status counts of attempts created in this lab (not the 200 000 seeded history rows, which are all succeeded):
+cancelled|3
+failed|1
+missed|1
+succeeded|31
+executions by job (lab jobs):
+ja|2|6
+jb|1|2
+jc|1|1
+jd|1|3
+je|1|3
+je2|1|3
+jf|1|3
+jf2|1|3
+jg|1|3
+jo2|1|3
+jq2|2|2
+js1|1|2
+jseed|1|2
+runner_id of lab attempts (created after the migration; NULL = written by the p2 replica, until the last backfill): none NULL now: 3 NULL
+audit (cronhub.* and auth.machine_issued):
+auth.machine_issued|3
+cronhub.approve|13
+cronhub.bind|3
+cronhub.cancel|3
+cronhub.create_job|13
+cronhub.machine_claim|35
+cronhub.machine_result|34
+cronhub.machine_start|35
+cronhub.publish|13
+cronhub.reconcile|1
+cronhub.run|15
+cronhub.settings|1
+plugin quarantine / capability_violation rows: 0
+core.jobs cronhub.*:
+cronhub.archive_reconcile|succeeded|6
+cronhub.dispatch|succeeded|32
+cronhub.incidents|succeeded|32
+
+migrations: cronhub max 36, invalid indexes in schema cronhub: 0

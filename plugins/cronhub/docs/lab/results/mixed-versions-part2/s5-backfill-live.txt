@@ -1,0 +1,118 @@
+## S5: re-run of the 00033 backfill (statements taken from the migration file, goose directives removed, psql autocommit) on the live database
+file: 00033_attempt_runner_backfill.sql, UPDATE statements in it: 16
+02:53:08.618 lb -> webkit-new
+ledger: 200024 attempts
+
+### S5-0: the table is in the state the aborted first attempt left it (every row NULL, no attempt open): backfill on a quiet database, as baseline
+NULL runner_id: 200024 of 200024; open NULL: 0
+   statements: 16, rows updated in total: 200024, slowest statement: 843.799 ms
+wall clock 10417 ms, WAL 106 MB
+NULL runner_id: 0 of 200024; open NULL: 0
+
+### S5a: realistic. The p2 replica is still up and has just created 3 attempts (NULL runner_id), the runners hold them (running); the backfill runs once, then again
+NULL runner_id: 0 of 200024; open NULL: 0
+3 attempt(s) running after 1s
+NULL runner_id: 3 of 200027; open NULL: 3
+c9a6bdc5|cura|a557ee7a-2e96-4ac3-85c7-d3d395d87807|3|running|NULL|1|0|2
+c9a6bdc5|curb|25d82e14-d6b0-41d9-89e7-4afda1a5efb1|3|running|NULL|1|0|2
+c9a6bdc5|p2a|af723009-fc88-425d-8981-c5f46b7be38c|3|running|NULL|1|0|2
+versions before: 3,3,3
+-- first run
+   statements: 16, rows updated in total: 3, slowest statement: 18.292 ms
+NULL runner_id: 0 of 200027; open NULL: 0
+-- second run (idempotent: expect 0 rows)
+   statements: 16, rows updated in total: 0, slowest statement: 20.066 ms
+NULL runner_id: 0 of 200027; open NULL: 0
+c9a6bdc5|cura|a557ee7a-2e96-4ac3-85c7-d3d395d87807|3|running|411186e2-b94c-45bf-8f63-fea34708351b|1|0|2
+c9a6bdc5|curb|25d82e14-d6b0-41d9-89e7-4afda1a5efb1|3|running|877eeae6-1809-4d24-a078-72a2b0b1226f|1|0|2
+c9a6bdc5|p2a|af723009-fc88-425d-8981-c5f46b7be38c|3|running|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|0|2
+versions after:  3,3,3 (the backfill does not bump the optimistic version)
+wait (bounded, 90 s) for a renewal after the backfill: they were renewed through the runner_id = $1 branch now
+   every attempt had renew 200 on replica-new after 25s
+settled after 1s
+c9a6bdc5|cura|a557ee7a-2e96-4ac3-85c7-d3d395d87807|4|succeeded|411186e2-b94c-45bf-8f63-fea34708351b|1|1|3
+c9a6bdc5|curb|25d82e14-d6b0-41d9-89e7-4afda1a5efb1|4|succeeded|877eeae6-1809-4d24-a078-72a2b0b1226f|1|1|3
+c9a6bdc5|p2a|af723009-fc88-425d-8981-c5f46b7be38c|4|succeeded|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|1|3
+task starts: p2a=9 cura=9 curb=8 
+  02:53:25.131 attempt af723009 replica-new start 200
+  02:53:25.587 attempt a557ee7a replica-new start 200
+  02:53:25.831 attempt 25d82e14 replica-new start 200
+  02:54:05.143 attempt af723009 replica-new renew 200
+  02:54:05.599 attempt a557ee7a replica-new renew 200
+  02:54:05.841 attempt 25d82e14 replica-new renew 200
+  02:54:08.312 attempt af723009 replica-new result 204
+  02:54:08.760 attempt a557ee7a replica-new result 204
+  02:54:09.012 attempt 25d82e14 replica-new result 204
+
+### S5b: stress, artificial. All ledger rows set back to NULL (as after a long p2-only period), 3 new NULL attempts held by the runners, backfill timed while renew/check/claim traffic and the operator probe run
+preparation (not the backfill): set runner_id NULL on every row took 8218 ms, WAL 105 MB
+NULL runner_id: 200027 of 200027; open NULL: 0
+3 attempt(s) running after 1s
+NULL runner_id: 200030 of 200030; open NULL: 3
+first renewals of jf seen after 28s (n=3); sleeping 33 s so that the next renewal lands inside the backfill
+-- backfill, first run
+   statements: 16, rows updated in total: 200030, slowest statement: 1420.158 ms
+wall clock 17493 ms (window 2026-12-28T02:55:40.477567693Z .. 2026-12-28T02:55:57.980086959Z), WAL 140 MB
+NULL runner_id: 0 of 200030; open NULL: 0
+-- backfill, second run
+   statements: 16, rows updated in total: 0, slowest statement: 95.854 ms
+wall clock 1381 ms
+NULL runner_id: 0 of 200030; open NULL: 0
+-- requests on the current replica during the first run, per route
+  runners/{runner_id}/claim: n=19 status={204: 19} max_ms=71 avg_ms=26.1
+  runners: n=30 status={200: 30} max_ms=70 avg_ms=32.6
+  runners/{runner_id}/attempts/check: n=23 status={200: 23} max_ms=70 avg_ms=28.2
+  runners/{runner_id}/heartbeat: n=3 status={204: 3} max_ms=10 avg_ms=8.7
+  runners/{runner_id}/attempts/{attempt_id}/renew: n=3 status={200: 3} max_ms=67 avg_ms=57.0
+-- renew lines in the window (UTC time, status, ms, route)
+02:55:44.329 200 41 runners/{runner_id}/attempts/{attempt_id}/renew 8e759d44-2c4b-44b1-a2ba-0bacffb0830a/renew
+02:55:45.922 200 67 runners/{runner_id}/attempts/{attempt_id}/renew 1c814ece-ef92-496c-8717-8a42b5290216/renew
+02:55:46.024 200 63 runners/{runner_id}/attempts/{attempt_id}/renew 4b689bce-709c-49bf-b4eb-6a3ebb5b5d79/renew
+-- lock samples: 77 samples, with a lock-waiting session: 0, max waiting sessions 0, max ungranted locks 0
+   statements seen by the sampler (longest running at sample time):
+     41 UPDATE cronhub.execution_attempts a SET runner_id = t.runner
+-- operator probe: 53 calls, non-200 0, max 110 ms, median 44 ms
+-- postgres log in the window: 'still waiting for' 0, deadlock 0, statements over 500 ms (log_min_duration_statement):
+      1 LOG:  duration: 928.096 ms  statement: UPDATE cronhub.execution_attempts a SET runner_id = t.runner_id
+      1 LOG:  duration: 898.280 ms  statement: UPDATE cronhub.execution_attempts a SET runner_id = t.runner_id
+      1 LOG:  duration: 898.109 ms  statement: UPDATE cronhub.execution_attempts a SET runner_id = t.runner_id
+      1 LOG:  duration: 810.361 ms  statement: UPDATE cronhub.execution_attempts a SET runner_id = t.runner_id
+      1 LOG:  duration: 790.248 ms  statement: UPDATE cronhub.execution_attempts a SET runner_id = t.runner_id
+      1 LOG:  duration: 1419.914 ms  statement: UPDATE cronhub.execution_attempts a SET runner_id = t.runner_id
+settled after 0s
+bee44aab|cura|8e759d44-2c4b-44b1-a2ba-0bacffb0830a|4|succeeded|411186e2-b94c-45bf-8f63-fea34708351b|1|1|3
+bee44aab|curb|4b689bce-709c-49bf-b4eb-6a3ebb5b5d79|4|succeeded|877eeae6-1809-4d24-a078-72a2b0b1226f|1|1|3
+bee44aab|p2a|1c814ece-ef92-496c-8717-8a42b5290216|4|succeeded|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|1|3
+task starts: p2a=10 cura=10 curb=9 
+  02:54:23.851 attempt 1c814ece replica-new start 200
+  02:54:23.958 attempt 4b689bce replica-new start 200
+  02:54:24.286 attempt 8e759d44 replica-new start 200
+  02:55:03.863 attempt 1c814ece replica-new renew 200
+  02:55:03.976 attempt 4b689bce replica-new renew 200
+  02:55:04.295 attempt 8e759d44 replica-new renew 200
+  02:55:44.329 attempt 8e759d44 replica-new renew 200
+  02:55:45.922 attempt 1c814ece replica-new renew 200
+  02:55:46.024 attempt 4b689bce replica-new renew 200
+  02:56:09.263 attempt 1c814ece replica-new result 204
+  02:56:09.691 attempt 8e759d44 replica-new result 204
+  02:56:10.374 attempt 4b689bce replica-new result 204
+
+### S5c: after the last p2 replica: stop it, run the backfill once more, check the precondition of the follow-up release
+ Container cronhub-mix2-webkit-old-1 Stopped 
+NULL runner_id: 0 of 200030; open NULL: 0
+-- backfill
+   statements: 16, rows updated in total: 0, slowest statement: 32.802 ms
+NULL runner_id: 0 of 200030; open NULL: 0
+-- dry run of the follow-up release's last step, rolled back (not the release's own migration): ALTER ... SET NOT NULL
+   Time: 0.388 ms
+   ALTER TABLE
+   Time: 86.767 ms
+   ROLLBACK
+   Time: 0.640 ms
+column still nullable after the rollback: YES
+-- integrity: 
+   cura: db started=100010 attempts=100010 attempt_no>1=0 open=0 | container task starts=10
+   curb: db started=9 attempts=10 attempt_no>1=0 open=0 | container task starts=9
+   p2a: db started=100010 attempts=100010 attempt_no>1=0 open=0 | container task starts=10
+   results rows per attempt >1: 0; attempts with duplicate event versions: 0; executions: 200013; targets without attempt: 0
+DONE
