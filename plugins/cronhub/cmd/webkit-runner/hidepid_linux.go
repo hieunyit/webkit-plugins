@@ -18,9 +18,12 @@ import (
 // hides other users' processes from a process whose groups are myGroups. The last /proc mount in the file is the one in
 // effect. Members of the group named by gid= are exempt. Without a gid= option the kernel's default applies: pid_gid is
 // GLOBAL_ROOT_GID (0), has_pid_permissions exempts members of group 0, and show_options prints gid= only when it is not
-// 0, so a mountinfo without gid= means "group 0 is exempt", not "no group is". A later gid= overrides. It does not
+// 0, so a mountinfo without gid= means "group 0 is exempt", not "no group is". A later gid= overrides. That default
+// is the kernel's GLOBAL_ROOT_GID, the host's group 0: it is the namespace's group 0 only when the user namespace maps
+// gids one to one. rootExempt says whether it may be assumed (identityGIDMap): when false (a user namespace such as
+// unprivileged LXC, or an unreadable gid_map) a mountinfo without gid= exempts no group the caller can name. It does not
 // report a failure to parse: a mountinfo that does not show /proc is "not hidden", because the runner then finds out on the first helper (which is refused, and logged).
-func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) {
+func procHidepid(mountinfo []byte, myGroups []uint32, rootExempt bool) (hidden bool, why string) {
 	var opts []string
 	for _, line := range strings.Split(string(mountinfo), "\n") {
 		// id parent major:minor root mountpoint mountopts [optional fields...] - fstype source superopts
@@ -35,7 +38,10 @@ func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) 
 		}
 		opts = append(strings.Split(f[5], ","), strings.Split(g[2], ",")...)
 	}
-	hide, gid := false, int64(0) // the kernel's default pid_gid (not shown in mountinfo)
+	hide, gid := false, int64(-1)
+	if rootExempt {
+		gid = 0 // the kernel's default pid_gid (not shown in mountinfo)
+	}
 	for _, o := range opts {
 		k, v, _ := strings.Cut(o, "=")
 		switch k {
@@ -55,12 +61,20 @@ func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) 
 	if !hide {
 		return false, ""
 	}
-	if slices.Contains(myGroups, uint32(gid)) {
+	if gid >= 0 && slices.Contains(myGroups, uint32(gid)) {
 		return false, ""
 	}
 	return true, "/proc is mounted with hidepid and the runner's groups are not exempt (gid= names another group, or none: the default is group 0): " +
 		"it cannot see the task helpers it must authenticate. Mount /proc with gid=<the " + runnerUserName + " group id> " +
 		"(and the runner in that group), or remove hidepid, then restart the runner"
+}
+
+// identityGIDMap reports whether gidMap (the content of /proc/self/gid_map) is the identity map of the initial user
+// namespace, "0 0 4294967295": only then is the namespace's group 0 the kernel's GLOBAL_ROOT_GID. Any other map (an
+// unprivileged container maps its 0 to e.g. 100000) or none is false.
+func identityGIDMap(gidMap []byte) bool {
+	f := strings.Fields(string(gidMap))
+	return len(f) == 3 && f[0] == "0" && f[1] == "0" && f[2] == "4294967295"
 }
 
 // hidepidWhy is the decision of hostProcHidden on given facts: "" for root (it sees every PID) and for /proc that is
@@ -69,7 +83,8 @@ func hidepidWhy(euid int, mountinfo []byte, groups []uint32) string {
 	if euid == 0 {
 		return ""
 	}
-	_, why := procHidepid(mountinfo, groups)
+	// A runner is not in group 0, so the default exemption never applies to it: rootExempt is irrelevant here.
+	_, why := procHidepid(mountinfo, groups, false)
 	return why
 }
 

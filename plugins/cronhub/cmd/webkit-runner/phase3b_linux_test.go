@@ -231,6 +231,41 @@ func twoProcMounts(first, second string) []byte {
 		"50 22 0:51 / /proc rw shared:14 - proc proc " + second + "\n")
 }
 
+// In a user namespace that does not map gids one to one the kernel's default exempt group is not the namespace's group 0.
+func TestProcHidepidUserNamespace(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		info   []byte
+		groups []uint32
+		hidden bool
+	}{
+		{"no gid, group 0", mountinfo("rw", "rw,hidepid=2"), []uint32{0}, true},
+		{"gid=0 printed, group 0", mountinfo("rw", "rw,hidepid=2,gid=0"), []uint32{0}, false},
+		{"gid=998, member", mountinfo("rw", "rw,hidepid=2,gid=998"), []uint32{0, 998}, false},
+		{"gid=998, group 0 only", mountinfo("rw", "rw,hidepid=2,gid=998"), []uint32{0}, true},
+		{"no hidepid", mountinfo("rw", "rw"), []uint32{0}, false},
+	} {
+		if hidden, _ := procHidepid(tc.info, tc.groups, false); hidden != tc.hidden {
+			t.Errorf("%s: hidden %v, want %v", tc.name, hidden, tc.hidden)
+		}
+	}
+}
+
+func TestIdentityGIDMap(t *testing.T) {
+	for in, want := range map[string]bool{
+		"         0          0 4294967295\n": true,
+		"0 0 4294967295":                     true,
+		"         0     100000      65536\n": false,
+		"0 0 1\n":                            false,
+		"0 0 4294967295\n1000 1000 1\n":      false,
+		"":                                   false,
+	} {
+		if got := identityGIDMap([]byte(in)); got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+}
+
 func TestProcHidepid(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -267,7 +302,7 @@ func TestProcHidepid(t *testing.T) {
 		{"no /proc line", []byte("22 1 8:1 / / rw - ext4 /dev/sda1 rw\n"), nil, false},
 		{"empty", nil, nil, false},
 	} {
-		hidden, why := procHidepid(tc.info, tc.groups)
+		hidden, why := procHidepid(tc.info, tc.groups, true)
 		if hidden != tc.hidden || hidden != (why != "") {
 			t.Errorf("%s: hidden %v (%q), want %v", tc.name, hidden, why, tc.hidden)
 		}

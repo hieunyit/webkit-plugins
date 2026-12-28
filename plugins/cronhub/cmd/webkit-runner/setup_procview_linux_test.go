@@ -121,17 +121,22 @@ func TestProcViewLauncherNamespace(t *testing.T) {
 		mount func(gid uint32) string
 		pass  bool
 	}{
-		"own procfs":           {func(uint32) string { return unitFreshMount }, true},
-		"exemption for runner": {hidepidGIDMount, true},
-		"exemption for root":   {func(uint32) string { return hidepidGIDMount(0) }, true},
-		"plain hidepid":        {func(uint32) string { return hostHidepidMount }, true}, // no gid= means group 0, which the launcher has as root
-		"another group":        {func(uint32) string { return hidepidGIDMount(100) }, false},
+		"own procfs":                    {func(uint32) string { return unitFreshMount }, true},
+		"exemption for runner":          {hidepidGIDMount, true},
+		"exemption for root":            {func(uint32) string { return hidepidGIDMount(0) }, true},
+		"plain hidepid":                 {func(uint32) string { return hostHidepidMount }, true}, // no gid= means group 0, which the launcher has as root
+		"plain hidepid, user namespace": {func(uint32) string { return hostHidepidMount }, false},
+		"another group":                 {func(uint32) string { return hidepidGIDMount(100) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRURun(t)
 			r.unitMount = unitFreshMount
 			r.setProp("MainPID "+launcherServiceUnit, "5151")
 			r.dropIns["/fakeproc/5151/mountinfo"] = tc.mount(r.gid)
+			if strings.Contains(name, "user namespace") {
+				userNS := "         0     100000      65536\n"
+				r.gidMap = &userNS
+			}
 			err := r.check()
 			if (err == nil) != tc.pass {
 				t.Fatalf("err %v, want pass %v\n%s", err, tc.pass, r.out.String())
@@ -239,6 +244,24 @@ func TestProcViewLauncherStoppedShortcutAndEdges(t *testing.T) {
 			t.Fatal("probed a launcher that group 0 exempts")
 		}
 	})
+	for name, gm := range map[string]*string{"user namespace gid_map": ptr("         0     100000      65536\n"), "unreadable gid_map": nil} {
+		t.Run("plain hidepid, "+name+": group 0 is not the kernel's, probe", func(t *testing.T) {
+			r := newRURun(t)
+			r.unitMount, r.hidepidMount = unitFreshMount, hostHidepidMount
+			r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
+			if gm != nil {
+				r.gidMap = gm
+			} else {
+				r.noGIDMap = true
+			}
+			if err := r.check(); err != nil {
+				t.Fatalf("%v\n%s", err, r.out.String())
+			}
+			if len(r.launcherProbeProps) != 1 {
+				t.Fatalf("probes %q", r.launcherProbeProps)
+			}
+		})
+	}
 	t.Run("host exempts another group: probe", func(t *testing.T) {
 		r := hiddenHostRun(t)
 		if err := r.check(); err != nil {
@@ -783,3 +806,5 @@ func TestProcViewSkipsRootIdentity(t *testing.T) {
 		t.Fatalf("check (g) for uid 0: %q", out.String())
 	}
 }
+
+func ptr(s string) *string { return &s }
