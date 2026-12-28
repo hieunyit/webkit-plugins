@@ -1,0 +1,86 @@
+## S1: migrate 00030 -> current while attempts run (p2 replica serving, LB -> p2 replica, runner p2a = p2 build, cura = current build)
+ledger before: 200002 attempts, max cronhub migration 30, runner_id column present: 0
+2 attempt(s) running after 1s
+887e27c2|cura|18d347b0-e024-4a07-9540-04e8ebb60569|3|running|n/a|1|0|2
+887e27c2|p2a|ea616dd0-65e5-4c89-a7ff-886229cb4fe2|3|running|n/a|1|0|2
+first renewals observed on the p2 replica: 2 after 36s
+ Container cronhub-mix2-migrate-new-run-ec89f4efe0cc Created 
+migrations applied
+migrate-new (00030 -> current) took 28291 ms wall clock (container start included); window 2026-12-28T02:36:13.646997485Z .. 2026-12-28T02:36:41.947517903Z
+WAL written during the migration: 166 MB
+max cronhub migration now: 36; invalid indexes: 0; attempts_open_by_runner present: 1
+NULL runner_id after migrate: 0 of 200004; js1 attempts (open at migrate time):
+887e27c2|cura|18d347b0-e024-4a07-9540-04e8ebb60569|3|running|411186e2-b94c-45bf-8f63-fea34708351b|1|0|2
+887e27c2|p2a|ea616dd0-65e5-4c89-a7ff-886229cb4fe2|3|running|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|0|2
+-- p2 replica requests during the migration window (+-3 s), all cronhub routes
+  runners/{runner_id}/attempts/check: n=24 status={200: 24} max_ms=243 avg_ms=60.5
+  runners: n=49 status={200: 49} max_ms=74 avg_ms=27.6
+  runners/{runner_id}/attempts/{attempt_id}/renew: n=2 status={200: 2} max_ms=120 avg_ms=80.0
+  runners/{runner_id}/heartbeat: n=4 status={204: 4} max_ms=61 avg_ms=32.5
+-- of which renew and check, line by line (UTC time, status, duration ms, route)
+02:36:13.765 200 7 runners/{runner_id}/attempts/check check
+02:36:15.523 200 42 runners/{runner_id}/attempts/check check
+02:36:15.822 200 63 runners/{runner_id}/attempts/check check
+02:36:17.537 200 56 runners/{runner_id}/attempts/check check
+02:36:17.942 200 185 runners/{runner_id}/attempts/check check
+02:36:19.023 200 120 runners/{runner_id}/attempts/{attempt_id}/renew ea616dd0-65e5-4c89-a7ff-886229cb4fe2/renew
+02:36:19.524 200 42 runners/{runner_id}/attempts/check check
+02:36:19.537 200 40 runners/{runner_id}/attempts/{attempt_id}/renew 18d347b0-e024-4a07-9540-04e8ebb60569/renew
+02:36:19.832 200 72 runners/{runner_id}/attempts/check check
+02:36:21.826 200 68 runners/{runner_id}/attempts/check check
+02:36:23.525 200 44 runners/{runner_id}/attempts/check check
+02:36:23.765 200 7 runners/{runner_id}/attempts/check check
+02:36:25.524 200 42 runners/{runner_id}/attempts/check check
+02:36:25.823 200 65 runners/{runner_id}/attempts/check check
+02:36:27.826 200 67 runners/{runner_id}/attempts/check check
+02:36:29.528 200 47 runners/{runner_id}/attempts/check check
+02:36:29.842 200 83 runners/{runner_id}/attempts/check check
+02:36:31.830 200 71 runners/{runner_id}/attempts/check check
+02:36:33.725 200 243 runners/{runner_id}/attempts/check check
+02:36:33.765 200 7 runners/{runner_id}/attempts/check check
+02:36:35.766 200 7 runners/{runner_id}/attempts/check check
+02:36:37.526 200 44 runners/{runner_id}/attempts/check check
+02:36:37.821 200 62 runners/{runner_id}/attempts/check check
+02:36:39.831 200 71 runners/{runner_id}/attempts/check check
+02:36:41.529 200 48 runners/{runner_id}/attempts/check check
+02:36:41.768 200 9 runners/{runner_id}/attempts/check check
+-- samples (time, sessions waiting on a lock, ungranted pg_locks, longest ALTER/UPDATE/INDEX statement running):
+   samples: 288; samples with a waiting session: 192; max waiting sessions: column
+ERROR:  column "pg_stat_activity.query" must appear in the GROUP BY clause or be used in an aggregate function
+LINE 1: ...ery_start)::numeric,2))||' '||left(regexp_replace(query,'\s+...
+                                                             ^
+ERROR:  column "pg_stat_activity.query" must appear in the GROUP BY clause or be used in an aggregate function
+   ... (statements seen:)
+     96 must appear in the GROUP BY clause or be used in an aggregate function
+     96 '||left(regexp_replace(query,'\s+...
+     96 
+-- operator API probe through the migration: 66 calls, non-200: 0, max latency 101 ms, median 37 ms
+-- postgres log: lock waits and deadlocks since the start of the run: 0, deadlocks: 0; slow statements >=500 ms:
+LOG:  duration: 4111.022 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 5957.049 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 522.482 ms  execute stmtcache_36bae23bb7a43c070147047f3d03b7a715d8548e38adde65: WITH cand AS MATERIALIZED (
+LOG:  duration: 609.530 ms  execute stmtcache_36bae23bb7a43c070147047f3d03b7a715d8548e38adde65: WITH cand AS MATERIALIZED (
+LOG:  duration: 501.081 ms  execute stmtcache_36bae23bb7a43c070147047f3d03b7a715d8548e38adde65: WITH cand AS MATERIALIZED (
+LOG:  duration: 6640.409 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 4658.375 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 5193.274 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 5104.857 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 5044.795 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 5416.053 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+LOG:  duration: 5197.758 ms  statement: WITH tpl AS (SELECT e.scope_id, e.env, e.job_id, e.revision_id, e.actor_id FROM cronhub.job_executions e WHERE e.trigger
+-- release the hold: attempts finish through the p2 replica
+settled after 0s
+887e27c2|cura|18d347b0-e024-4a07-9540-04e8ebb60569|4|succeeded|411186e2-b94c-45bf-8f63-fea34708351b|1|1|3
+887e27c2|p2a|ea616dd0-65e5-4c89-a7ff-886229cb4fe2|4|succeeded|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|1|3
+renew/check/result of js1 attempts, per replica:
+  attempt 18d347b0 replica-old: start 200,renew 200,renew 200,result 204,
+  attempt 18d347b0 replica-new: 
+  attempt ea616dd0 replica-old: start 200,renew 200,renew 200,result 204,
+  attempt ea616dd0 replica-new: 
+task starts: p2a=2 cura=2 (jseed 1 each + js1 1 each = 2 each expected)
+DONE
+
+## Added after the run
+- The lock sampler of this run is VOID: its SQL had a syntax error (aggregate over `query`), so the lines printed under "-- samples" and the "192 samples with a waiting session" are the error text, not lock data. The file `s1-locks.raw` was not kept. The lock evidence of S1 is the PostgreSQL log (`log_lock_waits=on`, `deadlock_timeout=100ms`: 0 "still waiting" lines, 0 deadlocks), the request table above (every p2-replica request in the window is 2xx, the slowest batched check 243 ms) and the operator probe (66 calls, none non-200). The sampler was fixed before S5, whose samples are valid (`s5-locks.txt`).
+- The "slow statements" list printed above is cut at 12 lines (`head -12`) and shows only seeding batches (the `WITH tpl` INSERTs of 20 000 rows) and three `execute stmtcache_...: WITH cand AS MATERIALIZED` lines (501, 522, 609 ms): that is the claim statement of the **p2 replica** (the pre-#85 one; the current claim starts `WITH mine`). Read in full from the PostgreSQL log after the run (the log is not kept; these are the facts it showed): the three `WITH cand` lines are at 02:33:18-19, while the ledger was being seeded at schema 00030, before this scenario started (the migration window is 02:36:13-02:36:41); inside the window the only statements over 500 ms are the 16 `UPDATE cronhub.execution_attempts ... SET runner_id` batches of 00033 (0.95 s to 1.89 s each, 02:36:17 to 02:36:40) and the concurrent build of `executions_by_age` (0.95 s); no claim statement of either build crossed 500 ms in the window. Over the whole run the log has 0 `WITH mine` lines over 500 ms (the current claim) and 0 "still waiting for" and 0 "deadlock detected" lines.
+- `routes` shows only the p2 replica for js1 because the LB pointed to it during the whole of S1; the current replica was not yet running.

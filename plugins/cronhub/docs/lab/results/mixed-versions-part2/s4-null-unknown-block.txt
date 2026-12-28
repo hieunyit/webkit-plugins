@@ -1,0 +1,33 @@
+## S4 (a, unknown block): a runner holds a NULL-runner_id attempt A1 (created by the p2 replica) of a queue job, A2 of the same job is queued behind it (created by the current replica); the runner is cut off until A1 is unknown; the current replica must not hand out A2 while A1 is unknown
+02:46:56.633 lb -> webkit-new
+1 attempt(s) running after 1s
+state:
+52e05b9b|curb|aba3cfd1-37e0-4304-a82f-1674e2fe5dd4|3|running|NULL|1|0|2
+218b4c0a|curb|abcd8b93-fdfa-4b4e-add4-66d1724b06ca|1|queued|877eeae6-1809-4d24-a078-72a2b0b1226f|1|0|0
+A1=aba3cfd1-37e0-4304-a82f-1674e2fe5dd4 (NULL, running) A2=abcd8b93-fdfa-4b4e-add4-66d1724b06ca (queued)
+task starts of curb: 5
+== cut curb from the network (lease 120 s)
+A1 status after 93s of cut (bounded wait, limit 300 s): unknown; task processes in curb while cut: 0
+A2 while A1 is unknown and the runner is still cut: missed
+== reconnected
+after 25 s of reconnected polling (curb has a free slot): A1=unknown A2=missed
+claim polls of curb on the current replica since reconnect: 204=0 200=0; task starts of curb: 5 (1 expected, A2 not started)
+52e05b9b|curb|aba3cfd1-37e0-4304-a82f-1674e2fe5dd4|4|unknown|NULL|1|0|3
+218b4c0a|curb|abcd8b93-fdfa-4b4e-add4-66d1724b06ca|2|missed|877eeae6-1809-4d24-a078-72a2b0b1226f|1|0|1
+== operator reconcile A1 through the current replica: {"id":"aba3cfd1-37e0-4304-a82f-1674e2fe5dd4","version":5,"outcome":"failed"}
+settled after 0s
+52e05b9b|curb|aba3cfd1-37e0-4304-a82f-1674e2fe5dd4|5|failed|NULL|1|0|4
+218b4c0a|curb|abcd8b93-fdfa-4b4e-add4-66d1724b06ca|2|missed|877eeae6-1809-4d24-a078-72a2b0b1226f|1|0|1
+task starts of curb: 5 (2 expected: A1 once, A2 once)
+  02:46:57.847 attempt aba3cfd1 replica-new start 200
+  02:49:29.264 attempt aba3cfd1 replica-new reconcile 200
+-- integrity: 
+   cura: db started=100006 attempts=100006 attempt_no>1=0 open=0 | container task starts=6
+   curb: db started=5 attempts=6 attempt_no>1=0 open=0 | container task starts=5
+   p2a: db started=100006 attempts=100006 attempt_no>1=0 open=0 | container task starts=6
+   results rows per attempt >1: 0; attempts with duplicate event versions: 0; executions: 200009; targets without attempt: 0
+DONE
+
+## Added after the run
+- A2 was already `missed` when A1 turned `unknown` (the documented rule: a pending attempt becomes missed instead of starting behind an unknown one), before the runner was reconnected. So the claim statement's unknown test (`unf.status='unknown'` over the NULL branch) was NOT what held A2 back in this run, and the "claim polls since reconnect: 204=0 200=0" line is not evidence of claim refusals: the runner was in its retry delay after the failed heartbeats and sent nothing for about 80 s after the reconnect (its first request is the heartbeat at 02:50:26, then the late result, refused with 409 because the operator had already reconciled, O3 of part 1, then the claims, all 204). What this run shows: a NULL attempt that goes `unknown` is seen as unknown by the server (A2 missed, never started), the reconcile of a NULL attempt through the current replica works, and nothing ran twice (curb: 5 task starts before and after).
+- The sentence "task starts of curb ... (2 expected ...)" in the script is wrong: A2 never starts (`missed`), so 5 is the right number.
