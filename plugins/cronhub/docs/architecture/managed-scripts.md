@@ -24,7 +24,7 @@ The CH14 load work runs in parallel on `feat/cronhub-ch14-load`. Nothing here ch
 | D1 | Tasks may run 2–3 h. Raise the per-run maximum to a **6 h cap**, with a per-job value inside the cap. | `ledger.MaxAttemptDuration = 1h`, runner `maxTaskTimeout = 1h`, local-mode Q5 |
 | D2 | Overlap policy per job: **skip** (default, today's behaviour), **queue** (at most 1 pending run, started when the previous one finishes), **parallel** (at most N). | CH00 §2 and plan line 48 ("`allow` not enabled for the pilot"); local-mode Q7 |
 | D3 | Root execution is allowed **only when the machine opts in beforehand** in its local `runner.json`. There is no extra approval step for root: the normal revision flow applies. | runner `task.validate`: "UID and GID must identify a non-root task account" |
-| D4 (revised the same day) | A user who holds `cronhub:approve` on the scope (default role `owner`) may approve **their own** revision. Publishing still needs `cronhub:publish`. Users without approve (`editor` and others) still need someone with approve. **No new permission.** This covers every revision, including managed scripts and root jobs. | CH05 §4 and CH00 §2 ("no self-approval, even for a super admin"); `job_approvals.decided_by <> revision_author` |
+| D4 (revised the same day) | A user who holds `cronhub:approve` on the scope (default role `owner`) may approve **their own** revision. Publishing still needs `cronhub:publish`. Users without approve (`editor` and others) still need someone with approve. **No new permission.** This covers every revision, including managed scripts and root jobs. A workspace may opt in to requiring a second person (§5.4); the default is this decision. | CH05 §4 and CH00 §2 ("no self-approval, even for a super admin"); `job_approvals.decided_by <> revision_author` |
 | D5 | Scripts are stored, versioned, diffed and approved **in CronHub** and delivered to runners. Operators no longer place them on machines by hand. Authoring is part of `cronhub:write` (**no new permission**). Script source is visible to holders of `cronhub:write` or `cronhub:approve`; read-only users see metadata and digests only. | CH00 §2 and plan line 11 ("only a versioned local catalog, no free remote script"); local-mode §2.2 ("never receives a script") |
 | D6 | **Default run cap 6 h** everywhere: the workspace `max_run_cap_seconds` and the machine `execution.max_run_seconds` both default to 21 600. A workspace or a machine may lower it. | — |
 | D7 | **No self-approval incident or notification.** Self-approval is visible through the `approval_kind` label, badge, filter, MCP field and the audit action `cronhub.self_approve` only. `root_new_digest` stays and is **critical with a grouped notification**. | — |
@@ -708,8 +708,12 @@ changed after approval and a forged or stale advertisement.
     `runner_root_withheld` while a root job targets the runner (in §4.4, after `runner_launcher_unavailable`).
   - **Approver.** The revision reads (`GET /cronhub/jobs/{id}/revisions` and `.../{revision}`) carry, for a catalog
     revision, `root_target_ids` (targets whose last heartbeat marked the entry) and `root_unreported_target_ids`
-    (targets with `profile.root` true but without `catalog_root/1`: a runner too old to mark, where the entry may still
-    run as root). Both are null for a script revision. The approve and publish dialogs show the first with the root
+    (targets whose profile has the `root` member, true or false, but without `catalog_root/1`: a runner that does not
+    mark, where the entry may still run as root). `profile.root` says whether root scripts are offered now, not whether
+    the machine opted in: it is false while the root working directory is refused, and root catalog entries stay
+    advertised then. Only a machine opted in to managed scripts or root sends the member, and every current runner sends
+    `catalog_root/1` with it unless it stepped down for an older server. An older scripts-only machine is therefore
+    listed too, since nothing it sends tells it apart. Both are null for a script revision. The approve and publish dialogs show the first with the root
     badge and a danger notice, the second as a warning. `GET /cronhub/catalog` gains `root`. The approve,
     `self_approve` and publish audit of a catalog revision record `root_target_ids` (an empty list is a recorded "none
     reported"). These read the bindings as they are at that moment, disabled and revoked bindings included (owner
@@ -1424,7 +1428,7 @@ default role is `owner`, and super admin has it because Webkit gives super admin
 
 | Actor (the author of the revision) | Approve own revision |
 |---|---|
-| Holds `cronhub:approve` on the job's scope (default: `owner`; super admin) | Allowed. Recorded as `approval_kind = self`. |
+| Holds `cronhub:approve` on the job's scope (default: `owner`; super admin) | Allowed, unless §5.4 applies. Recorded as `approval_kind = self`. |
 | Lacks `cronhub:approve` (default: `editor`, `viewer`) | Cannot approve anything, so **`403`** from the existing permission check at the route and again in the transaction. Another user with `cronhub:approve` must approve. |
 | Any token, machine or MCP actor | Refused. `humanChange` already requires a user session. |
 
@@ -1436,7 +1440,8 @@ approved. A single owner can therefore draft, approve and publish alone. That is
 its consequence.
 
 **The stable code `self_action_forbidden` (409) becomes unreachable.** Every caller of `approve` or `reject` already
-holds `cronhub:approve`, so nobody can be refused for being the author. The code is not deleted:
+holds `cronhub:approve`, so nobody can be refused for being the author, unless §5.4 applies (it has its own code). The
+code is not deleted:
 
 - `apierr.Register` keeps it and the OpenAPI keeps it, marked *deprecated, no longer returned since 0.6.0*, so older
   clients that switch on it still compile.
@@ -1479,6 +1484,28 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
 - **MCP.** The new read-only revision summary (§8) returns `approval_kind` and `script_author_approved`.
 - **No incident and no notification** for any self-approval (D7). The first root start of the new code still opens
   `root_new_digest` (§4.3).
+
+### 5.4 Optional second-person approval (workspace setting)
+
+D4 stays the default. `cronhub.scope_settings.self_approval` (migration 00036) lets a workspace ask for more:
+`allowed` (default, everything above), `forbidden_privileged` (a script revision, or a catalog revision with a
+`root_target_ids` or `root_unreported_target_ids` entry, so an unreported root state counts as root) or `forbidden`
+(every revision). The approver must then have written neither the revision nor, for a script revision, the pinned script
+version, whether or not that version is new to the job (stricter than the `script_author_approved` label of §6.4).
+
+- Approve and publish check it in their transaction, on the settings row they hold `FOR SHARE`, and answer
+  `409 independent_approval_required`. A new code rather than `self_action_forbidden`: the refused publisher need not be
+  the author. Publish judges the stored approval by the current setting, so tightening covers approved, unpublished
+  revisions. A rollback creates a new revision that needs its own approval. Published jobs are not stopped.
+- A job published before the tightening keeps running and can still be started manually with new arguments. After
+  tightening, review the published revisions with `approval_kind = self`, and also those with
+  `script_author_approved = true`, which are stored as `independent`.
+- It is changed like the other settings (`cronhub:manage`); the audit entry has the old and new value.
+- Residual: a holder of `cronhub:manage` can loosen it, approve, and tighten it again. The audit trail shows it; nothing
+  prevents it. The root state of a catalog entry is the runner's claim and is not re-checked after publication.
+- Residual window: a current runner that stepped down for a server older than the slots protocol sends an empty profile
+  `{}` and probes the newer levels only every 10 minutes (and after a credential renewal). Shortly after that server is
+  upgraded, the runner's root catalog entries are neither marked nor listed as unreported.
 
 ## 6. Managed scripts (D5)
 
@@ -1937,7 +1964,7 @@ generated clients and a diff review.
 
 | # | STRIDE | Threat | Mitigation in this design | Residual |
 |---|---|---|---|---|
-| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. Each step needs an elevated session. The audit action is the distinct `cronhub.self_approve`, with `approval_kind` labels, badge and filter. When the code first starts as root on a machine, the critical `root_new_digest` incident and notification fire. There are the machine kill switch and version revoke. | **Accepted by D3, D4 and D7: root on every opted-in machine until someone reacts.** There is **no real-time alert on the self-approval or the publish itself**; the first signal is `root_new_digest` at the first root start, which may already be the harmful run, and for a Local root run only when its report arrives, possibly hours later. Detection otherwise is audit review. Every owner is a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, audit forwarding to a SIEM rule on `cronhub.self_approve`, and `root_new_digest` routed to an external on-call (plan §3.3). Root catalog entries are covered by the same signal (badge, `root_new_digest`, §4.3) **only as far as the runner reports them**: the `tasks[].root` mark is the machine's own claim, so a compromised runner can hide a root entry, and a runner too old to send `catalog_root/1` reports none (the approver sees it as unreported). The catalog digest is the task and policy reference, not a content hash: a changed executable under the same version raises nothing. |
+| T1 | E | **A single owner** (any holder of `cronhub:approve` + `cronhub:publish`, including a compromised owner account or a super admin) writes a root script, self-approves and publishes it to opted-in machines. | Only machines with `allow_root` for that scope and environment run it. `job_ids` narrows further. Each step needs an elevated session. The audit action is the distinct `cronhub.self_approve`, with `approval_kind` labels, badge and filter. When the code first starts as root on a machine, the critical `root_new_digest` incident and notification fire. There are the machine kill switch and version revoke. Optional, off by default: the workspace setting `self_approval` requires a second person for scripts and root, or for every revision (§5.4). | **Accepted by D3, D4 and D7: root on every opted-in machine until someone reacts.** There is **no real-time alert on the self-approval or the publish itself**; the first signal is `root_new_digest` at the first root start, which may already be the harmful run, and for a Local root run only when its report arrives, possibly hours later. Detection otherwise is audit review. Every owner is a one-person publisher. Recommend: few owners per workspace, `job_ids` set on production machines, audit forwarding to a SIEM rule on `cronhub.self_approve`, and `root_new_digest` routed to an external on-call (plan §3.3). Root catalog entries are covered by the same signal (badge, `root_new_digest`, §4.3) **only as far as the runner reports them**: the `tasks[].root` mark is the machine's own claim, so a compromised runner can hide a root entry, and a runner too old to send `catalog_root/1` reports none (the approver sees it as unreported). The catalog digest is the task and policy reference, not a content hash: a changed executable under the same version raises nothing. |
 | T2 | E | An editor (write, no approve) and an owner collude, or an owner approves a script version they wrote inside an editor's revision. | Same as T1. The script-author case is labelled `script_author_approved` (label and audit only, D7). | Inherent |
 | T3 | T | A database-write attacker or rogue DBA changes a script or revision. | `CHECK (sha256 = sha256(content))` and the `MATCH FULL` composite FK (referenced versions cannot change). No GRANT-based immutability is possible in an isolated plugin (§6.1). The audit chain is in core. | **Accepted for the pilot (D8):** an attacker with arbitrary SQL can insert a consistent row. Signatures by an external key would fix it. |
 | T4 | T | Bastion, TLS terminator or man in the middle swaps the script in transit. | mTLS end to end (CH05). Digest from the claim or grant, verified on the runner. | **Accepted for the pilot (D8)**, same as today for grants: a terminator trusted for both sides can forge both. |

@@ -135,7 +135,7 @@
     "timezone": "Múi giờ (IANA, bắt buộc với chế độ central)",
     "createDraft": "Tạo bản nháp",
     "createRevision": "Gửi phiên bản mới",
-    "approvalHint": "Người có quyền duyệt phải duyệt và phát hành phiên bản trước khi có thể chạy. Người duyệt được phép duyệt phiên bản do chính mình viết; khi đó phiên bản mang nhãn tự duyệt.",
+    "approvalHint": "Người có quyền duyệt phải duyệt và phát hành phiên bản trước khi có thể chạy. Trừ khi cài đặt workspace yêu cầu người thứ hai, người duyệt được phép duyệt phiên bản do chính mình viết; khi đó phiên bản mang nhãn tự duyệt.",
     "revisionHistory": "Lịch sử phiên bản · {{slug}}",
     "noRevisions": "Không có phiên bản nào.",
     "compareRevision": "So sánh với phiên bản đang hoạt động",
@@ -143,8 +143,8 @@
     "catalogRoot": {
       "targets_one": "Chạy với quyền root trên {{names}}: máy đó báo rằng nó chạy mục catalog này với quyền root. Hãy duyệt như thể bạn đang trao một shell root.",
       "targets_other": "Chạy với quyền root trên {{count}} máy đích ({{names}}): các máy đó báo rằng chúng chạy mục catalog này với quyền root. Hãy duyệt như thể bạn đang trao một shell root.",
-      "unreported_one": "{{names}} cho phép root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
-      "unreported_other": "{{count}} máy đích ({{names}}) cho phép root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
+      "unreported_one": "{{names}} đã bật script hoặc root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
+      "unreported_other": "{{count}} máy đích ({{names}}) đã bật script hoặc root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
       "disabled": "{{name}} (đã tắt)",
       "revoked": "{{name}} (đã thu hồi)"
     },
@@ -206,6 +206,7 @@
       "self": "Tự duyệt",
       "independent": "Người khác duyệt"
     },
+    "independentRequired": "Workspace này yêu cầu người khác duyệt: bạn đã viết phiên bản này hoặc phiên bản script của nó. Hãy nhờ người khác có quyền duyệt.",
     "selfApprovalNotice": "Bạn là người viết phiên bản này. Duyệt sẽ được ghi nhận là tự duyệt, hiển thị trong lịch sử, nhật ký kiểm toán và danh sách công việc.",
     "maxRunLine": "Thời gian chạy tối đa: {{duration}}",
     "memoryLine": "Giới hạn bộ nhớ: {{size}}",
@@ -338,7 +339,21 @@
     "runCapApplyTitle": "Đổi giới hạn thời gian chạy tối đa",
     "runCapHint": "Mặc định của phiên bản mới là 6 giờ hoặc giới hạn này, lấy giá trị thấp hơn. Một lần chạy bị treo giữ runner bận tới hết thời gian chạy tối đa.",
     "runCapLowered": "Hạ giới hạn không dừng lần chạy đang chạy. Phiên bản vượt giới hạn mới không còn được duyệt, phát hành hay chạy, và các lần chạy theo lịch của nó bị từ chối.",
-    "runCapUnchanged": "Hãy chọn một giá trị khác trước."
+    "runCapUnchanged": "Hãy chọn một giá trị khác trước.",
+    "approvalTitle": "Duyệt bởi người thứ hai",
+    "approvalCurrent": "Quy tắc hiện tại: {{value}}",
+    "approvalChoice": "Ai phải duyệt",
+    "approvalOption_allowed": "Người viết được tự duyệt (mặc định)",
+    "approvalOption_forbidden_privileged": "Cần người thứ hai với script và quyền root",
+    "approvalOption_forbidden": "Cần người thứ hai với mọi phiên bản",
+    "approvalHelp_allowed": "Người có quyền duyệt được duyệt phiên bản do chính mình viết, kể cả script được quản lý hoặc công việc chạy bằng quyền root.",
+    "approvalHelp_forbidden_privileged": "Script được quản lý, hoặc công việc chạy hay có thể chạy bằng quyền root (runner quá cũ không báo được thì coi là root), cần người khác duyệt. Các phiên bản còn lại người viết được tự duyệt.",
+    "approvalHelp_forbidden": "Mọi phiên bản đều cần người khác duyệt.",
+    "approvalNote": "Người khác là người không viết phiên bản và cũng không viết phiên bản script của nó. Quy tắc áp dụng khi duyệt và khi phát hành; công việc đã phát hành vẫn chạy. Ai đổi được cài đặt này đều có thể nới lỏng lại, và thay đổi được ghi vào nhật ký kiểm toán.",
+    "approvalLoosened": "Thay đổi này nới lỏng quy tắc: thêm nhiều phiên bản được người viết tự duyệt.",
+    "applyApproval": "Lưu quy tắc duyệt",
+    "approvalApplyTitle": "Đổi quy tắc ai phải duyệt",
+    "approvalUnchanged": "Hãy chọn một quy tắc khác trước."
   },
   "run": {
     "logs": "Nhật ký thực thi",
@@ -468,6 +483,7 @@
     "stale": "Có người đã thay đổi bản ghi sau khi bạn mở. Nội dung bạn nhập được giữ lại; hãy xem bản mới nhất rồi gửi lại.",
     "unsupportedMedia": "Máy chủ từ chối định dạng yêu cầu. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên.",
     "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại.",
+    "independentApproval": "Workspace này yêu cầu người khác duyệt: người không viết phiên bản và cũng không viết phiên bản script của nó. Hãy nhờ họ duyệt; nếu phiên bản đã được duyệt rồi thì tạo phiên bản mới trước.",
     "selfAction": "Bạn không thể tự phê duyệt hoặc phát hành thay đổi của mình. Hãy nhờ người có quyền khác.",
     "idempotencyReused": "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang và gửi lại.",
     "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại.",

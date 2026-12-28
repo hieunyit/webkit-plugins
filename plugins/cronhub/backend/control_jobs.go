@@ -173,20 +173,29 @@ func changeSettings(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	if m := c.MaxRunCapSeconds; m != nil && (*m < maxRunMinSeconds || *m > maxRunMaxSeconds) {
 		return changed{}, invalidField("/max_run_cap_seconds", apierr.FieldOutOfRange, "Maximum run time cap must be between 60 and 21600 seconds")
 	}
+	// Tightening or loosening it never touches a published job; approve and publish read it (control_approval.go).
+	if v := c.SelfApproval; v != nil && !slices.Contains(selfApprovalValues, *v) {
+		return changed{}, invalidField("/self_approval", apierr.FieldNotInEnum, "self_approval must be one of "+strings.Join(selfApprovalValues, ", "))
+	}
 	var version governance.Version
 	var err error
+	// The audit entry records the old and the new value. A workspace without a row has the default.
+	previous, current := selfApprovalAllowed, ""
 	if c.version == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds,max_run_cap_seconds)
- VALUES($1,1,$2,$3,$4,$5,coalesce($6,0),coalesce($7::int,$8::int)) ON CONFLICT DO NOTHING RETURNING version`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.OfflineMaxSeconds, c.MaxRunCapSeconds, maxRunMaxSeconds).Scan(&version)
+		err = tx.QueryRow(ctx, `INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds,max_run_cap_seconds,self_approval)
+ VALUES($1,1,$2,$3,$4,$5,coalesce($6,0),coalesce($7::int,$8::int),coalesce($9::text,$10::text)) ON CONFLICT DO NOTHING RETURNING version,self_approval`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.OfflineMaxSeconds, c.MaxRunCapSeconds, maxRunMaxSeconds, c.SelfApproval, selfApprovalAllowed).Scan(&version, &current)
 	} else {
-		err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5,
- offline_max_seconds=coalesce($7,offline_max_seconds),max_run_cap_seconds=coalesce($8,max_run_cap_seconds) WHERE scope_id=$1 AND version=$6 RETURNING version`,
-			c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version, c.OfflineMaxSeconds, c.MaxRunCapSeconds).Scan(&version)
+		err = tx.QueryRow(ctx, `SELECT self_approval FROM cronhub.scope_settings WHERE scope_id=$1 AND version=$2 FOR NO KEY UPDATE`, c.scope, c.version).Scan(&previous)
+		if err == nil {
+			err = tx.QueryRow(ctx, `UPDATE cronhub.scope_settings SET version=version+1,catalog_id=$2,catalog_version=$3,policy_id=$4,policy_version=$5,
+ offline_max_seconds=coalesce($7,offline_max_seconds),max_run_cap_seconds=coalesce($8,max_run_cap_seconds),self_approval=coalesce($9,self_approval) WHERE scope_id=$1 AND version=$6 RETURNING version,self_approval`,
+				c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, c.version, c.OfflineMaxSeconds, c.MaxRunCapSeconds, c.SelfApproval).Scan(&version, &current)
+		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = governance.ErrStaleVersion
 	}
-	return changed{ID: c.scope, Version: version}, err
+	return changed{ID: c.scope, Version: version, audit: map[string]any{"self_approval": current, "previous_self_approval": previous}}, err
 }
 
 // checkTargets validates a revision against the workspace settings and its targets. For a new revision (create_job,
@@ -198,8 +207,8 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	if kind == taskKindScript && c.pin == nil {
 		return errInput // the caller reads the pinned version first
 	}
-	err := tx.QueryRow(ctx, `SELECT policy_id=$4 AND policy_version=$5 AND ($6='`+taskKindScript+`' OR (catalog_id=$2 AND catalog_version=$3)),offline_max_seconds,max_run_cap_seconds
- FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, kind).Scan(&matching, &offlineMax, &maxRunCap)
+	err := tx.QueryRow(ctx, `SELECT policy_id=$4 AND policy_version=$5 AND ($6='`+taskKindScript+`' OR (catalog_id=$2 AND catalog_version=$3)),offline_max_seconds,max_run_cap_seconds,self_approval
+ FROM cronhub.scope_settings WHERE scope_id=$1 FOR SHARE`, c.scope, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, kind).Scan(&matching, &offlineMax, &maxRunCap, &c.selfApproval)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !matching) {
 		return governance.ErrConflict
 	}
@@ -608,9 +617,13 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 	}
 	switch c.op {
 	case "approve":
-		// D4 (revised): anyone holding cronhub:approve may approve their own revision. The permission was checked inside
-		// this transaction by humanChange, so a grant revoked mid-flow is 403 before anything is written. The label is
-		// computed here, after the revision row was read, and the database CHECK keeps it true.
+		// D4 (revised): anyone holding cronhub:approve may approve their own revision, unless the workspace setting
+		// self_approval asks for a second person. The permission was checked inside this transaction by humanChange, so a
+		// grant revoked mid-flow is 403 before anything is written. The label is computed here, after the revision row was
+		// read, and the database CHECK keeps it true.
+		if err = requireIndependentApprover(ctx, tx, c, rs, author, c.actor); err != nil {
+			return changed{}, err
+		}
 		kind = approvalIndependent
 		if author == c.actor {
 			kind = approvalSelf
@@ -635,6 +648,9 @@ func transitionJob(ctx context.Context, tx pgx.Tx, c change) (changed, error) {
 		}
 		if !newer {
 			return changed{}, governance.ErrConflict
+		}
+		if err = requirePublishableApproval(ctx, tx, c, rs, author); err != nil {
+			return changed{}, err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO cronhub.job_publications(job_id,revision_id,published_by,published_at,reason) VALUES($1,$2,$3,$4,$5)`, c.id, c.revision, c.actor, c.now, c.Reason)
 		if err == nil {
