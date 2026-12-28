@@ -38,19 +38,40 @@ no apt remove webkit-runner
 said "NOT removed, nothing was stopped"
 [ "$(show MainPID)" = "$pid" ] && [ -x "$BIN" ] || fail "the refused removal changed something"
 
-step "needrestart, which restarts services with a replaced binary after apt, leaves the runner with an attempt alone"
+step "needrestart, which restarts services with a replaced binary after apt, leaves the runner and a task unit alone"
 command -v needrestart >/dev/null || fail "needrestart is not installed"
 rule=/etc/needrestart/conf.d/webkit-runner.conf
+# A task unit as the launcher starts it (name, Type=, BindsTo=, the real `task-exec` helper as the main process). No
+# center gives this runner work, so socat stands in for the runner's exec socket: it accepts and sends nothing, and the
+# helper waits for its request. The unit sees it at the runner's path through BindPaths=.
+task=cronhub-task-44444444-4444-4444-8444-444444444444.service
+install -d /tmp/exec
+ok systemd-run --unit=exec-stub socat UNIX-LISTEN:/tmp/exec/exec.sock,type=5,fork EXEC:'sleep infinity'
+for _ in $(seq 50); do [ -S /tmp/exec/exec.sock ] && break; sleep 0.1; done
+ok systemd-run --unit="$task" -p Type=exec -p After=webkit-runner.service -p BindsTo=webkit-runner.service \
+  -p BindPaths=/tmp/exec:/run/webkit-runner "$BIN" task-exec --attempt 44444444-4444-4444-8444-444444444444 --uid 65534 --gid 65534
+task_pid() { systemctl show -p MainPID --value "$task"; }
+sleep 1
+helper=$(task_pid)
+[ "$helper" != 0 ] && [ "$(readlink "/proc/$helper/exe")" = "$BIN" ] || fail "the task unit does not run the helper"
 ok apt install /pkg/new/webkit-runner_0.0.2-1_amd64.deb
 said "attempts in flight"
 settle
 [ "$(show MainPID)" = "$pid" ] || fail "needrestart restarted the runner"
-# The control: without the rule needrestart does restart it here, so the check above says something.
-mv "$rule" /tmp/needrestart-rule
+[ "$(task_pid)" = "$helper" ] || fail "needrestart restarted the task unit"
+# The controls: needrestart does restart each of them here without its line, so the checks above say something.
+cp "$rule" /tmp/needrestart-rule
+sed -i '/cronhub-task/d' "$rule"
+ok apt install --reinstall /pkg/new/webkit-runner_0.0.2-1_amd64.deb
+settle
+[ "$(show MainPID)" = "$pid" ] || fail "needrestart restarted the runner"
+[ "$(task_pid)" != "$helper" ] || fail "needrestart did not restart the task unit without its line: this case tests nothing"
+rm "$rule"
 ok apt install --reinstall /pkg/new/webkit-runner_0.0.2-1_amd64.deb
 settle
 [ "$(show MainPID)" != "$pid" ] || fail "needrestart did not restart the runner without the rule: this case tests nothing"
 mv /tmp/needrestart-rule "$rule"
+systemctl stop "$task" exec-stub.service 2>/dev/null || true
 attempt_done
 
 step "removal stops and disables, purge keeps configuration and state"

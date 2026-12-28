@@ -177,7 +177,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 | `/usr/local/bin/webkit-runner` | static binary; this path is the one in the units, `setup` and its drop-ins |
 | `/usr/lib/systemd/system/webkit-runner.service` | a copy in `/etc/systemd/system/` overrides it |
 | `/usr/lib/webkit-runner/postinst` | the post-install script, to run it again by hand |
-| `/etc/needrestart/conf.d/webkit-runner.conf` | configuration file (conffile; rpm `noreplace`): keeps `needrestart` from restarting the runner, see "Drain and upgrade runbook"; no effect without `needrestart` |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | configuration file (conffile; rpm `noreplace`): keeps `needrestart` from restarting the runner and running task units, see "Drain and upgrade runbook"; no effect without `needrestart` |
 | `/usr/share/doc/webkit-runner/` | this README, `copyright`, and `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (hosts that strip documentation do not get it) |
 
 Under `/etc` the package owns only the `needrestart` rule above, and nothing under `/var`. The post-install script creates `/etc/webkit-runner` (root, `0755`) and
@@ -263,7 +263,7 @@ revoke its binding in CronHub.
 
 | Where | What |
 | --- | --- |
-| `ubuntu:24.04` container with systemd as PID 1, apt, `needrestart`, real runner (center unreachable) | install with dependencies, no enable or start, reinstall and upgrade restart, in-flight upgrade and removal, `needrestart` leaves the runner alone, remove, purge, upgrade from the lab layout |
+| `ubuntu:24.04` container with systemd as PID 1, apt, `needrestart`, real runner (center unreachable) | install with dependencies, no enable or start, reinstall and upgrade restart, in-flight upgrade and removal, `needrestart` leaves the runner and a task unit running `task-exec` alone, remove, purge, upgrade from the lab layout |
 | the same image made to look like a host, not a container | the commands of "Install" end with a running runner |
 | `ubuntu:24.04` container, dpkg with a `systemctl` stub | file list and modes, reinstall, upgrade, `abort-upgrade`, half-configured and recovery, remove, purge, a unit copied by hand |
 | `rockylinux:9` container, `rpm --nodeps` with the same stub | the rpm cases: scriptlet counts, `%post` failure, removal refused, remove, lab layout |
@@ -473,14 +473,26 @@ A restart turns every run in flight into `unknown`, so upgrade through a drain.
 
 **`needrestart` (Debian, Ubuntu).** It runs after apt transactions (Ubuntu 24.04 installs it by default) and restarts a
 service whose binary was replaced, attempts in flight or not. The deb and rpm ship
-`/etc/needrestart/conf.d/webkit-runner.conf`, which keeps it off `webkit-runner.service` (the task launcher may be
-restarted: it holds no run). **A host installed by hand has no such rule**: any later apt run, unattended upgrades
-included, can restart the runner once its binary has been replaced. Add the rule before replacing the binary:
+`/etc/needrestart/conf.d/webkit-runner.conf`, which keeps it off `webkit-runner.service` and off the task units
+`cronhub-task-<uuid>.service`, whose main process is `webkit-runner task-exec`: restarting one kills the running task.
+The task launcher may be restarted: it holds no run. **A host installed by hand has no such rule**: any later apt run,
+unattended upgrades included, can restart the runner and running task units once the binary has been replaced. Add the
+rule before replacing the binary:
 
 ```sh
 sudo install -d /etc/needrestart/conf.d
-echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+sudo tee /etc/needrestart/conf.d/webkit-runner.conf >/dev/null <<'EOF'
+$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;
+$nrconf{override_rc}{qr(^cronhub-task-[0-9a-f]{8}-)} = 0;
+EOF
 ```
+
+The file must hold exactly these two lines, with nothing added (no "managed by" header): the package ships the same file
+as a conffile. If an existing file differs by one byte, dpkg asks which to keep; with nobody to answer (a
+noninteractive install), a first install fails and leaves the package unconfigured. To keep a file of your own, which
+must still contain both lines, install with `-o Dpkg::Options::=--force-confold`:
+`sudo apt install -o Dpkg::Options::=--force-confold ./webkit-runner_0.7.0-1_amd64.deb`. After such a failure run
+`sudo dpkg --force-confold --configure -a`.
 
 The task launcher (`cronhub-task-launcher.service`) is a separate process and keeps the old binary until it is
 restarted. The package's postinst runs `systemctl try-restart cronhub-task-launcher.service` on every upgrade, with no

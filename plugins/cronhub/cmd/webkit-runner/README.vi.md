@@ -177,7 +177,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 | `/usr/local/bin/webkit-runner` | file thực thi tĩnh; các unit, `setup` và các drop-in của nó dùng đúng đường dẫn này |
 | `/usr/lib/systemd/system/webkit-runner.service` | bản chép trong `/etc/systemd/system/` ghi đè nó |
 | `/usr/lib/webkit-runner/postinst` | script sau cài đặt, để chạy lại bằng tay |
-| `/etc/needrestart/conf.d/webkit-runner.conf` | file cấu hình (conffile; rpm `noreplace`): không cho `needrestart` khởi động lại runner, xem "Sổ tay drain và nâng cấp"; không có `needrestart` thì không có tác dụng |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | file cấu hình (conffile; rpm `noreplace`): không cho `needrestart` khởi động lại runner và các unit task đang chạy, xem "Sổ tay drain và nâng cấp"; không có `needrestart` thì không có tác dụng |
 | `/usr/share/doc/webkit-runner/` | README này, `copyright`, và `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (máy loại bỏ tài liệu khi cài sẽ không có) |
 
 Dưới `/etc`, gói chỉ sở hữu quy tắc `needrestart` ở trên, và không có gì dưới `/var`. Script sau cài đặt tạo `/etc/webkit-runner` (root, `0755`) và
@@ -264,7 +264,7 @@ nó trong CronHub.
 
 | Ở đâu | Kiểm gì |
 | --- | --- |
-| container `ubuntu:24.04` với systemd làm PID 1, apt, `needrestart`, runner thật (không nối được tới trung tâm) | cài kèm phụ thuộc, không bật hay khởi động, cài lại và khởi động lại khi nâng cấp, nâng cấp và gỡ khi còn việc đang chạy, `needrestart` không đụng tới runner, gỡ, purge, nâng cấp từ bố cục lab |
+| container `ubuntu:24.04` với systemd làm PID 1, apt, `needrestart`, runner thật (không nối được tới trung tâm) | cài kèm phụ thuộc, không bật hay khởi động, cài lại và khởi động lại khi nâng cấp, nâng cấp và gỡ khi còn việc đang chạy, `needrestart` không đụng tới runner và một unit task đang chạy `task-exec`, gỡ, purge, nâng cấp từ bố cục lab |
 | cùng image đó, được làm cho giống máy thật chứ không phải container | các lệnh ở mục "Cài" kết thúc với runner đang chạy |
 | container `ubuntu:24.04`, dpkg với `systemctl` giả | danh sách file và mode, cài lại, nâng cấp, `abort-upgrade`, half-configured và khôi phục, gỡ, purge, unit chép bằng tay |
 | container `rockylinux:9`, `rpm --nodeps` với cùng bản giả đó | các trường hợp rpm: số lần scriptlet chạy, `%post` lỗi, gỡ bị từ chối, gỡ, bố cục lab |
@@ -474,14 +474,26 @@ Khởi động lại biến mọi lượt đang chạy thành `unknown`, nên h�
 
 **`needrestart` (Debian, Ubuntu).** Nó chạy sau các giao dịch apt (Ubuntu 24.04 cài sẵn) và khởi động lại service có file
 thực thi đã bị thay, bất kể còn attempt đang chạy hay không. Gói deb và rpm kèm
-`/etc/needrestart/conf.d/webkit-runner.conf`, giữ nó không đụng tới `webkit-runner.service` (task launcher được phép khởi
-động lại: nó không giữ lượt chạy nào). **Máy cài bằng tay không có quy tắc này**: bất kỳ lần chạy apt nào sau đó, kể cả
-unattended upgrades, có thể khởi động lại runner một khi file thực thi đã bị thay. Thêm quy tắc trước khi thay file:
+`/etc/needrestart/conf.d/webkit-runner.conf`, giữ nó không đụng tới `webkit-runner.service` và các unit task
+`cronhub-task-<uuid>.service`, có tiến trình chính là `webkit-runner task-exec`: khởi động lại một unit như vậy sẽ giết
+task đang chạy. Task launcher được phép khởi động lại: nó không giữ lượt chạy nào. **Máy cài bằng tay không có quy tắc
+này**: bất kỳ lần chạy apt nào sau đó, kể cả unattended upgrades, có thể khởi động lại runner và các unit task đang chạy
+một khi file thực thi đã bị thay. Thêm quy tắc trước khi thay file:
 
 ```sh
 sudo install -d /etc/needrestart/conf.d
-echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+sudo tee /etc/needrestart/conf.d/webkit-runner.conf >/dev/null <<'EOF'
+$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;
+$nrconf{override_rc}{qr(^cronhub-task-[0-9a-f]{8}-)} = 0;
+EOF
 ```
+
+File phải chứa đúng hai dòng này, không thêm gì (không có tiêu đề kiểu "managed by"): gói kèm đúng file đó dưới dạng
+conffile. Nếu file có sẵn khác dù chỉ một byte, dpkg hỏi giữ bản nào; khi không có ai trả lời (cài không tương tác),
+lần cài đầu sẽ lỗi và để gói ở trạng thái chưa cấu hình. Muốn giữ file của mình (vẫn phải có đủ cả hai dòng) thì cài
+với `-o Dpkg::Options::=--force-confold`:
+`sudo apt install -o Dpkg::Options::=--force-confold ./webkit-runner_0.7.0-1_amd64.deb`. Nếu đã lỗi như vậy, chạy
+`sudo dpkg --force-confold --configure -a`.
 
 Task launcher (`cronhub-task-launcher.service`) là một process riêng và giữ file thực thi cũ cho tới khi
 được khởi động lại. Script postinst của gói chạy `systemctl try-restart cronhub-task-launcher.service` ở mọi lần nâng cấp, không

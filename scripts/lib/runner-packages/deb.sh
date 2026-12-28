@@ -39,6 +39,15 @@ LIST
   grep -aqF "$level" "/tmp/root-$arch$BIN" || fail "$deb is not built for $level"
 done
 
+step "the hand-install commands of the runner README and the pilot runbook write the packaged needrestart rule"
+# rule_command FILE: the `sudo tee ... <<'EOF'` command that a document gives.
+rule_command() { sed -n "/^sudo tee .*needrestart.*<<'EOF'\$/,/^EOF\$/p" "$1"; }
+for doc in README.md README.vi.md ch15-pilot-runbook.md ch15-pilot-runbook.vi.md; do
+  command=$(rule_command "/pkg/fixtures/$doc")
+  [ -n "$command" ] || fail "no needrestart command in $doc"
+  sed '1d;$d' <<<"$command" | cmp - /tmp/root-amd64/etc/needrestart/conf.d/webkit-runner.conf || fail "$doc does not write the packaged needrestart rule"
+done
+
 step "first install: nothing configured, enabled or started"
 ok dpkgi "${old[@]}"
 never '^(enable|start|restart|try-restart webkit-runner)'
@@ -169,13 +178,25 @@ ok dpkg -r webkit-runner
 [ -f "$STATE/attempts/33333333-3333-4333-8333-333333333333.json" ] || fail "the attempt record is gone"
 attempt_done
 
-step "from the lab layout (unit in /etc): the unit moves, a dangling enable link is repointed"
+step "a needrestart rule that differs by one byte stops an unattended first install; --force-confold recovers and keeps it"
 rm -f /tmp/active
 ok dpkg -P webkit-runner
+install -d /etc/needrestart/conf.d
+{ echo '# managed by someone'; cat /tmp/root-amd64$RULE; } >/tmp/own-rule
+cp /tmp/own-rule $RULE
+no dpkgi "${new[@]}" </dev/null
+said "conffile prompt"
+[[ $(status) != *" ok installed "* ]] || fail "status $(status)"
+ok dpkg --force-depends --force-confold --configure -a
+[ "$(status)" = "install ok installed 0.0.2-1" ] || fail "status $(status)"
+cmp /tmp/own-rule $RULE || fail "--force-confold did not keep the file"
+ok dpkg -P webkit-runner
+
+step "from the lab layout (unit in /etc): the unit moves, a dangling enable link is repointed"
 # A hand-installed host has added the needrestart rule with the command of the README: the package takes it over
 # without a conffile question, which would fail an unattended install.
 install -d /etc/needrestart/conf.d
-command=$(grep -F 'override_rc' /pkg/fixtures/README.md | grep -F 'tee ')
+command=$(rule_command /pkg/fixtures/README.md)
 bash -c "${command//sudo /}" >/dev/null
 ok dpkg -i /pkg/lab/webkit-runner_0.0.0-1_amd64.deb
 install -d $UNITS/multi-user.target.wants

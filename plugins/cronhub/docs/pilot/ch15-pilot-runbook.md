@@ -341,14 +341,20 @@ root-owned all the way up. Groups that come only from LDAP or SSSD are **not see
 ### 4.4 Launcher: catalog entries, scripts or root
 
 - Hosts with no catalog entries, no opt-in and `catalog_exec` not `launcher`: no launcher.
-- Hosts with catalog entries, `managed_scripts` or `allow_root`. On a host that is **not yet running**, `setup` then `systemctl start`. On a host
-  where the runner **is running**, never use a bare restart (it turns runs in flight into `unknown`); either nothing is in
-  flight, or drain:
+- Hosts with catalog entries, `managed_scripts` or `allow_root`. Never use a bare restart on a
+  host where the runner **is running** (it turns runs in flight into `unknown`): either nothing is in flight, or drain. On
+  a host that is **not yet running**, run the same commands without the `drain` line:
   ```sh
   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
   sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
+  sudo systemctl try-restart cronhub-task-launcher.service
+  sudo /usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json
   sudo systemctl start webkit-runner
   ```
+  With catalog entries on a host that is not a container and has not switched yet, the first `setup` **exits 9**
+  (expected): the `setup --catalog-launcher` line then makes the switch, and without it the runner fails to start (exit
+  status 8). Skip that line when the first `setup` exits 0: a container, no catalog entries (scripts or root only), or a
+  host already switched.
   `setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file needs it, and removes
   them when it no longer does; it also loads and validates the file (an invalid file fails here, before the runner is started).
   Run it again after every change of those settings and after every runner upgrade (it picks up new unit lines).
@@ -376,9 +382,11 @@ switch does not contain a root script already running; for up to 2 s it has full
   Until the launcher runs the new binary the center sends no limited revision to that runner.
 - On **cgroup v1 or hybrid** (Rocky/RHEL 8, Ubuntu 20.04) swap is **not bounded** (VM lab: 300 MiB survived a 64M limit with
   swap on). To make a limit hard, disable swap on that host or set a lower cap. The runner does not report this to the center.
-- **Catalog tasks are not task units yet.** They still run inside `webkit-runner.service` and are bound by its `MemoryMax=256M`
-  and `TasksMax=64` (or the drop-in `catalog-concurrency.conf`), **not** by the 80 % default, until the runner-privilege ADR's
-  catalog-through-launcher phases land. The 80 % default, swap policy and per-job `memory_max` apply to managed scripts and root tasks.
+- **Catalog tasks are task units on a host that uses the launcher for them** (`catalog_exec: "launcher"`, or switched by
+  `setup --catalog-launcher`, 4.4): each runs in its own `cronhub-task-<uuid>.service` with the same machine cap (the 80 %
+  default or `execution.limits`) and swap policy as scripts. Only where the runner still runs them itself (`in_process`,
+  for example a container runner) are they inside `webkit-runner.service`, bound by its `MemoryMax=256M` and `TasksMax=64`
+  (or the drop-in `catalog-concurrency.conf`). A per-job `memory_max` applies to script revisions only.
 - Several concurrent tasks are each capped at 80 %, not their sum. `execution.max_tasks` and the per-job limit are the controls.
 
 ### 4.7 Keeping Local mode off (pilot is Central only)
@@ -444,7 +452,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   state repaired), `not_readable` (a script fetch refused, with `actor` and `target_id`). The Webkit host's own 503
   `plugin_unavailable` with `reason=concurrency` or the rate ceiling is logged by the host, not the plugin.
 - **Runner exit codes:** 3 re-enrollment required, 6 the bus came back into the runner's namespace (systemd restarts it),
-  7 the unit does not hide the bus (not restarted, fix the unit), 1 credential expired before renewal; `drain --wait
+  7 the unit does not hide the bus (not restarted, fix the unit), 8 the in-process catalog model is refused (not restarted, make the switch of 4.4), 1 credential expired before renewal; `drain --wait
   --timeout`: 4 attempts remain, 5 attempts in a pre-0.6 runner.
 
 ## 6. Operations
@@ -495,13 +503,23 @@ it become `missed` at their deadlines. The package `postinst` restarts the runne
 otherwise it prints the drain commands.
 
 **`needrestart` (Debian, Ubuntu)** restarts a service whose binary was replaced after apt transactions, attempts in flight
-or not. The deb and rpm ship a rule that keeps it off `webkit-runner.service`; **hosts installed by hand do not have it**.
-Add it there, through the configuration-management tool, before replacing the binary:
+or not. The deb and rpm ship a rule that keeps it off `webkit-runner.service` and off the task units
+`cronhub-task-<uuid>.service` (their main process is `webkit-runner task-exec`, so a restart kills the running task);
+**hosts installed by hand do not have it**. Add it there, through the configuration-management tool, before replacing the
+binary:
 
 ```sh
 sudo install -d /etc/needrestart/conf.d
-echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+sudo tee /etc/needrestart/conf.d/webkit-runner.conf >/dev/null <<'EOF'
+$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;
+$nrconf{override_rc}{qr(^cronhub-task-[0-9a-f]{8}-)} = 0;
+EOF
 ```
+
+The file must hold exactly these two lines (no header added by the configuration-management tool): the deb ships the same
+file, and if the existing one differs by a byte, a noninteractive first install fails at the conffile question and leaves
+the package unconfigured. Otherwise install with `-o Dpkg::Options::=--force-confold` (your file is kept and must contain
+both lines). To recover: `sudo dpkg --force-confold --configure -a`.
 
 ### 6.4 Revoke a script version
 
@@ -520,7 +538,7 @@ When the runner exits 3 (`reenroll_required`), or credentials were revoked or a 
 stop the service, an administrator re-enrolls the binding to get a fresh token, run `webkit-runner enroll --token-file ...`
 again, start the service. Keep the state directory and its attempt records. Re-enrollment ends the attempts in flight
 (`unknown`) and clears the stored capabilities and profile until the new heartbeat. **The UI offers Re-enroll only on a disabled or revoked runner.** For a healthy runner that must re-enroll (for example exit 3 after a lost renewal): stop the service, **Disable** it, then **Re-enroll**. The unit does not restart a runner that
-exited 3 or 7 (`RestartPreventExitStatus=3 7`).
+exited 3, 7 or 8 (`RestartPreventExitStatus=3 7 8`).
 
 **In the UI** (`cronhub:manage`, elevated session): open **Runners**, find the runner, open its row actions and choose
 **Re-enroll**, **Disable** or **Revoke**, write the reason and confirm.
@@ -552,7 +570,9 @@ does not know breaks all four.
    new binary and unit; `sudo systemctl daemon-reload`. The package `postinst` runs `systemctl try-restart cronhub-task-launcher.service`
    (no drain; task units outlive it; a start racing the restart may end `failed` or `launcher_unavailable`); on a manual install run it
    yourself. On hosts with the launcher run `sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json` (it
-   validates the file and reloads systemd; it restarts the launcher only when unit files changed, so the `try-restart` above covers the rest). Then `sudo systemctl start webkit-runner`.
+   validates the file and reloads systemd; it restarts the launcher only when unit files changed, so the `try-restart` above covers the rest). If `setup` exits 9 (catalog entries on a host that has not switched), run
+   `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json` (4.4).
+   Then `sudo systemctl start webkit-runner`.
 6. **Only after both the runner and the launcher on that host run the new binary**, add new `runner.json` members (for example
    `execution.limits.*.memory_max`), run `setup` (validation), and apply them through a drain and start, never a bare restart.
 7. Check the runner's advertised capabilities (`memory_max/1` appears only after the launcher confirmed it).

@@ -24,7 +24,8 @@ umask: 0o022
 contents:
   # needrestart (an apt hook on Ubuntu) restarts a service whose binary was replaced, whatever runs in it: an upgrade
   # that the post-install script leaves running would be restarted anyway, and every run in flight would become
-  # `unknown`. This rule keeps it off the runner (the task launcher holds no run and may be restarted). Without
+  # `unknown`. This rule keeps it off the runner and off the task units cronhub-task-<uuid>.service, whose main process
+  # is `webkit-runner task-exec` (the task launcher holds no run and may be restarted). Without
   # needrestart the file has no effect. A conffile: an operator's edit is kept, `purge` removes it.
   - src: packaging/needrestart.conf
     dst: /etc/needrestart/conf.d/webkit-runner.conf

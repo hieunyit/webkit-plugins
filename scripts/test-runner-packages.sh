@@ -55,8 +55,9 @@ done
 
 mkdir "$work/fixtures"
 cp "$lib"/*.sh "$work/fixtures/"
-# The host suite runs the commands of the README's "Install" section as written.
-cp "$runner/README.md" "$work/fixtures/README.md"
+# The host suite runs the commands of the README's "Install" section as written; the deb suite compares the needrestart
+# command of all four documents with the packaged file.
+cp "$runner/README.md" "$runner/README.vi.md" "$root"/plugins/cronhub/docs/pilot/ch15-pilot-runbook{,.vi}.md "$work/fixtures/"
 
 run_suite() { # image suite [docker run options]
   local img=$1 suite=$2
