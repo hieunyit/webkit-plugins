@@ -264,8 +264,7 @@ task. The runner advertises `cancel_signal/1`, and a server that knows it adds
 `cancel_requested` to the check answer: true only for an explicit operator
 cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
 attempt that reconcile already made `unknown`, a revocation, an expired lease)
-or a failed check it ends `unknown`. A server that does not send the member
-keeps the previous rule: `canceled` alone ends `cancelled`. `lease_expired`,
+or a failed check it ends `unknown`. `lease_expired`,
 `lease_revoked` and the other refusals never consult the check. The periodic
 check is unchanged: it stops the run on `canceled`, whatever the cause.
 
@@ -471,11 +470,8 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   logs `runner will retry: heartbeat: …` and the runner retries on the normal schedule with the same body. Only a 422
   also produces the line that names the fields the answer refused, at most every 10 minutes. Upgrade the server before the runners, to the same release or newer:
   the server treats the first digested reference of an already-started root entry as a silent baseline.
-* **Cancel through the periodic check.** Runner builds from `cc7f194` up to the fix of the batched check answer
-  could not read that answer from a server that knows `cancel_signal/1` (it carries `cancel_requested`): every
-  batched check was ignored, and a cancelled run stopped only at its next lease renewal (about 40 s). Run a runner
-  with the fix together with such a server. A batched check answer the runner cannot read is now logged, at most
-  every 10 minutes.
+* **Cancel through the periodic check.** The batched check answer carries `cancel_requested`, so a cancelled run stops
+  at the next check. A batched check answer the runner cannot read is logged, at most every 10 minutes.
 * **Bus hidden.** The shipped unit now hides systemd's unit-management
   endpoints and forbids ptrace-class syscalls (see "Build and configure").
   Before you upgrade:

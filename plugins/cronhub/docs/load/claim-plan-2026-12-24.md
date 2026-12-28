@@ -1,5 +1,7 @@
 # Claim query planning cost, 2026-12-24
 
+> **Historical (2026-12-28):** the NULL `runner_id` branch discussed here was removed (`runner_id` is NOT NULL since 00037, #104); this report is kept as the measurement record.
+
 Follow-up of CH14 rerun finding "next bottleneck 1": the runner claim statement (`claimAttempt`, `backend/control_machine.go`)
 cost 28.2 ms of planning per call at 1000 hosts (4 928 calls, 47 % of all planning time in `report-2026-12-23-rerun.md`).
 

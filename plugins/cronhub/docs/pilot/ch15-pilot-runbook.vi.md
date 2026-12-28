@@ -90,8 +90,8 @@ chỉ để tham khảo.
 
 - Lõi Webkit: commit được ghim trong `go.mod` sau G2. Cấp quyền cho máy cần `machine_tx` (Webkit PR #89), đã có trong
   nhánh được ghim ([README](../../README.vi.md) "Giới hạn hiện tại").
-- Server trước, runner sau, ở mọi lần nâng cấp: giao thức runner chỉ thêm chứ không bỏ, và runner tự lùi mức khi gặp
-  server cũ hơn ([README của runner](../../cmd/webkit-runner/README.vi.md) "Ghi chú nâng cấp"). **Nâng cấp mọi bản chạy** của server
+- Server trước, runner sau, ở mọi lần nâng cấp: runner luôn gửi heartbeat đầy đủ và không bao giờ lùi mức; heartbeat bị từ chối được ghi log và
+  thử lại ([README của runner](../../cmd/webkit-runner/README.vi.md) "Ghi chú nâng cấp"). **Nâng cấp mọi bản chạy** của server
   trước bất kỳ runner hay tính năng mới nào (nhiều ghi chú nâng cấp trong README dựa vào điều này).
 - Server Webkit chạy **2 bản** (chủ dự án quyết định 2026-12-25), vì HA (H1-H4) chỉ được chứng minh với 2 bản ở 300
   máy (rerun4, `ha300`). Một bản chưa được đo và không dùng trong đợt thử.
@@ -546,7 +546,7 @@ Thứ tự này là bắt buộc. Dừng khi vấn đề đã hết. Với sự 
 kill switch (4.5): chúng có tác dụng trong 2 giây và không cần đổi `runner.json`.
 
 1. **Đưa `runner.json` về schema của version đích.** Trường mới hơn (ví dụ `limits.*.memory_max` trước khi có
-   chính sách bộ nhớ, hoặc cả khối `execution`, thứ 0.5.x không biết: có từ 0.6.0 ở commit `b99740f`) làm `run`, `drain`, `setup` và launcher lỗi. Khi bỏ
+   chính sách bộ nhớ) làm `run`, `drain`, `setup` và launcher lỗi. Khi bỏ
    `allow_root`, **cũng bỏ mọi mục `tasks[]` có `uid` 0**: mục như vậy mà không có `allow_root` làm file không hợp lệ
    (`uid 0 needs execution.allow_root`) và runner từ chối khởi động. Cũng bỏ `managed_scripts` và các tài khoản root nếu
    không cần. Launcher thấy việc bỏ `allow_root` ngay; runner chỉ thấy sau khi khởi động lại.
@@ -564,10 +564,8 @@ kill switch (4.5): chúng có tác dụng trong 2 giây và không cần đổi 
    và gỡ unit launcher khi không còn phần tự bật nào; máy đã drain nên không có gì đang chạy). Nếu `setup` báo
    file không hợp lệ, hãy sửa trước bước 5.
 5. **`sudo systemctl start webkit-runner`.**
-6. **Phê duyệt / plugin.** Quay lui plugin cần **thêm một lần super admin phê duyệt** (hash đổi). Quay lui ứng dụng về 0.5.x
-   chỉ an toàn **khi chưa có revision script nào**: `SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';`
-   phải là `0`; nếu không, hãy sửa tiến lên. Phần Down của migration không dành cho production. Các ảnh hưởng về hành vi của 0.5
-   được liệt kê trong ghi chú nâng cấp của README (job `queue` hoặc `parallel` chạy như `skip`; lượt trên 1 h kết thúc `unknown`).
+6. **Phê duyệt / plugin.** Quay lui plugin cần **thêm một lần super admin phê duyệt** (hash đổi). Phần Down của migration dành cho
+   database mới và test, không dành cho quay lui production.
    Diễn tập quay lui (B1-B3) **chưa chạy**.
 
 ## 7. Kịch bản ứng phó sự cố (6 kịch bản chính)
