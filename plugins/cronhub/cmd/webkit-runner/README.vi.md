@@ -260,7 +260,7 @@ request, nên đồng hồ runner và server không cần khớp nhau.
 Lệnh huỷ của người vận hành là ngoại lệ duy nhất: nó để attempt ở
 `cancel_requested`, khi đó gia hạn trả 409 `lease_lost` nhưng check trả
 `canceled`. Sau `lease_lost`, runner check một lần trước khi kill
-task. Runner công bố `cancel_signal/1`, và server biết năng lực này thêm
+task. Runner công bố `cancel_signal/1`, và server thêm
 `cancel_requested` vào phản hồi check: chỉ true khi người vận hành huỷ rõ
 ràng. Khi đó attempt kết thúc `cancelled`; nếu `cancel_requested` là false (attempt
 đã bị đối soát thành `unknown`, bị thu hồi, lease hết hạn)
@@ -470,8 +470,9 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   `runner will retry: heartbeat: …` và runner thử lại theo lịch thường với cùng nội dung. Chỉ 422 mới có thêm dòng
   nêu tên các trường bị từ chối, tối đa mỗi 10 phút. Nâng server trước runner, lên cùng bản hoặc mới hơn: server coi tham chiếu
   đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì.
-* **Huỷ qua check định kỳ.** Phản hồi check theo lô mang `cancel_requested`, nên lượt chạy bị huỷ dừng ở lần check
-  kế tiếp. Phản hồi check theo lô mà runner không đọc được được ghi log, tối đa mỗi 10 phút một lần.
+* **Huỷ qua check định kỳ.** Lượt chạy bị huỷ dừng ở lần check định kỳ kế tiếp (khi gặp `canceled`; phản hồi cũng
+  mang `cancel_requested`, chỉ lần check sau `lease_lost` dùng tới). Phản hồi check theo lô mà runner không đọc được
+  được ghi log, tối đa mỗi 10 phút một lần.
 * **Bus bị che.** Unit đi kèm nay che các endpoint quản lý unit của systemd
   và cấm các syscall kiểu ptrace (xem "Build và cấu hình").
   Trước khi nâng cấp:

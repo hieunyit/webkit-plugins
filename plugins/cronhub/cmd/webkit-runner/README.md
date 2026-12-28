@@ -260,7 +260,7 @@ the request, so the runner and server clocks do not need to agree.
 An operator cancel is the one exception: it leaves the attempt in
 `cancel_requested`, where renewal answers 409 `lease_lost` but check answers
 `canceled`. After a `lease_lost` the runner makes one check before it kills the
-task. The runner advertises `cancel_signal/1`, and a server that knows it adds
+task. The runner advertises `cancel_signal/1`, and the server adds
 `cancel_requested` to the check answer: true only for an explicit operator
 cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
 attempt that reconcile already made `unknown`, a revocation, an expired lease)
@@ -470,8 +470,9 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   logs `runner will retry: heartbeat: …` and the runner retries on the normal schedule with the same body. Only a 422
   also produces the line that names the fields the answer refused, at most every 10 minutes. Upgrade the server before the runners, to the same release or newer:
   the server treats the first digested reference of an already-started root entry as a silent baseline.
-* **Cancel through the periodic check.** The batched check answer carries `cancel_requested`, so a cancelled run stops
-  at the next check. A batched check answer the runner cannot read is logged, at most every 10 minutes.
+* **Cancel through the periodic check.** A cancelled run stops at the next periodic check (on `canceled`; the answer
+  also carries `cancel_requested`, which only the check after `lease_lost` uses). A batched check answer the runner
+  cannot read is logged, at most every 10 minutes.
 * **Bus hidden.** The shipped unit now hides systemd's unit-management
   endpoints and forbids ptrace-class syscalls (see "Build and configure").
   Before you upgrade:
