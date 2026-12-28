@@ -148,7 +148,7 @@ test('mode selection: Local (runner schedule) is explained, needs the workspace 
   // The runner is offered the snapshot, holds it, and only then owns the schedule (one owner).
   const job = (await adminApi().ok('GET', `/cronhub/jobs?scope_id=${readFixtures().group.id}`)).items.find((j: { slug: string }) => j.slug === 'e2e-local');
   const scope = encodeURIComponent(`cronhub.cronhub_group:${readFixtures().group.id}`);
-  await admin.goto(`/cronhub/jobs/${job.id}?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`);
+  await admin.goto(`/cronhub/jobs/${job.id}?scope=${scope}`);
   const owner = admin.locator('tr[data-owner-state]');
   await expect(owner).toHaveCount(1);
   await expect(owner).toHaveAttribute('data-owner-state', 'active', { timeout: 150_000 });
@@ -162,7 +162,7 @@ test('mode selection: Local (runner schedule) is explained, needs the workspace 
   const paused = admin.waitForResponse((r) => /\/jobs\/[^/]+\/pause\?/.test(r.url()) && r.request().method() === 'POST');
   await actAndConfirm(admin, 'E2E: pause the Local job', { confirmLabel: 'Pause' });
   expect((await paused).status()).toBeLessThan(300);
-  await admin.goto(`/cronhub/jobs/${job.id}?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`);
+  await admin.goto(`/cronhub/jobs/${job.id}?scope=${scope}`);
   await expect(admin.locator('tr[data-owner-state]')).toHaveAttribute('data-owner-state', /^(paused_pending|paused)$/);
   await expect(admin.locator('tr[data-owner-state]')).toHaveAttribute('data-owner-state', 'paused', { timeout: 90_000 });
 });
