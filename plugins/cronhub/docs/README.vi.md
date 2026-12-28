@@ -49,6 +49,7 @@ viết, ghi rõ trong các bảng bên dưới.
 | [Chạy bền 14 giờ](load/report-2026-12-28-soak.md) | Tiếng Anh |
 | [Chạy bền 14 giờ có tồn đọng cần xoá](load/report-2026-12-29-soak2.md) | Tiếng Anh |
 | [Chi phí câu lệnh nhận việc](load/report-2026-12-29-claim-plan.md) | Tiếng Anh |
+| [Bật và tắt chuỗi hash audit ở 300 máy](load/report-2026-12-28-hash-chain.md) | Tiếng Anh |
 | [Các báo cáo và phép đo trước đó](load/) | Tiếng Anh |
 
 ## Bằng chứng từ lab
