@@ -474,9 +474,9 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   catalog chạy với uid 0, và `sha256` cho mỗi mục catalog (SHA-256 của file thực thi, tối đa 256 MiB, có cache theo
   dấu file); khi root đang bị giữ lại, nó thêm `profile.root_withheld` và `profile.root_withheld_tasks`. Khi nhận việc
   runner gửi `held_attempt_ids` và check theo lô. Báo cáo Local của một tick catalog đã bắt đầu mang `run_as` (`root`
-  hoặc `catalog`, năng lực `local_run_as/1`). Server từ chối heartbeat (kể cả 422) là một lỗi: runner ghi log, tối đa
-  mỗi 10 phút, kèm các trường mà phản hồi nêu tên (mỗi lần thử còn có dòng `runner will retry: heartbeat: …`), và thử
-  lại theo lịch thường với cùng nội dung. Nâng server trước runner, lên cùng bản hoặc mới hơn: server coi tham chiếu
+  hoặc `catalog`, năng lực `local_run_as/1`). Server từ chối heartbeat (bất kỳ mã nào) là một lỗi: mỗi lần thử ghi dòng
+  `runner will retry: heartbeat: …` và runner thử lại theo lịch thường với cùng nội dung. Chỉ 422 mới có thêm dòng
+  nêu tên các trường bị từ chối, tối đa mỗi 10 phút. Nâng server trước runner, lên cùng bản hoặc mới hơn: server coi tham chiếu
   đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì.
 * **Huỷ qua check định kỳ.** Các bản build runner từ `cc7f194` tới bản sửa phản hồi check theo lô
   không đọc được phản hồi đó từ server biết `cancel_signal/1` (nó mang `cancel_requested`): mọi
@@ -523,8 +523,6 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   không thay nó), nên hãy thay bằng bản của lần phát hành này và chạy
   `systemctl daemon-reload` trong chuỗi drain, cài và khởi động thường lệ. Bản
   cũ dưới `/etc/systemd/system/` cần thêm các dòng bằng tay. Thiếu chúng, runner từ chối khởi động (mã 7).
-* Server không biết `long_run/1` không bao giờ giao cho runner này lượt chạy dài
-  hơn một giờ (nó không giao revision mà nó không biết runner có chạy được không).
 
 Dàn đều tải. Chu kỳ đầu của một process chờ một phần ngẫu nhiên của `poll_seconds` (phân bố đều trong [0, poll)), và mỗi
 lượt hỏi thường chờ `poll_seconds` rút ngắn tối đa 20 %, nên các máy khởi động cùng lúc sẽ lệch dần nhau thay vì

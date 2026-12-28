@@ -474,9 +474,9 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   entry that runs as uid 0, and `sha256` on each catalog entry (the SHA-256 of its executable, at most 256 MiB, cached by
   file stamp); while root is withheld it adds `profile.root_withheld` and `profile.root_withheld_tasks`. The claim carries
   `held_attempt_ids` and the check is batched. A Local report of a started catalog tick carries `run_as` (`root` or
-  `catalog`, capability `local_run_as/1`). A server that refuses the heartbeat (422 included) is an error: the runner logs
-  it, at most every 10 minutes, with the fields the answer names (`runner will retry: heartbeat: …` follows on each try), and
-  retries on the normal schedule with the same body. Upgrade the server before the runners, to the same release or newer:
+  `catalog`, capability `local_run_as/1`). A server that refuses the heartbeat (any status) is an error: each try
+  logs `runner will retry: heartbeat: …` and the runner retries on the normal schedule with the same body. Only a 422
+  also produces the line that names the fields the answer refused, at most every 10 minutes. Upgrade the server before the runners, to the same release or newer:
   the server treats the first digested reference of an already-started root entry as a silent baseline.
 * **Cancel through the periodic check.** Runner builds from `cc7f194` up to the fix of the batched check answer
   could not read that answer from a server that knows `cancel_signal/1` (it carries `cancel_requested`): every
@@ -523,8 +523,6 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   replaces it on upgrade), so replace it with this release's copy and run
   `systemctl daemon-reload` as part of the usual drain, install and start. An
   older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
-* A server that does not know `long_run/1` never gives this runner a run longer
-  than one hour (it never offers a revision it does not know the runner can carry).
 
 Burst smoothing. The first cycle of a process waits a random part of `poll_seconds` (uniform in [0, poll)), and every
 regular poll waits `poll_seconds` shortened by up to 20 %, so a fleet that started together drifts apart instead of

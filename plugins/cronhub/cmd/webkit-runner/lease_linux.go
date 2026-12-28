@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"time"
 )
 
@@ -67,9 +66,6 @@ type leaseRenewer struct {
 	event    string
 	nextTry  time.Time
 	failures int
-	// unsupported: the server has no renewal route (an older release). The lease then simply runs its
-	// original term, exactly as before renewal existed.
-	unsupported bool
 }
 
 func newLeaseRenewer(r *runner, ref attemptRef, deadline time.Time) *leaseRenewer {
@@ -84,7 +80,7 @@ func (l *leaseRenewer) step(ctx context.Context, call func(eventID string, numbe
 	if !now.Before(l.deadline) {
 		return false, fmt.Errorf("%w: the lease ended before a renewal succeeded", errLeaseLost)
 	}
-	if l.unsupported || now.Before(l.nextTry) {
+	if now.Before(l.nextTry) {
 		return false, nil
 	}
 	if l.event == "" {
@@ -104,11 +100,6 @@ func (l *leaseRenewer) step(ctx context.Context, call func(eventID string, numbe
 		return false, nil
 	}
 	var refused *statusError
-	if errors.As(err, &refused) && (refused.status == http.StatusNotFound || refused.status == http.StatusMethodNotAllowed) && refused.code != codeNotFound {
-		l.unsupported = true
-		log.Printf("the server does not offer lease renewal (status %d); the attempt keeps its original lease", refused.status)
-		return false, nil
-	}
 	if status, definitive := rejected(err); definitive {
 		if refused != nil && refused.code == codeLeaseLost {
 			return false, fmt.Errorf("%w: %w: the server refused the renewal with status %d: %v", errLeaseLost, errRenewalCancelable, status, err)

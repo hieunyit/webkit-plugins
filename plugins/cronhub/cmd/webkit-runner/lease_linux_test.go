@@ -254,23 +254,15 @@ func TestLeaseDeadlineIgnoresClockSkew(t *testing.T) {
 	}
 }
 
-// A server without the renewal route (older release) leaves the attempt on its original lease instead of
-// killing every task that runs longer than a third of it.
-func TestRenewalAgainstAServerWithoutTheRouteKeepsTheOriginalLease(t *testing.T) {
+// A 404 or 405 on the renewal is a refusal like any other 4xx: the attempt is not left on its original lease, it is
+// lost, and the route is not asked again.
+func TestRenewalWithoutTheRouteIsAFailure(t *testing.T) {
 	f := newLeaseFixture(t, 0)
 	f.server.fail = func(int) (int, string) { return http.StatusNotFound, "" }
 	lr := newLeaseRenewer(f.r, f.ref, f.now.Add(maxLease))
 	f.advance(maxLease / renewDivisor)
-	if changed, err := f.step(t, lr); changed || err != nil {
-		t.Fatalf("%v %v", changed, err)
-	}
-	f.advance(maxLease / renewDivisor)
-	if _, err := f.step(t, lr); err != nil || len(f.server.requests) != 1 {
-		t.Fatalf("an unsupported route must be asked once: %d requests, %v", len(f.server.requests), err)
-	}
-	f.advance(maxLease)
-	if _, err := f.step(t, lr); !errors.Is(err, errLeaseLost) {
-		t.Fatalf("the original lease must still end the attempt: %v", err)
+	if changed, err := f.step(t, lr); changed || !errors.Is(err, errLeaseLost) || len(f.server.requests) != 1 {
+		t.Fatalf("a missing route must end the attempt as a lost lease: %v %v, %d requests", changed, err, len(f.server.requests))
 	}
 }
 
