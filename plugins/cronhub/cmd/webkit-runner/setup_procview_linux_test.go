@@ -634,11 +634,25 @@ func TestProcViewNotYetExecedProcessIsNotMeasured(t *testing.T) {
 		if err := r.check(); err == nil {
 			t.Fatalf("%s: passed on the helper's view:\n%s", helper, r.out.String())
 		}
-		if len(r.procProbeProps) != 1 || strings.Contains(r.procLines(), "namespace of") {
+		if len(r.procProbeProps) != 1 || len(r.launcherProbeProps) != 1 || strings.Contains(r.procLines(), "namespace of") {
 			t.Fatalf("%s: the helper process was measured:\n%s", helper, r.procLines())
 		}
 		if !strings.Contains(r.out.String(), "is still starting") {
-			t.Fatalf("%s: no note for the launcher:\n%s", helper, r.out.String())
+			t.Fatalf("%s: the launcher's state is not named:\n%s", helper, r.out.String())
+		}
+	}
+	// A launcher that its socket wakes during the check must not pass unmeasured: its unit hides /proc, only its probe fails.
+	for name, exe := range map[string]string{"still starting": "/usr/lib/systemd/systemd", "mount table unreadable": installedBinary} {
+		r := newRURun(t)
+		r.exes = map[string]string{"/fakeproc/4242/exe": installedBinary, "/fakeproc/5151/exe": exe}
+		r.hidepidMount, r.unitMount = plainMount, unitFreshMount
+		r.setProp("MainPID "+launcherServiceUnit, "5151") // no /fakeproc/5151/mountinfo
+		r.setProp("ProtectProc "+launcherServiceUnit, "ptraceable")
+		r.launcherProbe = func([]string) (bool, string, error) {
+			return false, "open /proc/1/status: no such file or directory", nil
+		}
+		if err := r.check(); err == nil || len(r.launcherProbeProps) != 1 || !strings.Contains(r.procLines(), "hidden from "+launcherServiceUnit) {
+			t.Fatalf("%s: err %v, probes %d:\n%s", name, err, len(r.launcherProbeProps), r.out.String())
 		}
 	}
 	// A runner that runs a binary replaced by an upgrade (postinst) is measured.

@@ -35,7 +35,7 @@ import (
 // Without systemd (systemctl show fails) the check is what it was before: the shell's mount table. The launcher, with the
 // groups it has after the switch (root and the runner group of the drop-in 20-runner-group.conf), is checked in its own
 // namespace while it runs (its /proc/<MainPID>/mountinfo, and its unit's PrivatePIDs=, which fails closed when unreadable).
-// While it does not run (socket activation, the common case) it passes when the host's /proc hides nothing and its unit
+// While it does not run (socket activation, the common case) or has not exec'd its binary yet it passes when the host's /proc hides nothing and its unit
 // sets no ProtectProc=, ProcSubset= or PrivatePIDs=; otherwise a probe as root in a transient unit with its sandbox
 // properties, capability bounding set and the runner group decides (fail closed). hidepid_linux.go stays the gate that decides at runner start.
 
@@ -201,7 +201,7 @@ func procMountLine(mountinfo []byte) string {
 }
 
 // checkProcView is check (g): one PASS or FAIL line for the runner, one for the launcher (read from its namespace while it runs, probed or
-// passed on the host view while it does not; a note only when it is still starting or systemd gives no MainPID).
+// passed on the host view while it does not run or is still starting; a note only when systemd gives no MainPID).
 func checkProcView(ctx context.Context, deps setupDeps, id runnerIdentity, report func(ok bool, format string, args ...any), out io.Writer) {
 	if !id.ok || id.uid == 0 {
 		return // check (c) fails
@@ -266,9 +266,11 @@ func checkLauncherProcView(ctx context.Context, deps setupDeps, id runnerIdentit
 		fmt.Fprintf(out, "  [note] the launcher's view of /proc is not measured: %v\n", err)
 	case !lrunning:
 		// Socket-activated: the common case. Probe its unit view instead (fail closed).
-		checkLauncherProcViewByProbe(ctx, deps, id, report)
+		checkLauncherProcViewByProbe(ctx, deps, id, "is not running", report)
 	case !execedUnitBinary(deps, lpid):
-		fmt.Fprintf(out, "  [note] %s (pid %s) is still starting (it does not run its binary yet), so its view of /proc is not measured\n", launcherServiceUnit, lpid)
+		// Not measurable yet (systemd's forked helper). Its socket can wake it between any two commands, so this must not
+		// pass unmeasured: the probe decides, as for the runner.
+		checkLauncherProcViewByProbe(ctx, deps, id, fmt.Sprintf("is still starting (pid %s)", lpid), report)
 	default:
 		// A PID namespace of its own (systemd 257+) shows no hidepid in its mount table and none of the runner's processes.
 		props, err := unitProcSettings(deps, launcherServiceUnit)
@@ -282,7 +284,8 @@ func checkLauncherProcView(ctx context.Context, deps setupDeps, id runnerIdentit
 		}
 		data, err := deps.readFile(filepath.Join(deps.procDir, lpid, "mountinfo"))
 		if err != nil {
-			fmt.Fprintf(out, "  [note] the launcher's view of /proc is not measured: %v\n", err)
+			// It exited meanwhile, or its mount table cannot be read: the probe decides.
+			checkLauncherProcViewByProbe(ctx, deps, id, fmt.Sprintf("ran (pid %s), but its mount table cannot be read (%v)", lpid, err), report)
 			break
 		}
 		if hidden, _ := procHidepid(data, []uint32{0, id.gid}); hidden {
@@ -348,12 +351,12 @@ func procProbeBinary(deps setupDeps) string {
 	return deps.binary
 }
 
-// checkLauncherProcViewByProbe measures the launcher's view of /proc while it does not run: a transient unit as uid 0 with
+// checkLauncherProcViewByProbe measures the launcher's view of /proc when no running launcher can be read (state says why,
+// after the unit's name): a transient unit as uid 0 with
 // the launcher unit's effective sandbox settings and capability bounding set (root without CAP_SYS_PTRACE is subject to
 // hidepid like anyone else) and, as after the switch, the runner group as supplementary group. Any failure fails the
 // check (fail closed).
-func checkLauncherProcViewByProbe(ctx context.Context, deps setupDeps, id runnerIdentity, report func(ok bool, format string, args ...any)) {
-	const state = "is not running"
+func checkLauncherProcViewByProbe(ctx context.Context, deps setupDeps, id runnerIdentity, state string, report func(ok bool, format string, args ...any)) {
 	fail := func(format string, args ...any) {
 		report(false, "/proc: "+format, args...)
 	}
