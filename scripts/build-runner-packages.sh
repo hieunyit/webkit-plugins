@@ -5,7 +5,8 @@
 #
 # VERSION is the package version, X.Y.Z with an optional ~suffix (0.7.0, 0.7.0~rc1). The binary itself carries no version
 # string. SOURCE_DATE_EPOCH sets every timestamp in the packages (default: the time of the checked-out commit), so that
-# the same commit, version and Go toolchain give the same bytes. OUTPUT_DIR defaults to dist/runner.
+# a clean checkout of the same commit, with the same version and Go toolchain, gives the same bytes (Go records in the
+# binary whether the tree was modified). OUTPUT_DIR defaults to dist/runner.
 # Needs: go, and network access to the Go module proxy for the pinned nfpm.
 set -euo pipefail
 

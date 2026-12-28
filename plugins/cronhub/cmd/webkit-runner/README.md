@@ -160,7 +160,7 @@ scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
 scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
 ```
 
-The same commit, version and Go toolchain give the same bytes (`SOURCE_DATE_EPOCH` defaults to the commit time). The CI
+A clean checkout of the same commit, with the same version and Go toolchain, gives the same bytes (`SOURCE_DATE_EPOCH` defaults to the commit time). The CI
 job `runner-packages` builds and tests them and keeps them as a workflow artifact with the version
 `0.0.0~ci.<run number>`. After copying a package to a host, check it in the directory that holds it and `SHA256SUMS`:
 

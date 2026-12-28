@@ -3,8 +3,9 @@ package main
 // Cost of Webkit's audit hash chain (audit.tamper_evidence). A plugin's entries are queued in
 // core.audit_plugin_pending inside its transaction and chained later by the core's drain; with hash_chain the core's own
 // entries and each drain batch take the row lock of core.audit_chain_head. This file samples the queue, the lock waits and
-// the WAL position every second, and proves at the end of a run whether the chain was really written. Nothing here is a
-// gate of thresholds.md; the checks A0 (none) and A1, A2 (hash_chain) make sure the run measured what it claims to measure.
+// the WAL position every second, and proves at the end of a run whether the chain was really written. Nothing here is an
+// acceptance gate; the harness checks A0 (none) and A1, A2 (hash_chain) of thresholds.md section 9 make sure the run
+// measured what it claims to measure, and fail it otherwise.
 
 import (
 	"context"
@@ -41,7 +42,7 @@ type auditSample struct {
 	Pending     int64
 	OldestS     float64 // age of the oldest queued entry
 	LockWaiters int64   // backends waiting on any lock
-	HeadWaiters int64   // of those, in a statement naming the chain head
+	HeadWaiters int64   // of those, in a statement naming the chain head (a wait inside a plpgsql function is not seen)
 	HeadWaitMS  float64 // longest running time of such a statement
 	Quarantined int64
 	WALBytes    int64 // WAL position since the cluster start

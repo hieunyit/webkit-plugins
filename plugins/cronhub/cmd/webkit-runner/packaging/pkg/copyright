@@ -1,5 +1,5 @@
 webkit-runner (CronHub Linux runner)
-Source: https://github.com/hieunyit/plugins, plugins/cronhub/cmd/webkit-runner
+Source: https://github.com/hieunyit/webkit-plugins, plugins/cronhub/cmd/webkit-runner
 
 No license is declared: the source repository has no LICENSE file. This package grants no rights to copy,
 modify or redistribute the software; ask its owners.

@@ -40,7 +40,7 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 
 # dpkg removes the directories of its file list when they become empty, this one too on a host where nothing else owns it.
-[ -d /usr/local/bin ] || mkdir -p /usr/local/bin || true
+[ -d /usr/local/bin ] || mkdir -p -m 0755 /usr/local/bin || true
 
 if [ -e /etc/webkit-runner ] || [ -e /var/lib/webkit-runner ]; then
 	cat >&2 <<MSG

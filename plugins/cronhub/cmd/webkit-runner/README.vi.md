@@ -160,7 +160,7 @@ scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
 scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
 ```
 
-Cùng commit, version và toolchain Go cho ra cùng các byte (`SOURCE_DATE_EPOCH` mặc định là thời điểm commit). Job CI
+Bản checkout sạch của cùng commit, với cùng version và toolchain Go, cho ra cùng các byte (`SOURCE_DATE_EPOCH` mặc định là thời điểm commit). Job CI
 `runner-packages` build và kiểm chúng, rồi giữ lại dưới dạng workflow artifact với version
 `0.0.0~ci.<run number>`. Sau khi chép một gói sang máy, kiểm nó trong thư mục chứa gói và `SHA256SUMS`:
 

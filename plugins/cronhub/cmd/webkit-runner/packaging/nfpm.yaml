@@ -15,7 +15,7 @@ section: admin
 priority: optional
 maintainer: CronHub maintainers <noreply@example.invalid>
 vendor: CronHub
-homepage: https://github.com/hieunyit/plugins
+homepage: https://github.com/hieunyit/webkit-plugins
 # The repository has no LICENSE file.
 license: LicenseRef-NoLicenseDeclared
 description: CronHub Linux runner for Webkit. Installing it neither configures, enables nor starts the runner.

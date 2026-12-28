@@ -154,6 +154,10 @@ jobs:
         run: ./scripts/test-runner-packages.sh
       - name: Build the packages
         run: ./scripts/build-runner-packages.sh "0.0.0~ci.${GITHUB_RUN_NUMBER}" dist/runner
+      - name: A second build gives the same bytes
+        run: |
+          ./scripts/build-runner-packages.sh "0.0.0~ci.${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/again"
+          diff dist/runner/SHA256SUMS "$RUNNER_TEMP/again/SHA256SUMS"
       - name: Upload the packages
         uses: actions/upload-artifact@v4
         with:
