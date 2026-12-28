@@ -116,3 +116,6 @@ column still nullable after the rollback: YES
    p2a: db started=100010 attempts=100010 attempt_no>1=0 open=0 | container task starts=10
    results rows per attempt >1: 0; attempts with duplicate event versions: 0; executions: 200013; targets without attempt: 0
 DONE
+
+## Added after the run
+- The line "they were renewed through the runner_id = $1 branch now" (S5a) overstates. Renew, check and result do not read `execution_attempts.runner_id`; they use the target's runner. Only the claim statement reads the column. What S5a shows: 3 rows updated, `version` unchanged, the attempts renewed 200 and succeeded after the rewrite.

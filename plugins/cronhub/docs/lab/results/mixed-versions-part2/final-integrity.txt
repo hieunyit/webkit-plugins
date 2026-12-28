@@ -45,3 +45,6 @@ cronhub.dispatch|succeeded|32
 cronhub.incidents|succeeded|32
 
 migrations: cronhub max 36, invalid indexes in schema cronhub: 0
+
+## Added after the run
+- The "3 NULL" on the runner_id line above are the three `jg` attempts of S7, created by the p2 replica restarted after the last backfill (S5c); nothing backfilled them, which is expected while a p2 replica is serving.
