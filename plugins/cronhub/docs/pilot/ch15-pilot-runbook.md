@@ -1,5 +1,7 @@
 # CronHub CH15 pilot: operator runbook
 
+**English** · [Tiếng Việt](ch15-pilot-runbook.vi.md)
+
 **Status: draft for owner review.** Audience: the operators who roll out and run the CronHub pilot. Date: 2026-12-25.
 Base: CronHub `origin/master` `96a6df1` (plugin 0.6.0, `limits.job_workers: 3`).
 
