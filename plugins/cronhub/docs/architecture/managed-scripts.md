@@ -1217,7 +1217,8 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
     (always, so "no reason" is distinguishable from "not told") and, only while root is withheld, `profile.root_withheld`
     (the cause) and `profile.root_withheld_tasks` (the root catalog entries the machine would run: a withheld entry
     leaves `tasks[]`, so this is the only way the center sees that a catalog job targets one; at most 128, none for an
-    entry the host checks refused). *(History: the step-down was removed 2026-12-28.)* A server before this release refuses the profile member (strict decoding, 422
+    entry the host checks refused; an entry also listed in `tasks[]` is refused, 422 `/profile/root_withheld_tasks/<i>` `duplicate`, so
+    the two lists are disjoint and a withheld entry can never be approved against a stored catalog that advertises it). *(History: the step-down was removed 2026-12-28.)* A server before this release refuses the profile member (strict decoding, 422
     `unknown_field`) and the runner steps down one level, to the digest level, keeping the digests, marks and profile; it
     probes the top level every 10 minutes like the other levels. A runner that does not withhold root sends no member, so
     the same old server accepts the top level and the runner stays there. The server validates `root_withheld` always

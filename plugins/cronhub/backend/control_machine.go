@@ -370,7 +370,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					if caps == nil {
 						caps = []string{}
 					}
-					profile, e := heartbeatProfile(m.Profile)
+					profile, e := heartbeatProfile(m.Profile, m.Tasks)
 					if e != nil {
 						return e
 					}
@@ -553,7 +553,7 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
 // heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when
 // the runner sent none). A heartbeat below the protocol floor never gets here (protocol_floor.go), so root_withheld
 // is validated and stored as sent: every runner that reaches this reports it.
-func heartbeatProfile(p *runnerProfile) ([]byte, error) {
+func heartbeatProfile(p *runnerProfile, tasks []heartbeatTask) ([]byte, error) {
 	if p == nil {
 		return []byte("{}"), nil
 	}
@@ -612,11 +612,19 @@ func heartbeatProfile(p *runnerProfile) ([]byte, error) {
 		errs = append(errs, apierr.Field("/profile/root_withheld_tasks", apierr.FieldInvalidFormat, "root_withheld_tasks needs root_withheld"))
 	}
 	seenTask := map[taskRef]bool{}
+	advertised := make(map[taskRef]bool, len(tasks))
+	for _, t := range tasks {
+		advertised[t.taskRef] = true
+	}
 	for i, t := range p.RootWithheldTasks {
 		if !ident.MatchString(t.TaskID) || !ident.MatchString(t.TaskVersion) || !ident.MatchString(t.PolicyID) || !ident.MatchString(t.PolicyVersion) {
 			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference"))
 		} else if seenTask[t] {
 			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task"))
+		} else if advertised[t] {
+			// A withheld entry has left the catalog. Naming it in both would let a revision be approved against the
+			// advertised entry while the runner says it withholds it, so the lists must be disjoint.
+			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "The entry is also in tasks; a withheld entry leaves the catalog"))
 		}
 		seenTask[t] = true
 	}

@@ -528,11 +528,12 @@ func TestSelfApprovalWithheldRootEntryCannotBeApprovedOrPublishedBySelf(t *testi
 	f.binding(f.runner, "plain")
 	job := f.draft(f.owner)
 	f.binding(f.runner, "withheld")
-	_, w = f.call("approve", f.owner, job.ID, *job.Revision, `"v1"`, reason, 409)
-	if strings.Contains(w.Body.String(), codeIndependentApproval) {
-		t.Fatalf("expected the target check, got %s", w.Body.String())
+	// checkTargets refuses with the state conflict (invalid_state_transition), never independent_approval_required.
+	// A stale version would be another code, so these 409s can only be the target check.
+	for _, user := range []uuid.UUID{f.owner, f.reviewer} {
+		_, w = f.call("approve", user, job.ID, *job.Revision, `"v1"`, reason, 409)
+		wantCode(t, w, "invalid_state_transition")
 	}
-	f.call("approve", f.reviewer, job.ID, *job.Revision, `"v1"`, reason, 409) // nobody approves it either
 	if n := count(`SELECT count(*) FROM cronhub.job_approvals WHERE job_id=$1`, job.ID); n != 0 {
 		t.Fatalf("a withheld entry was approved: %d", n)
 	}
@@ -541,12 +542,66 @@ func TestSelfApprovalWithheldRootEntryCannotBeApprovedOrPublishedBySelf(t *testi
 	f.binding(f.runner, "plain")
 	f.approve(f.owner, job, 200)
 	f.binding(f.runner, "withheld")
-	f.call("publish", f.owner, job.ID, *job.Revision, `"v2"`, reason, 409)
+	_, w = f.call("publish", f.owner, job.ID, *job.Revision, `"v2"`, reason, 409)
+	wantCode(t, w, "invalid_state_transition")
 	// Restored as root: the mark is back, and the stored self approval no longer publishes.
 	f.binding(f.runner, "root")
 	_, w = f.call("publish", f.owner, job.ID, *job.Revision, `"v2"`, reason, 409)
 	wantCode(t, w, codeIndependentApproval)
 	if n := count(`SELECT count(*) FROM cronhub.job_publications WHERE job_id=$1`, job.ID); n != 0 {
 		t.Fatalf("a refused publication left %d", n)
+	}
+	// The same version publishes once the entry is a plain one again: the refusals above were not a stale version.
+	f.binding(f.runner, "plain")
+	f.call("publish", f.owner, job.ID, *job.Revision, `"v2"`, reason, 200)
+}
+
+// One withheld target among several refuses the revision, whatever the other targets advertise.
+func TestSelfApprovalWithheldTargetAmongSeveral(t *testing.T) {
+	f := newSettingFixture(t)
+	f.set(selfApprovalForbiddenPrivileged)
+	for _, other := range []string{"plain", "root"} {
+		f.binding(f.runner, "plain")
+		second := f.secondRunner(other)
+		job, _ := f.call("create_job", f.owner, uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Slug: "fan-withheld-" + other, CatalogID: "system-check", CatalogVersion: "1",
+			PolicyID: "standard", PolicyVersion: "1", Mode: "manual", TargetIDs: []uuid.UUID{f.runner, second}, Reason: "t"}, 200)
+		f.binding(f.runner, "withheld")
+		for _, user := range []uuid.UUID{f.owner, f.reviewer} {
+			_, w := f.call("approve", user, job.ID, *job.Revision, `"v1"`, changeRequest{Reason: "t"}, 409)
+			wantCode(t, w, "invalid_state_transition")
+		}
+		if _, _, n := f.approval(*job.Revision); n != 0 {
+			t.Fatalf("%s: a revision with a withheld target was approved", other)
+		}
+	}
+}
+
+// A heartbeat that lists an entry both in tasks and in profile.root_withheld_tasks is refused and stores nothing.
+func TestHeartbeatRefusesEntryBothAdvertisedAndWithheld(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("overlap")
+	caps := []string{catalogRootCapability, rootWithheldCapability}
+	beatCatalog(t, r, tasksOf(systemCheck), caps, rootProfile())
+	before := storedCatalog(t, h, r)
+	var profileBefore string
+	h.scalar(`SELECT profile::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &profileBefore, r.id)
+
+	// Disjoint lists are accepted.
+	other := taskRef{"other", "1", "standard", "1"}
+	beatCatalog(t, r, tasksOf(other), caps, withheldProfile("deny_root", systemCheck))
+	beatCatalog(t, r, tasksOf(systemCheck), caps, rootProfile())
+	before = storedCatalog(t, h, r)
+	h.scalar(`SELECT profile::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &profileBefore, r.id)
+
+	m := r.base()
+	m.Tasks, m.Capabilities, m.Profile = tasksOf(systemCheck, other), caps, withheldProfile("deny_root", other, systemCheck)
+	code, body := r.send("heartbeat", m)
+	if code != 422 || !strings.Contains(string(body["errors"]), "/profile/root_withheld_tasks/1") {
+		t.Fatalf("overlap heartbeat: %d %s", code, body["errors"])
+	}
+	var profileAfter string
+	h.scalar(`SELECT profile::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &profileAfter, r.id)
+	if storedCatalog(t, h, r) != before || profileAfter != profileBefore {
+		t.Fatalf("a refused heartbeat changed the binding: %s %s", storedCatalog(t, h, r), profileAfter)
 	}
 }
