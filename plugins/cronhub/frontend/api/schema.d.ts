@@ -1608,7 +1608,7 @@ export interface components {
              * @enum {string}
              */
             root_withheld?: "memory_cap_unknown" | "deny_root" | "root_dir_refused";
-            /** @description The root catalog entries the runner does not advertise because root is withheld (a withheld entry leaves the catalog), distinct, at most 128; only with root_withheld. It is how runner_root_withheld sees a root catalog job. */
+            /** @description The root catalog entries the runner does not advertise because root is withheld (a withheld entry leaves the catalog), distinct, at most 128; only with root_withheld. An entry must not also appear in tasks (a withheld entry leaves the catalog): a heartbeat that lists it in both is 422 with pointer /profile/root_withheld_tasks/<i> and stores nothing. It is how runner_root_withheld sees a root catalog job. */
             root_withheld_tasks?: {
                 task_id: string;
                 task_version: string;
@@ -1652,7 +1652,7 @@ export interface components {
                  * @enum {string}
                  */
                 root_withheld?: "memory_cap_unknown" | "deny_root" | "root_dir_refused";
-                /** @description The root catalog entries the runner does not advertise because root is withheld (a withheld entry leaves the catalog), distinct, at most 128; only with root_withheld. It is how runner_root_withheld sees a root catalog job. */
+                /** @description The root catalog entries the runner does not advertise because root is withheld (a withheld entry leaves the catalog), distinct, at most 128; only with root_withheld. An entry must not also appear in tasks (a withheld entry leaves the catalog): a heartbeat that lists it in both is 422 with pointer /profile/root_withheld_tasks/<i> and stores nothing. It is how runner_root_withheld sees a root catalog job. */
                 root_withheld_tasks?: {
                     task_id: string;
                     task_version: string;

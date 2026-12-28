@@ -92,7 +92,7 @@ func TestManualArgumentsAndEffectiveDigest(t *testing.T) {
 
 func TestHeartbeatProfileScriptFields(t *testing.T) {
 	yes := true
-	ok, err := heartbeatProfile(&runnerProfile{Accounts: []string{"backup", "_svc"}, Root: &yes, Interpreters: []string{"bash"}, ManagedScripts: &yes})
+	ok, err := heartbeatProfile(&runnerProfile{Accounts: []string{"backup", "_svc"}, Root: &yes, Interpreters: []string{"bash"}, ManagedScripts: &yes}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestHeartbeatProfileScriptFields(t *testing.T) {
 		"unknown interpreter": {Interpreters: []string{"perl"}},
 		"duplicate interp":    {Interpreters: []string{"sh", "sh"}},
 	} {
-		if _, err := heartbeatProfile(p); err == nil {
+		if _, err := heartbeatProfile(p, nil); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
@@ -128,7 +128,7 @@ func manyRefs(n int) []taskRef {
 func TestHeartbeatProfileRootWithheld(t *testing.T) {
 	no := false
 	for _, reason := range rootWithheldReasons {
-		kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason})
+		kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,11 +140,11 @@ func TestHeartbeatProfileRootWithheld(t *testing.T) {
 	}
 	// The withheld root entries are stored with the reason and validated like tasks.
 	ref := taskRef{TaskID: "rooted", TaskVersion: "2", PolicyID: "p", PolicyVersion: "1"}
-	kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}})
+	kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, nil)
 	if err != nil || string(kept) != `{"root":false,"root_withheld":"deny_root","root_withheld_tasks":[{"task_id":"rooted","task_version":"2","policy_id":"p","policy_version":"1"}]}` {
 		t.Fatalf("stored %s %v", kept, err)
 	}
-	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: manyRefs(128)}); err != nil {
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: manyRefs(128)}, nil); err != nil {
 		t.Fatalf("128 valid references refused: %v", err)
 	}
 	for name, p := range map[string]*runnerProfile{
@@ -153,11 +153,11 @@ func TestHeartbeatProfileRootWithheld(t *testing.T) {
 		"duplicate":                {RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref, ref}},
 		"too many":                 {RootWithheld: "deny_root", RootWithheldTasks: manyRefs(129)},
 	} {
-		if _, err := heartbeatProfile(p); err == nil {
+		if _, err := heartbeatProfile(p, nil); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
-	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "because"}); err == nil {
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "because"}, nil); err == nil {
 		t.Fatal("an unknown reason was accepted")
 	}
 }
