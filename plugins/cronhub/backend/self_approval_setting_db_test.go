@@ -76,6 +76,10 @@ func (f *settingFixture) binding(runner uuid.UUID, kind string) {
 		profile = `{"interpreters":["bash"],"accounts":["app"],"root":false}`
 	case "marks_none": // opted in to root, can mark, and did not mark this entry
 		capabilities = append(capabilities, catalogRootCapability)
+	case "withheld": // the runner withholds the root entry: it left the catalog and profile.root_withheld_tasks names it
+		entry = ""
+		capabilities = append(capabilities, catalogRootCapability, rootWithheldCapability)
+		profile = `{"interpreters":["bash"],"accounts":["app"],"root":false,"root_withheld":"deny_root","root_withheld_tasks":[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1"}]}`
 	case "no_profile": // a binding row with an empty profile and no catalog (a binding that has not sent an accepted heartbeat)
 		profile = `{}`
 	default:
@@ -493,5 +497,56 @@ func TestSelfApprovalMigrationDownAndUp(t *testing.T) {
 	}
 	if _, err := f.db.Exec(t.Context(), `UPDATE cronhub.scope_settings SET self_approval='never'`); err == nil || !strings.Contains(err.Error(), "scope_settings_self_approval_check") {
 		t.Fatalf("bad value accepted: %v", err)
+	}
+}
+
+// A runner that withholds a root entry removes it from its catalog (root_withheld/1), so no stored catalog marks it.
+// The entry cannot be targeted, approved or published while it is withheld: checkTargets requires every target to
+// advertise it, at create, approve and publish alike. So privilegedCatalogSQL never has to read root_withheld_tasks;
+// when the runner restores the entry as root, the mark is back and the independent approver is required.
+func TestSelfApprovalWithheldRootEntryCannotBeApprovedOrPublishedBySelf(t *testing.T) {
+	f := newSettingFixture(t)
+	f.set(selfApprovalForbiddenPrivileged)
+	reason := changeRequest{Reason: "t"}
+	count := func(q string, args ...any) (n int) {
+		t.Helper()
+		if err := f.db.QueryRow(t.Context(), q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	// The entry is root and withheld: a new revision cannot name the runner at all.
+	f.binding(f.runner, "withheld")
+	_, w := f.call("create_job", f.owner, uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Slug: "withheld-create", CatalogID: "system-check", CatalogVersion: "1",
+		PolicyID: "standard", PolicyVersion: "1", Mode: "manual", TargetIDs: []uuid.UUID{f.runner}, Reason: "t"}, 422)
+	if !strings.Contains(w.Body.String(), "target") {
+		t.Fatalf("create on a withheld entry: %s", w.Body.String())
+	}
+
+	// A draft made while the entry was a plain one, then the entry turns root and is withheld.
+	f.binding(f.runner, "plain")
+	job := f.draft(f.owner)
+	f.binding(f.runner, "withheld")
+	_, w = f.call("approve", f.owner, job.ID, *job.Revision, `"v1"`, reason, 409)
+	if strings.Contains(w.Body.String(), codeIndependentApproval) {
+		t.Fatalf("expected the target check, got %s", w.Body.String())
+	}
+	f.call("approve", f.reviewer, job.ID, *job.Revision, `"v1"`, reason, 409) // nobody approves it either
+	if n := count(`SELECT count(*) FROM cronhub.job_approvals WHERE job_id=$1`, job.ID); n != 0 {
+		t.Fatalf("a withheld entry was approved: %d", n)
+	}
+
+	// Approved while plain (self approval is fine for it), then withheld: publish is refused by the target check.
+	f.binding(f.runner, "plain")
+	f.approve(f.owner, job, 200)
+	f.binding(f.runner, "withheld")
+	f.call("publish", f.owner, job.ID, *job.Revision, `"v2"`, reason, 409)
+	// Restored as root: the mark is back, and the stored self approval no longer publishes.
+	f.binding(f.runner, "root")
+	_, w = f.call("publish", f.owner, job.ID, *job.Revision, `"v2"`, reason, 409)
+	wantCode(t, w, codeIndependentApproval)
+	if n := count(`SELECT count(*) FROM cronhub.job_publications WHERE job_id=$1`, job.ID); n != 0 {
+		t.Fatalf("a refused publication left %d", n)
 	}
 }
