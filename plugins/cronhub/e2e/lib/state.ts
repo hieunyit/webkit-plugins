@@ -20,7 +20,6 @@ export interface Person {
 export interface Fixtures {
   people: Record<Who, Person>;
   group: { id: string; name: string };
-  serviceAccounts: { admin: { id: string; name: string }; reviewer: { id: string; name: string } };
   /** Browser-independent API session of the admin, created during setup (elevated). */
   adminSession: { cookie: string; csrf: string };
 }
