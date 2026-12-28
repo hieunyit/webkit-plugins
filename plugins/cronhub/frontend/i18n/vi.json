@@ -484,7 +484,6 @@
     "unsupportedMedia": "Máy chủ từ chối định dạng yêu cầu. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên.",
     "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại.",
     "independentApproval": "Workspace này yêu cầu người khác duyệt: người không viết phiên bản và cũng không viết phiên bản script của nó. Hãy nhờ họ duyệt; nếu phiên bản đã được duyệt rồi thì tạo phiên bản mới trước.",
-    "selfAction": "Bạn không thể tự phê duyệt hoặc phát hành thay đổi của mình. Hãy nhờ người có quyền khác.",
     "idempotencyReused": "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang và gửi lại.",
     "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại.",
     "invalidTransition": "Lượt chạy không còn ở trạng thái cho phép thao tác này, hoặc không thể nhận kết quả đã chọn. Hãy tải lại trang và xem lại.",

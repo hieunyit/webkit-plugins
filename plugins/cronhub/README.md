@@ -48,7 +48,7 @@ field (for example `/schedule`) or a `parameter` for a query parameter (for
 example `scope_id`). An Authz denial is `403`; an Authz infrastructure failure
 is `503`. A holder of `cronhub:approve` may approve their own revision
 (recorded as `approval_kind: self`, audit action `cronhub.self_approve`) unless the workspace requires a second person
-(below); `self_action_forbidden` is deprecated and no longer returned since 0.6.0. The runner protocol reads only the status code of an error.
+(below). The runner protocol reads only the status code of an error.
 
 A workspace can require a second person with the setting `self_approval` (Settings tab, or `PATCH /cronhub/settings`
 with `cronhub:manage`, an elevated session, `If-Match`, `Idempotency-Key` and a reason):
@@ -202,11 +202,11 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   the menu entry are open to every signed-in user (no system-wide `cronhub:read` exists to test before a workspace is
   chosen), the workspace list comes from `GET /cronhub/scopes` (the workspaces the caller can read; core's group
   listing needs its own permission), and the page checks `cronhub:read` on the selected workspace: waiting state, a
-  403 state, or a retryable error if permissions could not be loaded. A link with a bare workspace uuid is rewritten to
-  the reference. The API enforces every permission regardless.
+  403 state, or a retryable error if permissions could not be loaded. A bare workspace uuid is not a scope. The API enforces every
+  permission regardless.
 - Routes (pages are lazy; per-workspace `cronhub:read` is checked by the page): `/cronhub` (redirects to the dashboard), `/cronhub/dashboard`,
   `/cronhub/incidents`, `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/scripts`, `/cronhub/scripts/:scriptId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
-  `/cronhub/runners`, `/cronhub/settings`. The old `/cronhub/runs` redirects to `/cronhub/executions`.
+  `/cronhub/runners`, `/cronhub/settings`.
 - Lists use `ListPage`/`DataTable` with filters, search, `page_size` and `page_token` in the URL (keyset pagination).
   Jobs filter by revision state, distribution, environment and name; executions by status, trigger, runner, job and
   created-at window; runners by enabled, revoked, environment and name. Changing a filter drops `page_token`, and a

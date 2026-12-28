@@ -1,11 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, DataRegion, HubPage, PageContainer } from '@hieunyit/webkit-ui';
 import { useAuth, usePermissions } from '@hieunyit/webkit-core';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { useCronHubLabels } from '../lib/labels';
 import { TAB_IDS, TAB_PATHS, useCronHubNavigate, type TabId } from '../lib/nav';
-import { isLegacyScope, scopeIdOf, scopeRef } from '../lib/scope';
+import { scopeIdOf, scopeRef } from '../lib/scope';
 import { ScopePicker } from './ScopePicker';
 
 /**
@@ -19,15 +19,11 @@ import { ScopePicker } from './ScopePicker';
 export function CronHubShell({ tab, children }: { tab: TabId; children: ReactNode }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
-  const { scope, setScope } = useAuth();
+  const { scope } = useAuth();
   const { refreshPermissions, isError: permissionsFailed } = usePermissions();
   const scopeId = scopeIdOf(scope);
   const access = useCronHubPermissions(scopeId);
   const go = useCronHubNavigate();
-  // A link from before scope references were used carries the bare uuid: rewrite it so core can be asked about it.
-  useEffect(() => {
-    if (isLegacyScope(scope)) setScope(scopeRef(scopeId));
-  }, [scope, scopeId, setScope]);
   return (
     <PageContainer className="space-y-4 px-6 py-6">
       <HubPage
