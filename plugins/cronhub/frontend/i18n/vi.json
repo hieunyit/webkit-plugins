@@ -74,7 +74,6 @@
   },
   "runner": {
     "name": "Tên runner",
-    "serviceAccount": "ID tài khoản dịch vụ",
     "register": "Đăng ký runner",
     "oneTimeToken": "Mã đăng ký dùng một lần",
     "tokenWarning": "Hãy sao chép mã này ngay và lưu an toàn. Mã chỉ hiển thị một lần và không thể xem lại; đóng cửa sổ này sẽ hủy mã.",
@@ -94,8 +93,7 @@
       "revoke": "Thông tin xác thực hiện tại của runner bị vô hiệu vĩnh viễn. Runner chỉ quay lại được bằng cách Đăng ký lại, khi đó cấp mã đăng ký mới.",
       "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
     },
-    "noOwnServiceAccount": "Bạn chưa sở hữu tài khoản dịch vụ nào đang hoạt động. Để đăng ký runner, bạn phải là chủ của một tài khoản dịch vụ có quyền cronhub:runner trên không gian làm việc này. Hãy tạo mới hoặc nhờ quản trị viên.",
-    "registerForbidden": "Đăng ký runner bị từ chối. Tài khoản dịch vụ phải do bạn sở hữu và có quyền cronhub:runner trên không gian làm việc này.",
+    "registerForbidden": "Đăng ký runner bị từ chối: bạn cần quyền cronhub:manage trên không gian làm việc này.",
     "copyToken": "Sao chép mã",
     "tokenCopied": "Đã sao chép mã",
     "tokenCopyFailed": "Không sao chép được. Hãy chọn mã và sao chép thủ công.",
@@ -118,6 +116,8 @@
       "in_process_launcher": "Chạy trong tiến trình runner (có trình khởi chạy cho script và root)",
       "in_process": "Chạy trong tiến trình runner"
     },
+    "registeredBy": "Đăng ký bởi",
+    "registeredByUnknown": "Không có ghi nhận",
     "detailTitle": "Runner {{name}}",
     "catalogExecution": "Thực thi tác vụ danh mục",
     "capabilities": "Khả năng",
@@ -565,7 +565,6 @@
     "scheduleRequired": "Công việc lịch trung tâm cần lịch cron.",
     "timezoneInvalid": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
     "nameRequired": "Nhập tên runner.",
-    "serviceAccountRequired": "Chọn tài khoản dịch vụ.",
     "outcomeRequired": "Chọn kết quả.",
     "offlineInvalid": "Nhập số phút nguyên từ 5 đến 240.",
     "contentRequired": "Nhập mã nguồn script.",

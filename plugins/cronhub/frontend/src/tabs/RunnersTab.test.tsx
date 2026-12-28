@@ -34,7 +34,7 @@ describe('RunnersTab filters', () => {
 });
 
 const runner = (name: string, extra: Partial<Runner> = {}): Runner => ({
-  id: `id-${name}`, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 3, revoked_at: null, disabled_at: null, enabled: true, ...noScriptRunner, ...extra,
+  id: `id-${name}`, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 3, enrolled_by: null, revoked_at: null, disabled_at: null, enabled: true, ...noScriptRunner, ...extra,
 });
 const RUNNERS = [
   runner('healthy'),
@@ -51,7 +51,6 @@ function serve(write: () => unknown) {
   requestRaw.mockImplementation(async (path: string, init: { method: string }) => {
     if (init.method === 'POST') return write();
     if (path === '/cronhub/runners') return { data: { items: RUNNERS } };
-    if (path === '/service-accounts') return { data: { items: [{ id: 'sa-mine', name: 'mine', owner_user_id: 'me', status: 'active' }] } };
     return { data: { items: [] } };
   });
 }
@@ -130,7 +129,6 @@ describe('RunnersTab actions per runner state', () => {
     await click([...document.body.querySelectorAll('button')].find((b) => b.textContent === 'runner.register')!);
     await settle();
     await typeInto(document.body.querySelector('[name="name"]')!, 'runner-9');
-    await typeInto(document.body.querySelector('[name="service_account_id"]')!, 'sa-mine');
     await typeInto(document.body.querySelector('[name="reason"]')!, 'replay');
     await click(submit());
     await settle();
