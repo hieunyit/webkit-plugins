@@ -1,5 +1,7 @@
 # CronHub pilot: on-call guide (one page)
 
+**English** · [Tiếng Việt](oncall.vi.md)
+
 For the person paged at night who does not know CronHub. Full detail: [pilot runbook](ch15-pilot-runbook.md).
 **Before the pilot, every `____` below must be filled in.**
 

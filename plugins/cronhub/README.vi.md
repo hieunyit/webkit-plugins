@@ -256,7 +256,7 @@ execution, vì một execution phát tới nhiều máy có thể có hàng ngh�
 database huỷ; execution lớn hơn mức đó được cắt theo từng đích trọn vẹn qua nhiều transaction. Mỗi lượt lấy lô
 liên tục trong tối đa 10 giây, nên tốc độ dọn đi theo tốc độ database: khoảng 9 000 attempt mỗi lượt, 2,6 triệu mỗi ngày,
 bằng khoảng 1,8 lần mức tăng của 1 000 runner chạy mỗi phút (đo trên container 2 CPU với đủ dòng con; xem
-runbook pilot). Phần tồn sau khi nâng cấp được dọn qua nhiều lượt 5 phút. `FOR UPDATE SKIP LOCKED` giữ hai lượt dọn khỏi đụng nhau.
+runbook pilot ([hướng dẫn trực](docs/pilot/oncall.vi.md))). Phần tồn sau khi nâng cấp được dọn qua nhiều lượt 5 phút. `FOR UPDATE SKIP LOCKED` giữ hai lượt dọn khỏi đụng nhau.
 
 - Việc chưa xong không bao giờ bị xoá dù cũ tới đâu: execution có attempt đang chờ, đã nhận, đang chạy, đang yêu cầu huỷ hoặc
   unknown, hay có đích chưa có attempt, được giữ nguyên. Attempt `unknown` ở lại tới khi có người đối soát,

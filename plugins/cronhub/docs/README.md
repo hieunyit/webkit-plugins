@@ -11,6 +11,7 @@ written in, shown in the tables below.
 - [CronHub](../README.md): features, enrollment, local quick check, limits
 - [Runner guide](../cmd/webkit-runner/README.md): install, configure, upgrade and roll back the Linux runner
 - [Pilot runbook](pilot/ch15-pilot-runbook.md): rollout waves, monitoring, incident playbooks
+- [On-call guide](pilot/oncall.md): one page for the person paged at night during the pilot
 
 ## Architecture and decisions
 

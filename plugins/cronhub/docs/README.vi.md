@@ -11,6 +11,7 @@ viết, ghi rõ trong các bảng bên dưới.
 - [CronHub](../README.vi.md): tính năng, ghi danh, kiểm nhanh trên máy, giới hạn
 - [Hướng dẫn runner](../cmd/webkit-runner/README.vi.md): cài, cấu hình, nâng cấp và quay lui runner Linux
 - [Sổ tay chạy thử](pilot/ch15-pilot-runbook.vi.md): các đợt triển khai, giám sát, kịch bản sự cố
+- [Hướng dẫn trực](pilot/oncall.vi.md): một trang cho người bị gọi lúc đêm trong đợt thử
 
 ## Kiến trúc và quyết định
 

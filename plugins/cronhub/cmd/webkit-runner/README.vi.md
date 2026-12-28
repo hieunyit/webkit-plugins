@@ -25,7 +25,8 @@ docker run --rm -v "$PWD/cmd/webkit-runner:/runner" -w /runner \
   -e GO111MODULE=off golang:1.26 sh -c 'go test -race -count=1 . && go vet .'
 ```
 
-Cài file thực thi vào `/usr/local/bin/webkit-runner`, unit vào
+Để cài từ gói deb hoặc rpm, xem "Gói cài đặt" bên dưới. Cài bằng tay thì đặt
+file thực thi vào `/usr/local/bin/webkit-runner`, unit vào
 `/etc/systemd/system/`, và cấu hình vào
 `/etc/webkit-runner/runner.json`. Các file này và thư mục
 cha phải thuộc root và không cho người dùng khác sửa. Tạo
@@ -142,6 +143,128 @@ Hệ quả:
 
 Khi triển khai bằng container, đừng mount `/run/dbus` hay
 `/run/systemd` của máy vào container runner.
+
+## Gói cài đặt
+
+Có thể build gói deb và rpm từ repository, cho amd64 và arm64. Chúng **chưa được ký và chưa được phát hành**: không có
+kho gói và không có bản release nào, và ngoài người build ra chúng thì không ai bảo đảm cho chúng. Version của gói là
+tham số của lệnh build; bản thân file thực thi không báo version. Repository không có file LICENSE, và các gói ghi rõ
+điều đó (`LicenseRef-NoLicenseDeclared`).
+
+### Build và kiểm tra
+
+Từ thư mục gốc của repository (cần Go và Go module proxy, nơi cung cấp `nfpm` đã ghim version):
+
+```sh
+scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
+scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
+```
+
+Cùng commit, version và toolchain Go cho ra cùng các byte (`SOURCE_DATE_EPOCH` mặc định là thời điểm commit). Job CI
+`runner-packages` build và kiểm chúng, rồi giữ lại dưới dạng workflow artifact với version
+`0.0.0~ci.<run number>`. Sau khi chép một gói sang máy, kiểm nó trong thư mục chứa gói và `SHA256SUMS`:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`SHA256SUMS` chỉ phát hiện được file hỏng hoặc bị tráo khi các tổng đến máy qua một đường mà bạn tin.
+
+### Gói chứa những gì
+
+| Đường dẫn | Ghi chú |
+| --- | --- |
+| `/usr/local/bin/webkit-runner` | file thực thi tĩnh; các unit, `setup` và các drop-in của nó dùng đúng đường dẫn này |
+| `/usr/lib/systemd/system/webkit-runner.service` | bản chép trong `/etc/systemd/system/` ghi đè nó |
+| `/usr/lib/webkit-runner/postinst` | script sau cài đặt, để chạy lại bằng tay |
+| `/usr/share/doc/webkit-runner/` | README này, `copyright`, và `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (máy loại bỏ tài liệu khi cài sẽ không có) |
+
+Gói không sở hữu file nào dưới `/etc` hay `/var`. Script sau cài đặt tạo `/etc/webkit-runner` (root, `0755`) và
+`/var/lib/webkit-runner` (root, `0700`) khi chúng chưa có và không bao giờ đổi thư mục đã có. `webkit-runner setup`
+ghi các unit launcher của task. Phụ thuộc: systemd 239 trở lên, dbus, công cụ quản lý tài khoản (`passwd` hoặc
+`shadow-utils`), chứng chỉ CA, và trên rpm thêm `findutils`, `grep` và `sed`.
+
+### Cài
+
+```sh
+sudo apt install ./webkit-runner_0.7.0-1_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./webkit-runner-0.7.0-1.x86_64.rpm       # Rocky, RHEL, Alma
+```
+
+Lần cài đầu không cấu hình, không bật và không khởi động gì. Viết `/etc/webkit-runner/runner.json` (bắt đầu từ file
+mẫu), rồi:
+
+```sh
+sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
+sudo systemctl enable --now webkit-runner.service
+```
+
+### Nâng cấp
+
+Cài gói mới hơn theo cùng cách đó. Không có gì dừng runner trong lúc nâng cấp; script sau cài đặt chỉ khởi động lại nó
+khi lần dò drain báo không còn gì đang chạy (xem "Sổ tay drain và nâng cấp"). Cài đè lên bản cài bằng tay, hoặc lên
+các gói lab làm thủ công, cũng hoạt động như vậy:
+
+* Unit **chép bằng tay** tới `/etc/systemd/system/webkit-runner.service` được giữ lại và tiếp tục ghi đè unit của gói.
+  Quá trình cài báo điều đó. Các lần nâng cấp không cập nhật unit đang dùng cho tới khi bạn xoá bản chép.
+* Unit mà một gói lab trước đây cài vào `/etc/systemd/system/` mất đi cùng gói đó, và runner đang được bật vẫn được
+  bật trên unit của gói. Với rpm, lần khởi động lại trong lúc nâng cấp còn dùng unit cũ; unit của gói áp dụng từ lần
+  khởi động kế tiếp.
+
+**Khi script sau cài đặt lỗi** (`runner.json` không hợp lệ, xem "Nếu `setup` lỗi" bên dưới), không có gì được khởi động
+lại:
+
+* deb: lệnh thất bại và gói ở trạng thái `half-configured`. Sửa nguyên nhân rồi chạy `sudo dpkg --configure -a`.
+  Cho tới lúc đó, apt và unattended upgrades báo lỗi ở mỗi lần chạy. Đây là chủ ý: file thực thi trên đĩa không chấp
+  nhận file cấu hình, nên lần khởi động lại máy kế tiếp sẽ làm runner ngừng, và một lần cài báo thành công sẽ che mất
+  điều đó. Hãy xem lại việc này nếu gói được phân phối từ một repository có nâng cấp tự động.
+* rpm: **giao dịch báo thành công.** Thông báo của script và dòng kết "THE INSTALL IS NOT COMPLETE" nằm trong output,
+  và journal có một lỗi `webkit-runner`. Sửa nguyên nhân rồi chạy
+  `sudo /usr/lib/webkit-runner/postinst`. Công cụ tự động phải kiểm output hoặc journal, không dựa vào mã thoát.
+
+Để lùi một version, dùng `apt install --allow-downgrades` hoặc `dnf downgrade`, sau khi làm các bước hạ cấp trong
+README này áp dụng cho máy đó (chúng liên quan tới `runner.json` và các drop-in đặc quyền).
+
+### Gỡ
+
+Drain trước:
+
+```sh
+sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
+sudo apt remove webkit-runner       # or: sudo dnf remove webkit-runner
+```
+
+Khi runner đang chạy và còn attempt đang chạy (hoặc lần dò lỗi), việc gỡ **bị từ chối** và không có gì thay đổi. Lần dò
+và lần dừng là hai lệnh: việc được nhận xen giữa chúng kết thúc `unknown`, nên dù vậy vẫn hãy drain trước. Việc gỡ
+dừng và tắt tự khởi động của runner cùng task launcher, và xoá các unit launcher mà `setup` đã ghi.
+
+| Được giữ | Khi `remove` (deb và rpm) | Khi `apt purge` |
+| --- | --- | --- |
+| `/etc/webkit-runner` (`runner.json`, CA, kill switch) | giữ | giữ |
+| `/var/lib/webkit-runner` (khoá, thông tin đăng nhập, kết quả lượt chạy chưa gửi được) | giữ | giữ |
+| người dùng và nhóm `webkit-runner` | giữ | giữ |
+| drop-in do `setup` ghi (Phase 2, Phase 3, dấu container) và `/etc/tmpfiles.d/webkit-runner.conf` | giữ | xoá |
+| drop-in của riêng bạn và unit chép bằng tay | giữ | giữ |
+
+rpm không có purge. Sau khi cài lại, hãy bật lại runner. Trên máy Phase 3, **purge** xoá drop-in chạy runner bằng
+`webkit-runner` nhưng để thư mục trạng thái thuộc người dùng đó: sau khi cài lại, hoặc chạy
+`webkit-runner setup --catalog-launcher` rồi `webkit-runner setup --runner-user`, hoặc, khi runner đã dừng,
+`webkit-runner migrate-state --to-root`. Chỉ xoá tay các thư mục được giữ khi máy bị loại bỏ, và thu hồi bản gắn của
+nó trong CronHub.
+
+### Những gì đã được kiểm
+
+| Ở đâu | Kiểm gì |
+| --- | --- |
+| container `ubuntu:24.04` với systemd làm PID 1, apt, runner thật (không nối được tới trung tâm) | cài kèm phụ thuộc, không bật hay khởi động, cài lại và khởi động lại khi nâng cấp, nâng cấp và gỡ khi còn việc đang chạy, gỡ, purge, nâng cấp từ bố cục lab |
+| container `ubuntu:24.04`, dpkg với `systemctl` giả | danh sách file và mode, cài lại, nâng cấp, `abort-upgrade`, half-configured và khôi phục, gỡ, purge, unit chép bằng tay |
+| container `rockylinux:9`, `rpm --nodeps` với cùng bản giả đó | các trường hợp rpm: số lần scriptlet chạy, `%post` lỗi, gỡ bị từ chối, gỡ, bố cục lab |
+| arm64 | chỉ build và kiểm nội dung; **chưa bao giờ chạy** |
+
+**Chưa kiểm:** máy ảo hay máy vật lý bất kỳ, Rocky hoặc RHEL với systemd hay SELinux, Debian, Ubuntu 20.04 và 22.04,
+Rocky 8, và các bước chuyển Phase 2 và Phase 3 qua các gói này (các bộ kiểm trong container bỏ qua chúng; các lab máy ảo
+đã chạy script sau cài đặt của một commit trước đó trong các gói làm thủ công).
 
 ## Ghi danh và chạy
 
@@ -410,8 +533,8 @@ và script thoát 1: file thực thi đã được thay, nên khởi động l�
 file cấu hình nó từ chối, làm runner ngừng hẳn. Runner và launcher đang chạy tiếp tục dùng file cũ với
 cấu hình lúc khởi động; runner đang dừng thì vẫn dừng, và script nói rõ trường hợp nào. Sửa `runner.json` (hoặc quay
 lui, bên dưới) rồi chạy lại script: nó làm nốt mọi việc còn dở. Trong lúc đó, khởi động lại vì lý do khác
-(crash, khởi động lại máy) sẽ chạy bản mới với file không hợp lệ. Nếu sau này có gói deb, hãy xem lại `exit 1`:
-postinst lỗi để gói ở trạng thái cấu hình dở và có thể kéo theo lỗi của apt và unattended-upgrades.
+(crash, khởi động lại máy) sẽ chạy bản mới với file không hợp lệ.
+Gói deb vẫn giữ `exit 1` này dù nó để gói ở trạng thái cấu hình dở (xem "Gói cài đặt", "Nâng cấp").
 
 **Khi `runner.json` bỏ phần bật tính năng trong cùng lần nâng cấp** (không còn mục catalog, không script hay root, `catalog_exec`
 khác `launcher`), `setup` chạy `disable --now` với launcher và gỡ các unit của nó trong khi process runner cũ
@@ -533,9 +656,9 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
        -p User=<task-user> <executable> <args>
      ```
 
-  Unit của runner được cài bằng tay hoặc bằng công cụ quản lý cấu hình (nâng cấp
-  không thay nó), nên hãy thay bằng bản của lần phát hành này và chạy
-  `systemctl daemon-reload` trong chuỗi drain, cài và khởi động thường lệ. Bản
+  Unit runner cài bằng tay hoặc bằng công cụ quản lý cấu hình không được
+  thay khi nâng cấp (unit của gói thì được thay, trừ khi một bản chép như vậy ghi đè nó), nên hãy thay nó bằng bản của lần phát hành này và chạy
+  `systemctl daemon-reload` như một phần của trình tự drain, cài và khởi động thường lệ. Bản
   cũ dưới `/etc/systemd/system/` cần thêm các dòng bằng tay. Thiếu chúng, runner từ chối khởi động (mã 7).
 * Server không biết `long_run/1` không bao giờ giao cho runner này lượt chạy dài
   hơn một giờ (nó không giao revision mà nó không biết runner có chạy được không).

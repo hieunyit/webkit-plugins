@@ -14,6 +14,8 @@ thử: các con số là số đo lab từ [report-2026-12-25-rerun4.md](../load
 [report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md), và các cổng từ
 [thresholds.md](../load/thresholds.md).
 
+**Đang trực?** Bắt đầu với [hướng dẫn trực một trang](oncall.vi.md).
+
 Nguồn: [README của plugin](../../README.vi.md) · [README của runner](../../cmd/webkit-runner/README.vi.md) ·
 [managed-scripts.md](../architecture/managed-scripts.md) · [runner-privilege.md](../architecture/runner-privilege.md) ·
 [local-mode.md](../architecture/local-mode.md) · [CH12-incidents.md](../architecture/CH12-incidents.md) ·
@@ -224,7 +226,7 @@ Cũng ngừng thêm máy và mở các kịch bản ở mục 7 nếu gặp bấ
 99.5 % trên cả đợt; bất kỳ vi phạm C1-C6 nào.
 
 **Đưa máy ra khỏi đợt:** không bao giờ dừng dịch vụ ngay (việc đó biến lượt đang chạy thành `unknown`). Drain máy (6.3), rồi
-tắt bản gắn của nó (6.5). Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, dù hộp thoại trên giao diện hiện nói khác (đang theo dõi để sửa sản phẩm). Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5). Cả hai đều không xoá dữ liệu.
+tắt bản gắn của nó (6.5). Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, đúng như hộp thoại xác nhận trên giao diện cũng nêu. Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5). Cả hai đều không xoá dữ liệu.
 
 ### 3.3 R3 mong đợi theo đợt (ước tính, không phải số đo)
 
@@ -276,7 +278,9 @@ công cụ quản lý cấu hình sẵn có của tổ chức. Các file và đi
 | `/etc/webkit-runner/deny-scripts`, `/etc/webkit-runner/deny-root` | **nội dung, chủ sở hữu, mode bất kỳ** (file không kiểm được coi như có mặt); quản lý trong công cụ dưới dạng có hoặc không có file |
 | file token ghi danh, ví dụ `/run/webkit-runner.enrollment` | chỉ root; không bao giờ để công cụ quản lý; xoá sau khi ghi danh |
 
-README của runner không mô tả gói deb hay rpm, trừ `postinst`; các bước tay dưới đây là của README. Trên
+Có thể build gói deb và rpm, nhưng chúng chưa được ký và chưa được phát hành
+([README của runner](../../cmd/webkit-runner/README.vi.md) "Gói cài đặt", ở đó cũng liệt kê những gì chưa được kiểm); các bước tay dưới đây là
+cách cài bằng tay của README. Trên
 RHEL, Rocky và Alma, `secure_path` của `sudo` không có `/usr/local/bin`, nên mọi lệnh dưới đây dùng đường dẫn đầy đủ
 `/usr/local/bin/webkit-runner`.
 
@@ -390,7 +394,7 @@ Theo [README của runner](../../cmd/webkit-runner/README.vi.md) "Lịch Local (
 
 | Theo dõi | Nguồn | Bình thường | Hành động khi |
 |---|---|---|---|
-| **R3** CPU DB | giám sát CPU của máy DB: trung bình 10 phút của mọi process postgres, theo % của một nhân (P2) | tới 60 % cho tới hết đợt 3; **mong đợi 73-79 % ở 300**; xem 3.3 theo đợt | trên 79 %: điều tra, không thêm máy; **85 %: dừng triển khai ngay** (7, kịch bản 6) |
+| **R3** CPU DB | giám sát CPU của máy DB: trung bình 10 phút của mọi process postgres, theo % của một nhân (P2) | tới 60 % cho tới hết đợt 3; **mong đợi 73-79 % ở 300**; xem 3.3 theo đợt | trên 79 %: điều tra, không thêm máy; **85 %: dừng triển khai ngay** (mục 7, kịch bản 6) |
 | **D2** nhận việc trong phút | truy vấn Q1 (tỷ lệ nhận trong phút) và Q2 (độ trễ bắt đầu của `cronhub.dispatch` trong `core.jobs`) ở Phụ lục A | >= 99.5 % | dưới 99.5 %: kịch bản 1 (ngoài diễn tập HA; trong lúc diễn tập áp dụng H6 ([thresholds.md](../load/thresholds.md) §6)) |
 | **D5** 5xx | access log của Webkit; rerun4 ghi 503 `plugin_unavailable` với `reason=concurrency` (trần 64 request đang xử lý) | 0 | bất kỳ lần nào lúc thường hoặc dồn tải: kịch bản 6 |
 | **D6** 401/403, 503 của giao diện | như trên | 0 | bất kỳ lần nào |
@@ -414,7 +418,7 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
 | `runner_root_withheld` | cảnh báo | runner không nhận việc root (deny-root, thư mục root bị từ chối, không biết trần bộ nhớ root) trong khi một job root đang hoạt động nhắm tới nó; nguyên nhân nằm trong sự cố | 4b |
 | `root_new_digest` | nghiêm trọng | lần đầu chạy root với mã mới, tham số mới, hoặc mã được chuyển sang root; **luôn được thông báo**, không gộp | 5 |
 | `attempt_failed` | nghiêm trọng | `failed` hoặc `timed_out` sau lần thành công cuối | chủ job |
-| `runner_offline` | cảnh báo | runner đang bật mà 5 phút không thấy | 7, phần tra nhanh khác |
+| `runner_offline` | cảnh báo | runner đang bật mà 5 phút không thấy | mục 7, "Tra nhanh khác" |
 | `runner_reenroll_required` | cảnh báo | bản gắn bị thu hồi trong khi một job đang hoạt động nhắm tới nó | 6.5 |
 
 ### 5.3 Xem ở đâu
@@ -516,7 +520,7 @@ rồi khởi động dịch vụ. Giữ thư mục trạng thái và các bản 
 Chỉ để tham khảo (cần phiên trình duyệt, API token bị từ chối): `POST /api/v1/cronhub/runners/{id}/reenroll|disable|revoke?scope_id=...`
 với `Idempotency-Key`, `If-Match "v<version của runner>"` và body `{"reason": "..."}`.
 
-Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, dù hộp thoại trên giao diện hiện nói khác (đang theo dõi để sửa sản phẩm). Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5).
+Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, đúng như hộp thoại xác nhận trên giao diện cũng nêu. Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5).
 
 ### 6.6 Thứ tự nâng cấp
 

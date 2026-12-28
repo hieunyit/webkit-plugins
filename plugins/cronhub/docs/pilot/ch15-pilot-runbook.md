@@ -226,7 +226,7 @@ Also stop adding hosts and open the section 7 playbooks if any of: D5 > 0 or D6 
 99.5 % over a wave; any C1-C6 breach.
 
 **Taking hosts out of a wave:** never stop the service (that turns runs in flight into `unknown`). Drain the host (6.3), then
-disable its binding (6.5). Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, even though the UI dialog currently says otherwise (a product fix is tracked). Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5). Neither deletes data.
+disable its binding (6.5). Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, as the confirmation dialog in the UI also says. Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5). Neither deletes data.
 
 ### 3.3 Expected R3 per wave (estimate, not a measurement)
 
@@ -394,7 +394,7 @@ Per [runner README](../../cmd/webkit-runner/README.md) "Local (offline) schedule
 
 | Watch | Source | Healthy | Act when |
 |---|---|---|---|
-| **R3** DB CPU | DB host CPU monitoring: 10-minute mean of all postgres processes as % of one core (P2) | up to 60 % through wave 3; **73-79 % expected at 300**; see 3.3 per wave | above 79 %: investigate, add no hosts; **85 %: stop the rollout immediately** (7, playbook 6) |
+| **R3** DB CPU | DB host CPU monitoring: 10-minute mean of all postgres processes as % of one core (P2) | up to 60 % through wave 3; **73-79 % expected at 300**; see 3.3 per wave | above 79 %: investigate, add no hosts; **85 %: stop the rollout immediately** (section 7, playbook 6) |
 | **D2** in-minute claim | Appendix A queries Q1 (share claimed in the minute) and Q2 (`core.jobs` start lag of `cronhub.dispatch`) | >= 99.5 % | below 99.5 %: playbook 1 (outside the HA drill; during the drill H6 applies ([thresholds.md](../load/thresholds.md) §6)) |
 | **D5** 5xx | Webkit access log; rerun4 reports 503 `plugin_unavailable` with `reason=concurrency` (cap 64 in flight) | 0 | any in normal or burst: playbook 6 |
 | **D6** 401/403, UI 503 | same | 0 | any |
@@ -418,7 +418,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
 | `runner_root_withheld` | warning | a runner offers no root work (deny-root, refused root directory, root memory cap unknown) while an active root job targets it; the cause is in the incident | 4b |
 | `root_new_digest` | critical | first root start of new code, new arguments, or code switched to root; **always notified**, not coalesced | 5 |
 | `attempt_failed` | critical | `failed` or `timed_out` after the last success | job owner |
-| `runner_offline` | warning | enabled runner not seen for 5 min | 7, other quick references |
+| `runner_offline` | warning | enabled runner not seen for 5 min | section 7, "Other quick references" |
 | `runner_reenroll_required` | warning | binding revoked while an active job targets it | 6.5 |
 
 ### 5.3 Where to look
@@ -520,7 +520,7 @@ exited 3 or 7 (`RestartPreventExitStatus=3 7`).
 For reference only (browser session required, API tokens refused): `POST /api/v1/cronhub/runners/{id}/reenroll|disable|revoke?scope_id=...`
 with `Idempotency-Key`, `If-Match "v<runner version>"` and body `{"reason": "..."}`.
 
-Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, even though the UI dialog currently says otherwise (a product fix is tracked). Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5).
+Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, as the confirmation dialog in the UI also says. Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5).
 
 ### 6.6 Upgrade order
 
