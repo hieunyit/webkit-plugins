@@ -23,7 +23,8 @@ docker run --rm -v "$PWD/cmd/webkit-runner:/runner" -w /runner \
   -e GO111MODULE=off golang:1.26 sh -c 'go test -race -count=1 . && go vet .'
 ```
 
-Install the binary at `/usr/local/bin/webkit-runner`, the unit under
+To install from a deb or rpm, see "Packages" below. By hand, install the
+binary at `/usr/local/bin/webkit-runner`, the unit under
 `/etc/systemd/system/`, and the configuration at
 `/etc/webkit-runner/runner.json`. Keep these files and their parent
 directories root-owned and protected from changes by other users. Create
@@ -140,6 +141,127 @@ Consequences:
 
 In the container deployment, do not mount the host's `/run/dbus` or
 `/run/systemd` into the runner container.
+
+## Packages
+
+A deb and an rpm can be built from the repository, for amd64 and arm64. They are **not signed and not published**: no
+package repository and no release exists, and nobody but the person who builds them vouches for them. The package
+version is the argument of the build; the binary itself reports no version. The repository has no LICENSE file, and the
+packages say so (`LicenseRef-NoLicenseDeclared`).
+
+### Build and verify
+
+From the repository root (needs Go and the Go module proxy, which provides the pinned `nfpm`):
+
+```sh
+scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
+scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
+```
+
+The same commit, version and Go toolchain give the same bytes (`SOURCE_DATE_EPOCH` defaults to the commit time). The CI
+job `runner-packages` builds and tests them and keeps them as a workflow artifact with the version
+`0.0.0~ci.<run number>`. After copying a package to a host, check it in the directory that holds it and `SHA256SUMS`:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`SHA256SUMS` detects a damaged or swapped file only when the sums reach the host by a way you trust.
+
+### What the package contains
+
+| Path | Note |
+| --- | --- |
+| `/usr/local/bin/webkit-runner` | static binary; this path is the one in the units, `setup` and its drop-ins |
+| `/usr/lib/systemd/system/webkit-runner.service` | a copy in `/etc/systemd/system/` overrides it |
+| `/usr/lib/webkit-runner/postinst` | the post-install script, to run it again by hand |
+| `/usr/share/doc/webkit-runner/` | this README, `copyright`, and `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (hosts that strip documentation do not get it) |
+
+The package owns no file under `/etc` or `/var`. The post-install script creates `/etc/webkit-runner` (root, `0755`) and
+`/var/lib/webkit-runner` (root, `0700`) when they are missing and never changes existing ones. `webkit-runner setup`
+writes the task launcher units. Dependencies: systemd 239 or later, dbus, the account tools (`passwd` or
+`shadow-utils`), CA certificates, and on rpm `findutils`, `grep` and `sed`.
+
+### Install
+
+```sh
+sudo apt install ./webkit-runner_0.7.0-1_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./webkit-runner-0.7.0-1.x86_64.rpm       # Rocky, RHEL, Alma
+```
+
+A first install configures, enables and starts nothing. Write `/etc/webkit-runner/runner.json` (start from the
+example), then:
+
+```sh
+sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
+sudo systemctl enable --now webkit-runner.service
+```
+
+### Upgrade
+
+Install the newer package the same way. Nothing stops the runner during an upgrade; the post-install script restarts it
+only when the drain probe reports nothing in flight (see "Drain and upgrade runbook"). Installing over an install by
+hand, or over the hand-made lab packages, works the same way:
+
+* A unit **copied by hand** to `/etc/systemd/system/webkit-runner.service` stays and keeps overriding the packaged one.
+  The install says so. Upgrades do not update the unit in use until you remove the copy.
+* The unit that an earlier lab package installed in `/etc/systemd/system/` goes away with that package, and an enabled
+  runner stays enabled on the packaged unit. With rpm the restart inside the upgrade still uses the old unit; the packaged
+  one applies from the next start.
+
+**When the post-install script fails** (an invalid `runner.json`, see "If `setup` fails" below), nothing is restarted:
+
+* deb: the command fails and the package stays `half-configured`. Fix the cause and run `sudo dpkg --configure -a`.
+  Until then apt and unattended upgrades report the error on each run. This is intended: the binary on disk does not
+  accept the configuration, so the next reboot would leave the runner down, and a successful install would hide that.
+  Revisit this if the package is ever served from a repository with automatic upgrades.
+* rpm: **the transaction reports success.** The script's message and a closing "THE INSTALL IS NOT COMPLETE" banner are
+  in the output, and the journal has a `webkit-runner` error. Fix the cause and run
+  `sudo /usr/lib/webkit-runner/postinst`. Automation must check the output or the journal, not the exit status.
+
+To go back a version use `apt install --allow-downgrades` or `dnf downgrade`, after the downgrade steps of this README
+that apply to the host (they concern `runner.json` and the privilege drop-ins).
+
+### Remove
+
+Drain first:
+
+```sh
+sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
+sudo apt remove webkit-runner       # or: sudo dnf remove webkit-runner
+```
+
+While the runner is running with attempts in flight (or the probe fails), removal is **refused** and nothing is changed.
+The probe and the stop are two commands: work claimed between them ends `unknown`, so drain first even so. A removal
+stops and disables the runner and the task launcher and deletes the launcher units that `setup` wrote.
+
+| Kept | On `remove` (deb and rpm) | On `apt purge` |
+| --- | --- | --- |
+| `/etc/webkit-runner` (`runner.json`, CA, kill switches) | kept | kept |
+| `/var/lib/webkit-runner` (key, credential, undelivered run results) | kept | kept |
+| user and group `webkit-runner` | kept | kept |
+| drop-ins written by `setup` (Phase 2, Phase 3, container record) and `/etc/tmpfiles.d/webkit-runner.conf` | kept | deleted |
+| your own drop-ins and a unit copied by hand | kept | kept |
+
+rpm has no purge. After a reinstall, enable the runner again. On a Phase 3 host, **purge** removes the drop-in that runs
+the runner as `webkit-runner` but leaves the state directory owned by that user: after reinstalling, either run
+`webkit-runner setup --catalog-launcher` and `webkit-runner setup --runner-user`, or, with the runner stopped,
+`webkit-runner migrate-state --to-root`. Delete the kept directories by hand only when the machine is retired, and
+revoke its binding in CronHub.
+
+### What was tested
+
+| Where | What |
+| --- | --- |
+| `ubuntu:24.04` container with systemd as PID 1, apt, real runner (center unreachable) | install with dependencies, no enable or start, reinstall and upgrade restart, in-flight upgrade and removal, remove, purge, upgrade from the lab layout |
+| `ubuntu:24.04` container, dpkg with a `systemctl` stub | file list and modes, reinstall, upgrade, `abort-upgrade`, half-configured and recovery, remove, purge, a unit copied by hand |
+| `rockylinux:9` container, `rpm --nodeps` with the same stub | the rpm cases: scriptlet counts, `%post` failure, removal refused, remove, lab layout |
+| arm64 | built and inspected only; **never run** |
+
+**Not tested:** any virtual or physical machine, Rocky or RHEL with systemd or SELinux, Debian, Ubuntu 20.04 and 22.04,
+Rocky 8, and the Phase 2 and Phase 3 switches through these packages (the container suites skip them; the VM labs ran
+the post-install script of an earlier commit in hand-made packages).
 
 ## Enroll and run
 
@@ -408,8 +530,8 @@ and the script exits 1: the binary is already replaced, so restarting the launch
 file it refuses and take the runner down. A running runner and launcher keep running their old binaries with the
 configuration they started with; a stopped runner stays stopped, and the script says which. Fix `runner.json` (or roll
 back, below) and run the script again: it does everything that is still open. Until then a restart for any other reason
-(a crash, a reboot) runs the new binary against the invalid file. If a deb package is ever built, revisit `exit 1`:
-a failing postinst leaves the package half-configured and can cascade into apt and unattended-upgrades failures.
+(a crash, a reboot) runs the new binary against the invalid file.
+The deb keeps this `exit 1` although it leaves the package half-configured (see "Packages", "Upgrade").
 
 **When `runner.json` drops its opt-in in the same upgrade** (no catalog entries, no scripts or root, `catalog_exec`
 not `launcher`), `setup` runs `disable --now` on the launcher and removes its units, while the old runner process
@@ -531,8 +653,8 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
        -p User=<task-user> <executable> <args>
      ```
 
-  The runner unit is installed by hand or by configuration management (nothing
-  replaces it on upgrade), so replace it with this release's copy and run
+  A runner unit installed by hand or by configuration management is not
+  replaced on upgrade (the packaged unit is, unless such a copy overrides it), so replace it with this release's copy and run
   `systemctl daemon-reload` as part of the usual drain, install and start. An
   older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
 * A server that does not know `long_run/1` never gives this runner a run longer

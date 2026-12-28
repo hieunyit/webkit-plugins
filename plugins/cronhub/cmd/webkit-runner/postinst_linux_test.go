@@ -87,7 +87,7 @@ func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"grep", "sed", "cat", "find"} {
+	for _, tool := range []string{"grep", "sed", "cat", "find", "mkdir", "rm"} {
 		real, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -161,7 +161,11 @@ exit 0
 	for old, repl := range map[string]string{"binary=/usr/local/bin/webkit-runner": "binary=" + binary, "config=/etc/webkit-runner/runner.json": "config=" + config,
 		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "unitdir=/etc/systemd/system": "unitdir=" + filepath.Join(dir, "units"),
 		"sbinpath=/usr/sbin:/sbin": "sbinpath=", "nologin_default=/usr/sbin/nologin": "nologin_default=NOLOGIN", "container_marker=/etc/webkit-runner/container": "container_marker=" + r.marker,
-		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled} {
+		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled,
+		"confdir=/etc/webkit-runner": "confdir=" + filepath.Join(dir, "etc"), "statedir=/var/lib/webkit-runner": "statedir=" + filepath.Join(dir, "state"),
+		"vendor_unit=/usr/lib/systemd/system/webkit-runner.service": "vendor_unit=" + filepath.Join(dir, "vendor.service"),
+		"installed_copy=/usr/lib/webkit-runner/postinst":            "installed_copy=" + filepath.Join(dir, "postinst"),
+		"failed_marker=/run/webkit-runner-postinst.failed":          "failed_marker=" + filepath.Join(dir, "failed")} {
 		if !strings.Contains(script, old) {
 			t.Fatalf("postinst no longer has %q: update the harness", old)
 		}
@@ -188,7 +192,13 @@ exit 0
 // run returns the exit status, the log of calls (with the temporary directory removed) and stderr.
 func (r *postinstRun) run(env ...string) (rc int, calls []string, stderr string) {
 	r.t.Helper()
-	cmd := exec.Command("sh", r.script)
+	return r.runArgs(nil, env...)
+}
+
+// runArgs is run with the arguments dpkg or rpm give the script.
+func (r *postinstRun) runArgs(args []string, env ...string) (rc int, calls []string, stderr string) {
+	r.t.Helper()
+	cmd := exec.Command("sh", append([]string{r.script}, args...)...)
 	cmd.Env = append(append([]string(nil), r.env...), env...)
 	var errBuf bytes.Buffer
 	cmd.Stderr = &errBuf

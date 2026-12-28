@@ -33,6 +33,13 @@ unitdir=/etc/systemd/system
 sbinpath=/usr/sbin:/sbin
 nologin_default=/usr/sbin/nologin
 runner_user=webkit-runner
+confdir=/etc/webkit-runner
+statedir=/var/lib/webkit-runner
+vendor_unit=/usr/lib/systemd/system/webkit-runner.service
+# Where the packages also install this script, so that it can be run again by hand (rpm has no "configure again").
+installed_copy=/usr/lib/webkit-runner/postinst
+# Left behind when this script fails: the rpm %posttrans script repeats the failure at the end of the transaction.
+failed_marker=/run/webkit-runner-postinst.failed
 
 # useradd, groupadd and adduser live in sbin, which a package manager's PATH has but a plain `sh` may not. The tools are
 # found through PATH (root's, plus sbin); an operator or a hook that puts another directory first on PATH decides which
@@ -43,7 +50,51 @@ if [ -n "$sbinpath" ]; then
 	export PATH
 fi
 
+# dpkg also calls a post-install script to unwind a failed operation: nothing was installed then, so nothing is set up,
+# switched or restarted. `configure` (deb), 1 and 2 (the rpm instance count) and no argument (by hand) do the work below.
+case "${1:-}" in
+abort-upgrade|abort-remove|abort-deconfigure|triggered)
+	systemctl daemon-reload || true
+	exit 0
+	;;
+esac
+
+rm -f "${failed_marker:?}" 2>/dev/null || true
+on_exit() {
+	exit_rc=$?
+	if [ "$exit_rc" != 0 ]; then
+		{ echo "$exit_rc" > "$failed_marker"; } 2>/dev/null || true
+		if command -v logger >/dev/null 2>&1; then
+			logger -t webkit-runner -p daemon.err "the package post-install script failed with exit status $exit_rc; see the output of the package manager, fix the cause and run $installed_copy" || true
+		fi
+	fi
+}
+trap on_exit EXIT
+
+# Both directories hold what only the operator and the runner write (credentials, runner.json, undelivered results). No
+# package owns them, so no package operation changes their owner or removes them. An existing one is never touched: under
+# Phase 3 the state directory belongs to the runner user.
+[ -e "$confdir" ] || mkdir -m 0755 "$confdir" || true
+[ -e "$statedir" ] || mkdir -m 0700 "$statedir" || true
+
 systemctl daemon-reload || true
+
+# The unit is packaged in /usr/lib/systemd/system. A copy in /etc/systemd/system (the README's install by hand) wins over it.
+# With rpm ($1 is a number) an earlier package's file is only removed after this script: %posttrans does this check there.
+case "${1:-}" in
+1|2) ;;
+*)
+	if [ -e "$vendor_unit" ]; then
+		if [ -e "$unitdir/$unit" ]; then
+			echo "webkit-runner: $unitdir/$unit exists and overrides the packaged unit $vendor_unit, so upgrades do not change the unit in use. Compare the two, then remove the copy (and run 'systemctl daemon-reload' and 'systemctl reenable $unit' if it was enabled) or keep it up to date by hand." >&2
+		elif [ -L "$unitdir/multi-user.target.wants/$unit" ] && [ ! -e "$unitdir/multi-user.target.wants/$unit" ]; then
+			# Enabled from a unit file that is gone (an earlier package that installed the unit in /etc): point the link at
+			# the packaged unit. reenable starts nothing.
+			systemctl reenable "$unit" || true
+		fi
+	fi
+	;;
+esac
 
 # Order (docs/architecture/runner-privilege.md 3.3, Q9): setup, then the launcher restart, then the drain probe and the
 # runner restart. Phase 3 (step 2c) creates the webkit-runner user after the Phase 2 flip. Re-running this script after a failure
@@ -75,6 +126,8 @@ webkit-runner: $what $state
 
 A restart (including a reboot or a crash restart) would now run the new binary with this configuration and fail.
 $remedy
+
+Installed from a package, "this script" is 'dpkg --configure -a' (deb) or '$installed_copy' (rpm).
 MSG
 	exit 1
 }
@@ -138,6 +191,7 @@ fi
 # trusted_file PATH: a regular file (no link) owned by root (this script runs as root) that nobody else can write. The rules
 # of the runner's reader for the container marker, and the ones the Phase 3 rollback marker uses.
 trusted_file() {
+	# shellcheck disable=SC3067 # -O: dash, the sh of Debian and Ubuntu, and bash both have it
 	{ [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]; } || return 1
 	[ -z "$(find "$1" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]
 }
@@ -171,6 +225,7 @@ flip_gate() {
 		echo "webkit-runner: $label skipped: cannot read $osrelease to identify the distribution" >&2
 		return 1
 	fi
+	# shellcheck source=/dev/null
 	distro=$( . "$osrelease" >/dev/null 2>&1; echo "${ID:-unknown}:${VERSION_ID:-unknown}" )
 	case "$distro" in
 	ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|debian:11|debian:12|rocky:8|rocky:8.*|rocky:9|rocky:9.*) ;;

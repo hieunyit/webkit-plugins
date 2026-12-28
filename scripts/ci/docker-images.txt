@@ -8,6 +8,7 @@
 #   webkit    base images and `# syntax=` frontend of the staged Webkit deploy/Dockerfile (webkit-host and e2e jobs)
 #   compose   images of docker-compose.test.yml (webkit-host and e2e jobs)
 #   runner    base images of plugins/cronhub/cmd/webkit-runner/Dockerfile (e2e job)
+#   packages  containers of scripts/test-runner-packages.sh (runner-packages job)
 #
 # To bump a pin: edit the line here AND the file that uses it in the same PR. For the webkit group the
 # source of truth is deploy/Dockerfile at the Webkit ref pinned in plugins/cronhub/go.mod; when that pin
@@ -27,3 +28,6 @@ compose  axllent/mailpit:v1.21
 
 runner   golang:1.26
 runner   debian:bookworm-slim
+
+packages ubuntu:24.04
+packages rockylinux:9

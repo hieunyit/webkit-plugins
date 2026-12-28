@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Build the webkit-runner deb and rpm (amd64 and arm64) and their SHA256SUMS. Nothing is signed or published.
+#
+#   scripts/build-runner-packages.sh VERSION [OUTPUT_DIR]
+#
+# VERSION is the package version, X.Y.Z with an optional ~suffix (0.7.0, 0.7.0~rc1). The binary itself carries no version
+# string. SOURCE_DATE_EPOCH sets every timestamp in the packages (default: the time of the checked-out commit), so that
+# the same commit, version and Go toolchain give the same bytes. OUTPUT_DIR defaults to dist/runner.
+# Needs: go, and network access to the Go module proxy for the pinned nfpm.
+set -euo pipefail
+
+NFPM_VERSION=v2.46.0
+
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  echo "usage: $0 VERSION [OUTPUT_DIR]" >&2
+  exit 2
+fi
+version=$1
+if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(~[a-z0-9.]+)?$ ]]; then
+  echo "$0: VERSION must be X.Y.Z or X.Y.Z~suffix, not '$version'" >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+plugin=$root/plugins/cronhub
+mkdir -p "${2:-$root/dist/runner}"
+out=$(cd "${2:-$root/dist/runner}" && pwd)
+if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+  SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct)
+fi
+export SOURCE_DATE_EPOCH GOWORK=off
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+
+GOBIN=$work/tools go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+
+mkdir "$work/out"
+for arch in amd64 arm64; do
+  (cd "$plugin" && CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOFLAGS='' go build -trimpath -o "$work/$arch/webkit-runner" ./cmd/webkit-runner)
+  for format in deb rpm; do
+    (cd "$plugin/cmd/webkit-runner" && PKG_VERSION=$version PKG_ARCH=$arch PKG_BINARY=$work/$arch/webkit-runner \
+      "$work/tools/nfpm" package --config packaging/nfpm.yaml --packager "$format" --target "$work/out/")
+  done
+done
+(cd "$work/out" && sha256sum -- *.deb *.rpm > SHA256SUMS)
+cp "$work/out"/* "$out/"
+echo "packages and SHA256SUMS in $out:"
+cat "$out/SHA256SUMS"

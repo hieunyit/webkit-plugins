@@ -1,0 +1,47 @@
+#!/bin/sh
+# Package pre-removal script of webkit-runner: deb prerm and rpm %preun.
+#
+# Only a removal does anything. An upgrade must not stop the runner here: the post-install script restarts it through the
+# drain probe, and a restart outside that turns every run in flight into `unknown`.
+set -eu
+case "${1:-}" in
+remove|0) ;; # deb "remove", rpm: no instance left
+*) exit 0 ;;
+esac
+
+unit=webkit-runner.service
+binary=/usr/local/bin/webkit-runner
+config=/etc/webkit-runner/runner.json
+unitdir=/etc/systemd/system
+
+command -v systemctl >/dev/null 2>&1 || exit 0
+
+# Stopping the runner kills its running tasks and their runs end `unknown`. So a removal is refused, before anything is
+# changed, while the drain probe reports attempts in flight or cannot tell.
+if systemctl is-active --quiet "$unit" && [ -x "$binary" ]; then
+	rc=0
+	"$binary" drain --wait --timeout 0 --config "$config" || rc=$?
+	if [ "$rc" != 0 ]; then
+		cat >&2 <<MSG
+webkit-runner: NOT removed, nothing was stopped: the runner is running and the in-flight check exited with status $rc
+(4 or 5: attempts in flight; anything else: the check itself failed, see above). Drain first, then remove again:
+
+    $binary drain --wait --config $config
+
+To remove it anyway and lose the runs in flight: systemctl stop $unit, then remove the package again.
+MSG
+		exit 1
+	fi
+fi
+
+# `|| true`: a host without a running systemd (an image build) has nothing to stop.
+systemctl disable --now "$unit" || true
+# The task launcher units are written by `webkit-runner setup`, not by the package, and point at the binary that is about
+# to go. `setup` writes them again after a reinstall. Task units (cronhub-task-*) are not touched.
+for launcher in cronhub-task-launcher.socket cronhub-task-launcher.service; do
+	if [ -f "$unitdir/$launcher" ]; then
+		systemctl disable --now "$launcher" || true
+		rm -f "${unitdir:?}/${launcher:?}"
+	fi
+done
+systemctl daemon-reload || true
