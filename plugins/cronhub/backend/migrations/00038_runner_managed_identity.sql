@@ -9,6 +9,10 @@ ALTER TABLE cronhub.runner_bindings DROP COLUMN service_account_id;
 ALTER TABLE cronhub.runner_bindings ADD COLUMN enrolled_by uuid;
 
 -- +goose Down
+-- Lossy: a credential enrolled after the upgrade has no service account in the core, so an old binary cannot serve it
+-- (re-enroll those runners after a rollback). Every existing binding gets its own random placeholder account id, so the
+-- unique index below holds with any number of active bindings; the default is dropped again once the rows are filled.
 ALTER TABLE cronhub.runner_bindings DROP COLUMN enrolled_by;
-ALTER TABLE cronhub.runner_bindings ADD COLUMN service_account_id uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+ALTER TABLE cronhub.runner_bindings ADD COLUMN service_account_id uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE cronhub.runner_bindings ALTER COLUMN service_account_id DROP DEFAULT;
 CREATE UNIQUE INDEX IF NOT EXISTS runner_active_account ON cronhub.runner_bindings(service_account_id) WHERE revoked_at IS NULL;
