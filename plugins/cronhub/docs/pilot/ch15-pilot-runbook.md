@@ -288,7 +288,7 @@ RHEL, Rocky and Alma `sudo` has no `/usr/local/bin` in its `secure_path`, so eve
    their parent directories. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` from the
    plugin directory ([runner README](../../cmd/webkit-runner/README.md) "Build and configure"). Create the state directory:
    `sudo install -d -m 0700 /var/lib/webkit-runner`.
-3. **Binding and token.** In CronHub, bind a runner name and environment to a dedicated Webkit service account; the response
+3. **Registration and token.** In CronHub, register the runner by name and environment (you need `cronhub:manage` on the workspace; no service account or role is involved); the response
    holds a short-lived one-time enrollment token. Put the token in a root-only file (or standard input), never in
    arguments.
 4. **Enroll and start.**

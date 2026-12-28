@@ -288,7 +288,7 @@ RHEL, Rocky và Alma, `secure_path` của `sudo` không có `/usr/local/bin`, n�
    các thư mục cha. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` từ
    thư mục plugin ([README của runner](../../cmd/webkit-runner/README.vi.md) "Build và cấu hình"). Tạo thư mục trạng thái:
    `sudo install -d -m 0700 /var/lib/webkit-runner`.
-3. **Bản gắn và token.** Trong CronHub, gắn tên runner và môi trường với một service account Webkit riêng; phản hồi
+3. **Bản gắn và token.** Trong CronHub, đăng ký runner theo tên và môi trường (cần quyền `cronhub:manage` trên workspace; không dùng service account hay role); phản hồi
    có token ghi danh dùng một lần, thời hạn ngắn. Đặt token vào file chỉ root đọc được (hoặc đầu vào chuẩn), không bao giờ đưa vào
    tham số.
 4. **Ghi danh và khởi động.**

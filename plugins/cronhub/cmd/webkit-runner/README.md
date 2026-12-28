@@ -3,7 +3,7 @@
 **English** · [Tiếng Việt](README.vi.md)
 
 The runner requires a Webkit host with CronHub machine routes enabled and a
-dedicated service-account binding for this runner. It connects directly to
+runner registered for it in CronHub (a name and an environment; no service account is involved). It connects directly to
 the configured HTTPS origin with TLS 1.3 and mutual TLS after enrollment.
 Use a server certificate trusted by Linux or set `ca_file` to a protected
 PEM bundle. The client does not follow redirects or use HTTP proxy settings.

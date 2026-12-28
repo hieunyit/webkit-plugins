@@ -127,8 +127,9 @@ job. `limit`, `before` và `next_before` cũ đã bỏ.
 
 ## Ghi danh runner và catalog task
 
-Trước tiên quản trị viên gắn tên và môi trường của runner với một service
-account của Webkit. Phản hồi chứa token ghi danh ngắn hạn, dùng một lần. Dùng token
+Trước tiên một người có quyền `cronhub:manage` trên workspace đăng ký runner theo
+tên và môi trường (không cần service account, role hay role binding: lõi tự quản lý
+danh tính của runner, credential tự mang `cronhub:runner`). Phản hồi chứa token ghi danh ngắn hạn, dùng một lần. Dùng token
 trên máy runner với lệnh ghi danh trong [hướng dẫn runner Linux](cmd/webkit-runner/README.vi.md).
 Runner tự sinh khoá riêng và lưu thông tin đăng nhập trong
 thư mục trạng thái được bảo vệ. Xoá token ghi danh sau khi dùng.
@@ -235,7 +236,7 @@ Mã nguồn ở `frontend/src`; `frontend/api/schema.d.ts` và `schema.zod.ts` �
   tải quyền, các nút được ẩn và không hiện trạng thái "bị từ chối". API vẫn là nơi quyết định.
 - Múi giờ của job central chỉ được gửi cho job central. Thời điểm hiện theo ngôn ngữ đang dùng và ghi rõ múi giờ.
 - Token ghi danh hiện một lần trong hộp thoại, chỉ giữ trong state của component, và bị xoá khi đóng, đổi workspace
-  hay rời trang. Màn đăng ký runner chỉ liệt kê service account đang hoạt động của chính người gọi.
+  hay rời trang. Màn đăng ký runner chỉ hỏi tên, môi trường và lý do; chi tiết runner cho biết ai đã đăng ký (`enrolled_by`, hiển thị bằng id người dùng).
 - Test chạy trong một checkout Webkit, không chạy độc lập: `scripts/test-webkit-host.sh` đồng bộ
   plugin vào Webkit và chạy `npm test --prefix web -- cronhub` (vitest) cùng lint, typecheck, build,
   `check:i18n` và `check:budget`.
@@ -297,12 +298,13 @@ runbook pilot). Phần tồn sau khi nâng cấp được dọn qua nhiều lư�
 - Những điểm khác kế hoạch và chưa làm:
   - Tab Calendar là lịch chỉ đọc của các lượt sắp chạy thuộc job central và local đã publish (`GET /cronhub/calendar`, khoảng tối đa 31 ngày, tính theo múi giờ riêng của từng job); nó là bản xem trước, không phải bản ghi những gì đã chạy. Sản phẩm chưa có khung bảo trì nên không có gì chồng lên. Dòng thời gian ở trang chi tiết execution dựng từ các trường API đã trả (thời điểm dự kiến, lúc tạo, lúc attempt bắt đầu và kết thúc), không từ nhật ký chuyển trạng thái.
   - Không có số máy còn chờ xác nhận tạm dừng hay tắt, vì API không có dữ liệu xác nhận theo từng máy.
-  - API runner không cho biết runner gắn với service account nào, nên giao diện không ẩn được nút ghi danh lại với runner gắn vào account mà người gọi không sở hữu; lõi trả 403 và giao diện giải thích.
-- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit `v1.0.0` (commit `487f7e9`), bản phát hành đầu tiên; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
+  - Đăng ký, ghi danh lại, thu hồi và vô hiệu hoá runner chỉ cần `cronhub:manage` trên workspace; giao diện hiện thông báo 403 khi người gọi thiếu quyền.
+- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit commit `edd1355` (PR #219, danh tính runner do lõi quản lý), sau bản phát hành đầu tiên `v1.0.0`; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
 - Bộ test đầu cuối từ giao diện tới runner (`scripts/e2e.sh`, `e2e/`) chạy một container runner thật với bộ Compose có TLS/mTLS; bộ `compose-test.sh` thường vẫn không có runner.
 - Ghi chú nâng cấp (thời hạn giữ sổ ghi, migration 00035): hai index dựng bằng `CONCURRENTLY` trên `job_executions` (không transaction, chỉ thêm). Server trước; runner, API và `plugin.yaml` không đổi (không cần duyệt lại). Các lượt đầu sau khi nâng cấp xoá mọi thứ cũ hơn 30 ngày theo lô, nên sẽ có thêm tải ghi trên `cronhub.*` trong vài giờ đầu với database đã chạy lâu. Dataset `cronhub.execution_daily` nay nhận tối đa 30 ngày (trước là 31): client yêu cầu 31 nhận `out_of_range`. Lùi về bản không có bước dọn này vẫn an toàn: các dòng đã xoá thì mất, ngoài ra không gì đổi.
 - Ghi chú nâng cấp (duyệt bởi người thứ hai, migration 00036): thêm `scope_settings.self_approval` với mặc định
   `allowed`, nên không gì đổi tới khi workspace chọn giá trị khác. `plugin.yaml` không đổi (không cần duyệt lại) và
   runner không đổi. Nâng cấp **mọi replica** trước khi đặt `forbidden_privileged` hoặc `forbidden`: replica của bản
   trước không kiểm cài đặt này, và cũng vì vậy lùi ứng dụng về bản cũ sẽ ngừng việc kiểm (cột vẫn còn).
+- Ghi chú nâng cấp (ghim lõi Webkit `v1.0.0` lên `edd1355`, danh tính runner do lõi quản lý): đăng ký runner không còn cần service account, role hay role binding; người gọi cần `cronhub:manage` trên workspace (chỉ cần phiên nâng quyền khi triển khai bật `policies.step_up`). `plugin.yaml` không đổi (`cronhub:runner` vẫn khai báo theo scope; không ai giữ quyền này, credential tự mang nó) và phản hồi đổi credential cũng không đổi. Migration CronHub `00038` bỏ `runner_bindings.service_account_id` và thêm `runner_bindings.enrolled_by` (chỉ để hiển thị: runner vẫn chạy khi người đó bị vô hiệu hoá). Chạy `webkit migrate` trước binary mới (migration lõi `202612291600` và `202612291601`). Thay đổi phá vỡ: `POST /cronhub/runners` từ chối `service_account_id`; runner đã ghi danh theo danh tính cũ không được chuyển, hãy ghi danh lại (hoặc đăng ký lại) sau khi nâng cấp. Runner id luôn gắn với workspace, môi trường và giao thức đầu tiên. CronHub không tự xoá workspace (lõi xoá group) nên không có hook để thu hồi runner của workspace đã xoá: chúng chỉ dừng khi bị thu hồi, hết hạn hoặc tắt plugin, xem vấn đề mở trong PR.
 - Ghi chú nâng cấp (ghim lõi Webkit từ `cab6066` lên `v1.0.0`): `plugin.yaml` và capability không đổi (không cần duyệt lại), không có migration CronHub. Webkit thêm các migration lõi `202612291400`-`202612291402` (job và lượt giao sự kiện: `unregistered_since`, trigger đánh thức) và `202612291500` (`core_api.audit_append` từ chối `changes` trên 1 MiB): chạy `webkit migrate` trước khi dùng binary mới (Helm làm việc này trong hook). Replica nhận một job mà bản build của nó không đăng ký nay trả job lại thay vì tốn một lượt thử. Khi bật PrometheusRule của chart, `WebkitAuditPluginPending` cảnh báo nếu hơn 2 000 bản ghi audit của plugin (mọi plugin) nằm chờ quá 10 phút; các thao tác ghi có audit của CronHub bị từ chối ở `plugins.audit_max_pending` (mặc định 10 000 mỗi plugin, không phải điểm mới). Ở production, `WEBKIT_KEYS_PAGE_TOKEN` dưới 32 byte nay làm app từ chối khởi động kể cả khi `config.strict=false`. Các thay đổi khác của 1.0.0 nằm trong `docs/guides/upgrading.md` của lõi; bản triển khai còn cần những thay đổi nào tuỳ vào commit lõi đang chạy.

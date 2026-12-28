@@ -112,8 +112,8 @@ if [[ "$ready" != 1 ]]; then
 fi
 
 # Three humans, created through Webkit's own invitation flow (create-admin
-# prints a one-use invite URL). Roles, scope and service accounts are created
-# by the suite through the API.
+# prints a one-use invite URL). Roles and scope are created by the suite through
+# the API (a runner needs no service account or role).
 invites=()
 for who in admin reviewer limited; do
 	out="$("${compose[@]}" run --rm -T --no-deps webkit create-admin "e2e-${who}@example.test" "E2E ${who}" | tail -1)"
