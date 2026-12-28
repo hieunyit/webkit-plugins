@@ -295,19 +295,16 @@ func newLocalHarnessFor(t *testing.T, fanOut bool) *localHarness {
 	}
 	t.Cleanup(db.Close)
 	audit := &testControlAudit{}
-	sa := uuid.New()
 	h := &localHarness{t: t, db: db, audit: audit, scope: uuid.New(), runner: uuid.New(), job: uuid.New(), central: uuid.New(), local: uuid.New()}
-	machines := &testControlMachines{sa: sa, allow: true}
-	var sa2 uuid.UUID
+	machines := &testControlMachines{allow: true}
 	h.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines}}
 	past := time.Now().UTC().Add(-3 * time.Hour)
 	h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner','test')`, h.runner, h.scope)
-	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation,capabilities) VALUES($1,$2,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner, sa)
+	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner)
 	if fanOut {
-		h.runner2, sa2 = uuid.New(), uuid.New()
-		machines.accounts = map[uuid.UUID]uuid.UUID{h.runner2: sa2}
+		h.runner2 = uuid.New()
 		h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner-2','test')`, h.runner2, h.scope)
-		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation,capabilities) VALUES($1,$2,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner2, sa2)
+		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner2)
 	}
 	h.exec(`INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds) VALUES($1,1,'demo','1','policy','1',3600)`, h.scope)
 	h.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test','local-job',$3,$4,'t')`, h.job, h.scope, uuid.New(), past)

@@ -54,7 +54,7 @@ func refuseForeignScriptFields(op string, c changeRequest) error {
 			{"/env", c.Env != ""}, {"/catalog_id", c.CatalogID != ""}, {"/catalog_version", c.CatalogVersion != ""},
 			{"/policy_id", c.PolicyID != ""}, {"/policy_version", c.PolicyVersion != ""}, {"/mode", c.Mode != ""},
 			{"/target_ids", len(c.TargetIDs) > 0}, {"/schedule", c.Schedule != ""}, {"/timezone", c.Timezone != ""},
-			{"/outcome", c.Outcome != ""}, {"/service_account_id", c.ServiceAccountID != nil},
+			{"/outcome", c.Outcome != ""},
 			{"/offline_ttl_seconds", c.OfflineTTLSeconds != nil}, {"/offline_max_seconds", c.OfflineMaxSeconds != nil}, {"/self_approval", c.SelfApproval != nil},
 			{"/concurrency_policy", c.ConcurrencyPolicy != ""}, {"/max_parallel", c.MaxParallel != nil},
 			{"/slug", c.Slug != "" && op != "create_script"}, {"/name", c.Name != "" && op != "create_script"},

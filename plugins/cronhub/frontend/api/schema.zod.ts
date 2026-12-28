@@ -54,6 +54,7 @@ export const RunnerSchema = /* @__PURE__ */ (() =>
     name: z.string(),
     last_seen_at: z.iso.datetime({ offset: true }).nullable(),
     version: z.int().nullable(),
+    enrolled_by: z.uuid().nullable(),
     revoked_at: z.iso.datetime({ offset: true }).nullable(),
     disabled_at: z.iso.datetime({ offset: true }).nullable(),
     enabled: z.boolean(),
@@ -400,7 +401,6 @@ export const CreateRunnerSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     env: z.string(),
     name: z.string(),
-    service_account_id: z.uuid(),
     reason: z.string(),
   }))();
 

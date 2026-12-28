@@ -88,7 +88,7 @@ func (f *settingFixture) secondRunner(kind string) uuid.UUID {
 	f.t.Helper()
 	id := uuid.New()
 	f.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,$3,'test')`, id, f.scope, "r-"+id.String()[:8])
-	f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,generation) VALUES($1,gen_random_uuid(),1)`, id)
+	f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,generation) VALUES($1,1)`, id)
 	f.binding(id, kind)
 	return id
 }

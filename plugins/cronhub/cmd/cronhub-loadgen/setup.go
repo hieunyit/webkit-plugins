@@ -36,7 +36,7 @@ type jobInfo struct {
 func (f *fixture) scopeQuery() string { return "?scope_id=" + f.scopeID }
 
 // bootstrap creates the workspace as an operator would: two invited humans (so nobody approves their own revision),
-// a group (the scope), a runner role, one service account per fake host and one runner binding per host.
+// a group (the scope) and one runner binding per host (the core manages the runner identity, no service account).
 func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) profile) (*fixture, error) {
 	f := &fixture{env: "dev", par: max(1, min(8, c.setupPar))}
 	var err error
@@ -69,18 +69,6 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 		return nil, err
 	}
 	f.scopeID = group.ID
-	scope := map[string]string{"module": "cronhub", "type": scopeKind, "id": group.ID}
-	var role struct {
-		ID string `json:"id"`
-	}
-	res, err = f.admin.okRetry(ctx, "POST", "/roles", map[string]any{"name": "Load CronHub runner identity", "permissions": []string{"cronhub:runner"}}, nil)
-	if err != nil {
-		return nil, err
-	}
-	if err = res.decode(&role); err != nil {
-		return nil, err
-	}
-
 	f.runners = make([]*fakeRunner, hosts)
 	errs := make(chan error, hosts)
 	sem := make(chan struct{}, max(1, c.setupPar))
@@ -92,23 +80,11 @@ func bootstrap(ctx context.Context, c *cfg, w *world, hosts int, prof func(int) 
 			defer wg.Done()
 			defer func() { <-sem }()
 			name := fmt.Sprintf("load-%04d", i)
-			var sa struct {
-				ID string `json:"id"`
-			}
-			res, e := f.admin.okRetry(ctx, "POST", "/service-accounts", map[string]string{"name": name, "owner_user_id": f.admin.userID}, nil)
-			if e == nil {
-				e = res.decode(&sa)
-			}
-			if e == nil {
-				_, e = f.admin.okRetry(ctx, "POST", "/role-bindings", map[string]any{"subject_type": "service_account", "subject_id": sa.ID, "role_id": role.ID, "scope": scope}, nil)
-			}
 			var created struct {
 				ID    string `json:"id"`
 				Token string `json:"enrollment_token"`
 			}
-			if e == nil {
-				res, e = f.admin.okRetry(ctx, "POST", "/cronhub/runners"+f.scopeQuery(), map[string]string{"env": f.env, "name": name, "service_account_id": sa.ID, "reason": "load: bind fake host"}, nil)
-			}
+			res, e := f.admin.okRetry(ctx, "POST", "/cronhub/runners"+f.scopeQuery(), map[string]string{"env": f.env, "name": name, "reason": "load: bind fake host"}, nil)
 			if e == nil {
 				e = res.decode(&created)
 			}

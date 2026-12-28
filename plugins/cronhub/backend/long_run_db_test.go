@@ -28,7 +28,6 @@ import (
 // enrollment (bind, re-enroll) issues the next generation and the runner then presents it.
 type lineageMachines struct {
 	mu   sync.Mutex
-	sa   map[uuid.UUID]uuid.UUID
 	gen  map[uuid.UUID]int64
 	next int64
 }
@@ -36,14 +35,14 @@ type lineageMachines struct {
 func (m *lineageMachines) RequireInTx(_ context.Context, _ pgx.Tx, i module.MachineIntent) (module.MachineRef, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, ServiceAccountID: m.sa[i.RunnerID], Generation: m.gen[i.RunnerID]}, nil
+	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, Generation: m.gen[i.RunnerID]}, nil
 }
 
 func (m *lineageMachines) CreateEnrollmentInTx(_ context.Context, _ pgx.Tx, i module.EnrollmentIntent) (module.EnrollmentRef, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.next++
-	m.sa[i.RunnerID], m.gen[i.RunnerID] = i.ServiceAccountID, m.next
+	m.gen[i.RunnerID] = m.next
 	return module.EnrollmentRef{Token: "test-enrollment", Generation: m.next, ExpiresAt: time.Now().Add(time.Minute)}, nil
 }
 
@@ -79,7 +78,7 @@ func newLongRunHarness(t *testing.T) *longRunHarness {
 	}
 	t.Cleanup(db.Close)
 	h := &longRunHarness{t: t, db: db, scope: uuid.New(), actor: module.Actor{SubjectType: "user", ID: uuid.New(), SessionID: uuid.New()},
-		machines: &lineageMachines{sa: map[uuid.UUID]uuid.UUID{}, gen: map[uuid.UUID]int64{}}}
+		machines: &lineageMachines{gen: map[uuid.UUID]int64{}}}
 	h.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: &testControlAudit{}, Machines: h.machines,
 		Human: module.HumanFunc(func(ctx context.Context, _ pgx.Tx, i module.HumanIntent) (module.HumanRef, error) {
 			if i.Scope == nil || i.Scope.ID != h.scope || !i.RequireElevated {
@@ -174,8 +173,7 @@ type longRunner struct {
 
 func (h *longRunHarness) bind(name string, capabilities ...string) *longRunner {
 	h.t.Helper()
-	sa := uuid.New()
-	res, _ := h.call("bind", uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Name: name, ServiceAccountID: &sa, Reason: "bind"}, 200)
+	res, _ := h.call("bind", uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Name: name, Reason: "bind"}, 200)
 	r := &longRunner{h: h, id: res.ID, cap: capabilities}
 	r.heartbeat()
 	return r

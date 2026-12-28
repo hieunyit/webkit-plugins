@@ -17,16 +17,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// asMachine puts on r the service account of the runner's binding, as the host does for a verified machine credential
-// on a MachineOnly route (auth.MachineRoute promotes the credential to its service account). A runner without a
-// binding gets a fresh account, which the handler refuses like a foreign credential.
+// asMachine puts on r the "machine" actor of the runner, as the host does for a verified machine credential on a
+// MachineOnly route (the actor id is the runner id). A runner without a binding is refused by the binding lookup.
 func asMachine(t testing.TB, p *Plugin, r *http.Request, runner uuid.UUID) *http.Request {
 	t.Helper()
-	var sa uuid.UUID
-	if err := p.deps.DB.QueryRow(r.Context(), `SELECT service_account_id FROM cronhub.runner_bindings WHERE runner_id=$1`, runner).Scan(&sa); err != nil {
-		sa = uuid.New()
-	}
-	return r.WithContext(module.WithActor(r.Context(), module.Actor{SubjectType: "service_account", ID: sa}))
+	return r.WithContext(module.WithActor(r.Context(), module.Actor{SubjectType: "machine", ID: runner}))
 }
 
 // gateMachines counts the machine gate and lets a test look, inside the transaction, at what the handler wrote before
@@ -68,7 +63,7 @@ func (g *gateMachines) take() int {
 	return n
 }
 
-// gatePost posts op for body. actor is the caller's service account; nil means the account of the binding of runner.
+// gatePost posts op for body. actor is the caller's machine id (its runner id); nil means runner itself.
 func gatePost(t *testing.T, p *Plugin, op string, body map[string]any, runner uuid.UUID, actor *uuid.UUID, path map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	data, _ := json.Marshal(body)
@@ -79,7 +74,7 @@ func gatePost(t *testing.T, p *Plugin, op string, body map[string]any, runner uu
 		r.SetPathValue(k, v)
 	}
 	if actor != nil {
-		r = r.WithContext(module.WithActor(r.Context(), module.Actor{SubjectType: "service_account", ID: *actor}))
+		r = r.WithContext(module.WithActor(r.Context(), module.Actor{SubjectType: "machine", ID: *actor}))
 	} else {
 		r = asMachine(t, p, r, runner)
 	}
@@ -164,10 +159,7 @@ func TestMachineForeignRunnerRefusedBeforeAnyWork(t *testing.T) {
 	var logged bytes.Buffer
 	h.p.deps.Log = slog.New(slog.NewJSONHandler(&logged, nil))
 	ctx := context.Background()
-	var own uuid.UUID // runner 1's account, presenting runner 2's (or nobody's) ids
-	if err := h.db.QueryRow(ctx, `SELECT service_account_id FROM cronhub.runner_bindings WHERE runner_id=$1`, h.runner).Scan(&own); err != nil {
-		t.Fatal(err)
-	}
+	own := h.runner // runner 1's credential, presenting runner 2's (or nobody's) ids
 	// Runner 2's binding row stays locked by another transaction for the whole test: a request that tried to lock it
 	// would wait (and miss the deadline below) instead of answering at once.
 	hold, err := h.db.Begin(ctx)

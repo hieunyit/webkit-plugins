@@ -277,12 +277,12 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		// Only a service account reaches a MachineOnly route: the host promoted the verified credential to its account
-		// (one active credential per account). The binding lookup is keyed by it, so before the gate a credential never
-		// locks, reads or writes another runner's rows, and another runner's ids answer exactly like unknown ones (the
-		// 404 of the lookup, no oracle).
+		// Only a runner reaches a MachineOnly route: the host promoted the verified credential to the "machine" actor whose
+		// id is the runner id (core-managed identity, no service account). The binding lookup is keyed by it, so before
+		// the gate a credential never locks, reads or writes another runner's rows, and another runner's ids answer
+		// exactly like unknown ones (the 404 of the lookup, no oracle).
 		actor, ok := module.ActorFrom(ctx)
-		if !ok || actor.SubjectType != "service_account" || actor.ID == uuid.Nil {
+		if !ok || actor.SubjectType != "machine" || actor.ID == uuid.Nil {
 			controlError(w, r, module.ErrPermissionDenied)
 			return
 		}
@@ -295,11 +295,11 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			reply = nil
 			m := m // claimAttempt fills the attempt ids of its copy
 			err = p.hostTx(ctx, func(tx pgx.Tx) error {
-				var scope, sa uuid.UUID
+				var scope uuid.UUID
 				var env string
 				var generation int64
-				err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
- WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND b.service_account_id=$4 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env, actor.ID).Scan(&scope, &env, &sa, &generation)
+				err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND r.id=$4 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env, actor.ID).Scan(&scope, &env, &generation)
 				if err != nil {
 					return err
 				}
@@ -434,12 +434,12 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				// The final and only authorization gate (module.Machines: after every domain and audit write, right
 				// before commit). Its row locks hold until commit, so a revocation cannot slip between check and
 				// commit, and a refusal rolls back every write above. The host authenticated this credential for this
-				// request and the binding lookup is keyed by its account, so what ran before is the caller's own runner.
+				// request and the binding lookup is keyed by its runner id, so what ran before is the caller's own runner.
 				ref, e := p.deps.Machines.RequireInTx(ctx, tx, intent)
 				if e != nil {
 					return e
 				}
-				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.ServiceAccountID != sa || ref.Env != env || ref.Generation < generation {
+				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.Env != env || ref.Generation < generation {
 					return module.ErrPermissionDenied
 				}
 				if ref.Generation != generation {

@@ -259,7 +259,7 @@ var listSpecs = []listSpec{
 	{
 		path: "runners", summary: "List CronHub runners",
 		from: `cronhub.runners r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=r.id`,
-		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id,r.scope_id,r.name,r.env,r.last_seen_at,b.version,b.revoked_at,b.disabled_at,
+		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id,r.scope_id,r.name,r.env,r.last_seen_at,b.version,b.enrolled_by,b.revoked_at,b.disabled_at,
  (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL) AS enabled,
  coalesce(b.capabilities,'{}') AS capabilities,coalesce(b.profile,'{}'::jsonb) AS profile) x)`,
 		keys:    []string{"r.name", "r.id"},

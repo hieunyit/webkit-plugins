@@ -229,7 +229,7 @@ func (f *incidentFixture) runner(scope uuid.UUID, name string, seen *time.Time) 
 	f.t.Helper()
 	id := uuid.New()
 	f.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env,last_seen_at) VALUES($1,$2,$3,'test',$4)`, id, scope, name, seen)
-	f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,generation) VALUES($1,$2,1)`, id, uuid.New())
+	f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,generation) VALUES($1,1)`, id)
 	return fxRunner{id, name}
 }
 
@@ -923,7 +923,7 @@ func TestIncidentNotificationStormIsOneMessagePerScopeAndKind(t *testing.T) {
 	f.authz.allow(u2, scope, true)
 	storm := func(prefix string, n int) {
 		f.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env,last_seen_at) SELECT gen_random_uuid(),$1,$2||g,'test',$3 FROM generate_series(1,$4) g`, scope, prefix, f.at(-time.Hour), n)
-		f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,generation) SELECT r.id,gen_random_uuid(),1 FROM cronhub.runners r WHERE r.name LIKE $1||'%'`, prefix)
+		f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,generation) SELECT r.id,1 FROM cronhub.runners r WHERE r.name LIKE $1||'%'`, prefix)
 	}
 	storm("a-", 1000)
 	if s := f.tick(0); s.Opened != 1000 {
