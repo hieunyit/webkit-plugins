@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # LAB ONLY, runs as root INSIDE a throwaway guest (VM or systemd container): the guest half of run.sh.
-set -uo pipefail
+set -uo pipefail; export PATH=/usr/local/sbin:/usr/local/bin:$PATH   # sudo on Rocky leaves /usr/local/bin out
 if ! systemd-detect-virt >/dev/null 2>&1; then echo "guest.sh: guest only" >&2; exit 2; fi
 CFG=/etc/webkit-runner/runner.json; UNITD=/etc/systemd/system/webkit-runner.service.d
 pid() { systemctl show -p MainPID --value webkit-runner.service; }
@@ -29,22 +29,22 @@ J
   chmod 0644 $CFG;;
 root-job) # job id
   sed -i -E "s/\"job_ids\": \[\"[^\"]*\"\]/\"job_ids\": [\"$1\"]/" $CFG; systemctl restart webkit-runner.service;;
-install) # deb
-  DEBIAN_FRONTEND=noninteractive dpkg -i "$1" 2>&1; echo "dpkg rc=$?";;
+install) # deb or rpm, with the guest's package manager
+  case $1 in *.rpm) dnf -y --disablerepo='*' install "$1" 2>&1; echo "package rc=$?";; *) DEBIAN_FRONTEND=noninteractive dpkg -i "$1" 2>&1; echo "package rc=$?";; esac;;
 enroll) # token on stdin
   umask 077; cat > /run/lab-token; webkit-runner enroll --config $CFG --token-file /run/lab-token 2>&1; echo "enroll rc=$?"; rm -f /run/lab-token;;
 start) systemctl enable --now webkit-runner.service 2>&1;;
 phase2) webkit-runner setup --catalog-launcher --config $CFG 2>&1; echo "phase2 rc=$?"; systemctl restart webkit-runner.service;;
 undo) webkit-runner setup --runner-user --undo --config $CFG 2>&1; echo "undo rc=$?";;
 state) # one line: user, capabilities, drop-ins, state owner, binary
-  p=$(pid); echo "kernel=$(uname -r) systemd=$(systemctl --version | awk 'NR==1{print $2}') active=$(systemctl is-active webkit-runner.service) user=$(ps -o user:20= -p "$p" | tr -d ' ') CapEff=$(awk '/CapEff/{print $2}' /proc/$p/status) CapBnd=$(awk '/CapBnd/{print $2}' /proc/$p/status) p2=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) p3=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) credentials=$(stat -c %U:%a /var/lib/webkit-runner/credentials.json) run=$(stat -c %a:%U:%G /run/webkit-runner 2>&1)";;
+  p=$(pid); echo "kernel=$(uname -r) selinux=$(getenforce 2>/dev/null || echo none) systemd=$(systemctl --version | awk 'NR==1{print $2}') active=$(systemctl is-active webkit-runner.service) user=$(ps -o user:20= -p "$p" | tr -d ' ') CapEff=$(awk '/CapEff/{print $2}' /proc/$p/status) CapBnd=$(awk '/CapBnd/{print $2}' /proc/$p/status) p2=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) p3=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) credentials=$(stat -c %U:%a /var/lib/webkit-runner/credentials.json) run=$(stat -c %a:%U:%G /run/webkit-runner 2>&1)";;
 procs) pgrep -fc '^sleep 77[78]$';;   # long tasks of the lab still alive (0 = stopped)
 watch-gone) # waits (at most $1 s) until no long task is left; prints the epoch in ms
   for _ in $(seq 1 $(($1 * 10))); do pgrep -f '^sleep 77[78]$' >/dev/null || { date +%s%3N; exit 0; }; sleep 0.1; done; echo timeout; exit 1;;
 hang) if [ "$1" = on ]; then touch /srv/lab-hang; else rm -f /srv/lab-hang; fi;;
 expire) # the credential becomes due for renewal (inside the 11 h window); the runner stays stopped until run.sh has moved the server's row
   systemctl stop webkit-runner.service
-  python3 - <<'P'
+  "$(command -v python3 || echo /usr/libexec/platform-python)" - <<'P'
 import json, os
 from datetime import datetime, timedelta, timezone
 p = "/var/lib/webkit-runner/credentials.json"; c = json.load(open(p)); st = os.stat(p)
@@ -53,8 +53,17 @@ open(p, "w").write(json.dumps(c)); os.chown(p, st.st_uid, st.st_gid)
 P
   ;;
 net) # off|on port : drop only the traffic to the center
-  if [ "$1" = off ]; then iptables -I OUTPUT -p tcp --dport "$2" -j DROP; else iptables -D OUTPUT -p tcp --dport "$2" -j DROP; fi;;
+  if command -v iptables >/dev/null; then
+    if [ "$1" = off ]; then iptables -I OUTPUT -p tcp --dport "$2" -j DROP; else iptables -D OUTPUT -p tcp --dport "$2" -j DROP; fi
+  elif command -v nft >/dev/null; then
+    if [ "$1" = off ]; then nft add table inet lab; nft 'add chain inet lab out { type filter hook output priority 0; }'; nft add rule inet lab out tcp dport "$2" drop; else nft delete table inet lab; fi
+  else   # Rocky cloud images have neither: a policy rule that drops packets to the center's port (kernel 4.17+)
+    ip rule "$([ "$1" = off ] && echo add || echo del)" ipproto tcp dport "$2" pref 10 blackhole; ip route flush cache
+  fi;;
 now) date +%s%3N;;
+avc) # SELinux denials that name the runner, its launcher or its tasks, since boot
+  [ -r /var/log/audit/audit.log ] || { echo "no audit log"; exit 0; }
+  grep 'avc: *denied' /var/log/audit/audit.log | grep -cE 'webkit|cronhub|lab-task|/srv/lab';;
 journal) journalctl -u webkit-runner.service -u cronhub-task-launcher.service --no-pager -o short-iso | tail -n "${1:-60}";;
 *) echo "unknown $cmd" >&2; exit 2;;
 esac

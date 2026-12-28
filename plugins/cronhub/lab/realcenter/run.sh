@@ -3,7 +3,7 @@
 #   run.sh vm <vm name> <results dir> [STEP...]          center at https://10.0.2.2:$BE_PORT
 #   run.sh container <container> <results dir> [STEP...] center at https://127.0.0.1:$BE_PORT (start it with --network host)
 # Steps, in order: p2 up runs cancel renew longrun leaseloss undo   (leaseloss needs a guest with its own network: VM only)
-# Env: BE_WORK; DEB_P2 (package of the Phase 2 tree) and DEB_CUR (tree under test), paths on this host; VM_WORK for VMs.
+# Env: BE_WORK; DEB_P2 (package of the Phase 2 tree) and DEB_CUR (tree under test), .deb or .rpm, paths on this host; VM_WORK for VMs.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); KIND=$1; G=$2; RES=$3; shift 3; STEPS=("$@"); [ $# -gt 0 ] || STEPS=(p2 up runs cancel renew longrun leaseloss undo)
 . "$BE_WORK/env.sh"; mkdir -p "$RES"   # one operator state for all guests (its recovery codes are single-use); op() takes a lock
@@ -39,10 +39,10 @@ RID=$(op runner-id "$R" 2>/dev/null || true)
 step_p2() { # Phase 2 host, real enrollment, real jobs
   local o e f s r
   put "$HERE/guest.sh" /opt/lab-guest.sh; [ "$KIND" = vm ] || g hide-container
-  put "$DEB_P2" /opt/p2.deb; put "$DEB_CUR" /opt/cur.deb
+  put "$DEB_P2" "/opt/p2.${DEB_P2##*.}"; put "$DEB_CUR" "/opt/cur.${DEB_CUR##*.}"
   RID=$(op mkrunner "$R"); op catalog lab.task 1.0.0 lab-policy 1.0.0 >/dev/null
   g prep "$SRV" "$RID" "$(op scope)" 00000000-0000-4000-8000-000000000001 < "$BE_WORK/certs/server-ca.crt"
-  o=$(g install /opt/p2.deb | tee "$RES/install-p2.log" | tail -1); e=$(op token "$R" | g enroll | tee "$RES/enroll.log" | tail -1); g start >/dev/null; online 90 || { record RC-P2 1 "runner not online after: $o, $e"; exit 1; }
+  o=$(g install "/opt/p2.${DEB_P2##*.}" | tee "$RES/install-p2.log" | tail -1); e=$(op token "$R" | g enroll | tee "$RES/enroll.log" | tail -1); g start >/dev/null; online 90 || { record RC-P2 1 "runner not online after: $o, $e"; exit 1; }
   f=$(g phase2 | tee "$RES/setup-p2.log" | tail -1); online 180
   printf '#!/bin/bash\necho "script uid=$(id -u) capeff=$(awk "/CapEff/{print \\$2}" /proc/self/status)"\n' > "$RES/.id.sh"; printf '#!/bin/bash\necho started; exec sleep 778\n' > "$RES/.long.sh"; printf '#!/bin/bash\nsleep 170; echo done-after-170\n' > "$RES/.170.sh"
   op mkscript "$R-id" "$RES/.id.sh" >/dev/null; op mkscript "$R-long" "$RES/.long.sh" >/dev/null; op mkscript "$R-170" "$RES/.170.sh" >/dev/null; rm -f "$RES"/.*.sh
@@ -50,12 +50,12 @@ step_p2() { # Phase 2 host, real enrollment, real jobs
   op mkscriptjob "$R-acct" "$R-id" labacct lab-policy 1.0.0 "$R" >/dev/null; op mkscriptjob "$R-root" "$R-id" root lab-policy 1.0.0 "$R" >/dev/null
   op mkscriptjob "$R-hang" "$R-long" labacct lab-policy 1.0.0 "$R" >/dev/null; op mkscriptjob "$R-170" "$R-170" labacct lab-policy 1.0.0 "$R" >/dev/null
   g root-job "$(op job-id "$R-root")"; online 180; s=$(g state); r=$(all_runs)
-  [[ $o == "dpkg rc=0" && $e == "enroll rc=0" && $f == "phase2 rc=0" && $s == *"user=root "* && $s == *"p2=yes p3=no"* && $r == "$GOOD" ]]
+  [[ $o == "package rc=0" && $e == "enroll rc=0" && $f == "phase2 rc=0" && $s == *"user=root "* && $s == *"p2=yes p3=no"* && $r == "$GOOD" ]]
   record RC-P2 $? "Phase 2 package: $o, real enrollment: $e, setup --catalog-launcher: $f; $s; runs through the real center: $r; capabilities: $(caps)"
 }
 step_up() { # the package upgrade to the tree under test: Phase 3
-  local o s; o=$(g install /opt/cur.deb | tee "$RES/install-cur.log" | tail -1); online 240; s=$(g state)
-  [[ $o == "dpkg rc=0" && $s == *"user=webkit-runner CapEff=0000000000000000 CapBnd=0000000000000000 p2=yes p3=yes credentials=webkit-runner:600 run=2750:webkit-runner:root"* ]]
+  local o s; o=$(g install "/opt/cur.${DEB_CUR##*.}" | tee "$RES/install-cur.log" | tail -1); online 240; s=$(g state)
+  [[ $o == "package rc=0" && $s == *"user=webkit-runner CapEff=0000000000000000 CapBnd=0000000000000000 p2=yes p3=yes credentials=webkit-runner:600 run=2750:webkit-runner:root"* ]]
   record RC-UPGRADE $? "upgrade to the tree under test: $o; $s; capabilities in the center: $(caps)"
 }
 step_runs() {
@@ -102,4 +102,5 @@ step_undo() {
 }
 for s in "${STEPS[@]}"; do "step_$s"; done
 g journal 400 > "$RES/journal.txt"
+echo "SELinux denials that name the runner: $(g avc)" | tee -a "$RES/summary.txt"
 echo "5xx answers in the server log: $(grep -c '"msg":"http request".*"status":5[0-9][0-9]' "$BE_WORK/server.log")" | tee -a "$RES/summary.txt"

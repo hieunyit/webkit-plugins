@@ -4,14 +4,15 @@ Run on 2026-12-28. Two questions were open before a release: does a Phase 3 runn
 do the fixes [#91](https://github.com/hieunyit/webkit-plugins/pull/91), [#94](https://github.com/hieunyit/webkit-plugins/pull/94) and
 [#95](https://github.com/hieunyit/webkit-plugins/pull/95) hold there.
 
-**Result: yes on Ubuntu 22.04 and 24.04.** Rocky and Debian were not run, because their mirrors were not reachable from the lab host.
+**Result: yes against the real backend on Ubuntu 22.04, 24.04 and Rocky 8, 9 (SELinux enforcing), and yes for the `/proc` check on the two
+Ubuntu versions.** Debian was not run: its image server redirects to a mirror that the lab host could not reach.
 
 | | |
 |---|---|
 | Runner under test | master `c113c52` plus `c13975b` (check (g) of `setup --runner-user`); binary SHA-256 `5a671163…` in all packages from 0.9.0 on. Exceptions are named below |
 | Phase 2 runner | tree `dabe590`, package 0.8.0 |
 | Server | Webkit 1.0.0 with the CronHub plugin of master `c113c52`, PostgreSQL and Redis, one replica |
-| Guests | Ubuntu 22.04.5 (kernel 5.15, systemd 249) and 24.04.5 (kernel 6.8, systemd 255), cgroup v2, QEMU without KVM, 2 CPUs, 3 GB |
+| Guests | Ubuntu 22.04.5 (kernel 5.15, systemd 249) and 24.04.5 (kernel 6.8, systemd 255), cgroup v2, QEMU without KVM, 2 CPUs, 3 GB. For the real backend also Rocky 8.10 (kernel 4.18, systemd 239, cgroup v1) and 9.9 (kernel 5.14, systemd 252, cgroup v2), SELinux enforcing |
 | Harness | [`lab/realcenter`](../../lab/realcenter/README.md), [`lab/vm`](../../lab/vm/README.md) |
 | Evidence | `results/phase3-real-backend-2026-12-28/` |
 
@@ -31,7 +32,13 @@ created and started through the public API.
 | `RC-LEASELOSS` network cut | PASS | PASS | Attempt `unknown` after 149 s and 139 s, no task left on the host; reconciled, the next job succeeded |
 | `RC-UNDO` rollback to Phase 2 | PASS | PASS | Runner is root again without capabilities, state owned by root, all three jobs succeeded |
 
-Evidence: `ubuntu2204/real/`, `ubuntu2404/real/`, and for `RC-UNDO` the `real-undo/` directories.
+On Rocky 8 and Rocky 9 with SELinux enforcing, the same eight steps PASS (package upgrade with `dnf`). The cancel stopped the task after 0.4 to
+2.0 s; the network cut made the attempt `unknown` after 165 s and 119 s. The audit log has no denial that names the runner, its launcher or its
+tasks. The policy has no domain for the runner, so this shows that SELinux does not get in the way, not that it confines the runner. A first
+attempt on both guests stopped at the enrollment because the harness did not find `/usr/local/bin` under `sudo`; the package was removed and
+the steps were run from the start.
+
+Evidence: the `real/` directory of each guest, and for `RC-UNDO` the `real-undo/` directories.
 
 The same steps except `RC-LEASELOSS` passed in an Ubuntu 22.04 container with the runner of master `c113c52` (before `c13975b`): there the cancel
 took 0.7 s and the center showed it after at most 1.2 s. The server log has no 5xx answer.
@@ -81,6 +88,7 @@ This is the first Phase 3 run on Ubuntu 24.04 in a virtual machine.
 ## Limits
 
 - One run per guest. QEMU without KVM is many times slower than hardware, so the times are upper bounds, not performance figures.
-- No SELinux: Ubuntu does not use it. Rocky 8 and 9 passed earlier VM labs, on trees older than #91, #94 and #95.
+- On Rocky only the steps against the real backend ran. The `/proc` check, the reboot, the mixed versions and the downgrade were not repeated
+  there; Rocky 8 and 9 passed them in earlier VM labs, on trees older than #91, #94 and #95.
 - The credential was made due by moving its expiry on both sides, not by waiting 13 hours.
 - `leaseloss` cut only the guest's traffic to the center. The server itself was never restarted during these runs.

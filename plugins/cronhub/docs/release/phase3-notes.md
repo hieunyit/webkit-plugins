@@ -61,7 +61,7 @@ ticked line means that its linked evidence exists; the limits of that evidence a
 **Required by the checklist:** the server release (deployed and approved), and the owner's word to tag.
 
 **Closed on 2026-12-28:** the `POSTINST` and `Q4` container proofs (the harness was out of date, now 19 of 19 PASS), check (g) with plain
-`hidepid=2` in a VM (#94, #95), the operator cancel with the fixed runner (#91), VM + Phase 3 + the real backend, and the first VM run on
+`hidepid=2` in a VM (#94, #95), the operator cancel with the fixed runner (#91), VM + Phase 3 + the real backend (Ubuntu 22.04, 24.04, Rocky 8, 9), and the first VM run on
 Ubuntu 24.04. Evidence: [phase3-real-backend-2026-12-28.md](../lab/phase3-real-backend-2026-12-28.md) and
 [phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
 
@@ -69,8 +69,8 @@ Ubuntu 24.04. Evidence: [phase3-real-backend-2026-12-28.md](../lab/phase3-real-b
 
 | Gap | State |
 |---|---|
-| Debian 11, 12 and Rocky 8, 9 on the release tree | Not repeated since `93128c7` (containers) and the VM labs of 2026-12-28 and 2026-12-29 (Rocky). PRs #91, #94, #95 and `c13975b` changed the runner after them. The lab host of this check could not reach their mirrors |
-| SELinux with the real backend | Not run: it needs a Rocky VM |
+| Debian 11, 12 on the release tree | Not repeated since `93128c7` (containers). PRs #91, #94, #95 and `c13975b` changed the runner after it. The lab host of this check could not reach the Debian mirrors |
+| Rocky 8, 9 on the release tree | Real backend with SELinux enforcing: done on 2026-12-28. The container proofs, the `/proc` check, reboot, mixed versions and downgrade were not repeated there since the VM labs before #91, #94 and #95 |
 | Debian 11 and 12 in a VM | Never run |
 | Other VM-only items | RHEL 8 `RestrictSUIDSGID`; `SocketGroup=` with a missing group; socket restart with a running task; the 200-run latency gate and catalog parity under the Phase 3 unit; the spool after migration |
 | Two low findings of the 3D review | Start limit of the launcher, and `--undo` during a crash loop: see the operator notes below |

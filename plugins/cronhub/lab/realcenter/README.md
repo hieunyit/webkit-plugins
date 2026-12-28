@@ -16,7 +16,7 @@ relative to `plugins/cronhub/`.
 ```
 export BE_WORK=<scratch dir> VM_WORK=<scratch dir>
 lab/realcenter/backend.sh up
-export DEB_P2=<package of the Phase 2 tree dabe590> DEB_CUR=<package of the tree under test>
+export DEB_P2=<package of the Phase 2 tree dabe590> DEB_CUR=<package of the tree under test>    # .deb, or .rpm for Rocky
 lab/vm/vm.sh up ubuntu2204
 lab/realcenter/run.sh vm ubuntu2204 <results dir>          # steps: p2 up runs cancel renew longrun leaseloss undo
 lab/realcenter/backend.sh down
