@@ -1,5 +1,7 @@
 # ADR: Long runs, overlap policy, root execution, self-approval and managed scripts
 
+> **Superseded 2026-12-28 (no deployments exist):** the server no longer gates on `slots/1`, `long_run/1`, `cancel_signal/1`, `local_overlap/1`, `local_run_as/1` or `catalog_digest/1`. Every current runner advertises them, so the 3 600 s default and the `long_run` / `local_overlap` target refusals, the reply-field gating on those capabilities (`max_run_seconds`, `ceiling_remaining_seconds`, `cancel_requested`, `job_id`) and the digest and `run_as` filtering are gone; a heartbeat without a profile still means one slot. `catalog_root/1`, `root_withheld/1`, `local_schedule/1`, `managed_script/1`, `task_launcher/1`, `catalog_launcher/1` and `memory_max/1` are unchanged. The sections below describe the design as written and keep the compatibility text for the record.
+
 **Status:** Proposed (2026-12-23), design and security review; owner decisions D1–D5 below are binding · **Base:**
 CronHub `e4513b6` (plugin 0.5.0, migrations 00001–00016), Webkit pin `725e3a87eda6` in `go.mod`, Webkit standard
 `origin/master@1bef858` (AGENTS.md, docs/ai/RULES.md) · **Plan:** [plugin-cronhub.md](../plans/plugin-cronhub.md),

@@ -98,7 +98,7 @@ const retentionAge = ledgerRetention + 24*time.Hour
 
 func TestLedgerRetentionDeletesOnlyFinishedOldWithChildren(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	oldDone, _ := h.finishedRun(r, "old-done")
 	recentDone, _ := h.finishedRun(r, "recent-done")
 	justInside, _ := h.finishedRun(r, "just-inside")
@@ -162,7 +162,7 @@ func TestLedgerRetentionDeletesOnlyFinishedOldWithChildren(t *testing.T) {
 
 func TestLedgerRetentionBatchLimit(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	var all []uuid.UUID
 	for _, s := range []string{"a", "b", "c", "d", "e"} {
 		e, _ := h.finishedRun(r, "job-"+s)
@@ -192,8 +192,8 @@ func TestLedgerRetentionBatchLimit(t *testing.T) {
 // One target finished long ago, a sibling target of the same execution has not: the execution stays whole.
 func TestLedgerRetentionKeepsExecutionWithAnUnfinishedSiblingTarget(t *testing.T) {
 	h := newLongRunHarness(t)
-	r1 := h.bind("one", longRunCapability)
-	r2 := h.bind("two", longRunCapability)
+	r1 := h.bind("one")
+	r2 := h.bind("two")
 	job, _ := h.job("fan", ptr(7200), r1.id, r2.id)
 	h.run(job)
 	a, _ := r1.claim()
@@ -215,7 +215,7 @@ func TestLedgerRetentionKeepsExecutionWithAnUnfinishedSiblingTarget(t *testing.T
 // A rerun references its parent: the parent stays while the rerun does, and goes right after it.
 func TestLedgerRetentionParentWaitsForRerun(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	parent, _ := h.finishedRun(r, "parent")
 	h.ageExecution(parent, retentionAge)
 	rerun := uuid.New()
@@ -238,7 +238,7 @@ func TestLedgerRetentionParentWaitsForRerun(t *testing.T) {
 // A sweeper never waits for, or deletes, rows another sweeper holds, and two sweepers never double-delete.
 func TestLedgerRetentionConcurrentSweepers(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	var all []uuid.UUID
 	for i := range 8 {
 		e, _ := h.finishedRun(r, "c"+string(rune('a'+i)))
@@ -303,7 +303,7 @@ func TestLedgerRetentionConcurrentSweepers(t *testing.T) {
 // The job wires the prune in next to the renewal sweep.
 func TestArchiveReconcilePrunesTheLedger(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	e, _ := h.finishedRun(r, "via-job")
 	h.ageExecution(e, retentionAge)
 	if err := h.p.archiveReconcile(context.Background(), module.Job{}); err != nil {
@@ -355,7 +355,7 @@ func (h *longRunHarness) synthetic(job, rev uuid.UUID, n int, status string, cre
 }
 
 func (h *longRunHarness) syntheticBase() (uuid.UUID, uuid.UUID) {
-	return h.job("synthetic", ptr(7200), h.bind("synthetic-runner", longRunCapability).id)
+	return h.job("synthetic", ptr(7200), h.bind("synthetic-runner").id)
 }
 
 func (h *longRunHarness) targetsWithoutAttempt(exec uuid.UUID) (n int) {
@@ -509,7 +509,7 @@ func TestLedgerRetentionKnowsEveryReferencingTable(t *testing.T) {
 // not found.
 func TestLedgerRetentionSkipsAParentAnInFlightRerunHolds(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	parent, _ := h.finishedRun(r, "parent-held")
 	h.ageExecution(parent, retentionAge)
 	tx, err := h.db.Begin(context.Background())

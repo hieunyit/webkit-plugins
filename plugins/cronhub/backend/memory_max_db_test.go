@@ -334,7 +334,7 @@ func TestMemoryMaxInTheLocalGrant(t *testing.T) {
 	}
 
 	// Without memory_max/1 the runner gets no grant for this revision.
-	r.cap = []string{managedScriptCapability, localCapability, longRunCapability}
+	r.cap = []string{managedScriptCapability, localCapability}
 	h.beat(r, scriptProfile(false, "backup"))
 	if code, body := r.send("local_sync", r.base()); code != 200 || string(body["grants"]) != "[]" {
 		t.Fatalf("older runner sync: %d %s", code, body["grants"])

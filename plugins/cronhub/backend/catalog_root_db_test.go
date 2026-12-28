@@ -49,9 +49,9 @@ func rootProfile() *runnerProfile {
 
 func TestCatalogRootFlagIsStored(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("db-1", longRunCapability)
+	r := h.bind("db-1")
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}, {taskRef: taskRef{"other", "1", "standard", "1"}}},
-		[]string{longRunCapability, catalogRootCapability}, rootProfile())
+		[]string{catalogRootCapability}, rootProfile())
 	var stored string
 	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
 	// Only true is stored: the other entry is exactly what a runner before the flag sent.
@@ -66,7 +66,7 @@ func TestCatalogRootFlagIsStored(t *testing.T) {
 		t.Fatalf("duplicate reference with another root mark: %d %v", code, body)
 	}
 	// A heartbeat without the marks (an older runner, or a runner that stepped down) clears them.
-	beatCatalog(t, r, tasksOf(systemCheck), []string{longRunCapability}, nil)
+	beatCatalog(t, r, tasksOf(systemCheck), []string{}, nil)
 	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
 	if bytes.Contains([]byte(stored), []byte("root")) {
 		t.Fatalf("stale root mark: %s", stored)
@@ -130,12 +130,12 @@ func auditFor(h *longRunHarness, action string) []module.AuditEntry {
 // the first start and the incident; old is listed as unreported.
 func TestCatalogRootTargetsFirstStartAndIncident(t *testing.T) {
 	h := newLongRunHarness(t)
-	root := h.bind("root", longRunCapability)
-	plain := h.bind("plain", longRunCapability)
-	old := h.bind("old", longRunCapability)
-	beatCatalog(t, root, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
-	beatCatalog(t, plain, tasksOf(systemCheck), []string{longRunCapability, catalogRootCapability}, rootProfile())
-	beatCatalog(t, old, tasksOf(systemCheck), []string{longRunCapability}, rootProfile())
+	root := h.bind("root")
+	plain := h.bind("plain")
+	old := h.bind("old")
+	beatCatalog(t, root, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{catalogRootCapability}, rootProfile())
+	beatCatalog(t, plain, tasksOf(systemCheck), []string{catalogRootCapability}, rootProfile())
+	beatCatalog(t, old, tasksOf(systemCheck), []string{}, rootProfile())
 
 	job, rev := h.job("check", nil, root.id, plain.id, old.id)
 	body := revisionRead(t, h, job, rev)
@@ -369,8 +369,8 @@ func TestCatalogRootLocalReport(t *testing.T) {
 // is listed as unreported (when it opted in to root) and never also as a root target, and its start records nothing.
 func TestCatalogRootMarkWithoutCapabilityIsIgnored(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("mixed", longRunCapability)
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability}, rootProfile())
+	r := h.bind("mixed")
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{}, rootProfile())
 	var stored string
 	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
 	if bytes.Contains([]byte(stored), []byte("root")) {

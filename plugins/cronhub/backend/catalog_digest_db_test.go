@@ -36,18 +36,18 @@ func storedCatalog(t *testing.T, h *longRunHarness, r *longRunner) string {
 	return stored
 }
 
-func TestCatalogDigestIsStoredOnlyWithTheCapability(t *testing.T) {
+func TestCatalogDigestIsStoredWhateverTheCapabilities(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("digest", longRunCapability)
-	withCaps := []string{longRunCapability, catalogRootCapability, catalogDigestCapability}
+	r := h.bind("digest")
+	withCaps := []string{catalogRootCapability}
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, withCaps, rootProfile())
 	if stored := storedCatalog(t, h, r); !strings.Contains(stored, `"sha256": "`+digestA+`"`) || !strings.Contains(stored, `"root": true`) {
 		t.Fatalf("stored catalog %s", stored)
 	}
-	// The same body without catalog_digest/1 (a runner that stepped down, or a forged digest): stripped, root kept.
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
-	if stored := storedCatalog(t, h, r); strings.Contains(stored, "sha256") || !strings.Contains(stored, `"root": true`) {
-		t.Fatalf("a digest without catalog_digest/1 was stored, or the root mark lost: %s", stored)
+	// Every runner advertises catalog_digest/1, so the capability is not read: the digest is stored next to the root mark.
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestB}}, []string{catalogRootCapability}, rootProfile())
+	if stored := storedCatalog(t, h, r); !strings.Contains(stored, `"sha256": "`+digestB+`"`) || !strings.Contains(stored, `"root": true`) {
+		t.Fatalf("a digest was dropped, or the root mark lost: %s", stored)
 	}
 	// A heartbeat without digests clears them: a target is digested or not, never stale.
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, withCaps, rootProfile())
@@ -125,12 +125,12 @@ func rootNewDigestCount(t *testing.T, h *longRunHarness) int {
 // earlier releases when it did not; a changed executable under the same version is a new key and a new incident.
 func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("digest", longRunCapability)
-	full := []string{longRunCapability, catalogRootCapability, catalogDigestCapability}
+	r := h.bind("digest")
+	full := []string{catalogRootCapability}
 	job, _ := h.job("check", nil, r.id)
 
-	// No digest (a runner without catalog_digest/1): exactly today's reference.
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
+	// No digest (an entry the runner user cannot read): the plain reference.
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{catalogRootCapability}, rootProfile())
 	if ref := startRoot(t, h, r, job); ref != systemCheckCodeRef {
 		t.Fatalf("code_ref without a digest %v", ref)
 	}
@@ -185,10 +185,10 @@ func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 		}
 	}
 
-	// A runner that steps down again goes back to the plain reference, which is already known: no new incident.
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestB}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
+	// An entry the runner can no longer read goes back to the plain reference, which is already known: no new incident.
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{catalogRootCapability}, rootProfile())
 	if ref := startRoot(t, h, r, job); ref != systemCheckCodeRef {
-		t.Fatalf("code_ref after step-down %v", ref)
+		t.Fatalf("code_ref without a digest %v", ref)
 	}
 	if n := rootNewDigestCount(t, h); n != 2 {
 		t.Fatalf("%d incidents after a step down", n)
@@ -205,11 +205,11 @@ func TestCatalogDigestFoldsIntoTheCodeRefAndRaisesANewIncident(t *testing.T) {
 // runner that already started another reference, are new code: the baseline is silent only for a known entry.
 func TestCatalogDigestBaselineIsSilentOnlyForAKnownEntry(t *testing.T) {
 	h := newLongRunHarness(t)
-	known := h.bind("known", longRunCapability)
-	fresh := h.bind("fresh", longRunCapability)
-	full := []string{longRunCapability, catalogRootCapability, catalogDigestCapability}
+	known := h.bind("known")
+	fresh := h.bind("fresh")
+	full := []string{catalogRootCapability}
 	job, _ := h.job("check", nil, known.id, fresh.id)
-	beatCatalog(t, known, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
+	beatCatalog(t, known, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{catalogRootCapability}, rootProfile())
 	startRoot(t, h, known, job)
 	// The new runner never started this entry: its first, digested start alerts.
 	beatCatalog(t, fresh, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, full, rootProfile())
@@ -233,8 +233,8 @@ func TestCatalogDigestBaselineIsSilentOnlyForAKnownEntry(t *testing.T) {
 // A digested entry that is not root records nothing: the digest is only ever part of a root reference.
 func TestCatalogDigestOfANonRootEntryRecordsNothing(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("plain", longRunCapability)
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Digest: digestA}}, []string{longRunCapability, catalogRootCapability, catalogDigestCapability}, rootProfile())
+	r := h.bind("plain")
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Digest: digestA}}, []string{catalogRootCapability}, rootProfile())
 	job, _ := h.job("check", nil, r.id)
 	if ref := startRoot(t, h, r, job); ref != nil {
 		t.Fatalf("code_ref %v", ref)
@@ -296,9 +296,9 @@ func localCaps(extra ...string) []string {
 func TestLocalReportRunAsIsORedWithTheCatalogMark(t *testing.T) {
 	h := newScriptHarness(t)
 	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(14400) }, 200)
-	caps := localCaps(catalogRootCapability, localRunAsCapability)
+	caps := localCaps(catalogRootCapability)
 	r := h.scriptRunner("local", scriptCaps, scriptProfile(true, "backup"))
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, append(caps, catalogDigestCapability), scriptProfile(true, "backup"))
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true, Digest: digestA}}, caps, scriptProfile(true, "backup"))
 	report, _, _ := localCatalog(t, h, r)
 	refs := func() []string {
 		rows, err := h.db.Query(context.Background(), `SELECT code_ref FROM cronhub.root_first_starts WHERE runner_id=$1 ORDER BY code_ref`, r.id)
@@ -363,33 +363,29 @@ func TestLocalReportRunAsIsORedWithTheCatalogMark(t *testing.T) {
 	}
 }
 
-// run_as from a runner that did not advertise local_run_as/1 is ignored (it is not even part of the fingerprint): the
-// catalog decides, as before.
-func TestLocalReportRunAsWithoutTheCapabilityIsIgnored(t *testing.T) {
+// Every runner advertises local_run_as/1, so run_as of a Local report counts whatever the heartbeat capabilities say.
+func TestLocalReportRunAsCountsWhateverTheCapabilities(t *testing.T) {
 	h := newScriptHarness(t)
 	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(14400) }, 200)
 	r := h.scriptRunner("local", scriptCaps, scriptProfile(true, "backup"))
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, localCaps(catalogRootCapability), scriptProfile(true, "backup"))
 	report, _, _ := localCatalog(t, h, r)
-	// Marked root, the report claims "catalog": ignored (no capability), the mark decides, and there is nothing to
-	// disagree with.
-	if code, body := report("catalog", ""); code != 200 || len(auditFor(h.longRunHarness, "cronhub.machine_local_run_as_mismatch")) != 0 {
+	// Marked root, the report claims "catalog": the start still counts as root (OR semantics) and the disagreement is
+	// audited.
+	if code, body := report("catalog", ""); code != 200 || len(auditFor(h.longRunHarness, "cronhub.machine_local_run_as_mismatch")) != 1 {
 		t.Fatalf("report: %d %v", code, body)
 	}
-	if a := h.p.deps.Audit.(*testControlAudit).last(); a.Changes["run_as"] != runAsRoot || a.Changes["code_ref"] != systemCheckCodeRef {
-		t.Fatalf("audit %v", a.Changes)
+	reports := func() map[string]any {
+		e := auditFor(h.longRunHarness, "cronhub.machine_local_report")
+		return e[len(e)-1].Changes
 	}
-	// Not marked, the report claims "root": ignored.
+	if a := reports(); a["run_as"] != runAsRoot || a["code_ref"] != systemCheckCodeRef {
+		t.Fatalf("audit %v", a)
+	}
+	// Not marked, the report claims "root": believed (the audit says root), and it is not a disagreement.
 	beatCatalog(t, r, tasksOf(systemCheck), localCaps(catalogRootCapability), scriptProfile(true, "backup"))
-	var before int
-	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts`, &before)
-	if code, body := report("root", ""); code != 200 {
-		t.Fatalf("report: %d %v", code, body)
-	}
-	var after int
-	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts`, &after)
-	if before != after || h.p.deps.Audit.(*testControlAudit).last().Changes["run_as"] != nil {
-		t.Fatalf("an unauthorised run_as was believed: %d -> %d", before, after)
+	if code, body := report("root", ""); code != 200 || reports()["run_as"] != runAsRoot || len(auditFor(h.longRunHarness, "cronhub.machine_local_run_as_mismatch")) != 1 {
+		t.Fatalf("a reported root run was not believed: %d %v %v", code, body, reports())
 	}
 }
 
@@ -397,7 +393,7 @@ func TestLocalReportRunAsIsValidatedAndNotPartOfTheFingerprint(t *testing.T) {
 	h := newScriptHarness(t)
 	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(14400) }, 200)
 	r := h.scriptRunner("local", scriptCaps, scriptProfile(true, "backup"))
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, localCaps(catalogRootCapability, localRunAsCapability), scriptProfile(true, "backup"))
+	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, localCaps(catalogRootCapability), scriptProfile(true, "backup"))
 	report, job, rev := localCatalog(t, h, r)
 	if code, body := report("backup", ""); code != 422 || !bytes.Contains(body["errors"], []byte("/run_as")) || !bytes.Contains(body["errors"], []byte("not_in_enum")) {
 		t.Fatalf("a foreign account: %d %v", code, body)
@@ -522,12 +518,12 @@ func catalogRead(t *testing.T, h *longRunHarness) []map[string]json.RawMessage {
 	return page.Items
 }
 
-// The catalog read (GET /cronhub/catalog) carries sha256 per entry only while the runner advertises catalog_digest/1
-// now and the stored value has the digest shape; otherwise the member is absent (not null, not empty).
-func TestCatalogReadCarriesTheDigestOnlyWithTheCapability(t *testing.T) {
+// The catalog read (GET /cronhub/catalog) carries sha256 per entry when the stored value has the digest shape; otherwise
+// the member is absent (not null, not empty).
+func TestCatalogReadCarriesTheDigestWhateverTheCapabilities(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("digest-read", longRunCapability)
-	withCaps := []string{longRunCapability, catalogDigestCapability}
+	r := h.bind("digest-read")
+	withCaps := []string{}
 	other := taskRef{"other", "1", "standard", "1"}
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Digest: digestA}, {taskRef: other}}, withCaps, nil)
 	digestOf := func(items []map[string]json.RawMessage, task string) (string, bool) {
@@ -547,18 +543,12 @@ func TestCatalogReadCarriesTheDigestOnlyWithTheCapability(t *testing.T) {
 	if got, ok := digestOf(items, other.TaskID); ok {
 		t.Fatalf("an entry the runner did not digest carries sha256 %q", got)
 	}
-	// The runner steps down (heartbeat without the capability): the digest is gone from the read.
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Digest: digestA}}, []string{longRunCapability}, nil)
+	// A heartbeat without digests clears them from the read.
+	beatCatalog(t, r, tasksOf(systemCheck), []string{}, nil)
 	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
-		t.Fatalf("sha256 %q read without catalog_digest/1", got)
+		t.Fatalf("sha256 %q read after a heartbeat without digests", got)
 	}
-	// A well-formed digest stored next to capabilities without catalog_digest/1 (the heartbeat never writes this) is not served.
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities=$2, catalog=$3::jsonb WHERE runner_id=$1`, r.id, []string{longRunCapability},
-		`[{"task_id":"system-check","task_version":"1","policy_id":"standard","policy_version":"1","sha256":"`+digestA+`"}]`)
-	if got, ok := digestOf(catalogRead(t, h), systemCheck.TaskID); ok {
-		t.Fatalf("sha256 %q served without catalog_digest/1 in the capabilities", got)
-	}
-	// A stored value of the wrong shape is never served, even with the capability: too short, too long, not hex,
+	// A stored value of the wrong shape is never served: too short, too long, not hex,
 	// uppercase, a non-hex character inside 64, and a trailing newline.
 	for _, bad := range []string{"NOT-HEX", "abc", digestA + "a", strings.ToUpper(digestA), digestA[:63] + "g", digestA[:63] + "\n"} {
 		blob, _ := json.Marshal([]map[string]string{{"task_id": "system-check", "task_version": "1", "policy_id": "standard", "policy_version": "1", "sha256": bad}})

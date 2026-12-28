@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"encoding/json"
 	"strconv"
 	"testing"
 
@@ -22,7 +21,7 @@ func (r *longRunner) cancelRequested(m machineMessage) (field, canceled string) 
 // revocation and an expired lease answer canceled with cancel_requested false.
 func TestCheckCancelRequestedOnlyForOperatorCancel(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("signal", longRunCapability, cancelSignalCapability)
+	r := h.bind("signal")
 	expect := func(m machineMessage, field, canceled string) {
 		t.Helper()
 		if f, c := r.cancelRequested(m); f != field || c != canceled {
@@ -52,7 +51,7 @@ func TestCheckCancelRequestedOnlyForOperatorCancel(t *testing.T) {
 
 	// revoked (archive): canceled but not an operator cancel
 	// (one slot per runner: each case below binds its own)
-	r = h.bind("signal-revoked", longRunCapability, cancelSignalCapability)
+	r = h.bind("signal-revoked")
 	jobRev, _ := h.job("revoked", ptr(3600), r.id)
 	h.run(jobRev)
 	b, _ := r.claim()
@@ -65,7 +64,7 @@ func TestCheckCancelRequestedOnlyForOperatorCancel(t *testing.T) {
 	}
 
 	// expired lease: canceled but not an operator cancel
-	r = h.bind("signal-expired", longRunCapability, cancelSignalCapability)
+	r = h.bind("signal-expired")
 	jobExp, _ := h.job("expired", ptr(3600), r.id)
 	h.run(jobExp)
 	c, _ := r.claim()
@@ -74,7 +73,7 @@ func TestCheckCancelRequestedOnlyForOperatorCancel(t *testing.T) {
 	expect(*c, "false", "true")
 
 	// a start is never given the member
-	r = h.bind("signal-start", longRunCapability, cancelSignalCapability)
+	r = h.bind("signal-start")
 	jobStart, _ := h.job("start", ptr(3600), r.id)
 	h.run(jobStart)
 	d, _ := r.claim()
@@ -83,13 +82,13 @@ func TestCheckCancelRequestedOnlyForOperatorCancel(t *testing.T) {
 	}
 }
 
-// A runner that does not advertise cancel_signal/1 gets exactly the replies it had before: it decodes them
-// strictly (DisallowUnknownFields) and would refuse an unknown member.
-func TestCheckCancelRequestedGatedByCapability(t *testing.T) {
+// Every runner advertises cancel_signal/1, so check answers always carry cancel_requested, whatever the heartbeat
+// capabilities say (a heartbeat without them is answered as if they were there).
+func TestCheckAlwaysCarriesCancelRequested(t *testing.T) {
 	h := newLongRunHarness(t)
-	for name, caps := range map[string][]string{"none": nil, "long_run": {longRunCapability}} {
-		r := h.bind("old-"+name, caps...)
-		job, _ := h.job("gate-"+name, ptr(3600), r.id)
+	for name, caps := range map[string][]string{"none": nil, "plain": {"future/1"}} {
+		r := h.bind("any-"+name, caps...)
+		job, _ := h.job("always-"+name, ptr(3600), r.id)
 		h.run(job)
 		a, _ := r.claim()
 		r.start(*a)
@@ -100,8 +99,8 @@ func TestCheckCancelRequestedGatedByCapability(t *testing.T) {
 			if code != 200 {
 				t.Fatal(code)
 			}
-			if _, has := body["cancel_requested"]; has {
-				t.Fatalf("%s: check answered cancel_requested to a runner without cancel_signal/1: %v", name, body)
+			if string(body["cancel_requested"]) != strconv.FormatBool(step == 1) {
+				t.Fatalf("%s step %d: cancel_requested=%s", name, step, body["cancel_requested"])
 			}
 			if string(body["canceled"]) != strconv.FormatBool(step == 1) {
 				t.Fatalf("%s step %d: canceled=%s", name, step, body["canceled"])
@@ -114,9 +113,8 @@ func TestCheckCancelRequestedGatedByCapability(t *testing.T) {
 		if code != 200 {
 			t.Fatal(code)
 		}
-		if _, has := items[0]["cancel_requested"]; has {
-			var raw map[string]json.RawMessage = items[0]
-			t.Fatalf("%s: batched check answered cancel_requested: %v", name, raw)
+		if string(items[0]["cancel_requested"]) != "true" {
+			t.Fatalf("%s: batched check cancel_requested=%s", name, items[0]["cancel_requested"])
 		}
 	}
 }

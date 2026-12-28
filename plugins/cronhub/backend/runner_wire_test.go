@@ -49,7 +49,7 @@ func TestMachineMessageDecodesTheRunnerBodies(t *testing.T) {
 // is what makes a 0.6 runner step down to the older heartbeat. The real handler is asked, not a copy of its answer.
 func TestUnknownHeartbeatFieldIsAnUnknownFieldRefusal(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("strict-heartbeat", slotsCapability)
+	r := h.bind("strict-heartbeat")
 	body := `{"protocol_version":1,"runner_id":"` + r.id.String() + `","scope_id":"` + h.scope.String() + `","environment":"test","tasks":[],"profile":{"slots":1},"bogus":1}`
 	req := httptest.NewRequest("POST", "/", bytes.NewReader([]byte(body)))
 	req.Header.Set("Content-Type", "application/json")
