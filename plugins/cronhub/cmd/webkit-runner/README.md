@@ -1,5 +1,7 @@
 # CronHub Linux runner
 
+**English** · [Tiếng Việt](README.vi.md)
+
 The runner requires a Webkit host with CronHub machine routes enabled and a
 dedicated service-account binding for this runner. It connects directly to
 the configured HTTPS origin with TLS 1.3 and mutual TLS after enrollment.

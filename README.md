@@ -1,5 +1,7 @@
 # Webkit Plugins
 
+**English** · [Tiếng Việt](README.vi.md)
+
 This repository hosts first-party Webkit plugins. Each plugin has an isolated
 directory under `plugins/`; shared CI and integration tooling stays at the
 repository root.
