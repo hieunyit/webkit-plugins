@@ -22,14 +22,21 @@ var jobRevisionColumns = `r.id,r.job_id,r.revision_number,r.catalog_id,r.catalog
 
 // rootTargetColumns say, for a catalog revision, which targets would run its entry as root (managed-scripts.md 4.3):
 // root_target_ids are the targets whose last heartbeat advertised the entry with root true, root_unreported_target_ids
-// the targets that opted in to root (profile.root) but run a runner too old to report root catalog entries
-// (no catalog_root/1), so the badge cannot be trusted for them. Both are null for a script revision, whose run_as says
-// it. They read the bindings as they are now: advisory, like profile.root, because the runner holds runner.json.
+// the targets that may run it as root without saying so (rootUnreportedSQL), so the badge cannot be trusted for them.
+// Both are null for a script revision, whose run_as says it. They read the bindings as they are now: advisory, like
+// profile.root, because the runner holds runner.json.
 const rootTargetColumns = `CASE WHEN r.task_kind='` + taskKindCatalog + `' THEN (SELECT coalesce(array_agg(b.runner_id ORDER BY b.runner_id),'{}')
    FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND ` + catalogRootSQL + `) END AS root_target_ids,
  CASE WHEN r.task_kind='` + taskKindCatalog + `' THEN (SELECT coalesce(array_agg(b.runner_id ORDER BY b.runner_id),'{}')
-   FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND b.profile @> '{"root":true}'::jsonb
-   AND NOT b.capabilities @> ARRAY['` + catalogRootCapability + `']) END AS root_unreported_target_ids`
+   FROM cronhub.runner_bindings b WHERE b.runner_id=ANY(r.target_ids) AND ` + rootUnreportedSQL + `) END AS root_unreported_target_ids`
+
+// rootUnreportedSQL holds when the binding b has the profile member root, true or false, and no catalog_root/1. A runner
+// sends the member only on a machine that opted in to managed scripts or root. Its value says whether root scripts are
+// offered now, not whether root is opted in: it is false while the root working directory is refused, and root catalog
+// entries stay advertised then, so an older runner can send an unmarked uid 0 entry with root false. Every current
+// runner sends catalog_root/1 with its profile, with or without root entries, unless it stepped down for an older
+// server. An older scripts-only machine is therefore listed too: nothing it sends tells it apart.
+const rootUnreportedSQL = `b.profile ? 'root' AND NOT b.capabilities @> ARRAY['` + catalogRootCapability + `']`
 
 const revisionStateExpr = `(CASE WHEN pub.revision_id IS NOT NULL THEN 'published' WHEN a.decision='approve' THEN 'approved'
       WHEN a.decision='reject' THEN 'rejected' WHEN sub.revision_id IS NOT NULL THEN 'submitted' ELSE 'draft' END)`
@@ -46,7 +53,7 @@ const jobRevisionJoins = `cronhub.job_revisions r
 // its own permission (D5). script is null for a catalog revision.
 const revisionScriptColumns = `r.task_kind,r.script_version_id,encode(r.script_digest,'hex') AS script_digest,r.run_as,r.arguments,
  CASE WHEN r.script_version_id IS NOT NULL THEN jsonb_build_object('script_id',sv_s.id,'slug',sv_s.slug,'name',sv_s.name,
-   'version_number',sv.version_number,'interpreter',sv.interpreter,'parameters',sv.parameters,
+   'version_number',sv.version_number,'version_created_by',sv.created_by,'interpreter',sv.interpreter,'parameters',sv.parameters,
    'archived',sv_s.archived_at IS NOT NULL,'revoked',EXISTS(SELECT FROM cronhub.script_version_revocations rv WHERE rv.script_version_id=sv.id)) END AS script`
 
 const revisionScriptJoins = `LEFT JOIN cronhub.script_versions sv ON sv.id=r.script_version_id LEFT JOIN cronhub.scripts sv_s ON sv_s.id=sv.script_id`

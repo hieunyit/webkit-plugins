@@ -1,5 +1,7 @@
 # Webkit Plugins
 
+**English** · [Tiếng Việt](README.vi.md)
+
 This repository hosts first-party Webkit plugins. Each plugin has an isolated
 directory under `plugins/`; shared CI and integration tooling stays at the
 repository root.
@@ -59,8 +61,7 @@ catalog holds harmless `/usr/bin/dash -c ...` tasks. It then runs the Playwright
 
 The suite is one serial scenario (workers: 1, files run in order): admin sign-in with MFA and elevation; a user sees
 only their own service accounts; runner registration through the UI, one-time enrollment token, mTLS enrollment and
-heartbeat with the advertised catalog; job creation, refused self-approval (`409 self_action_forbidden`), approval and
-publishing by a second user, manual vs central mode; a run executed by the runner with its redacted output, the log
+heartbeat with the advertised catalog; job creation, approval and publishing by a second user, a self-approved revision labelled as such, manual vs central mode; a run executed by the runner with its redacted output, the log
 permission check and the separate download permission; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
 an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
 (`tests/99-plan-gaps.spec.ts`). The Local mode case enables the workspace opt-in, creates and publishes a Local job, and waits for the runner to take the schedule and to confirm a pause. Users, roles, the workspace group and service
@@ -152,5 +153,5 @@ go test -race -p 1 ./backend/...
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
 - Lists are capped at 500 rows without pagination.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
-- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `cab6066` (master after PR #183 per-job lease `module.JobHandler.Lease` and PR #184 two-transaction machine request with migration `202612291000`, on top of PR #178 Redis stream entry release backoff, #171 jobs tick alignment and Redis dispatch claim takeover, #175 `module.NoReplayStore()`, #176 machine-auth DB cost); the harness checks out the same commit.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `v1.0.0` (commit `487f7e9`), the first release; it includes per-job leases (`module.JobHandler.Lease`, PR #183), the two-transaction machine request (PR #184, migration `202612291000`) and `module.NoReplayStore()` (#175). The harness checks out the same tag.
 - End-to-end coverage (UI to runner) is in `scripts/e2e.sh`; see "End-to-end tests" above for what it covers and the plan items still open.

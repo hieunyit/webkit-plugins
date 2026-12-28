@@ -15,6 +15,8 @@ import { useScopeId } from '../lib/scope';
 const OFFLINE_CHOICES = [0, 3600, 7200, 14400];
 // Largest run maximum a revision may ask for, in seconds: 1 h up to the platform limit of 6 h (the default).
 const RUN_CAP_CHOICES = [3600, 7200, 10800, 14400, 21600];
+// The self_approval choices, from the loosest to the strictest.
+const APPROVAL_CHOICES = ['allowed', 'forbidden_privileged', 'forbidden'] as const;
 
 export default function SettingsTab() {
   const { t } = useTranslation('cronhub');
@@ -26,6 +28,7 @@ export default function SettingsTab() {
   const [choice, setChoice] = useState('');
   const [offline, setOffline] = useState('');
   const [runCap, setRunCap] = useState('');
+  const [approval, setApproval] = useState('');
   const settings = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'settings', scopeId],
     enabled: !!scopeId,
@@ -39,6 +42,20 @@ export default function SettingsTab() {
   const choices = uniqueTaskPolicies(catalog.data ?? []);
   const current = choices.find((x) => taskPolicyKey(x) === choice) ?? choices[0];
   const data = settings.data;
+  const approvalNow = data?.self_approval ?? 'allowed';
+  const approvalNext = APPROVAL_CHOICES.find((value) => value === approval) ?? approvalNow;
+  // Spelled out key by key so check:i18n sees every one.
+  const approvalName = {
+    allowed: t('settings.approvalOption_allowed'),
+    forbidden_privileged: t('settings.approvalOption_forbidden_privileged'),
+    forbidden: t('settings.approvalOption_forbidden'),
+  };
+  const approvalHelp = {
+    allowed: t('settings.approvalHelp_allowed'),
+    forbidden_privileged: t('settings.approvalHelp_forbidden_privileged'),
+    forbidden: t('settings.approvalHelp_forbidden'),
+  };
+  const loosens = APPROVAL_CHOICES.indexOf(approvalNext) < APPROVAL_CHOICES.indexOf(approvalNow);
   return (
     <DataRegion isLoading={settings.isLoading} error={settings.error} isEmpty={false} onRetry={() => void settings.refetch()}>
       {data && (
@@ -162,6 +179,49 @@ export default function SettingsTab() {
               </>
             )}
             <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.runCapHint')}</p>
+            <h3 className="pt-2 font-medium">{t('settings.approvalTitle')}</h3>
+            <p>{t('settings.approvalCurrent', { value: approvalName[approvalNow] })}</p>
+            <dl className="space-y-1 text-sm">
+              {APPROVAL_CHOICES.map((value) => (
+                <div key={value}>
+                  <dt className="font-medium">{approvalName[value]}</dt>
+                  <dd className="text-[var(--wk-muted-fg)]">{approvalHelp[value]}</dd>
+                </div>
+              ))}
+            </dl>
+            {can.manage && (
+              <>
+                <Select aria-label={t('settings.approvalChoice')} value={approvalNext} onChange={(e) => setApproval(e.target.value)}>
+                  {APPROVAL_CHOICES.map((value) => <option key={value} value={value}>{approvalName[value]}</option>)}
+                </Select>
+                <Button
+                  disabledReason={!data.catalog_id ? t('settings.needCatalog') : approvalNext === approvalNow ? t('settings.approvalUnchanged') : undefined}
+                  onClick={() => data.catalog_id && data.catalog_version && data.policy_id && data.policy_version && setSpec({
+                    title: t('settings.approvalApplyTitle'),
+                    target: [
+                      t('settings.currentLine', { value: approvalName[approvalNow] }),
+                      t('settings.newLine', { value: approvalName[approvalNext] }),
+                      approvalHelp[approvalNext],
+                      ...(loosens ? [t('settings.approvalLoosened')] : []),
+                    ],
+                    confirmLabel: t('settings.applyApproval'),
+                    danger: loosens,
+                    confirm: true,
+                    build: (reason) => ({
+                      kind: 'updateSettings',
+                      version: data.version,
+                      body: {
+                        catalog_id: data.catalog_id ?? '', catalog_version: data.catalog_version ?? '', policy_id: data.policy_id ?? '', policy_version: data.policy_version ?? '',
+                        self_approval: approvalNext, reason,
+                      },
+                    }),
+                  })}
+                >
+                  {t('settings.applyApproval')}
+                </Button>
+              </>
+            )}
+            <p className="text-sm text-[var(--wk-muted-fg)]">{t('settings.approvalNote')}</p>
             <ActionDialog spec={spec} onClose={() => setSpec(null)} />
           </CardContent>
         </Card>

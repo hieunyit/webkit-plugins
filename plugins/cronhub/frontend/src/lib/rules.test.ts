@@ -1,5 +1,5 @@
 /// <reference types="vitest/globals" />
-import { canAcknowledgeIncident, canCancelAttempt, canReconcileAttempt, canResolveIncident, canRunJob, reconcileOutcomesFor, runnerActionsFor } from './rules';
+import { canAcknowledgeIncident, canCancelAttempt, canReconcileAttempt, canResolveIncident, canRunJob, reconcileOutcomesFor, runnerActionsFor, approvalBlocked } from './rules';
 
 describe('attempt rules', () => {
   it.each([['queued', true], ['claimed', true], ['running', true], ['cancel_requested', false], ['unknown', false], ['succeeded', false], ['cancelled', false]])('cancel on %s is %s', (status, ok) => {
@@ -32,4 +32,21 @@ describe('runner action rules', () => {
 describe('incident rules', () => {
   it.each([['open', true], ['acknowledged', false], ['resolved', false]])('acknowledge on %s is %s', (status, ok) => expect(canAcknowledgeIncident(status)).toBe(ok));
   it.each([['open', true], ['acknowledged', true], ['resolved', false]])('resolve on %s is %s', (status, ok) => expect(canResolveIncident(status)).toBe(ok));
+});
+
+describe('approvalBlocked', () => {
+  const script = { task_kind: 'script' as const, created_by: 'author', script: { version_created_by: 'writer' } as never, root_target_ids: null, root_unreported_target_ids: null };
+  it('refuses the revision author and the script version author of a script', () => {
+    for (const setting of ['forbidden_privileged', 'forbidden'] as const) {
+      expect(approvalBlocked(setting, script, 'author')).toBe(true);
+      expect(approvalBlocked(setting, script, 'writer')).toBe(true);
+      expect(approvalBlocked(setting, script, 'other')).toBe(false);
+    }
+  });
+  it('leaves the decision to the server while the setting, the revision or the user is unknown, and allows by default', () => {
+    expect(approvalBlocked(undefined, script, 'author')).toBe(false);
+    expect(approvalBlocked('allowed', script, 'author')).toBe(false);
+    expect(approvalBlocked('forbidden', undefined, 'author')).toBe(false);
+    expect(approvalBlocked('forbidden', script, undefined)).toBe(false);
+  });
 });

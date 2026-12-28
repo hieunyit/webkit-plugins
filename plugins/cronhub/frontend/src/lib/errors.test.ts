@@ -23,6 +23,10 @@ describe('describeCronHubError', () => {
     expect(describeCronHubError(apiError(403, 'reauthentication_required'), t)).toBe('cronhub:errors.reauthRequired');
   });
 
+  it('explains a refusal for want of an independent approver', () => {
+    expect(describeCronHubError(apiError(409, 'independent_approval_required'), t)).toBe('cronhub:errors.independentApproval');
+  });
+
   it('gives self-approval and key reuse their own advice', () => {
     expect(describeCronHubError(apiError(409, 'self_action_forbidden'), t)).toBe('cronhub:errors.selfAction');
     expect(describeCronHubError(apiError(422, 'idempotency_key_reused'), t)).toBe('cronhub:errors.idempotencyReused');
