@@ -453,7 +453,7 @@ func TestReexecAsOwnerDrainArgsAndExitCodes(t *testing.T) {
 	cases := []struct {
 		status int
 		want   error
-	}{{0, nil}, {exitDrainPending, errDrainPending}, {exitDrainUnsupported, errDrainUnsupported}}
+	}{{0, nil}, {exitDrainPending, errDrainPending}}
 	for _, tc := range cases {
 		status = tc.status
 		err := reexecAsOwner(context.Background(), testRunner, "drain", "/c.json", &token, &tokenFile, &wait, &timeout, nil)

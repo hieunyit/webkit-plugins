@@ -766,23 +766,6 @@ func TestACorruptRecordIsSetAsideAndRunsContinue(t *testing.T) {
 	r.wait()
 }
 
-func TestLeftoverTempFilesDoNotBlockTheMigration(t *testing.T) {
-	state := &stateStore{dir: t.TempDir()}
-	legacy := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
-	if err := state.write(attemptFile, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(state.dir, attemptsDir), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(state.dir, attemptsDir, ".runner-write-123"), []byte("x"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.migrateLegacyAttempt(); err != nil {
-		t.Fatalf("an interrupted write blocked the migration: %v", err)
-	}
-}
-
 func TestRunnerHoldsStateReadsTheLockTable(t *testing.T) {
 	dir := t.TempDir()
 	if runnerHoldsState(dir) {
@@ -806,38 +789,6 @@ func TestRunnerHoldsStateReadsTheLockTable(t *testing.T) {
 	if runnerHoldsState(dir) {
 		t.Fatal("a released lock was still seen")
 	}
-}
-
-func TestDrainMarkerMustNameTheLockHolder(t *testing.T) {
-	dir := t.TempDir()
-	if drainCapable(dir) {
-		t.Fatal("no marker")
-	}
-	file, err := os.OpenFile(filepath.Join(dir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	if err := writeDrainMarker(dir); err != nil {
-		t.Fatal(err)
-	}
-	if drainCapable(dir) {
-		t.Fatal("a marker without a lock holder was accepted")
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
-	}
-	if !drainCapable(dir) {
-		t.Fatal("this process holds the lock and wrote the marker")
-	}
-	// A marker of another PID (a crashed 0.6 runner, then an older runner holding the lock) means nothing.
-	if err := os.WriteFile(filepath.Join(dir, drainMarker), []byte("2147483646\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if drainCapable(dir) {
-		t.Fatal("a marker of another process was accepted")
-	}
-	removeDrainMarker(dir)
 }
 
 func TestParseLockHolderMatchesDeviceInodeAndKind(t *testing.T) {
@@ -888,7 +839,7 @@ func TestAnActiveAttemptIsNeverSetAsideOrStartedTwice(t *testing.T) {
 
 func TestDrainStopsClaimingWaitsForTheRunAndExitsClean(t *testing.T) {
 	f := &fakeCentral{t: t, offers: []assignment{offerN(1), offerN(2)}}
-	r, state, gate := slotRunner(t, f, executionConfig{CentralSlots: 2})
+	r, _, gate := slotRunner(t, f, executionConfig{CentralSlots: 2})
 	r.config.PollSeconds = 30 // only events move the loop in this test
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -921,9 +872,6 @@ func TestDrainStopsClaimingWaitsForTheRunAndExitsClean(t *testing.T) {
 	f.mu.Unlock()
 	if reported != 1 {
 		t.Fatalf("%d results reported", reported)
-	}
-	if _, err := os.Stat(filepath.Join(state.dir, attemptsDir)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a clean drain must leave no attempts/ directory: %v", err)
 	}
 }
 
@@ -970,12 +918,6 @@ func TestDrainWithARecordLeftIsNotDrained(t *testing.T) {
 	if r.drained() {
 		t.Fatal("drained with an unreported attempt")
 	}
-	if err := state.removeEmptyAttemptsDir(); err != nil {
-		t.Fatal(err)
-	}
-	if n := spooled(t, state); n != 1 {
-		t.Fatal("removeEmptyAttemptsDir removed a record")
-	}
 }
 
 func TestDrainCommand(t *testing.T) {
@@ -993,7 +935,6 @@ func TestDrainCommand(t *testing.T) {
 	deps := drainDeps{
 		now:     time.Now,
 		running: func(string) bool { return alive },
-		capable: func(string) bool { return true },
 		sleep: func(context.Context, time.Duration) error {
 			polls++
 			if polls == 3 {
@@ -1035,24 +976,6 @@ func TestDrainCommand(t *testing.T) {
 	if err := runDrain(t.Context(), dir, true, 5*time.Minute, &out, deps); !errors.Is(err, errDrainPending) || !strings.Contains(out.String(), "timed out") {
 		t.Fatalf("timeout: %v\n%s", err, out.String())
 	}
-	// An older runner (no drain) in flight: nothing is asked of it, the answer is exit status 5.
-	if err := os.WriteFile(record, []byte("{}"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.Remove(filepath.Join(dir, drainFile))
-	old := deps
-	old.capable = func(string) bool { return false }
-	out.Reset()
-	if err := runDrain(t.Context(), dir, true, -1, &out, old); !errors.Is(err, errDrainUnsupported) || !strings.Contains(out.String(), "predates drain") {
-		t.Fatalf("older runner: %v\n%s", err, out.String())
-	}
-	if _, err := os.Stat(filepath.Join(dir, drainFile)); err == nil {
-		t.Fatal("a drain file was created for a runner that cannot drain")
-	}
-	// The probe is allowed against it, and exits 5 (not 4) while attempts are in flight.
-	if err := runDrain(t.Context(), dir, true, 0, &out, old); !errors.Is(err, errDrainUnsupported) {
-		t.Fatalf("probe of an older runner: %v", err)
-	}
 	// A runner that is not running cannot report: waiting would never end.
 	deps.running = func(string) bool { return false }
 	out.Reset()
@@ -1082,7 +1005,6 @@ func TestDrainWaitsForTheProcessToExit(t *testing.T) {
 	polls := 0
 	deps := drainDeps{
 		now:     time.Now,
-		capable: func(string) bool { return true },
 		running: func(string) bool { return polls < 3 },
 		sleep:   func(context.Context, time.Duration) error { polls++; return nil },
 	}
@@ -1101,90 +1023,6 @@ func TestDrainWaitsForTheProcessToExit(t *testing.T) {
 	deps.now = func() time.Time { clock = clock.Add(time.Minute); return clock }
 	if err := runDrain(t.Context(), dir, true, 5*time.Minute, &out, deps); !errors.Is(err, errDrainPending) {
 		t.Fatalf("a process that never exits: %v", err)
-	}
-}
-
-func TestLegacyAttemptRecordMovesIntoAttemptsAndIsResolved(t *testing.T) {
-	f := &fakeCentral{t: t}
-	r, state, _ := slotRunner(t, f, executionConfig{})
-	record := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
-	if err := state.write(attemptFile, &record); err != nil {
-		t.Fatal(err)
-	}
-	original, _ := os.ReadFile(filepath.Join(state.dir, attemptFile))
-	if err := state.migrateLegacyAttempt(); err != nil {
-		t.Fatal(err)
-	}
-	moved, err := os.ReadFile(filepath.Join(state.dir, attemptsDir, attemptN(1).AttemptID+".json"))
-	if err != nil || !bytes.Equal(original, moved) {
-		t.Fatalf("the record must move with the same content: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the legacy file is still there")
-	}
-	// It is an attempt without a result and without a worker: recorded as unknown, reported, removed. No task runs.
-	r.runTask = func(context.Context, task, int, []*regexp.Regexp) outcome {
-		t.Error("a task was started")
-		return outcome{}
-	}
-	r.mustCycle(t, t.Context())
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.results) != 1 || f.results[0].Status != "unknown" || spooled(t, state) != 0 {
-		t.Fatalf("results %+v, records %d", f.results, spooled(t, state))
-	}
-}
-
-func TestStartRefusesALegacyRecordBesideNewOnes(t *testing.T) {
-	state := &stateStore{dir: t.TempDir()}
-	legacy := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
-	if err := state.write(attemptFile, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	other := attemptRecord{Offer: offerN(2), StartEventID: attemptN(9).AttemptID}
-	if err := state.writeAttempt(&other); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.migrateLegacyAttempt(); err == nil || !strings.Contains(err.Error(), "both") {
-		t.Fatalf("a runner started with both layouts: %v", err)
-	}
-	if _, err := state.readAttempts(testBinding()); err == nil {
-		t.Fatal("records were read from a state that is both old and new")
-	}
-	// An empty attempts/ beside a legacy file is fine (a drained new runner leaves none; an older one never made it).
-	if err := os.Remove(filepath.Join(state.dir, attemptsDir, attemptN(2).AttemptID+".json")); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.migrateLegacyAttempt(); err != nil {
-		t.Fatalf("an empty attempts/ must not block the migration: %v", err)
-	}
-}
-
-func TestCleanDrainLeavesTheStateAnOlderReleaseCanRead(t *testing.T) {
-	// The downgrade rule of the README: only a drained state is safe, because attempts/ is gone and no record is
-	// left in a layout the older runner does not know.
-	f := &fakeCentral{t: t, offers: []assignment{offerN(1)}}
-	r, state, gate := slotRunner(t, f, executionConfig{})
-	r.mustCycle(t, t.Context())
-	gate.waitStarted(t)
-	gate.finish(1, outcome{status: "succeeded"})
-	r.wait()
-	r.mustCycle(t, t.Context()) // reports and clears the record
-	r.beginDrain("test")
-	if !r.drained() {
-		t.Fatal("not drained")
-	}
-	if err := r.finishDrain(); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(state.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if e.Name() == attemptsDir || e.Name() == attemptFile {
-			t.Fatalf("%s left behind by a clean drain", e.Name())
-		}
 	}
 }
 

@@ -267,7 +267,6 @@ var exitCodes = []struct {
 }{
 	{errReenrollRequired, exitReenrollRequired},
 	{errDrainPending, exitDrainPending},
-	{errDrainUnsupported, exitDrainUnsupported},
 	{errBusReachableAtStart, exitBusReachableAtStart},
 	{errBusReachable, exitBusReachable},
 	{errCatalogInProcessWithoutSetuid, exitCatalogModel},

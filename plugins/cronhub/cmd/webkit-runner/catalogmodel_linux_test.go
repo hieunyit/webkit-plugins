@@ -117,7 +117,7 @@ func TestStatusHasCap(t *testing.T) {
 // Status 8 is distinct from every other exit status and is not restarted by systemd: a restart gets the same
 // capability set.
 func TestCatalogModelExitStatusIsNotRestarted(t *testing.T) {
-	for _, other := range []int{1, exitReenrollRequired, exitDrainPending, exitDrainUnsupported, exitBusReachable, exitBusReachableAtStart} {
+	for _, other := range []int{1, exitReenrollRequired, exitDrainPending, exitBusReachable, exitBusReachableAtStart} {
 		if other == exitCatalogModel {
 			t.Fatalf("exit status %d is already used", other)
 		}
@@ -141,7 +141,6 @@ func TestExitStatusMapping(t *testing.T) {
 		fmt.Errorf("start: %w", errCatalogInProcessWithoutSetuid): exitCatalogModel,
 		fmt.Errorf("x: %w", errReenrollRequired):                  exitReenrollRequired,
 		errDrainPending:                                           exitDrainPending,
-		errDrainUnsupported:                                       exitDrainUnsupported,
 		errBusReachableAtStart:                                    exitBusReachableAtStart,
 		errBusReachable:                                           exitBusReachable,
 	} {

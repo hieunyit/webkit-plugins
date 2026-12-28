@@ -181,15 +181,6 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 		return err
 	}
 	defer state.lock.Close()
-	if args[0] == "run" {
-		// Announced right after the lock is taken (so the startup window never looks like a runner before 0.6) and
-		// removed before the lock is released, after everything else has ended (deferred calls run in reverse).
-		if err := writeDrainMarker(cfg.StateDir); err != nil {
-			return err
-		}
-		defer removeDrainMarker(cfg.StateDir)
-	}
-
 	if args[0] == "enroll" {
 		value, err := readEnrollmentToken(*token, *tokenFile, input)
 		if err != nil {
@@ -227,10 +218,6 @@ func runCLI(ctx context.Context, args []string, input io.Reader) error {
 	defer stopForBus(nil)
 	go guardBus(ctx, busCheckInterval, busEndpoints, dialUnixEndpoint, stopForBus)
 	if err := checkUnitLimits(cfg, os.ReadFile); err != nil {
-		return err
-	}
-	// Records of an earlier release move into attempts/ now, so a state that cannot be migrated stops the start.
-	if err := state.migrateLegacyAttempt(); err != nil {
 		return err
 	}
 	// A drain asked for before this start has done its job (the process that drained is gone).

@@ -359,16 +359,10 @@ sudo systemctl start webkit-runner
 | `webkit-runner drain` | Tạo file drain rồi trả về (mã thoát 0). |
 | `webkit-runner drain --wait` | Tạo file và chờ, không giới hạn, tới khi hết bản ghi attempt và lượt Local. |
 | `webkit-runner drain --wait --timeout 5m` | Như trên, tối đa 5 phút; mã thoát 4 nếu còn attempt. |
-| `webkit-runner drain --wait --timeout 0` | Không yêu cầu gì: chỉ báo cáo và thoát 0 (không có gì đang chạy), 4 (có attempt đang chạy, runner drain được) hoặc 5 (có attempt đang chạy trong runner trước 0.6, không drain được). |
+| `webkit-runner drain --wait --timeout 0` | Không yêu cầu gì: chỉ báo cáo và thoát 0 (không có gì đang chạy) hoặc 4 (có attempt đang chạy). |
 
 `drain --wait` trả về khi các bản ghi đã hết **và** process runner đã thoát (nó đọc khoá của thư mục
 trạng thái), nên lần cài tiếp theo không bao giờ thay file thực thi dưới một runner còn đang tắt.
-
-**Lần nâng cấp đầu tiên từ 0.5.** Runner 0.5 không biết file drain, và `SIGUSR1` giết nó (các lượt chạy thành
-`unknown`): không bao giờ gửi tín hiệu đó cho runner cũ hơn 0.6. `drain` từ chối yêu cầu runner như vậy (mã thoát 5, không
-ghi gì). Thay vào đó, chờ tới khi `webkit-runner drain --wait --timeout 0` thoát 0 rồi chạy `systemctl restart
-webkit-runner`. Runner 0.5 có khoảng trống giữa các attempt (lần dò có thể thoát 0 ngay trước khi nó nhận việc kế tiếp), nên
-hãy tạm dừng các job của máy trước, hoặc chấp nhận một attempt có thể thành `unknown`. Từ 0.6 trở đi dùng cách drain ở trên.
 
 Nếu runner không chạy mà còn bản ghi, `drain --wait` báo như vậy và thoát
 4 thay vì chờ: hãy khởi động runner để nó báo các bản ghi đó. Runner khi khởi động
@@ -385,10 +379,9 @@ Script sau cài đặt của gói ([packaging/postinst](packaging/postinst)) là
 2. `systemctl try-restart cronhub-task-launcher.service` (không cần drain).
 3. Chuyển sang Phase 2 (xem dưới).
 4. Dò drain, và chỉ `systemctl try-restart webkit-runner` khi `drain --wait --timeout 0` báo không còn gì
-   đang chạy; nếu không, nó để file cũ chạy tiếp và in các lệnh drain ở trên (với runner trước 0.6 thì in
-   lệnh chờ rồi khởi động lại). Không có `ExecReload` kiểu chặn. Dò và khởi động lại là hai
-   lệnh: runner nhận việc giữa hai lệnh sẽ để attempt đó thành `unknown`. Runner 0.6 đóng được khoảng hở này
-   (drain trước, như trên); runner cũ hơn thì không.
+   đang chạy; nếu không, nó để file cũ chạy tiếp và in các lệnh drain ở trên. Không có `ExecReload` kiểu chặn.
+   Dò và khởi động lại là hai lệnh: runner nhận việc giữa hai lệnh sẽ để attempt đó thành `unknown`. Drain runner
+   trước (như trên) để đóng khoảng hở này.
 
 **Máy sẽ rơi vào mô hình chạy trong process** (có mục catalog, không đặt `catalog_exec`, unit còn giữ `CAP_SETUID`, không có
 drop-in Phase 2: bản cài mới có sẵn mục trong `runner.json`, hoặc máy Phase 1 lên thẳng bản này) bị `setup` thường từ chối,
@@ -483,16 +476,6 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   check theo lô bị bỏ qua, và lượt chạy bị huỷ chỉ dừng ở lần gia hạn lease kế tiếp (khoảng 40 giây). Dùng runner
   đã có bản sửa với server như vậy. Phản hồi check theo lô mà runner không đọc được nay được ghi log, tối đa
   mỗi 10 phút một lần.
-* **Định dạng trạng thái.** `attempt.json` của các bản trước thành
-  `attempts/<attempt_id>.json`: runner mới chuyển file có sẵn vào đó lúc
-  khởi động (cùng nội dung, đổi tên nguyên tử). Runner thấy cả `attempt.json`
-  lẫn một `attempts/` không rỗng thì từ chối khởi động. Sau một lần drain sạch, `attempts/`
-  bị xoá, nên trạng thái trông như bản cũ.
-* **Chỉ hạ cấp từ trạng thái đã drain.** Runner cũ không biết
-  `attempts/` và sẽ lặng lẽ bỏ qua các attempt trong đó. Drain, xác nhận
-  `drain --wait --timeout 0` thoát 0 và `<state_dir>/attempts/` không còn,
-  rồi cài file thực thi cũ. Nếu còn bản ghi, khởi động runner mới và để
-  nó báo chúng trước.
 * **Bus bị che.** Unit đi kèm nay che các endpoint quản lý unit của systemd
   và cấm các syscall kiểu ptrace (xem "Build và cấu hình").
   Trước khi nâng cấp:
@@ -809,8 +792,7 @@ người vận hành chạy tay được trên bất kỳ máy nào.
    drop-in, nạp lại và báo lỗi.
 4. Nó chỉ khởi động lại runner qua cách dò drain của script sau cài đặt: `drain --wait --timeout 0`, rồi
    `systemctl try-restart webkit-runner` khi không có gì đang chạy. Khi có attempt đang chạy, nó không khởi động lại gì, giữ
-   drop-in (runner nhận ở lần khởi động kế tiếp), in các lệnh drain và thoát 4 (5 với runner trước
-   0.6). Runner đang dừng không được khởi động. `--no-restart` dừng sau bước 3 và để việc khởi động lại cho bên gọi.
+   drop-in (runner nhận ở lần khởi động kế tiếp), in các lệnh drain và thoát 4. Runner đang dừng không được khởi động. `--no-restart` dừng sau bước 3 và để việc khởi động lại cho bên gọi.
    Sau khi khởi động lại, nó đọc `CapEff` của process chính mới: chỉ báo "restarted with the new capability set"
    khi khớp, và cảnh báo nếu không.
 
@@ -969,7 +951,7 @@ gợi ý này; journal của launcher có chi tiết. Áp dụng thay đổi `gi
    systemd và xác minh unit hiệu lực (User, Group, tập bounding rỗng, `RuntimeDirectory=` và `SupplementaryGroups=`,
    thư mục runtime trong `ReadWritePaths=`). Nếu có gì lỗi ở bước 2 tới 4, mọi thứ lần chạy này đã ghi được thu lại (
    drop-in, biến thể socket kèm khởi động lại socket, file tmpfiles, chủ sở hữu và mode của `/run/webkit-runner`).
-5. Nó chỉ khởi động lại runner qua dò drain (thoát 4 khi có attempt đang chạy, 5 với runner trước 0.6), rồi
+5. Nó chỉ khởi động lại runner qua dò drain (thoát 4 khi có attempt đang chạy), rồi
    đọc process chính mới: chỉ thành công khi đúng uid của runner, `CapEff` rỗng và không có nhóm phụ nào
    ngoài nhóm chính của runner (`Groups:` rỗng, hoặc chỉ có gid `webkit-runner` do `initgroups` thêm; nhóm
    khác, kể cả từ NSS, là lỗi), và **nếu không thì thoát khác 0**. Nhóm thêm cho launcher là của launcher: unit của
