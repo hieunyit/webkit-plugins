@@ -90,8 +90,8 @@ are for reference only.
 
 - Webkit core: the commit pinned in `go.mod` after G2. Machine authorization needs `machine_tx` (Webkit PR #89), already in
   the pinned lineage ([README](../../README.md) "Current limitations").
-- Server first, runners after, in every upgrade: the runner protocol is additive and a runner steps down by itself against an
-  older server ([runner README](../../cmd/webkit-runner/README.md) "Upgrade notes"). **Upgrade every replica** of the server
+- Server first, runners after, in every upgrade: the runner always sends the full heartbeat and never steps down; a refused heartbeat is logged and
+  retried ([runner README](../../cmd/webkit-runner/README.md) "Upgrade notes"). **Upgrade every replica** of the server
   before any runner or any new feature (several README upgrade notes depend on it).
 - The Webkit server runs **2 replicas** (owner decision 2026-12-25), because HA (H1-H4) was proven only with 2 replicas at 300
   hosts (rerun4, `ha300`). One replica was not measured and is not used in the pilot.
@@ -437,7 +437,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   `plugin_unavailable` with `reason=concurrency` or the rate ceiling is logged by the host, not the plugin.
 - **Runner exit codes:** 3 re-enrollment required, 6 the bus came back into the runner's namespace (systemd restarts it),
   7 the unit does not hide the bus (not restarted, fix the unit), 1 credential expired before renewal; `drain --wait
-  --timeout`: 4 attempts remain, 5 attempts in a pre-0.6 runner.
+  --timeout`: 4 attempts remain.
 
 ## 6. Operations
 
@@ -479,7 +479,7 @@ sudo systemctl start webkit-runner
 ```
 
 `drain` creates `<state_dir>/drain`; `drain --wait --timeout 5m` exits 4 if attempts remain; `drain --wait --timeout 0` only
-reports (0 nothing in flight, 4 can drain, 5 pre-0.6 runner: never send `SIGUSR1` to it). **After `--timeout` expires with exit 4
+reports (0 nothing in flight, 4 can drain). **After `--timeout` expires with exit 4
 the drain stays requested**: the runner claims nothing, so its Central ticks become `missed`, and it exits 0 and stays stopped
 once it is empty. The only ways out are to let it finish and then `systemctl start webkit-runner`, or to restart it, which loses
 the runs in flight (`unknown`). Local ticks during a drain are `skipped_overlap`. While a runner is stopped, Central attempts for
@@ -546,14 +546,13 @@ The order is unconditional. Stop when the problem is gone. For an urgent script 
 file(s) (4.5): they act within 2 seconds and need no change to `runner.json`.
 
 1. **Revert `runner.json` to the schema of the target version.** A newer member (for example `limits.*.memory_max` before the
-   memory policy, or the whole `execution` block, which 0.5.x does not know: it was introduced in 0.6.0 by commit `b99740f`) makes `run`, `drain`, `setup` and the launcher fail. When removing
+   memory policy) makes `run`, `drain`, `setup` and the launcher fail. When removing
    `allow_root`, **also remove every `tasks[]` entry with `uid` 0**: such an entry without `allow_root` makes the file invalid
    (`uid 0 needs execution.allow_root`) and the runner refuses to start. Also remove `managed_scripts` and the root accounts if
    they are not wanted. The launcher sees an `allow_root` removal at once; the runner only after a restart.
 2. **`sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`** (never a bare restart). Confirm
-   `drain --wait --timeout 0` exits 0 and `<state_dir>/attempts/` is gone. An older runner cannot read the `attempts/` directory or
-   the new Local state file: **downgrade only from a drained state**. A runner that finds both `attempt.json` and a non-empty
-   `attempts/` refuses to start.
+   `drain --wait --timeout 0` exits 0 (nothing in flight: `<state_dir>/attempts/` holds no `*.json` records; the directory itself stays).
+   **Downgrade only from a drained state**.
 3. **On a host that the Phase 2 flip switched** (the drop-in `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf` exists), run
    `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --undo --no-restart` with the binary that is **still installed**, before
    replacing it. Without this step an older binary under the empty-bounding-set drop-in fails every in-process catalog start with
@@ -565,10 +564,8 @@ file(s) (4.5): they act within 2 seconds and need no change to `runner.json`.
    and removes the launcher units when no opt-in remains; the host is drained, so nothing is running). If `setup` reports an
    invalid file, fix it before step 5.
 5. **`sudo systemctl start webkit-runner`.**
-6. **Approval / plugin.** Rolling the plugin back needs **another super admin approval** (hash change). App rollback to 0.5.x is
-   safe **only while no script revision exists**: `SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';`
-   must be `0`; otherwise roll forward. The migrations' Down sections are not for production. Behavioural effects of 0.5 are
-   listed in the README upgrade notes (a `queue` or `parallel` job behaves as `skip`; a run above 1 h ends `unknown`).
+6. **Approval / plugin.** Rolling the plugin back needs **another super admin approval** (hash change). The migrations' Down sections are for
+   fresh databases and tests, not for production rollback.
    The rollback drill (B1-B3) was **not run**.
 
 ## 7. Incident response playbooks (top 6)

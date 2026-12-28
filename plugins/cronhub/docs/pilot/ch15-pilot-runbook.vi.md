@@ -90,8 +90,8 @@ chỉ để tham khảo.
 
 - Lõi Webkit: commit được ghim trong `go.mod` sau G2. Cấp quyền cho máy cần `machine_tx` (Webkit PR #89), đã có trong
   nhánh được ghim ([README](../../README.vi.md) "Giới hạn hiện tại").
-- Server trước, runner sau, ở mọi lần nâng cấp: giao thức runner chỉ thêm chứ không bỏ, và runner tự lùi mức khi gặp
-  server cũ hơn ([README của runner](../../cmd/webkit-runner/README.vi.md) "Ghi chú nâng cấp"). **Nâng cấp mọi bản chạy** của server
+- Server trước, runner sau, ở mọi lần nâng cấp: runner luôn gửi heartbeat đầy đủ và không bao giờ lùi mức; heartbeat bị từ chối được ghi log và
+  thử lại ([README của runner](../../cmd/webkit-runner/README.vi.md) "Ghi chú nâng cấp"). **Nâng cấp mọi bản chạy** của server
   trước bất kỳ runner hay tính năng mới nào (nhiều ghi chú nâng cấp trong README dựa vào điều này).
 - Server Webkit chạy **2 bản** (chủ dự án quyết định 2026-12-25), vì HA (H1-H4) chỉ được chứng minh với 2 bản ở 300
   máy (rerun4, `ha300`). Một bản chưa được đo và không dùng trong đợt thử.
@@ -437,7 +437,7 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
   host Webkit với `reason=concurrency` hoặc trần tần suất được ghi log bởi host, không phải plugin.
 - **Mã thoát của runner:** 3 cần ghi danh lại, 6 bus xuất hiện trở lại trong namespace của runner (systemd khởi động lại nó),
   7 unit không che bus (không khởi động lại, hãy sửa unit), 1 thông tin đăng nhập hết hạn trước khi gia hạn; `drain --wait
-  --timeout`: 4 còn attempt, 5 còn attempt trong runner trước 0.6.
+  --timeout`: 4 còn attempt.
 
 ## 6. Vận hành
 
@@ -479,7 +479,7 @@ sudo systemctl start webkit-runner
 ```
 
 `drain` tạo `<state_dir>/drain`; `drain --wait --timeout 5m` thoát 4 nếu còn attempt; `drain --wait --timeout 0` chỉ
-báo cáo (0 không có gì đang chạy, 4 drain được, 5 runner trước 0.6: không bao giờ gửi `SIGUSR1` cho nó). **Sau khi `--timeout` hết với mã thoát 4,
+báo cáo (0 không có gì đang chạy, 4 drain được). **Sau khi `--timeout` hết với mã thoát 4,
 yêu cầu drain vẫn còn hiệu lực**: runner không nhận gì, nên các tick Central của nó thành `missed`, và nó thoát 0 rồi ở trạng thái dừng
 khi đã hết việc. Chỉ có hai cách ra: để nó chạy xong rồi `systemctl start webkit-runner`, hoặc khởi động lại, làm mất
 các lượt đang chạy (`unknown`). Tick Local trong lúc drain là `skipped_overlap`. Khi runner dừng, attempt Central dành cho
@@ -546,14 +546,13 @@ Thứ tự này là bắt buộc. Dừng khi vấn đề đã hết. Với sự 
 kill switch (4.5): chúng có tác dụng trong 2 giây và không cần đổi `runner.json`.
 
 1. **Đưa `runner.json` về schema của version đích.** Trường mới hơn (ví dụ `limits.*.memory_max` trước khi có
-   chính sách bộ nhớ, hoặc cả khối `execution`, thứ 0.5.x không biết: có từ 0.6.0 ở commit `b99740f`) làm `run`, `drain`, `setup` và launcher lỗi. Khi bỏ
+   chính sách bộ nhớ) làm `run`, `drain`, `setup` và launcher lỗi. Khi bỏ
    `allow_root`, **cũng bỏ mọi mục `tasks[]` có `uid` 0**: mục như vậy mà không có `allow_root` làm file không hợp lệ
    (`uid 0 needs execution.allow_root`) và runner từ chối khởi động. Cũng bỏ `managed_scripts` và các tài khoản root nếu
    không cần. Launcher thấy việc bỏ `allow_root` ngay; runner chỉ thấy sau khi khởi động lại.
 2. **`sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`** (không bao giờ khởi động lại trơn). Xác nhận
-   `drain --wait --timeout 0` thoát 0 và `<state_dir>/attempts/` không còn. Runner cũ không đọc được thư mục `attempts/` hay
-   file trạng thái Local mới: **chỉ hạ cấp từ trạng thái đã drain**. Runner thấy cả `attempt.json` lẫn một
-   `attempts/` không rỗng thì từ chối khởi động.
+   `drain --wait --timeout 0` thoát 0 (không có gì đang chạy: `<state_dir>/attempts/` không còn bản ghi `*.json`; bản thân thư mục vẫn còn).
+   **Chỉ hạ cấp từ trạng thái đã drain**.
 3. **Trên máy đã được chuyển sang Phase 2** (có drop-in `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf`), chạy
    `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --undo --no-restart` bằng file thực thi **đang được cài**, trước khi
    thay nó. Thiếu bước này, file cũ chạy dưới drop-in có tập bounding rỗng sẽ lỗi mọi lần bắt đầu catalog trong process với
@@ -565,10 +564,8 @@ kill switch (4.5): chúng có tác dụng trong 2 giây và không cần đổi 
    và gỡ unit launcher khi không còn phần tự bật nào; máy đã drain nên không có gì đang chạy). Nếu `setup` báo
    file không hợp lệ, hãy sửa trước bước 5.
 5. **`sudo systemctl start webkit-runner`.**
-6. **Phê duyệt / plugin.** Quay lui plugin cần **thêm một lần super admin phê duyệt** (hash đổi). Quay lui ứng dụng về 0.5.x
-   chỉ an toàn **khi chưa có revision script nào**: `SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';`
-   phải là `0`; nếu không, hãy sửa tiến lên. Phần Down của migration không dành cho production. Các ảnh hưởng về hành vi của 0.5
-   được liệt kê trong ghi chú nâng cấp của README (job `queue` hoặc `parallel` chạy như `skip`; lượt trên 1 h kết thúc `unknown`).
+6. **Phê duyệt / plugin.** Quay lui plugin cần **thêm một lần super admin phê duyệt** (hash đổi). Phần Down của migration dành cho
+   database mới và test, không dành cho quay lui production.
    Diễn tập quay lui (B1-B3) **chưa chạy**.
 
 ## 7. Kịch bản ứng phó sự cố (6 kịch bản chính)
