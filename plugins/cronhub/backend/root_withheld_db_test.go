@@ -2,7 +2,6 @@ package backend
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -36,6 +35,18 @@ func offeredProfile() *runnerProfile {
 func legacyProfile(launcher bool) *runnerProfile {
 	no := false
 	return &runnerProfile{Accounts: []string{"backup"}, Root: &no, Launcher: &launcher, Interpreters: []string{"bash"}}
+}
+
+// legacy turns the stored binding of each runner into a row recorded before the protocol floor: without catalog_root/1
+// and root_withheld/1. The route refuses such a heartbeat now, so the row is written directly.
+func (f *withheldFixture) legacy(runners ...*longRunner) {
+	f.t.Helper()
+	for _, r := range runners {
+		if _, err := f.db.Exec(context.Background(), `UPDATE cronhub.runner_bindings SET capabilities=array_remove(array_remove(capabilities,$2),$3) WHERE runner_id=$1`,
+			r.id, catalogRootCapability, rootWithheldCapability); err != nil {
+			f.t.Fatal(err)
+		}
+	}
 }
 
 type withheldFixture struct {
@@ -277,7 +288,8 @@ func TestRunnerRootWithheldIncidentOldRunnerFallback(t *testing.T) {
 	}
 	f.beat(old, legacyProfile(true))
 	f.beat(oldDown, legacyProfile(false))
-	f.beat(oldSilent, nil)               // no profile at all: root is not said to be false
+	f.beat(oldSilent, nil) // no profile at all: root is not said to be false
+	f.legacy(old, oldDown, oldSilent)
 	f.beat(current, legacyProfile(true)) // says root_withheld/1 and sends no reason: root_off (G1), see the test of that name
 	// The runner whose launcher is down opens runner_launcher_unavailable instead.
 	if st := f.pass(); st.Opened != 3 {
@@ -304,6 +316,7 @@ func TestRunnerRootWithheldIncidentOldRunnerFallback(t *testing.T) {
 	f.expect(map[string]string{"old": "warning|runner|true|root_dir_refused", "current-no-reason": "warning|runner|true|root_off"})
 	// Its launcher goes down: runner_launcher_unavailable takes over and this one clears.
 	f.beat(old, legacyProfile(false))
+	f.legacy(old)
 	if st := f.pass(); st.Resolved != 1 || st.Opened != 1 || len(f.open()) != 1 {
 		t.Fatalf("launcher down: %+v %v", st, f.open())
 	}
@@ -329,6 +342,7 @@ func TestRunnerRootWithheldIncidentRootOffCause(t *testing.T) {
 	f.beat(offDown, legacyProfile(false))
 	f.beat(member, withheldProfile("deny_root"))
 	f.beat(old, legacyProfile(true))
+	f.legacy(old)
 	// The catalog-only runner turns root off and, being current but silent, names nothing: the entry just leaves the
 	// catalog. Nothing can show that it was withheld, so it does not fire (the cost is a missed incident, never a false one).
 	beatCatalog(t, catalogOnly, nil, append(append([]string{}, withheldCaps...), catalogRootCapability), legacyProfile(true))
@@ -355,44 +369,6 @@ func TestRunnerRootWithheldIncidentRootOffCause(t *testing.T) {
 	f.beat(off, offeredProfile())
 	if st := f.pass(); st.Resolved != 1 {
 		t.Fatalf("offered again: %+v", st)
-	}
-}
-
-// The reason is stored only from a heartbeat that carries root_withheld/1, through the real route: a heartbeat that
-// stepped down (no capability) leaves nothing stale, and the incident falls back to profile.root false.
-func TestRunnerRootWithheldIsStrippedWithoutTheCapability(t *testing.T) {
-	f := newWithheldFixture(t)
-	r := f.rootRunner("steps-down", withheldCaps)
-	f.rootJob("job", governance.Manual, r)
-	f.beat(r, withheldProfile("deny_root", systemCheck))
-	stored := func() map[string]any {
-		var raw []byte
-		f.scalar(`SELECT profile FROM cronhub.runner_bindings WHERE runner_id=$1`, &raw, r.id)
-		var out map[string]any
-		if err := json.Unmarshal(raw, &out); err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-	if p := stored(); p["root_withheld"] != "deny_root" || p["root_withheld_tasks"] == nil {
-		t.Fatalf("stored with the capability: %v", p)
-	}
-	f.pass()
-	f.expect(map[string]string{"steps-down": "warning|runner|true|deny_root"})
-	r.cap = scriptCaps
-	f.beat(r, withheldProfile("deny_root", systemCheck)) // the member is sent (a buggy or mixed runner) but the capability is not
-	if p := stored(); p["root_withheld"] != nil || p["root_withheld_tasks"] != nil || p["root"] != false {
-		t.Fatalf("stored without the capability: %v", p)
-	}
-	if st := f.pass(); st.Refreshed != 1 || st.Opened != 0 || st.Resolved != 0 {
-		t.Fatalf("fallback: %+v", st)
-	}
-	f.expect(map[string]string{"steps-down": "warning|runner|true|not_reported"})
-	// The strictly validated member: an unknown reason is a 422 on the heartbeat.
-	m := r.base()
-	m.Capabilities, m.Profile = withheldCaps, withheldProfile("because")
-	if code, _ := r.send("heartbeat", m); code != 422 {
-		t.Fatalf("unknown reason: %d", code)
 	}
 }
 

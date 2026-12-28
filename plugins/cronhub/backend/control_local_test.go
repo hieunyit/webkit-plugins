@@ -203,7 +203,20 @@ func (h *localHarness) exec(q string, args ...any) {
 	}
 }
 
+// A heartbeat is lifted to the protocol floor first (what every runner sends); rawPost posts the body as given.
 func (h *localHarness) post(op string, body map[string]any) (int, map[string]any) {
+	h.t.Helper()
+	if op == "heartbeat" {
+		caps, _ := body["capabilities"].([]string)
+		body["capabilities"] = floorList(caps)
+		if body["profile"] == nil {
+			body["profile"] = map[string]any{}
+		}
+	}
+	return h.rawPost(op, body)
+}
+
+func (h *localHarness) rawPost(op string, body map[string]any) (int, map[string]any) {
 	h.t.Helper()
 	body["protocol_version"], body["runner_id"], body["scope_id"], body["environment"] = 1, h.runner, h.scope, "test"
 	data, _ := json.Marshal(body)
@@ -364,7 +377,7 @@ func TestLocalHandoverWithPostgres(t *testing.T) {
 	if code, out := h.post("heartbeat", map[string]any{"tasks": []taskRef{{"demo", "1", "policy", "1"}}, "capabilities": []string{"local_schedule/1"}}); code != 204 {
 		t.Fatalf("heartbeat: %d %v", code, out)
 	}
-	if n := h.count(`SELECT count(*) FROM cronhub.runner_bindings WHERE runner_id=$1 AND capabilities=ARRAY['local_schedule/1']`, h.runner); n != 1 {
+	if n := h.count(`SELECT count(*) FROM cronhub.runner_bindings WHERE runner_id=$1 AND capabilities @> ARRAY['local_schedule/1']`, h.runner); n != 1 {
 		t.Fatal("capabilities are stored")
 	}
 	h.exec(`UPDATE cronhub.runner_bindings SET catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)

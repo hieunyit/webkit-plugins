@@ -34,10 +34,8 @@ type taskRef struct {
 
 // heartbeatTask is one catalog entry of a heartbeat. Root says the runner runs this entry as uid 0 through its
 // launcher (managed-scripts.md 4.3). It is advisory, like profile.root: the runner holds runner.json and a compromised
-// runner can lie. A server before this field refuses the member (strict decoding), and the runner then repeats the
-// heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, and only from a heartbeat that carries
-// catalog_root/1 (the runner sends both together), so the catalog of a runner without root entries is exactly what it
-// was before the field existed.
+// runner can lie. Only true is stored. Every accepted heartbeat carries catalog_root/1 (the protocol floor), so an
+// entry without the mark is one the runner says does not run as root.
 //
 // Digest is the hex SHA-256 of the entry's executable (catalog_digest/1, managed-scripts.md 4.3), advisory in the same
 // way. It is empty for an entry the runner user cannot read.
@@ -104,8 +102,7 @@ type runnerProfile struct {
 	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
 	Launcher       *bool    `json:"launcher,omitempty"`
 	// RootWithheld says why a machine that opted in to root and whose launcher works offers none (managed-scripts.md
-	// 4.3): memory_cap_unknown, deny_root or root_dir_refused. Stored only from a heartbeat that carries
-	// root_withheld/1 (heartbeatProfile), so its absence in a stored profile means "not told" unless the capability is there.
+	// 4.3): memory_cap_unknown, deny_root or root_dir_refused. Absent while the runner withholds nothing.
 	RootWithheld string `json:"root_withheld,omitempty"`
 	// RootWithheldTasks are the root catalog entries the machine does not advertise because root is withheld: they
 	// have left the heartbeat's catalog, so this is how the incident sees a root catalog job that targets the runner.
@@ -332,6 +329,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				var notes []auditNote
 				switch op {
 				case "heartbeat":
+					// Below the protocol floor nothing is recorded (protocol_floor.go): the refusal rolls the transaction back.
+					if e := protocolFloor(m.Capabilities, m.Profile); e != nil {
+						return e
+					}
 					if len(m.Tasks) > 128 {
 						return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
 					}
@@ -349,13 +350,6 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 							return invalidField("/tasks/"+strconv.Itoa(i)+"/sha256", apierr.FieldInvalidFormat, "sha256 is 64 lowercase hexadecimal characters")
 						}
 						seen[task] = true
-					}
-					// A root mark counts only from a runner that says it marks every root entry (catalog_root/1): a
-					// target is then either reported (marks trusted as the runner's claim) or unreported, never both.
-					if !slices.Contains(m.Capabilities, catalogRootCapability) {
-						for i := range m.Tasks {
-							m.Tasks[i].Root = false
-						}
 					}
 					catalog, e := json.Marshal(m.Tasks)
 					if e != nil {
@@ -376,7 +370,7 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					if caps == nil {
 						caps = []string{}
 					}
-					profile, e := heartbeatProfile(m.Profile, m.Capabilities)
+					profile, e := heartbeatProfile(m.Profile)
 					if e != nil {
 						return e
 					}
@@ -557,10 +551,9 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
  ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`
 
 // heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when
-// the runner sent none). root_withheld is validated whatever the capabilities, and stored only when caps holds
-// root_withheld/1: like the root marks and digests of the catalog, a reason counts only from a runner that says it
-// reports it, so a stepped-down heartbeat never leaves a stale one.
-func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
+// the runner sent none). A heartbeat below the protocol floor never gets here (protocol_floor.go), so root_withheld
+// is validated and stored as sent: every runner that reaches this reports it.
+func heartbeatProfile(p *runnerProfile) ([]byte, error) {
 	if p == nil {
 		return []byte("{}"), nil
 	}
@@ -605,7 +598,7 @@ func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
 	if p.RootWithheld != "" {
 		if !slices.Contains(rootWithheldReasons, p.RootWithheld) {
 			errs = append(errs, apierr.Field("/profile/root_withheld", apierr.FieldNotInEnum, "root_withheld must be one of memory_cap_unknown, deny_root, root_dir_refused"))
-		} else if slices.Contains(caps, rootWithheldCapability) {
+		} else {
 			out["root_withheld"] = p.RootWithheld
 			if len(p.RootWithheldTasks) > 0 {
 				out["root_withheld_tasks"] = p.RootWithheldTasks

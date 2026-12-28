@@ -242,6 +242,9 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	m := machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test", Tasks: tasksOf(taskRef{"system-check", "1", "standard", "1"})}
 	send := func(op string, expected int) map[string]json.RawMessage {
 		t.Helper()
+		if op == "heartbeat" {
+			m = atFloor(m)
+		}
 		data, _ := json.Marshal(m)
 		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
 		r.Header.Set("Content-Type", "application/json")

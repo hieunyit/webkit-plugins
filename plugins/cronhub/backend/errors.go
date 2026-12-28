@@ -62,6 +62,9 @@ func controlError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errUnavailable) {
 		logUnavailable(r, err)
 	}
+	if e, ok := apierr.As(err); ok && e.Code == codeRunnerProtocolTooOld {
+		logProtocolFloor(r, e)
+	}
 	httpx.Fail(w, r, toProblem(err))
 }
 

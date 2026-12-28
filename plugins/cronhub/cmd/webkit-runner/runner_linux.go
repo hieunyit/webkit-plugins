@@ -14,8 +14,11 @@ import (
 )
 
 const (
-	slotsCapability   = "slots/1"
-	longRunCapability = "long_run/1"
+	// codeRunnerProtocolTooOld is the 422 code of a heartbeat below the server's protocol floor (the runner is older
+	// than the server accepts).
+	codeRunnerProtocolTooOld = "runner_protocol_too_old"
+	slotsCapability          = "slots/1"
+	longRunCapability        = "long_run/1"
 	// cancelSignalCapability: the runner understands cancel_requested in check answers.
 	cancelSignalCapability = "cancel_signal/1"
 	// memoryMaxCapability: the runner reads memory_max from a script claim or Local grant, verifies it in the snapshot
@@ -499,6 +502,10 @@ func (r *runner) logRefusedHeartbeat(err error) {
 	}
 	r.checkMu.Unlock()
 	if due {
+		if refused.code == codeRunnerProtocolTooOld {
+			log.Printf("the server refused the heartbeat (422, code %q, fields %q): this runner is older than the server accepts, so the server records nothing from it; upgrade this runner to the release that matches the server (logged at most every %s)", refused.code, refused.problems, heartbeatRefusedLogEvery)
+			return
+		}
 		log.Printf("the server refused the heartbeat (422, code %q, fields %q); the runner keeps sending the current heartbeat (logged at most every %s)", refused.code, refused.problems, heartbeatRefusedLogEvery)
 	}
 }
