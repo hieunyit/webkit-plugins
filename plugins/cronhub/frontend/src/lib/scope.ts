@@ -16,19 +16,14 @@ export function scopeRef(scopeId: string): string {
 }
 
 /**
- * The workspace id of a shell scope: the id inside a `cronhub.cronhub_group:<uuid>` reference. A bare uuid (a link
- * from before references were used) is accepted and rewritten to its reference by CronHubShell (`isLegacyScope`). Anything else, such as another
- * plugin's scope the shell still holds, is not a CronHub workspace: ''.
+ * The workspace id of a shell scope: the id inside a `cronhub.cronhub_group:<uuid>` reference.
+ * Anything else (a bare uuid, another plugin's scope the shell still holds) is not a CronHub workspace: ''.
  */
 export function scopeIdOf(scope: string | null | undefined): string {
   if (!scope) return '';
-  const id = scope.startsWith(SCOPE_REF_PREFIX) ? scope.slice(SCOPE_REF_PREFIX.length) : scope;
+  if (!scope.startsWith(SCOPE_REF_PREFIX)) return '';
+  const id = scope.slice(SCOPE_REF_PREFIX.length);
   return UUID.test(id) ? id.toLowerCase() : '';
-}
-
-/** True for a bare workspace uuid that must be rewritten to its reference before permissions can be loaded. */
-export function isLegacyScope(scope: string | null | undefined): boolean {
-  return !!scope && !scope.startsWith(SCOPE_REF_PREFIX) && UUID.test(scope);
 }
 
 /** The selected workspace id, '' when none (or when the shell holds another plugin's scope). */

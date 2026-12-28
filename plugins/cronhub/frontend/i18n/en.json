@@ -484,7 +484,6 @@
     "unsupportedMedia": "The server rejected the request format. Reload the page; if it persists, report this to an administrator.",
     "preconditionRequired": "The record version is missing from the request. Reload the page and try again.",
     "independentApproval": "This workspace requires another approver: someone who wrote neither the revision nor its script version. Have them approve it; if the revision is already approved, create a new revision first.",
-    "selfAction": "You cannot approve or publish your own change. Ask another authorized person.",
     "idempotencyReused": "This request was already sent with different content. Reload the page and submit again.",
     "validation": "Some fields are invalid. Check the highlighted fields and try again.",
     "invalidTransition": "The attempt is no longer in a state that allows this action, or it cannot take the chosen outcome. Reload the page and review it.",

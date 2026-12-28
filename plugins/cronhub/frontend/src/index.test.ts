@@ -4,10 +4,10 @@ import mod from './index';
 describe('cronhub module routes', () => {
   const paths = mod.routes.map((r) => r.path);
 
-  it('exposes the hub tabs, both detail pages and the legacy URL', () => {
+  it('exposes the hub tabs, and both detail pages', () => {
     expect(paths).toEqual(expect.arrayContaining([
       '/cronhub', '/cronhub/dashboard', '/cronhub/jobs', '/cronhub/jobs/$jobId', '/cronhub/scripts', '/cronhub/scripts/$scriptId',
-      '/cronhub/executions', '/cronhub/executions/$executionId', '/cronhub/calendar', '/cronhub/runners', '/cronhub/settings', '/cronhub/runs',
+      '/cronhub/executions', '/cronhub/executions/$executionId', '/cronhub/calendar', '/cronhub/runners', '/cronhub/settings',
     ]));
   });
 

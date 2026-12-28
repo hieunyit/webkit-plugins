@@ -48,7 +48,7 @@ validation_failed` liệt kê các mục `errors[]` với `pointer` JSON cho tr�
 dụ `scope_id`). Authz từ chối thì trả `403`; hạ tầng Authz lỗi thì
 trả `503`. Người có `cronhub:approve` được duyệt revision của chính mình
 (ghi là `approval_kind: self`, hành động audit `cronhub.self_approve`) trừ khi workspace yêu cầu người thứ hai
-(bên dưới); `self_action_forbidden` đã lỗi thời và không còn được trả từ 0.6.0. Giao thức runner chỉ đọc mã trạng thái của lỗi.
+(bên dưới). Giao thức runner chỉ đọc mã trạng thái của lỗi.
 
 Workspace có thể yêu cầu người thứ hai bằng cài đặt `self_approval` (tab Cài đặt, hoặc `PATCH /cronhub/settings`
 với `cronhub:manage`, phiên nâng quyền, `If-Match`, `Idempotency-Key` và lý do):
@@ -199,11 +199,10 @@ Mã nguồn ở `frontend/src`; `frontend/api/schema.d.ts` và `schema.zod.ts` �
   mục menu mở cho mọi người đã đăng nhập (trước khi chọn workspace không có `cronhub:read` toàn hệ thống để kiểm),
   danh sách workspace lấy từ `GET /cronhub/scopes` (các workspace người gọi đọc được; danh sách
   nhóm của lõi cần quyền riêng), và trang kiểm `cronhub:read` trên workspace đã chọn: trạng thái chờ,
-  trạng thái 403, hoặc lỗi thử lại được nếu không tải được quyền. Link chỉ có uuid workspace được đổi thành
-  tham chiếu. Dù thế nào API vẫn kiểm mọi quyền.
+  trạng thái 403, hoặc lỗi thử lại được nếu không tải được quyền. uuid trần không phải là scope. Dù thế nào API vẫn kiểm mọi quyền.
 - Route (trang tải lười; trang tự kiểm `cronhub:read` theo workspace): `/cronhub` (chuyển tới dashboard), `/cronhub/dashboard`,
   `/cronhub/incidents`, `/cronhub/jobs`, `/cronhub/jobs/:jobId`, `/cronhub/scripts`, `/cronhub/scripts/:scriptId`, `/cronhub/executions`, `/cronhub/executions/:executionId`,
-  `/cronhub/runners`, `/cronhub/settings`. `/cronhub/runs` cũ chuyển tới `/cronhub/executions`.
+  `/cronhub/runners`, `/cronhub/settings`.
 - Danh sách dùng `ListPage`/`DataTable` với bộ lọc, tìm kiếm, `page_size` và `page_token` trên URL (phân trang keyset).
   Job lọc theo trạng thái revision, cách phân phối, môi trường và tên; lượt chạy theo trạng thái, nguồn kích hoạt, runner, job và
   khoảng thời gian tạo; runner theo bật, đã thu hồi, môi trường và tên. Đổi bộ lọc thì bỏ `page_token`, và
