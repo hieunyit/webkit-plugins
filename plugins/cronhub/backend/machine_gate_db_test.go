@@ -304,7 +304,7 @@ func (a *afterTx) WithTx(ctx context.Context, fn func(pgx.Tx) error) error {
 func renewalRace(t *testing.T) (*longRunHarness, *longRunner, machineMessage, *gateMachines, int64) {
 	t.Helper()
 	h := newLongRunHarness(t)
-	r := h.bind("race", longRunCapability)
+	r := h.bind("race")
 	job, _ := h.job("race", ptr(10800), r.id)
 	h.run(job)
 	a, _ := r.claim()

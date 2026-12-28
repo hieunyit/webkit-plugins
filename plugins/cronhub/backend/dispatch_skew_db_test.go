@@ -54,7 +54,7 @@ func (h *longRunHarness) ticks(job uuid.UUID) (n int, last time.Time) {
 // repeated runs (also after B) record nothing more.
 func TestDispatchSkewRecordsUpcomingMinute(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("skew", "central", "parallel", ptr(8), r.id)
 	b := h.skewBoundary(job)
 
@@ -123,7 +123,7 @@ func TestDispatchSkewRecordsUpcomingMinute(t *testing.T) {
 // window is dispatchSkewTolerance, not larger.
 func TestDispatchSkewWindowEdge(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("edge", "central", "parallel", ptr(8), r.id)
 	b := h.skewBoundary(job)
 	h.pinAt(b.Add(-3*time.Second - time.Millisecond)) // the documented 3 s, not the constant
@@ -144,7 +144,7 @@ func TestDispatchSkewWindowEdge(t *testing.T) {
 // is still missed.
 func TestDispatchSkewNotMissed(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("notmissed", "central", "parallel", ptr(8), r.id)
 	b := h.skewBoundary(job)
 	h.pinAt(b.Add(-time.Second))
@@ -177,7 +177,7 @@ func TestDispatchSkewNotMissed(t *testing.T) {
 // and leave the attempt queued, and once the tick is due it is cancelled as disallowed.
 func TestDispatchSkewReconcileBeforeDue(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("reconcile", "central", "parallel", ptr(8), r.id)
 	b := h.skewBoundary(job)
 	h.pinAt(b.Add(-time.Second))
@@ -196,7 +196,7 @@ func TestDispatchSkewReconcileBeforeDue(t *testing.T) {
 // shifted selection instant.
 func TestDispatchNoSkewTimestampsNotInFuture(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("nofuture", "central", "skip", nil, r.id)
 	h.tick(job)
 	h.older(job)
@@ -218,7 +218,7 @@ func TestDispatchNoSkewTimestampsNotInFuture(t *testing.T) {
 // An operator may cancel an early tick at once: the event is stamped at the tick, not before it.
 func TestDispatchSkewCancelEarlyTick(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("cancelearly", "central", "parallel", ptr(8), r.id)
 	b := h.skewBoundary(job)
 	h.pinAt(b.Add(-time.Second))
@@ -235,7 +235,7 @@ func TestDispatchSkewCancelEarlyTick(t *testing.T) {
 // within its minute requires. The early tick of the next minute is still recorded and runs.
 func TestDispatchSkewLateRunMissesCurrentMinute(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("current", "central", "parallel", ptr(8), r.id)
 	b := h.skewBoundary(job)
 	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, job, b.Add(-2*time.Minute))
@@ -251,7 +251,7 @@ func TestDispatchSkewLateRunMissesCurrentMinute(t *testing.T) {
 // The same under skip, the default: the missed current minute must not make the early tick skipped_overlap.
 func TestDispatchSkewLateRunSkipPolicy(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("lateskip", "central", "skip", nil, r.id)
 	b := h.skewBoundary(job)
 	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=$2 WHERE job_id=$1`, job, b.Add(-2*time.Minute))
@@ -268,7 +268,7 @@ func TestDispatchSkewLateRunSkipPolicy(t *testing.T) {
 // before the boundary. The tick is early, queued, and a later tick is skipped_overlap behind it as without the tolerance.
 func TestDispatchSkewOverlapSkipAtProductionTolerance(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("skipprod", "central", "skip", nil, r.id)
 	b := h.skewBoundary(job)
 	h.pinAt(b.Add(-time.Second))

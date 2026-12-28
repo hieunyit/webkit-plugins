@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -78,7 +77,7 @@ func claimedSlots(h *longRunHarness, runner uuid.UUID) int {
 
 func TestSlotsLetARunnerHoldSeveralAttempts(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("two-slots", 2, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("two-slots", 2)
 	var jobs []uuid.UUID
 	for i := range 4 {
 		job, _ := h.job("slot-job-"+strconv.Itoa(i), ptr(3600), r.id)
@@ -124,33 +123,44 @@ func TestSlotsLetARunnerHoldSeveralAttempts(t *testing.T) {
 	h.noDuplicates()
 }
 
-// An older runner (no slots/1 in its capabilities) keeps exactly one slot, whatever a profile says.
-func TestRunnerWithoutSlotsCapabilityKeepsOneSlot(t *testing.T) {
+// The slot count is the profile's slots (every runner advertises slots/1, so the capability is not read). A binding
+// whose heartbeat carried no profile keeps exactly one slot.
+func TestSlotsComeFromTheProfileOnly(t *testing.T) {
 	h := newLongRunHarness(t)
-	for _, caps := range [][]string{nil, {longRunCapability}} {
-		r := h.slotRunnerWith("one-slot-"+strconv.Itoa(len(caps)), 4, caps...)
-		for i := range 2 {
-			job, _ := h.job("job-"+strconv.Itoa(len(caps))+"-"+strconv.Itoa(i), ptr(3600), r.id)
+	one := h.bind("no-profile")
+	two := h.slotRunnerWith("profile-no-caps", 2)
+	for name, r := range map[string]*longRunner{"no-profile": one, "profile-no-caps": two} {
+		for i := range 3 {
+			job, _ := h.job("job-"+name+"-"+strconv.Itoa(i), ptr(3600), r.id)
 			h.run(job)
 		}
-		first, _ := r.claim()
-		if first == nil {
-			t.Fatal("no attempt offered")
-		}
-		// The previous protocol: no held list. The first attempt is claimed and not started, so this is its replay.
-		if second, _ := r.claim(); second == nil || second.Attempt != first.Attempt {
-			t.Fatalf("an older runner must get its own attempt back, got %v", second)
-		}
-		r.start(*first)
-		if second, _ := r.claim(); second != nil {
-			t.Fatal("a second attempt was offered to a one-slot runner")
-		}
+	}
+	first, _ := one.claim()
+	if first == nil {
+		t.Fatal("no attempt offered")
+	}
+	one.start(*first)
+	if second, _ := one.claim(); second != nil {
+		t.Fatal("a second attempt was offered to a runner without a profile")
+	}
+	a1, _, _ := two.claimHeld()
+	if a1 == nil {
+		t.Fatal("no attempt offered")
+	}
+	two.start(*a1)
+	a2, _, _ := two.claimHeld(a1.Attempt)
+	if a2 == nil {
+		t.Fatal("the profile's second slot was not honoured")
+	}
+	two.start(*a2)
+	if a3, _, _ := two.claimHeld(a1.Attempt, a2.Attempt); a3 != nil {
+		t.Fatal("a third attempt was offered to a two-slot runner")
 	}
 }
 
 func TestClaimReplayAndHeldAttemptIDs(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("replay", 2, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("replay", 2)
 	for i := range 3 {
 		job, _ := h.job("replay-job-"+strconv.Itoa(i), ptr(3600), r.id)
 		h.run(job)
@@ -202,7 +212,7 @@ func TestClaimReplayAndHeldAttemptIDs(t *testing.T) {
 	bad(one, one)
 	bad(uuid.Nil.String())
 	// A one-slot runner may list one.
-	solo := h.slotRunnerWith("solo", 1, slotsCapability)
+	solo := h.slotRunnerWith("solo", 1)
 	m := solo.base()
 	m.HeldAttempts = []string{one, two}
 	if code, _ := solo.send("claim", m); code != 422 {
@@ -213,7 +223,7 @@ func TestClaimReplayAndHeldAttemptIDs(t *testing.T) {
 
 func TestHeartbeatProfileIsValidatedStoredAndCleared(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("profile", slotsCapability, longRunCapability)
+	r := h.bind("profile")
 	stored := func() string {
 		var p string
 		h.scalar(`SELECT profile::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &p, r.id)
@@ -250,7 +260,7 @@ func TestHeartbeatProfileIsValidatedStoredAndCleared(t *testing.T) {
 
 func TestBatchedCheckAnswersEveryHeldAttempt(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("batch", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("batch", 3)
 	var attempts []machineMessage
 	var jobs []uuid.UUID
 	for i := range 3 {
@@ -317,54 +327,18 @@ func TestBatchedCheckAnswersEveryHeldAttempt(t *testing.T) {
 		t.Fatalf("incomplete entry: %d", code)
 	}
 	// Another runner's attempt is not found for this one, never answered.
-	other := h.slotRunnerWith("other", 1, slotsCapability, longRunCapability)
+	other := h.slotRunnerWith("other", 1)
 	if code, items, _ := other.checkBatch(attempts[0]); code != 200 || string(items[0]["code"]) != `"not_found"` {
 		t.Fatalf("another runner's attempt: %d %v", code, items)
 	}
 	_ = jobs
 }
 
-// What an older runner sees is unchanged: no new field in any reply, one attempt, per-attempt check.
-func TestOlderRunnerWireIsUnchanged(t *testing.T) {
-	h := newLongRunHarness(t)
-	r := h.bind("older")
-	job, _ := h.job("older-job", ptr(3600), r.id)
-	h.run(job)
-	a, claim := r.claim()
-	for name := range claim {
-		switch name {
-		case "protocol_version", "runner_id", "scope_id", "environment", "execution_id", "target_id", "attempt_id", "revision_id",
-			"task_id", "task_version", "policy_id", "policy_version", "expires_at":
-		default:
-			t.Fatalf("claim reply carries %q, which a 0.5 runner would refuse", name)
-		}
-	}
-	start := r.start(*a)
-	single := r.base()
-	single.Attempt, single.Execution, single.Target, single.Revision = a.Attempt, a.Execution, a.Target, a.Revision
-	_, check := r.send("check", single)
-	for _, reply := range []map[string]json.RawMessage{start, check} {
-		keys := make([]string, 0, len(reply))
-		for name := range reply {
-			keys = append(keys, name)
-		}
-		slices.Sort(keys)
-		if !slices.Equal(keys, []string{"canceled", "expires_at"}) {
-			t.Fatalf("lease reply keys %v", keys)
-		}
-	}
-	// The batched answer for a runner without long_run/1 has no ceiling either.
-	if code, items, _ := r.checkBatch(*a); code != 200 || items[0]["ceiling_remaining_seconds"] != nil {
-		t.Fatalf("batched answer for an older runner: %d %v", code, items)
-	}
-	_ = time.Second
-}
-
 // Concurrent claims of one runner are serialized by the lock on its binding: the slots are never exceeded and no
 // attempt is offered twice.
 func TestConcurrentClaimsNeverExceedTheSlots(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("racing", 2, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("racing", 2)
 	for i := range 5 {
 		job, _ := h.job("race-job-"+strconv.Itoa(i), ptr(3600), r.id)
 		h.run(job)
@@ -402,7 +376,7 @@ func TestConcurrentClaimsNeverExceedTheSlots(t *testing.T) {
 // A Local attempt that is unknown keeps a lease, but it is not a Central run: it holds no slot (3.4).
 func TestLocalAttemptsHoldNoCentralSlot(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("local-unknown", 1, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("local-unknown", 1)
 	for i := range 2 {
 		job, _ := h.job("local-slot-"+strconv.Itoa(i), ptr(3600), r.id)
 		h.run(job)
@@ -425,7 +399,7 @@ func TestLocalAttemptsHoldNoCentralSlot(t *testing.T) {
 
 func TestBatchedCheckRefusesTopLevelAttemptAddressing(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("strict", 1, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("strict", 1)
 	job, _ := h.job("strict-job", ptr(3600), r.id)
 	h.run(job)
 	a, _ := r.claim()

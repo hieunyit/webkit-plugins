@@ -7,6 +7,7 @@ info:
     - version: 0.6.0
       date: '2026-12-23'
       changes:
+        - 'No compatibility with runners that predate the current heartbeat (no deployments exist; no migration). The center now treats slots/1, long_run/1, cancel_signal/1, local_overlap/1, local_run_as/1 and catalog_digest/1 as always present: claim, start and check replies always carry max_run_seconds (claim), ceiling_remaining_seconds, cancel_requested (check) and job_id/scheduled_for (claim); the default max_run_seconds is no longer lowered to 3600 for a target without long_run/1; a revision no longer fails with 422 /target_ids/<i> for a missing long_run/1 or local_overlap/1; a Local grant of format 3 or 4 may go to any local_schedule/1 runner; run_as of a Local report and sha256 of a catalog entry are stored whatever the capabilities say. A heartbeat without a profile still means one slot. catalog_root/1 and root_withheld/1 are unchanged. Descriptions only, so no version bump.'
         - 'Optional second-person approval per workspace (docs/architecture/managed-scripts.md section 5; migration 00036). GET /cronhub/settings returns self_approval (allowed, forbidden_privileged or forbidden; default allowed, which is the previous behaviour) and PATCH /cronhub/settings takes it as an optional field: omitted keeps the stored value, any other value is 422 /self_approval. forbidden_privileged asks for an independent approver on a script revision and on a catalog revision that has a root_target_ids or root_unreported_target_ids entry; forbidden asks for one on every revision. Independent means the approver wrote neither the revision nor, for a script revision, the script version it pins. New stable code independent_approval_required (409) from POST .../approve, and from POST .../publish when the stored approval does not satisfy the current setting (also for revisions approved before the setting was tightened; published jobs keep running). A rollback creates a new revision, so its approval follows the current setting. RevisionScript gains version_created_by. The settings audit entry records self_approval and previous_self_approval. self_action_forbidden stays deprecated. Additive, so no version bump.'
         - 'Catalog digest in the UI (owner decision D3; no migration). GET /cronhub/catalog: CatalogItem gains sha256 (read-only, 64 lowercase hex characters, the SHA-256 of the entry''s executable reported by the runner, advisory like root). The member is absent, never null, unless the runner advertises catalog_digest/1 in its last heartbeat and the entry carries a digest. The UI shows it in the runner detail dialog (first 12 characters, full value on hover, labelled reported by runner) and marks an entry (task_id@task_version with policy_id@policy_version) whose digest differs between runners. Additive, so no version bump.'
         - 'Catalog executable digest and the run_as of a Local report (docs/architecture/managed-scripts.md section 4.3 follow-ups, runner-privilege.md section 2.5; no migration). Heartbeat: each tasks[] item may carry sha256 (HeartbeatTask, 64 lowercase hex characters, the SHA-256 of the entry''s executable as the runner reads it) and the runner adds the capability catalog_digest/1 to a heartbeat that carries them; the server stores sha256 in runner_bindings.catalog only from a heartbeat with catalog_digest/1 and drops it otherwise, and a malformed value is 422 /tasks/<i>/sha256. A server before the field refuses it with 422 unknown_field; the runner then repeats the heartbeat one level down (root marks and catalog_root/1 kept, no digests, no catalog_digest/1), and probes again every 10 minutes. The digest is advisory like root. Root first starts: the code_ref of a root catalog entry gains the suffix #sha256:<hex> when the runner advertised the digest (catalog:<task_id>@<task_version>/<policy_id>@<policy_version>#sha256:<hex>), so a changed executable under the same versions is a new key and opens a new root_new_digest; without a digest the code_ref is the earlier one. The first digested reference of a root entry that the runner already started as root (the same bare reference) is recorded as a silent baseline and opens no incident (upgrade the server before the runner fleet); a brand-new entry and a later change of the digest still open root_new_digest. LocalReport gains run_as (root or catalog, only on an outcome that started, 422 /run_as otherwise; unknown_field on any other route): what a started catalog tick actually was. It is read only from a runner that advertises local_run_as/1 (sent with local_schedule/1) and then a Local start is a root start when run_as is root OR the catalog marks the entry at report time, so a mark that disappears between the start and the report no longer hides a root run and a report of catalog never hides a marked one; that disagreement is audited as machine_local_run_as_mismatch (run_as, catalog_root). Without run_as the catalog mark at the report decides, as before. run_as is not part of the report fingerprint. The runner drops run_as for good after one 422 unknown_field on a report. A run recovered after a runner restart carries no run_as. The executable digest of a Local report comes from the catalog at report time.'
@@ -6250,7 +6251,7 @@ components:
           minimum: 300
           maximum: 14400
         max_run_seconds:
-          description: 'Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target''s machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
+          description: 'Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target''s machine cap; a new revision of an existing job keeps the latest value. Above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
           type: integer
           minimum: 60
           maximum: 21600
@@ -6260,7 +6261,7 @@ components:
           minimum: 67108864
           maximum: 1099511627776
         concurrency_policy:
-          description: 'Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2; queue, parallel and a maximum other than 3600 s need local_overlap/1 on every target).'
+          description: 'Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2).'
           type: string
           enum: [skip, queue, parallel]
         max_parallel:
@@ -6328,7 +6329,7 @@ components:
           minimum: 300
           maximum: 14400
         max_run_seconds:
-          description: 'Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target''s machine cap, or exactly 3600 when a target lacks long_run/1; a new revision of an existing job keeps the latest value. A runner without long_run/1 accepts exactly 3600 (422 /target_ids/<i> otherwise); above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
+          description: 'Run maximum in seconds, immutable once written. Default for a new job: min(21600, workspace max_run_cap_seconds), lowered to every target''s machine cap; a new revision of an existing job keeps the latest value. Above the workspace cap or a target''s machine cap is 422 /max_run_seconds. A hung run keeps its runner busy for up to this long.'
           type: integer
           minimum: 60
           maximum: 21600
@@ -6338,7 +6339,7 @@ components:
           minimum: 67108864
           maximum: 1099511627776
         concurrency_policy:
-          description: 'Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2; queue, parallel and a maximum other than 3600 s need local_overlap/1 on every target).'
+          description: 'Overlap policy, immutable once written (default skip for a new job; a new revision of an existing job keeps the latest value). skip: a tick or Manual request that finds the machine busy with this job is recorded skipped_overlap. queue: one pending run per machine is kept (claim deadline max_run_seconds + 300 s, then missed) and the newer ones are skipped_overlap. parallel: up to max_parallel runs at once, further ones skipped_overlap. An unknown run blocks every policy. Applies per (job, runner) and to Central ticks and Manual requests; a Local revision takes the same policy fields (PR R2).'
           type: string
           enum: [skip, queue, parallel]
         max_parallel:
@@ -6490,7 +6491,7 @@ components:
         root:
           type: boolean
         sha256:
-          description: 'The SHA-256 of the entry''s executable, 64 lowercase hex characters. Stored only from a heartbeat that carries catalog_digest/1 and folded into the code_ref of a root first start (#sha256:<hex>), so a changed executable under the same versions raises root_new_digest. Advisory, like root.'
+          description: 'The SHA-256 of the entry''s executable, 64 lowercase hex characters. Folded into the code_ref of a root first start (#sha256:<hex>), so a changed executable under the same versions raises root_new_digest. Advisory, like root.'
           type: string
           pattern: '^[0-9a-f]{64}$'
       required:
@@ -6517,7 +6518,7 @@ components:
           description: The runner's last heartbeat marked this entry as running as root (advisory).
           type: boolean
         sha256:
-          description: 'Reported by runner, read-only and advisory (like root): the hex SHA-256 of the entry''s executable as the runner read it (catalog_digest/1). Absent when the runner does not advertise catalog_digest/1 or did not digest this entry; never null. Compare it across runners that advertise the same task_id@task_version to see a binary that differs.'
+          description: 'Reported by runner, read-only and advisory (like root): the hex SHA-256 of the entry''s executable as the runner read it (catalog_digest/1). Absent when the runner did not digest this entry; never null. Compare it across runners that advertise the same task_id@task_version to see a binary that differs.'
           type: string
           pattern: '^[0-9a-f]{64}$'
           readOnly: true
@@ -6781,14 +6782,14 @@ components:
           items:
             $ref: '#/components/schemas/HeartbeatTask'
         capabilities:
-          description: What the runner understands, as name/version. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256); it is sent only together with them. local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4, and is required for a Local revision whose policy is not skip or whose maximum is not 3600 s (422 /target_ids/<i> otherwise); memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) lets it take revisions with max_run_seconds other than 3600 and adds max_run_seconds and ceiling_remaining_seconds to its claim, start and check replies; cancel_signal/1 adds cancel_requested to its check replies (true only for an explicit operator cancel); root_withheld/1 says this heartbeat tells why the runner withholds root (profile.root_withheld and root_withheld_tasks, present only while it does), so a profile without the member means it is not withholding for one of those causes; it is sent only at the newest heartbeat level.
+          description: What the runner understands, as name/version. catalog_digest/1 says this heartbeat carries the SHA-256 of the executable of every catalog entry it could read (tasks[].sha256). local_run_as/1 (with local_schedule/1) says its Local reports of started catalog ticks carry run_as. catalog_root/1 says this heartbeat marks every catalog entry that runs as root (tasks[].root), so an entry without the mark does not; it is sent only together with the marks. local_schedule/1 lets the center grant it Local schedules; local_overlap/1 (with local_schedule/1) says it keeps the Local overlap state, reads the run maximum of a grant and verifies snapshot formats 3 and 4; memory_max/1 says it reads memory_max from a script claim or Local grant, verifies it in the snapshot digest and has its launcher enforce the smaller of it and the machine cap; it is required on every target of a revision that sets memory_max (422 /memory_max otherwise) and a runner without it is never offered such a revision or grant; long_run/1 (slots, the claim-time ceiling and drain) and cancel_signal/1 are advertised by every runner, and the center always sends max_run_seconds, ceiling_remaining_seconds and cancel_requested; root_withheld/1 says this heartbeat tells why the runner withholds root (profile.root_withheld and root_withheld_tasks, present only while it does), so a profile without the member means it is not withholding for one of those causes.
           type: array
           maxItems: 16
           items:
             type: string
             pattern: '^[a-z][a-z0-9_]{0,31}/[0-9]{1,3}$'
         profile:
-          description: 'What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, honoured with the capability slots/1; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile.'
+          description: 'What the runner tells about itself. slots (1-16) is the number of Central attempts it may hold, a profile without it means one slot; max_run_seconds (60-21600) is its machine cap, checked when a revision is written. accounts, root and interpreters say what a script revision may use on this machine (checked when a revision is written; advisory, the runner re-checks its own configuration at every start). Omitting it clears the stored profile.'
           type: object
           properties:
             slots:
@@ -6918,10 +6919,10 @@ components:
               canceled: {type: boolean}
               expires_at: {type: string, format: date-time}
               cancel_requested:
-                description: As in Lease. Sent only to a runner that advertises cancel_signal/1.
+                description: As in Lease.
                 type: boolean
               ceiling_remaining_seconds:
-                description: As in Lease. Sent only to a runner that advertises long_run/1.
+                description: As in Lease.
                 type: integer
               code:
                 description: not_found when the attempt does not exist for this runner (canceled is then true and expires_at absent).
@@ -7142,7 +7143,7 @@ components:
           type: string
           format: date-time
         max_run_seconds:
-          description: The revision's run maximum. Sent only to a runner that advertises long_run/1.
+          description: The revision's run maximum.
           type: integer
         memory_max:
           description: 'The revision''s memory limit in bytes (script revisions with a limit only). Sent only to a runner that advertises memory_max/1, which decodes claims strictly; the launcher applies the smaller of it and the machine cap. Absent: the machine default.'
@@ -7150,14 +7151,14 @@ components:
           minimum: 67108864
           maximum: 1099511627776
         ceiling_remaining_seconds:
-          description: Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock. Sent only to a runner that advertises long_run/1.
+          description: Seconds left, on the server clock when it answered, until the lease ceiling (claim + max_run_seconds + 120 s). The runner kills the task at the earlier of its own maximum counted from the start and this ceiling minus 60 s on its own clock.
           type: integer
         job_id:
-          description: The job of the attempt. Sent only to a runner that advertises managed_script/1, for catalog and script attempts alike.
+          description: The job of the attempt, for catalog and script attempts alike.
           type: string
           format: uuid
         scheduled_for:
-          description: The tick (UTC) of a scheduled run; absent for a Manual run. Sent only to a runner that advertises managed_script/1.
+          description: The tick (UTC) of a scheduled run; absent for a Manual run.
           type: string
           format: date-time
         task_kind:
@@ -7317,7 +7318,7 @@ components:
           description: 'Effective parameter values (defaults, then revision values, then Manual values). Delivered to the script as environment variables CRONHUB_PARAM_<NAME upper-cased>; a string as is, an integer in base 10, a boolean as true or false; never as argv.'
           $ref: '#/components/schemas/ArgumentValues'
         max_run_seconds:
-          description: 'The run maximum, covered by the digest. Sent with script snapshots, and with catalog snapshots in format 3 (only to a runner that advertises local_overlap/1; absent from a format 1 catalog grant, whose maximum is 3600 s).'
+          description: 'The run maximum, covered by the digest. Sent with script snapshots, and with catalog snapshots in format 3 (absent from a format 1 catalog grant, whose maximum is 3600 s).'
           type: integer
         memory_max:
           description: 'The job''s memory limit in bytes, covered by the digest. Sent only with a script snapshot that has one, and only to a runner that advertises memory_max/1; the launcher applies the smaller of it and the machine cap. Absent: the machine default.'
@@ -7325,7 +7326,7 @@ components:
           minimum: 67108864
           maximum: 1099511627776
         concurrency_policy:
-          description: 'Overlap policy of the revision, covered by the digest. Format 3 and 4 snapshots only (a runner that advertises local_overlap/1); together with max_parallel and, for a catalog snapshot, max_run_seconds.'
+          description: 'Overlap policy of the revision, covered by the digest. Format 3 and 4 snapshots only; together with max_parallel and, for a catalog snapshot, max_run_seconds.'
           type: string
           enum: [skip, queue, parallel]
         max_parallel:
@@ -7385,7 +7386,7 @@ components:
           type: string
           enum: [kill_switch, draining, launcher_unavailable, config_refused]
         run_as:
-          description: 'Optional, local_run_as/1: what a started catalog tick actually was, root (uid 0) or catalog (the entry''s own account). Only with succeeded, failed, timed_out or unknown (422 /run_as otherwise). Read only from a runner that advertises local_run_as/1; the start is then root when run_as is root or the catalog marks the entry at report time. Not part of the report fingerprint.'
+          description: 'Optional, local_run_as/1: what a started catalog tick actually was, root (uid 0) or catalog (the entry''s own account). Only with succeeded, failed, timed_out or unknown (422 /run_as otherwise). The start is then root when run_as is root or the catalog marks the entry at report time. Not part of the report fingerprint.'
           type: string
           enum: [root, catalog]
       required: [protocol_version, runner_id, scope_id, environment, job_id, revision_id, event_id, scheduled_for, status]
@@ -7449,10 +7450,10 @@ components:
           type: string
           format: date-time
         cancel_requested:
-          description: True only while the attempt is in cancel_requested, that is after an explicit operator cancel; false for a revocation, an expired lease and an attempt that already ended, which all answer canceled true. Check answers only (never start). Sent only to a runner that advertises cancel_signal/1.
+          description: True only while the attempt is in cancel_requested, that is after an explicit operator cancel; false for a revocation, an expired lease and an attempt that already ended, which all answer canceled true. Check answers only (never start).
           type: boolean
         ceiling_remaining_seconds:
-          description: Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock. Sent only to a runner that advertises long_run/1.
+          description: Seconds left until the lease ceiling (claim + max_run_seconds + 120 s) on the server clock.
           type: integer
       required:
       - canceled

@@ -32,13 +32,7 @@ const (
 	// the same bounds as the job_revisions CHECK and the workspace max_run_cap_seconds).
 	maxRunMinSeconds = 60
 	maxRunMaxSeconds = int(ledger.MaxAttemptCeiling / time.Second)
-	// longRunCapability is what a runner advertises when it has slots, the claim-time ceiling and drain. A runner
-	// without it accepts a revision only when max_run_seconds is exactly longRunThresholdSeconds (the old 1 h limit):
-	// its own catalog timeout runs up to 1 h from the start and it does not know the ceiling, so a longer value could
-	// outlive its timeout and a shorter one would end its lease (lease_limit_reached, SIGKILL, unknown) before it.
-	longRunCapability = "long_run/1"
-	// cancelSignalCapability: the runner reads cancel_requested in check replies (a strict decoder would refuse it).
-	cancelSignalCapability  = "cancel_signal/1"
+	// longRunThresholdSeconds is the 1 h run limit of Local snapshot format 1 (a catalog grant that cannot carry max_run_seconds).
 	longRunThresholdSeconds = int(ledger.LongRunThreshold / time.Second)
 )
 
@@ -228,23 +222,15 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 		if !written {
 			return governance.ErrConflict // a stored revision always has its value; never invent one for it
 		}
-		// The default is min(21600, max_run_cap_seconds) (D9), lowered to what every target accepts: its advertised
-		// machine cap for a long_run/1 runner, and exactly 3600 as soon as one target lacks long_run/1 (even under a
-		// lower workspace cap, which is then refused below rather than given to a runner that cannot honour it). So a
-		// fleet of older runners, and a client that does not know the field yet, keep writing revisions as before; an
-		// explicit value is checked strictly below.
-		var older bool
+		// The default is min(21600, max_run_cap_seconds) (D9), lowered to the lowest machine cap any target advertises, so
+		// a client that does not know the field yet keeps writing revisions; an explicit value is checked strictly below.
 		var accepted int
-		if err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(NOT b.capabilities @> ARRAY[$4::text] OR ($6::text='local' AND NOT b.capabilities @> ARRAY[$7::text])),false),
- coalesce(min(CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),$5::int)::int ELSE $5::int END),$5::int)
+		if err := tx.QueryRow(ctx, `SELECT coalesce(min(CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),$4::int)::int ELSE $4::int END),$4::int)
  FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id WHERE r.scope_id=$1 AND r.env=$2 AND r.id=ANY($3::uuid[])`,
-			c.scope, c.Env, c.TargetIDs, longRunCapability, maxRunMaxSeconds, string(c.Mode), localOverlapCapability).Scan(&older, &accepted); err != nil {
+			c.scope, c.Env, c.TargetIDs, maxRunMaxSeconds).Scan(&accepted); err != nil {
 			return err
 		}
 		def := max(maxRunMinSeconds, min(maxRunCap, accepted))
-		if older {
-			def = longRunThresholdSeconds
-		}
 		c.MaxRunSeconds = &def
 	}
 	maxRun := *c.MaxRunSeconds
@@ -257,36 +243,31 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 	// Claims and starts lock the binding and revalidate the catalog. Keep
 	// this lookup read-only to preserve the lock order with those requests.
 	// A target fails for the first reason that applies: not an eligible runner, (script revisions) no managed_script/1,
-	// the interpreter or the account not advertised in its heartbeat profile (root: profile.root true), no long_run/1
-	// for a value other than exactly 3600, or an advertised machine cap (heartbeat profile max_run_seconds, when
-	// present) below the value. The profile is advisory: the runner re-checks its own opt-in at every start (4.2).
-	// A Local grant that depends on the overlap policy, or on a run maximum other than 3600 s that the catalog grant
-	// cannot carry, needs a runner that advertises local_overlap/1 (managed-scripts.md 3.3, PR R2).
-	needsOverlap := c.Mode == governance.Local && (c.ConcurrencyPolicy != policySkip || (kind == taskKindCatalog && maxRun != longRunThresholdSeconds))
+	// the interpreter or the account not advertised in its heartbeat profile (root: profile.root true), or an
+	// advertised machine cap (heartbeat profile max_run_seconds, when present) below the value. The profile is
+	// advisory: the runner re-checks its own opt-in at every start (4.2).
 	var interpreter string
 	if c.pin != nil {
 		interpreter = c.pin.interpreter
 	}
 	rows, err := tx.Query(ctx, `SELECT t.i-1,CASE WHEN b.runner_id IS NULL THEN 'target'
- WHEN $13='`+taskKindScript+`' AND NOT b.capabilities @> ARRAY[$16::text] THEN 'script'
- WHEN $13='`+taskKindScript+`' AND NOT coalesce(b.profile->'interpreters' ? $14,false) THEN 'interpreter'
- WHEN $13='`+taskKindScript+`' AND NOT (CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END) THEN 'run_as'
- WHEN $17::bool AND NOT b.capabilities @> ARRAY[$18::text] THEN 'local_overlap'
- WHEN $19::bool AND NOT b.capabilities @> ARRAY[$20::text] THEN 'memory'
- WHEN $10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text] THEN 'long_run' ELSE 'machine_cap' END,
+ WHEN $11='`+taskKindScript+`' AND NOT b.capabilities @> ARRAY[$14::text] THEN 'script'
+ WHEN $11='`+taskKindScript+`' AND NOT coalesce(b.profile->'interpreters' ? $12,false) THEN 'interpreter'
+ WHEN $11='`+taskKindScript+`' AND NOT (CASE WHEN $13='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $13,false) END) THEN 'run_as'
+ WHEN $15::bool AND NOT b.capabilities @> ARRAY[$16::text] THEN 'memory' ELSE 'machine_cap' END,
  CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN least(floor((b.profile->>'max_run_seconds')::numeric),1000000000)::bigint END
  FROM unnest($3::uuid[]) WITH ORDINALITY AS t(id,i)
  LEFT JOIN LATERAL (SELECT b.runner_id,b.capabilities,b.profile FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
  WHERE r.scope_id=$1 AND r.env=$2 AND r.id=t.id AND b.disabled_at IS NULL AND b.revoked_at IS NULL
- AND ($13='`+taskKindScript+`' OR b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
+ AND ($11='`+taskKindScript+`' OR b.catalog @> jsonb_build_array(jsonb_build_object('task_id',$4::text,'task_version',$5::text,'policy_id',$6::text,'policy_version',$7::text)))
  AND ($8::text<>'local' OR b.capabilities @> ARRAY[$9::text])) b ON true
- WHERE b.runner_id IS NULL OR ($10::int<>$11::int AND NOT b.capabilities @> ARRAY[$12::text]) OR ($17::bool AND NOT b.capabilities @> ARRAY[$18::text])
- OR ($19::bool AND NOT b.capabilities @> ARRAY[$20::text])
- OR ($13='`+taskKindScript+`' AND NOT (coalesce(b.capabilities @> ARRAY[$16::text],false) AND coalesce(b.profile->'interpreters' ? $14,false)
-     AND CASE WHEN $15='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $15,false) END))
+ WHERE b.runner_id IS NULL
+ OR ($15::bool AND NOT b.capabilities @> ARRAY[$16::text])
+ OR ($11='`+taskKindScript+`' AND NOT (coalesce(b.capabilities @> ARRAY[$14::text],false) AND coalesce(b.profile->'interpreters' ? $12,false)
+     AND CASE WHEN $13='`+runAsRoot+`' THEN coalesce(b.profile @> '{"root":true}'::jsonb,false) ELSE coalesce(b.profile->'accounts' ? $13,false) END))
  OR CASE WHEN jsonb_typeof(b.profile->'max_run_seconds')='number' THEN (b.profile->>'max_run_seconds')::numeric<$10::int ELSE false END
  ORDER BY t.i`, c.scope, c.Env, c.TargetIDs, c.CatalogID, c.CatalogVersion, c.PolicyID, c.PolicyVersion, string(c.Mode), localCapability,
-		maxRun, longRunThresholdSeconds, longRunCapability, kind, interpreter, c.RunAs, managedScriptCapability, needsOverlap, localOverlapCapability, c.memory != nil, memoryMaxCapability)
+		maxRun, kind, interpreter, c.RunAs, managedScriptCapability, c.memory != nil, memoryMaxCapability)
 	if err != nil {
 		return err
 	}
@@ -309,7 +290,7 @@ func checkTargets(ctx context.Context, tx pgx.Tx, c *change) error {
 }
 
 // targetErrors lists the target_ids that cannot take the revision: not an enabled runner of this scope and environment
-// advertising the task and policy (reason target), no long_run/1 for a run above 1 h (long_run), or a machine cap
+// advertising the task and policy (reason target), or a machine cap
 // below max_run_seconds (machine_cap). The request that submitted them answers 422 with /target_ids/<i> or
 // /max_run_seconds; a stored revision whose runners changed since is a state conflict (409).
 type targetErrors []targetError
@@ -335,12 +316,8 @@ func (e targetErrors) validation() error {
 	for n, t := range e {
 		pointer := "/target_ids/" + strconv.Itoa(t.index)
 		switch t.reason {
-		case "local_overlap":
-			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise local_overlap/1: a Local revision may only use the skip policy and a maximum run time of exactly 3600 seconds on it")
 		case "memory":
 			errs[n] = apierr.Field("/memory_max", apierr.FieldInvalidFormat, fmt.Sprintf("Target %d does not advertise memory_max/1: it cannot apply a per-job memory limit (update the runner, or send memory_max null to clear a limit this revision inherited)", t.index))
-		case "long_run":
-			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise long_run/1: its maximum run time must be exactly 3600 seconds")
 		case "script":
 			errs[n] = apierr.Field(pointer, apierr.FieldInvalidFormat, "This runner does not advertise managed_script/1: it cannot run managed scripts")
 		case "interpreter":

@@ -27,11 +27,11 @@ func (h *longRunHarness) claimPlan(runner uuid.UUID) string {
 	name := "claimplan_" + strings.ReplaceAll(uuid.NewString(), "-", "") // PREPARE outlives the transaction
 	// PREPARE and EXPLAIN EXECUTE under force_generic_plan: the parameters stay parameters ($1), as in the plan a
 	// pooled connection keeps after five calls.
-	if _, err = tx.Exec(ctx, "PREPARE "+name+"(uuid,uuid,text,bigint,int,text,text[],int,text,text) AS "+claimQuery); err != nil {
+	if _, err = tx.Exec(ctx, "PREPARE "+name+"(uuid,uuid,text,bigint,text[],int) AS "+claimQuery); err != nil {
 		h.t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf("EXPLAIN (COSTS OFF) EXECUTE %s('%s','%s','test',%d,%d,'%s','{}',1,'%s','%s')",
-		name, runner, h.scope, generation, longRunThresholdSeconds, longRunCapability, managedScriptCapability, taskLauncherCapability))
+	rows, err := tx.Query(ctx, fmt.Sprintf("EXPLAIN (COSTS OFF) EXECUTE %s('%s','%s','test',%d,'{}',1)",
+		name, runner, h.scope, generation))
 	if err != nil {
 		h.t.Fatal(err)
 	}

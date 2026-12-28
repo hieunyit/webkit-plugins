@@ -33,10 +33,6 @@ import (
 //	stop   the runner stops firing, finishes running work, drops the snapshot and acknowledges by no longer holding it.
 const (
 	localSnapshotVersion = "cronhub-local-snapshot/1"
-	// localOverlapCapability is what a runner advertises when it keeps the per-job overlap state of PR R2 (skip, queue and
-	// parallel, the run maximum of a Local grant, snapshot formats 3 and 4). The center never sends such a grant to a
-	// runner without it.
-	localOverlapCapability = "local_overlap/1"
 	// localSkew is how far a runner clock may run ahead of the server before a report is refused (plan line 38,
 	// "abnormal clock"). The runner suspends itself earlier (one minute).
 	localSkew = 2 * time.Minute
@@ -82,8 +78,7 @@ func localDigest(job, revision uuid.UUID, schedule, timezone string, ref taskRef
 }
 
 // localOverlapSnapshotVersion is the catalog snapshot format of PR R2: format 1 plus the run maximum and the overlap
-// policy pair, so a runner that does not know them (no local_overlap/1) can never be given a grant that depends on
-// them (managed-scripts.md 3.3). Grants in format 1 keep their digest, so a runner holding one is not disturbed.
+// policy pair (managed-scripts.md 3.3). Grants in format 1 keep their digest, so a runner holding one is not disturbed.
 const localOverlapSnapshotVersion = "cronhub-local-snapshot/3"
 
 // localOverlapDigest is the integrity token of a catalog snapshot in format 3.
@@ -343,12 +338,8 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
 		}
 		in.Eligible = job.found && !job.archived && job.hasRevision && job.mode == governance.Local && capable &&
 			contains(job.targets, m.Runner) && ttl > 0 && ttl <= offlineMax && taskOK &&
-			// A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and a lowered workspace cap
-			// stops the schedule like offline_max_seconds does (the run in flight is never killed).
-			(job.maxRun == longRunThresholdSeconds || contains(caps, longRunCapability)) && job.maxRun <= maxRunCap &&
-			// A grant that depends on the overlap policy or on a run maximum the catalog grant cannot carry goes only to
-			// a runner that advertises local_overlap/1 (PR R2): an older one never owns such a schedule.
-			(!job.needsOverlap() || contains(caps, localOverlapCapability))
+			// A lowered workspace cap stops the schedule like offline_max_seconds does (the run in flight is never killed).
+			job.maxRun <= maxRunCap
 		if in.Eligible {
 			switch {
 			case job.script != nil:
@@ -508,7 +499,7 @@ func localGrant(id uuid.UUID, state string, job localJob, in localInput, o local
 			g["max_run_seconds"] = job.maxRun
 		}
 		if job.needsOverlap() {
-			// The snapshot of format 3 or 4 (only ever sent to a local_overlap/1 runner): the run maximum of a catalog
+			// The snapshot of format 3 or 4: the run maximum of a catalog
 			// revision (a script snapshot has it already) and the policy pair, all covered by the digest.
 			g["max_run_seconds"] = job.maxRun
 			g["concurrency_policy"], g["max_parallel"] = job.policy, job.parallel
@@ -593,21 +584,6 @@ var (
 	localNotStarted = []ledger.Status{ledger.Missed, ledger.SkippedOverlap, ledger.PolicyDenied}
 )
 
-// reportedRunAs is the run_as of a Local report that counts: only from a runner that advertises local_run_as/1.
-func reportedRunAs(ctx context.Context, tx pgx.Tx, m machineMessage) (string, error) {
-	if m.RunAs == "" {
-		return "", nil
-	}
-	var capable bool
-	if err := tx.QueryRow(ctx, `SELECT coalesce(b.capabilities @> ARRAY['`+localRunAsCapability+`'],false) FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner).Scan(&capable); err != nil {
-		return "", err
-	}
-	if !capable {
-		return "", nil
-	}
-	return m.RunAs, nil
-}
-
 // localReport records one tick of a Local job that the runner executed (or deliberately did not), idempotent by
 // event_id (plan lines 52-62). A late terminal result for a tick the runner reported unknown resolves it.
 func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID, env string, now time.Time) (any, []auditNote, error) {
@@ -649,11 +625,7 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		if !owned {
 			return nil, nil, errLocalRefused()
 		}
-		expiredRunAs, err := reportedRunAs(ctx, tx, m)
-		if err != nil {
-			return nil, nil, err
-		}
-		extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner, expiredRunAs)
+		extra, err := machineScriptAudit(ctx, tx, m.Revision, m.Runner, m.RunAs)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -661,8 +633,8 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 			extra = map[string]any{}
 		}
 		extra["event_id"], extra["scheduled_for"], extra["status"] = m.Event.String(), tick.Format(time.RFC3339), string(m.Status)
-		if expiredRunAs != "" {
-			extra["reported_run_as"] = expiredRunAs
+		if m.RunAs != "" {
+			extra["reported_run_as"] = m.RunAs
 		}
 		if log := unavailableLog.Load(); log != nil {
 			log.Warn("cronhub: a Local report older than the ledger retention was dropped", "reason", "report_expired", "job_id", m.Job.String())
@@ -703,13 +675,9 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		return nil, nil, invalidField("/started_at", apierr.FieldInvalidFormat, "A tick that did not start has no started_at or finished_at")
 	}
 
-	// run_as (local_run_as/1) counts only from a runner that advertises the capability, like the root marks of the
-	// heartbeat. It is left out of the fingerprint, so a replay is a duplicate whether or not the capability, or the
-	// field (a runner that stepped down), is still there.
-	runAs, err := reportedRunAs(ctx, tx, m)
-	if err != nil {
-		return nil, nil, err
-	}
+	// run_as (local_run_as/1) is left out of the fingerprint, so a replay is a duplicate whether or not the field is
+	// still there.
+	runAs := m.RunAs
 	m.RunAs = ""
 	data, _ := json.Marshal(m)
 	fp := sha256.Sum256(data)
@@ -722,7 +690,7 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 		return nil, nil, errLocalRefused()
 	}
 	var prior []byte
-	err = tx.QueryRow(ctx, `SELECT ar.fingerprint FROM cronhub.attempt_results ar JOIN cronhub.execution_attempts a ON a.id=ar.attempt_id
+	err := tx.QueryRow(ctx, `SELECT ar.fingerprint FROM cronhub.attempt_results ar JOIN cronhub.execution_attempts a ON a.id=ar.attempt_id
  JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND t.runner_id=$2 AND ar.source_id=$3`, m.Job, m.Runner, m.Event).Scan(&prior)
 	if err == nil {
 		if !bytesEqual(prior, fp[:]) {
@@ -799,7 +767,7 @@ func localReport(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UU
 	if started && extra != nil && extra["run_as"] == runAsRoot {
 		// A Local root run is only known at its report, which can be hours after the start (section 4.3, T1). For a
 		// catalog entry, root is what the report says the run was (local_run_as/1) OR what the runner's catalog says at the
-		// report; a report without run_as (an older runner, a run recovered after a restart) has only the catalog.
+		// report; a report without run_as (a run recovered after a restart) has only the catalog.
 		if _, catalog := extra["code_ref"]; catalog {
 			err = recordRootCatalogStart(ctx, tx, m.Runner, addr.AttemptID, m.Revision, now, runAs)
 		} else {

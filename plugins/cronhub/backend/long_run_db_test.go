@@ -339,11 +339,11 @@ func (h *longRunHarness) noDuplicates() {
 	}
 }
 
-// max_run_seconds: range, default (D9, lowered to what every target accepts), workspace cap, machine cap, long_run/1.
+// max_run_seconds: range, default (D9, lowered to what every target accepts), workspace cap, machine cap.
 func TestMaxRunSecondsRules(t *testing.T) {
 	h := newLongRunHarness(t)
-	old := h.bind("old-runner")
-	long := h.bind("long-runner", longRunCapability)
+	plain := h.bind("plain-runner")
+	long := h.bind("long-runner")
 	create := func(slug string, maxRun *int, expect int, targets ...uuid.UUID) (uuid.UUID, []string) {
 		t.Helper()
 		draft := h.settings
@@ -360,25 +360,18 @@ func TestMaxRunSecondsRules(t *testing.T) {
 			t.Fatalf("%d: pointers %v", v, p)
 		}
 	}
-	// Default: 6 h for long_run/1 targets, 1 h as soon as one target is an older runner (so a 0.5 fleet and a client
-	// that does not send the field keep working), and an explicit long value for an older runner is refused.
+	// Default: 6 h, whatever capabilities the targets list (every runner has long_run/1, so it is never read), and any
+	// value in range is accepted for any target.
 	if rev, _ := create("default-long", nil, 200, long.id); h.revisionMaxRun(rev) != 21600 {
-		t.Fatalf("default for a long_run/1 target = %d", h.revisionMaxRun(rev))
+		t.Fatalf("default = %d", h.revisionMaxRun(rev))
 	}
-	if rev, _ := create("default-mixed", nil, 200, old.id, long.id); h.revisionMaxRun(rev) != 3600 {
-		t.Fatalf("default with an older target = %d", h.revisionMaxRun(rev))
+	if rev, _ := create("default-mixed", nil, 200, plain.id, long.id); h.revisionMaxRun(rev) != 21600 {
+		t.Fatalf("default with two targets = %d", h.revisionMaxRun(rev))
 	}
-	if rev, _ := create("old-1h", ptr(3600), 200, old.id); h.revisionMaxRun(rev) != 3600 {
-		t.Fatal("1 h for an older runner")
-	}
-	_, p := create("old-long", ptr(3601), 422, long.id, old.id)
-	if !slices.Equal(p, []string{"/target_ids/1"}) {
-		t.Fatalf("long run for an older runner: %v", p)
-	}
-	// Shorter is refused too: an older runner's own 1 h timeout would outlive the lease ceiling (claim + 300 s +
-	// grace), so the lease would end (lease_limit_reached, SIGKILL, unknown) before the runner's timer.
-	if _, p := create("old-short", ptr(300), 422, old.id); !slices.Equal(p, []string{"/target_ids/0"}) {
-		t.Fatalf("short run for an older runner: %v", p)
+	for _, v := range []int{300, 3600, 3601} {
+		if rev, _ := create("explicit-"+strconv.Itoa(v), ptr(v), 200, long.id, plain.id); h.revisionMaxRun(rev) != v {
+			t.Fatalf("explicit %d", v)
+		}
 	}
 	// Workspace cap: settings validate it, the default follows it, an explicit value above it is refused.
 	if p := h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(59) }, 422); !slices.Equal(p, []string{"/max_run_cap_seconds"}) {
@@ -396,13 +389,10 @@ func TestMaxRunSecondsRules(t *testing.T) {
 	if _, p := create("above-cap", ptr(7201), 422, long.id); !slices.Equal(p, []string{"/max_run_seconds"}) {
 		t.Fatalf("above the cap: %v", p)
 	}
-	// A cap below 3600 is refused honestly for an older target (its default stays 3600), never lowered for it.
+	// A cap below 3600 lowers the default for every target.
 	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(1800) }, 200)
-	if _, p := create("old-under-cap", nil, 422, old.id); !slices.Equal(p, []string{"/max_run_seconds"}) {
-		t.Fatalf("older target under a 1800 cap: %v", p)
-	}
-	if rev, _ := create("long-under-cap", nil, 200, long.id); h.revisionMaxRun(rev) != 1800 {
-		t.Fatalf("default for a long_run/1 target under a 1800 cap = %d", h.revisionMaxRun(rev))
+	if rev, _ := create("plain-under-cap", nil, 200, plain.id); h.revisionMaxRun(rev) != 1800 {
+		t.Fatalf("default under a 1800 cap = %d", h.revisionMaxRun(rev))
 	}
 	h.updateSettings(func(c *changeRequest) { c.MaxRunCapSeconds = ptr(7200) }, 200)
 	// A settings write that does not name the cap keeps it.
@@ -464,7 +454,7 @@ func TestMaxRunSecondsRules(t *testing.T) {
 // renews through hour 2 and never passes claim + max_run_seconds + 120 s.
 func TestLongRunCeiling(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	job, _ := h.job("three-hours", ptr(10800), r.id)
 	h.run(job)
 	a, claim := r.claim()
@@ -515,8 +505,8 @@ func TestLongRunCeiling(t *testing.T) {
 // so do revoke and disable (the attempt becomes unknown once its lease runs out).
 func TestLongRunCredentialLineage(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
-	other := h.bind("other", longRunCapability)
+	r := h.bind("runner")
+	other := h.bind("other")
 	job, _ := h.job("lineage", ptr(10800), r.id)
 	h.run(job)
 	a, _ := r.claim()
@@ -570,7 +560,7 @@ func TestLongRunCredentialLineage(t *testing.T) {
 	}
 	// Revoke and disable: the runner can no longer reach the server, the lease runs out, the attempt is unknown.
 	for _, op := range []string{"revoke", "disable"} {
-		victim := h.bind(op+"-runner", longRunCapability)
+		victim := h.bind(op + "-runner")
 		vjob, _ := h.job(op+"-job", ptr(7200), victim.id)
 		h.run(vjob)
 		va, _ := victim.claim()
@@ -591,8 +581,8 @@ func TestLongRunCredentialLineage(t *testing.T) {
 // clears a pause; cancel, archive and a change of the workspace catalog or policy still kill.
 func TestLongRunDrainSemantics(t *testing.T) {
 	h := newLongRunHarness(t)
-	a1 := h.bind("runner-a", longRunCapability)
-	b1 := h.bind("runner-b", longRunCapability)
+	a1 := h.bind("runner-a")
+	b1 := h.bind("runner-b")
 	job, rev1 := h.job("drain", ptr(10800), a1.id, b1.id)
 	h.run(job)
 	a, _ := a1.claim()
@@ -637,7 +627,7 @@ func TestLongRunDrainSemantics(t *testing.T) {
 		t.Fatal("publish cancelled the running attempt of the previous revision")
 	}
 	// The runner's advertised catalog changes: a started attempt keeps going (its task was trusted at claim).
-	a1.send("heartbeat", machineMessage{Runner: a1.id, Scope: h.scope, Protocol: 1, Env: "test", Tasks: tasksOf(taskRef{"other", "1", "standard", "1"}), Capabilities: []string{longRunCapability}})
+	a1.send("heartbeat", machineMessage{Runner: a1.id, Scope: h.scope, Protocol: 1, Env: "test", Tasks: tasksOf(taskRef{"other", "1", "standard", "1"}), Capabilities: []string{}})
 	if code, c := a1.renew(*a); code != 200 {
 		t.Fatalf("renewal after a catalog advertisement change: %d %s", code, c)
 	}
@@ -683,7 +673,7 @@ func TestLongRunDrainSemantics(t *testing.T) {
 // A change of the workspace catalog or policy reference revokes a running attempt (deliberate), and so does archiving.
 func TestLongRunSettingsChangeAndArchiveKill(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	job, _ := h.job("policy", ptr(10800), r.id)
 	h.run(job)
 	a, _ := r.claim()
@@ -711,36 +701,17 @@ func TestLongRunSettingsChangeAndArchiveKill(t *testing.T) {
 	}
 }
 
-// long_run/1 gate at claim and dispatch: a runner that stops advertising long_run/1 (a downgrade) is never given a
-// revision above 1 h, and a queued attempt for it ends policy_denied instead of waiting.
-func TestLongRunCapabilityGate(t *testing.T) {
+// Every runner advertises long_run/1, so the center never reads it: a runner whose heartbeat lists no capabilities is
+// still offered a revision above 1 h, and every reply carries the long-run members.
+func TestLongRevisionDoesNotNeedTheCapability(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	job, _ := h.job("gate", ptr(7200), r.id)
 	h.run(job)
-	r.cap = nil
-	r.heartbeat()
-	if offered, _ := r.claim(); offered != nil {
-		t.Fatal("a long revision was offered to a runner without long_run/1")
-	}
-	// A new run cannot even be requested for it now (the stored revision's target no longer qualifies).
-	h.call("run", job, uuid.Nil, h.version("jobs", job), changeRequest{Reason: "run"}, 409)
-	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
-		t.Fatal(err)
-	}
-	var denied int
-	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='policy_denied'`, &denied, job)
-	if denied != 1 {
-		t.Fatalf("%d policy_denied attempts, want 1", denied)
-	}
-	// A 1 h revision still goes to the same runner.
-	short, _ := h.job("short", ptr(3600), r.id)
-	h.run(short)
 	offered, claim := r.claim()
 	if offered == nil {
-		t.Fatal("a 1 h revision was not offered to an older runner")
+		t.Fatal("a long revision was not offered to a runner that lists no capabilities")
 	}
-	// An older runner decodes replies strictly (DisallowUnknownFields): it gets exactly the 0.5 fields.
 	keys := func(body map[string]json.RawMessage) []string {
 		var out []string
 		for k := range body {
@@ -749,38 +720,31 @@ func TestLongRunCapabilityGate(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if got := keys(claim); !slices.Equal(got, []string{"attempt_id", "environment", "execution_id", "expires_at", "policy_id", "policy_version", "protocol_version", "revision_id", "runner_id", "scope_id", "target_id", "task_id", "task_version"}) {
-		t.Fatalf("claim reply for an older runner: %v", got)
+	if got := keys(claim); !slices.Equal(got, []string{"attempt_id", "ceiling_remaining_seconds", "environment", "execution_id", "expires_at", "job_id", "max_run_seconds", "policy_id", "policy_version", "protocol_version", "revision_id", "runner_id", "scope_id", "target_id", "task_id", "task_version"}) {
+		t.Fatalf("claim reply: %v", got)
 	}
-	if got := keys(r.start(*offered)); !slices.Equal(got, []string{"canceled", "expires_at"}) {
-		t.Fatalf("start reply for an older runner: %v", got)
+	if got := keys(r.start(*offered)); !slices.Equal(got, []string{"canceled", "ceiling_remaining_seconds", "expires_at"}) {
+		t.Fatalf("start reply: %v", got)
 	}
-	if _, body := r.send("check", *offered); !slices.Equal(keys(body), []string{"canceled", "expires_at"}) {
-		t.Fatalf("check reply for an older runner: %v", keys(body))
+	if _, body := r.send("check", *offered); !slices.Equal(keys(body), []string{"cancel_requested", "canceled", "ceiling_remaining_seconds", "expires_at"}) {
+		t.Fatalf("check reply: %v", keys(body))
 	}
-	// Central dispatch: a scheduled long revision ticks policy_denied for a runner without long_run/1.
-	r2 := h.bind("runner-2", longRunCapability)
+	// Central dispatch: a scheduled long tick is queued for it, not denied.
+	r2 := h.bind("runner-2")
 	draft := h.settings
 	draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.MaxRunSeconds, draft.Schedule, draft.Timezone, draft.Reason =
 		"test", "scheduled", "central", []uuid.UUID{r2.id}, ptr(7200), "* * * * *", "UTC", "scheduled"
 	res, _ := h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 200)
 	h.approveAndPublish(res.ID, *res.Revision)
-	r2.cap = nil
-	r2.heartbeat()
-	var before time.Time
-	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &before)
 	h.exec(`UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, res.ID)
 	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, res.ID)
 	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
 		t.Fatal(err)
 	}
-	var after time.Time
-	h.scalar(`SELECT date_trunc('minute',clock_timestamp())`, &after)
-	var queued, policyDenied int
-	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='queued'`, &queued, res.ID)
-	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='policy_denied'`, &policyDenied, res.ID)
-	if queued != 0 || (before.Equal(after) && policyDenied != 1) {
-		t.Fatalf("scheduled long tick for a runner without long_run/1: queued=%d policy_denied=%d", queued, policyDenied)
+	var denied int
+	h.scalar(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id WHERE t.job_id=$1 AND a.status='policy_denied'`, &denied, res.ID)
+	if denied != 0 {
+		t.Fatalf("%d policy_denied attempts for a long tick", denied)
 	}
 	h.noDuplicates()
 }
@@ -789,7 +753,7 @@ func TestLongRunCapabilityGate(t *testing.T) {
 // budget is used up; rows of recent and running attempts stay.
 func TestRenewalSweepTimeBudget(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	runOne := func(slug string, renewals int, finish bool) uuid.UUID {
 		t.Helper()
 		job, _ := h.job(slug, ptr(7200), r.id)
@@ -860,8 +824,8 @@ func TestRenewalSweepTimeBudget(t *testing.T) {
 // answer policy_denied, a manual run is 409), like offline_max_seconds; it never kills the run in flight.
 func TestLoweredCapStopsNewRunsOnly(t *testing.T) {
 	h := newLongRunHarness(t)
-	a1 := h.bind("runner-a", longRunCapability)
-	b1 := h.bind("runner-b", longRunCapability)
+	a1 := h.bind("runner-a")
+	b1 := h.bind("runner-b")
 	job, _ := h.job("capped", ptr(7200), a1.id, b1.id)
 	h.run(job)
 	a, _ := a1.claim()
@@ -915,30 +879,10 @@ func (h *longRunHarness) scalarStatus(job, runner uuid.UUID) string {
 	return s
 }
 
-// A runner that stops advertising long_run/1 after publication is not given a 600 s revision either: without the
-// capability only exactly 3600 is accepted (its 1 h timeout would outlive the ceiling claim + 600 s + grace).
-func TestShortRevisionNotClaimedAfterLongRunDropped(t *testing.T) {
-	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
-	job, _ := h.job("short", ptr(600), r.id)
-	h.run(job)
-	r.cap = nil
-	r.heartbeat()
-	if offered, _ := r.claim(); offered != nil {
-		t.Fatal("a 600 s revision was claimed by a runner without long_run/1")
-	}
-	if err := h.p.dispatch(context.Background(), module.Job{}); err != nil {
-		t.Fatal(err)
-	}
-	if s := h.scalarStatus(job, r.id); s != "policy_denied" {
-		t.Fatalf("queued 600 s attempt for a runner without long_run/1 ended %s", s)
-	}
-}
-
 // A claimed attempt that has not started is not started once the workspace cap drops below its revision's value.
 func TestStartRefusedAfterCapLowered(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("runner", longRunCapability)
+	r := h.bind("runner")
 	job, _ := h.job("capped-start", ptr(7200), r.id)
 	h.run(job)
 	a, _ := r.claim()
