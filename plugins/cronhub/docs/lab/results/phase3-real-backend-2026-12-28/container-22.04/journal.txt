@@ -1,0 +1,153 @@
+2026-12-28T00:51:32+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:51:32+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:51:32+0000 vm webkit-runner[179]: 2026/12/28 00:51:32 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T00:51:32+0000 vm webkit-runner[179]: 2026/12/28 00:51:32 catalog model: in_process; catalog entries run in the runner's own cgroup
+2026-12-28T00:51:32+0000 vm systemd[1]: Started CronHub task launcher.
+2026-12-28T00:51:32+0000 vm webkit-runner[188]: 2026/12/28 00:51:32 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T00:51:32+0000 vm webkit-runner[188]: 2026/12/28 00:51:32 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:32+0000 vm webkit-runner[188]: 2026/12/28 00:51:32 launcher: v=1 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:32+0000 vm webkit-runner[179]: 2026/12/28 00:51:32 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:51:32+0000 vm webkit-runner[179]: 2026/12/28 00:51:32 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:51:34+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:51:34+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:51:34+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:51:34+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:51:34+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:51:34+0000 vm webkit-runner[234]: 2026/12/28 00:51:34 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:51:34+0000 vm webkit-runner[234]: 2026/12/28 00:51:34 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:51:34+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:51:34+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:51:34+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:51:34+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:51:34+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:51:34+0000 vm webkit-runner[248]: 2026/12/28 00:51:34 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:51:34+0000 vm webkit-runner[248]: 2026/12/28 00:51:34 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:51:34+0000 vm webkit-runner[188]: 2026/12/28 00:51:34 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:34+0000 vm webkit-runner[188]: 2026/12/28 00:51:34 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:34+0000 vm webkit-runner[188]: 2026/12/28 00:51:34 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:34+0000 vm webkit-runner[248]: 2026/12/28 00:51:34 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:51:34+0000 vm webkit-runner[248]: 2026/12/28 00:51:34 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:51:35+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:51:35+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:51:35+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:51:35+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:51:35+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:51:35+0000 vm webkit-runner[268]: 2026/12/28 00:51:35 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:51:35+0000 vm webkit-runner[268]: 2026/12/28 00:51:35 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:51:35+0000 vm webkit-runner[188]: 2026/12/28 00:51:35 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:35+0000 vm webkit-runner[188]: 2026/12/28 00:51:35 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:35+0000 vm webkit-runner[268]: 2026/12/28 00:51:35 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:51:35+0000 vm webkit-runner[268]: 2026/12/28 00:51:35 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:51:36+0000 vm webkit-runner[188]: 2026/12/28 00:51:36 launcher: v=2 op=start attempt=5645b8c2-5d0f-42fc-94d4-079cbe84e631 kind=catalog job=7518b4a6-c1b1-4446-be03-ae268a659aed account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T00:51:36+0000 vm webkit-runner[188]: 2026/12/28 00:51:36 launcher: v=1 op=stop attempt=5645b8c2-5d0f-42fc-94d4-079cbe84e631 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:37+0000 vm webkit-runner[188]: 2026/12/28 00:51:37 launcher: v=1 op=start attempt=b5d5aedf-d56e-48d7-9132-e38924bb2704 kind=script job=815befa2-b6dc-45b1-b98b-ad4aef3a0b47 account=labacct task=- outcome=ok
+2026-12-28T00:51:37+0000 vm webkit-runner[188]: 2026/12/28 00:51:37 launcher: v=1 op=stop attempt=b5d5aedf-d56e-48d7-9132-e38924bb2704 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:39+0000 vm webkit-runner[188]: 2026/12/28 00:51:39 launcher: v=1 op=start attempt=ec52a0fd-8051-432a-a3e9-c75027b58785 kind=script job=1ecb681a-2d7a-4699-b1f2-1d7e830c84df account=root task=- outcome=ok
+2026-12-28T00:51:39+0000 vm webkit-runner[188]: 2026/12/28 00:51:39 launcher: v=1 op=stop attempt=ec52a0fd-8051-432a-a3e9-c75027b58785 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopping CronHub task launcher...
+2026-12-28T00:51:41+0000 vm systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopped CronHub task launcher.
+2026-12-28T00:51:41+0000 vm systemd[1]: Started CronHub task launcher.
+2026-12-28T00:51:41+0000 vm webkit-runner[414]: 2026/12/28 00:51:41 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopping CronHub task launcher...
+2026-12-28T00:51:41+0000 vm systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopped CronHub task launcher.
+2026-12-28T00:51:41+0000 vm systemd[1]: Started CronHub task launcher.
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopping CronHub task launcher...
+2026-12-28T00:51:41+0000 vm systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopped CronHub task launcher.
+2026-12-28T00:51:41+0000 vm systemd[1]: Started CronHub task launcher.
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:51:41+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:51:41+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:51:41+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:51:41+0000 vm webkit-runner[540]: 2026/12/28 00:51:41 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T00:51:41+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:51:41+0000 vm webkit-runner[586]: 2026/12/28 00:51:41 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:51:41+0000 vm webkit-runner[586]: 2026/12/28 00:51:41 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:51:41+0000 vm webkit-runner[540]: 2026/12/28 00:51:41 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:41+0000 vm webkit-runner[540]: 2026/12/28 00:51:41 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:51:41+0000 vm webkit-runner[586]: 2026/12/28 00:51:41 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:51:41+0000 vm webkit-runner[586]: 2026/12/28 00:51:41 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:51:58+0000 vm webkit-runner[540]: 2026/12/28 00:51:58 launcher: v=2 op=start attempt=0adecba2-0db4-412b-87eb-d66050ff9028 kind=catalog job=7518b4a6-c1b1-4446-be03-ae268a659aed account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T00:51:58+0000 vm webkit-runner[540]: 2026/12/28 00:51:58 launcher: v=1 op=stop attempt=0adecba2-0db4-412b-87eb-d66050ff9028 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:01+0000 vm webkit-runner[540]: 2026/12/28 00:52:01 launcher: v=1 op=start attempt=d7eb69b4-bad3-4e83-99d3-41d977bc11a4 kind=script job=815befa2-b6dc-45b1-b98b-ad4aef3a0b47 account=labacct task=- outcome=ok
+2026-12-28T00:52:01+0000 vm webkit-runner[540]: 2026/12/28 00:52:01 launcher: v=1 op=stop attempt=d7eb69b4-bad3-4e83-99d3-41d977bc11a4 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:02+0000 vm webkit-runner[540]: 2026/12/28 00:52:02 launcher: v=1 op=start attempt=9605f262-c0dd-4c8f-adce-a68046f5bde9 kind=script job=1ecb681a-2d7a-4699-b1f2-1d7e830c84df account=root task=- outcome=ok
+2026-12-28T00:52:02+0000 vm webkit-runner[540]: 2026/12/28 00:52:02 launcher: v=1 op=stop attempt=9605f262-c0dd-4c8f-adce-a68046f5bde9 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:05+0000 vm webkit-runner[540]: 2026/12/28 00:52:05 launcher: v=1 op=start attempt=677f5f75-dcc7-45e7-b24e-b04cf4f2f294 kind=script job=e1ba011e-e484-41d5-898b-d2943df218b1 account=labacct task=- outcome=ok
+2026-12-28T00:52:11+0000 vm webkit-runner[540]: 2026/12/28 00:52:11 launcher: v=1 op=stop attempt=677f5f75-dcc7-45e7-b24e-b04cf4f2f294 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:11+0000 vm webkit-runner[540]: 2026/12/28 00:52:11 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:11+0000 vm webkit-runner[540]: 2026/12/28 00:52:11 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:12+0000 vm webkit-runner[540]: 2026/12/28 00:52:12 launcher: v=1 op=start attempt=efe8a42a-2b26-4291-900c-2f1389111f09 kind=script job=e1ba011e-e484-41d5-898b-d2943df218b1 account=labacct task=- outcome=ok
+2026-12-28T00:52:19+0000 vm webkit-runner[540]: 2026/12/28 00:52:19 launcher: v=1 op=stop attempt=efe8a42a-2b26-4291-900c-2f1389111f09 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:20+0000 vm webkit-runner[540]: 2026/12/28 00:52:20 launcher: v=2 op=start attempt=d7855497-0bb3-4870-9712-0cd616ce8779 kind=catalog job=7518b4a6-c1b1-4446-be03-ae268a659aed account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T00:52:27+0000 vm webkit-runner[540]: 2026/12/28 00:52:27 launcher: v=1 op=stop attempt=d7855497-0bb3-4870-9712-0cd616ce8779 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:42+0000 vm webkit-runner[540]: 2026/12/28 00:52:42 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:52:42+0000 vm webkit-runner[540]: 2026/12/28 00:52:42 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:53:12+0000 vm webkit-runner[540]: 2026/12/28 00:53:12 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:53:12+0000 vm webkit-runner[540]: 2026/12/28 00:53:12 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:53:31+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:53:31+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:53:31+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:53:31+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:53:31+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:53:31+0000 vm webkit-runner[993]: 2026/12/28 00:53:31 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:53:31+0000 vm webkit-runner[993]: 2026/12/28 00:53:31 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:53:31+0000 vm webkit-runner[993]: 2026/12/28 00:53:31 WARNING: server refused credential renewal with 401 but the current credential is still accepted and valid for 9h0m0s; the runner clock is probably more than 1h0m0s ahead of the server. Check NTP. Renewal will be retried, no re-enrollment is needed
+2026-12-28T00:53:31+0000 vm webkit-runner[993]: 2026/12/28 00:53:31 credential renewal deferred, current credential kept for 9h0m0s: credential renewal deferred: server does not accept the renewal yet (runner clock probably ahead of the server): unexpected HTTPS response status 401 (unauthenticated)
+2026-12-28T00:53:31+0000 vm webkit-runner[540]: 2026/12/28 00:53:31 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:53:31+0000 vm webkit-runner[540]: 2026/12/28 00:53:31 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:53:31+0000 vm webkit-runner[993]: 2026/12/28 00:53:31 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:53:31+0000 vm webkit-runner[993]: 2026/12/28 00:53:31 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:54:01+0000 vm webkit-runner[540]: 2026/12/28 00:54:01 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:54:01+0000 vm webkit-runner[540]: 2026/12/28 00:54:01 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:54:28+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:54:28+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:54:28+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:54:28+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:54:28+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:54:28+0000 vm webkit-runner[1056]: 2026/12/28 00:54:28 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:54:28+0000 vm webkit-runner[1056]: 2026/12/28 00:54:28 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:54:28+0000 vm webkit-runner[540]: 2026/12/28 00:54:28 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:54:28+0000 vm webkit-runner[540]: 2026/12/28 00:54:28 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:54:28+0000 vm webkit-runner[1056]: 2026/12/28 00:54:28 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:54:28+0000 vm webkit-runner[1056]: 2026/12/28 00:54:28 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:54:45+0000 vm webkit-runner[540]: 2026/12/28 00:54:45 launcher: v=1 op=start attempt=5343d1bd-e72c-460c-9f11-200dd54353d4 kind=script job=815befa2-b6dc-45b1-b98b-ad4aef3a0b47 account=labacct task=- outcome=ok
+2026-12-28T00:54:45+0000 vm webkit-runner[540]: 2026/12/28 00:54:45 launcher: v=1 op=stop attempt=5343d1bd-e72c-460c-9f11-200dd54353d4 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:54:47+0000 vm webkit-runner[540]: 2026/12/28 00:54:47 launcher: v=1 op=start attempt=2cbc04b9-1a13-427c-a32e-f43411fe5365 kind=script job=ac1e9812-2c8c-445c-b6f1-b24dc83f7424 account=labacct task=- outcome=ok
+2026-12-28T00:54:58+0000 vm webkit-runner[540]: 2026/12/28 00:54:58 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:54:58+0000 vm webkit-runner[540]: 2026/12/28 00:54:58 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:55:28+0000 vm webkit-runner[540]: 2026/12/28 00:55:28 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:55:28+0000 vm webkit-runner[540]: 2026/12/28 00:55:28 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:55:58+0000 vm webkit-runner[540]: 2026/12/28 00:55:58 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:55:58+0000 vm webkit-runner[540]: 2026/12/28 00:55:58 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:56:28+0000 vm webkit-runner[540]: 2026/12/28 00:56:28 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:56:28+0000 vm webkit-runner[540]: 2026/12/28 00:56:28 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:56:59+0000 vm webkit-runner[540]: 2026/12/28 00:56:59 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:56:59+0000 vm webkit-runner[540]: 2026/12/28 00:56:59 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:29+0000 vm webkit-runner[540]: 2026/12/28 00:57:29 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:29+0000 vm webkit-runner[540]: 2026/12/28 00:57:29 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:37+0000 vm webkit-runner[540]: 2026/12/28 00:57:37 launcher: v=1 op=stop attempt=2cbc04b9-1a13-427c-a32e-f43411fe5365 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:39+0000 vm systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T00:57:39+0000 vm systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T00:57:39+0000 vm systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T00:57:39+0000 vm systemd[1]: Stopping CronHub task launcher...
+2026-12-28T00:57:39+0000 vm systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T00:57:39+0000 vm systemd[1]: Stopped CronHub task launcher.
+2026-12-28T00:57:39+0000 vm systemd[1]: Started CronHub task launcher.
+2026-12-28T00:57:39+0000 vm systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T00:57:39+0000 vm systemd[1]: Started Webkit CronHub runner.
+2026-12-28T00:57:39+0000 vm webkit-runner[1169]: 2026/12/28 00:57:39 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T00:57:39+0000 vm webkit-runner[1169]: 2026/12/28 00:57:39 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T00:57:39+0000 vm webkit-runner[1159]: 2026/12/28 00:57:39 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T00:57:40+0000 vm webkit-runner[1159]: 2026/12/28 00:57:40 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:40+0000 vm webkit-runner[1159]: 2026/12/28 00:57:40 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:40+0000 vm webkit-runner[1169]: 2026/12/28 00:57:40 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T00:57:40+0000 vm webkit-runner[1169]: 2026/12/28 00:57:40 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T00:57:41+0000 vm webkit-runner[1159]: 2026/12/28 00:57:41 launcher: v=2 op=start attempt=c0d18a5f-449f-450e-986b-2b467c8758e0 kind=catalog job=7518b4a6-c1b1-4446-be03-ae268a659aed account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T00:57:41+0000 vm webkit-runner[1159]: 2026/12/28 00:57:41 launcher: v=1 op=stop attempt=c0d18a5f-449f-450e-986b-2b467c8758e0 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:43+0000 vm webkit-runner[1159]: 2026/12/28 00:57:43 launcher: v=1 op=start attempt=f4f362c1-0880-4a8b-b964-3f792d8ccd39 kind=script job=815befa2-b6dc-45b1-b98b-ad4aef3a0b47 account=labacct task=- outcome=ok
+2026-12-28T00:57:43+0000 vm webkit-runner[1159]: 2026/12/28 00:57:43 launcher: v=1 op=stop attempt=f4f362c1-0880-4a8b-b964-3f792d8ccd39 kind=- job=- account=- task=- outcome=ok
+2026-12-28T00:57:44+0000 vm webkit-runner[1159]: 2026/12/28 00:57:44 launcher: v=1 op=start attempt=2ec4546a-163d-4ba0-8981-8208e8601ee4 kind=script job=1ecb681a-2d7a-4699-b1f2-1d7e830c84df account=root task=- outcome=ok
+2026-12-28T00:57:44+0000 vm webkit-runner[1159]: 2026/12/28 00:57:44 launcher: v=1 op=stop attempt=2ec4546a-163d-4ba0-8981-8208e8601ee4 kind=- job=- account=- task=- outcome=ok

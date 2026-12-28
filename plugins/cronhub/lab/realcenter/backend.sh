@@ -62,7 +62,7 @@ for _ in $(seq 1 60); do curl -fsS --cacert "$W/certs/server-ca.crt" "https://lo
 curl -fsS --cacert "$W/certs/server-ca.crt" "https://localhost:$PORT/healthz" >/dev/null || { tail -20 "$W/server.log" >&2; exit 1; }
 cat > "$W/env.sh" <<EOF
 export BE_WORK=$W BE_PORT=$PORT MIX_STATE=$W/state.json MIX_CA=$W/certs/server-ca.crt MIX_OPLOG=$W/operator-requests.log
-op() { "$W/op" -base "https://localhost:$PORT" "\$@"; }
+op() { flock "$W/op.lock" "$W/op" -base "https://localhost:$PORT" "\$@"; }
 pq() { docker exec $C-db psql -U webkit -d webkit -At -F '|' -c "\$1"; }
 EOF
 rm -f "$W/state.json"; . "$W/env.sh"

@@ -13,6 +13,9 @@ were given a package proxy; nothing in the harness or the product was changed.
 | `BASE-*` and `*-FIX` (baseline and fixtures) | PASS | PASS | PASS | **NOT-RUN** |
 | `POSTINST` `POSTINST-W` `Q4` `Q4-W` | **FAIL** (harness, below) | **FAIL** (harness) | **FAIL** (harness) | **NOT-RUN** |
 
+**Update 2026-12-28:** the harness was fixed and all 19 proofs, `POSTINST` and `Q4` included, PASS on the three Ubuntu versions: see
+[After the harness fix](#after-the-harness-fix-2026-12-28).
+
 Debian 12 and Rocky 9 were tried: their package mirrors were not reachable from this host, so the images could not be built.
 Debian 11 and Rocky 8 were not tried.
 
@@ -33,12 +36,25 @@ Checks made:
   (`control-93128c7-ubuntu-22.04/`).
 - `POSTINST` and `Q4` alone on `8156859`, without `ROLLBACK` before them, still fail on the container marker.
 
-So these FAILs show no product defect, and they give no evidence for the positive `postinst` path either. That path was proven with
-real packages in VMs on Ubuntu 20.04, 22.04 and Rocky 8, 9 (`Q4-UP1`, `Q4-UP2`), on trees older than `8156859`. The harness needs an
-update before it can prove `postinst` in containers again.
+So these FAILs show no product defect, and they give no evidence for the positive `postinst` path either.
+
+## After the harness fix (2026-12-28)
+
+`lab/phase3/body.sh` now hides the container the way `setup` looks for it (`/run/systemd/container`, `/.dockerenv` and the environment of
+PID 1), removes the rollback marker between proofs, and expects the current skip message. With the runner of master `c113c52`:
+
+| Proof | Ubuntu 20.04 | Ubuntu 22.04 | Ubuntu 24.04 | Debian 11, 12, Rocky 8, 9 |
+|---|---|---|---|---|
+| All 19 proofs, with `POSTINST` `POSTINST-W` `Q4` `Q4-W` | PASS | PASS | PASS | **NOT-RUN** (package mirrors blocked) |
+
+Evidence: `results/phase3-recheck-2026-12-27/fixed-harness/`. This is the last of several runs. In the earlier ones Ubuntu 24.04 failed
+`POSTINST` and `Q4-W` because the proofs restart the launcher more than 5 times in 10 seconds and systemd's start limit stopped it; the
+harness now runs `systemctl reset-failed` before each `postinst`. The limit is a real property of the product, see finding 2 of the
+[3D review](../release/phase3-3d-review.md). The runner was later changed once more (`c13975b`, check (g) only); the container proofs were not
+repeated for that.
 
 ## Limits
 
 One run per distro, the stand-in center `lab/r3r4/fakecenter.py`, no SELinux, no real package manager. In one log
-(`ubuntu-24.04/postinst-upgrade.log`) the restart of `cronhub-task-launcher.service` failed and `postinst` continued as designed; the
-cause was not captured. It did not recur when `POSTINST` was run without the earlier proofs.
+of the first run (`ubuntu-24.04/postinst-upgrade.log`) the restart of `cronhub-task-launcher.service` failed and `postinst` continued as
+designed; the start limit described above is the likely cause, seen in the journal of a later run.

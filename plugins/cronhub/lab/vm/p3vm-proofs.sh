@@ -386,7 +386,9 @@ step_hidepid5() { # check (g) of the launcher against what the launcher does: Pr
     printf '[Service]\nProtectProc=%s\n' $m > $ld; systemctl daemon-reload
     systemctl stop cronhub-task-launcher.socket cronhub-task-launcher.service; echo "--- launcher ProtectProc=$m, MainPID=$(systemctl show -p MainPID --value cronhub-task-launcher.service)" >> "$out"
     webkit-runner setup --runner-user --check --config $CFG >> "$out" 2>&1; c=$?
-    systemctl reset-failed cronhub-task-launcher.socket cronhub-task-launcher.service; systemctl start cronhub-task-launcher.socket; systemctl restart webkit-runner.service; wait_runner; r=$(runs_ok); echo "runs: $r" >> "$out"
+    systemctl reset-failed cronhub-task-launcher.socket cronhub-task-launcher.service; systemctl start cronhub-task-launcher.socket; systemctl restart webkit-runner.service
+    # no wait_runner here: a runner that its launcher refuses never offers managed_script/1
+    for _ in $(seq 1 6); do $CTLPY wait-heartbeat "'managed_script/1' in caps" 5 >/dev/null 2>&1 && break; done; r=$(runs_ok); echo "runs: $r" >> "$out"
     # the verdict must match the behaviour: check rc 0 exactly when the launcher accepts the runner
     if runs_good "$r"; then [ $c = 0 ] || bad=1; sum="$sum $m: check rc=$c, runs good;"; else [ $c != 0 ] || bad=1; sum="$sum $m: check rc=$c, runs refused;"; fi
   done

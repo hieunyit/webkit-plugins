@@ -6,7 +6,7 @@
 # Env: BE_WORK; DEB_P2 (package of the Phase 2 tree) and DEB_CUR (tree under test), paths on this host; VM_WORK for VMs.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); KIND=$1; G=$2; RES=$3; shift 3; STEPS=("$@"); [ $# -gt 0 ] || STEPS=(p2 up runs cancel renew longrun leaseloss undo)
-. "$BE_WORK/env.sh"; mkdir -p "$RES"; export MIX_STATE=$BE_WORK/state-$G.json; [ -s "$MIX_STATE" ] || cp "$BE_WORK/state.json" "$MIX_STATE"
+. "$BE_WORK/env.sh"; mkdir -p "$RES"   # one operator state for all guests (its recovery codes are single-use); op() takes a lock
 if [ "$KIND" = vm ]; then
   SRV=https://10.0.2.2:$BE_PORT; V=$HERE/../vm/vm.sh
   g() { "$V" ssh "$G" sudo bash /opt/lab-guest.sh "$@"; }
@@ -16,7 +16,7 @@ else
   g() { docker exec -i "$G" bash /opt/lab-guest.sh "$@"; }
   put() { docker cp -q "$1" "$G:$2"; }
 fi
-R=rc-$G
+R=rc-${RC_NAME:-$G}   # RC_NAME: another runner name, for a second fresh guest against the same backend
 record() { # id rc evidence
   python3 -c 'import json,sys; print(json.dumps({"proof":sys.argv[1],"result":["PASS","FAIL"][sys.argv[2]!="0"],"evidence":sys.argv[3]}))' "$1" "$2" "$3" >> "$RES/proofs.jsonl"
   echo "[$([ "$2" = 0 ] && echo PASS || echo FAIL)] $1: $3"
@@ -26,7 +26,8 @@ last() { pq "select $2 $AT where j.slug='$1' order by e.created_at desc limit 1"
 start() { local n0 i; n0=$(pq "select count(*) $AT where j.slug='$1'"); op run "$1" >/dev/null || return 1; for i in $(seq 1 60); do [ "$(pq "select count(*) $AT where j.slug='$1'")" -gt "$n0" ] && return 0; sleep 0.5; done; return 1; }
 wait_st() { local i; for i in $(seq 1 "$3"); do case " $2 " in *" $(last "$1" a.status) "*) return 0;; esac; sleep 1; done; return 1; }   # job, statuses, seconds
 logof() { op get "/cronhub/attempts/$(last "$1" a.id)/logs" | tr -d '\n' | cut -c1-400; }
-one() { start "$1" && wait_st "$1" "succeeded failed timed_out unknown cancelled" "${2:-120}"; echo "$1=$(last "$1" a.status)"; }
+# never the status of an earlier attempt: a run that did not start says so
+one() { start "$1" || { echo "$1=not-started"; return; }; wait_st "$1" "succeeded failed timed_out unknown cancelled" "${2:-120}"; echo "$1=$(last "$1" a.status)"; }
 all_runs() { echo "$(one "$R-cat") $(one "$R-acct") $(one "$R-root")"; }
 GOOD="$R-cat=succeeded $R-acct=succeeded $R-root=succeeded"
 online() { # waits until the center hears from the runner again

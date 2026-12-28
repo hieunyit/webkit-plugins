@@ -63,12 +63,16 @@ written in, shown in the tables below.
 | [Phase 3 in virtual machines](lab/phase3-vm-lab-2026-12-28.md) | English |
 | [Phase 3 on Rocky 9 and Ubuntu 22.04](lab/phase3-vm-lab-2026-12-29-rocky9-jammy.md) | English |
 | [Mixed runner and server versions](lab/mixed-versions-2026-12-29.md) | English |
+| [Phase 3 container lab, re-check](lab/phase3-recheck-2026-12-27.md) | English |
+| [Phase 3 with the real backend](lab/phase3-real-backend-2026-12-28.md) | English |
 | [How to run the container lab](../lab/README.md) | English |
 | [How to run the VM lab](../lab/vm/README.md) | English |
+| [How to run the lab with the real backend](../lab/realcenter/README.md) | English |
 
 ## Release and development
 
 | Document | Language |
 |---|---|
 | [Runner Phase 3 release notes (draft)](release/phase3-notes.md) | English |
+| [Review of the Phase 3D code](release/phase3-3d-review.md) | English |
 | [Frontend module](../frontend/README.md) | English |
