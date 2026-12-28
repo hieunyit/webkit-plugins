@@ -24,8 +24,7 @@ const (
 	reasonDraining            = "draining"
 	reasonLauncherUnavailable = "launcher_unavailable"
 	// reasonConfigRefused: the host checks of the runner or the launcher refused the account, catalog entry or root
-	// directory (L2). A server from migration 00030 on accepts it with policy_denied; an older one refuses it as not_in_enum
-	// and apiClient drops it (wireReason), so the result's log carries the explanation on every server.
+	// directory (L2). The server accepts it with policy_denied (migration 00030); the log carries the explanation too.
 	reasonConfigRefused = "config_refused"
 )
 

@@ -51,7 +51,7 @@ func (p managedPlan) root() bool { return p.runAs == runAsRoot }
 func denied(reason string) *outcome { return &outcome{status: "policy_denied", reason: reason} }
 
 // configRefused is a refusal by the host checks (L2) before anything started. The log says why on every server;
-// the reason is sent too when the server accepts it (migration 00030), see apiClient.wireReason.
+// the reason is sent too, see apiClient.report.
 func configRefused(id, why string) *outcome {
 	log.Printf("task %s: refused by the machine's host checks: %s", id, why)
 	return &outcome{status: "policy_denied", reason: reasonConfigRefused,
@@ -282,7 +282,7 @@ func (r *runner) referencedScripts() map[string]bool {
 
 // advertisement is what the heartbeat says about this machine (4.2, 4.4, 4.5). Managed scripts and root are offered
 // only while the launcher works and their kill switch is off; the profile's script fields are sent only by a machine
-// that opted in (an older server refuses them, and a machine that did not opt in has nothing to say).
+// that opted in (a machine that did not opt in has nothing to say).
 //
 // Catalog through the launcher (runner-privilege.md 2.5): catalog_launcher/1 whenever that is the model, and
 // task_launcher/1 while the launcher works (with launcher/2), with no profile member on a machine that did not opt in.

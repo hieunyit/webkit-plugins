@@ -35,7 +35,7 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 	offer := assignment{
 		attemptRef: testAttempt(b),
 		TaskID:     "report.test", TaskVersion: "1.0.0", PolicyID: "report.test.policy", PolicyVersion: "1.1.0",
-		ExpiresAt: time.Now().Add(30 * time.Second),
+		ExpiresAt: time.Now().Add(30 * time.Second), MaxRunSeconds: defaultMaxRunSeconds,
 	}
 	token := "wkmt_" + strings.Repeat("A", 43)
 	var mu sync.Mutex
@@ -170,7 +170,7 @@ func TestRecoveryReportsUnknownWithoutStartingTask(t *testing.T) {
 	b := testBinding()
 	state := &stateStore{dir: t.TempDir()}
 	offer := assignment{attemptRef: testAttempt(b), TaskID: "report.test", TaskVersion: "1",
-		PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(-time.Second)}
+		PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(-time.Second), MaxRunSeconds: defaultMaxRunSeconds}
 	if err := state.write(attemptFile, &attemptRecord{Offer: offer, StartEventID: testAttempt(b).AttemptID}); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestRunnerRejectsCrossScopeAndRedirect(t *testing.T) {
 			return
 		}
 		offer := assignment{attemptRef: testAttempt(b), TaskID: "report.test", TaskVersion: "1",
-			PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)}
+			PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds}
 		offer.ScopeID = "10000000-0000-4000-8000-000000000009"
 		_ = json.NewEncoder(w).Encode(offer)
 	})
@@ -457,7 +457,7 @@ func TestPermanentlyRejectedResultIsRetiredAndClaimingContinues(t *testing.T) {
 		b := testBinding()
 		ref := testAttempt(b)
 		record := attemptRecord{
-			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)},
+			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds},
 			StartEventID: "10000000-0000-4000-8000-0000000000aa",
 		}
 		record.Result = &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"}
@@ -504,7 +504,7 @@ func TestRetryableReportFailuresKeepTheSpool(t *testing.T) {
 		state := &stateStore{dir: t.TempDir()}
 		ref := testAttempt(testBinding())
 		record := attemptRecord{
-			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)},
+			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds},
 			StartEventID: "10000000-0000-4000-8000-0000000000aa",
 			Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"},
 		}
@@ -578,7 +578,7 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 	ref := testAttempt(testBinding())
 	expires := time.Date(2026, 12, 1, 0, 1, 0, 0, time.UTC)
 	record := attemptRecord{
-		Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: expires},
+		Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: expires, MaxRunSeconds: defaultMaxRunSeconds},
 		StartEventID: "10000000-0000-4000-8000-0000000000aa",
 		Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "unknown"},
 	}
