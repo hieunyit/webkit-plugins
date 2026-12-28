@@ -2,7 +2,7 @@
 FROM ubuntu:24.04
 ENV container=docker
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus passwd ca-certificates openssl procps \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus passwd ca-certificates openssl procps needrestart \
  && (cd /usr/lib/systemd/system/sysinit.target.wants && ls | grep -vE 'systemd-tmpfiles-setup|systemd-journald|systemd-sysctl' | grep -E 'udev|hwdb|kernel|modules|remount|machine-id' | xargs -r rm -f) \
  && systemctl mask getty.target console-getty.service systemd-logind.service
 STOPSIGNAL SIGRTMIN+3

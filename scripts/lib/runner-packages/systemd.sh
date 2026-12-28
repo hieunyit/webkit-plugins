@@ -1,24 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck source=scripts/lib/runner-packages/common.sh
 . "$(dirname "$0")/common.sh"
-# Real systemd, apt and runner. The center is unreachable (port 9), so the runner stays running and retries.
-export DEBIAN_FRONTEND=noninteractive
-for _ in $(seq 60); do state=$(systemctl is-system-running 2>/dev/null || true); [[ $state == running || $state == degraded ]] && break; sleep 1; done
-[[ $state == running || $state == degraded ]] || fail "systemd did not start: $state"
-apt() { apt-get -o Dpkg::Use-Pty=0 -y --no-install-recommends --allow-downgrades "$@"; }
-show() { systemctl show -p "$1" --value webkit-runner.service; }
-settle() { sleep 3; [ "$(show ActiveState)" = active ] || { journalctl -u webkit-runner --no-pager | tail -30 >&2; fail "the runner is $(show ActiveState)"; }; }
-
-# Throwaway credentials, as the lab writes them: enrollment needs a center.
-credentials() {
-  local c=/tmp/certs
-  mkdir -p $c
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3 -subj /CN=11111111-1111-4111-8111-111111111111 -addext extendedKeyUsage=clientAuth -keyout $c/key.pem -out $c/cert.pem 2>/dev/null
-  pem() { awk '{printf "%s\\n", $0}' "$1"; }
-  printf '{"certificate_pem":"%s","key_pem":"%s","token":"wkmt_%s","expires_at":"%s","generation":1,"runner_id":"11111111-1111-4111-8111-111111111111","scope_id":"22222222-2222-4222-8222-222222222222","environment":"test"}' \
-    "$(pem $c/cert.pem)" "$(pem $c/key.pem)" "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')" "$(date -u -d '+23 hours' +%Y-%m-%dT%H:%M:%SZ)" >"$STATE/credentials.json"
-  chmod 0600 "$STATE/credentials.json"
-}
+# Real systemd, apt, needrestart and runner. The center is unreachable (port 9), so the runner stays running and retries.
+systemd_up
 
 step "apt install resolves the dependencies; the runner is neither enabled nor started"
 ok apt install /pkg/old/webkit-runner_0.0.1-1_amd64.deb
@@ -53,6 +37,20 @@ said "attempts in flight"
 no apt remove webkit-runner
 said "NOT removed, nothing was stopped"
 [ "$(show MainPID)" = "$pid" ] && [ -x "$BIN" ] || fail "the refused removal changed something"
+
+step "needrestart, which restarts services with a replaced binary after apt, leaves the runner with an attempt alone"
+command -v needrestart >/dev/null || fail "needrestart is not installed"
+rule=/etc/needrestart/conf.d/webkit-runner.conf
+ok apt install /pkg/new/webkit-runner_0.0.2-1_amd64.deb
+said "attempts in flight"
+settle
+[ "$(show MainPID)" = "$pid" ] || fail "needrestart restarted the runner"
+# The control: without the rule needrestart does restart it here, so the check above says something.
+mv "$rule" /tmp/needrestart-rule
+ok apt install --reinstall /pkg/new/webkit-runner_0.0.2-1_amd64.deb
+settle
+[ "$(show MainPID)" != "$pid" ] || fail "needrestart did not restart the runner without the rule: this case tests nothing"
+mv /tmp/needrestart-rule "$rule"
 attempt_done
 
 step "removal stops and disables, purge keeps configuration and state"

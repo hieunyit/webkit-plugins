@@ -13,11 +13,13 @@ for arch in x86_64 aarch64; do
   p=/pkg/new/webkit-runner-0.0.2-1.$arch.rpm
   [ "$(rpm -qp --qf '%{ARCH} %{LICENSE}' "$p")" = "$arch LicenseRef-NoLicenseDeclared" ] || fail "header of $p"
   got=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILEUSERNAME}/%{FILEGROUPNAME} %{FILENAMES}\n]' "$p" | grep -v '^d' | sort -k3)
-  [ "$(wc -l <<<"$got")" = 8 ] || fail "file list: $got"
+  [ "$(wc -l <<<"$got")" = 9 ] || fail "file list: $got"
   grep -qx -- '-rwxr-xr-x root/root /usr/local/bin/webkit-runner' <<<"$got" || fail "binary: $got"
   grep -qx -- '-rw-r--r-- root/root /usr/lib/systemd/system/webkit-runner.service' <<<"$got" || fail "unit: $got"
-  ! grep -qE ' /(etc|var)/' <<<"$got" || fail "the package owns files under /etc or /var"
-  [ -z "$(rpm -qp --configfiles "$p")" ] || fail "config files"
+  [ "$(grep -E ' /(etc|var)/' <<<"$got")" = '-rw-r--r-- root/root /etc/needrestart/conf.d/webkit-runner.conf' ] || fail "files under /etc or /var: $got"
+  [ "$(rpm -qp --configfiles "$p")" = /etc/needrestart/conf.d/webkit-runner.conf ] || fail "config files"
+  dirs=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$p" | awk '/^d/ {print $2}' | sort | tr '\n' ' ')
+  [ "$dirs" = "/usr/lib/webkit-runner /usr/share/doc/webkit-runner /usr/share/doc/webkit-runner/examples " ] || fail "owned directories: $dirs"
   requires=$(rpm -qp --requires "$p")
   for dep in 'systemd >= 239' dbus shadow-utils findutils; do grep -qxF -- "$dep" <<<"$requires" || fail "does not require $dep"; done
   scripts=$(rpm -qp --scripts "$p")
@@ -78,6 +80,21 @@ cp /tmp/good.json "$CFG"
 ok /usr/lib/webkit-runner/postinst
 called "try-restart webkit-runner.service"
 [ ! -e /run/webkit-runner-postinst.failed ] || fail "the failure marker remains"
+
+step "erasing a package whose post-install failed removes the failure marker; a dead runner with attempts does not block it"
+sed -i 's/"poll_seconds":5/"poll_seconds":5,"no_such_member":1/' "$CFG"
+ok i -U --replacepkgs "$new"
+[ -e /run/webkit-runner-postinst.failed ] || fail "no failure marker"
+cp /tmp/good.json "$CFG"
+attempt_in_flight
+rm /tmp/active
+ok i -e webkit-runner
+[ ! -e /run/webkit-runner-postinst.failed ] || fail "the failure marker remains after erase"
+[ -f "$STATE/attempts/33333333-3333-4333-8333-333333333333.json" ] || fail "the attempt record is gone"
+for d in /usr/lib/webkit-runner /usr/share/doc/webkit-runner; do [ ! -e "$d" ] || fail "$d remains after erase"; done
+attempt_done
+ok i -i "$new"
+touch /tmp/active
 
 step "removal: stops and disables, keeps configuration, state and drop-ins"
 install -d $UNITS/webkit-runner.service.d

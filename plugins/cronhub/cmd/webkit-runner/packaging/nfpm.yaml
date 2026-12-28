@@ -2,8 +2,9 @@
 # scripts/build-runner-packages.sh, which sets PKG_VERSION, PKG_ARCH and PKG_BINARY. Paths are relative to the runner
 # directory (cmd/webkit-runner). See the runner README, "Packages".
 #
-# No file under /etc and no /var/lib/webkit-runner: the package owns neither the configuration nor the state, so no
-# package operation can overwrite, re-own or delete them. The task launcher units are written by `webkit-runner setup`.
+# Nothing of the runner's configuration (/etc/webkit-runner) and no /var/lib/webkit-runner: the package owns neither the
+# configuration nor the state, so no package operation can overwrite, re-own or delete them. The one file under /etc is
+# the needrestart rule. The task launcher units are written by `webkit-runner setup`.
 name: webkit-runner
 arch: ${PKG_ARCH}
 platform: linux
@@ -21,6 +22,24 @@ description: CronHub Linux runner for Webkit. Installing it neither configures, 
 
 umask: 0o022
 contents:
+  # needrestart (an apt hook on Ubuntu) restarts a service whose binary was replaced, whatever runs in it: an upgrade
+  # that the post-install script leaves running would be restarted anyway, and every run in flight would become
+  # `unknown`. This rule keeps it off the runner (the task launcher holds no run and may be restarted). Without
+  # needrestart the file has no effect. A conffile: an operator's edit is kept, `purge` removes it.
+  - src: packaging/needrestart.conf
+    dst: /etc/needrestart/conf.d/webkit-runner.conf
+    type: config|noreplace
+    file_info: {mode: 0644, owner: root, group: root}
+  # rpm removes only the directories that a package owns.
+  - dst: /usr/lib/webkit-runner
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
+  - dst: /usr/share/doc/webkit-runner
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
+  - dst: /usr/share/doc/webkit-runner/examples
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
   # /usr/local/bin, not /usr/bin: the shipped units, `setup` and its checks, the drop-ins on installed hosts and the
   # documentation all name this path.
   - src: ${PKG_BINARY}

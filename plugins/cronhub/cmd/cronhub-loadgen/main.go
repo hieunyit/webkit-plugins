@@ -94,7 +94,7 @@ func main() {
 	flag.StringVar(&c.label, "label", "run", "label in the output")
 	flag.StringVar(&c.webkitRef, "webkit-ref", "", "recorded in the summary")
 	flag.StringVar(&c.pluginSHA, "plugin-sha", "", "recorded in the summary")
-	flag.StringVar(&c.tamper, "tamper-evidence", tamperNone, "audit.tamper_evidence the stack runs with (none or hash_chain); recorded, and checked with hash_chain")
+	flag.StringVar(&c.tamper, "tamper-evidence", tamperNone, "audit.tamper_evidence the stack runs with (none or hash_chain); recorded, and checked against the events at the end")
 	flag.StringVar(&c.cpuLimits, "cpu-limits", "", "container CPU limits, recorded in the summary")
 	flag.Parse()
 	if c.tamper != tamperNone && c.tamper != tamperHashChain {

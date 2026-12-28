@@ -65,3 +65,25 @@ operator_files_intact() {
 }
 attempt_in_flight() { install -d -m 0700 "$STATE/attempts"; echo '{}' >"$STATE/attempts/33333333-3333-4333-8333-333333333333.json"; }
 attempt_done() { rm -f "${STATE:?}/attempts/33333333-3333-4333-8333-333333333333.json"; }
+
+# The suites with systemd as PID 1.
+export DEBIAN_FRONTEND=noninteractive
+systemd_up() {
+  local state=
+  for _ in $(seq 60); do state=$(systemctl is-system-running 2>/dev/null || true); [[ $state == running || $state == degraded ]] && break; sleep 1; done
+  [[ $state == running || $state == degraded ]] || fail "systemd did not start: $state"
+}
+apt() { apt-get -o Dpkg::Use-Pty=0 -y --no-install-recommends --allow-downgrades "$@"; }
+show() { systemctl show -p "$1" --value webkit-runner.service; }
+settle() { sleep 3; [ "$(show ActiveState)" = active ] || { journalctl -u webkit-runner --no-pager | tail -30 >&2; fail "the runner is $(show ActiveState)"; }; }
+
+# Throwaway credentials, as the lab writes them: enrollment needs a center.
+credentials() {
+  local c=/tmp/certs
+  mkdir -p $c
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3 -subj /CN=11111111-1111-4111-8111-111111111111 -addext extendedKeyUsage=clientAuth -keyout $c/key.pem -out $c/cert.pem 2>/dev/null
+  pem() { awk '{printf "%s\\n", $0}' "$1"; }
+  printf '{"certificate_pem":"%s","key_pem":"%s","token":"wkmt_%s","expires_at":"%s","generation":1,"runner_id":"11111111-1111-4111-8111-111111111111","scope_id":"22222222-2222-4222-8222-222222222222","environment":"test"}' \
+    "$(pem $c/cert.pem)" "$(pem $c/key.pem)" "$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')" "$(date -u -d '+23 hours' +%Y-%m-%dT%H:%M:%SZ)" >"$STATE/credentials.json"
+  chmod 0600 "$STATE/credentials.json"
+}

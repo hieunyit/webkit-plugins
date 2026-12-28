@@ -177,9 +177,10 @@ sha256sum --check --ignore-missing SHA256SUMS
 | `/usr/local/bin/webkit-runner` | static binary; this path is the one in the units, `setup` and its drop-ins |
 | `/usr/lib/systemd/system/webkit-runner.service` | a copy in `/etc/systemd/system/` overrides it |
 | `/usr/lib/webkit-runner/postinst` | the post-install script, to run it again by hand |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | configuration file (conffile; rpm `noreplace`): keeps `needrestart` from restarting the runner, see "Drain and upgrade runbook"; no effect without `needrestart` |
 | `/usr/share/doc/webkit-runner/` | this README, `copyright`, and `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (hosts that strip documentation do not get it) |
 
-The package owns no file under `/etc` or `/var`. The post-install script creates `/etc/webkit-runner` (root, `0755`) and
+Under `/etc` the package owns only the `needrestart` rule above, and nothing under `/var`. The post-install script creates `/etc/webkit-runner` (root, `0755`) and
 `/var/lib/webkit-runner` (root, `0700`) when they are missing and never changes existing ones. `webkit-runner setup`
 writes the task launcher units. Dependencies: systemd 239 or later, dbus, the account tools (`passwd` or
 `shadow-utils`), CA certificates, and on rpm `findutils`, `grep` and `sed`.
@@ -196,9 +197,14 @@ example), then:
 
 ```sh
 sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
 sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl enable --now webkit-runner.service
 ```
+
+On a host that is not a container, with catalog entries in `runner.json`, the first `setup` installs the task launcher and
+**exits 9**: this is expected, and `setup --catalog-launcher` then makes the switch. Do not skip it: the runner would
+refuse to start (exit status 8). In a container, or without catalog entries, `setup` exits 0; skip the second command.
 
 ### Upgrade
 
@@ -243,7 +249,8 @@ stops and disables the runner and the task launcher and deletes the launcher uni
 | `/etc/webkit-runner` (`runner.json`, CA, kill switches) | kept | kept |
 | `/var/lib/webkit-runner` (key, credential, undelivered run results) | kept | kept |
 | user and group `webkit-runner` | kept | kept |
-| drop-ins written by `setup` (Phase 2, Phase 3, container record) and `/etc/tmpfiles.d/webkit-runner.conf` | kept | deleted |
+| drop-ins written by `setup` (Phase 2, Phase 3, container record) and `/etc/tmpfiles.d/webkit-runner.conf` | kept | deleted; kept if `/usr/local/bin/webkit-runner` or `/etc/systemd/system/webkit-runner.service` exists (an install by hand) |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | deb: kept; rpm: removed (an edited copy is saved as `.rpmsave`) | deleted, also on a host since installed by hand: add it again there |
 | your own drop-ins and a unit copied by hand | kept | kept |
 
 rpm has no purge. After a reinstall, enable the runner again. On a Phase 3 host, **purge** removes the drop-in that runs
@@ -256,7 +263,8 @@ revoke its binding in CronHub.
 
 | Where | What |
 | --- | --- |
-| `ubuntu:24.04` container with systemd as PID 1, apt, real runner (center unreachable) | install with dependencies, no enable or start, reinstall and upgrade restart, in-flight upgrade and removal, remove, purge, upgrade from the lab layout |
+| `ubuntu:24.04` container with systemd as PID 1, apt, `needrestart`, real runner (center unreachable) | install with dependencies, no enable or start, reinstall and upgrade restart, in-flight upgrade and removal, `needrestart` leaves the runner alone, remove, purge, upgrade from the lab layout |
+| the same image made to look like a host, not a container | the commands of "Install" end with a running runner |
 | `ubuntu:24.04` container, dpkg with a `systemctl` stub | file list and modes, reinstall, upgrade, `abort-upgrade`, half-configured and recovery, remove, purge, a unit copied by hand |
 | `rockylinux:9` container, `rpm --nodeps` with the same stub | the rpm cases: scriptlet counts, `%post` failure, removal refused, remove, lab layout |
 | arm64 | built and inspected only; **never run** |
@@ -274,10 +282,15 @@ process arguments.
 
 ```sh
 sudo install -d -m 0700 /var/lib/webkit-runner
-sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl daemon-reload
+sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl enable --now webkit-runner.service
 ```
+
+As in "Packages", "Install": with catalog entries outside a container the first `setup` exits 9 (expected) and the
+second command is required; otherwise `setup` exits 0 and you skip it.
 
 Remove the one-time token file after enrollment. The runner creates its
 P-256 private key locally and stores the issued client certificate and
@@ -457,6 +470,17 @@ is gone. An older server without the route gets one check per attempt, every
 ## Drain and upgrade runbook
 
 A restart turns every run in flight into `unknown`, so upgrade through a drain.
+
+**`needrestart` (Debian, Ubuntu).** It runs after apt transactions (Ubuntu 24.04 installs it by default) and restarts a
+service whose binary was replaced, attempts in flight or not. The deb and rpm ship
+`/etc/needrestart/conf.d/webkit-runner.conf`, which keeps it off `webkit-runner.service` (the task launcher may be
+restarted: it holds no run). **A host installed by hand has no such rule**: any later apt run, unattended upgrades
+included, can restart the runner once its binary has been replaced. Add the rule before replacing the binary:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+```
 
 The task launcher (`cronhub-task-launcher.service`) is a separate process and keeps the old binary until it is
 restarted. The package's postinst runs `systemctl try-restart cronhub-task-launcher.service` on every upgrade, with no
@@ -856,9 +880,9 @@ any task unit that belongs to no running task.
 
 When the launcher does not answer (socket missing, stopped, another schema version, a failed sweep), the runner
 advertises `launcher: false`, stops offering `managed_script/1` and root, reports Local script and root ticks
-`policy_denied` with reason `launcher_unavailable`, and checks again every 30 s. Catalog tasks are not affected (except
-with `catalog_exec: "launcher"`, below), and a running task can still be stopped through the exec socket. The center shows the incident `runner_launcher_unavailable`
-while such a runner is the target of an active script revision. The launcher can be restarted or upgraded without a
+`policy_denied` with reason `launcher_unavailable`, and checks again every 30 s. Catalog tasks are not affected while the
+runner starts them itself; with the launcher model (`catalog_exec: "launcher"` or the Phase 2 switch, below) they are withheld too, and a running task can still be stopped through the exec socket. The center shows the incident `runner_launcher_unavailable`
+while such a runner is the target of an active script revision, or, with the launcher model, of an active catalog revision. The launcher can be restarted or upgraded without a
 drain: running task units are separate units held by the runner.
 
 ### Catalog tasks through the launcher (opt-in)

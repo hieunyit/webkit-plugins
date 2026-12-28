@@ -27,7 +27,9 @@ out=$(cd "${2:-$root/dist/runner}" && pwd)
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
   SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct)
 fi
-export SOURCE_DATE_EPOCH GOWORK=off
+# The oldest CPU level of each architecture, whatever the builder's environment or `go env -w` says: a binary built for a
+# newer one dies at start on an older host.
+export SOURCE_DATE_EPOCH GOWORK=off GOAMD64=v1 GOARM64=v8.0
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
 

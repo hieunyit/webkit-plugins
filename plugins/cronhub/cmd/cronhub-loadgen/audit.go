@@ -4,7 +4,7 @@ package main
 // core.audit_plugin_pending inside its transaction and chained later by the core's drain; with hash_chain the core's own
 // entries and each drain batch take the row lock of core.audit_chain_head. This file samples the queue, the lock waits and
 // the WAL position every second, and proves at the end of a run whether the chain was really written. Nothing here is a
-// gate of thresholds.md; with hash_chain two checks (A1, A2) make sure the run measured what it claims to measure.
+// gate of thresholds.md; the checks A0 (none) and A1, A2 (hash_chain) make sure the run measured what it claims to measure.
 
 import (
 	"context"
@@ -225,9 +225,16 @@ type auditReport struct {
 	SampleErrors  int `json:"sample_errors"`
 }
 
-// auditChecks adds A1 and A2 to a hash_chain run. A run with the default none gets no extra rows.
+// auditChecks adds A1 and A2 to a hash_chain run, and A0 to a run with none: that the run it is compared with wrote no
+// chain (the flag only records what the stack was meant to run with).
 func auditChecks(s *summary, a *auditReport) {
 	if a.Mode != tamperHashChain {
+		const a0 = "audit hash chain was off (no event hashed)"
+		if p := a.Proof; p == nil {
+			add(s, "A0", a0, "0 hashed", "the proof could not be read", yes(false))
+		} else {
+			add(s, "A0", a0, "0 hashed", fmt.Sprintf("events=%d hashed=%d", p.Events, p.Hashed), yes(p.Hashed == 0))
+		}
 		return
 	}
 	const a1, a2 = "audit hash chain was written (every event hashed and linked, head at the last one)", "audit backlog drained and nothing quarantined"

@@ -16,6 +16,7 @@ for arch in amd64 arm64; do
   [ "$(dpkg-deb -f "$deb" Depends)" = "systemd (>= 239), dbus, passwd, ca-certificates" ] || fail "depends: $(dpkg-deb -f "$deb" Depends)"
   got=$(dpkg-deb -c "$deb" | awk '$1 !~ /^d/ {print $1, $2, $6}' | sed 's| \./| /|' | sort -k3)
   want=$(sort -k3 <<'LIST'
+-rw-r--r-- root/root /etc/needrestart/conf.d/webkit-runner.conf
 -rwxr-xr-x root/root /usr/local/bin/webkit-runner
 -rwxr-xr-x root/root /usr/lib/webkit-runner/postinst
 -rw-r--r-- root/root /usr/lib/systemd/system/webkit-runner.service
@@ -30,7 +31,12 @@ LIST
   control=/tmp/control-$arch
   dpkg-deb -e "$deb" "$control"
   for script in postinst prerm postrm; do [ -x "$control/$script" ] || fail "no $script"; done
-  [ ! -e "$control/conffiles" ] || [ ! -s "$control/conffiles" ] || fail "the package has conffiles"
+  [ "$(cat "$control/conffiles")" = /etc/needrestart/conf.d/webkit-runner.conf ] || fail "conffiles: $(cat "$control/conffiles")"
+  # Built by test-runner-packages.sh with GOAMD64=v3 GOARM64=v9.0 in the environment.
+  dpkg-deb -x "$deb" "/tmp/root-$arch"
+  level=GOAMD64=v1
+  [ "$arch" = amd64 ] || level=GOARM64=v8.0
+  grep -aqF "$level" "/tmp/root-$arch$BIN" || fail "$deb is not built for $level"
 done
 
 step "first install: nothing configured, enabled or started"
@@ -121,19 +127,60 @@ said "kept /etc/webkit-runner and /var/lib/webkit-runner"
 [ -f $UNITS/webkit-runner.service.d/10-catalog-launcher.conf ] || fail "a removal deleted the drop-in"
 operator_files_intact "$sum"
 
-step "purge: drops the generated drop-ins, keeps configuration, state and the operator's drop-in"
+GENERATED=("$UNITS/webkit-runner.service.d/05-record-container.conf" "$UNITS/webkit-runner.service.d/10-catalog-launcher.conf"
+  "$UNITS/webkit-runner.service.d/20-runner-user.conf" "$UNITS/cronhub-task-launcher.service.d/20-runner-group.conf"
+  /etc/tmpfiles.d/webkit-runner.conf)
+generate() {
+  local f
+  for f in "${GENERATED[@]}"; do install -d "$(dirname "$f")" && echo generated >"$f"; done
+}
+RULE=/etc/needrestart/conf.d/webkit-runner.conf
+
+step "purge: drops everything setup generates, keeps configuration, state and the operator's drop-in"
+generate
+[ -f $RULE ] || fail "a removal deleted the needrestart rule (a conffile)"
 ok dpkg -P webkit-runner
 [ -z "$(status)" ] || [[ $(status) == *not-installed* ]] || fail "status $(status)"
-[ ! -e $UNITS/webkit-runner.service.d/10-catalog-launcher.conf ] || fail "the drop-in remains"
+for f in "${GENERATED[@]}"; do [ ! -e "$f" ] || fail "$f remains"; done
+[ ! -e $RULE ] || fail "the needrestart rule remains"
+[ ! -e $UNITS/cronhub-task-launcher.service.d ] || fail "an empty drop-in directory remains"
 [ -f $UNITS/webkit-runner.service.d/catalog-concurrency.conf ] || fail "the operator's drop-in is gone"
 operator_files_intact "$sum"
 
+step "purge of a leftover package on a host since installed by hand keeps what setup generated there"
+for leftover in "$BIN" "$UNITS/webkit-runner.service"; do
+  ok dpkgi "${new[@]}"
+  ok dpkg -r webkit-runner
+  generate
+  echo 'installed by hand' >"$leftover"
+  ok dpkg -P webkit-runner
+  said "were NOT deleted"
+  for f in "${GENERATED[@]}"; do [ -f "$f" ] || fail "with $leftover present, the purge deleted $f"; done
+  [ "$(cat "$leftover")" = 'installed by hand' ] || fail "$leftover changed"
+  rm "${leftover:?}" "${GENERATED[@]}"
+done
+
+step "a runner that is dead with attempts left does not block the removal, and the records stay"
+ok dpkgi "${new[@]}"
+attempt_in_flight
+rm -f /tmp/active
+ok dpkg -r webkit-runner
+[ ! -e "$BIN" ] || fail "not removed"
+[ -f "$STATE/attempts/33333333-3333-4333-8333-333333333333.json" ] || fail "the attempt record is gone"
+attempt_done
+
 step "from the lab layout (unit in /etc): the unit moves, a dangling enable link is repointed"
-rm /tmp/active
+rm -f /tmp/active
+ok dpkg -P webkit-runner
+# A hand-installed host has added the needrestart rule with the command of the README: the package takes it over
+# without a conffile question, which would fail an unattended install.
+install -d /etc/needrestart/conf.d
+command=$(grep -F 'override_rc' /pkg/fixtures/README.md | grep -F 'tee ')
+bash -c "${command//sudo /}" >/dev/null
 ok dpkg -i /pkg/lab/webkit-runner_0.0.0-1_amd64.deb
 install -d $UNITS/multi-user.target.wants
 ln -s $UNITS/webkit-runner.service $UNITS/multi-user.target.wants/webkit-runner.service
-ok dpkgi "${new[@]}"
+ok dpkgi "${new[@]}" </dev/null
 [ ! -e $UNITS/webkit-runner.service ] && [ -f $VENDOR ] || fail "the unit did not move"
 called "reenable webkit-runner.service"
 operator_files_intact "$sum"

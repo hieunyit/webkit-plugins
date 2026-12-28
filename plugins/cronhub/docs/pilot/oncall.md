@@ -11,7 +11,8 @@ For the person paged at night who does not know CronHub. Full detail: [pilot run
 2. **Plugin active:** Admin > Plugins: CronHub is approved, not `pending_approval`.
 3. **Critical incidents:** Incidents, filter severity `critical`, status `open` or `acknowledged`.
 4. **Runs starting:** Executions. Scheduled runs are claimed in their minute (D2 at least 99.5 %, Appendix A Q1).
-5. **Database:** DB CPU (R3) below 79 %. At 85 % or more, stop the rollout now (row 7).
+5. **Database:** DB CPU (R3) below 79 %; at 85 % or more, stop the rollout now (row 7). R3 is the 10-minute mean of all
+   postgres processes as % of **one** core (on N cores, divide by N to compare with a host dashboard). Dashboard: ____
 
 ## 2. What to do first
 
@@ -19,10 +20,10 @@ For the person paged at night who does not know CronHub. Full detail: [pilot run
 |---|---|---|---|---|
 | `tick_missed` (warning), D2 below 99.5 % | Scheduled runs were not claimed in their minute: late dispatch, clock skew, or a stopped runner | Check the clock: NTP offset under 100 ms on app servers and DB | Do not replay missed minutes (no catch-up) | [Playbook 1](ch15-pilot-runbook.md#playbook-1-scheduled-tasks-missed-tick_missed-d2-falling) |
 | Plugin `pending_approval`, runners refused | A deploy changed the approval hash and CronHub is disabled | A super admin re-approves CronHub in Admin > Plugins, now | Do not wait: an attempt still unapproved after 120 s ends `unknown` | [Playbook 2](ch15-pilot-runbook.md#playbook-2-cronhub-pending_approval-after-a-deploy) |
-| `attempt_unknown` (critical) | A runner lost an attempt; that runner is blocked and claims nothing | Read the runner journal and `<state_dir>/attempts/` for what ran | Do not reconcile without that evidence | [Playbook 3](ch15-pilot-runbook.md#playbook-3-attempt_unknown-a-runner-is-blocked) |
-| `runner_launcher_unavailable` (warning) | Script and root work on that runner is withdrawn; catalog tasks still run | `sudo systemctl restart cronhub-task-launcher.service` (no drain needed) | Do not restart `webkit-runner` without a drain | [Playbook 4](ch15-pilot-runbook.md#playbook-4-runner_launcher_unavailable) |
+| `attempt_unknown` (critical) | A runner lost an attempt; that runner is blocked and claims nothing | Read `attempts/` in `<state_dir>` (`/var/lib/webkit-runner`) and `sudo journalctl -u webkit-runner -u cronhub-task-launcher --since -1h` | Do not reconcile without that evidence | [Playbook 3](ch15-pilot-runbook.md#playbook-3-attempt_unknown-a-runner-is-blocked) |
+| `runner_launcher_unavailable` (warning) | Script and root work on that runner is withdrawn; so are catalog tasks on a host switched to the launcher (the default in this release) | `sudo systemctl restart cronhub-task-launcher.service` (no drain needed) | Do not restart `webkit-runner` without a drain | [Playbook 4](ch15-pilot-runbook.md#playbook-4-runner_launcher_unavailable) |
 | `runner_root_withheld` (warning) | The runner offers no root work while a root job targets it | Read the cause named in the incident detail | Do not remove `/etc/webkit-runner/deny-root` before the root review is done | [Playbook 4b](ch15-pilot-runbook.md#playbook-4b-runner_root_withheld) |
-| `root_new_digest` (critical, always notified) | A root run used code, arguments or an account never seen on that runner | Identify job, revision, approver and `approval_kind` in the audit | Do not acknowledge or resolve it as routine | [Playbook 5](ch15-pilot-runbook.md#playbook-5-root_new_digest-critical) |
+| `root_new_digest` (critical, always notified) | A root run used code, arguments or an account never seen on that runner | Find job, revision, approver, `approval_kind` in the audit. Nobody confirms it was expected: now `sudo touch /etc/webkit-runner/deny-root` on that host, revoke the version (catalog entry: playbook 5), pause the job, call Security | Do not acknowledge or resolve it as routine | [Playbook 5](ch15-pilot-runbook.md#playbook-5-root_new_digest-critical) |
 | DB CPU above 79 %, or `503 plugin_unavailable` `reason=concurrency`, or UI actions fail | Database saturated, or the plugin's 64 in-flight cap is reached | At 85 % DB CPU: stop the rollout and add no hosts | Do not add hosts while DB CPU is above 79 % | [Playbook 6](ch15-pilot-runbook.md#playbook-6-db-saturation-or-503s-r3-d5-d6) |
 
 ## 3. Stop safely
@@ -35,8 +36,11 @@ For the person paged at night who does not know CronHub. Full detail: [pilot run
   Runs already claimed keep running to their own limit.
 - **One script version (irreversible):** Scripts > the script > version row > **Revoke version**, with a reason. Running
   central attempts are killed. Offline Local runners keep running until their window ends: use the host file for those.
-- **One runner:** drain it first, `sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`,
-  then Runners > row actions > **Disable**. Disable kills any run still going within about 2 minutes; it ends `unknown`.
+- **One runner:** `sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`. It has no time
+  limit (a run may last up to 6 h). Ctrl-C does not cancel the drain: the runner claims nothing, exits when its runs are
+  reported and stays stopped. Start it again with `sudo systemctl start webkit-runner`. To remove it: after the drain,
+  Runners > row actions > **Disable**. Disable revokes the credential (only **Re-enroll** brings the runner back) and
+  kills any run still going within about 2 minutes; it ends `unknown`.
 
 ## 4. Never do
 

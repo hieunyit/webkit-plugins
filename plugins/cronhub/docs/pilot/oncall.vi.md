@@ -11,7 +11,8 @@ Dành cho người bị gọi lúc đêm mà không biết CronHub. Chi tiết �
 2. **Plugin đang hoạt động:** Admin > Plugins: CronHub đã được duyệt, không ở `pending_approval`.
 3. **Sự cố nghiêm trọng:** **Sự cố** (Incidents), lọc mức độ **Nghiêm trọng** (`critical`), trạng thái **Đang mở** (`open`) hoặc **Đã xác nhận** (`acknowledged`).
 4. **Lượt chạy đang bắt đầu:** **Lần thực thi** (Executions). Lượt theo lịch được nhận ngay trong phút của nó (D2 từ 99.5 % trở lên, Phụ lục A Q1).
-5. **Cơ sở dữ liệu:** CPU DB (R3) dưới 79 %. Từ 85 % trở lên, dừng triển khai ngay (dòng 7).
+5. **Cơ sở dữ liệu:** CPU DB (R3) dưới 79 %; từ 85 % trở lên, dừng triển khai ngay (dòng 7). R3 là trung bình 10 phút của mọi
+   tiến trình postgres, tính theo % của **một** lõi (máy N lõi: chia N để so với dashboard của máy). Dashboard: ____
 
 ## 2. Làm gì trước
 
@@ -19,10 +20,10 @@ Dành cho người bị gọi lúc đêm mà không biết CronHub. Chi tiết �
 |---|---|---|---|---|
 | `tick_missed` (cảnh báo), D2 dưới 99.5 % | Lượt theo lịch không được nhận trong phút của nó: dispatch trễ, lệch đồng hồ, hoặc runner đã dừng | Kiểm đồng hồ: độ lệch NTP dưới 100 ms trên server ứng dụng và DB | Đừng chạy lại các phút đã lỡ (không chạy bù) | [Kịch bản 1](ch15-pilot-runbook.vi.md#kịch-bản-1-task-theo-lịch-bị-missed-tick_missed-d2-giảm) |
 | Plugin `pending_approval`, runner bị từ chối | Một lần triển khai đã đổi hash phê duyệt và CronHub bị tắt | Một super admin duyệt lại CronHub trong Admin > Plugins, ngay bây giờ | Đừng chờ: attempt mà sau 120 s vẫn chưa được duyệt sẽ kết thúc `unknown` | [Kịch bản 2](ch15-pilot-runbook.vi.md#kịch-bản-2-cronhub-ở-pending_approval-sau-khi-triển-khai) |
-| `attempt_unknown` (nghiêm trọng) | Runner mất một attempt; runner đó bị chặn và không nhận việc gì | Đọc journal của runner và `<state_dir>/attempts/` để biết cái gì đã chạy | Đừng đối soát khi chưa có bằng chứng đó | [Kịch bản 3](ch15-pilot-runbook.vi.md#kịch-bản-3-attempt_unknown-một-runner-bị-chặn) |
-| `runner_launcher_unavailable` (cảnh báo) | Việc script và root trên runner đó bị rút lại; task catalog vẫn chạy | `sudo systemctl restart cronhub-task-launcher.service` (không cần drain) | Đừng khởi động lại `webkit-runner` khi chưa drain | [Kịch bản 4](ch15-pilot-runbook.vi.md#kịch-bản-4-runner_launcher_unavailable) |
+| `attempt_unknown` (nghiêm trọng) | Runner mất một attempt; runner đó bị chặn và không nhận việc gì | Đọc `attempts/` trong `<state_dir>` (`/var/lib/webkit-runner`) và `sudo journalctl -u webkit-runner -u cronhub-task-launcher --since -1h` | Đừng đối soát khi chưa có bằng chứng đó | [Kịch bản 3](ch15-pilot-runbook.vi.md#kịch-bản-3-attempt_unknown-một-runner-bị-chặn) |
+| `runner_launcher_unavailable` (cảnh báo) | Việc script và root trên runner đó bị rút lại; trên máy đã chuyển sang launcher (mặc định ở bản này), task catalog cũng vậy | `sudo systemctl restart cronhub-task-launcher.service` (không cần drain) | Đừng khởi động lại `webkit-runner` khi chưa drain | [Kịch bản 4](ch15-pilot-runbook.vi.md#kịch-bản-4-runner_launcher_unavailable) |
 | `runner_root_withheld` (cảnh báo) | Runner không nhận việc root trong khi một job root nhắm tới nó | Đọc nguyên nhân nêu trong chi tiết sự cố | Đừng xoá `/etc/webkit-runner/deny-root` trước khi việc rà soát root xong | [Kịch bản 4b](ch15-pilot-runbook.vi.md#kịch-bản-4b-runner_root_withheld) |
-| `root_new_digest` (nghiêm trọng, luôn được thông báo) | Một lượt chạy root dùng mã, tham số hoặc tài khoản chưa từng thấy trên runner đó | Xác định job, revision, người duyệt và `approval_kind` trong audit | Đừng xác nhận hay đóng nó như việc thường lệ | [Kịch bản 5](ch15-pilot-runbook.vi.md#kịch-bản-5-root_new_digest-nghiêm-trọng) |
+| `root_new_digest` (nghiêm trọng, luôn được thông báo) | Một lượt chạy root dùng mã, tham số hoặc tài khoản chưa từng thấy trên runner đó | Tìm job, revision, người duyệt, `approval_kind` trong audit. Không ai xác nhận là dự kiến: ngay lập tức `sudo touch /etc/webkit-runner/deny-root` trên máy đó, thu hồi version (mục catalog: kịch bản 5), tạm dừng job, gọi đầu mối bảo mật | Đừng xác nhận hay đóng nó như việc thường lệ | [Kịch bản 5](ch15-pilot-runbook.vi.md#kịch-bản-5-root_new_digest-nghiêm-trọng) |
 | CPU DB trên 79 %, hoặc `503 plugin_unavailable` `reason=concurrency`, hoặc thao tác trên giao diện lỗi | Cơ sở dữ liệu bão hoà, hoặc đã chạm trần 64 request đang xử lý của plugin | Ở 85 % CPU DB: dừng triển khai và không thêm máy | Đừng thêm máy khi CPU DB trên 79 % | [Kịch bản 6](ch15-pilot-runbook.vi.md#kịch-bản-6-db-bão-hoà-hoặc-503-r3-d5-d6) |
 
 ## 3. Dừng an toàn
@@ -36,9 +37,11 @@ Dành cho người bị gọi lúc đêm mà không biết CronHub. Chi tiết �
 - **Một version script (không hoàn tác được):** **Script** (Scripts) > script đó > dòng version > **Thu hồi phiên bản**
   (Revoke version), kèm lý do. Các attempt Central đang chạy bị kill. Runner Local đang ngoại tuyến vẫn tiếp tục chạy
   tới khi hết cửa sổ của chúng: với các máy đó, dùng file trên máy.
-- **Một runner:** drain nó trước, `sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`,
-  rồi **Runner** (Runners) > thao tác của dòng > **Tắt** (Disable). Tắt sẽ kill mọi lượt còn chạy trong vòng khoảng
-  2 phút; lượt đó kết thúc `unknown`.
+- **Một runner:** `sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`. Lệnh không có giới
+  hạn thời gian (một lượt có thể chạy tới 6 giờ). Ctrl-C không huỷ drain: runner không nhận việc, thoát khi các lượt đã
+  được báo cáo và ở trạng thái dừng. Chạy lại bằng `sudo systemctl start webkit-runner`. Muốn loại nó ra: sau khi drain,
+  **Runner** (Runners) > thao tác của dòng > **Tắt** (Disable). Tắt thu hồi thông tin đăng nhập (chỉ **Đăng ký lại**
+  (Re-enroll) mới đưa runner trở lại) và kill mọi lượt còn chạy trong khoảng 2 phút; lượt đó kết thúc `unknown`.
 
 ## 4. Không bao giờ làm
 

@@ -291,16 +291,20 @@ RHEL, Rocky và Alma, `secure_path` của `sudo` không có `/usr/local/bin`, n�
    `/etc/systemd/system/webkit-runner.service`, và `/etc/webkit-runner/runner.json`, tất cả thuộc root và được bảo vệ, cùng
    các thư mục cha. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` từ
    thư mục plugin ([README của runner](../../cmd/webkit-runner/README.vi.md) "Build và cấu hình"). Tạo thư mục trạng thái:
-   `sudo install -d -m 0700 /var/lib/webkit-runner`.
+   `sudo install -d -m 0700 /var/lib/webkit-runner`. Trên Debian và Ubuntu thêm cả quy tắc `needrestart` (6.3).
 3. **Bản gắn và token.** Trong CronHub, gắn tên runner và môi trường với một service account Webkit riêng; phản hồi
    có token ghi danh dùng một lần, thời hạn ngắn. Đặt token vào file chỉ root đọc được (hoặc đầu vào chuẩn), không bao giờ đưa vào
    tham số.
 4. **Ghi danh và khởi động.**
    ```sh
-   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl daemon-reload
+   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl enable --now webkit-runner.service
    ```
+   Có mục catalog và không phải container thì lệnh `setup` đầu thoát 9 (dự kiến) và lệnh thứ hai là bắt buộc: thiếu nó,
+   runner từ chối khởi động (mã thoát 8). Nếu không, `setup` thoát 0; bỏ qua lệnh thứ hai.
    Xoá file token sau đó.
 5. **Xác minh.** Runner hiện `online` trong danh sách Runner trong vòng một heartbeat (15 s); năng lực và profile của nó nằm trong
    bản ghi runner. Chạy job thử vô hại `report.health` (catalog `report-v1`, cài thuộc root `0755` tại
@@ -334,10 +338,10 @@ cây thuộc root (`/etc`, `/usr`, `/var`, `/run`, `/tmp`, `/var/tmp`, `/home`, 
 thuộc root suốt các cấp trên. Nhóm chỉ có từ LDAP hoặc SSSD thì **không thấy được**: hãy kiểm bằng tay
 ([README của runner](../../cmd/webkit-runner/README.vi.md) "Bật trên máy").
 
-### 4.4 Launcher: chỉ ở nơi bật script hoặc root
+### 4.4 Launcher: mục catalog, script hoặc root
 
-- Máy chỉ có catalog: không có launcher. `setup` không cài gì khi không có phần tự bật.
-- Máy có `managed_scripts` hoặc `allow_root`. Trên máy **chưa chạy runner**, `setup` rồi `systemctl start`. Trên máy
+- Máy không có mục catalog, không có phần tự bật và `catalog_exec` không là `launcher`: không có launcher.
+- Máy có mục catalog, `managed_scripts` hoặc `allow_root`. Trên máy **chưa chạy runner**, `setup` rồi `systemctl start`. Trên máy
   mà runner **đang chạy**, không bao giờ khởi động lại trơn (việc đó biến lượt đang chạy thành `unknown`); hoặc là không có gì
   đang chạy, hoặc drain:
   ```sh
@@ -345,7 +349,7 @@ thuộc root suốt các cấp trên. Nhóm chỉ có từ LDAP hoặc SSSD thì
   sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
   sudo systemctl start webkit-runner
   ```
-  `setup` chỉ cài và bật `cronhub-task-launcher.socket` (cùng service của nó) khi file có phần tự bật, và gỡ
+  `setup` chỉ cài và bật `cronhub-task-launcher.socket` (cùng service của nó) khi file cần đến nó, và gỡ
   chúng khi không còn; nó cũng nạp và kiểm file (file không hợp lệ lỗi ở đây, trước khi runner khởi động).
   Chạy lại sau mỗi lần đổi các thiết lập đó và sau mỗi lần nâng cấp runner (để lấy các dòng mới của unit).
 - Unit task không root **che D-Bus**: script và task catalog không dùng được `systemctl`, `busctl`, `loginctl` hay client
@@ -414,7 +418,7 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
 |---|---|---|---|
 | `tick_missed` | cảnh báo | có attempt `missed` trong 24 h sau lần thành công cuối: dispatch trễ, lệch đồng hồ, runner đã dừng | 1 |
 | `attempt_unknown` | nghiêm trọng | attempt mất lease hoặc runner khởi động lại; runner **bị chặn** tới khi đối soát | 3 |
-| `runner_launcher_unavailable` | cảnh báo | runner báo `launcher: false` và là đích của một revision script hoặc root đang hoạt động | 4 |
+| `runner_launcher_unavailable` | cảnh báo | launcher không trả lời trên một runner là đích của revision script hoặc root đang hoạt động, hoặc, với mô hình launcher, của revision catalog | 4 |
 | `runner_root_withheld` | cảnh báo | runner không nhận việc root (deny-root, thư mục root bị từ chối, không biết trần bộ nhớ root) trong khi một job root đang hoạt động nhắm tới nó; nguyên nhân nằm trong sự cố | 4b |
 | `root_new_digest` | nghiêm trọng | lần đầu chạy root với mã mới, tham số mới, hoặc mã được chuyển sang root; **luôn được thông báo**, không gộp | 5 |
 | `attempt_failed` | nghiêm trọng | `failed` hoặc `timed_out` sau lần thành công cuối | chủ job |
@@ -489,6 +493,15 @@ khi đã hết việc. Chỉ có hai cách ra: để nó chạy xong rồi `syst
 các lượt đang chạy (`unknown`). Tick Local trong lúc drain là `skipped_overlap`. Khi runner dừng, attempt Central dành cho
 nó thành `missed` khi tới hạn chót. `postinst` của gói chỉ khởi động lại runner nếu lần dò báo không có gì đang chạy,
 nếu không nó in các lệnh drain.
+
+**`needrestart` (Debian, Ubuntu)** khởi động lại service có file thực thi bị thay sau các giao dịch apt, bất kể còn attempt
+đang chạy. Gói deb và rpm kèm quy tắc giữ nó không đụng tới `webkit-runner.service`; **máy cài bằng tay không có quy tắc
+đó**. Thêm quy tắc ở các máy này, bằng công cụ quản lý cấu hình, trước khi thay file thực thi:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+```
 
 ### 6.4 Thu hồi một version script
 
@@ -608,7 +621,8 @@ Luôn làm: ghi thời điểm, loại và đối tượng trong sự cố, xác
 ### Kịch bản 4. `runner_launcher_unavailable`
 
 - **Ý nghĩa:** runner công bố `launcher: false`, rút `managed_script/1` và root, báo tick Local của script và root
-  là `policy_denied` với lý do `launcher_unavailable`, và dò lại mỗi 30 s. **Task catalog không bị ảnh hưởng.**
+  là `policy_denied` với lý do `launcher_unavailable`, và dò lại mỗi 30 s. **Trên máy đã chuyển sang launcher (mặc định ở
+  bản này), task catalog cũng bị rút lại**; chỉ máy còn ở `in_process` vẫn chạy chúng.
 - **Kiểm:** `systemctl status cronhub-task-launcher.socket cronhub-task-launcher.service`; socket có mặt; version file thực thi của
   launcher (nó giữ file cũ tới khi khởi động lại); một kiểm tra tài khoản hoặc đường dẫn bị trượt (dòng log); thiếu `/run/dbus`.
 - **Hành động:** `systemctl restart cronhub-task-launcher.service` (không cần drain; unit task đang chạy là riêng), hoặc

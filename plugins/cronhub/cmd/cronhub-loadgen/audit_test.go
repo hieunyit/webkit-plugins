@@ -31,8 +31,14 @@ func TestAuditChecks(t *testing.T) {
 		auditChecks(s, &auditReport{Mode: mode, Proof: p})
 		return s
 	}
-	if s := run(tamperNone, &chainProof{Events: 10}); len(s.Checks) != 0 {
-		t.Fatalf("the default mode must not add checks: %+v", s.Checks)
+	if s := run(tamperNone, &chainProof{Events: 10}); s.pass != 1 || s.fail != 0 {
+		t.Fatalf("none, nothing hashed: %+v", s.Checks)
+	}
+	if s := run(tamperNone, &chainProof{Events: 10, Hashed: 1}); s.fail != 1 {
+		t.Fatalf("none with a hashed event: %+v", s.Checks)
+	}
+	if s := run(tamperNone, nil); s.fail != 1 {
+		t.Fatalf("none, unreadable proof: %+v", s.Checks)
 	}
 	if s := run(tamperHashChain, &good); s.pass != 2 || s.fail != 0 {
 		t.Fatalf("good proof: %+v", s.Checks)

@@ -177,9 +177,10 @@ sha256sum --check --ignore-missing SHA256SUMS
 | `/usr/local/bin/webkit-runner` | file thực thi tĩnh; các unit, `setup` và các drop-in của nó dùng đúng đường dẫn này |
 | `/usr/lib/systemd/system/webkit-runner.service` | bản chép trong `/etc/systemd/system/` ghi đè nó |
 | `/usr/lib/webkit-runner/postinst` | script sau cài đặt, để chạy lại bằng tay |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | file cấu hình (conffile; rpm `noreplace`): không cho `needrestart` khởi động lại runner, xem "Sổ tay drain và nâng cấp"; không có `needrestart` thì không có tác dụng |
 | `/usr/share/doc/webkit-runner/` | README này, `copyright`, và `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (máy loại bỏ tài liệu khi cài sẽ không có) |
 
-Gói không sở hữu file nào dưới `/etc` hay `/var`. Script sau cài đặt tạo `/etc/webkit-runner` (root, `0755`) và
+Dưới `/etc`, gói chỉ sở hữu quy tắc `needrestart` ở trên, và không có gì dưới `/var`. Script sau cài đặt tạo `/etc/webkit-runner` (root, `0755`) và
 `/var/lib/webkit-runner` (root, `0700`) khi chúng chưa có và không bao giờ đổi thư mục đã có. `webkit-runner setup`
 ghi các unit launcher của task. Phụ thuộc: systemd 239 trở lên, dbus, công cụ quản lý tài khoản (`passwd` hoặc
 `shadow-utils`), chứng chỉ CA, và trên rpm thêm `findutils`, `grep` và `sed`.
@@ -196,9 +197,14 @@ mẫu), rồi:
 
 ```sh
 sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
 sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl enable --now webkit-runner.service
 ```
+
+Trên máy không phải container và `runner.json` có mục catalog, lệnh `setup` đầu tiên cài task launcher rồi **thoát 9**:
+đây là điều dự kiến, và `setup --catalog-launcher` sau đó thực hiện bước chuyển. Đừng bỏ qua: runner sẽ từ chối khởi
+động (mã thoát 8). Trong container, hoặc khi không có mục catalog, `setup` thoát 0; bỏ qua lệnh thứ hai.
 
 ### Nâng cấp
 
@@ -244,7 +250,8 @@ dừng và tắt tự khởi động của runner cùng task launcher, và xoá 
 | `/etc/webkit-runner` (`runner.json`, CA, kill switch) | giữ | giữ |
 | `/var/lib/webkit-runner` (khoá, thông tin đăng nhập, kết quả lượt chạy chưa gửi được) | giữ | giữ |
 | người dùng và nhóm `webkit-runner` | giữ | giữ |
-| drop-in do `setup` ghi (Phase 2, Phase 3, dấu container) và `/etc/tmpfiles.d/webkit-runner.conf` | giữ | xoá |
+| drop-in do `setup` ghi (Phase 2, Phase 3, dấu container) và `/etc/tmpfiles.d/webkit-runner.conf` | giữ | xoá; giữ nếu còn `/usr/local/bin/webkit-runner` hoặc `/etc/systemd/system/webkit-runner.service` (bản cài bằng tay) |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | deb: giữ; rpm: xoá (bản đã sửa được lưu thành `.rpmsave`) | xoá, kể cả trên máy sau đó đã cài bằng tay: thêm lại ở đó |
 | drop-in của riêng bạn và unit chép bằng tay | giữ | giữ |
 
 rpm không có purge. Sau khi cài lại, hãy bật lại runner. Trên máy Phase 3, **purge** xoá drop-in chạy runner bằng
@@ -257,7 +264,8 @@ nó trong CronHub.
 
 | Ở đâu | Kiểm gì |
 | --- | --- |
-| container `ubuntu:24.04` với systemd làm PID 1, apt, runner thật (không nối được tới trung tâm) | cài kèm phụ thuộc, không bật hay khởi động, cài lại và khởi động lại khi nâng cấp, nâng cấp và gỡ khi còn việc đang chạy, gỡ, purge, nâng cấp từ bố cục lab |
+| container `ubuntu:24.04` với systemd làm PID 1, apt, `needrestart`, runner thật (không nối được tới trung tâm) | cài kèm phụ thuộc, không bật hay khởi động, cài lại và khởi động lại khi nâng cấp, nâng cấp và gỡ khi còn việc đang chạy, `needrestart` không đụng tới runner, gỡ, purge, nâng cấp từ bố cục lab |
+| cùng image đó, được làm cho giống máy thật chứ không phải container | các lệnh ở mục "Cài" kết thúc với runner đang chạy |
 | container `ubuntu:24.04`, dpkg với `systemctl` giả | danh sách file và mode, cài lại, nâng cấp, `abort-upgrade`, half-configured và khôi phục, gỡ, purge, unit chép bằng tay |
 | container `rockylinux:9`, `rpm --nodeps` với cùng bản giả đó | các trường hợp rpm: số lần scriptlet chạy, `%post` lỗi, gỡ bị từ chối, gỡ, bố cục lab |
 | arm64 | chỉ build và kiểm nội dung; **chưa bao giờ chạy** |
@@ -275,10 +283,15 @@ tham số process.
 
 ```sh
 sudo install -d -m 0700 /var/lib/webkit-runner
-sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl daemon-reload
+sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl enable --now webkit-runner.service
 ```
+
+Như ở "Gói cài đặt", mục "Cài": có mục catalog và không phải container thì lệnh `setup` đầu thoát 9 (dự kiến) và lệnh thứ
+hai là bắt buộc; nếu không, `setup` thoát 0 và bạn bỏ qua lệnh đó.
 
 Xoá file token dùng một lần sau khi ghi danh. Runner tự tạo
 khoá riêng P-256 và lưu chứng chỉ client cùng
@@ -458,6 +471,17 @@ lease. Server cũ không có route này nhận một check cho mỗi attempt, m�
 ## Sổ tay drain và nâng cấp
 
 Khởi động lại biến mọi lượt đang chạy thành `unknown`, nên hãy nâng cấp qua drain (chờ chạy hết).
+
+**`needrestart` (Debian, Ubuntu).** Nó chạy sau các giao dịch apt (Ubuntu 24.04 cài sẵn) và khởi động lại service có file
+thực thi đã bị thay, bất kể còn attempt đang chạy hay không. Gói deb và rpm kèm
+`/etc/needrestart/conf.d/webkit-runner.conf`, giữ nó không đụng tới `webkit-runner.service` (task launcher được phép khởi
+động lại: nó không giữ lượt chạy nào). **Máy cài bằng tay không có quy tắc này**: bất kỳ lần chạy apt nào sau đó, kể cả
+unattended upgrades, có thể khởi động lại runner một khi file thực thi đã bị thay. Thêm quy tắc trước khi thay file:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+```
 
 Task launcher (`cronhub-task-launcher.service`) là một process riêng và giữ file thực thi cũ cho tới khi
 được khởi động lại. Script postinst của gói chạy `systemctl try-restart cronhub-task-launcher.service` ở mọi lần nâng cấp, không
@@ -856,9 +880,9 @@ mọi unit task không thuộc task nào đang chạy.
 
 Khi launcher không trả lời (thiếu socket, đã dừng, khác version schema, một lần quét lỗi), runner
 công bố `launcher: false`, ngừng công bố `managed_script/1` và root, báo tick Local của script và root là
-`policy_denied` với lý do `launcher_unavailable`, và kiểm lại mỗi 30 giây. Task catalog không bị ảnh hưởng (trừ khi
-đặt `catalog_exec: "launcher"`, xem dưới), và task đang chạy vẫn dừng được qua socket exec. Trung tâm hiện sự cố `runner_launcher_unavailable`
-khi runner như vậy là đích của một revision script đang hoạt động. Launcher có thể khởi động lại hoặc nâng cấp mà không cần
+`policy_denied` với lý do `launcher_unavailable`, và kiểm lại mỗi 30 giây. Task catalog không bị ảnh hưởng khi runner
+tự khởi chạy chúng; với mô hình launcher (`catalog_exec: "launcher"` hoặc bước chuyển Phase 2, xem dưới) chúng cũng bị rút lại, và task đang chạy vẫn dừng được qua socket exec. Trung tâm hiện sự cố `runner_launcher_unavailable`
+khi runner như vậy là đích của một revision script đang hoạt động, hoặc, với mô hình launcher, của một revision catalog đang hoạt động. Launcher có thể khởi động lại hoặc nâng cấp mà không cần
 drain: unit task đang chạy là unit riêng do runner giữ.
 
 ### Task catalog qua launcher (tự chọn bật)

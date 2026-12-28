@@ -2,7 +2,8 @@
 # Build the webkit-runner packages and test them in throwaway Docker containers (nothing on this machine is installed):
 #   deb   ubuntu:24.04, dpkg with a systemctl stub that records its calls
 #   rpm   rockylinux:9, rpm --nodeps with the same stub
-#   systemd  ubuntu:24.04 with systemd as PID 1 (privileged), apt with the real dependencies and a real runner
+#   systemd  ubuntu:24.04 with systemd as PID 1 (privileged), apt with the real dependencies, needrestart and a real
+#            runner; run a second time made to look like a host rather than a container
 #
 #   scripts/test-runner-packages.sh [deb|rpm|systemd]...     (default: all three)
 #
@@ -25,9 +26,10 @@ cleanup() {
 trap cleanup EXIT
 chmod 0755 "$work"
 
-# Two versions of the same tree: an upgrade changes the version and runs the scripts, as in the lab.
+# Two versions of the same tree: an upgrade changes the version and runs the scripts, as in the lab. The builder's CPU
+# levels must not reach the packages (the deb suite reads them back from the binaries).
 "$root/scripts/build-runner-packages.sh" 0.0.1 "$work/old"
-"$root/scripts/build-runner-packages.sh" 0.0.2 "$work/new"
+GOAMD64=v3 GOARM64=v9.0 "$root/scripts/build-runner-packages.sh" 0.0.2 "$work/new"
 (cd "$work/new" && sha256sum -c SHA256SUMS)
 
 # The layout of the hand-made lab packages: the unit in /etc/systemd/system.
@@ -53,6 +55,8 @@ done
 
 mkdir "$work/fixtures"
 cp "$lib"/*.sh "$work/fixtures/"
+# The host suite runs the commands of the README's "Install" section as written.
+cp "$runner/README.md" "$work/fixtures/README.md"
 
 run_suite() { # image suite [docker run options]
   local img=$1 suite=$2
@@ -69,6 +73,10 @@ for suite in "${suites[@]}"; do
     docker build -q -t "$image" -f "$lib/systemd.Dockerfile" "$lib" >/dev/null
     docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v "$work:/pkg:ro" "$image" >/dev/null
     docker exec "$name" bash /pkg/fixtures/systemd.sh
+    docker rm -f "$name" >/dev/null
+    # The same image made to look like a host, not a container, which `setup` treats differently.
+    docker run -d --name "$name" --privileged --cgroupns=private -e container= --tmpfs /run --tmpfs /run/lock -v "$work:/pkg:ro" "$image" >/dev/null
+    docker exec "$name" bash /pkg/fixtures/systemd-host.sh
     docker rm -f "$name" >/dev/null
     ;;
   *)

@@ -291,16 +291,20 @@ RHEL, Rocky and Alma `sudo` has no `/usr/local/bin` in its `secure_path`, so eve
    `/etc/systemd/system/webkit-runner.service`, and `/etc/webkit-runner/runner.json`, all root-owned and protected, with
    their parent directories. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` from the
    plugin directory ([runner README](../../cmd/webkit-runner/README.md) "Build and configure"). Create the state directory:
-   `sudo install -d -m 0700 /var/lib/webkit-runner`.
+   `sudo install -d -m 0700 /var/lib/webkit-runner`. On Debian and Ubuntu also add the `needrestart` rule (6.3).
 3. **Binding and token.** In CronHub, bind a runner name and environment to a dedicated Webkit service account; the response
    holds a short-lived one-time enrollment token. Put the token in a root-only file (or standard input), never in
    arguments.
 4. **Enroll and start.**
    ```sh
-   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl daemon-reload
+   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl enable --now webkit-runner.service
    ```
+   With catalog entries outside a container the first `setup` exits 9 (expected) and the second command is required:
+   without it the runner refuses to start (exit status 8). Otherwise `setup` exits 0; skip the second command.
    Remove the token file afterwards.
 5. **Verify.** The runner shows `online` in the Runners list within a heartbeat (15 s); its capabilities and profile are on
    the runner record. Run the harmless `report.health` smoke job (catalog `report-v1`, installed root-owned `0755` at
@@ -334,10 +338,10 @@ root-owned trees (`/etc`, `/usr`, `/var`, `/run`, `/tmp`, `/var/tmp`, `/home`, .
 root-owned all the way up. Groups that come only from LDAP or SSSD are **not seen**: check them by hand
 ([runner README](../../cmd/webkit-runner/README.md) "Opt in").
 
-### 4.4 Launcher: only where scripts or root are opted in
+### 4.4 Launcher: catalog entries, scripts or root
 
-- Catalog-only hosts: no launcher. `setup` installs nothing without an opt-in.
-- Hosts with `managed_scripts` or `allow_root`. On a host that is **not yet running**, `setup` then `systemctl start`. On a host
+- Hosts with no catalog entries, no opt-in and `catalog_exec` not `launcher`: no launcher.
+- Hosts with catalog entries, `managed_scripts` or `allow_root`. On a host that is **not yet running**, `setup` then `systemctl start`. On a host
   where the runner **is running**, never use a bare restart (it turns runs in flight into `unknown`); either nothing is in
   flight, or drain:
   ```sh
@@ -345,7 +349,7 @@ root-owned all the way up. Groups that come only from LDAP or SSSD are **not see
   sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
   sudo systemctl start webkit-runner
   ```
-  `setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file opts in, and removes
+  `setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file needs it, and removes
   them when it no longer does; it also loads and validates the file (an invalid file fails here, before the runner is started).
   Run it again after every change of those settings and after every runner upgrade (it picks up new unit lines).
 - Non-root task units **hide D-Bus**: scripts and catalog tasks cannot use `systemctl`, `busctl`, `loginctl` or any bus
@@ -414,7 +418,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
 |---|---|---|---|
 | `tick_missed` | warning | a `missed` attempt in 24 h after the last success: late dispatch, skew, a stopped runner | 1 |
 | `attempt_unknown` | critical | an attempt lost its lease or the runner restarted; the runner is **blocked** until reconcile | 3 |
-| `runner_launcher_unavailable` | warning | a runner reports `launcher: false` and is a target of an active script or root revision | 4 |
+| `runner_launcher_unavailable` | warning | the launcher does not answer on a runner that is a target of an active script or root revision, or, with the launcher model, of a catalog revision | 4 |
 | `runner_root_withheld` | warning | a runner offers no root work (deny-root, refused root directory, root memory cap unknown) while an active root job targets it; the cause is in the incident | 4b |
 | `root_new_digest` | critical | first root start of new code, new arguments, or code switched to root; **always notified**, not coalesced | 5 |
 | `attempt_failed` | critical | `failed` or `timed_out` after the last success | job owner |
@@ -489,6 +493,15 @@ once it is empty. The only ways out are to let it finish and then `systemctl sta
 the runs in flight (`unknown`). Local ticks during a drain are `skipped_overlap`. While a runner is stopped, Central attempts for
 it become `missed` at their deadlines. The package `postinst` restarts the runner only if the probe reports nothing in flight,
 otherwise it prints the drain commands.
+
+**`needrestart` (Debian, Ubuntu)** restarts a service whose binary was replaced after apt transactions, attempts in flight
+or not. The deb and rpm ship a rule that keeps it off `webkit-runner.service`; **hosts installed by hand do not have it**.
+Add it there, through the configuration-management tool, before replacing the binary:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+echo '$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;' | sudo tee /etc/needrestart/conf.d/webkit-runner.conf
+```
 
 ### 6.4 Revoke a script version
 
@@ -608,7 +621,8 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 ### Playbook 4. `runner_launcher_unavailable`
 
 - **Meaning:** the runner advertises `launcher: false`, withdraws `managed_script/1` and root, reports Local script and root
-  ticks `policy_denied` with reason `launcher_unavailable`, and probes again every 30 s. **Catalog tasks are not affected.**
+  ticks `policy_denied` with reason `launcher_unavailable`, and probes again every 30 s. **On a host switched to the launcher
+  (the default for this release) catalog tasks are withheld too**; only a host still on `in_process` keeps running them.
 - **Check:** `systemctl status cronhub-task-launcher.socket cronhub-task-launcher.service`; socket present; the launcher binary
   version (it keeps the old binary until restarted); an account or path check failing (log line); a missing `/run/dbus`.
 - **Act:** `systemctl restart cronhub-task-launcher.service` (no drain needed; running task units are separate), or
