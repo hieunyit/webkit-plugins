@@ -19,7 +19,9 @@ const (
 	hostHidepidMount = "23 74 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:14 - proc proc rw,hidepid=invisible\n"
 	unitFreshMount   = "23 74 0:22 / /proc rw,nosuid,nodev,noexec,relatime master:14 - proc proc rw,hidepid=invisible\n" +
 		"707 684 0:51 / /proc rw,nosuid,nodev,noexec,relatime shared:386 - proc proc rw\n" // ProtectKernelTunables: a procfs of its own
-	plainMount = "23 74 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:14 - proc proc rw\n"
+	// hidepid with an exemption for a group that is neither root's nor the runner's: hides from the runner and the launcher.
+	hostHidepidOtherGIDMount = "23 74 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:14 - proc proc rw,hidepid=invisible,gid=100\n"
+	plainMount               = "23 74 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:14 - proc proc rw\n"
 )
 
 func hidepidGIDMount(gid uint32) string {
@@ -122,7 +124,7 @@ func TestProcViewLauncherNamespace(t *testing.T) {
 		"own procfs":           {func(uint32) string { return unitFreshMount }, true},
 		"exemption for runner": {hidepidGIDMount, true},
 		"exemption for root":   {func(uint32) string { return hidepidGIDMount(0) }, true},
-		"plain hidepid":        {func(uint32) string { return hostHidepidMount }, false},
+		"plain hidepid":        {func(uint32) string { return hostHidepidMount }, true}, // no gid= means group 0, which the launcher has as root
 		"another group":        {func(uint32) string { return hidepidGIDMount(100) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -147,7 +149,7 @@ func TestProcViewLauncherNamespace(t *testing.T) {
 // hiddenHostRun is a run whose host /proc has hidepid (so a stopped launcher needs the probe) and whose runner passes.
 func hiddenHostRun(t *testing.T) *ruRun {
 	r := newRURun(t)
-	r.unitMount, r.hidepidMount = unitFreshMount, hostHidepidMount
+	r.unitMount, r.hidepidMount = unitFreshMount, hostHidepidOtherGIDMount
 	r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
 	return r
 }
@@ -223,6 +225,27 @@ func TestProcViewLauncherStoppedShortcutAndEdges(t *testing.T) {
 		r.wantProc(t, true, "not hidden from "+launcherServiceUnit+" (it is not running")
 		if len(r.launcherProbeProps) != 0 {
 			t.Fatal("probed although nothing can hide /proc")
+		}
+	})
+	t.Run("plain hidepid on the host: the launcher (root, group 0) is exempt, no launcher probe", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount, r.hidepidMount = unitFreshMount, hostHidepidMount // no gid=: the kernel's default exempt group is 0
+		r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		r.wantProc(t, true, "not hidden from "+launcherServiceUnit+" (it is not running")
+		if len(r.launcherProbeProps) != 0 {
+			t.Fatal("probed a launcher that group 0 exempts")
+		}
+	})
+	t.Run("host exempts another group: probe", func(t *testing.T) {
+		r := hiddenHostRun(t)
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		if len(r.launcherProbeProps) != 1 {
+			t.Fatalf("probes %q", r.launcherProbeProps)
 		}
 	})
 	t.Run("ProtectProc set: probe", func(t *testing.T) {
@@ -334,7 +357,7 @@ func TestProcViewProbeUsesTheUnitBinary(t *testing.T) {
 		t.Fatal("test binary equals the installed path")
 	}
 	r := newRURun(t)
-	r.runnerStopped, r.hidepidMount = true, hostHidepidMount
+	r.runnerStopped, r.hidepidMount = true, hostHidepidOtherGIDMount
 	r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
 	r.apply()
 	d := r.deps()

@@ -74,7 +74,7 @@ first (checklist above). The digest is advisory (a compromised runner can hide i
   `groups [997]`). Any other group fails it.
 - `/proc` mounted with `hidepid=1|2|invisible` is supported under Phase 3 **only with the `gid=` exemption** naming the
   `webkit-runner` group: `hidepid=2,gid=<webkit-runner gid>`. `setup --runner-user` installs the launcher drop-in that puts the
-  launcher in that group too. With plain `hidepid` (no `gid=`) the runner logs a clear `proc_hidepid` failure, stays up with the
+  launcher in that group too. With plain `hidepid` (no `gid=`: the kernel then exempts only group 0, which the runner is not in; the launcher, root, is) the runner logs a clear `proc_hidepid` failure, stays up with the
   catalog withheld, and `setup --runner-user --check` fails. A launcher that still refuses the runner shows as
   `launcher_peer_refused` in the runner log.
   This is about the `/proc` the units see: on systemd 247+ with kernel 5.8+ (Rocky 9, Ubuntu 22.04) `ProtectKernelTunables=`

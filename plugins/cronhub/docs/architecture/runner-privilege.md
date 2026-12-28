@@ -331,7 +331,7 @@ only root CronHub service that is always present. Root work happens only in task
     earlier straight to N+4 or later is not supported: it must pass through N+2 or N+3.
   - `SO_PEERCRED` and `SO_PEERPIDFD` work for a non-root peer. The pidfd path is unchanged. The non-root runner can
     read `/proc/<helper>/cgroup` (mode 0444) **unless** `/proc` is mounted with `hidepid=1/2/invisible`. On such hosts
-    it cannot authenticate helpers. The fix is the procfs `gid=` exemption or `ProcSubset=`/`ProtectProc=` review.
+    it cannot authenticate helpers. The fix is the procfs `gid=` exemption or `ProcSubset=`/`ProtectProc=` review. A mountinfo without `gid=` is not "no group exempt": the kernel's default `pid_gid` is group 0 (`show_options` prints `gid=` only when it is not 0), so group 0 is exempt (the launcher, root with the runner group, is not hidden from).
     This must be detected at start and reported. `setup --runner-user` check (g) also measures it in the units' own
     namespaces: the runner from `/proc/<MainPID>/mountinfo` or a `systemd-run` probe; a running launcher from its
     `/proc/<MainPID>/mountinfo` plus its unit's `PrivatePIDs=` (fail closed when the settings cannot be read); a stopped
@@ -766,7 +766,7 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
   capability. A launcher socket unit variant (`SocketGroup=webkit-runner`, `SocketMode=0660`, otherwise identical,
   `packaging/cronhub-task-launcher-runner-group.socket`, `launcherSocketTextRunnerGroup`) is shipped and not installed by
   plain `setup`. On `/proc` mounted with `hidepid=1|2|invisible|noaccess|ptraceable` and no `gid=` option naming one of
-  the runner's groups, a non-root runner cannot read its helpers' PIDs: it logs the fix, withholds the catalog and
+  the runner's groups (plain `hidepid` exempts only group 0, the kernel's default, which the runner is not in), a non-root runner cannot read its helpers' PIDs: it logs the fix, withholds the catalog and
   scripts (`managed.unavailable`, reason `proc_hidepid`, so the center shows `runner_launcher_unavailable`) and keeps
   running. A task account (or catalog entry) that is a supplementary member of the group `webkit-runner`, by the member
   list or through another passwd entry of its uid, is refused like the reserved uid and gid. On a host without the user

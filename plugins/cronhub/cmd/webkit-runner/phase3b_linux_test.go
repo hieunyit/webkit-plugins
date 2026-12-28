@@ -224,6 +224,13 @@ func mountinfo(procOpts, superOpts string) []byte {
 		"40 23 0:21 / /proc/sys ro - proc proc rw,hidepid=2\n") // another mount point: ignored
 }
 
+// twoProcMounts is a mount table with two /proc mounts (the second is on top): super options of each.
+func twoProcMounts(first, second string) []byte {
+	return []byte("22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n" +
+		"23 22 0:21 / /proc rw shared:13 - proc proc " + first + "\n" +
+		"50 22 0:51 / /proc rw shared:14 - proc proc " + second + "\n")
+}
+
 func TestProcHidepid(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -240,6 +247,20 @@ func TestProcHidepid(t *testing.T) {
 		{"gid exemption, not a member", mountinfo("rw", "rw,hidepid=2,gid=100"), []uint32{2001}, true},
 		{"gid exemption, member", mountinfo("rw", "rw,hidepid=2,gid=100"), []uint32{2001, 100}, false},
 		{"gid exemption, invisible, member", mountinfo("rw", "rw,hidepid=invisible,gid=2001"), []uint32{2001}, false},
+		// No gid= in mountinfo: the kernel's pid_gid is 0 (show_options omits it), so group 0 is exempt.
+		{"no gid, group 0", mountinfo("rw", "rw,hidepid=2"), []uint32{0}, false},
+		{"no gid, group 0 among others", mountinfo("rw", "rw,hidepid=invisible"), []uint32{2001, 0}, false},
+		{"no gid, not group 0", mountinfo("rw", "rw,hidepid=2"), []uint32{1000}, true},
+		{"gid=0 printed, group 0", mountinfo("rw", "rw,hidepid=2,gid=0"), []uint32{0}, false},
+		{"gid=0 printed, not group 0", mountinfo("rw", "rw,hidepid=2,gid=0"), []uint32{1000}, true},
+		{"gid=998, group 0 is not exempt", mountinfo("rw", "rw,hidepid=2,gid=998"), []uint32{0}, true},
+		{"gid=998, member", mountinfo("rw", "rw,hidepid=2,gid=998"), []uint32{0, 998}, false},
+		{"later gid overrides the earlier", mountinfo("rw,gid=998", "rw,hidepid=2,gid=0"), []uint32{0}, false},
+		{"no groups at all, no gid", mountinfo("rw", "rw,hidepid=2"), nil, true},
+		{"hidepid=0 no gid, group 0", mountinfo("rw", "rw,hidepid=0"), []uint32{0}, false},
+		{"last /proc mount wins: plain after gid=998", twoProcMounts("rw,hidepid=2,gid=998", "rw,hidepid=2"), []uint32{0}, false},
+		{"last /proc mount wins: gid=998 after plain", twoProcMounts("rw,hidepid=2", "rw,hidepid=2,gid=998"), []uint32{0}, true},
+		{"last /proc mount wins: not hidden after hidden", twoProcMounts("rw,hidepid=2", "rw"), []uint32{1000}, false},
 		{"hidepid=0", mountinfo("rw", "rw,hidepid=0"), nil, false},
 		{"hidepid=off", mountinfo("rw", "rw,hidepid=off"), nil, false},
 		{"none", mountinfo("rw,nosuid", "rw"), nil, false},

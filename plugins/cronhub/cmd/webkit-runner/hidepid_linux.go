@@ -16,8 +16,10 @@ import (
 
 // procHidepid reports whether mountinfo (the content of /proc/self/mountinfo) mounts /proc with a hidepid setting that
 // hides other users' processes from a process whose groups are myGroups. The last /proc mount in the file is the one in
-// effect. A gid= option exempts members of that group. It does not report a failure to parse: a mountinfo that does not
-// show /proc is "not hidden", because the runner then finds out on the first helper (which is refused, and logged).
+// effect. Members of the group named by gid= are exempt. Without a gid= option the kernel's default applies: pid_gid is
+// GLOBAL_ROOT_GID (0), has_pid_permissions exempts members of group 0, and show_options prints gid= only when it is not
+// 0, so a mountinfo without gid= means "group 0 is exempt", not "no group is". A later gid= overrides. It does not
+// report a failure to parse: a mountinfo that does not show /proc is "not hidden", because the runner then finds out on the first helper (which is refused, and logged).
 func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) {
 	var opts []string
 	for _, line := range strings.Split(string(mountinfo), "\n") {
@@ -33,7 +35,7 @@ func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) 
 		}
 		opts = append(strings.Split(f[5], ","), strings.Split(g[2], ",")...)
 	}
-	hide, gid := false, int64(-1)
+	hide, gid := false, int64(0) // the kernel's default pid_gid (not shown in mountinfo)
 	for _, o := range opts {
 		k, v, _ := strings.Cut(o, "=")
 		switch k {
@@ -53,10 +55,10 @@ func procHidepid(mountinfo []byte, myGroups []uint32) (hidden bool, why string) 
 	if !hide {
 		return false, ""
 	}
-	if gid >= 0 && slices.Contains(myGroups, uint32(gid)) {
+	if slices.Contains(myGroups, uint32(gid)) {
 		return false, ""
 	}
-	return true, "/proc is mounted with hidepid and the runner's groups are not exempt (no gid= option naming one of them): " +
+	return true, "/proc is mounted with hidepid and the runner's groups are not exempt (gid= names another group, or none: the default is group 0): " +
 		"it cannot see the task helpers it must authenticate. Mount /proc with gid=<the " + runnerUserName + " group id> " +
 		"(and the runner in that group), or remove hidepid, then restart the runner"
 }
