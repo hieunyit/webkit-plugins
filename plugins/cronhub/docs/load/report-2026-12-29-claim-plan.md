@@ -1,5 +1,7 @@
 # Claim statement cost and plan instability, 2026-12-29
 
+Note (2026-12-28): historical report. The `runner_id IS NULL` branch and the backfill described below were dropped; migration 00037 makes `execution_attempts.runner_id` NOT NULL.
+
 Follow-up of the 14 h soak (`report-2026-12-28-soak.md` 3.3 and 4.1, `results/2026-12-28-soak/claim-drift.md`). Reproduced on a
 throwaway `postgres:16` (same major as the soak and CI; container `cronhub-claimflip-pg`, 2 CPUs), plugin migrations applied
 by the repo's test helper (`testdb.Reset`), ledger seeded to the soak's final sizes (26 000 executions, 90 714 targets and

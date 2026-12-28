@@ -66,7 +66,7 @@ func seedPages(t *testing.T, pool *pgxpool.Pool, scope uuid.UUID, n int) {
 			exec(`INSERT INTO cronhub.job_executions(id,scope_id,env,job_id,revision_id,trigger_kind,actor_id,idempotency_key,created_at) VALUES($1,$2,'test',$3,$4,'manual',$5,$6,$7)`,
 				execution, scope, job, rev, author, uuid.New(), at)
 			exec(`INSERT INTO cronhub.execution_targets VALUES($1,$2,$3,$4,$5,$6,'test',$7)`, target, execution, job, runner, fmt.Sprintf("page-runner-%02d", i), scope, rev)
-			exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status) VALUES($1,$2,1,'queued')`, attempt, target)
+			exec(`INSERT INTO cronhub.execution_attempts(id,target_id,runner_id,attempt_no,status) VALUES($1,$2,$3,1,'queued')`, attempt, target, runner)
 		}
 	}
 }

@@ -263,9 +263,9 @@ func (f *incidentFixture) attemptMirrored(scope uuid.UUID, j fxJob, r fxRunner, 
 		execution, scope, j.id, j.rev, uuid.New(), uuid.New(), finished.Add(-time.Minute))
 	f.exec(`INSERT INTO cronhub.execution_targets VALUES($1,$2,$3,$4,$5,$6,'test',$7)`, target, execution, j.id, r.id, r.name, scope, j.rev)
 	if status == "unknown" {
-		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status,lease_until) VALUES($1,$2,1,'unknown',$3)`, attempt, target, finished.Add(time.Hour))
+		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,runner_id,attempt_no,status,lease_until) VALUES($1,$2,$3,1,'unknown',$4)`, attempt, target, r.id, finished.Add(time.Hour))
 	} else {
-		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status,finished_at) VALUES($1,$2,1,$3,$4)`, attempt, target, status, finished)
+		f.exec(`INSERT INTO cronhub.execution_attempts(id,target_id,runner_id,attempt_no,status,finished_at) VALUES($1,$2,$3,1,$4,$5)`, attempt, target, r.id, status, finished)
 		if mirror {
 			f.mirror(attempt)
 		}

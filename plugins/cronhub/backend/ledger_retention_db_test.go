@@ -330,8 +330,8 @@ func (h *longRunHarness) synthetic(job, rev uuid.UUID, n int, status string, cre
 		l := time.Now().Add(time.Hour)
 		lease = &l
 	}
-	h.exec(`INSERT INTO cronhub.execution_attempts (id,target_id,attempt_no,status,lease_until,started_at,finished_at)
- SELECT gen_random_uuid(),t.id,1,$2,$3::timestamptz,$4::timestamptz,$5::timestamptz FROM cronhub.execution_targets t WHERE t.execution_id=$1`,
+	h.exec(`INSERT INTO cronhub.execution_attempts (id,target_id,runner_id,attempt_no,status,lease_until,started_at,finished_at)
+ SELECT gen_random_uuid(),t.id,t.runner_id,1,$2,$3::timestamptz,$4::timestamptz,$5::timestamptz FROM cronhub.execution_targets t WHERE t.execution_id=$1`,
 		id, status, lease, created, finished)
 	if finished != nil {
 		// Every child table, as a real run leaves it: three events, a claim, a result, four log chunks, two renewals.
