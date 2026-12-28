@@ -1,0 +1,31 @@
+## S6: O2 re-run, operator cancel latency with the #91 fix. Everything through the current replica. cura, curb = current runner (has the fix); p2a = p2 runner (dabe590, before the fix: control)
+02:57:42.627 lb -> webkit-new
+3 attempt(s) running after 1s
+operator cancel requests (3 attempts, sequential API calls) took .169056638 s
+cura: task process gone 1.852863569 s after the first cancel request was sent, 1.691425986 s after the last was answered
+curb: task process gone 2.517860505 s after the first cancel request was sent, 2.355781852 s after the last was answered
+p2a: task process gone 31.986661176 s after the first cancel request was sent, 31.825708997 s after the last was answered
+3 attempt(s) cancelled after 0s
+4c9dcedb|cura|9b607de0-4d41-4f65-b18f-676141ffb7cc|5|cancelled|411186e2-b94c-45bf-8f63-fea34708351b|1|1|4
+4c9dcedb|curb|8b045494-ae57-4d43-98fe-11f875e15b95|5|cancelled|877eeae6-1809-4d24-a078-72a2b0b1226f|1|1|4
+4c9dcedb|p2a|7c1526cf-00b2-4f11-b833-b72d10a34234|5|cancelled|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|1|4
+-- runner log of p2a from the cancel on:
+2026/12/28 02:58:26 stopping the task of attempt 7c1526cf-00b2-4f11-b833-b72d10a34234: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (leas
+2026/12/28 02:58:26 reaped orphaned process 2023 (9)
+-- runner log of cura from the cancel on:
+2026/12/28 02:57:55 reaped orphaned process 1013 (9)
+-- runner log of curb from the cancel on:
+2026/12/28 02:57:56 reaped orphaned process 1038 (9)
+-- server side: check answers canceled / renew refusals (replica new), per attempt:
+  02:57:46.115 attempt 8b045494 replica-new start 200
+  02:57:46.266 attempt 7c1526cf replica-new start 200
+  02:57:46.587 attempt 9b607de0 replica-new start 200
+  02:57:54.481 attempt 9b607de0 replica-new cancel 200
+  02:57:54.536 attempt 8b045494 replica-new cancel 200
+  02:57:54.589 attempt 7c1526cf replica-new cancel 200
+  02:57:55.782 attempt 9b607de0 replica-new result 204
+  02:57:56.454 attempt 8b045494 replica-new result 204
+  02:58:26.283 attempt 7c1526cf replica-new renew 409
+  02:58:26.297 attempt 7c1526cf replica-new check 200
+  02:58:26.397 attempt 7c1526cf replica-new result 204
+DONE

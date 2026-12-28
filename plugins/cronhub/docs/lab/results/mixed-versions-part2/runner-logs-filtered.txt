@@ -1,0 +1,26 @@
+# Runner log lines about leases, renewals, stops, rejections, protocol step-down (filtered; every line is a log line, none was edited)
+== p2a (p2 build dabe590)
+read enrolled credentials: no such file or directory
+2026/12/28 02:58:26 stopping the task of attempt 7c1526cf-00b2-4f11-b833-b72d10a34234: lease lost: renewal refused as lease_lost: the server refused the renewal with status 409: unexpected HTTPS response status 409 (lease_lost)
+== cura (current build)
+read enrolled credentials: no such file or directory
+2026/12/28 02:32:31 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+2026/12/28 02:52:37 heartbeat protocol level is now 0 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+2026/12/28 03:00:54 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+== curb (current build)
+2026/12/28 02:38:22 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+2026/12/28 02:47:37 lease renewal 1 failed (HTTPS request failed); retrying in 714ms with 1m20s of the lease left
+2026/12/28 02:47:39 lease renewal 1 failed (HTTPS request failed); retrying in 1.731s with 1m18s of the lease left
+2026/12/28 02:47:41 lease renewal 1 failed (HTTPS request failed); retrying in 2.388s with 1m16s of the lease left
+2026/12/28 02:47:45 lease renewal 1 failed (HTTPS request failed); retrying in 6.007s with 1m12s of the lease left
+2026/12/28 02:47:53 lease renewal 1 failed (HTTPS request failed); retrying in 7.588s with 1m4s of the lease left
+2026/12/28 02:48:01 lease renewal 1 failed (HTTPS request failed); retrying in 8.029s with 56s of the lease left
+2026/12/28 02:48:11 lease renewal 1 failed (HTTPS request failed); retrying in 8.845s with 46s of the lease left
+2026/12/28 02:48:21 lease renewal 1 failed (HTTPS request failed); retrying in 12.388s with 36s of the lease left
+2026/12/28 02:48:35 lease renewal 1 failed (HTTPS request failed); retrying in 10.096s with 22s of the lease left
+2026/12/28 02:48:47 lease renewal 1 failed (HTTPS request failed); retrying in 4.977s with 10s of the lease left
+2026/12/28 02:48:53 lease renewal 1 failed (HTTPS request failed); retrying in 1.974s with 4s of the lease left
+2026/12/28 02:48:55 lease renewal 1 failed (HTTPS request failed); retrying in 977ms with 2s of the lease left
+2026/12/28 02:50:26 server permanently rejected the result for attempt aba3cfd1-37e0-4304-a82f-1674e2fe5dd4 with status 409; dropping it (audit copy kept in rejected/)
+2026/12/28 02:59:12 heartbeat protocol level is now 0 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)
+2026/12/28 03:01:02 heartbeat protocol level is now 2 (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)

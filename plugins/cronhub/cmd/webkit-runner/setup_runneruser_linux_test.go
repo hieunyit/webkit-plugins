@@ -51,6 +51,8 @@ type ruRun struct {
 	launcherProbe       func(props []string) (visible bool, detail string, err error) // nil: visible
 	launcherProbeProps  [][]string
 	launcherProbeBinary string
+	noGIDMap            bool              // /proc/self/gid_map cannot be read
+	gidMap              *string           // setup's /proc/self/gid_map (nil: the identity map)
 	pid1Mount           *string           // PID 1's mount table (nil: missing, the shell's decides)
 	exes                map[string]string // /proc/<pid>/exe targets; the runner and launcher run the installed binary by default
 	reloadFailures      int
@@ -98,6 +100,13 @@ func (r *ruRun) apply() {
 	}
 	r.dropIns[filepath.Join("/fakeproc", "self", "mountinfo")] = r.hidepidMount
 	delete(r.dropIns, "/fakeproc/1/mountinfo")
+	r.dropIns["/fakeproc/self/gid_map"] = "         0          0 4294967295\n"
+	if r.gidMap != nil {
+		r.dropIns["/fakeproc/self/gid_map"] = *r.gidMap
+	}
+	if r.noGIDMap {
+		delete(r.dropIns, "/fakeproc/self/gid_map")
+	}
 	if r.pid1Mount != nil {
 		r.dropIns["/fakeproc/1/mountinfo"] = *r.pid1Mount
 	}
