@@ -331,7 +331,10 @@ only root CronHub service that is always present. Root work happens only in task
     earlier straight to N+4 or later is not supported: it must pass through N+2 or N+3.
   - `SO_PEERCRED` and `SO_PEERPIDFD` work for a non-root peer. The pidfd path is unchanged. The non-root runner can
     read `/proc/<helper>/cgroup` (mode 0444) **unless** `/proc` is mounted with `hidepid=1/2/invisible`. On such hosts
-    it cannot authenticate helpers. The fix is the procfs `gid=` exemption or `ProcSubset=`/`ProtectProc=` review. A mountinfo without `gid=` is not "no group exempt": the kernel's default `pid_gid` is group 0 (`show_options` prints `gid=` only when it is not 0), so group 0 is exempt (the launcher, root with the runner group, is not hidden from).
+    it cannot authenticate helpers. The fix is the procfs `gid=` exemption or `ProcSubset=`/`ProtectProc=` review.
+    A mountinfo without `gid=` is not "no group exempt": the kernel's default `pid_gid` is group 0 (`show_options`
+    prints `gid=` only when it is not 0), so group 0 is exempt (the launcher, root with the runner group, is not hidden
+    from).
     That default is the host's group 0, so the check assumes it only when `/proc/self/gid_map` is the identity map
     (`0 0 4294967295`). In a user namespace (unprivileged LXC/LXD maps its group 0 to e.g. 100000) or with an unreadable
     map, plain `hidepid` counts as hiding from the launcher: a running launcher fails closed, a stopped one is probed.
