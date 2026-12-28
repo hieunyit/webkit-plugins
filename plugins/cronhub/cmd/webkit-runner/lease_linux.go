@@ -100,6 +100,7 @@ func (l *leaseRenewer) step(ctx context.Context, call func(eventID string, numbe
 		return false, nil
 	}
 	var refused *statusError
+	_ = errors.As(err, &refused)
 	if status, definitive := rejected(err); definitive {
 		if refused != nil && refused.code == codeLeaseLost {
 			return false, fmt.Errorf("%w: %w: the server refused the renewal with status %d: %v", errLeaseLost, errRenewalCancelable, status, err)
