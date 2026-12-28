@@ -279,18 +279,32 @@ if want UPGRADE; then
 fi
 
 # ---------------------------------------------------------------- POSTINST, Q4: the package post-install script (3D) on the real binary
-# The postinst gate skips the flips in a container (systemd-detect-virt --container, /.dockerenv): that is the product behaviour and is
-# proven first (POSTINST-CONTAINER). The positive path then runs the REAL postinst with ONLY that shell gate stubbed: a systemd-detect-virt
-# that reports "none" in PATH ahead of the real one, and /.dockerenv removed for the duration. Everything else (setup, useradd, the drop-ins,
-# the drain probe, the single restart) is the product. Not a substitute for the VM run on a real host.
+# The postinst gate skips the flips in a container, by the marker /etc/webkit-runner/container that `setup` writes (N5): that is the product
+# behaviour and is proven first. The positive path then runs the REAL postinst with ONLY the three signals hidden that `setup` derives the
+# marker from (detectContainerKind): /run/systemd/container, /.dockerenv and container= in PID 1's environment. `setup` then removes the marker
+# by itself, as on a host. They are hidden in the mount namespace of PID 1, so the ExecStartPre= refresh of the marker sees the same.
+# Everything else (setup, useradd, the drop-ins, the drain probe, the single restart) is the product. Not a substitute for the VM run on a real host.
 PKG=/opt/lab-pkg/postinst; SHIM=/opt/lab-shim
-runpost() { # label [w] -> runs the postinst with the container gate stubbed (and, with w, a systemctl wrapper that waits 2 s after the launcher
+container_hide() {
+  [ ! -e /run/systemd/container ] || mv /run/systemd/container /run/systemd/container.lab
+  [ ! -e /.dockerenv ] || mv /.dockerenv /.dockerenv.lab
+  : > /run/lab-empty-environ; mount --bind /run/lab-empty-environ /proc/1/environ
+}
+container_show() {
+  umount /proc/1/environ
+  [ ! -e /run/systemd/container.lab ] || mv /run/systemd/container.lab /run/systemd/container
+  [ ! -e /.dockerenv.lab ] || mv /.dockerenv.lab /.dockerenv
+}
+runpost() { # label [w] -> runs the postinst with the container signals hidden (and, with w, a systemctl wrapper that waits 2 s after the launcher
   # try-restart: lab-only, to step around the race documented in the plan), output in $RES/postinst-<label>.log; prints the exit status
-  mkdir -p $SHIM; printf '#!/bin/sh\nexit 1\n' > $SHIM/systemd-detect-virt; chmod 0755 $SHIM/systemd-detect-virt; rm -f $SHIM/systemctl
+  mkdir -p $SHIM; rm -f $SHIM/systemctl
   if [ "${2:-}" = w ]; then printf '#!/bin/sh\n%s "$@"; rc=$?\ncase "$*" in "try-restart cronhub-task-launcher.service") sleep 2;; esac\nexit $rc\n' "$(command -v systemctl)" > $SHIM/systemctl; chmod 0755 $SHIM/systemctl; fi
-  local had=0; [ -e /.dockerenv ] && { had=1; rm -f /.dockerenv; }
+  container_hide || return 1
+  # the proofs before this one restart the launcher many times within seconds; clear systemd's start counter (5 in 10 s), which would fail the
+  # postinst's try-restart with start-limit-hit
+  systemctl reset-failed cronhub-task-launcher.service cronhub-task-launcher.socket 2>/dev/null || true
   PATH=$SHIM:$PATH sh $PKG > "$RES/postinst-$1.log" 2>&1; local rc=$?
-  [ "$had" = 1 ] && : > /.dockerenv
+  container_show
   echo $rc
 }
 started_since() { journalctl -u webkit-runner.service --since "@$1" -o cat --no-pager | grep -c '^Started .*Webkit CronHub runner'; }
@@ -307,14 +321,15 @@ EOF
   chmod 0644 $CFG
 }
 catalog_run() { a=$(uuid); $CTLPY claim-catalog "$a" c.p3 1; $CTLPY wait-result "$a" 60 | tail -1; }
-reset_user() { systemctl stop webkit-runner.service; userdel webkit-runner 2>/dev/null; groupdel webkit-runner 2>/dev/null; rm -rf /var/lib/webkit-runner/lab-*; }
+reset_user() { systemctl stop webkit-runner.service; userdel webkit-runner 2>/dev/null; groupdel webkit-runner 2>/dev/null; rm -rf /var/lib/webkit-runner/lab-*
+  rm -f /etc/webkit-runner/runner-user.disabled; }   # left by an earlier --undo (N2): it would keep postinst from the Phase 3 flip
 postinst_proof() { # id w
   local ID=$1 W=${2:-}
   if want $ID; then
   if feat_runner_user && [ -r $PKG ]; then
     catalog_setup; to_phase2; reset_user; systemctl start webkit-runner.service; wait_runner
     # (a) unmodified postinst in the container: skips the flip and creates no user
-    unmod=$(sh $PKG 2>&1); skipmsg=$(grep -c 'runner-user flip skipped: running in a container' <<<"$unmod"); ucr=$(getent passwd webkit-runner >/dev/null && echo created || echo absent)
+    unmod=$(sh $PKG 2>&1); skipmsg=$(grep -c 'runner-user flip skipped: setup recorded that this host is a container' <<<"$unmod"); ucr=$(getent passwd webkit-runner >/dev/null && echo created || echo absent)
     # (b) the Phase 2 host as an upgrade from Phase 2 leaves it
     pre="runner user=$(runner_user_now) phase2-dropin=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) phase3-dropin=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) user=$ucr"
     sleep 2; t0=$(date +%s); sleep 1; rc=$(runpost upgrade$W $W); wait_runner; sleep 2
@@ -323,7 +338,7 @@ postinst_proof() { # id w
     cat=$(catalog_run); hb=$($CTLPY wait-heartbeat "p.get('launcher') is True and 'task_launcher/1' in caps" 30 2>&1 | tail -1 | cut -c1-200)
     [ "$skipmsg" = 1 ] && [ "$ucr" = absent ] && [ "$rc" = 0 ] && [ "$n" = 1 ] && [ "$ru" = webkit-runner ] && [ "$caps" = 0000000000000000 ] && [ "$dm" = "2750 webkit-runner:root" ] \
       && [ "$(jget "$cat" "d['status']")" = succeeded ] && [[ $(jget "$cat" "d['log']") == "$(id -u labuser)"* ]] && [ "$gr" = webkit-runner ] && [[ $pw == webkit-runner:*:/nonexistent:/*nologin ]]
-    record $ID $? "container gate (unmodified postinst, nothing stubbed): flip skipped message=$skipmsg, user $ucr. Then, from a Phase 2 host ($pre), the postinst with the container gate stubbed: exit $rc; the runner restarted $n time(s); runner user=$ru CapEff=$caps; /run/webkit-runner=$dm; passwd='$pw' groups='$gr'; catalog task as labuser status=$(jget "$cat" "d['status']") log=$(jget "$cat" "d['log']" | tr '\\n' ' '); heartbeat: launcher advertised; launcher-restart race in the postinst log (setup saw the launcher before its exec): $(grep -c 'does not run the installed' "$RES/postinst-upgrade$W.log") time(s)"
+    record $ID $? "container gate (unmodified postinst, nothing stubbed): flip skipped message=$skipmsg, user $ucr. Then, from a Phase 2 host ($pre), the postinst with the container signals hidden: exit $rc; the runner restarted $n time(s); runner user=$ru CapEff=$caps; /run/webkit-runner=$dm; passwd='$pw' groups='$gr'; catalog task as labuser status=$(jget "$cat" "d['status']") log=$(jget "$cat" "d['log']" | tr '\\n' ' '); heartbeat: launcher advertised; launcher-restart race in the postinst log (setup saw the launcher before its exec): $(grep -c 'does not run the installed' "$RES/postinst-upgrade$W.log") time(s)"
   else skip $ID "$NEED (or the packaging directory is not mounted)"; fi
   fi
 }

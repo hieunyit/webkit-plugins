@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# LAB ONLY, runs as root INSIDE a throwaway guest (VM or systemd container): the guest half of run.sh.
+set -uo pipefail
+if ! systemd-detect-virt >/dev/null 2>&1; then echo "guest.sh: guest only" >&2; exit 2; fi
+CFG=/etc/webkit-runner/runner.json; UNITD=/etc/systemd/system/webkit-runner.service.d
+pid() { systemctl show -p MainPID --value webkit-runner.service; }
+cmd=$1; shift
+case $cmd in
+hide-container) # container guests only: the signals `setup` reads (see lab/phase3/body.sh)
+  [ ! -e /run/systemd/container ] || mv /run/systemd/container /run/systemd/container.lab; [ ! -e /.dockerenv ] || mv /.dockerenv /.dockerenv.lab
+  : > /run/lab-empty-environ; mount --bind /run/lab-empty-environ /proc/1/environ;;
+prep) # server runner_id scope_id root_job_id   (CA on stdin)
+  id labuser >/dev/null 2>&1 || useradd -m -s /bin/sh labuser
+  install -d -m 0755 /etc/webkit-runner /usr/local/libexec/lab; cat > /etc/webkit-runner/ca.pem; chmod 0644 /etc/webkit-runner/ca.pem
+  install -d -m 0700 /var/lib/webkit-runner   # docs/runbooks: the state directory exists before enroll
+  install -d -m 0700 -o labuser -g labuser /srv/labacct
+  printf '#!/bin/sh\necho "catalog uid=$(id -u)"\n[ ! -e /srv/lab-hang ] || exec sleep 777\n' > /usr/local/libexec/lab/task; chmod 0755 /usr/local/libexec/lab/task
+  u=$(id -u labuser) g=$(id -g labuser)
+  cat > $CFG <<J
+{"server": "$1", "runner_id": "$2", "scope_id": "$3", "environment": "dev", "ca_file": "/etc/webkit-runner/ca.pem", "state_dir": "/var/lib/webkit-runner",
+ "poll_seconds": 1, "log_limit_bytes": 16384,
+ "execution": {"max_run_seconds": 3600, "managed_scripts": true, "capture_script_output": true, "interpreters": {"bash": "$(readlink -f /bin/bash)", "sh": "$(readlink -f /bin/sh)"},
+  "accounts": [{"name": "labacct", "uid": $u, "gid": $g, "working_directory": "/srv/labacct"}],
+  "limits": {"non_root": {"memory_max": "64M", "tasks_max": 64}, "root": {"memory_max": "256M", "tasks_max": 256}},
+  "allow_root": {"scope_ids": ["$3"], "environments": ["dev"], "job_ids": ["$4"], "working_directory": "/root"}},
+ "tasks": [{"id": "lab.task", "version": "1.0.0", "policy_id": "lab-policy", "policy_version": "1.0.0", "executable": "/usr/local/libexec/lab/task", "args": [],
+  "working_directory": "/srv/labacct", "uid": $u, "gid": $g, "timeout_seconds": 1200, "capture_output": true}]}
+J
+  chmod 0644 $CFG;;
+root-job) # job id
+  sed -i -E "s/\"job_ids\": \[\"[^\"]*\"\]/\"job_ids\": [\"$1\"]/" $CFG; systemctl restart webkit-runner.service;;
+install) # deb
+  DEBIAN_FRONTEND=noninteractive dpkg -i "$1" 2>&1; echo "dpkg rc=$?";;
+enroll) # token on stdin
+  umask 077; cat > /run/lab-token; webkit-runner enroll --config $CFG --token-file /run/lab-token 2>&1; echo "enroll rc=$?"; rm -f /run/lab-token;;
+start) systemctl enable --now webkit-runner.service 2>&1;;
+phase2) webkit-runner setup --catalog-launcher --config $CFG 2>&1; echo "phase2 rc=$?"; systemctl restart webkit-runner.service;;
+undo) webkit-runner setup --runner-user --undo --config $CFG 2>&1; echo "undo rc=$?";;
+state) # one line: user, capabilities, drop-ins, state owner, binary
+  p=$(pid); echo "kernel=$(uname -r) systemd=$(systemctl --version | awk 'NR==1{print $2}') active=$(systemctl is-active webkit-runner.service) user=$(ps -o user:20= -p "$p" | tr -d ' ') CapEff=$(awk '/CapEff/{print $2}' /proc/$p/status) CapBnd=$(awk '/CapBnd/{print $2}' /proc/$p/status) p2=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) p3=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) credentials=$(stat -c %U:%a /var/lib/webkit-runner/credentials.json) run=$(stat -c %a:%U:%G /run/webkit-runner 2>&1)";;
+procs) pgrep -fc '^sleep 77[78]$';;   # long tasks of the lab still alive (0 = stopped)
+watch-gone) # waits (at most $1 s) until no long task is left; prints the epoch in ms
+  for _ in $(seq 1 $(($1 * 10))); do pgrep -f '^sleep 77[78]$' >/dev/null || { date +%s%3N; exit 0; }; sleep 0.1; done; echo timeout; exit 1;;
+hang) if [ "$1" = on ]; then touch /srv/lab-hang; else rm -f /srv/lab-hang; fi;;
+expire) # the credential becomes due for renewal (inside the 11 h window); the runner stays stopped until run.sh has moved the server's row
+  systemctl stop webkit-runner.service
+  python3 - <<'P'
+import json, os
+from datetime import datetime, timedelta, timezone
+p = "/var/lib/webkit-runner/credentials.json"; c = json.load(open(p)); st = os.stat(p)
+c["expires_at"] = (datetime.now(timezone.utc) + timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M:%SZ")
+open(p, "w").write(json.dumps(c)); os.chown(p, st.st_uid, st.st_gid)
+P
+  ;;
+net) # off|on port : drop only the traffic to the center
+  if [ "$1" = off ]; then iptables -I OUTPUT -p tcp --dport "$2" -j DROP; else iptables -D OUTPUT -p tcp --dport "$2" -j DROP; fi;;
+now) date +%s%3N;;
+journal) journalctl -u webkit-runner.service -u cronhub-task-launcher.service --no-pager -o short-iso | tail -n "${1:-60}";;
+*) echo "unknown $cmd" >&2; exit 2;;
+esac

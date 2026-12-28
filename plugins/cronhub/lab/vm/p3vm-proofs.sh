@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # LAB ONLY (Phase 3 VM lab, docs/lab/phase3-vm-lab-2026-12-28.md): runs INSIDE a VM as root, step by step, with a REAL package manager.
 #   p3vm-proofs.sh <deb|rpm> <results-dir> STEP...
-# Steps (state persists in the guest between calls; order matters): prep install0 up1 up2 runs cgroup renew mixed reboot-pre reboot-post undo avc; round 2/3: fresh reset2 f2 hidepid2 hidepid3 sandbox-probe n4
+# Steps (state persists in the guest between calls; order matters): prep install0 up1 up2 runs cgroup renew mixed reboot-pre reboot-post undo avc; round 2/3: fresh reset2 f2 hidepid2 hidepid3 hidepid4 sandbox-probe n4
 # Needs /opt/p3vm: bin/{v0,p2,cur}, certs, r3r4, pkg/ (webkit-runner_<ver>.deb|rpm: 0.5.0 = pre-Phase-2 tree, 0.8.0 = Phase 2 tree,
 # 0.9.0 and 0.9.1 = the tree under test), and (rpm) rpm-deps/ with python3 and its dependencies.
 # The package layout is the lab's (README: /usr/local/bin/webkit-runner, /etc/systemd/system/webkit-runner.service); the postinst is the product's.
@@ -341,7 +341,10 @@ step_hidepid2() { # F1: gid exemption with the launcher drop-in; undo removes it
   mount -o remount,hidepid=0,gid=0 /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner
   mount -o remount,hidepid=2 /proc; systemctl restart webkit-runner.service; sleep 4
   msg=$(journalctl -u webkit-runner.service --since '-1min' --no-pager -o cat | grep -i 'proc_hidepid' | tail -1 | cut -c1-260); webkit-runner setup --runner-user --check --config $CFG > "$RES/hidepid2-check.txt" 2>&1; crc=$?
-  [ -n "$msg" ] && [ "$crc" != 0 ]; record F1-PLAIN $? "plain $(findmnt -no OPTIONS /proc): runner journal: '$msg'; setup --runner-user --check rc=$crc: $(grep -i hidepid "$RES/hidepid2-check.txt" | head -1 | cut -c1-200)"
+  # a runner with a procfs of its own (systemd 247+, kernel 5.8+; finding F3) is not affected: then no message and a passing check are right
+  local own; own=$(awk '$5=="/proc"' /proc/$(runner_pid)/mountinfo | grep -q hidepid && echo no || echo yes)
+  if [ "$own" = yes ]; then [ -z "$msg" ] && [ "$crc" = 0 ]; else [ -n "$msg" ] && [ "$crc" != 0 ]; fi
+  record F1-PLAIN $? "runner has a procfs of its own: $own (yes: no message and check rc 0 expected; no: message and rc != 0). plain $(findmnt -no OPTIONS /proc): runner journal: '$msg'; setup --runner-user --check rc=$crc: $(grep -i hidepid "$RES/hidepid2-check.txt" | head -1 | cut -c1-200)"
   mount -o remount,hidepid=0,gid=0 /proc; systemctl restart webkit-runner.service; wait_runner
   log webkit-runner setup --runner-user --undo --config $CFG; wait_runner
   local gone la; gone=$([ -e $LGD ] && echo STILL-THERE || echo gone); la=$(systemctl is-active cronhub-task-launcher.service cronhub-task-launcher.socket | tr '\n' ' '); r2=$(runs_ok)
@@ -355,6 +358,40 @@ step_hidepid3() { # follow-up of F1-PLAIN on systemd >= 247: does the host's pla
   webkit-runner setup --runner-user --check --config $CFG > "$RES/hidepid3-check.txt" 2>&1; crc=$?
   mount -o remount,hidepid=0,gid=0 /proc; systemctl restart cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner
   runs_good "$r"; record F1-PLAIN-NS $? "plain hidepid=2 on $(uname -r) systemd $(systemctl --version | awk 'NR==1{print $2}'): host /proc line: '$mi_host'; the runner's own /proc line: '$mi_run'; setup --runner-user --check rc=$crc; runs with the runner and launcher restarted under that mount: $r; which sandbox property gives a unit a fresh /proc: hidepid3-sandbox-probe.txt (step sandbox-probe)"
+}
+step_hidepid4() { # F3 fix (#94, #95), on a host whose units have a procfs of their own (systemd 247+, kernel 5.8+): plain host hidepid=2 no longer blocks Phase 3
+  local out=$RES/hidepid4.txt mi c1 c2 c3 f1 f2 u1 r r2 lp d=/etc/systemd/system/webkit-runner.service.d/90-lab-protectproc.conf
+  chk() { echo "--- $1" >> "$out"; webkit-runner setup --runner-user --check --config $CFG >> "$out" 2>&1; echo $?; }
+  : > "$out"; mount -o remount,hidepid=2,gid=0 /proc; systemctl restart cronhub-task-launcher.service webkit-runner.service; wait_runner; mi=$(findmnt -no OPTIONS /proc)
+  c1=$(chk "plain hidepid=2, runner and launcher running")
+  systemctl stop cronhub-task-launcher.service; lp=$(systemctl show -p MainPID --value cronhub-task-launcher.service); c2=$(chk "launcher stopped (MainPID=$lp)")
+  # negative: a unit that hides /proc itself must still fail
+  printf '[Service]\nProtectProc=invisible\n' > $d; systemctl daemon-reload; c3=$(chk "runner unit with ProtectProc=invisible"); rm -f $d; systemctl daemon-reload
+  [ "$c1" = 0 ] && [ "$c2" = 0 ] && [ "$c3" != 0 ]
+  record F3-CHECK $? "$(uname -r) systemd $(systemctl --version | awk 'NR==1{print $2}'), host /proc $mi: --check rc running=$c1, launcher stopped=$c2 (expected 0 0); with ProtectProc=invisible on the runner=$c3 (expected non-zero): hidepid4.txt"
+  # the flip by hand and by the package under plain hidepid=2
+  log webkit-runner setup --runner-user --undo --config $CFG; wait_runner; u1=$(runner_user)
+  echo "--- setup --runner-user (flip under hidepid=2)" >> "$out"; webkit-runner setup --runner-user --config $CFG >> "$out" 2>&1; f1=$?; wait_runner; r=$(runs_ok); local u2; u2=$(runner_user)
+  log webkit-runner setup --runner-user --undo --config $CFG; wait_runner; rm -f /etc/webkit-runner/runner-user.disabled
+  f2=$(pkg_reinstall 1.0.3 hp4); wait_runner; r2=$(runs_ok)
+  [ "$u1" = root ] && [ "$f1" = 0 ] && [ "$u2" = webkit-runner ] && runs_good "$r" && [ "$f2" = 0 ] && [ "$(runner_user)" = webkit-runner ] && runs_good "$r2"
+  record F3-FLIP $? "plain hidepid=2 ($(findmnt -no OPTIONS /proc)): from Phase 2 (runner $u1) setup --runner-user rc=$f1, runner $u2, runs: $r; again from Phase 2 by the package (1.0.3 re-run) rc=$f2, runner $(runner_user), runs: $r2"
+  mount -o remount,hidepid=0,gid=0 /proc; systemctl restart cronhub-task-launcher.service webkit-runner.service; wait_runner
+}
+step_hidepid5() { # check (g) of the launcher against what the launcher does: ProtectProc= on the launcher unit, launcher and socket stopped for the check
+  local out=$RES/hidepid5.txt m c r bad=0 sum="" ld=/etc/systemd/system/cronhub-task-launcher.service.d/90-lab-protectproc.conf
+  [[ $(phase_now) == *"runner=webkit-runner"* ]] || { log webkit-runner setup --runner-user --config $CFG; wait_runner; }
+  : > "$out"; mkdir -p "$(dirname $ld)"
+  for m in default invisible ptraceable; do
+    printf '[Service]\nProtectProc=%s\n' $m > $ld; systemctl daemon-reload
+    systemctl stop cronhub-task-launcher.socket cronhub-task-launcher.service; echo "--- launcher ProtectProc=$m, MainPID=$(systemctl show -p MainPID --value cronhub-task-launcher.service)" >> "$out"
+    webkit-runner setup --runner-user --check --config $CFG >> "$out" 2>&1; c=$?
+    systemctl reset-failed cronhub-task-launcher.socket cronhub-task-launcher.service; systemctl start cronhub-task-launcher.socket; systemctl restart webkit-runner.service; wait_runner; r=$(runs_ok); echo "runs: $r" >> "$out"
+    # the verdict must match the behaviour: check rc 0 exactly when the launcher accepts the runner
+    if runs_good "$r"; then [ $c = 0 ] || bad=1; sum="$sum $m: check rc=$c, runs good;"; else [ $c != 0 ] || bad=1; sum="$sum $m: check rc=$c, runs refused;"; fi
+  done
+  rm -f $ld; systemctl daemon-reload; systemctl stop cronhub-task-launcher.service; systemctl restart webkit-runner.service; wait_runner; r=$(runs_ok); runs_good "$r" || bad=1
+  record F3-LAUNCHER $bad "check verdict against real runs, ProtectProc= on the launcher unit:$sum drop-in removed: $r"
 }
 step_sandbox_probe() { # which unit sandbox property gives a service its own procfs instance (and so hides the host's hidepid from it)
   mount -o remount,hidepid=2,gid=0 /proc
