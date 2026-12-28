@@ -11,9 +11,16 @@ webkit_ref="$WEBKIT_RESOLVED_REF"
 # shellcheck source=lib/e2e-certs.sh
 source "$repo_root/scripts/lib/e2e-certs.sh"
 project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
-https_port="${WEBKIT_TEST_HTTPS_PORT:-28443}"
+if [[ -z "${WEBKIT_TEST_HTTPS_PORT:-}" && -n "${WEBKIT_TEST_HTTP_PORT:-}" ]]; then
+	echo "Note: WEBKIT_TEST_HTTP_PORT is deprecated; using it as the HTTPS port. Prefer WEBKIT_TEST_HTTPS_PORT." >&2
+fi
+https_port="${WEBKIT_TEST_HTTPS_PORT:-${WEBKIT_TEST_HTTP_PORT:-28443}}"
 bind_addr="${WEBKIT_TEST_BIND:-127.0.0.1}"
 public_host="${WEBKIT_TEST_PUBLIC_HOST:-localhost}"
+if [[ "$public_host" == *:* || "$public_host" == \[* ]]; then
+	echo 'WEBKIT_TEST_PUBLIC_HOST must be a hostname or IPv4 address; IPv6 literals are not supported.' >&2
+	exit 1
+fi
 state_file="${TMPDIR:-/tmp}/cronhub-compose-test.${project}.webkit-root"
 keep_stack=0
 stack_started=0
@@ -34,8 +41,8 @@ cleanup() {
 	if [[ "$keep_stack" == 1 && "$stack_started" == 1 ]]; then
 		# One value per line: build root, certs dir, public host, HTTPS port.
 		printf '%s\n%s\n%s\n%s\n' "$webkit_root" "$certs_dir" "$public_host" "$https_port" > "$state_file"
-		printf 'Test stack is still running. Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s down -v\n' \
-			"$webkit_root" "$certs_dir" "$project" "$repo_root" "$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml"
+		printf 'Test stack is still running. Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s down -v && rm -rf %s %s\n' \
+			"$webkit_root" "$certs_dir" "$project" "$repo_root" "$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$tmp_root" "$state_file"
 		printf 'Temporary Webkit build source: %s\n' "$webkit_root"
 	else
 		rm -f "$state_file"
@@ -60,7 +67,9 @@ if [[ "$public_host" != localhost ]]; then extra_hosts=("$public_host"); fi
 CRONHUB_CERT_DAYS="${CRONHUB_CERT_DAYS:-30}" e2e_make_certs "$certs_dir" "${extra_hosts[@]}"
 server_ca="$certs_dir/server-ca.crt"
 base_url="https://${public_host}:${https_port}"
-curl_tls=(--cacert "$server_ca" --resolve "${public_host}:${https_port}:127.0.0.1")
+resolve_addr="$bind_addr"
+case "$bind_addr" in 0.0.0.0|::|'[::]') resolve_addr=127.0.0.1 ;; esac
+curl_tls=(--cacert "$server_ca" --resolve "${public_host}:${https_port}:${resolve_addr}")
 
 # shellcheck source=lib/stage-webkit.sh
 source "$repo_root/scripts/lib/stage-webkit.sh"

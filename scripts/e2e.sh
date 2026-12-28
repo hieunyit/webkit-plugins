@@ -43,6 +43,8 @@ webkit_resolve_ref "$plugin_root"
 webkit_ref="$WEBKIT_RESOLVED_REF"
 
 project="${CRONHUB_E2E_PROJECT:-cronhub-e2e}"
+# Keep the compose-test demo settings from leaking into the e2e stack.
+unset WEBKIT_TEST_PUBLIC_HOST WEBKIT_TEST_BIND
 export WEBKIT_TEST_HTTP_PORT="${WEBKIT_E2E_HTTPS_PORT:-29443}"
 export WEBKIT_TEST_DB_PORT="${WEBKIT_E2E_DB_PORT:-29432}"
 export CRONHUB_TEST_MAILPIT_PORT="${CRONHUB_E2E_MAILPIT_PORT:-29025}"

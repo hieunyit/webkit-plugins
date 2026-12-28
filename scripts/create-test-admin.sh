@@ -21,6 +21,10 @@ if [[ ! -d "$webkit_root" ]]; then
 	exit 1
 fi
 
+if [[ -z "${state[1]:-}" || ! -d "${state[1]}" ]]; then
+	echo 'Recreate the kept test stack (state from an older compose-test.sh).' >&2
+	exit 1
+fi
 export WEBKIT_TEST_ROOT="$webkit_root"
 export CRONHUB_TLS_CERTS="${state[1]:-}"
 export WEBKIT_TEST_PUBLIC_HOST="${state[2]:-localhost}"

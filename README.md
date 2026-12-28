@@ -52,7 +52,7 @@ receive its invite in Mailpit, run:
 Open `http://localhost:28025` and follow the invite. The helper reads the
 temporary build path saved by `compose-test.sh --keep`, so Compose receives the
 required `WEBKIT_TEST_ROOT` automatically. Other ports can be changed with
-`WEBKIT_TEST_DB_PORT`, and
+`WEBKIT_TEST_DB_PORT` and
 `CRONHUB_TEST_MAILPIT_PORT`. Stop the stack and remove its database volume with
 the cleanup command printed by `compose-test.sh`.
 
