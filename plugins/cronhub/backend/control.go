@@ -213,6 +213,7 @@ func (p *Plugin) AuditActions() []module.AuditAction {
 		out = append(out, module.Action("cronhub."+o.op, auditLabels[o.op][0], auditLabels[o.op][1]).WithFields(fields...))
 	}
 	out = append(out, module.Action(auditSelfApprove, "Tự duyệt phiên bản công việc", "Self-approve job revision").WithFields(append([]string{"version", "revision_id", "approval_kind", "script_author_approved", "root_target_ids"}, revisionScriptAuditFields...)...))
+	out = append(out, module.Action(scopeDeletedAction, "Tạm dừng công việc do xóa nhóm", "Pause jobs of a deleted workspace").WithFields("paused_jobs"))
 	out = append(out, module.Action(downloadLogAction, "Tải nhật ký lần chạy", "Download attempt log").WithFields("bytes", "truncated"))
 	for _, op := range []string{"claim", "start", "result"} {
 		fields := []string{"runner_id", "generation", "revision_id"}
