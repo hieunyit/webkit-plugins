@@ -39,6 +39,7 @@ capabilities:
   core_read:
     - groups_public
     - group_members_public
+    - users_public
   audit_actions:
     - "cronhub.*"
   # A deleted workspace (IAM group) pauses its jobs (backend/scope_deleted.go). Changes the approval hash.

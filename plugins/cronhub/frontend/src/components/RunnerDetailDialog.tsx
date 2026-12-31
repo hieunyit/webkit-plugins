@@ -18,7 +18,7 @@ export function RunnerDetailDialog({ runner, onClose }: { runner: Runner | null;
           <dt className="font-medium">{t('runner.catalogExecution')}</dt>
           <dd data-testid="runner-catalog-model">{L.catalogModel(model)}</dd>
           <dt className="font-medium">{t('runner.registeredBy')}</dt>
-          <dd data-testid="runner-registered-by">{runner?.enrolled_by ? <code className="break-all">{runner.enrolled_by}</code> : t('runner.registeredByUnknown')}</dd>
+          <dd data-testid="runner-registered-by">{runner?.enrolled_by_name ? <span className="break-all" title={runner.enrolled_by ?? undefined}>{runner.enrolled_by_name}</span> : runner?.enrolled_by ? <code className="break-all">{runner.enrolled_by}</code> : t('runner.registeredByUnknown')}</dd>
         </dl>
         {model === 'launcher_unavailable' && <p className="text-xs text-[var(--wk-muted-fg)]">{t('runner.launcherUnavailableHint')}</p>}
         <section aria-labelledby="runner-capabilities-heading">
