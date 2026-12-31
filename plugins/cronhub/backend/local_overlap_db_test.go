@@ -85,7 +85,7 @@ func (h *localHarness) overlapSnapshot(policy string, parallel, maxRun int) stri
 func TestLocalGrantFormats(t *testing.T) {
 	h := newLocalHarness(t)
 	jobKey := h.job.String()
-	const current = "{local_schedule/1,long_run/1,local_overlap/1}"
+	const current = "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}"
 	fields := []string{"concurrency_policy", "max_parallel", "max_run_seconds"}
 
 	// skip with 3600 s: format 1, the digest of before, no new member.
@@ -134,7 +134,7 @@ func TestLocalGrantFormats(t *testing.T) {
 
 func (h *localHarness) ownQueue(policy string, parallel int) string {
 	h.t.Helper()
-	h.setOverlap(policy, parallel, 3600, "{local_schedule/1,long_run/1,local_overlap/1}")
+	h.setOverlap(policy, parallel, 3600, "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}")
 	snapshot := h.overlapSnapshot(policy, parallel, 3600)
 	h.sync()
 	if g := h.sync(h.holding(h.local, snapshot, "active"))[h.job.String()]; g["state"] != "run" {
@@ -224,7 +224,7 @@ func TestLocalSiblingHorizonFollowsThePolicy(t *testing.T) {
 		t.Run(c.policy, func(t *testing.T) {
 			h := newLocalHarnessFor(t, true)
 			b := h.as(h.runner2)
-			caps := "{local_schedule/1,long_run/1,local_overlap/1}"
+			caps := "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}"
 			h.setOverlap(c.policy, c.parallel, 3600, caps)
 			snapshot := h.overlapSnapshot(c.policy, c.parallel, 3600)
 			h.sync()
@@ -285,7 +285,7 @@ func TestHeartbeatStoresTheOverlapCapability(t *testing.T) {
 func TestLocalOwnedSnapshotChangingFormatIsHandedOver(t *testing.T) {
 	h := newLocalHarness(t)
 	jobKey := h.job.String()
-	const caps = "{local_schedule/1,long_run/1,local_overlap/1}"
+	const caps = "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}"
 	h.setOverlap("skip", 1, 3600, caps)
 	h.sync()
 	if g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]; g["state"] != "run" {

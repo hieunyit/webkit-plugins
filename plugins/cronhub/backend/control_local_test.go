@@ -300,11 +300,11 @@ func newLocalHarnessFor(t *testing.T, fanOut bool) *localHarness {
 	h.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines}}
 	past := time.Now().UTC().Add(-3 * time.Hour)
 	h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner','test')`, h.runner, h.scope)
-	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner)
+	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}')`, h.runner)
 	if fanOut {
 		h.runner2 = uuid.New()
 		h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner-2','test')`, h.runner2, h.scope)
-		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner2)
+		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}')`, h.runner2)
 	}
 	h.exec(`INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds) VALUES($1,1,'demo','1','policy','1',3600)`, h.scope)
 	h.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test','local-job',$3,$4,'t')`, h.job, h.scope, uuid.New(), past)
@@ -572,7 +572,7 @@ func TestLocalEligibility(t *testing.T) {
 	h := newLocalHarness(t)
 	jobKey := h.job.String()
 	for name, breakIt := range map[string]string{
-		"capability":  `UPDATE cronhub.runner_bindings SET capabilities='{}'`,
+		"capability":  `UPDATE cronhub.runner_bindings SET capabilities='{slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}'`,
 		"catalog":     `UPDATE cronhub.runner_bindings SET catalog='[]'`,
 		"offline off": `UPDATE cronhub.scope_settings SET offline_max_seconds=0`,
 		"window":      `UPDATE cronhub.scope_settings SET offline_max_seconds=300`,
@@ -583,7 +583,7 @@ func TestLocalEligibility(t *testing.T) {
 		if g, ok := h.sync()[jobKey]; ok {
 			t.Fatalf("%s: nothing may be offered: %v", name, g)
 		}
-		h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1}',catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)
+		h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}',catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)
 		h.exec(`UPDATE cronhub.scope_settings SET offline_max_seconds=3600`)
 		h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=3600,concurrency_policy='skip',max_parallel=1`)
 		h.exec(`UPDATE cronhub.scope_settings SET max_run_cap_seconds=21600`)
