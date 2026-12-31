@@ -3,6 +3,7 @@ package backend
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/scripts"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 )
 
 func int64p(v int64) *int64 { return &v }
@@ -159,6 +161,18 @@ func TestHeartbeatProfileRootWithheld(t *testing.T) {
 	}
 	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "because"}, nil); err == nil {
 		t.Fatal("an unknown reason was accepted")
+	}
+	// A withheld entry that is also advertised in tasks is refused: the lists must be disjoint.
+	overlap := []heartbeatTask{{taskRef: ref, Root: true}}
+	_, err = heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, overlap)
+	var verr *apierr.Error
+	if !errors.As(err, &verr) || len(verr.Fields) != 1 || verr.Fields[0].Pointer != "/profile/root_withheld_tasks/0" || verr.Fields[0].Code != apierr.FieldDuplicate {
+		t.Fatalf("overlap not refused as duplicate: %v", err)
+	}
+	// Disjoint lists are accepted.
+	other := taskRef{TaskID: "plain", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1"}
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, []heartbeatTask{{taskRef: other}}); err != nil {
+		t.Fatalf("disjoint lists refused: %v", err)
 	}
 }
 

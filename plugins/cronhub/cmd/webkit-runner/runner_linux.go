@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -337,7 +338,7 @@ func (r *runner) renewalTooEarly(ctx context.Context, old credentials, err error
 		old.ExpiresAt.Sub(r.nowFunc()()) <= renewSkewGuard {
 		return false
 	}
-	probe := r.client.heartbeat(ctx, r.catalogKeys())
+	probe := r.sendHeartbeat(ctx)
 	if probe != nil && !retryable(probe) {
 		return false
 	}
@@ -432,11 +433,40 @@ func (r *runner) hostView() hostView {
 
 // catalogKeys lists the catalog tasks whose executables are currently trusted, each marked root when it runs as
 // uid 0 and carrying the SHA-256 of its executable (both go in every heartbeat, see heartbeatBody).
-func (r *runner) catalogKeys() []heartbeatTask {
+func (r *runner) catalogKeys() []heartbeatTask { return r.catalogKeysIn(r.takeSnapshot()) }
+
+// sendHeartbeat sends one heartbeat. The inputs both lists depend on are read once (hostSnapshot) and the catalog and
+// the profile are built from that snapshot, so tasks and profile.root_withheld_tasks are disjoint by construction
+// (the server refuses a heartbeat that names an entry in both). A client without an advertisement (the static
+// capabilities and profile) keeps the plain path.
+func (r *runner) sendHeartbeat(ctx context.Context) error {
+	if r.client.advertise == nil {
+		return r.client.heartbeat(ctx, r.catalogKeys())
+	}
+	snap := r.takeSnapshot()
+	tasks := r.catalogKeysIn(snap)
+	caps, profile := r.advertisementIn(snap)
+	if profile != nil {
+		tasks = withoutWithheld(tasks, profile.RootWithheldTasks)
+	}
+	return r.client.sendHeartbeat(ctx, tasks, caps, profile)
+}
+
+// withoutWithheld drops the withheld references from tasks: the lists are disjoint by construction, this keeps a
+// future change to either from producing a heartbeat the server refuses.
+func withoutWithheld(tasks []heartbeatTask, withheld []taskKey) []heartbeatTask {
+	if len(withheld) == 0 {
+		return tasks
+	}
+	return slices.DeleteFunc(tasks, func(t heartbeatTask) bool { return slices.Contains(withheld, t.taskKey) })
+}
+
+// catalogKeysIn is catalogKeys over one snapshot.
+func (r *runner) catalogKeysIn(snap hostSnapshot) []heartbeatTask {
 	tasks := make([]heartbeatTask, 0, len(r.config.Tasks))
 	paths := make(map[string]bool, len(r.config.Tasks))
 	for _, entry := range r.config.Tasks {
-		if !r.catalogUsable(entry) {
+		if !r.catalogUsableIn(snap, entry) {
 			continue // a root entry is offered only while the launcher works and deny-root is off
 		}
 		if path, err := trustedExecutable(entry.Executable); err == nil {
@@ -475,7 +505,7 @@ func (r *runner) heartbeat(ctx context.Context) error {
 	if time.Now().Before(r.nextHeartbeat) && !r.heartbeatNow.Swap(false) {
 		return nil
 	}
-	if err := r.client.heartbeat(ctx, r.catalogKeys()); err != nil {
+	if err := r.sendHeartbeat(ctx); err != nil {
 		r.logRefusedHeartbeat(err)
 		return err
 	}
