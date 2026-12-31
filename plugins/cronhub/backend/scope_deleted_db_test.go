@@ -12,7 +12,7 @@ import (
 
 func scopeDeletedEventFor(id uuid.UUID) module.Event {
 	data, _ := json.Marshal(map[string]string{"module": "iam", "kind": "group", "id": id.String()})
-	return module.Event{ID: uuid.New(), Type: scopeDeletedEvent, Source: "iam", Data: data}
+	return module.Event{ID: uuid.New(), Type: scopeDeletedEvent, Source: "", Data: data}
 }
 
 type jobPause struct {
@@ -38,7 +38,7 @@ func TestScopeDeletedPausesJobsAndHidesWorkspace(t *testing.T) {
 	h := newLongRunHarness(t)
 	audit := &testControlAudit{}
 	h.p.deps.Audit = audit
-	insertGroup(t, h.db, h.scope, "workspace")
+	h.exec(`UPDATE core.groups SET name='workspace' WHERE id=$1`, h.scope)
 	provider := &cronhubGroupScopeProvider{p: h.p}
 
 	r := h.slotRunnerWith("r", 3)
@@ -149,5 +149,70 @@ func TestScopeDeletedKeepsExistingPauseAndArchive(t *testing.T) {
 	}
 	if len(audit.entries) != 0 {
 		t.Fatalf("%d audit entries for a deletion that paused nothing", len(audit.entries))
+	}
+}
+
+// Only the core publishes scope.deleted (Source ""); a plugin that declares the same event name cannot pause another
+// workspace. An event for a group that still exists pauses nothing either.
+func TestScopeDeletedRefusesForgedAndPrematureEvents(t *testing.T) {
+	h := newLongRunHarness(t)
+	audit := &testControlAudit{}
+	h.p.deps.Audit = audit
+	r := h.bind("r")
+	job, _ := h.job("victim", ptr(3600), r.id)
+	audit.entries = nil
+	deleteGroup(t, h.db, h.scope) // the group is gone, so only the Source check stands in the way
+
+	forged := scopeDeletedEventFor(h.scope)
+	forged.Source = "otherplugin"
+	if err := h.p.onScopeDeleted(t.Context(), forged); err != nil {
+		t.Fatal(err)
+	}
+	if p := h.pauseOf(job); p.at != nil || len(audit.entries) != 0 {
+		t.Fatalf("an event of another plugin paused a job: %+v, %d audit entries", p, len(audit.entries))
+	}
+
+	// The group exists again (or was never deleted): the core's own event pauses nothing.
+	ensureGroup(t, h.db, h.scope)
+	if err := h.p.onScopeDeleted(t.Context(), scopeDeletedEventFor(h.scope)); err != nil {
+		t.Fatal(err)
+	}
+	if p := h.pauseOf(job); p.at != nil || len(audit.entries) != 0 {
+		t.Fatalf("an event for a live group paused a job: %+v, %d audit entries", p, len(audit.entries))
+	}
+
+	// And the genuine case still works.
+	deleteGroup(t, h.db, h.scope)
+	if err := h.p.onScopeDeleted(t.Context(), scopeDeletedEventFor(h.scope)); err != nil {
+		t.Fatal(err)
+	}
+	if p := h.pauseOf(job); p.at == nil || len(audit.entries) != 1 {
+		t.Fatalf("the core's event did not pause the job: %+v, %d audit entries", p, len(audit.entries))
+	}
+}
+
+// A deleted workspace keeps its data for reading but takes no write (404), whatever the operation.
+func TestWritesToADeletedWorkspaceAreRefused(t *testing.T) {
+	h := newLongRunHarness(t)
+	r := h.bind("r")
+	job, _ := h.job("kept", ptr(3600), r.id)
+	h.call("pause", job, uuid.Nil, h.version("jobs", job), changeRequest{Reason: "before"}, 200)
+	version := h.version("jobs", job)
+
+	deleteGroup(t, h.db, h.scope)
+	if err := h.p.onScopeDeleted(t.Context(), scopeDeletedEventFor(h.scope)); err != nil {
+		t.Fatal(err)
+	}
+	draft := h.settings
+	draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.MaxRunSeconds, draft.Reason = "test", "late", "manual", []uuid.UUID{r.id}, ptr(3600), "late"
+	h.call("create_job", uuid.Nil, uuid.Nil, "", draft, 404)
+	h.call("resume", job, uuid.Nil, version, changeRequest{Reason: "late"}, 404)
+	h.call("run", job, uuid.Nil, version, changeRequest{Reason: "late"}, 404)
+
+	var jobs, executions int
+	h.scalar(`SELECT count(*) FROM cronhub.jobs WHERE scope_id=$1`, &jobs, h.scope)
+	h.scalar(`SELECT count(*) FROM cronhub.job_executions WHERE scope_id=$1`, &executions, h.scope)
+	if jobs != 1 || executions != 0 || h.pauseOf(job).at == nil {
+		t.Fatalf("a refused write changed something: %d jobs, %d executions", jobs, executions)
 	}
 }

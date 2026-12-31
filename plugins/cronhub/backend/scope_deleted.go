@@ -3,9 +3,11 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/hieunyit/webkit/go/module"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -50,9 +52,17 @@ func scopeDeletedID(data json.RawMessage) (uuid.UUID, bool) {
 // nothing of the workspace reaches a runner afterwards. History, logs and audit stay and age out with the retention.
 // The workspace is hidden from Get, List and the scope filter by the scope provider, which reads only live groups.
 //
+// The statement also requires that the group is gone (defense in depth next to the Source check): an event for a
+// group that still exists pauses nothing.
+//
 // A second delivery matches no row: it pauses nothing and writes no second audit entry. The pause is requested by
 // uuid.Nil, the marker of the system (no person paused it).
 func (p *Plugin) onScopeDeleted(ctx context.Context, e module.Event) error {
+	// Only the core publishes scope.deleted (its events carry Source ""). A plugin may publish under an event name it
+	// declared in events_publish, and its events carry its id as Source: a forged scope.deleted must pause nothing.
+	if e.Source != "" {
+		return nil
+	}
 	id, ok := scopeDeletedID(e.Data)
 	if !ok {
 		return nil
@@ -62,7 +72,8 @@ func (p *Plugin) onScopeDeleted(ctx context.Context, e module.Event) error {
 	}
 	return p.hostTx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE cronhub.jobs SET version=version+1,pause_requested_by=$2,pause_requested_at=clock_timestamp(),pause_reason=$3
- WHERE scope_id=$1 AND pause_requested_at IS NULL AND archived_at IS NULL`, id, uuid.Nil, scopeDeletedReason)
+ WHERE scope_id=$1 AND pause_requested_at IS NULL AND archived_at IS NULL
+ AND NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=$1)`, id, uuid.Nil, scopeDeletedReason)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
@@ -72,4 +83,21 @@ func (p *Plugin) onScopeDeleted(ctx context.Context, e module.Event) error {
 			Changes: map[string]any{"paused_jobs": tag.RowsAffected()},
 		})
 	})
+}
+
+// errScopeDeleted marks a write aimed at a workspace whose group no longer exists. It answers 404 (the workspace is
+// gone); reads of the kept data are not affected.
+var errScopeDeleted = errors.New("cronhub: workspace no longer exists")
+
+// requireLiveScope refuses a write in tx to a workspace that is not in core_api.groups_public. A deleted group keeps
+// its data but takes no change.
+func requireLiveScope(ctx context.Context, tx pgx.Tx, scope uuid.UUID) error {
+	var live bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM core_api.groups_public WHERE id=$1)`, scope).Scan(&live); err != nil {
+		return err
+	}
+	if !live {
+		return apierr.NotFound().WithCause(errScopeDeleted)
+	}
+	return nil
 }

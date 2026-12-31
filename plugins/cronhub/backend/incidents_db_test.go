@@ -227,6 +227,7 @@ type fxRunner struct {
 
 func (f *incidentFixture) runner(scope uuid.UUID, name string, seen *time.Time) fxRunner {
 	f.t.Helper()
+	ensureGroup(f.t, f.pool, scope)
 	id := uuid.New()
 	f.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env,last_seen_at) VALUES($1,$2,$3,'test',$4)`, id, scope, name, seen)
 	f.exec(`INSERT INTO cronhub.runner_bindings(runner_id,generation) VALUES($1,1)`, id)
@@ -237,6 +238,7 @@ type fxJob struct{ id, rev uuid.UUID }
 
 func (f *incidentFixture) job(scope uuid.UUID, slug string, r fxRunner) fxJob {
 	f.t.Helper()
+	ensureGroup(f.t, f.pool, scope)
 	job, rev := uuid.New(), uuid.New()
 	author, reviewer, at := uuid.New(), uuid.New(), f.at(-48*time.Hour)
 	f.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test',$3,$4,$5,'seed')`, job, scope, slug, author, at)
@@ -917,6 +919,7 @@ func TestIncidentNotificationsRespectPermissionAtSendTime(t *testing.T) {
 func TestIncidentNotificationStormIsOneMessagePerScopeAndKind(t *testing.T) {
 	f := newIncidentFixture(t)
 	scope := uuid.New()
+	ensureGroup(t, f.pool, scope)
 	u1, u2 := uuid.New(), uuid.New()
 	f.members[scope] = []uuid.UUID{u1, u2}
 	f.authz.allow(u1, scope, true)
@@ -1332,4 +1335,36 @@ func TestIncidentPassSkipsWhileAnotherPassHoldsTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.tick(time.Minute)
+}
+
+// A workspace whose group was deleted derives no incident: a new condition opens nothing and an open one resolves.
+func TestDeletedWorkspaceDerivesNoIncidents(t *testing.T) {
+	f := newIncidentFixture(t)
+	scope, other := uuid.New(), uuid.New()
+	for _, s := range []uuid.UUID{scope, other} {
+		f.runner(s, "silent", ptr(f.at(-10*time.Minute)))
+	}
+	late := f.runner(scope, "late", ptr(f.at(0)))
+	j := f.job(scope, "late-job", late)
+	f.tick(0)
+	if n := len(f.incidents(scope, `AND status='open'`)); n != 1 {
+		t.Fatalf("%d open incidents before the deletion, want 1 runner_offline", n)
+	}
+
+	if _, err := f.pool.Exec(f.t.Context(), `DELETE FROM core.groups WHERE id=$1`, scope); err != nil {
+		t.Fatal(err)
+	}
+	// Conditions that appear after the deletion (a second runner goes silent, a tick is missed) open nothing.
+	f.exec(`UPDATE cronhub.runners SET last_seen_at=$2 WHERE id=$1`, late.id, f.at(-20*time.Minute))
+	f.attempt(scope, j, late, "missed", f.at(-2*time.Minute))
+	f.tick(time.Minute)
+	if rows := f.incidents(scope, `AND status='open'`); len(rows) != 0 {
+		t.Fatalf("open incidents of a deleted workspace: %+v", rows)
+	}
+	if n := len(f.incidents(scope, ``)); n != 1 {
+		t.Fatalf("%d incident rows, want only the one resolved by the deletion", n)
+	}
+	if n := len(f.incidents(other, `AND status='open'`)); n != 1 {
+		t.Fatalf("another workspace has %d open incidents, want 1", n)
+	}
 }

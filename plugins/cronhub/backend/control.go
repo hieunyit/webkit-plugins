@@ -362,6 +362,9 @@ func (p *Plugin) humanChange(o operation) http.HandlerFunc {
 			if err := verify(); err != nil {
 				return err
 			}
+			if err := requireLiveScope(ctx, tx, c.scope); err != nil {
+				return err
+			}
 			if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&c.now); err != nil {
 				return err
 			}

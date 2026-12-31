@@ -64,6 +64,8 @@ func newScriptEnv(t *testing.T) *scriptEnv {
 	t.Cleanup(pool.Close)
 	e := &scriptEnv{t: t, pool: pool, audit: &testControlAudit{}, scope: uuid.New(), other: uuid.New(), denied: map[string]bool{},
 		actor: module.Actor{SubjectType: "user", ID: uuid.New(), SessionID: uuid.New()}}
+	ensureGroup(t, pool, e.scope)
+	ensureGroup(t, pool, e.other)
 	e.p = &Plugin{deps: module.Deps{Tx: testControlTx{pool}, DB: pool, Audit: e.audit, Authz: scriptAuthz{env: e},
 		Pages: pagination.NewKeysetCodec([]byte("0123456789abcdef0123456789abcdef")),
 		Human: module.HumanFunc(func(ctx context.Context, _ pgx.Tx, i module.HumanIntent) (module.HumanRef, error) {

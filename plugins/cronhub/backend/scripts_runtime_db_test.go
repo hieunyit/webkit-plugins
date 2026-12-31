@@ -477,6 +477,7 @@ func TestScriptFetchAuthorization(t *testing.T) {
 	// Another scope: the runner's own binding is in its scope, and the version is not.
 	scopeA, scopeB := h.scope, uuid.New()
 	h.scope = scopeB
+	ensureGroup(t, h.db, scopeB)
 	h.call("settings", uuid.Nil, uuid.Nil, `"v0"`, h.settings, 200)
 	foreignRunner := h.scriptRunner("foreign", scriptCaps, scriptProfile(false, "backup"))
 	h.scope = scopeA

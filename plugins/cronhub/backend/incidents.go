@@ -222,10 +222,12 @@ WITH ev AS (
   LEFT JOIN cronhub.incidents i ON i.scope_id=r.scope_id AND i.kind=r.kind AND i.subject_key=r.subject_key AND i.status <> 'resolved'
   GROUP BY r.scope_id, r.kind, r.subject_key, i.id, i.last_event_at
 ), conds AS (
+  -- A workspace whose group was deleted derives nothing (its open incidents resolve): nobody can act on them.
   SELECT g.* FROM grouped g
-  WHERE g.existing_id IS NOT NULL OR g.last_event_at IS NOT NULL OR NOT EXISTS (
+  WHERE EXISTS (SELECT FROM core_api.groups_public lg WHERE lg.id=g.scope_id)
+  AND (g.existing_id IS NOT NULL OR g.last_event_at IS NOT NULL OR NOT EXISTS (
     SELECT FROM cronhub.incidents h WHERE h.scope_id=g.scope_id AND h.kind=g.kind AND h.subject_key=g.subject_key
-      AND h.status='resolved' AND h.resolution='manual' AND h.resolved_at > $5)
+      AND h.status='resolved' AND h.resolution='manual' AND h.resolved_at > $5))
 ), resolved AS (
   UPDATE cronhub.incidents n SET status='resolved', resolved_at=$1, resolution='auto', version=version+1
   WHERE n.status <> 'resolved' AND NOT EXISTS (SELECT FROM conds c WHERE c.existing_id=n.id)
@@ -340,10 +342,12 @@ WITH fin AS MATERIALIZED (
   LEFT JOIN cronhub.incidents i ON i.scope_id=r.scope_id AND i.kind=r.kind AND i.subject_key=r.subject_key AND i.status <> 'resolved'
   GROUP BY r.scope_id, r.kind, r.subject_key, i.id, i.last_event_at
 ), conds AS (
+  -- A workspace whose group was deleted derives nothing (its open incidents resolve): nobody can act on them.
   SELECT g.* FROM grouped g
-  WHERE g.existing_id IS NOT NULL OR g.last_event_at IS NOT NULL OR NOT EXISTS (
+  WHERE EXISTS (SELECT FROM core_api.groups_public lg WHERE lg.id=g.scope_id)
+  AND (g.existing_id IS NOT NULL OR g.last_event_at IS NOT NULL OR NOT EXISTS (
     SELECT FROM cronhub.incidents h WHERE h.scope_id=g.scope_id AND h.kind=g.kind AND h.subject_key=g.subject_key
-      AND h.status='resolved' AND h.resolution='manual' AND h.resolved_at > $5)
+      AND h.status='resolved' AND h.resolution='manual' AND h.resolved_at > $5))
 ), resolved AS (
   UPDATE cronhub.incidents n SET status='resolved', resolved_at=$1, resolution='auto', version=version+1
   WHERE n.status <> 'resolved' AND NOT EXISTS (SELECT FROM conds c WHERE c.existing_id=n.id)

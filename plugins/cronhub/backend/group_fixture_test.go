@@ -17,23 +17,39 @@ func insertGroup(t *testing.T, db *pgxpool.Pool, id uuid.UUID, name string) {
 	if _, err := db.Exec(t.Context(), `INSERT INTO core.groups(id,name) VALUES($1,$2)`, id, name); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { // the test's pool may be closed already (defer db.Close()), and t.Context() is cancelled
-		ctx := context.Background()
-		c, err := pgx.Connect(ctx, os.Getenv("WEBKIT_TEST_DB"))
-		if err != nil {
-			t.Errorf("cleanup core.groups: %v", err)
-			return
-		}
-		defer c.Close(ctx)
-		if _, err := c.Exec(ctx, `DELETE FROM core.groups WHERE id=$1`, id); err != nil {
-			t.Errorf("cleanup core.groups: %v", err)
-		}
-	})
+	t.Cleanup(func() { removeGroupRow(t, id) })
+}
+
+// removeGroupRow deletes the group on its own connection: the test's pool may be closed already (defer db.Close()) and
+// t.Context() is cancelled in a cleanup.
+func removeGroupRow(t *testing.T, id uuid.UUID) {
+	ctx := context.Background()
+	c, err := pgx.Connect(ctx, os.Getenv("WEBKIT_TEST_DB"))
+	if err != nil {
+		t.Errorf("cleanup core.groups: %v", err)
+		return
+	}
+	defer c.Close(ctx)
+	if _, err := c.Exec(ctx, `DELETE FROM core.groups WHERE id=$1`, id); err != nil {
+		t.Errorf("cleanup core.groups: %v", err)
+	}
 }
 
 func deleteGroup(t *testing.T, db *pgxpool.Pool, id uuid.UUID) {
 	t.Helper()
 	if _, err := db.Exec(t.Context(), `DELETE FROM core.groups WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ensureGroup makes id a live group, whatever the test already did with it (several helpers may name one scope).
+func ensureGroup(t *testing.T, db *pgxpool.Pool, id uuid.UUID) {
+	t.Helper()
+	tag, err := db.Exec(t.Context(), `INSERT INTO core.groups(id,name) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, "ws-"+id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag.RowsAffected() == 1 {
+		t.Cleanup(func() { removeGroupRow(t, id) })
 	}
 }
