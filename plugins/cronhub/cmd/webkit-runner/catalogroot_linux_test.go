@@ -335,7 +335,7 @@ func TestRootWithheldPrecedenceOverEveryCombination(t *testing.T) {
 				s.config.refused.rootDir = "not owned by root"
 			}
 			s.managed.capUnknownRoot.Store(capUnknown)
-			if got := s.rootWithheld(true, deny); got != want {
+			if got := s.rootWithheld(s.takeSnapshot(), true); got != want {
 				t.Fatalf("rootWithheld = %q, want %q", got, want)
 			}
 			_, profile := s.advertisement()
@@ -365,5 +365,78 @@ func TestCatalogKeysDropRemovedPathsFromTheDigestCache(t *testing.T) {
 	defer s.digests.mu.Unlock()
 	if _, has := s.digests.entries["/usr/bin/true"]; has || len(s.digests.entries) >= before && before > 1 {
 		t.Fatalf("cache %d -> %d entries, still has the removed path: %v", before, len(s.digests.entries), s.digests.entries)
+	}
+}
+
+// disjoint reports a task reference named both in the heartbeat's tasks and in profile.root_withheld_tasks.
+func disjoint(tasks []heartbeatTask, profile *heartbeatProfile) (taskKey, bool) {
+	for _, t := range tasks {
+		if slices.Contains(profile.RootWithheldTasks, t.taskKey) {
+			return t.taskKey, false
+		}
+	}
+	return taskKey{}, true
+}
+
+// One heartbeat reads the deny-root switch and the launcher's cap report once. A flip between building the catalog
+// and building the profile (the digests can be slow) must not name a root entry in both lists: the server refuses
+// such a heartbeat with 422 duplicate.
+func TestHeartbeatListsAreDisjointWhenTheInputsFlipBetweenThem(t *testing.T) {
+	rooted := taskKey{"rooted", "2", "p", "1"}
+	flips := map[string]struct {
+		before func(s *scriptRunner) // state when the snapshot is taken
+		flip   func(s *scriptRunner) // change made after the catalog was built, before the profile
+	}{
+		"deny-root set":        {func(s *scriptRunner) {}, func(s *scriptRunner) { s.switches.state.Store(1) }},
+		"deny-root cleared":    {func(s *scriptRunner) { s.switches.state.Store(1) }, func(s *scriptRunner) { s.switches.state.Store(0) }},
+		"root cap unknown":     {func(s *scriptRunner) {}, func(s *scriptRunner) { s.managed.capUnknownRoot.Store(true) }},
+		"root cap known again": {func(s *scriptRunner) { s.managed.capUnknownRoot.Store(true) }, func(s *scriptRunner) { s.managed.capUnknownRoot.Store(false) }},
+	}
+	for name, tc := range flips {
+		t.Run(name, func(t *testing.T) {
+			s := rootCatalogRunner(t)
+			tc.before(s)
+			snap := s.takeSnapshot()
+			tasks := s.catalogKeysIn(snap)
+			tc.flip(s) // the slow part of the heartbeat is over; the inputs changed
+			_, profile := s.advertisementIn(snap)
+			if key, ok := disjoint(tasks, profile); !ok {
+				t.Fatalf("%v is in tasks and in root_withheld_tasks", key)
+			}
+			inTasks := slices.ContainsFunc(tasks, func(h heartbeatTask) bool { return h.taskKey == rooted })
+			inWithheld := slices.Contains(profile.RootWithheldTasks, rooted)
+			if inTasks == inWithheld {
+				t.Fatalf("the root entry must be in exactly one list: tasks %t, withheld %t", inTasks, inWithheld)
+			}
+			// The old way (a fresh read for the profile) overlaps, which is what the snapshot prevents.
+			if _, fresh := s.advertisement(); inTasks && !slices.Contains(fresh.RootWithheldTasks, rooted) {
+				t.Fatal("the flip did not change the fresh profile, so this case proves nothing")
+			}
+		})
+	}
+}
+
+// sendHeartbeat sends disjoint lists, and drops a withheld reference that still reached tasks.
+func TestSendHeartbeatListsAreDisjointAndWithheldIsSubtracted(t *testing.T) {
+	s := rootCatalogRunner(t)
+	s.switches.state.Store(1)
+	f := &heartbeatServer{}
+	s.client = testHTTPS(t, f.handler(t))
+	s.client.advertise = s.advertisement
+	if err := s.sendHeartbeat(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	body := f.last()
+	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil}) {
+		t.Fatalf("tasks %v", got)
+	}
+	profile := body["profile"].(map[string]any)
+	if profile["root_withheld"] != rootWithheldDenyRoot || len(profile["root_withheld_tasks"].([]any)) != 1 {
+		t.Fatalf("profile %v", profile)
+	}
+	tasks := []heartbeatTask{{taskKey: taskKey{"plain", "1", "p", "1"}}, {taskKey: taskKey{"rooted", "2", "p", "1"}, Root: true}}
+	got := withoutWithheld(tasks, []taskKey{{"rooted", "2", "p", "1"}})
+	if len(got) != 1 || got[0].ID != "plain" {
+		t.Fatalf("subtracted %+v", got)
 	}
 }

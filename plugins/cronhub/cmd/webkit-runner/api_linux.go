@@ -400,14 +400,20 @@ func (a *apiClient) now() time.Time {
 // heartbeat reports the catalog references, capabilities and profile. The body is always the current one: a refusal
 // (422 included) is an error for the caller to log and retry on the normal schedule, never a reason to send less.
 func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error {
-	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks), nil, http.StatusNoContent)
+	caps, profile := a.advertised()
+	return a.sendHeartbeat(ctx, tasks, caps, profile)
+}
+
+// sendHeartbeat is heartbeat with the capabilities and profile already built, for a caller that built them from the
+// same snapshot as tasks.
+func (a *apiClient) sendHeartbeat(ctx context.Context, tasks []heartbeatTask, caps []string, profile *heartbeatProfile) error {
+	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, caps, profile), nil, http.StatusNoContent)
 	return err
 }
 
 // heartbeatBody is the heartbeat: the catalog with root flags and digests, the capabilities (plus catalog_root/1,
 // catalog_digest/1 and root_withheld/1, which this body always carries) and the profile.
-func (a *apiClient) heartbeatBody(tasks []heartbeatTask) any {
-	caps, profile := a.advertised()
+func (a *apiClient) heartbeatBody(tasks []heartbeatTask, caps []string, profile *heartbeatProfile) any {
 	return struct {
 		binding
 		Tasks        []heartbeatTask   `json:"tasks"`
