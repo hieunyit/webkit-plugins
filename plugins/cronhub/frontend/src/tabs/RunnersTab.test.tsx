@@ -34,7 +34,7 @@ describe('RunnersTab filters', () => {
 });
 
 const runner = (name: string, extra: Partial<Runner> = {}): Runner => ({
-  id: `id-${name}`, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 3, enrolled_by: null, revoked_at: null, disabled_at: null, enabled: true, ...noScriptRunner, ...extra,
+  id: `id-${name}`, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 3, enrolled_by: null, enrolled_by_name: null, revoked_at: null, disabled_at: null, enabled: true, ...noScriptRunner, ...extra,
 });
 const RUNNERS = [
   runner('healthy'),

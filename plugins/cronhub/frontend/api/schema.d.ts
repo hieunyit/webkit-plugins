@@ -980,6 +980,8 @@ export interface components {
             version: number | null;
             /** @description The user who registered (or last re-enrolled) the runner; null for a runner that was never bound or was bound before this field existed. Display only, it never gates the runner. */
             enrolled_by: string | null;
+            /** @description Display name of enrolled_by (core_api.users_public); null when the runner has no enrolling user or that user no longer exists. Display only. */
+            enrolled_by_name: string | null;
             revoked_at: string | null;
             disabled_at: string | null;
             enabled: boolean;

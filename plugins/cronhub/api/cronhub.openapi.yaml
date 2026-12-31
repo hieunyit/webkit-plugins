@@ -7,6 +7,7 @@ info:
     - version: 0.6.0
       date: '2026-12-23'
       changes:
+        - 'GET /cronhub/runners items gain enrolled_by_name (string or null): the display name of enrolled_by from core_api.users_public, for display only. The plugin declares users_public in core_read (a capability change that needs one re-approval, together with the scope.deleted subscription). One added response field, so no version bump.'
         - 'Core-managed runner identity (Webkit #219, pin edd1355; breaking, no deployments exist). Registering a runner no longer needs a service account, a role or a role binding: POST /cronhub/runners takes {env, name, reason} and rejects service_account_id as an unknown field, so the caller needs only cronhub:manage on the workspace (elevated session when the deployment asks for step-up). The runner credential is its identity: on the machine routes the host authenticates it as the actor of type machine whose id is the runner id, and the binding lookup is keyed by that id, so a runner still reaches only its own rows (another runner''s ids answer the same 404 as unknown ones). The permission cronhub:runner stays declared as scoped; nobody holds it, the credential implies it. A runner id stays bound to its first scope and environment: re-enroll (POST /cronhub/runners/{id}/reenroll) revokes the credential first and enrolls the same runner again. GET /cronhub/runners items gain enrolled_by (uuid or null), the user who registered or last re-enrolled the runner, for display only: the runner keeps running when that user is disabled or deleted. Migration 00038 drops runner_bindings.service_account_id and adds runner_bindings.enrolled_by. Descriptions, one removed request field and one added response field, so no version bump.'
         - 'Drop the unreported root state (no deployments exist; no migration), on top of the runner protocol floor below. Revision reads (JobRevision) no longer carry root_unreported_target_ids: every stored heartbeat carries catalog_root/1, so a target either marks the entry (root_target_ids) or says it does not run as root, and a runner that cannot report is refused at the heartbeat and has nothing stored. The self_approval setting forbidden_privileged therefore keys on root_target_ids and root script revisions only. Incident.detail.cause of runner_root_withheld loses the value not_reported (a runner that sends profile.root false and no reason is root_off). Breaking for a client that read root_unreported_target_ids or matched cause not_reported, which no released client does, so no version bump.'
         - 'Runner protocol floor (no deployments exist; no migration). POST /cronhub/runners/{runner_id}/heartbeat answers 422 with code runner_protocol_too_old, and records nothing (no catalog, capability, profile or last-seen update), to a heartbeat that lacks a profile or any capability every runner of this release always sends: slots/1, long_run/1, cancel_signal/1, catalog_root/1, catalog_digest/1 and root_withheld/1, plus local_overlap/1 and local_run_as/1 when it advertises local_schedule/1. errors[] names /capabilities (the missing ones are listed in detail) and /profile, both with code required. The center therefore reads those capabilities as always present: a root mark, digest and root_withheld of a stored heartbeat are stored as sent. Descriptions and a new error code only, so no version bump.'
@@ -5430,6 +5431,11 @@ components:
           - type: string
             format: uuid
           - type: 'null'
+        enrolled_by_name:
+          description: Display name of enrolled_by (core_api.users_public); null when the runner has no enrolling user or that user no longer exists. Display only.
+          anyOf:
+          - type: string
+          - type: 'null'
         revoked_at:
           anyOf:
           - type: string
@@ -5457,6 +5463,7 @@ components:
       - last_seen_at
       - version
       - enrolled_by
+      - enrolled_by_name
       - revoked_at
       - disabled_at
       - enabled

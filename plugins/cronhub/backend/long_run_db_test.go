@@ -87,6 +87,7 @@ func newLongRunHarness(t *testing.T) *longRunHarness {
 			a, _ := module.ActorFrom(ctx)
 			return module.HumanRef{UserID: a.ID, SessionID: a.SessionID}, nil
 		})}}
+	ensureGroup(t, db, h.scope) // the workspace is a live group: writes to a deleted one are refused
 	h.settings = changeRequest{CatalogID: "system-check", CatalogVersion: "1", PolicyID: "standard", PolicyVersion: "1", Reason: "long runs"}
 	h.call("settings", uuid.Nil, uuid.Nil, `"v0"`, h.settings, 200)
 	return h

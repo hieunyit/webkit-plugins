@@ -130,6 +130,8 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	defer db.Close()
 	scope := uuid.New()
 	otherScope := uuid.New()
+	ensureGroup(t, db, scope)
+	ensureGroup(t, db, otherScope)
 	deniedPermission := "-"
 	actor := module.Actor{SubjectType: "user", ID: uuid.New(), SessionID: uuid.New()}
 	audit := &testControlAudit{}

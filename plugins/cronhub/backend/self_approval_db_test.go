@@ -49,6 +49,7 @@ func newSelfApprovalFixture(t *testing.T) *selfApprovalFixture {
 	t.Cleanup(db.Close)
 	f := &selfApprovalFixture{t: t, db: db, audit: &testControlAudit{}, scope: uuid.New(), perms: map[uuid.UUID]map[string]bool{},
 		owner: uuid.New(), editor: uuid.New(), reviewer: uuid.New()}
+	ensureGroup(t, db, f.scope)
 	all := map[string]bool{"cronhub:write": true, "cronhub:approve": true, "cronhub:publish": true, "cronhub:manage": true}
 	f.perms[f.owner] = all
 	f.perms[f.editor] = map[string]bool{"cronhub:write": true}

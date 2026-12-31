@@ -55,6 +55,7 @@ export const RunnerSchema = /* @__PURE__ */ (() =>
     last_seen_at: z.iso.datetime({ offset: true }).nullable(),
     version: z.int().nullable(),
     enrolled_by: z.uuid().nullable(),
+    enrolled_by_name: z.string().nullable(),
     revoked_at: z.iso.datetime({ offset: true }).nullable(),
     disabled_at: z.iso.datetime({ offset: true }).nullable(),
     enabled: z.boolean(),
