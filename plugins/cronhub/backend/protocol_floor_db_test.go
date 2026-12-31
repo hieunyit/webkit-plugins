@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // floorBeat posts a heartbeat exactly as given (no lift to the floor) and returns the status and the problem body.
@@ -101,5 +103,50 @@ func TestProtocolFloorRefusalIsLoggedWithAllowlistedKeysAndRateLimited(t *testin
 	}
 	if bytes.Contains(buf.Bytes(), []byte("secret-id")) || rec["reason"] != codeRunnerProtocolTooOld {
 		t.Fatalf("record %v", rec)
+	}
+}
+
+// local_sync answers from the capabilities of the last accepted heartbeat. A binding below the floor (including one
+// that never had a heartbeat, whose capabilities are '{}') is refused with the same 422 and records nothing, so an
+// old Local runner cannot look online through the Local path; one at the floor keeps syncing and is seen.
+func TestLocalSyncBelowTheProtocolFloorIsRefusedAndRecordsNothing(t *testing.T) {
+	h := newLongRunHarness(t)
+	lastSeen := func(id any) (s string) {
+		h.scalar(`SELECT coalesce(last_seen_at::text,'never') FROM cronhub.runners WHERE id=$1`, &s, id)
+		return
+	}
+	code := func(body map[string]json.RawMessage) (c string) {
+		_ = json.Unmarshal(body["code"], &c)
+		return
+	}
+
+	// Never sent an accepted heartbeat.
+	res, _ := h.call("bind", uuid.Nil, uuid.Nil, "", changeRequest{Env: "test", Name: "floor-never", Reason: "bind"}, 200)
+	never := &longRunner{h: h, id: res.ID}
+	if got, body := never.sendRaw("local_sync", never.base()); got != 422 || code(body) != codeRunnerProtocolTooOld || !bytes.Contains(body["errors"], []byte("/capabilities")) {
+		t.Fatalf("local_sync before any heartbeat: %d %s", got, body)
+	}
+	if s := lastSeen(never.id); s != "never" {
+		t.Fatalf("a refused local_sync set last_seen_at: %s", s)
+	}
+
+	// Accepted at the floor, then stored below it (a runner of an older release whose capabilities were stored).
+	r := h.bind("floor-local", localCapability, localOverlapCapability, localRunAsCapability)
+	if got, body := r.sendRaw("local_sync", r.base()); got != 200 {
+		t.Fatalf("local_sync at the floor: %d %s", got, body)
+	}
+	for _, missing := range []string{catalogRootCapability, localRunAsCapability} {
+		h.exec(`UPDATE cronhub.runner_bindings SET capabilities=array_remove(capabilities,$2) WHERE runner_id=$1`, r.id, missing)
+		h.exec(`UPDATE cronhub.runners SET last_seen_at=NULL WHERE id=$1`, r.id)
+		if got, body := r.sendRaw("local_sync", r.base()); got != 422 || code(body) != codeRunnerProtocolTooOld || !bytes.Contains(body["detail"], []byte(missing)) {
+			t.Fatalf("local_sync without %s: %d %s", missing, got, body)
+		}
+		if s := lastSeen(r.id); s != "never" {
+			t.Fatalf("a refused local_sync without %s set last_seen_at: %s", missing, s)
+		}
+		h.exec(`UPDATE cronhub.runner_bindings SET capabilities=array_append(capabilities,$2) WHERE runner_id=$1`, r.id, missing)
+	}
+	if got, body := r.sendRaw("local_sync", r.base()); got != 200 || lastSeen(r.id) == "never" {
+		t.Fatalf("local_sync back at the floor: %d %s seen=%s", got, body, lastSeen(r.id))
 	}
 }

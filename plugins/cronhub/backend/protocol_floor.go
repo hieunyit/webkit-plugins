@@ -38,9 +38,8 @@ var (
 	localBaselineCapabilities = []string{localOverlapCapability, localRunAsCapability}
 )
 
-// protocolFloor returns the refusal of a heartbeat below the floor, nil when it meets it. The answer names only
-// constants of this file (the missing capabilities and /profile), never anything the runner sent.
-func protocolFloor(caps []string, profile *runnerProfile) *apierr.Error {
+// missingBaseline lists the baseline capabilities caps lacks (the Local ones only next to local_schedule/1).
+func missingBaseline(caps []string) []string {
 	var missing []string
 	for _, c := range baselineCapabilities {
 		if !slices.Contains(caps, c) {
@@ -54,6 +53,13 @@ func protocolFloor(caps []string, profile *runnerProfile) *apierr.Error {
 			}
 		}
 	}
+	return missing
+}
+
+// protocolFloor returns the refusal of a heartbeat below the floor, nil when it meets it. The answer names only
+// constants of this file (the missing capabilities and /profile), never anything the runner sent.
+func protocolFloor(caps []string, profile *runnerProfile) *apierr.Error {
+	missing := missingBaseline(caps)
 	if len(missing) == 0 && profile != nil {
 		return nil
 	}
@@ -68,6 +74,20 @@ func protocolFloor(caps []string, profile *runnerProfile) *apierr.Error {
 	if profile == nil {
 		e.Fields = append(e.Fields, apierr.Field("/profile", apierr.FieldRequired, "A heartbeat carries the profile"))
 	}
+	return e
+}
+
+// storedFloor is the floor for a request that carries no capabilities of its own (local_sync): the capabilities of
+// the last accepted heartbeat, as stored. A binding that never had one stores none and is refused too, so a
+// runner below the floor cannot be refreshed to online (last_seen_at), receive grants or record holdings through
+// the Local path. The profile is not checked: it is required of every accepted heartbeat and an empty one is valid.
+func storedFloor(caps []string) *apierr.Error {
+	missing := missingBaseline(caps)
+	if len(missing) == 0 {
+		return nil
+	}
+	e := apierr.New(codeRunnerProtocolTooOld).WithDetail("This runner is older than the server accepts, upgrade it. Missing: " + strings.Join(missing, ", ") + " in its last accepted heartbeat (none yet when it never sent one). Nothing from the sync was recorded.")
+	e.Fields = append(e.Fields, apierr.Field("/capabilities", apierr.FieldRequired, "Every runner of this release advertises the capabilities named in detail"))
 	return e
 }
 

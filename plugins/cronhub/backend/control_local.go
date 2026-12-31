@@ -283,6 +283,11 @@ func localSync(ctx context.Context, tx pgx.Tx, m machineMessage, scope uuid.UUID
  FROM cronhub.runner_bindings b WHERE b.runner_id=$1`, m.Runner, scope).Scan(&caps, &catalogJSON, &offlineMax, &maxRunCap, &rootOffered); err != nil {
 		return nil, nil, err
 	}
+	// Below the protocol floor nothing is recorded, last_seen_at included (protocol_floor.go): the refusal rolls the
+	// transaction back. Nothing has been written yet.
+	if e := storedFloor(caps); e != nil {
+		return nil, nil, e
+	}
 	var catalog []taskRef
 	if err := json.Unmarshal(catalogJSON, &catalog); err != nil {
 		return nil, nil, err
