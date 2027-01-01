@@ -1,0 +1,56 @@
+#!/bin/sh
+# Package post-removal script of webkit-runner: deb postrm and rpm %postun.
+#
+# Never deleted, on removal or purge: /etc/webkit-runner (runner.json, CA file, kill switches, Phase 3 rollback marker),
+# /var/lib/webkit-runner (the runner's key and credential, and run results not yet delivered to the center) and the user
+# webkit-runner (it may own files).
+set -eu
+case "${1:-}" in
+remove|0|purge) ;;
+*) exit 0 ;; # upgrade, failed-upgrade, abort-*, disappear, rpm upgrade (1)
+esac
+
+unitdir=/etc/systemd/system
+tmpfiles=/etc/tmpfiles.d/webkit-runner.conf
+
+# `purge` also removes what `webkit-runner setup` generated. A plain removal keeps it: it is the record of the privilege
+# phase of this host (the state directory's owner goes with it), and a reinstall continues from there.
+# A leftover (`rc`) package can be purged on a host that has since been installed by hand: what `setup` wrote there belongs
+# to that install, and deleting it would give a running runner its privileges back.
+handmade=0
+if [ -e /usr/local/bin/webkit-runner ] || [ -e "$unitdir/webkit-runner.service" ]; then
+	handmade=1
+fi
+if [ "$1" = purge ] && [ "$handmade" = 1 ]; then
+	echo "webkit-runner: /usr/local/bin/webkit-runner or $unitdir/webkit-runner.service still exists, so the drop-ins of 'webkit-runner setup' and $tmpfiles were NOT deleted: a runner installed by hand may use them. The needrestart rule /etc/needrestart/conf.d/webkit-runner.conf went with the package: add it again (README, \"Drain and upgrade runbook\")." >&2
+elif [ "$1" = purge ]; then
+	rm -f "${unitdir:?}/webkit-runner.service.d/05-record-container.conf" \
+		"${unitdir:?}/webkit-runner.service.d/10-catalog-launcher.conf" \
+		"${unitdir:?}/webkit-runner.service.d/20-runner-user.conf" \
+		"${unitdir:?}/cronhub-task-launcher.service.d/20-runner-group.conf" \
+		"${tmpfiles:?}"
+	rmdir "$unitdir/webkit-runner.service.d" "$unitdir/cronhub-task-launcher.service.d" 2>/dev/null || true
+fi
+
+# Written by a failed post-install script for %posttrans; nothing reads it once the package is gone.
+rm -f /run/webkit-runner-postinst.failed || true
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl daemon-reload || true
+fi
+
+# dpkg removes the directories of its file list when they become empty, this one too on a host where nothing else owns it.
+[ -d /usr/local/bin ] || mkdir -p -m 0755 /usr/local/bin || true
+
+if [ -e /etc/webkit-runner ] || [ -e /var/lib/webkit-runner ]; then
+	cat >&2 <<MSG
+webkit-runner: kept /etc/webkit-runner and /var/lib/webkit-runner (configuration, credentials, undelivered run results).
+Delete them by hand only when this machine will not run the runner again, and revoke its binding in CronHub.
+MSG
+fi
+
+# Without the Phase 3 drop-in a reinstalled runner is root and cannot use a state directory of the runner user.
+# shellcheck disable=SC3067 # -O: dash and bash both have it
+if [ "$1" = purge ] && [ "$handmade" = 0 ] && [ -d /var/lib/webkit-runner ] && [ ! -O /var/lib/webkit-runner ]; then
+	echo "webkit-runner: /var/lib/webkit-runner is not owned by root (Phase 3). After a reinstall, see the README, \"Packages\", \"Remove\"." >&2
+fi

@@ -1,0 +1,8 @@
+webkit-runner (CronHub Linux runner)
+Source: https://github.com/hieunyit/webkit-plugins, plugins/cronhub/cmd/webkit-runner
+
+No license is declared: the source repository has no LICENSE file. This package grants no rights to copy,
+modify or redistribute the software; ask its owners.
+
+The binary is statically linked with the Go standard library and runtime,
+Copyright 2009 The Go Authors, BSD 3-Clause license (https://go.dev/LICENSE).

@@ -11,6 +11,7 @@ viết, ghi rõ trong các bảng bên dưới.
 - [CronHub](../README.vi.md): tính năng, ghi danh, kiểm nhanh trên máy, giới hạn
 - [Hướng dẫn runner](../cmd/webkit-runner/README.vi.md): cài, cấu hình, nâng cấp và quay lui runner Linux
 - [Sổ tay chạy thử](pilot/ch15-pilot-runbook.vi.md): các đợt triển khai, giám sát, kịch bản sự cố
+- [Hướng dẫn trực](pilot/oncall.vi.md): một trang cho người bị gọi lúc đêm trong đợt thử
 
 ## Kiến trúc và quyết định
 
@@ -48,6 +49,7 @@ viết, ghi rõ trong các bảng bên dưới.
 | [Chạy bền 14 giờ](load/report-2026-12-28-soak.md) | Tiếng Anh |
 | [Chạy bền 14 giờ có tồn đọng cần xoá](load/report-2026-12-29-soak2.md) | Tiếng Anh |
 | [Chi phí câu lệnh nhận việc](load/report-2026-12-29-claim-plan.md) | Tiếng Anh |
+| [Bật và tắt chuỗi hash audit ở 300 máy](load/report-2026-12-28-hash-chain.md) | Tiếng Anh |
 | [Các báo cáo và phép đo trước đó](load/) | Tiếng Anh |
 
 ## Bằng chứng từ lab

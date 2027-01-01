@@ -14,6 +14,8 @@ thử: các con số là số đo lab từ [report-2026-12-25-rerun4.md](../load
 [report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md), và các cổng từ
 [thresholds.md](../load/thresholds.md).
 
+**Đang trực?** Bắt đầu với [hướng dẫn trực một trang](oncall.vi.md).
+
 Nguồn: [README của plugin](../../README.vi.md) · [README của runner](../../cmd/webkit-runner/README.vi.md) ·
 [managed-scripts.md](../architecture/managed-scripts.md) · [runner-privilege.md](../architecture/runner-privilege.md) ·
 [local-mode.md](../architecture/local-mode.md) · [CH12-incidents.md](../architecture/CH12-incidents.md) ·
@@ -224,7 +226,7 @@ Cũng ngừng thêm máy và mở các kịch bản ở mục 7 nếu gặp bấ
 99.5 % trên cả đợt; bất kỳ vi phạm C1-C6 nào.
 
 **Đưa máy ra khỏi đợt:** không bao giờ dừng dịch vụ ngay (việc đó biến lượt đang chạy thành `unknown`). Drain máy (6.3), rồi
-tắt bản gắn của nó (6.5). Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, dù hộp thoại trên giao diện hiện nói khác (đang theo dõi để sửa sản phẩm). Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5). Cả hai đều không xoá dữ liệu.
+tắt bản gắn của nó (6.5). Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, đúng như hộp thoại xác nhận trên giao diện cũng nêu. Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5). Cả hai đều không xoá dữ liệu.
 
 ### 3.3 R3 mong đợi theo đợt (ước tính, không phải số đo)
 
@@ -276,7 +278,9 @@ công cụ quản lý cấu hình sẵn có của tổ chức. Các file và đi
 | `/etc/webkit-runner/deny-scripts`, `/etc/webkit-runner/deny-root` | **nội dung, chủ sở hữu, mode bất kỳ** (file không kiểm được coi như có mặt); quản lý trong công cụ dưới dạng có hoặc không có file |
 | file token ghi danh, ví dụ `/run/webkit-runner.enrollment` | chỉ root; không bao giờ để công cụ quản lý; xoá sau khi ghi danh |
 
-README của runner không mô tả gói deb hay rpm, trừ `postinst`; các bước tay dưới đây là của README. Trên
+Có thể build gói deb và rpm, nhưng chúng chưa được ký và chưa được phát hành
+([README của runner](../../cmd/webkit-runner/README.vi.md) "Gói cài đặt", ở đó cũng liệt kê những gì chưa được kiểm); các bước tay dưới đây là
+cách cài bằng tay của README. Trên
 RHEL, Rocky và Alma, `secure_path` của `sudo` không có `/usr/local/bin`, nên mọi lệnh dưới đây dùng đường dẫn đầy đủ
 `/usr/local/bin/webkit-runner`.
 
@@ -287,16 +291,20 @@ RHEL, Rocky và Alma, `secure_path` của `sudo` không có `/usr/local/bin`, n�
    `/etc/systemd/system/webkit-runner.service`, và `/etc/webkit-runner/runner.json`, tất cả thuộc root và được bảo vệ, cùng
    các thư mục cha. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` từ
    thư mục plugin ([README của runner](../../cmd/webkit-runner/README.vi.md) "Build và cấu hình"). Tạo thư mục trạng thái:
-   `sudo install -d -m 0700 /var/lib/webkit-runner`.
+   `sudo install -d -m 0700 /var/lib/webkit-runner`. Trên Debian và Ubuntu thêm cả quy tắc `needrestart` (6.3).
 3. **Bản gắn và token.** Trong CronHub, đăng ký runner theo tên và môi trường (cần quyền `cronhub:manage` trên workspace; không dùng service account hay role); phản hồi
    có token ghi danh dùng một lần, thời hạn ngắn. Đặt token vào file chỉ root đọc được (hoặc đầu vào chuẩn), không bao giờ đưa vào
    tham số.
 4. **Ghi danh và khởi động.**
    ```sh
-   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl daemon-reload
+   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl enable --now webkit-runner.service
    ```
+   Có mục catalog và không phải container thì lệnh `setup` đầu thoát 9 (dự kiến) và lệnh thứ hai là bắt buộc: thiếu nó,
+   runner từ chối khởi động (mã thoát 8). Nếu không, `setup` thoát 0; bỏ qua lệnh thứ hai.
    Xoá file token sau đó.
 5. **Xác minh.** Runner hiện `online` trong danh sách Runner trong vòng một heartbeat (15 s); năng lực và profile của nó nằm trong
    bản ghi runner. Chạy job thử vô hại `report.health` (catalog `report-v1`, cài thuộc root `0755` tại
@@ -330,18 +338,23 @@ cây thuộc root (`/etc`, `/usr`, `/var`, `/run`, `/tmp`, `/var/tmp`, `/home`, 
 thuộc root suốt các cấp trên. Nhóm chỉ có từ LDAP hoặc SSSD thì **không thấy được**: hãy kiểm bằng tay
 ([README của runner](../../cmd/webkit-runner/README.vi.md) "Bật trên máy").
 
-### 4.4 Launcher: chỉ ở nơi bật script hoặc root
+### 4.4 Launcher: mục catalog, script hoặc root
 
-- Máy chỉ có catalog: không có launcher. `setup` không cài gì khi không có phần tự bật.
-- Máy có `managed_scripts` hoặc `allow_root`. Trên máy **chưa chạy runner**, `setup` rồi `systemctl start`. Trên máy
-  mà runner **đang chạy**, không bao giờ khởi động lại trơn (việc đó biến lượt đang chạy thành `unknown`); hoặc là không có gì
-  đang chạy, hoặc drain:
+- Máy không có mục catalog, không có phần tự bật và `catalog_exec` không là `launcher`: không có launcher.
+- Máy có mục catalog, `managed_scripts` hoặc `allow_root`. Trên máy mà runner **đang chạy**, không
+  bao giờ khởi động lại trơn (việc đó biến lượt đang chạy thành `unknown`): hoặc là không có gì đang chạy, hoặc drain.
+  Trên máy **chưa chạy runner**, chạy cùng các lệnh đó, bỏ dòng `drain`:
   ```sh
   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
   sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
+  sudo systemctl try-restart cronhub-task-launcher.service
+  sudo /usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json
   sudo systemctl start webkit-runner
   ```
-  `setup` chỉ cài và bật `cronhub-task-launcher.socket` (cùng service của nó) khi file có phần tự bật, và gỡ
+  Máy có mục catalog, không phải container và chưa chuyển thì lệnh `setup` đầu **thoát 9** (dự kiến): dòng
+  `setup --catalog-launcher` khi đó thực hiện bước chuyển, thiếu nó thì runner không khởi động được (mã thoát 8). Bỏ dòng
+  đó khi lệnh `setup` đầu thoát 0: container, không có mục catalog (chỉ script hoặc root), hoặc máy đã chuyển.
+  `setup` chỉ cài và bật `cronhub-task-launcher.socket` (cùng service của nó) khi file cần đến nó, và gỡ
   chúng khi không còn; nó cũng nạp và kiểm file (file không hợp lệ lỗi ở đây, trước khi runner khởi động).
   Chạy lại sau mỗi lần đổi các thiết lập đó và sau mỗi lần nâng cấp runner (để lấy các dòng mới của unit).
 - Unit task không root **che D-Bus**: script và task catalog không dùng được `systemctl`, `busctl`, `loginctl` hay client
@@ -368,9 +381,11 @@ kill switch không khống chế được script root đã chạy; trong tối �
   Tới khi launcher chạy file mới, trung tâm không gửi revision có giới hạn cho runner đó.
 - Trên **cgroup v1 hoặc hybrid** (Rocky/RHEL 8, Ubuntu 20.04), swap **không bị chặn** (lab VM: 300 MiB vẫn sống dưới giới hạn 64M khi
   bật swap). Để giới hạn thành cứng, tắt swap trên máy đó hoặc đặt mức thấp hơn. Runner không báo điều này cho trung tâm.
-- **Task catalog chưa phải là unit task.** Chúng vẫn chạy bên trong `webkit-runner.service` và chịu `MemoryMax=256M`
-  cùng `TasksMax=64` của nó (hoặc drop-in `catalog-concurrency.conf`), **không** theo mặc định 80 %, cho tới khi các phase chạy
-  catalog qua launcher trong ADR về đặc quyền runner được đưa vào. Mặc định 80 %, chính sách swap và `memory_max` theo job áp dụng cho script quản lý và task root.
+- **Task catalog là unit task trên máy chạy chúng qua launcher** (`catalog_exec: "launcher"`, hoặc đã chuyển bằng
+  `setup --catalog-launcher`, 4.4): mỗi task chạy trong `cronhub-task-<uuid>.service` riêng, với cùng trần của máy (mặc
+  định 80 % hoặc `execution.limits`) và chính sách swap như script. Chỉ nơi runner còn tự chạy chúng (`in_process`, ví dụ
+  runner trong container) thì chúng nằm trong `webkit-runner.service`, chịu `MemoryMax=256M` và `TasksMax=64` của nó (hoặc
+  drop-in `catalog-concurrency.conf`). `memory_max` theo job chỉ áp dụng cho revision script.
 - Nhiều task chạy cùng lúc thì mỗi task có trần 80 %, không phải tổng của chúng. `execution.max_tasks` và giới hạn theo job là cách kiểm soát.
 
 ### 4.7 Giữ chế độ Local tắt (đợt thử chỉ có Central)
@@ -390,7 +405,7 @@ Theo [README của runner](../../cmd/webkit-runner/README.vi.md) "Lịch Local (
 
 | Theo dõi | Nguồn | Bình thường | Hành động khi |
 |---|---|---|---|
-| **R3** CPU DB | giám sát CPU của máy DB: trung bình 10 phút của mọi process postgres, theo % của một nhân (P2) | tới 60 % cho tới hết đợt 3; **mong đợi 73-79 % ở 300**; xem 3.3 theo đợt | trên 79 %: điều tra, không thêm máy; **85 %: dừng triển khai ngay** (7, kịch bản 6) |
+| **R3** CPU DB | giám sát CPU của máy DB: trung bình 10 phút của mọi process postgres, theo % của một nhân (P2) | tới 60 % cho tới hết đợt 3; **mong đợi 73-79 % ở 300**; xem 3.3 theo đợt | trên 79 %: điều tra, không thêm máy; **85 %: dừng triển khai ngay** (mục 7, kịch bản 6) |
 | **D2** nhận việc trong phút | truy vấn Q1 (tỷ lệ nhận trong phút) và Q2 (độ trễ bắt đầu của `cronhub.dispatch` trong `core.jobs`) ở Phụ lục A | >= 99.5 % | dưới 99.5 %: kịch bản 1 (ngoài diễn tập HA; trong lúc diễn tập áp dụng H6 ([thresholds.md](../load/thresholds.md) §6)) |
 | **D5** 5xx | access log của Webkit; rerun4 ghi 503 `plugin_unavailable` với `reason=concurrency` (trần 64 request đang xử lý) | 0 | bất kỳ lần nào lúc thường hoặc dồn tải: kịch bản 6 |
 | **D6** 401/403, 503 của giao diện | như trên | 0 | bất kỳ lần nào |
@@ -410,11 +425,11 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
 |---|---|---|---|
 | `tick_missed` | cảnh báo | có attempt `missed` trong 24 h sau lần thành công cuối: dispatch trễ, lệch đồng hồ, runner đã dừng | 1 |
 | `attempt_unknown` | nghiêm trọng | attempt mất lease hoặc runner khởi động lại; runner **bị chặn** tới khi đối soát | 3 |
-| `runner_launcher_unavailable` | cảnh báo | runner báo `launcher: false` và là đích của một revision script hoặc root đang hoạt động | 4 |
+| `runner_launcher_unavailable` | cảnh báo | launcher không trả lời trên một runner là đích của revision script hoặc root đang hoạt động, hoặc, với mô hình launcher, của revision catalog | 4 |
 | `runner_root_withheld` | cảnh báo | runner không nhận việc root (deny-root, thư mục root bị từ chối, không biết trần bộ nhớ root) trong khi một job root đang hoạt động nhắm tới nó; nguyên nhân nằm trong sự cố | 4b |
 | `root_new_digest` | nghiêm trọng | lần đầu chạy root với mã mới, tham số mới, hoặc mã được chuyển sang root; **luôn được thông báo**, không gộp | 5 |
 | `attempt_failed` | nghiêm trọng | `failed` hoặc `timed_out` sau lần thành công cuối | chủ job |
-| `runner_offline` | cảnh báo | runner đang bật mà 5 phút không thấy | 7, phần tra nhanh khác |
+| `runner_offline` | cảnh báo | runner đang bật mà 5 phút không thấy | mục 7, "Tra nhanh khác" |
 | `runner_reenroll_required` | cảnh báo | bản gắn bị thu hồi trong khi một job đang hoạt động nhắm tới nó | 6.5 |
 
 ### 5.3 Xem ở đâu
@@ -436,7 +451,7 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
   cố đã được sửa), `not_readable` (từ chối một lần tải script, có `actor` và `target_id`). 503 `plugin_unavailable` của chính
   host Webkit với `reason=concurrency` hoặc trần tần suất được ghi log bởi host, không phải plugin.
 - **Mã thoát của runner:** 3 cần ghi danh lại, 6 bus xuất hiện trở lại trong namespace của runner (systemd khởi động lại nó),
-  7 unit không che bus (không khởi động lại, hãy sửa unit), 1 thông tin đăng nhập hết hạn trước khi gia hạn; `drain --wait
+  7 unit không che bus (không khởi động lại, hãy sửa unit), 8 mô hình catalog chạy trong process bị từ chối (không khởi động lại, hãy chuyển như ở 4.4), 1 thông tin đăng nhập hết hạn trước khi gia hạn; `drain --wait
   --timeout`: 4 còn attempt.
 
 ## 6. Vận hành
@@ -486,6 +501,25 @@ các lượt đang chạy (`unknown`). Tick Local trong lúc drain là `skipped_
 nó thành `missed` khi tới hạn chót. `postinst` của gói chỉ khởi động lại runner nếu lần dò báo không có gì đang chạy,
 nếu không nó in các lệnh drain.
 
+**`needrestart` (Debian, Ubuntu)** khởi động lại service có file thực thi bị thay sau các giao dịch apt, bất kể còn attempt
+đang chạy. Gói deb và rpm kèm quy tắc giữ nó không đụng tới `webkit-runner.service` và các unit task
+`cronhub-task-<uuid>.service` (tiến trình chính của chúng là `webkit-runner task-exec`, nên khởi động lại sẽ giết task
+đang chạy); **máy cài bằng tay không có quy tắc đó**. Thêm quy tắc ở các máy này, bằng công cụ quản lý cấu hình, trước
+khi thay file thực thi:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+sudo tee /etc/needrestart/conf.d/webkit-runner.conf >/dev/null <<'EOF'
+$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;
+$nrconf{override_rc}{qr(^cronhub-task-[0-9a-f]{8}-)} = 0;
+EOF
+```
+
+File phải chứa đúng hai dòng này (không có tiêu đề do công cụ quản lý cấu hình thêm vào): gói deb kèm đúng file đó, và
+nếu file có sẵn khác dù một byte thì lần cài đầu không tương tác sẽ lỗi ở câu hỏi conffile và để gói chưa cấu hình. Nếu
+không thì cài với `-o Dpkg::Options::=--force-confold` (file của bạn được giữ và phải có đủ cả hai dòng). Để khôi phục:
+`sudo dpkg --force-confold --configure -a`.
+
 ### 6.4 Thu hồi một version script
 
 **Trên giao diện:** **Script** (Scripts), mở script, ở dòng version mở thao tác của dòng và chọn **Thu hồi phiên bản** (Revoke version; chỉ hiện với
@@ -503,7 +537,7 @@ Khi runner thoát 3 (`reenroll_required`), hoặc thông tin đăng nhập bị 
 dừng dịch vụ, quản trị viên ghi danh lại bản gắn để lấy token mới, chạy lại `webkit-runner enroll --token-file ...`,
 rồi khởi động dịch vụ. Giữ thư mục trạng thái và các bản ghi attempt. Ghi danh lại kết thúc các attempt đang chạy
 (`unknown`) và xoá năng lực cùng profile đã lưu tới khi có heartbeat mới. **Giao diện chỉ cho **Đăng ký lại** với runner đã tắt hoặc đã thu hồi.** Với runner còn khoẻ mà phải ghi danh lại (ví dụ thoát 3 sau khi mất phản hồi gia hạn): dừng dịch vụ, **Tắt** nó, rồi **Đăng ký lại**. Unit không khởi động lại runner
-đã thoát 3 hoặc 7 (`RestartPreventExitStatus=3 7`).
+đã thoát 3, 7 hoặc 8 (`RestartPreventExitStatus=3 7 8`).
 
 **Trên giao diện** (`cronhub:manage`, phiên nâng quyền): mở **Runner** (Runners), tìm runner, mở thao tác của dòng và chọn
 **Đăng ký lại** (Re-enroll), **Tắt** (Disable) hoặc **Thu hồi** (Revoke), ghi lý do rồi xác nhận.
@@ -516,7 +550,7 @@ rồi khởi động dịch vụ. Giữ thư mục trạng thái và các bản 
 Chỉ để tham khảo (cần phiên trình duyệt, API token bị từ chối): `POST /api/v1/cronhub/runners/{id}/reenroll|disable|revoke?scope_id=...`
 với `Idempotency-Key`, `If-Match "v<version của runner>"` và body `{"reason": "..."}`.
 
-Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, dù hộp thoại trên giao diện hiện nói khác (đang theo dõi để sửa sản phẩm). Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5).
+Tắt sẽ thu hồi ngay thông tin đăng nhập của runner: từ lúc đó server từ chối mọi request của runner ấy. CronHub không huỷ các attempt đang chạy vào lúc đó, nhưng runner không gia hạn được lease của chúng nữa. Trong vòng một lease (khoảng 2 phút) nó kill từng task đang chạy, và attempt kết thúc `unknown`, phải đối soát. Vì vậy việc tắt làm gián đoạn công việc đang chạy, đúng như hộp thoại xác nhận trên giao diện cũng nêu. Luôn drain máy trước (6.3) và chỉ tắt runner đã dừng, đã drain. Đưa nó trở lại cần Đăng ký lại (6.5).
 
 ### 6.6 Thứ tự nâng cấp
 
@@ -535,7 +569,9 @@ không biết làm hỏng cả bốn.
    file thực thi và unit mới; `sudo systemctl daemon-reload`. `postinst` của gói chạy `systemctl try-restart cronhub-task-launcher.service`
    (không cần drain; unit task sống qua lần đó; một lần bắt đầu trùng lúc khởi động lại có thể kết thúc `failed` hoặc `launcher_unavailable`); khi cài tay, bạn tự
    chạy lệnh đó. Trên máy có launcher, chạy `sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json` (lệnh
-   kiểm file và nạp lại systemd; nó chỉ khởi động lại launcher khi file unit đổi, nên `try-restart` ở trên lo phần còn lại). Rồi `sudo systemctl start webkit-runner`.
+   kiểm file và nạp lại systemd; nó chỉ khởi động lại launcher khi file unit đổi, nên `try-restart` ở trên lo phần còn lại). Nếu `setup` thoát 9 (có mục catalog trên máy chưa chuyển), chạy
+   `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json` (4.4).
+   Rồi `sudo systemctl start webkit-runner`.
 6. **Chỉ sau khi cả runner lẫn launcher trên máy đó đã chạy file thực thi mới**, thêm các trường `runner.json` mới (ví dụ
    `execution.limits.*.memory_max`), chạy `setup` (để kiểm), và áp dụng qua drain rồi khởi động, không bao giờ khởi động lại trơn.
 7. Kiểm các năng lực mà runner công bố (`memory_max/1` chỉ xuất hiện sau khi launcher xác nhận).
@@ -601,7 +637,8 @@ Luôn làm: ghi thời điểm, loại và đối tượng trong sự cố, xác
 ### Kịch bản 4. `runner_launcher_unavailable`
 
 - **Ý nghĩa:** runner công bố `launcher: false`, rút `managed_script/1` và root, báo tick Local của script và root
-  là `policy_denied` với lý do `launcher_unavailable`, và dò lại mỗi 30 s. **Task catalog không bị ảnh hưởng.**
+  là `policy_denied` với lý do `launcher_unavailable`, và dò lại mỗi 30 s. **Trên máy đã chuyển sang launcher (mặc định ở
+  bản này), task catalog cũng bị rút lại**; chỉ máy còn ở `in_process` vẫn chạy chúng.
 - **Kiểm:** `systemctl status cronhub-task-launcher.socket cronhub-task-launcher.service`; socket có mặt; version file thực thi của
   launcher (nó giữ file cũ tới khi khởi động lại); một kiểm tra tài khoản hoặc đường dẫn bị trượt (dòng log); thiếu `/run/dbus`.
 - **Hành động:** `systemctl restart cronhub-task-launcher.service` (không cần drain; unit task đang chạy là riêng), hoặc
