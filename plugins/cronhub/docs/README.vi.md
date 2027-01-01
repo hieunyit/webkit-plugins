@@ -28,6 +28,7 @@ viết, ghi rõ trong các bảng bên dưới.
 | [Lượt chạy dài, chính sách chồng lượt, root và script quản lý](architecture/managed-scripts.md) | Tiếng Anh |
 | [Nhập dữ liệu quan sát lịch](architecture/observation-import.md) | Tiếng Việt |
 | [Đặc quyền của runner: không có capability setuid](architecture/runner-privilege.md) | Tiếng Anh |
+| [Cài runner bằng một lệnh (thiết kế)](architecture/runner-oneline-install.md) | Tiếng Anh |
 
 ## Kế hoạch
 

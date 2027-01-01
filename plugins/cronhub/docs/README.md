@@ -28,6 +28,7 @@ written in, shown in the tables below.
 | [Long runs, overlap policy, root and managed scripts](architecture/managed-scripts.md) | English |
 | [Importing schedule observations](architecture/observation-import.md) | Vietnamese |
 | [Runner privilege: no setuid capabilities](architecture/runner-privilege.md) | English |
+| [One-line runner install (design)](architecture/runner-oneline-install.md) | English |
 
 ## Plans
 
