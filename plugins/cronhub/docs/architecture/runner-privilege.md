@@ -655,7 +655,7 @@ stays `in_process` until Phase 2.
   `daemon-reload`, confirms the effective `CapabilityBoundingSet=` no longer holds `CAP_SETUID` (else removes its
   drop-in, reloads and fails; a value that names no capability counts as holding it), then restarts only through
   `postinst`'s rule (and afterwards reads the new main process's `CapEff`, warning when it does not match): `drain --wait --timeout 0` and
-  `systemctl try-restart` when nothing is in flight; otherwise exit 4 (5 for a runner before 0.6) with the drop-in kept
+  `systemctl try-restart` when nothing is in flight; otherwise exit 4 with the drop-in kept
   and the drain commands printed. A stopped runner is not started; `--no-restart` stops after the check of the
   effective set. Idempotent: no rewrite of an identical drop-in, a reload only on change or `NeedDaemonReload`, no
   restart of a runner whose running process already lacks `CAP_SETUID`.

@@ -540,6 +540,10 @@ Script sau cài đặt của gói ([packaging/postinst](packaging/postinst)) là
    đang chạy; nếu không, nó để file cũ chạy tiếp và in các lệnh drain ở trên. Không có `ExecReload` kiểu chặn.
    Dò và khởi động lại là hai lệnh: runner nhận việc giữa hai lệnh sẽ để attempt đó thành `unknown`. Drain runner
    trước (như trên) để đóng khoảng hở này.
+   Trên máy có drop-in Phase 3 `20-runner-user.conf`, mỗi lần khởi động lại như vậy được theo sau bởi bước kiểm tra tiến trình
+   chính mới (`MainPID`, rồi `/proc/<pid>/status`): cả bốn uid là của người dùng `webkit-runner`, `CapEff` bằng 0 và nhóm duy nhất
+   được phép là nhóm của chính nó. Nếu lệch (ví dụ sssd hoặc LDAP đã thêm nhóm) hoặc runner không chạy, `postinst` in điều sai,
+   chạy `systemctl stop webkit-runner`, để lại dấu lỗi và thoát 1.
 
 **Máy sẽ rơi vào mô hình chạy trong process** (có mục catalog, không đặt `catalog_exec`, unit còn giữ `CAP_SETUID`, không có
 drop-in Phase 2: bản cài mới có sẵn mục trong `runner.json`, hoặc máy Phase 1 lên thẳng bản này) bị `setup` thường từ chối,
@@ -1037,7 +1041,9 @@ Phase 3 (sub-PR 3D) chạy nó từ `postinst`** (xem "Nâng cấp lên Phase 3"
    `/etc/webkit-runner/runner-user.disabled`, bên dưới); máy khi đó ở lại Phase 2. Máy sẽ vẫn `in_process` mà có mục
    catalog (setup thoát 9, rồi không chuyển được Phase 2) làm việc cài dừng sau bước 3: `postinst` thoát 1 trước mọi lần khởi động lại và
    không có gì được khởi động lại. Nếu tạo người dùng lỗi, thông báo nêu công cụ và mã thoát của nó (`useradd failed with exit status N`). Chuyển lỗi không làm việc cài lỗi ("runner-user flip did not happen"); hãy sửa nguyên nhân, kiểm
-   bằng `webkit-runner setup --runner-user --check`, và chạy bước chuyển bằng tay.
+   bằng `webkit-runner setup --runner-user --check`, và chạy bước chuyển bằng tay. Vì `postinst` tự khởi động lại runner
+   (`--no-restart`), nó cũng làm phần việc mà bước kiểm tra sau khởi động lại của `setup` sẽ làm: kiểm tra tiến trình đang chạy
+   (uid của `webkit-runner`, `CapEff` 0, không có nhóm phụ) và nếu sai thì dừng runner và thoát 1.
 4. Khi có attempt đang chạy, drop-in được cài và runner không bị khởi động lại; hãy drain và khởi động lại nó như trong
    ghi chú Phase 2. Kiểm kết quả bằng dòng P13 của sổ tay chạy thử.
 5. **Quay lui:** `webkit-runner setup --runner-user --undo` (drain, `migrate-state --to-root`, gỡ drop-in, file
