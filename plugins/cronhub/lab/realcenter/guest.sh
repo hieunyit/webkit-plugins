@@ -55,6 +55,8 @@ install) # deb or rpm, with the guest's package manager
   case $1 in *.rpm) dnf -y --disablerepo='*' install "$1" 2>&1; echo "package rc=$?";; *) DEBIAN_FRONTEND=noninteractive dpkg -i "$1" 2>&1; echo "package rc=$?";; esac;;
 enroll) # token on stdin
   umask 077; cat > /run/lab-token; webkit-runner enroll --config $CFG --token-file /run/lab-token 2>&1; echo "enroll rc=$?"; rm -f /run/lab-token;;
+fresh-mark) install -m 0644 -o root -g root /etc/machine-id /etc/webkit-runner/fresh-install;;   # what the one-line installer leaves on a new host
+fresh-state) echo "p2=$([ -e $UNITD/10-catalog-launcher.conf ] && echo yes || echo no) p3=$([ -e $UNITD/20-runner-user.conf ] && echo yes || echo no) marker=$([ -e /etc/webkit-runner/fresh-install ] && echo yes || echo no) active=$(systemctl is-active webkit-runner.service)";;
 start) systemctl enable --now webkit-runner.service 2>&1;;
 phase2) webkit-runner setup --catalog-launcher --config $CFG 2>&1; echo "phase2 rc=$?"; systemctl restart webkit-runner.service;;
 undo) webkit-runner setup --runner-user --undo --config $CFG 2>&1; echo "undo rc=$?";;

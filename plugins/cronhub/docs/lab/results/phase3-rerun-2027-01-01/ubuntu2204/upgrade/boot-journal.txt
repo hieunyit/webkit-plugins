@@ -1,0 +1,976 @@
+[    0.000000] ubuntu2204 kernel: Linux version 5.15.0-208-generic (buildd@lcy02-amd64-015) (gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38) #218-Ubuntu SMP Wed Dec 2 18:48:38 UTC 2026 (Ubuntu 5.15.0-208.218-generic 5.15.225)
+[    0.000000] ubuntu2204 kernel: Command line: BOOT_IMAGE=/boot/vmlinuz-5.15.0-208-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+[    0.000000] ubuntu2204 kernel: KERNEL supported cpus:
+[    0.000000] ubuntu2204 kernel:   Intel GenuineIntel
+[    0.000000] ubuntu2204 kernel:   AMD AuthenticAMD
+[    0.000000] ubuntu2204 kernel:   Hygon HygonGenuine
+[    0.000000] ubuntu2204 kernel:   Centaur CentaurHauls
+[    0.000000] ubuntu2204 kernel:   zhaoxin   Shanghai  
+[    0.000000] ubuntu2204 kernel: BIOS-provided physical RAM map:
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x0000000000100000-0x00000000bffd9fff] usable
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x00000000bffda000-0x00000000bfffffff] reserved
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+[    0.000000] ubuntu2204 kernel: BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] ubuntu2204 kernel: NX (Execute Disable) protection: active
+[    0.000000] ubuntu2204 kernel: SMBIOS 3.0.0 present.
+[    0.000000] ubuntu2204 kernel: DMI: QEMU Ubuntu 24.04 PC v2 (i440FX + PIIX, arch_caps fix, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] ubuntu2204 kernel: tsc: Fast TSC calibration using PIT
+[    0.000000] ubuntu2204 kernel: tsc: Detected 2300.025 MHz processor
+[    0.010480] ubuntu2204 kernel: e820: update [mem 0x00000000-0x00000fff] usable ==> reserved
+[    0.010797] ubuntu2204 kernel: e820: remove [mem 0x000a0000-0x000fffff] usable
+[    0.011087] ubuntu2204 kernel: last_pfn = 0xbffda max_arch_pfn = 0x10000000000
+[    0.012108] ubuntu2204 kernel: x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.029404] ubuntu2204 kernel: found SMP MP-table at [mem 0x000f5470-0x000f547f]
+[    0.031189] ubuntu2204 kernel: Using GB pages for direct mapping
+[    0.035305] ubuntu2204 kernel: RAMDISK: [mem 0x33f6b000-0x35facfff]
+[    0.035839] ubuntu2204 kernel: ACPI: Early table checksum verification disabled
+[    0.036325] ubuntu2204 kernel: ACPI: RSDP 0x00000000000F5280 000014 (v00 BOCHS )
+[    0.036716] ubuntu2204 kernel: ACPI: RSDT 0x00000000BFFE1CB9 000034 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.037500] ubuntu2204 kernel: ACPI: FACP 0x00000000BFFE1B65 000074 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.038310] ubuntu2204 kernel: ACPI: DSDT 0x00000000BFFE0040 001B25 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.038420] ubuntu2204 kernel: ACPI: FACS 0x00000000BFFE0000 000040
+[    0.038496] ubuntu2204 kernel: ACPI: APIC 0x00000000BFFE1BD9 000080 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.038537] ubuntu2204 kernel: ACPI: HPET 0x00000000BFFE1C59 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.038571] ubuntu2204 kernel: ACPI: WAET 0x00000000BFFE1C91 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.038703] ubuntu2204 kernel: ACPI: Reserving FACP table memory at [mem 0xbffe1b65-0xbffe1bd8]
+[    0.038737] ubuntu2204 kernel: ACPI: Reserving DSDT table memory at [mem 0xbffe0040-0xbffe1b64]
+[    0.038750] ubuntu2204 kernel: ACPI: Reserving FACS table memory at [mem 0xbffe0000-0xbffe003f]
+[    0.038761] ubuntu2204 kernel: ACPI: Reserving APIC table memory at [mem 0xbffe1bd9-0xbffe1c58]
+[    0.038770] ubuntu2204 kernel: ACPI: Reserving HPET table memory at [mem 0xbffe1c59-0xbffe1c90]
+[    0.038778] ubuntu2204 kernel: ACPI: Reserving WAET table memory at [mem 0xbffe1c91-0xbffe1cb8]
+[    0.041345] ubuntu2204 kernel: No NUMA configuration found
+[    0.041386] ubuntu2204 kernel: Faking a node at [mem 0x0000000000000000-0x00000000bffd9fff]
+[    0.042200] ubuntu2204 kernel: NODE_DATA(0) allocated [mem 0xbffb0000-0xbffd9fff]
+[    0.094770] ubuntu2204 kernel: Zone ranges:
+[    0.094885] ubuntu2204 kernel:   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.094997] ubuntu2204 kernel:   DMA32    [mem 0x0000000001000000-0x00000000bffd9fff]
+[    0.095017] ubuntu2204 kernel:   Normal   empty
+[    0.095038] ubuntu2204 kernel:   Device   empty
+[    0.095054] ubuntu2204 kernel: Movable zone start for each node
+[    0.095088] ubuntu2204 kernel: Early memory node ranges
+[    0.095116] ubuntu2204 kernel:   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.095250] ubuntu2204 kernel:   node   0: [mem 0x0000000000100000-0x00000000bffd9fff]
+[    0.095449] ubuntu2204 kernel: Initmem setup node 0 [mem 0x0000000000001000-0x00000000bffd9fff]
+[    0.096713] ubuntu2204 kernel: On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.097093] ubuntu2204 kernel: On node 0, zone DMA: 97 pages in unavailable ranges
+[    0.127584] ubuntu2204 kernel: On node 0, zone DMA32: 38 pages in unavailable ranges
+[    0.128533] ubuntu2204 kernel: ACPI: PM-Timer IO Port: 0x608
+[    0.129205] ubuntu2204 kernel: ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.129771] ubuntu2204 kernel: IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.129905] ubuntu2204 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.130201] ubuntu2204 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+[    0.130241] ubuntu2204 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[    0.130347] ubuntu2204 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+[    0.130361] ubuntu2204 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+[    0.130561] ubuntu2204 kernel: ACPI: Using ACPI (MADT) for SMP configuration information
+[    0.130651] ubuntu2204 kernel: ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.131008] ubuntu2204 kernel: smpboot: Allowing 2 CPUs, 0 hotplug CPUs
+[    0.132167] ubuntu2204 kernel: PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.132246] ubuntu2204 kernel: PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+[    0.132373] ubuntu2204 kernel: [mem 0xc0000000-0xfffbffff] available for PCI devices
+[    0.132414] ubuntu2204 kernel: Booting paravirtualized kernel on bare hardware
+[    0.132869] ubuntu2204 kernel: clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645519600211568 ns
+[    0.133487] ubuntu2204 kernel: setup_percpu: NR_CPUS:8192 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+[    0.165391] ubuntu2204 kernel: percpu: Embedded 62 pages/cpu s217088 r8192 d28672 u1048576
+[    0.165983] ubuntu2204 kernel: pcpu-alloc: s217088 r8192 d28672 u1048576 alloc=1*2097152
+[    0.166084] ubuntu2204 kernel: pcpu-alloc: [0] 0 1 
+[    0.167888] ubuntu2204 kernel: Built 1 zonelists, mobility grouping on.  Total pages: 773850
+[    0.167928] ubuntu2204 kernel: Policy zone: DMA32
+[    0.168108] ubuntu2204 kernel: Kernel command line: BOOT_IMAGE=/boot/vmlinuz-5.15.0-208-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+[    0.174821] ubuntu2204 kernel: Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.177960] ubuntu2204 kernel: Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.180229] ubuntu2204 kernel: mem auto-init: stack:off, heap alloc:on, heap free:off
+[    0.203042] ubuntu2204 kernel: Memory: 2996872K/3145184K available (16393K kernel code, 4404K rwdata, 11016K rodata, 3300K init, 18760K bss, 148108K reserved, 0K cma-reserved)
+[    0.210462] ubuntu2204 kernel: SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.213442] ubuntu2204 kernel: ftrace: allocating 50966 entries in 200 pages
+[    0.290205] ubuntu2204 kernel: ftrace: allocated 200 pages with 3 groups
+[    0.300341] ubuntu2204 kernel: rcu: Hierarchical RCU implementation.
+[    0.300431] ubuntu2204 kernel: rcu:         RCU restricting CPUs from NR_CPUS=8192 to nr_cpu_ids=2.
+[    0.300536] ubuntu2204 kernel:         Rude variant of Tasks RCU enabled.
+[    0.300547] ubuntu2204 kernel:         Tracing variant of Tasks RCU enabled.
+[    0.300700] ubuntu2204 kernel: rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.300740] ubuntu2204 kernel: rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.328892] ubuntu2204 kernel: NR_IRQS: 524544, nr_irqs: 440, preallocated irqs: 16
+[    0.338576] ubuntu2204 kernel: random: crng init done
+[    0.346275] ubuntu2204 kernel: Console: colour VGA+ 80x25
+[    0.351216] ubuntu2204 kernel: printk: console [tty1] enabled
+[    0.358486] ubuntu2204 kernel: printk: console [ttyS0] enabled
+[    0.359978] ubuntu2204 kernel: ACPI: Core revision 20210730
+[    0.366079] ubuntu2204 kernel: clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+[    0.368402] ubuntu2204 kernel: APIC: Switch to symmetric I/O mode setup
+[    0.375854] ubuntu2204 kernel: ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.395833] ubuntu2204 kernel: tsc: Marking TSC unstable due to TSCs unsynchronized
+[    0.396577] ubuntu2204 kernel: Calibrating delay loop (skipped), value calculated using timer frequency.. 4600.05 BogoMIPS (lpj=9200100)
+[    0.398454] ubuntu2204 kernel: x86/cpu: User Mode Instruction Prevention (UMIP) activated
+[    0.409273] ubuntu2204 kernel: Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+[    0.409614] ubuntu2204 kernel: Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+[    0.411012] ubuntu2204 kernel: Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.411680] ubuntu2204 kernel: Spectre V2 : Mitigation: Retpolines
+[    0.412195] ubuntu2204 kernel: Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+[    0.412536] ubuntu2204 kernel: Speculative Store Bypass: Vulnerable
+[    0.414325] ubuntu2204 kernel: x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+[    0.420385] ubuntu2204 kernel: x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+[    0.420563] ubuntu2204 kernel: x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+[    0.420694] ubuntu2204 kernel: x86/fpu: Supporting XSAVE feature 0x008: 'MPX bounds registers'
+[    0.420803] ubuntu2204 kernel: x86/fpu: Supporting XSAVE feature 0x010: 'MPX CSR'
+[    0.420936] ubuntu2204 kernel: x86/fpu: Supporting XSAVE feature 0x200: 'Protection Keys User registers'
+[    0.421239] ubuntu2204 kernel: x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+[    0.421468] ubuntu2204 kernel: x86/fpu: xstate_offset[3]:  960, xstate_sizes[3]:   64
+[    0.421562] ubuntu2204 kernel: x86/fpu: xstate_offset[4]: 1024, xstate_sizes[4]:   64
+[    0.421675] ubuntu2204 kernel: x86/fpu: xstate_offset[9]: 2688, xstate_sizes[9]:    8
+[    0.421786] ubuntu2204 kernel: x86/fpu: Enabled xstate features 0x21f, context size is 2696 bytes, using 'standard' format.
+[    0.576040] ubuntu2204 kernel: Freeing SMP alternatives memory: 44K
+[    0.577099] ubuntu2204 kernel: pid_max: default: 32768 minimum: 301
+[    0.582253] ubuntu2204 kernel: LSM: Security Framework initializing
+[    0.584564] ubuntu2204 kernel: landlock: Up and running.
+[    0.584717] ubuntu2204 kernel: Yama: becoming mindful.
+[    0.590723] ubuntu2204 kernel: AppArmor: AppArmor initialized
+[    0.595479] ubuntu2204 kernel: Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.595875] ubuntu2204 kernel: Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.739383] ubuntu2204 kernel: smpboot: CPU0: AMD QEMU TCG CPU version 2.5+ (family: 0x6, model: 0x6, stepping: 0x3)
+[    0.746837] ubuntu2204 kernel: Performance Events: PMU not available due to virtualization, using software events only.
+[    0.748906] ubuntu2204 kernel: signal: max sigframe size: 3632
+[    0.750883] ubuntu2204 kernel: rcu: Hierarchical SRCU implementation.
+[    0.760653] ubuntu2204 kernel: NMI watchdog: Perf NMI watchdog permanently disabled
+[    0.765312] ubuntu2204 kernel: smp: Bringing up secondary CPUs ...
+[    0.772686] ubuntu2204 kernel: x86: Booting SMP configuration:
+[    0.772867] ubuntu2204 kernel: .... node  #0, CPUs:      #1
+[    0.873525] ubuntu2204 kernel: smp: Brought up 1 node, 2 CPUs
+[    0.874056] ubuntu2204 kernel: smpboot: Max logical packages: 1
+[    0.874278] ubuntu2204 kernel: smpboot: Total of 2 processors activated (9205.60 BogoMIPS)
+[    0.896465] ubuntu2204 kernel: devtmpfs: initialized
+[    0.899878] ubuntu2204 kernel: x86/mm: Memory block size: 128MB
+[    0.908887] ubuntu2204 kernel: clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.909914] ubuntu2204 kernel: futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.914220] ubuntu2204 kernel: pinctrl core: initialized pinctrl subsystem
+[    0.921772] ubuntu2204 kernel: PM: RTC time: 02:53:30, date: 2027-01-01
+[    0.930423] ubuntu2204 kernel: NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.934478] ubuntu2204 kernel: DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[    0.935582] ubuntu2204 kernel: DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.936652] ubuntu2204 kernel: DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.937001] ubuntu2204 kernel: audit: initializing netlink subsys (disabled)
+[    0.937548] ubuntu2204 kernel: audit: type=2000 audit(1798772009.564:1): state=initialized audit_enabled=0 res=1
+[    0.943213] ubuntu2204 kernel: thermal_sys: Registered thermal governor 'fair_share'
+[    0.943257] ubuntu2204 kernel: thermal_sys: Registered thermal governor 'bang_bang'
+[    0.943479] ubuntu2204 kernel: thermal_sys: Registered thermal governor 'step_wise'
+[    0.943594] ubuntu2204 kernel: thermal_sys: Registered thermal governor 'user_space'
+[    0.943677] ubuntu2204 kernel: thermal_sys: Registered thermal governor 'power_allocator'
+[    0.944991] ubuntu2204 kernel: cpuidle: using governor ladder
+[    0.944991] ubuntu2204 kernel: cpuidle: using governor menu
+[    0.949027] ubuntu2204 kernel: ACPI: bus type PCI registered
+[    0.949307] ubuntu2204 kernel: acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+[    0.952506] ubuntu2204 kernel: PCI: Using configuration type 1 for base access
+[    0.956313] ubuntu2204 kernel: mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.956513] ubuntu2204 kernel: mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.956672] ubuntu2204 kernel: mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.956804] ubuntu2204 kernel: mtrr: probably your BIOS does not setup all CPUs.
+[    0.956926] ubuntu2204 kernel: mtrr: corrected configuration.
+[    0.972979] ubuntu2204 kernel: kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[    0.977066] ubuntu2204 kernel: HugeTLB registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.977239] ubuntu2204 kernel: HugeTLB registered 2.00 MiB page size, pre-allocated 0 pages
+[    1.014208] ubuntu2204 kernel: ACPI: Added _OSI(Module Device)
+[    1.014402] ubuntu2204 kernel: ACPI: Added _OSI(Processor Device)
+[    1.014477] ubuntu2204 kernel: ACPI: Added _OSI(Processor Aggregator Device)
+[    1.014686] ubuntu2204 kernel: ACPI: Added _OSI(Linux-Dell-Video)
+[    1.014800] ubuntu2204 kernel: ACPI: Added _OSI(Linux-Lenovo-NV-HDMI-Audio)
+[    1.014900] ubuntu2204 kernel: ACPI: Added _OSI(Linux-HPI-Hybrid-Graphics)
+[    1.034942] ubuntu2204 kernel: ACPI: 1 ACPI AML tables successfully acquired and loaded
+[    1.061673] ubuntu2204 kernel: ACPI: Interpreter enabled
+[    1.062761] ubuntu2204 kernel: ACPI: PM: (supports S0 S3 S4 S5)
+[    1.062891] ubuntu2204 kernel: ACPI: Using IOAPIC for interrupt routing
+[    1.063491] ubuntu2204 kernel: PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    1.063658] ubuntu2204 kernel: PCI: Using E820 reservations for host bridge windows
+[    1.065490] ubuntu2204 kernel: ACPI: Enabled 2 GPEs in block 00 to 0F
+[    1.100863] ubuntu2204 kernel: ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+[    1.101805] ubuntu2204 kernel: acpi PNP0A03:00: _OSC: OS supports [ASPM ClockPM Segments MSI EDR HPX-Type3]
+[    1.102679] ubuntu2204 kernel: acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended PCI configuration space under this bridge.
+[    1.108503] ubuntu2204 kernel: acpiphp: Slot [3] registered
+[    1.108776] ubuntu2204 kernel: acpiphp: Slot [4] registered
+[    1.108935] ubuntu2204 kernel: acpiphp: Slot [5] registered
+[    1.109201] ubuntu2204 kernel: acpiphp: Slot [6] registered
+[    1.109378] ubuntu2204 kernel: acpiphp: Slot [7] registered
+[    1.109539] ubuntu2204 kernel: acpiphp: Slot [8] registered
+[    1.109672] ubuntu2204 kernel: acpiphp: Slot [9] registered
+[    1.109801] ubuntu2204 kernel: acpiphp: Slot [10] registered
+[    1.109946] ubuntu2204 kernel: acpiphp: Slot [11] registered
+[    1.110078] ubuntu2204 kernel: acpiphp: Slot [12] registered
+[    1.110212] ubuntu2204 kernel: acpiphp: Slot [13] registered
+[    1.110364] ubuntu2204 kernel: acpiphp: Slot [14] registered
+[    1.110503] ubuntu2204 kernel: acpiphp: Slot [15] registered
+[    1.110631] ubuntu2204 kernel: acpiphp: Slot [16] registered
+[    1.110769] ubuntu2204 kernel: acpiphp: Slot [17] registered
+[    1.110899] ubuntu2204 kernel: acpiphp: Slot [18] registered
+[    1.111025] ubuntu2204 kernel: acpiphp: Slot [19] registered
+[    1.111154] ubuntu2204 kernel: acpiphp: Slot [20] registered
+[    1.111301] ubuntu2204 kernel: acpiphp: Slot [21] registered
+[    1.111459] ubuntu2204 kernel: acpiphp: Slot [22] registered
+[    1.111589] ubuntu2204 kernel: acpiphp: Slot [23] registered
+[    1.111729] ubuntu2204 kernel: acpiphp: Slot [24] registered
+[    1.111858] ubuntu2204 kernel: acpiphp: Slot [25] registered
+[    1.112003] ubuntu2204 kernel: acpiphp: Slot [26] registered
+[    1.112223] ubuntu2204 kernel: acpiphp: Slot [27] registered
+[    1.112386] ubuntu2204 kernel: acpiphp: Slot [28] registered
+[    1.112524] ubuntu2204 kernel: acpiphp: Slot [29] registered
+[    1.112667] ubuntu2204 kernel: acpiphp: Slot [30] registered
+[    1.112797] ubuntu2204 kernel: acpiphp: Slot [31] registered
+[    1.113162] ubuntu2204 kernel: PCI host bridge to bus 0000:00
+[    1.113432] ubuntu2204 kernel: pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+[    1.113686] ubuntu2204 kernel: pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+[    1.113779] ubuntu2204 kernel: pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+[    1.113938] ubuntu2204 kernel: pci_bus 0000:00: root bus resource [mem 0xc0000000-0xfebfffff window]
+[    1.114048] ubuntu2204 kernel: pci_bus 0000:00: root bus resource [mem 0x100000000-0x17fffffff window]
+[    1.114279] ubuntu2204 kernel: pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.116144] ubuntu2204 kernel: pci 0000:00:00.0: [8086:1237] type 00 class 0x060000
+[    1.121002] ubuntu2204 kernel: pci 0000:00:01.0: [8086:7000] type 00 class 0x060100
+[    1.122562] ubuntu2204 kernel: pci 0000:00:01.1: [8086:7010] type 00 class 0x010180
+[    1.123512] ubuntu2204 kernel: pci 0000:00:01.1: reg 0x20: [io  0xc120-0xc12f]
+[    1.123716] ubuntu2204 kernel: pci 0000:00:01.1: legacy IDE quirk: reg 0x10: [io  0x01f0-0x01f7]
+[    1.123837] ubuntu2204 kernel: pci 0000:00:01.1: legacy IDE quirk: reg 0x14: [io  0x03f6]
+[    1.123946] ubuntu2204 kernel: pci 0000:00:01.1: legacy IDE quirk: reg 0x18: [io  0x0170-0x0177]
+[    1.124049] ubuntu2204 kernel: pci 0000:00:01.1: legacy IDE quirk: reg 0x1c: [io  0x0376]
+[    1.125598] ubuntu2204 kernel: pci 0000:00:01.3: [8086:7113] type 00 class 0x068000
+[    1.126071] ubuntu2204 kernel: pci 0000:00:01.3: quirk: [io  0x0600-0x063f] claimed by PIIX4 ACPI
+[    1.126225] ubuntu2204 kernel: pci 0000:00:01.3: quirk: [io  0x0700-0x070f] claimed by PIIX4 SMB
+[    1.127563] ubuntu2204 kernel: pci 0000:00:02.0: [1234:1111] type 00 class 0x030000
+[    1.128586] ubuntu2204 kernel: pci 0000:00:02.0: reg 0x10: [mem 0xfd000000-0xfdffffff pref]
+[    1.128822] ubuntu2204 kernel: pci 0000:00:02.0: reg 0x18: [mem 0xfeb90000-0xfeb90fff]
+[    1.129000] ubuntu2204 kernel: pci 0000:00:02.0: reg 0x30: [mem 0xfeb80000-0xfeb8ffff pref]
+[    1.129427] ubuntu2204 kernel: pci 0000:00:02.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+[    1.130963] ubuntu2204 kernel: pci 0000:00:03.0: [1af4:1000] type 00 class 0x020000
+[    1.132099] ubuntu2204 kernel: pci 0000:00:03.0: reg 0x10: [io  0xc100-0xc11f]
+[    1.132342] ubuntu2204 kernel: pci 0000:00:03.0: reg 0x20: [mem 0xfe000000-0xfe003fff 64bit pref]
+[    1.132504] ubuntu2204 kernel: pci 0000:00:03.0: reg 0x30: [mem 0xfeb00000-0xfeb7ffff pref]
+[    1.141857] ubuntu2204 kernel: pci 0000:00:04.0: [1af4:1001] type 00 class 0x010000
+[    1.143101] ubuntu2204 kernel: pci 0000:00:04.0: reg 0x10: [io  0xc000-0xc07f]
+[    1.143257] ubuntu2204 kernel: pci 0000:00:04.0: reg 0x14: [mem 0xfeb91000-0xfeb91fff]
+[    1.143354] ubuntu2204 kernel: pci 0000:00:04.0: reg 0x20: [mem 0xfe004000-0xfe007fff 64bit pref]
+[    1.150800] ubuntu2204 kernel: pci 0000:00:05.0: [1af4:1001] type 00 class 0x010000
+[    1.152157] ubuntu2204 kernel: pci 0000:00:05.0: reg 0x10: [io  0xc080-0xc0ff]
+[    1.152336] ubuntu2204 kernel: pci 0000:00:05.0: reg 0x14: [mem 0xfeb92000-0xfeb92fff]
+[    1.152435] ubuntu2204 kernel: pci 0000:00:05.0: reg 0x20: [mem 0xfe008000-0xfe00bfff 64bit pref]
+[    1.162831] ubuntu2204 kernel: ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+[    1.163797] ubuntu2204 kernel: ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+[    1.164842] ubuntu2204 kernel: ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+[    1.165671] ubuntu2204 kernel: ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+[    1.166034] ubuntu2204 kernel: ACPI: PCI: Interrupt link LNKS configured for IRQ 9
+[    1.175286] ubuntu2204 kernel: iommu: Default domain type: Translated 
+[    1.175498] ubuntu2204 kernel: iommu: DMA domain TLB invalidation policy: lazy mode 
+[    1.179266] ubuntu2204 kernel: SCSI subsystem initialized
+[    1.180755] ubuntu2204 kernel: libata version 3.00 loaded.
+[    1.184654] ubuntu2204 kernel: pci 0000:00:02.0: vgaarb: setting as boot VGA device
+[    1.184959] ubuntu2204 kernel: pci 0000:00:02.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+[    1.185227] ubuntu2204 kernel: pci 0000:00:02.0: vgaarb: bridge control possible
+[    1.185493] ubuntu2204 kernel: vgaarb: loaded
+[    1.186560] ubuntu2204 kernel: ACPI: bus type USB registered
+[    1.187258] ubuntu2204 kernel: usbcore: registered new interface driver usbfs
+[    1.188524] ubuntu2204 kernel: usbcore: registered new interface driver hub
+[    1.188844] ubuntu2204 kernel: usbcore: registered new device driver usb
+[    1.189497] ubuntu2204 kernel: pps_core: LinuxPPS API ver. 1 registered
+[    1.189599] ubuntu2204 kernel: pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.189778] ubuntu2204 kernel: PTP clock support registered
+[    1.190220] ubuntu2204 kernel: EDAC MC: Ver: 3.0.0
+[    1.205130] ubuntu2204 kernel: NetLabel: Initializing
+[    1.205266] ubuntu2204 kernel: NetLabel:  domain hash size = 128
+[    1.205374] ubuntu2204 kernel: NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    1.206468] ubuntu2204 kernel: NetLabel:  unlabeled traffic allowed by default
+[    1.207905] ubuntu2204 kernel: PCI: Using ACPI for IRQ routing
+[    1.208269] ubuntu2204 kernel: PCI: pci_cache_line_size set to 64 bytes
+[    1.208804] ubuntu2204 kernel: e820: reserve RAM buffer [mem 0x0009fc00-0x0009ffff]
+[    1.208958] ubuntu2204 kernel: e820: reserve RAM buffer [mem 0xbffda000-0xbfffffff]
+[    1.209603] ubuntu2204 kernel: hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+[    1.209603] ubuntu2204 kernel: hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+[    1.217107] ubuntu2204 kernel: clocksource: Switched to clocksource hpet
+[    1.304865] ubuntu2204 kernel: VFS: Disk quotas dquot_6.6.0
+[    1.305426] ubuntu2204 kernel: VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    1.310314] ubuntu2204 kernel: AppArmor: AppArmor Filesystem Enabled
+[    1.311142] ubuntu2204 kernel: pnp: PnP ACPI init
+[    1.314967] ubuntu2204 kernel: pnp 00:02: [dma 2]
+[    1.318634] ubuntu2204 kernel: pnp: PnP ACPI: found 6 devices
+[    1.342052] ubuntu2204 kernel: clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[    1.343382] ubuntu2204 kernel: NET: Registered PF_INET protocol family
+[    1.345518] ubuntu2204 kernel: IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    1.358330] ubuntu2204 kernel: tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    1.358987] ubuntu2204 kernel: Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    1.359224] ubuntu2204 kernel: TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    1.359224] ubuntu2204 kernel: TCP bind hash table entries: 32768 (order: 7, 524288 bytes, linear)
+[    1.359224] ubuntu2204 kernel: TCP: Hash tables configured (established 32768 bind 32768)
+[    1.359224] ubuntu2204 kernel: MPTCP token hash table entries: 4096 (order: 5, 98304 bytes, linear)
+[    1.359224] ubuntu2204 kernel: UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    1.359224] ubuntu2204 kernel: UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    1.365510] ubuntu2204 kernel: NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    1.365975] ubuntu2204 kernel: NET: Registered PF_XDP protocol family
+[    1.366874] ubuntu2204 kernel: pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+[    1.367037] ubuntu2204 kernel: pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+[    1.367125] ubuntu2204 kernel: pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+[    1.367830] ubuntu2204 kernel: pci_bus 0000:00: resource 7 [mem 0xc0000000-0xfebfffff window]
+[    1.367942] ubuntu2204 kernel: pci_bus 0000:00: resource 8 [mem 0x100000000-0x17fffffff window]
+[    1.368597] ubuntu2204 kernel: pci 0000:00:01.0: PIIX3: Enabling Passive Release
+[    1.368836] ubuntu2204 kernel: pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+[    1.368979] ubuntu2204 kernel: pci 0000:00:01.0: Activating ISA DMA hang workarounds
+[    1.369110] ubuntu2204 kernel: PCI: CLS 0 bytes, default 64
+[    1.374359] ubuntu2204 kernel: Trying to unpack rootfs image as initramfs...
+[    1.377435] ubuntu2204 kernel: Initialise system trusted keyrings
+[    1.380318] ubuntu2204 kernel: Key type blacklist registered
+[    1.381651] ubuntu2204 kernel: workingset: timestamp_bits=36 max_order=20 bucket_order=0
+[    1.389880] ubuntu2204 kernel: zbud: loaded
+[    1.393226] ubuntu2204 kernel: squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    1.395384] ubuntu2204 kernel: fuse: init (API version 7.34)
+[    1.400010] ubuntu2204 kernel: integrity: Platform Keyring initialized
+[    1.426348] ubuntu2204 kernel: Key type asymmetric registered
+[    1.426623] ubuntu2204 kernel: Asymmetric key parser 'x509' registered
+[    1.427590] ubuntu2204 kernel: Block layer SCSI generic (bsg) driver version 0.4 loaded (major 243)
+[    1.428870] ubuntu2204 kernel: io scheduler mq-deadline registered
+[    1.432093] ubuntu2204 kernel: shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+[    1.436455] ubuntu2204 kernel: input: Power Button as /devices/LNXSYSTM:00/LNXPWRBN:00/input/input0
+[    1.441111] ubuntu2204 kernel: ACPI: button: Power Button [PWRF]
+[    1.658997] ubuntu2204 kernel: ACPI: \_SB_.LNKC: Enabled at IRQ 11
+[    1.847781] ubuntu2204 kernel: ACPI: \_SB_.LNKD: Enabled at IRQ 10
+[    2.048388] ubuntu2204 kernel: ACPI: \_SB_.LNKA: Enabled at IRQ 10
+[    2.051025] ubuntu2204 kernel: Serial: 8250/16550 driver, 32 ports, IRQ sharing enabled
+[    2.076047] ubuntu2204 kernel: 00:04: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[    2.092940] ubuntu2204 kernel: Linux agpgart interface v0.103
+[    2.116561] ubuntu2204 kernel: loop: module loaded
+[    2.119076] ubuntu2204 kernel: ata_piix 0000:00:01.1: version 2.13
+[    2.126554] ubuntu2204 kernel: scsi host0: ata_piix
+[    2.129421] ubuntu2204 kernel: scsi host1: ata_piix
+[    2.130062] ubuntu2204 kernel: ata1: PATA max MWDMA2 cmd 0x1f0 ctl 0x3f6 bmdma 0xc120 irq 14
+[    2.130257] ubuntu2204 kernel: ata2: PATA max MWDMA2 cmd 0x170 ctl 0x376 bmdma 0xc128 irq 15
+[    2.132800] ubuntu2204 kernel: tun: Universal TUN/TAP device driver, 1.6
+[    2.137029] ubuntu2204 kernel: PPP generic driver version 2.4.2
+[    2.137900] ubuntu2204 kernel: VFIO - User Level meta-driver version: 0.3
+[    2.139884] ubuntu2204 kernel: ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    2.140161] ubuntu2204 kernel: ehci-pci: EHCI PCI platform driver
+[    2.140396] ubuntu2204 kernel: ehci-platform: EHCI generic platform driver
+[    2.140541] ubuntu2204 kernel: ohci_hcd: USB 1.1 'Open' Host Controller (OHCI) Driver
+[    2.140775] ubuntu2204 kernel: ohci-pci: OHCI PCI platform driver
+[    2.141060] ubuntu2204 kernel: ohci-platform: OHCI generic platform driver
+[    2.141261] ubuntu2204 kernel: uhci_hcd: USB Universal Host Controller Interface driver
+[    2.142461] ubuntu2204 kernel: i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+[    2.146076] ubuntu2204 kernel: serio: i8042 KBD port at 0x60,0x64 irq 1
+[    2.146391] ubuntu2204 kernel: serio: i8042 AUX port at 0x60,0x64 irq 12
+[    2.148261] ubuntu2204 kernel: mousedev: PS/2 mouse device common for all mice
+[    2.151182] ubuntu2204 kernel: input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+[    2.153431] ubuntu2204 kernel: rtc_cmos 00:05: RTC can wake from S4
+[    2.156950] ubuntu2204 kernel: rtc_cmos 00:05: registered as rtc0
+[    2.157574] ubuntu2204 kernel: rtc_cmos 00:05: setting system clock to 2027-01-01T02:53:31 UTC (1798772011)
+[    2.158567] ubuntu2204 kernel: rtc_cmos 00:05: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+[    2.158866] ubuntu2204 kernel: i2c_dev: i2c /dev entries driver
+[    2.159468] ubuntu2204 kernel: device-mapper: core: CONFIG_IMA_DISABLE_HTABLE is disabled. Duplicate IMA measurements will not be recorded in the IMA log.
+[    2.159988] ubuntu2204 kernel: device-mapper: uevent: version 1.0.3
+[    2.160841] ubuntu2204 kernel: device-mapper: ioctl: 4.45.0-ioctl (2021-03-22) initialised: dm-devel@redhat.com
+[    2.161654] ubuntu2204 kernel: ledtrig-cpu: registered to indicate activity on CPUs
+[    2.162870] ubuntu2204 kernel: drop_monitor: Initializing network drop monitor service
+[    2.164450] ubuntu2204 kernel: NET: Registered PF_INET6 protocol family
+[    2.302406] ubuntu2204 kernel: ata2.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+[    2.313377] ubuntu2204 kernel: scsi 1:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 5
+[    2.346519] ubuntu2204 kernel: sr 1:0:0:0: [sr0] scsi3-mmc drive: 4x/4x cd/rw xa/form2 tray
+[    2.512755] ubuntu2204 kernel: cdrom: Uniform CD-ROM driver Revision: 3.20
+[    2.623522] ubuntu2204 kernel: sr 1:0:0:0: Attached scsi CD-ROM sr0
+[    2.626133] ubuntu2204 kernel: sr 1:0:0:0: Attached scsi generic sg0 type 5
+[    2.931118] ubuntu2204 kernel: Freeing initrd memory: 33032K
+[    3.314932] ubuntu2204 kernel: Segment Routing with IPv6
+[    3.315627] ubuntu2204 kernel: In-situ OAM (IOAM) with IPv6
+[    3.316267] ubuntu2204 kernel: NET: Registered PF_PACKET protocol family
+[    3.317601] ubuntu2204 kernel: Key type dns_resolver registered
+[    3.321488] ubuntu2204 kernel: IPI shorthand broadcast: enabled
+[    3.323738] ubuntu2204 kernel: registered taskstats version 1
+[    3.325418] ubuntu2204 kernel: Loading compiled-in X.509 certificates
+[    3.336901] ubuntu2204 kernel: Loaded X.509 cert 'Build time autogenerated kernel key: 625aabd40621228b25784e6cdca10c93975da707'
+[    3.338838] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Live Patch Signing 2025 Kmod: d541cef61dc7e793b7eb7e899970a2eef0b5dc8c'
+[    3.340351] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Live Patch Signing: 14df34d1a87cf37625abec039ef2bf521249b969'
+[    3.341757] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Kernel Module Signing 2025 Kmod: 4627603d2357a2a3f81006370894c221175893e9'
+[    3.343106] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Kernel Module Signing: 88f752e560a1e0737e31163a466ad7b70a850c19'
+[    3.343690] ubuntu2204 kernel: blacklist: Loading compiled-in revocation X.509 certificates
+[    3.344990] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing: 61482aa2830d0ab2ad5af10b7250da9033ddcef0'
+[    3.345381] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2017): 242ade75ac4a15e50d50c84b0d45ff3eae707a03'
+[    3.345607] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (ESM 2018): 365188c1d374d6b07c3c8f240f8ef722433d6a8b'
+[    3.345936] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2019): c0746fd6c5da3ae827864651ad66ae47fe24b3e8'
+[    3.346295] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v1): a8d54bbb3825cfb94fa13c9f8a594a195c107b8d'
+[    3.346511] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v2): 4cf046892d6fd3c9a5b03f98d845f90851dc6a8c'
+[    3.346750] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v3): 100437bb6de6e469b581e61cd66bce3ef4ed53af'
+[    3.346969] ubuntu2204 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (Ubuntu Core 2019): c1d57b8f6b743f23ee41f4f7ee292f06eecadfb9'
+[    3.349847] ubuntu2204 kernel: zswap: loaded using pool lzo/zbud
+[    3.354803] ubuntu2204 kernel: Key type .fscrypt registered
+[    3.354927] ubuntu2204 kernel: Key type fscrypt-provisioning registered
+[    3.447033] ubuntu2204 kernel: Key type encrypted registered
+[    3.447638] ubuntu2204 kernel: AppArmor: AppArmor sha1 policy hashing enabled
+[    3.448277] ubuntu2204 kernel: ima: No TPM chip found, activating TPM-bypass!
+[    3.448497] ubuntu2204 kernel: Loading compiled-in module X.509 certificates
+[    3.449981] ubuntu2204 kernel: Loaded X.509 cert 'Build time autogenerated kernel key: 625aabd40621228b25784e6cdca10c93975da707'
+[    3.450206] ubuntu2204 kernel: ima: Allocated hash algorithm: sha1
+[    3.452305] ubuntu2204 kernel: ima: No architecture policies found
+[    3.452983] ubuntu2204 kernel: evm: Initialising EVM extended attributes:
+[    3.453123] ubuntu2204 kernel: evm: security.selinux
+[    3.453232] ubuntu2204 kernel: evm: security.SMACK64
+[    3.453315] ubuntu2204 kernel: evm: security.SMACK64EXEC
+[    3.453372] ubuntu2204 kernel: evm: security.SMACK64TRANSMUTE
+[    3.453433] ubuntu2204 kernel: evm: security.SMACK64MMAP
+[    3.453489] ubuntu2204 kernel: evm: security.apparmor
+[    3.453543] ubuntu2204 kernel: evm: security.ima
+[    3.453591] ubuntu2204 kernel: evm: security.capability
+[    3.453655] ubuntu2204 kernel: evm: HMAC attrs: 0x1
+[    3.456479] ubuntu2204 kernel: PM:   Magic number: 11:590:863
+[    3.462725] ubuntu2204 kernel: RAS: Correctable Errors collector initialized.
+[    3.464349] ubuntu2204 kernel: Unstable clock detected, switching default tracing clock to "global"
+                                  If you want to keep using the local clock, then add:
+                                    "trace_clock=local"
+                                  on the kernel command line
+[    3.465483] ubuntu2204 kernel: clk: Disabling unused clocks
+[    3.503645] ubuntu2204 kernel: Freeing unused decrypted memory: 2036K
+[    3.584103] ubuntu2204 kernel: Freeing unused kernel image (initmem) memory: 3300K
+[    3.584491] ubuntu2204 kernel: Write protecting the kernel read-only data: 30720k
+[    3.587584] ubuntu2204 kernel: Freeing unused kernel image (text/rodata gap) memory: 2036K
+[    3.589064] ubuntu2204 kernel: Freeing unused kernel image (rodata/data gap) memory: 1272K
+[    3.754332] ubuntu2204 kernel: x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[    3.755094] ubuntu2204 kernel: Run /init as init process
+[    3.755792] ubuntu2204 kernel:   with arguments:
+[    3.755843] ubuntu2204 kernel:     /init
+[    3.755862] ubuntu2204 kernel:   with environment:
+[    3.755873] ubuntu2204 kernel:     HOME=/
+[    3.755884] ubuntu2204 kernel:     TERM=linux
+[    5.412746] ubuntu2204 kernel: Floppy drive(s): fd0 is 2.88M AMI BIOS
+[    5.433964] ubuntu2204 kernel: FDC 0 is a S82078B
+[    5.450837] ubuntu2204 kernel: virtio_blk virtio1: [vda] 25165824 512-byte logical blocks (12.9 GB/12.0 GiB)
+[    5.495837] ubuntu2204 kernel:  vda: vda1 vda14 vda15
+[    5.519842] ubuntu2204 kernel: virtio_blk virtio2: [vdb] 732 512-byte logical blocks (375 kB/366 KiB)
+[    5.538004] ubuntu2204 kernel: cryptd: max_cpu_qlen set to 1000
+[    5.592698] ubuntu2204 kernel: AVX2 version of gcm_enc/dec engaged.
+[    5.594033] ubuntu2204 kernel: AES CTR mode by8 optimization enabled
+[    6.206553] ubuntu2204 kernel: virtio_net virtio0 ens3: renamed from eth0
+[    6.488126] ubuntu2204 kernel: input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+[    9.275829] ubuntu2204 kernel: raid6: avx2x4   gen()  3365 MB/s
+[    9.343463] ubuntu2204 kernel: raid6: avx2x4   xor()  1943 MB/s
+[    9.411375] ubuntu2204 kernel: raid6: avx2x2   gen()  3353 MB/s
+[    9.479356] ubuntu2204 kernel: raid6: avx2x2   xor()  1849 MB/s
+[    9.547302] ubuntu2204 kernel: raid6: avx2x1   gen()  3016 MB/s
+[    9.615313] ubuntu2204 kernel: raid6: avx2x1   xor()  1637 MB/s
+[    9.683242] ubuntu2204 kernel: raid6: sse2x4   gen()  1483 MB/s
+[    9.751244] ubuntu2204 kernel: raid6: sse2x4   xor()   921 MB/s
+[    9.819313] ubuntu2204 kernel: raid6: sse2x2   gen()  1495 MB/s
+[    9.887329] ubuntu2204 kernel: raid6: sse2x2   xor()   926 MB/s
+[    9.955341] ubuntu2204 kernel: raid6: sse2x1   gen()  1672 MB/s
+[   10.023370] ubuntu2204 kernel: raid6: sse2x1   xor()   907 MB/s
+[   10.023824] ubuntu2204 kernel: raid6: using algorithm avx2x4 gen() 3365 MB/s
+[   10.024026] ubuntu2204 kernel: raid6: .... xor() 1943 MB/s, rmw enabled
+[   10.024319] ubuntu2204 kernel: raid6: using avx2x2 recovery algorithm
+[   10.031501] ubuntu2204 kernel: xor: automatically using best checksumming function   avx       
+[   10.038097] ubuntu2204 kernel: async_tx: api initialized (async)
+[   11.116606] ubuntu2204 kernel: Btrfs loaded, crc32c=crc32c-intel, zoned=yes, fsverity=yes
+[   11.323922] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   11.324761] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   11.327049] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   11.327522] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   11.327946] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   11.891516] ubuntu2204 kernel: EXT4-fs (vda1): mounted filesystem with ordered data mode. Opts: (null). Quota mode: none.
+[   13.735693] ubuntu2204 systemd[1]: Inserted module 'autofs4'
+[   13.910306] ubuntu2204 systemd[1]: systemd 249.11-0ubuntu3.23 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +SMACK +SECCOMP +GCRYPT +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY -P11KIT -QRENCODE +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+[   13.912958] ubuntu2204 systemd[1]: Detected virtualization qemu.
+[   13.913307] ubuntu2204 systemd[1]: Detected architecture x86-64.
+[   13.921764] ubuntu2204 systemd[1]: Hostname set to <ubuntu2204>.
+[   15.387579] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   15.387883] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   15.388621] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   15.388793] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   15.388957] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   15.909092] ubuntu2204 systemd[1]: Configuration file /run/systemd/system/netplan-ovs-cleanup.service is marked world-inaccessible. This has no effect as configuration data is accessible via APIs without restrictions. Proceeding anyway.
+[   16.005100] ubuntu2204 systemd[1]: /lib/systemd/system/snapd.service:23: Unknown key name 'RestartMode' in section 'Service', ignoring.
+[   16.421803] ubuntu2204 systemd[1]: Queued start job for default target Graphical Interface.
+[   16.464790] ubuntu2204 systemd[1]: Created slice Slice /system/modprobe.
+[   16.473792] ubuntu2204 systemd[1]: Created slice Slice /system/serial-getty.
+[   16.479774] ubuntu2204 systemd[1]: Created slice Slice /system/systemd-fsck.
+[   16.483746] ubuntu2204 systemd[1]: Created slice User and Session Slice.
+[   16.486221] ubuntu2204 systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+[   16.493639] ubuntu2204 systemd[1]: Set up automount Arbitrary Executable File Formats File System Automount Point.
+[   16.496465] ubuntu2204 systemd[1]: Reached target Slice Units.
+[   16.497969] ubuntu2204 systemd[1]: Reached target Mounting snaps.
+[   16.498881] ubuntu2204 systemd[1]: Reached target Swaps.
+[   16.500414] ubuntu2204 systemd[1]: Reached target Local Verity Protected Volumes.
+[   16.504348] ubuntu2204 systemd[1]: Listening on Device-mapper event daemon FIFOs.
+[   16.508352] ubuntu2204 systemd[1]: Listening on LVM2 poll daemon socket.
+[   16.511114] ubuntu2204 systemd[1]: Listening on multipathd control socket.
+[   16.514304] ubuntu2204 systemd[1]: Listening on Syslog Socket.
+[   16.516644] ubuntu2204 systemd[1]: Listening on fsck to fsckd communication Socket.
+[   16.518509] ubuntu2204 systemd[1]: Listening on initctl Compatibility Named Pipe.
+[   16.523528] ubuntu2204 systemd[1]: Listening on Journal Audit Socket.
+[   16.525891] ubuntu2204 systemd[1]: Listening on Journal Socket (/dev/log).
+[   16.528408] ubuntu2204 systemd[1]: Listening on Journal Socket.
+[   16.530874] ubuntu2204 systemd[1]: Listening on Network Service Netlink Socket.
+[   16.533496] ubuntu2204 systemd[1]: Listening on udev Control Socket.
+[   16.535653] ubuntu2204 systemd[1]: Listening on udev Kernel Socket.
+[   16.551771] ubuntu2204 systemd[1]: Mounting Huge Pages File System...
+[   16.563297] ubuntu2204 systemd[1]: Mounting POSIX Message Queue File System...
+[   16.579253] ubuntu2204 systemd[1]: Mounting Kernel Debug File System...
+[   16.634005] ubuntu2204 systemd[1]: Mounting Kernel Trace File System...
+[   16.752136] ubuntu2204 systemd[1]: Starting Journal Service...
+[   16.777565] ubuntu2204 systemd[1]: Starting Set the console keyboard layout...
+[   16.810903] ubuntu2204 systemd[1]: Starting Create List of Static Device Nodes...
+[   16.841607] ubuntu2204 systemd[1]: Starting Monitoring of LVM2 mirrors, snapshots etc. using dmeventd or progress polling...
+[   16.844435] ubuntu2204 systemd[1]: Condition check resulted in LXD - agent being skipped.
+[   16.858413] ubuntu2204 systemd[1]: Starting Load Kernel Module configfs...
+[   16.877515] ubuntu2204 systemd[1]: Starting Load Kernel Module drm...
+[   16.899027] ubuntu2204 systemd[1]: Starting Load Kernel Module efi_pstore...
+[   16.915601] ubuntu2204 systemd[1]: Starting Load Kernel Module fuse...
+[   16.918415] ubuntu2204 systemd[1]: Condition check resulted in OpenVSwitch configuration for cleanup being skipped.
+[   16.949022] ubuntu2204 systemd[1]: Starting File System Check on Root Device...
+[   16.977307] ubuntu2204 systemd[1]: Starting Load Kernel Modules...
+[   16.999221] ubuntu2204 systemd[1]: Starting Coldplug All udev Devices...
+[   17.036895] ubuntu2204 systemd[1]: Mounted Huge Pages File System.
+[   17.041008] ubuntu2204 systemd[1]: Mounted POSIX Message Queue File System.
+[   17.043255] ubuntu2204 systemd[1]: Mounted Kernel Debug File System.
+[   17.046587] ubuntu2204 systemd[1]: Mounted Kernel Trace File System.
+[   17.144263] ubuntu2204 systemd[1]: Finished Create List of Static Device Nodes.
+[   17.281367] ubuntu2204 systemd[1]: Finished Load Kernel Modules.
+[   17.301586] ubuntu2204 systemd[1]: Starting Apply Kernel Variables...
+[   17.316709] ubuntu2204 systemd[1]: Started File System Check Daemon to report status.
+[   17.520377] ubuntu2204 systemd[1]: modprobe@configfs.service: Deactivated successfully.
+[   17.528140] ubuntu2204 systemd[1]: Finished Load Kernel Module configfs.
+[   17.545720] ubuntu2204 systemd[1]: Mounting Kernel Configuration File System...
+[   17.620090] ubuntu2204 systemd[1]: Mounted Kernel Configuration File System.
+[   17.741145] ubuntu2204 systemd[1]: modprobe@fuse.service: Deactivated successfully.
+[   17.748092] ubuntu2204 systemd[1]: Finished Load Kernel Module fuse.
+[   17.772600] ubuntu2204 systemd[1]: Mounting FUSE Control File System...
+[   17.882026] ubuntu2204 systemd[1]: Mounted FUSE Control File System.
+[   17.947698] ubuntu2204 systemd[1]: Finished Apply Kernel Variables.
+[   17.966855] ubuntu2204 systemd[1]: modprobe@efi_pstore.service: Deactivated successfully.
+[   17.970124] ubuntu2204 systemd[1]: Finished Load Kernel Module efi_pstore.
+[   18.113033] ubuntu2204 systemd[1]: Finished Monitoring of LVM2 mirrors, snapshots etc. using dmeventd or progress polling.
+[   18.248554] ubuntu2204 systemd[1]: Finished File System Check on Root Device.
+[   18.271988] ubuntu2204 systemd[1]: modprobe@drm.service: Deactivated successfully.
+[   18.274166] ubuntu2204 systemd[1]: Finished Load Kernel Module drm.
+[   18.333116] ubuntu2204 systemd-journald[376]: Journal started
+[   18.335944] ubuntu2204 systemd-journald[376]: Runtime Journal (/run/log/journal/29923ab2df994e389864e9e7d65c40b1) is 3.7M, max 29.6M, 25.9M free.
+[   18.401967] ubuntu2204 systemd-fsck[394]: cloudimg-rootfs: clean, 74515/1548288 files, 574015/3117307 blocks
+[   18.467025] ubuntu2204 systemd[1]: Starting Remount Root and Kernel File Systems...
+[   18.494576] ubuntu2204 systemd[1]: Started Journal Service.
+[   18.774660] ubuntu2204 kernel: EXT4-fs (vda1): re-mounted. Opts: discard,errors=remount-ro. Quota mode: none.
+[   18.776684] ubuntu2204 systemd[1]: Finished Remount Root and Kernel File Systems.
+[   18.805445] ubuntu2204 systemd[1]: Finished Set the console keyboard layout.
+[   18.814357] ubuntu2204 systemd[1]: Starting Device-Mapper Multipath Device Controller...
+[   18.845950] ubuntu2204 systemd[1]: Starting Flush Journal to Persistent Storage...
+[   18.863850] ubuntu2204 systemd[1]: Condition check resulted in Platform Persistent Storage Archival being skipped.
+[   18.882015] ubuntu2204 systemd[1]: Starting Load/Save Random Seed...
+[   18.912690] ubuntu2204 systemd[1]: Starting Create System Users...
+[   19.023620] ubuntu2204 kernel: alua: device handler registered
+[   19.030384] ubuntu2204 kernel: emc: device handler registered
+[   19.048310] ubuntu2204 kernel: rdac: device handler registered
+[   19.284215] ubuntu2204 systemd[1]: Finished Coldplug All udev Devices.
+[   19.302729] ubuntu2204 systemd[1]: Finished Load/Save Random Seed.
+[   19.303481] ubuntu2204 systemd[1]: Condition check resulted in First Boot Complete being skipped.
+[   19.311886] ubuntu2204 systemd-journald[376]: Time spent on flushing to /var/log/journal/29923ab2df994e389864e9e7d65c40b1 is 166.979ms for 558 entries.
+[   19.311886] ubuntu2204 systemd-journald[376]: System Journal (/var/log/journal/29923ab2df994e389864e9e7d65c40b1) is 16.0M, max 1.1G, 1.1G free.
+[   19.515013] ubuntu2204 systemd[1]: Finished Create System Users.
+[   19.515820] ubuntu2204 multipathd[412]: --------start up--------
+[   19.515820] ubuntu2204 multipathd[412]: read /etc/multipath.conf
+[   19.522738] ubuntu2204 systemd[1]: Starting Create Static Device Nodes in /dev...
+[   19.532586] ubuntu2204 systemd[1]: Finished Flush Journal to Persistent Storage.
+[   19.577868] ubuntu2204 multipathd[412]: path checkers start up
+[   19.614003] ubuntu2204 systemd[1]: Finished Create Static Device Nodes in /dev.
+[   19.618038] ubuntu2204 systemd[1]: Started Device-Mapper Multipath Device Controller.
+[   19.620388] ubuntu2204 systemd[1]: Reached target Preparation for Local File Systems.
+[   19.633010] ubuntu2204 systemd[1]: Mounting Mount unit for core22, revision 3177...
+[   19.657425] ubuntu2204 systemd[1]: Mounting Mount unit for lxd, revision 41628...
+[   19.684452] ubuntu2204 systemd[1]: Mounting Mount unit for snapd, revision 28332...
+[   19.700691] ubuntu2204 systemd[1]: Starting Rule-based Manager for Device Events and Files...
+[   19.794059] ubuntu2204 kernel: loop0: detected capacity change from 0 to 151640
+[   19.805018] ubuntu2204 kernel: loop1: detected capacity change from 0 to 66584
+[   19.832969] ubuntu2204 kernel: loop2: detected capacity change from 0 to 239096
+[   19.850666] ubuntu2204 systemd[1]: Mounted Mount unit for core22, revision 3177.
+[   19.859445] ubuntu2204 systemd[1]: Mounted Mount unit for lxd, revision 41628.
+[   19.861243] ubuntu2204 systemd[1]: Mounted Mount unit for snapd, revision 28332.
+[   19.864847] ubuntu2204 systemd[1]: Reached target Mounted snaps.
+[   20.217781] ubuntu2204 systemd[1]: Started Rule-based Manager for Device Events and Files.
+[   20.219401] ubuntu2204 systemd[1]: Condition check resulted in Show Plymouth Boot Screen being skipped.
+[   20.226015] ubuntu2204 systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+[   20.228660] ubuntu2204 systemd[1]: Condition check resulted in Forward Password Requests to Plymouth Directory Watch being skipped.
+[   20.230138] ubuntu2204 systemd[1]: Reached target Local Encrypted Volumes.
+[   22.470288] ubuntu2204 kernel: parport_pc 00:03: reported by Plug and Play ACPI
+[   22.471505] ubuntu2204 kernel: parport0: PC-style at 0x378, irq 7 [PCSPP,TRISTATE]
+[   22.779058] ubuntu2204 systemd-udevd[434]: Using default interface naming scheme 'v249'.
+[   23.041364] ubuntu2204 systemd-udevd[434]: ens3: Could not set WakeOnLan to off, ignoring: Operation not supported
+[   23.102959] ubuntu2204 systemd[1]: Found device /dev/ttyS0.
+[   23.962029] ubuntu2204 systemd[1]: Listening on Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[   24.529987] ubuntu2204 systemd[1]: Found device /dev/disk/by-label/UEFI.
+[   24.588213] ubuntu2204 kernel: kvm: Nested Virtualization enabled
+[   24.588366] ubuntu2204 kernel: SVM: kvm: Nested Paging enabled
+[   24.588653] ubuntu2204 kernel: SVM: Virtual GIF supported
+[   24.587272] ubuntu2204 systemd[1]: Starting File System Check on /dev/disk/by-label/UEFI...
+[   24.966874] ubuntu2204 systemd-fsck[477]: fsck.fat 4.2 (2021-01-31)
+[   24.966874] ubuntu2204 systemd-fsck[477]: /dev/vda15: 12 files, 12387/213663 clusters
+[   24.990519] ubuntu2204 systemd[1]: Finished File System Check on /dev/disk/by-label/UEFI.
+[   25.009096] ubuntu2204 systemd[1]: Mounting /boot/efi...
+[   25.179161] ubuntu2204 systemd[1]: Mounted /boot/efi.
+[   25.196340] ubuntu2204 systemd[1]: Reached target Local File Systems.
+[   25.213371] ubuntu2204 systemd[1]: Starting Load AppArmor profiles...
+[   25.229029] ubuntu2204 systemd[1]: Starting Set console font and keymap...
+[   25.240373] ubuntu2204 systemd[1]: Starting Create final runtime dir for shutdown pivot root...
+[   25.258157] ubuntu2204 systemd[1]: Starting Tell Plymouth To Write Out Runtime Data...
+[   25.295255] ubuntu2204 kernel: ppdev: user-space parallel port driver
+[   25.284440] ubuntu2204 systemd[1]: Starting Set Up Additional Binary Formats...
+[   25.286297] ubuntu2204 systemd[1]: Condition check resulted in Store a System Token in an EFI Variable being skipped.
+[   25.287113] ubuntu2204 systemd[1]: Condition check resulted in Commit a transient machine-id on disk being skipped.
+[   25.296273] ubuntu2204 systemd[1]: Starting Create Volatile Files and Directories...
+[   25.311066] ubuntu2204 systemd[1]: Starting Uncomplicated firewall...
+[   25.385830] ubuntu2204 systemd[1]: Finished Create final runtime dir for shutdown pivot root.
+[   25.437452] ubuntu2204 systemd[1]: Finished Tell Plymouth To Write Out Runtime Data.
+[   25.461368] ubuntu2204 systemd[1]: Finished Uncomplicated firewall.
+[   25.511751] ubuntu2204 systemd[1]: proc-sys-fs-binfmt_misc.automount: Got automount request for /proc/sys/fs/binfmt_misc, triggered by 488 (systemd-binfmt)
+[   25.527033] ubuntu2204 systemd[1]: Mounting Arbitrary Executable File Formats File System...
+[   25.664330] ubuntu2204 systemd[1]: Mounted Arbitrary Executable File Formats File System.
+[   25.694293] ubuntu2204 systemd[1]: Finished Set Up Additional Binary Formats.
+[   25.715426] ubuntu2204 systemd[1]: Finished Set console font and keymap.
+[   25.798981] ubuntu2204 apparmor.systemd[484]: Restarting AppArmor
+[   25.806518] ubuntu2204 apparmor.systemd[484]: Reloading AppArmor profiles
+[   25.885109] ubuntu2204 systemd[1]: Finished Create Volatile Files and Directories.
+[   25.926176] ubuntu2204 systemd[1]: Starting Network Time Synchronization...
+[   25.927974] ubuntu2204 systemd[1]: Starting Record System Boot/Shutdown in UTMP...
+[   25.948894] ubuntu2204 systemd[1]: Condition check resulted in Authentication service for virtual machines hosted on VMware being skipped.
+[   25.971803] ubuntu2204 systemd[1]: Condition check resulted in Service for virtual machines hosted on VMware being skipped.
+[   25.981416] ubuntu2204 systemd[1]: Starting Cloud-init: Local Stage (pre-network)...
+[   26.225860] ubuntu2204 systemd[1]: Finished Record System Boot/Shutdown in UTMP.
+[   26.417215] ubuntu2204 audit[508]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="nvidia_modprobe" pid=508 comm="apparmor_parser"
+[   26.451263] ubuntu2204 kernel: audit: type=1400 audit(1798772035.788:2): apparmor="STATUS" operation="profile_load" profile="unconfined" name="nvidia_modprobe" pid=508 comm="apparmor_parser"
+[   26.451263] ubuntu2204 kernel: audit: type=1400 audit(1798772035.788:3): apparmor="STATUS" operation="profile_load" profile="unconfined" name="nvidia_modprobe//kmod" pid=508 comm="apparmor_parser"
+[   26.423227] ubuntu2204 audit[508]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="nvidia_modprobe//kmod" pid=508 comm="apparmor_parser"
+[   26.468355] ubuntu2204 kernel: audit: type=1400 audit(1798772035.808:4): apparmor="STATUS" operation="profile_load" profile="unconfined" name="lsb_release" pid=507 comm="apparmor_parser"
+[   26.439599] ubuntu2204 audit[507]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="lsb_release" pid=507 comm="apparmor_parser"
+[   26.619385] ubuntu2204 audit[511]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_apt_news" pid=511 comm="apparmor_parser"
+[   26.654213] ubuntu2204 kernel: audit: type=1400 audit(1798772035.992:5): apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_apt_news" pid=511 comm="apparmor_parser"
+[   26.699032] ubuntu2204 audit[510]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/NetworkManager/nm-dhcp-client.action" pid=510 comm="apparmor_parser"
+[   26.733814] ubuntu2204 kernel: audit: type=1400 audit(1798772036.072:6): apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/NetworkManager/nm-dhcp-client.action" pid=510 comm="apparmor_parser"
+[   26.733942] ubuntu2204 kernel: audit: type=1400 audit(1798772036.072:7): apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/NetworkManager/nm-dhcp-helper" pid=510 comm="apparmor_parser"
+[   26.733973] ubuntu2204 kernel: audit: type=1400 audit(1798772036.072:8): apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/connman/scripts/dhclient-script" pid=510 comm="apparmor_parser"
+[   26.734000] ubuntu2204 kernel: audit: type=1400 audit(1798772036.072:9): apparmor="STATUS" operation="profile_load" profile="unconfined" name="/{,usr/}sbin/dhclient" pid=510 comm="apparmor_parser"
+[   26.703206] ubuntu2204 audit[510]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/NetworkManager/nm-dhcp-helper" pid=510 comm="apparmor_parser"
+[   26.704622] ubuntu2204 audit[510]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/connman/scripts/dhclient-script" pid=510 comm="apparmor_parser"
+[   26.705363] ubuntu2204 audit[510]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/{,usr/}sbin/dhclient" pid=510 comm="apparmor_parser"
+[   26.791228] ubuntu2204 audit[513]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/bin/man" pid=513 comm="apparmor_parser"
+[   26.826085] ubuntu2204 kernel: audit: type=1400 audit(1798772036.164:10): apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/bin/man" pid=513 comm="apparmor_parser"
+[   26.826185] ubuntu2204 kernel: audit: type=1400 audit(1798772036.164:11): apparmor="STATUS" operation="profile_load" profile="unconfined" name="man_filter" pid=513 comm="apparmor_parser"
+[   26.793491] ubuntu2204 audit[513]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="man_filter" pid=513 comm="apparmor_parser"
+[   26.794055] ubuntu2204 audit[513]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="man_groff" pid=513 comm="apparmor_parser"
+[   26.971036] ubuntu2204 audit[514]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="tcpdump" pid=514 comm="apparmor_parser"
+[   26.978382] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache" pid=512 comm="apparmor_parser"
+[   26.979743] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache//apt_methods" pid=512 comm="apparmor_parser"
+[   26.980991] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache//apt_methods_gpgv" pid=512 comm="apparmor_parser"
+[   26.981658] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache//cloud_id" pid=512 comm="apparmor_parser"
+[   26.982361] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache//dpkg" pid=512 comm="apparmor_parser"
+[   26.982958] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache//ps" pid=512 comm="apparmor_parser"
+[   26.983476] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache//ubuntu_distro_info" pid=512 comm="apparmor_parser"
+[   26.983999] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache_systemctl" pid=512 comm="apparmor_parser"
+[   26.988292] ubuntu2204 audit[512]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="ubuntu_pro_esm_cache_systemd_detect_virt" pid=512 comm="apparmor_parser"
+[   26.997760] ubuntu2204 apparmor.systemd[516]: Skipping profile in /etc/apparmor.d/disable: usr.sbin.rsyslogd
+[   27.055929] ubuntu2204 audit[515]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=515 comm="apparmor_parser"
+[   27.064893] ubuntu2204 systemd[1]: Started Network Time Synchronization.
+[   27.067900] ubuntu2204 systemd[1]: Reached target System Time Set.
+[   27.079105] ubuntu2204 systemd[1]: Finished Load AppArmor profiles.
+[   27.101950] ubuntu2204 systemd[1]: Starting Load AppArmor profiles managed internally by snapd...
+[   28.486309] ubuntu2204 snapd-apparmor[518]: main.go:145: Loading profiles [/var/lib/snapd/apparmor/profiles/snap-confine.snapd.28332 /var/lib/snapd/apparmor/profiles/snap-update-ns.lxd /var/lib/snapd/apparmor/profiles/snap.lxd.activate /var/lib/snapd/apparmor/profiles/snap.lxd.benchmark /var/lib/snapd/apparmor/profiles/snap.lxd.buginfo /var/lib/snapd/apparmor/profiles/snap.lxd.check-kernel /var/lib/snapd/apparmor/profiles/snap.lxd.daemon /var/lib/snapd/apparmor/profiles/snap.lxd.hook.configure /var/lib/snapd/apparmor/profiles/snap.lxd.hook.install /var/lib/snapd/apparmor/profiles/snap.lxd.hook.remove /var/lib/snapd/apparmor/profiles/snap.lxd.lxc /var/lib/snapd/apparmor/profiles/snap.lxd.lxc-to-lxd /var/lib/snapd/apparmor/profiles/snap.lxd.lxd /var/lib/snapd/apparmor/profiles/snap.lxd.migrate /var/lib/snapd/apparmor/profiles/snap.lxd.user-daemon]
+[   28.617497] ubuntu2204 audit[527]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap-update-ns.lxd" pid=527 comm="apparmor_parser"
+[   28.645587] ubuntu2204 audit[526]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="/snap/snapd/28332/usr/lib/snapd/snap-confine" pid=526 comm="apparmor_parser"
+[   28.703722] ubuntu2204 audit[528]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.activate" pid=528 comm="apparmor_parser"
+[   28.766419] ubuntu2204 audit[529]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.benchmark" pid=529 comm="apparmor_parser"
+[   28.770974] ubuntu2204 audit[530]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.buginfo" pid=530 comm="apparmor_parser"
+[   28.863866] ubuntu2204 audit[532]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.daemon" pid=532 comm="apparmor_parser"
+[   28.882416] ubuntu2204 audit[531]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.check-kernel" pid=531 comm="apparmor_parser"
+[   28.966459] ubuntu2204 audit[534]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.hook.install" pid=534 comm="apparmor_parser"
+[   28.974989] ubuntu2204 audit[533]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.hook.configure" pid=533 comm="apparmor_parser"
+[   29.024907] ubuntu2204 audit[536]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.lxc" pid=536 comm="apparmor_parser"
+[   29.068336] ubuntu2204 audit[535]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.hook.remove" pid=535 comm="apparmor_parser"
+[   29.070944] ubuntu2204 audit[537]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.lxc-to-lxd" pid=537 comm="apparmor_parser"
+[   29.116467] ubuntu2204 audit[538]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.lxd" pid=538 comm="apparmor_parser"
+[   29.165492] ubuntu2204 audit[540]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.user-daemon" pid=540 comm="apparmor_parser"
+[   29.176243] ubuntu2204 audit[539]: AVC apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap.lxd.migrate" pid=539 comm="apparmor_parser"
+[   29.201581] ubuntu2204 systemd[1]: Finished Load AppArmor profiles managed internally by snapd.
+[   31.322915] ubuntu2204 cloud-init[544]: Cloud-init v. 26.1-0ubuntu1~22.04.2 running 'init-local' at Fri, 01 Jan 2027 02:54:00 +0000. Up 31.08 seconds.
+[   31.659406] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   31.659501] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   31.660236] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   31.660280] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   31.660467] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   31.816883] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   31.816974] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   31.817518] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   31.817535] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   31.817716] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   31.957366] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   31.957458] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   31.958033] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   31.958049] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   31.958204] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   32.092566] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   32.092659] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   32.093269] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   32.093286] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   32.093446] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   32.229613] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   32.229724] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   32.230266] ubuntu2204 kernel: floppy0: disk absent or changed during operation
+[   32.230283] ubuntu2204 kernel: blk_update_request: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   32.230481] ubuntu2204 kernel: Buffer I/O error on dev fd0, logical block 0, async page read
+[   32.381037] ubuntu2204 kernel: ISO 9660 Extensions: Microsoft Joliet Level 3
+[   32.384855] ubuntu2204 kernel: ISO 9660 Extensions: RRIP_1991A
+[   32.438389] ubuntu2204 systemd[1]: run-cloud\x2dinit-tmp-tmpgnzjqyp5.mount: Deactivated successfully.
+[   33.310019] ubuntu2204 systemd[1]: Finished Cloud-init: Local Stage (pre-network).
+[   33.315101] ubuntu2204 systemd[1]: Reached target Preparation for Network.
+[   33.333750] ubuntu2204 systemd[1]: Starting Network Configuration...
+[   33.694971] ubuntu2204 systemd-networkd[556]: lo: Link UP
+[   33.706020] ubuntu2204 systemd-networkd[556]: lo: Gained carrier
+[   33.719432] ubuntu2204 systemd-networkd[556]: Enumeration completed
+[   33.721175] ubuntu2204 systemd[1]: Started Network Configuration.
+[   33.752868] ubuntu2204 systemd-networkd[556]: ens3: Link UP
+[   33.766110] ubuntu2204 systemd[1]: Starting Wait for Network to be Configured...
+[   33.770907] ubuntu2204 systemd-networkd[556]: ens3: Gained carrier
+[   33.801330] ubuntu2204 systemd[1]: Starting Network Name Resolution...
+[   33.835305] ubuntu2204 systemd-networkd[556]: ens3: DHCPv4 address 10.0.2.15/24 via 10.0.2.2
+[   33.882169] ubuntu2204 systemd-timesyncd[502]: Network configuration changed, trying to establish connection.
+[   34.470030] ubuntu2204 systemd-resolved[558]: Positive Trust Anchors:
+[   34.474617] ubuntu2204 systemd-resolved[558]: . IN DS 20326 8 2 e06d44b80b8f1d39a95c0b0d7c65d08458e880409bbc683457104237c7f8ec8d
+[   34.475507] ubuntu2204 systemd-resolved[558]: . IN DS 38696 8 2 683d2d0acb8c9b712a1948b27f741219298d0a450d612c483af444a4c0fb2b16
+[   34.476674] ubuntu2204 systemd-resolved[558]: Negative trust anchors: home.arpa 10.in-addr.arpa 16.172.in-addr.arpa 17.172.in-addr.arpa 18.172.in-addr.arpa 19.172.in-addr.arpa 20.172.in-addr.arpa 21.172.in-addr.arpa 22.172.in-addr.arpa 23.172.in-addr.arpa 24.172.in-addr.arpa 25.172.in-addr.arpa 26.172.in-addr.arpa 27.172.in-addr.arpa 28.172.in-addr.arpa 29.172.in-addr.arpa 30.172.in-addr.arpa 31.172.in-addr.arpa 168.192.in-addr.arpa d.f.ip6.arpa corp home internal intranet lan local private test
+[   34.576255] ubuntu2204 systemd-resolved[558]: Using system hostname 'ubuntu2204'.
+[   34.615421] ubuntu2204 systemd[1]: Started Network Name Resolution.
+[   34.618719] ubuntu2204 systemd[1]: Reached target Network.
+[   34.619915] ubuntu2204 systemd[1]: Reached target Host and Network Name Lookups.
+[   35.768652] ubuntu2204 systemd-networkd[556]: ens3: Gained IPv6LL
+[   35.776707] ubuntu2204 systemd-timesyncd[502]: Network configuration changed, trying to establish connection.
+[   35.789918] ubuntu2204 systemd[1]: Finished Wait for Network to be Configured.
+[   35.807350] ubuntu2204 systemd[1]: Starting Cloud-init: Network Stage...
+[   36.504398] ubuntu2204 systemd-timesyncd[502]: Network configuration changed, trying to establish connection.
+[   38.824872] ubuntu2204 cloud-init[563]: Cloud-init v. 26.1-0ubuntu1~22.04.2 running 'init' at Fri, 01 Jan 2027 02:54:07 +0000. Up 38.61 seconds.
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: ++++++++++++++++++++++++++++++++++++++Net device info++++++++++++++++++++++++++++++++++++++
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: | Device |  Up  |          Address           |      Mask     | Scope  |     Hw-Address    |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |  ens3  | True |         10.0.2.15          | 255.255.255.0 | global | 52:54:00:12:34:56 |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |  ens3  | True | fec0::5054:ff:fe12:3456/64 |       .       |  site  | 52:54:00:12:34:56 |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |  ens3  | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | 52:54:00:12:34:56 |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |   lo   | True |         127.0.0.1          |   255.0.0.0   |  host  |         .         |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |   lo   | True |          ::1/128           |       .       |  host  |         .         |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: ++++++++++++++++++++++++++++Route IPv4 info+++++++++++++++++++++++++++++
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +-------+-------------+----------+-----------------+-----------+-------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: | Route | Destination | Gateway  |     Genmask     | Interface | Flags |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +-------+-------------+----------+-----------------+-----------+-------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |   0   |   0.0.0.0   | 10.0.2.2 |     0.0.0.0     |    ens3   |   UG  |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |   1   |   10.0.2.0  | 0.0.0.0  |  255.255.255.0  |    ens3   |   U   |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |   2   |   10.0.2.2  | 0.0.0.0  | 255.255.255.255 |    ens3   |   UH  |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: |   3   |   10.0.2.3  | 0.0.0.0  | 255.255.255.255 |    ens3   |   UH  |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +-------+-------------+----------+-----------------+-----------+-------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +++++++++++++++++++Route IPv6 info+++++++++++++++++++
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +-------+-------------+---------+-----------+-------+
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: | Route | Destination | Gateway | Interface | Flags |
+[   38.956443] ubuntu2204 cloud-init[563]: ci-info: +-------+-------------+---------+-----------+-------+
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: |   1   |  fe80::/64  |    ::   |    ens3   |   U   |
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: |   2   |  fec0::/64  |    ::   |    ens3   |   Ue  |
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: |   3   |     ::/0    | fe80::2 |    ens3   |  UGe  |
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: |   5   |    local    |    ::   |    ens3   |   U   |
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: |   6   |    local    |    ::   |    ens3   |   U   |
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: |   7   |  multicast  |    ::   |    ens3   |   U   |
+[   38.980400] ubuntu2204 cloud-init[563]: ci-info: +-------+-------------+---------+-----------+-------+
+[   40.977261] ubuntu2204 systemd[1]: Finished Cloud-init: Network Stage.
+[   40.985837] ubuntu2204 systemd[1]: Reached target Cloud-config availability.
+[   40.986827] ubuntu2204 systemd[1]: Reached target Network is Online.
+[   40.987392] ubuntu2204 systemd[1]: Reached target System Initialization.
+[   40.987916] ubuntu2204 systemd[1]: Condition check resulted in Process error reports when automatic reporting is enabled (file watch) being skipped.
+[   40.988916] ubuntu2204 systemd[1]: Condition check resulted in Process error reports when automatic reporting is enabled (timer based) being skipped.
+[   40.989690] ubuntu2204 systemd[1]: Started Daily dpkg database backup timer.
+[   40.991888] ubuntu2204 systemd[1]: Started Periodic ext4 Online Metadata Check for All Filesystems.
+[   40.993478] ubuntu2204 systemd[1]: Started Discard unused blocks once a week.
+[   40.994540] ubuntu2204 systemd[1]: Started Daily rotation of log files.
+[   40.995600] ubuntu2204 systemd[1]: Started Daily man-db regeneration.
+[   40.997385] ubuntu2204 systemd[1]: Started Message of the Day.
+[   40.998543] ubuntu2204 systemd[1]: Condition check resulted in Timer to automatically fetch and run repair assertions being skipped.
+[   40.999232] ubuntu2204 systemd[1]: Started Daily Cleanup of Temporary Directories.
+[   41.001481] ubuntu2204 systemd[1]: Condition check resulted in Ubuntu Pro Timer for running repeated jobs being skipped.
+[   41.002263] ubuntu2204 systemd[1]: Started Download data for packages that failed at package install time.
+[   41.003027] ubuntu2204 systemd[1]: Started Check to see whether there is a new version of Ubuntu available.
+[   41.003840] ubuntu2204 systemd[1]: Reached target Path Units.
+[   41.004621] ubuntu2204 systemd[1]: Reached target Timer Units.
+[   41.005198] ubuntu2204 systemd[1]: Condition check resulted in Unix socket for apport crash forwarding being skipped.
+[   41.006488] ubuntu2204 systemd[1]: Listening on cloud-init hotplug hook socket.
+[   41.021136] ubuntu2204 systemd[1]: Starting CronHub task launcher socket...
+[   41.030315] ubuntu2204 systemd[1]: Listening on D-Bus System Message Bus Socket.
+[   41.031017] ubuntu2204 systemd[1]: Listening on Open-iSCSI iscsid Socket.
+[   41.036653] ubuntu2204 systemd[1]: Listening on Socket unix for snap application lxd.daemon.
+[   41.039539] ubuntu2204 systemd[1]: Listening on Socket unix for snap application lxd.user-daemon.
+[   41.051781] ubuntu2204 systemd[1]: Starting Socket activation for snappy daemon...
+[   41.052871] ubuntu2204 systemd[1]: Listening on UUID daemon activation socket.
+[   41.053841] ubuntu2204 systemd[1]: Condition check resulted in Login to default iSCSI targets being skipped.
+[   41.054685] ubuntu2204 systemd[1]: Reached target Preparation for Remote File Systems.
+[   41.055192] ubuntu2204 systemd[1]: Reached target Remote File Systems.
+[   41.058056] ubuntu2204 systemd[1]: Finished Availability of block devices.
+[   41.063443] ubuntu2204 systemd[1]: Listening on CronHub task launcher socket.
+[   41.065635] ubuntu2204 systemd[1]: Listening on Socket activation for snappy daemon.
+[   41.066831] ubuntu2204 systemd[1]: Reached target Socket Units.
+[   41.067671] ubuntu2204 systemd[1]: Reached target Basic System.
+[   41.084036] ubuntu2204 systemd[1]: Starting LSB: automatic crash report generation...
+[   41.091638] ubuntu2204 systemd[1]: Started Regular background program processing daemon.
+[   41.113651] ubuntu2204 systemd[1]: Started D-Bus System Message Bus.
+[   41.134452] ubuntu2204 systemd[1]: Started Save initial kernel messages after boot.
+[   41.171908] ubuntu2204 systemd[1]: Starting Remove Stale Online ext4 Metadata Check Snapshots...
+[   41.173395] ubuntu2204 systemd[1]: Condition check resulted in getty on tty2-tty6 if dbus and logind are not available being skipped.
+[   41.175019] ubuntu2204 systemd[1]: Starting Record successful boot for GRUB...
+[   41.299336] ubuntu2204 cron[595]: (CRON) INFO (pidfile fd = 3)
+[   41.391345] ubuntu2204 systemd[1]: Started irqbalance daemon.
+[   41.416488] ubuntu2204 systemd[1]: Starting Dispatcher daemon for systemd-networkd...
+[   41.428441] ubuntu2204 systemd[1]: Starting Pollinate to seed the pseudo random number generator...
+[   41.444431] ubuntu2204 systemd[1]: Starting System Logging Service...
+[   41.457703] ubuntu2204 systemd[1]: Condition check resulted in Secure Boot updates for DB and DBX being skipped.
+[   41.472416] ubuntu2204 systemd[1]: Starting Service for snap application lxd.activate...
+[   41.492477] ubuntu2204 systemd[1]: Condition check resulted in Automatically repair incorrect owner/permissions on core devices being skipped.
+[   41.494959] ubuntu2204 systemd[1]: Condition check resulted in Wait for the Ubuntu Core chooser trigger being skipped.
+[   41.512272] ubuntu2204 systemd[1]: Reached target Preparation for Logins.
+[   41.526075] ubuntu2204 systemd[1]: Starting Wait until snapd is fully seeded...
+[   41.526950] ubuntu2204 systemd[1]: Starting Snap Daemon...
+[   41.527458] ubuntu2204 systemd[1]: Starting User Login Management...
+[   41.527959] ubuntu2204 systemd[1]: Starting Permit User Sessions...
+[   41.549028] ubuntu2204 systemd[1]: Condition check resulted in Ubuntu Pro reboot cmds being skipped.
+[   41.550336] ubuntu2204 systemd[1]: Condition check resulted in Ubuntu Pro Background Auto Attach being skipped.
+[   41.550984] ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+[   41.568335] ubuntu2204 cron[595]: (CRON) INFO (Running @reboot jobs)
+[   41.775157] ubuntu2204 systemd[1]: Finished Permit User Sessions.
+[   41.802416] ubuntu2204 systemd[1]: Starting Hold until boot process finishes up...
+[   41.810268] ubuntu2204 systemd[1]: Starting Terminate Plymouth Boot Screen...
+[   42.044987] ubuntu2204 systemd[1]: Finished Terminate Plymouth Boot Screen.
+[   42.054238] ubuntu2204 systemd[1]: Finished Hold until boot process finishes up.
+[   42.072315] ubuntu2204 systemd[1]: Started Serial Getty on ttyS0.
+[   42.095659] ubuntu2204 systemd[1]: Starting Set console scheme...
+[   42.328710] ubuntu2204 dbus-daemon[596]: [system] AppArmor D-Bus mediation is enabled
+[   42.401089] ubuntu2204 systemd[1]: Finished Set console scheme.
+[   42.434042] ubuntu2204 systemd[1]: Created slice Slice /system/getty.
+[   42.438999] ubuntu2204 systemd[1]: Started Getty on tty1.
+[   42.443918] ubuntu2204 systemd[1]: Reached target Login Prompts.
+[   42.519372] ubuntu2204 systemd[1]: Started System Logging Service.
+[   42.567013] ubuntu2204 rsyslogd[604]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog' (fd 3) from systemd.  [v8.2112.0]
+[   42.596321] ubuntu2204 rsyslogd[604]: rsyslogd's groupid changed to 111
+[   42.598292] ubuntu2204 rsyslogd[604]: rsyslogd's userid changed to 104
+[   42.602806] ubuntu2204 rsyslogd[604]: [origin software="rsyslogd" swVersion="8.2112.0" x-pid="604" x-info="https://www.rsyslog.com"] start
+[   42.960935] ubuntu2204 systemd[1]: e2scrub_reap.service: Deactivated successfully.
+[   42.963679] ubuntu2204 systemd[1]: Finished Remove Stale Online ext4 Metadata Check Snapshots.
+[   42.993670] ubuntu2204 apport[594]:  * Starting automatic crash report generation: apport
+[   43.130759] ubuntu2204 systemd[1]: grub-common.service: Deactivated successfully.
+[   43.135333] ubuntu2204 systemd[1]: Finished Record successful boot for GRUB.
+[   43.160746] ubuntu2204 systemd[1]: Starting GRUB failed boot detection...
+[   44.381513] ubuntu2204 apport[594]:    ...done.
+[   44.564583] ubuntu2204 systemd[1]: Started LSB: automatic crash report generation.
+[   44.619616] ubuntu2204 systemd-logind[608]: Watching system buttons on /dev/input/event0 (Power Button)
+[   44.798132] ubuntu2204 systemd-logind[608]: Watching system buttons on /dev/input/event1 (AT Translated Set 2 keyboard)
+[   44.816846] ubuntu2204 systemd-logind[608]: New seat seat0.
+[   44.829434] ubuntu2204 systemd[1]: grub-initrd-fallback.service: Deactivated successfully.
+[   44.832362] ubuntu2204 systemd[1]: Finished GRUB failed boot detection.
+[   44.891260] ubuntu2204 systemd[1]: Started User Login Management.
+[   45.411133] ubuntu2204 pollinate[678]: client sent challenge to [https://entropy.ubuntu.com/]
+[   45.520510] ubuntu2204 snapd[607]: seclog.go:107: security logger enabled
+[   46.055326] ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+[   46.735928] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:16 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[   47.158895] ubuntu2204 networkd-dispatcher[601]: No valid path found for iwconfig
+[   47.171253] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:16 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[   47.181650] ubuntu2204 networkd-dispatcher[601]: No valid path found for iw
+[   47.380260] ubuntu2204 systemd[1]: Started CronHub task launcher.
+[   47.570858] ubuntu2204 systemd[1]: tmp-snap\x2dprivate\x2dtmp-snap.rootfs_mfvyPx.mount: Deactivated successfully.
+[   47.701690] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:17 runner will retry: heartbeat: HTTPS request failed
+[   47.905176] ubuntu2204 systemd[1]: Started Dispatcher daemon for systemd-networkd.
+[   48.502354] ubuntu2204 snapd[607]: overlord.go:316: Acquiring state lock file
+[   48.507729] ubuntu2204 snapd[607]: overlord.go:321: Acquired state lock file
+[   48.778669] ubuntu2204 webkit-runner[734]: 2027/01/01 02:54:18 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+[   48.863314] ubuntu2204 webkit-runner[734]: 2027/01/01 02:54:18 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[   48.919991] ubuntu2204 webkit-runner[734]: 2027/01/01 02:54:18 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[   48.930586] ubuntu2204 snapd[607]: daemon.go:421: started snapd/2.78+ubuntu22.04 (series 16; classic) ubuntu/22.04 (amd64) linux/5.15.0-208-generic.
+[   48.936458] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:18 task launcher supports per-job memory limits: advertising memory_max/1
+[   48.940758] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:18 task launcher available: managed scripts and root tasks are offered again
+[   48.943055] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:18 runner will retry: heartbeat: HTTPS request failed
+[   48.987168] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:18 runner will retry: heartbeat: HTTPS request failed
+[   49.073028] ubuntu2204 pollinate[762]: [1023B blob data]
+[   49.144368] ubuntu2204 systemd[1]: pollinate.service: Deactivated successfully.
+[   49.147115] ubuntu2204 systemd[1]: Finished Pollinate to seed the pseudo random number generator.
+[   49.164904] ubuntu2204 systemd[1]: pollinate.service: Consumed 2.189s CPU time.
+[   49.184409] ubuntu2204 systemd[1]: Starting OpenBSD Secure Shell server...
+[   49.343482] ubuntu2204 kernel: loop3: detected capacity change from 0 to 8
+[   49.500627] ubuntu2204 systemd[1]: tmp-syscheck\x2dmountpoint\x2d2500087062.mount: Deactivated successfully.
+[   49.536368] ubuntu2204 snapd[607]: daemon.go:515: adjusting startup timeout by 45s (pessimistic estimate of 30s plus 5s per snap)
+[   49.776849] ubuntu2204 snapd[607]: backends.go:70: AppArmor status: apparmor is enabled and all features are available
+[   49.981780] ubuntu2204 sshd[775]: Server listening on 0.0.0.0 port 22.
+[   49.988391] ubuntu2204 sshd[775]: Server listening on :: port 22.
+[   50.000384] ubuntu2204 systemd[1]: Started OpenBSD Secure Shell server.
+[   50.033325] ubuntu2204 snapd[607]: backend.go:147: reloading profiles for snap-confine
+[   50.501864] ubuntu2204 lxd.activate[605]: => Starting LXD activation
+[   50.507295] ubuntu2204 lxd.activate[605]: ==> Loading snap configuration
+[   50.511172] ubuntu2204 lxd.activate[605]: ==> Checking for socket activation support
+[   52.151150] ubuntu2204 kernel: kauditd_printk_skb: 27 callbacks suppressed
+[   52.151551] ubuntu2204 kernel: audit: type=1400 audit(1798772061.488:39): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=786 comm="apparmor_parser"
+[   52.118807] ubuntu2204 audit[786]: AVC apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=786 comm="apparmor_parser"
+[   52.363072] ubuntu2204 sshd[800]: Accepted publickey for lab from 10.0.2.2 port 46110 ssh2: ED25519 SHA256:sWomsrJk3ujcv2XT3l0njh3l57uuyNXTAfQfoUDSybc
+[   52.391424] ubuntu2204 snapd[607]: standby.go:95: will consider standby after: 5s
+[   52.401471] ubuntu2204 systemd[1]: Started Snap Daemon.
+[   52.412923] ubuntu2204 sshd[800]: pam_unix(sshd:session): session opened for user lab(uid=1000) by (uid=0)
+[   52.486294] ubuntu2204 dbus-daemon[596]: [system] Activating via systemd: service name='org.freedesktop.timedate1' unit='dbus-org.freedesktop.timedate1.service' requested by ':1.8' (uid=0 pid=607 comm="/usr/lib/snapd/snapd " label="unconfined")
+[   52.543729] ubuntu2204 systemd[1]: Created slice User Slice of UID 1000.
+[   52.572702] ubuntu2204 systemd[1]: Starting Time & Date Service...
+[   52.586159] ubuntu2204 systemd[1]: Starting User Runtime Directory /run/user/1000...
+[   52.636478] ubuntu2204 systemd-logind[608]: New session 1 of user lab.
+[   52.690652] ubuntu2204 systemd[1]: Finished User Runtime Directory /run/user/1000.
+[   52.709953] ubuntu2204 systemd[1]: Starting User Manager for UID 1000...
+[   52.834274] ubuntu2204 systemd[812]: pam_unix(systemd-user:session): session opened for user lab(uid=1000) by (uid=0)
+[   53.115768] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:22 runner will retry: heartbeat: HTTPS request failed
+[   53.259088] ubuntu2204 dbus-daemon[596]: [system] Successfully activated service 'org.freedesktop.timedate1'
+[   53.267312] ubuntu2204 systemd[1]: Started Time & Date Service.
+[   53.570513] ubuntu2204 systemd[1]: dmesg.service: Deactivated successfully.
+[   53.624309] ubuntu2204 systemd[1]: Finished Wait until snapd is fully seeded.
+[   53.668777] ubuntu2204 systemd[1]: Starting Cloud-init: Config Stage...
+[   53.671191] ubuntu2204 systemd[1]: Condition check resulted in Auto import assertions from block devices being skipped.
+[   54.235848] ubuntu2204 systemd[812]: Queued start job for default target Main User Target.
+[   54.310745] ubuntu2204 systemd[812]: Created slice User Application Slice.
+[   54.313897] ubuntu2204 systemd[812]: Reached target Paths.
+[   54.331140] ubuntu2204 lxd.activate[605]: ==> Setting LXD socket ownership
+[   54.335735] ubuntu2204 systemd[812]: Reached target Timers.
+[   54.346987] ubuntu2204 systemd[812]: Starting D-Bus User Message Bus Socket...
+[   54.349025] ubuntu2204 systemd[812]: Listening on GnuPG network certificate management daemon.
+[   54.352444] ubuntu2204 systemd[812]: Listening on GnuPG cryptographic agent and passphrase cache (access for web browsers).
+[   54.354250] ubuntu2204 systemd[812]: Listening on GnuPG cryptographic agent and passphrase cache (restricted).
+[   54.355718] ubuntu2204 systemd[812]: Listening on GnuPG cryptographic agent (ssh-agent emulation).
+[   54.361143] ubuntu2204 systemd[812]: Listening on GnuPG cryptographic agent and passphrase cache.
+[   54.363422] ubuntu2204 systemd[812]: Listening on debconf communication socket.
+[   54.366740] ubuntu2204 systemd[812]: Listening on REST API socket for snapd user session agent.
+[   54.470290] ubuntu2204 systemd[812]: Listening on D-Bus User Message Bus Socket.
+[   54.471808] ubuntu2204 systemd[812]: Reached target Sockets.
+[   54.472898] ubuntu2204 systemd[812]: Reached target Basic System.
+[   54.473473] ubuntu2204 systemd[1]: Started User Manager for UID 1000.
+[   54.474150] ubuntu2204 systemd[812]: Reached target Main User Target.
+[   54.474691] ubuntu2204 systemd[812]: Startup finished in 1.547s.
+[   54.475335] ubuntu2204 systemd[1]: Started Session 1 of User lab.
+[   54.517928] ubuntu2204 lxd.activate[605]: ==> Setting LXD user socket ownership
+[   54.647491] ubuntu2204 lxd.activate[605]: ==> LXD never started on this system, no need to start it now
+[   54.651020] ubuntu2204 systemd[1]: snap.lxd.activate.service: Deactivated successfully.
+[   54.658047] ubuntu2204 systemd[1]: Finished Service for snap application lxd.activate.
+[   54.658888] ubuntu2204 systemd[1]: snap.lxd.activate.service: Consumed 4.183s CPU time.
+[   54.661628] ubuntu2204 systemd[1]: Reached target Multi-User System.
+[   54.664335] ubuntu2204 systemd[1]: Reached target Graphical Interface.
+[   54.696436] ubuntu2204 systemd[1]: Starting Record Runlevel Change in UTMP...
+[   54.909014] ubuntu2204 systemd[1]: systemd-update-utmp-runlevel.service: Deactivated successfully.
+[   54.910606] ubuntu2204 systemd[1]: Finished Record Runlevel Change in UTMP.
+[   55.021457] ubuntu2204 systemd[1]: systemd-fsckd.service: Deactivated successfully.
+[   55.666716] ubuntu2204 snapd[607]: snapmgr.go:1675: performing periodic snap downloads cache cleanup
+[   55.682807] ubuntu2204 snapd[607]: snapmgr.go:1685: cannot clean store downloads cache: open /var/lib/snapd/cache: no such file or directory
+[   55.686727] ubuntu2204 snapd[607]: stateengine.go:171: state ensure error: Get "https://api.snapcraft.io/api/v1/snaps/sections": dial tcp: lookup api.snapcraft.io on 127.0.0.53:53: no such host
+[   56.501933] ubuntu2204 snapd[607]: autorepair.go:324: WARNING: the system booted with an old initrd without unlocked status reporting
+[   57.069844] ubuntu2204 snapd[607]: taskrunner.go:304: Change 4 task (Request device serial) failed: cannot retrieve request-id for making a request for a serial: Post "https://api.snapcraft.io/api/v1/snaps/auth/request-id": dial tcp: lookup api.snapcraft.io on 127.0.0.53:53: no such host
+[   57.826643] ubuntu2204 sshd[906]: Received disconnect from 10.0.2.2 port 46110:11: disconnected by user
+[   57.837886] ubuntu2204 sshd[906]: Disconnected from user lab 10.0.2.2 port 46110
+[   57.847795] ubuntu2204 sshd[800]: pam_unix(sshd:session): session closed for user lab
+[   57.881739] ubuntu2204 systemd[1]: session-1.scope: Deactivated successfully.
+[   57.889904] ubuntu2204 systemd[1]: session-1.scope: Consumed 2.607s CPU time.
+[   57.892749] ubuntu2204 systemd-logind[608]: Session 1 logged out. Waiting for processes to exit.
+[   57.906108] ubuntu2204 systemd-logind[608]: Removed session 1.
+[   58.703931] ubuntu2204 sshd[908]: Accepted publickey for lab from 10.0.2.2 port 36492 ssh2: ED25519 SHA256:sWomsrJk3ujcv2XT3l0njh3l57uuyNXTAfQfoUDSybc
+[   58.755299] ubuntu2204 sshd[908]: pam_unix(sshd:session): session opened for user lab(uid=1000) by (uid=0)
+[   58.863287] ubuntu2204 systemd-logind[608]: New session 3 of user lab.
+[   58.867480] ubuntu2204 systemd[1]: Started Session 3 of User lab.
+[   59.713489] ubuntu2204 cloud-init[939]: Cloud-init v. 26.1-0ubuntu1~22.04.2 running 'modules:config' at Fri, 01 Jan 2027 02:54:28 +0000. Up 59.22 seconds.
+[   59.991735] ubuntu2204 systemd[1]: Finished Cloud-init: Config Stage.
+[   60.025853] ubuntu2204 systemd[1]: Starting Cloud-init: Final Stage...
+[   60.872726] ubuntu2204 sudo[967]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/usr/bin/bash /opt/p3vm/p3vm-proofs.sh deb /opt/p3vm/upgrade reboot-post runs undo
+[   60.892726] ubuntu2204 sudo[967]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+[   62.385393] ubuntu2204 webkit-runner[657]: 2027/01/01 02:54:31 runner will retry: heartbeat: HTTPS request failed

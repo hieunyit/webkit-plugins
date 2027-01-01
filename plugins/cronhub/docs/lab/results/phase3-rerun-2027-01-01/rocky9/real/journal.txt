@@ -1,0 +1,185 @@
+2027-01-01T02:23:37+0000 rocky9 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:23:37+0000 rocky9 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:23:38+0000 rocky9 webkit-runner[3947]: 2027/01/01 02:23:38 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:23:38+0000 rocky9 webkit-runner[3947]: 2027/01/01 02:23:38 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:23:38+0000 rocky9 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:23:39+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:39 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+2027-01-01T02:23:39+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:39 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:39+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:39 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:39+0000 rocky9 webkit-runner[3947]: 2027/01/01 02:23:39 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:23:39+0000 rocky9 webkit-runner[3947]: 2027/01/01 02:23:39 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:23:44+0000 rocky9 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:23:44+0000 rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+2027-01-01T02:23:44+0000 rocky9 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:23:44+0000 rocky9 systemd[1]: webkit-runner.service: Consumed 1.093s CPU time, 7.8M memory peak.
+2027-01-01T02:23:44+0000 rocky9 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:23:45+0000 rocky9 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:23:45+0000 rocky9 webkit-runner[4186]: 2027/01/01 02:23:45 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:23:45+0000 rocky9 webkit-runner[4186]: 2027/01/01 02:23:45 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:23:46+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:46 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:46+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:46 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:46+0000 rocky9 webkit-runner[4186]: 2027/01/01 02:23:46 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:23:46+0000 rocky9 webkit-runner[4186]: 2027/01/01 02:23:46 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:23:49+0000 rocky9 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:23:49+0000 rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+2027-01-01T02:23:49+0000 rocky9 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:23:50+0000 rocky9 systemd[1]: webkit-runner.service: Consumed 1.125s CPU time, 7.8M memory peak.
+2027-01-01T02:23:50+0000 rocky9 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:23:50+0000 rocky9 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:23:50+0000 rocky9 webkit-runner[4250]: 2027/01/01 02:23:50 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:23:50+0000 rocky9 webkit-runner[4250]: 2027/01/01 02:23:50 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:23:50+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:50 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:50+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:50 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:50+0000 rocky9 webkit-runner[4250]: 2027/01/01 02:23:50 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:23:50+0000 rocky9 webkit-runner[4250]: 2027/01/01 02:23:50 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:23:57+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:57 launcher: v=2 op=start attempt=7f5c064e-9358-4412-be0d-d0d266b70570 kind=catalog job=0de6c22c-f8c9-44ad-a379-3868e4fe6562 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:23:57+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:57 launcher: v=1 op=stop attempt=7f5c064e-9358-4412-be0d-d0d266b70570 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:23:59+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:59 launcher: v=1 op=start attempt=5a48d9de-137f-4128-b749-80f6d2d6abe5 kind=script job=fe8f5ad2-5c43-40c1-840d-b7d20e7c7b54 account=labacct task=- outcome=ok
+2027-01-01T02:23:59+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:23:59 launcher: v=1 op=stop attempt=5a48d9de-137f-4128-b749-80f6d2d6abe5 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:01+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:24:01 launcher: v=1 op=start attempt=fec09269-43ef-4a5c-934d-55172e4515f8 kind=script job=722cccf4-5bea-4e2b-8f50-61ae5132d697 account=root task=- outcome=ok
+2027-01-01T02:24:02+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:24:01 launcher: v=1 op=stop attempt=fec09269-43ef-4a5c-934d-55172e4515f8 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:23+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:24:23 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:23+0000 rocky9 webkit-runner[3976]: 2027/01/01 02:24:23 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:29+0000 rocky9 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:24:29+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2027-01-01T02:24:29+0000 rocky9 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:24:29+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Consumed 1.066s CPU time.
+2027-01-01T02:24:29+0000 rocky9 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:24:30+0000 rocky9 webkit-runner[4847]: 2027/01/01 02:24:30 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+2027-01-01T02:24:41+0000 rocky9 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:24:41+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2027-01-01T02:24:41+0000 rocky9 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:24:41+0000 rocky9 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:24:46+0000 rocky9 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:24:46+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2027-01-01T02:24:46+0000 rocky9 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:24:46+0000 rocky9 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:24:51+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:24:51 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+2027-01-01T02:24:53+0000 rocky9 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:24:53+0000 rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+2027-01-01T02:24:53+0000 rocky9 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:24:53+0000 rocky9 systemd[1]: webkit-runner.service: Consumed 2.976s CPU time, 12.6M memory peak.
+2027-01-01T02:24:53+0000 rocky9 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:24:53+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:24:53 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:54+0000 rocky9 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:24:54+0000 rocky9 webkit-runner[5573]: 2027/01/01 02:24:54 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:24:54+0000 rocky9 webkit-runner[5573]: 2027/01/01 02:24:54 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:24:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:24:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:24:54 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:24:54+0000 rocky9 webkit-runner[5573]: 2027/01/01 02:24:54 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:24:54+0000 rocky9 webkit-runner[5573]: 2027/01/01 02:24:54 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:25:24+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:24 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:24+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:24 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:35+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:35 launcher: v=2 op=start attempt=0318a8fb-29e3-439c-b19a-e8e67f702de6 kind=catalog job=0de6c22c-f8c9-44ad-a379-3868e4fe6562 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:25:35+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:35 launcher: v=1 op=stop attempt=0318a8fb-29e3-439c-b19a-e8e67f702de6 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:37+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:37 launcher: v=1 op=start attempt=c5c345da-7d4b-4e79-9908-082a5a2550a6 kind=script job=fe8f5ad2-5c43-40c1-840d-b7d20e7c7b54 account=labacct task=- outcome=ok
+2027-01-01T02:25:38+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:38 launcher: v=1 op=stop attempt=c5c345da-7d4b-4e79-9908-082a5a2550a6 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:39+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:39 launcher: v=1 op=start attempt=ce9581c0-eb95-4af0-b1fd-c69c3eba9717 kind=script job=722cccf4-5bea-4e2b-8f50-61ae5132d697 account=root task=- outcome=ok
+2027-01-01T02:25:39+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:39 launcher: v=1 op=stop attempt=ce9581c0-eb95-4af0-b1fd-c69c3eba9717 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:42+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:42 launcher: v=1 op=start attempt=734d3d2a-69f0-4799-99f0-6bdd51f0b22c kind=script job=8a5186ec-e36a-487a-b075-f1a36982bf54 account=labacct task=- outcome=ok
+2027-01-01T02:25:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:54 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:56+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:56 launcher: v=1 op=stop attempt=734d3d2a-69f0-4799-99f0-6bdd51f0b22c kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:25:58+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:25:58 launcher: v=1 op=start attempt=4c4928c0-d6d0-47be-8812-3eb7e4a1f941 kind=script job=8a5186ec-e36a-487a-b075-f1a36982bf54 account=labacct task=- outcome=ok
+2027-01-01T02:26:10+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:10 launcher: v=1 op=stop attempt=4c4928c0-d6d0-47be-8812-3eb7e4a1f941 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:26:14+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:14 launcher: v=2 op=start attempt=37df0295-c1d2-4964-8ec0-bf1b2f9b9f32 kind=catalog job=0de6c22c-f8c9-44ad-a379-3868e4fe6562 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:26:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:26:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:26:26+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:26 launcher: v=1 op=stop attempt=37df0295-c1d2-4964-8ec0-bf1b2f9b9f32 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:26:42+0000 rocky9 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:26:42+0000 rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+2027-01-01T02:26:42+0000 rocky9 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:26:42+0000 rocky9 systemd[1]: webkit-runner.service: Consumed 5.488s CPU time, 10.4M memory peak.
+2027-01-01T02:26:51+0000 rocky9 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:26:52+0000 rocky9 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:26:53+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:26:53 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:26:53+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:26:53 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:26:53+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:53 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:26:53+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:26:53 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:26:53+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:26:53 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:26:53+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:26:53 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:27:01+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:01 launcher: v=1 op=start attempt=e4bb9edb-6a21-4521-9faa-62f57359e07a kind=script job=fe8f5ad2-5c43-40c1-840d-b7d20e7c7b54 account=labacct task=- outcome=ok
+2027-01-01T02:27:02+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:02 launcher: v=1 op=stop attempt=e4bb9edb-6a21-4521-9faa-62f57359e07a kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:27:04+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:04 launcher: v=1 op=start attempt=2f7dacda-d051-4854-a17d-2ad298500f1e kind=script job=1f3973b6-1815-4259-b678-9400e30530ce account=labacct task=- outcome=ok
+2027-01-01T02:27:23+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:23 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:27:23+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:23 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:27:53+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:53 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:27:53+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:27:53 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:28:23+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:28:23 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:28:23+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:28:23 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:28:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:28:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:28:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:28:54 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:29:24+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:29:24 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:29:24+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:29:24 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:29:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:29:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:29:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:29:54 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:29:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:29:54 launcher: v=1 op=stop attempt=2f7dacda-d051-4854-a17d-2ad298500f1e kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:30:03+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:30:03 launcher: v=1 op=start attempt=66cd758a-54e0-49f0-8956-56bcc6a08615 kind=script job=8a5186ec-e36a-487a-b075-f1a36982bf54 account=labacct task=- outcome=ok
+2027-01-01T02:30:15+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:15 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:30:17+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:17 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:30:20+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:20 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:30:23+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:23 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:30:24+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:30:24 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:30:24+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:30:24 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:30:28+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:28 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:30:39+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:39 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:30:42+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:42 lease renewal 1 failed (HTTPS request failed); retrying in 795ms with 1m20s of the lease left
+2027-01-01T02:30:44+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:44 lease renewal 1 failed (HTTPS request failed); retrying in 1.811s with 1m18s of the lease left
+2027-01-01T02:30:46+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:46 lease renewal 1 failed (HTTPS request failed); retrying in 3.368s with 1m16s of the lease left
+2027-01-01T02:30:50+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:50 lease renewal 1 failed (HTTPS request failed); retrying in 4.268s with 1m12s of the lease left
+2027-01-01T02:30:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:30:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:30:54+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:30:54 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:30:56+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:30:56 lease renewal 1 failed (HTTPS request failed); retrying in 11.038s with 1m6s of the lease left
+2027-01-01T02:31:04+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:04 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:31:08+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:08 lease renewal 1 failed (HTTPS request failed); retrying in 10.663s with 54s of the lease left
+2027-01-01T02:31:20+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:20 lease renewal 1 failed (HTTPS request failed); retrying in 11.648s with 42s of the lease left
+2027-01-01T02:31:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:31:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:31:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:31:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:31:32+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:32 lease renewal 1 failed (HTTPS request failed); retrying in 12.418s with 30s of the lease left
+2027-01-01T02:31:46+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:46 lease renewal 1 failed (HTTPS request failed); retrying in 7.835s with 16s of the lease left
+2027-01-01T02:31:54+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:54 lease renewal 1 failed (HTTPS request failed); retrying in 3.835s with 8s of the lease left
+2027-01-01T02:31:55+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:31:55 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:31:55+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:31:55 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:31:58+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:31:58 lease renewal 1 failed (HTTPS request failed); retrying in 1.835s with 4s of the lease left
+2027-01-01T02:32:00+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:32:00 lease renewal 1 failed (HTTPS request failed); retrying in 835ms with 2s of the lease left
+2027-01-01T02:32:02+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:32:02 launcher: v=1 op=stop attempt=66cd758a-54e0-49f0-8956-56bcc6a08615 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:32:02+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:32:02 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:32:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:32:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:32:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:32:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:32:55+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:32:55 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:32:55+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:32:55 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:33:03+0000 rocky9 webkit-runner[6799]: 2027/01/01 02:33:03 runner will retry: heartbeat: HTTPS request failed
+2027-01-01T02:33:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:33:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:33:25+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:33:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:33:55+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:33:55 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:33:55+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:33:55 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:34:13+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:34:13 launcher: v=1 op=start attempt=4da264bf-3e90-412a-acb3-5320fb9d2cb1 kind=script job=fe8f5ad2-5c43-40c1-840d-b7d20e7c7b54 account=labacct task=- outcome=ok
+2027-01-01T02:34:14+0000 rocky9 webkit-runner[5349]: 2027/01/01 02:34:14 launcher: v=1 op=stop attempt=4da264bf-3e90-412a-acb3-5320fb9d2cb1 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:34:20+0000 rocky9 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:34:20+0000 rocky9 systemd[1]: webkit-runner.service: Deactivated successfully.
+2027-01-01T02:34:20+0000 rocky9 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:34:20+0000 rocky9 systemd[1]: webkit-runner.service: Consumed 15.811s CPU time, 13.8M memory peak.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Consumed 3.107s CPU time.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:34:24+0000 rocky9 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:34:25+0000 rocky9 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:34:25+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:25 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 252)
+2027-01-01T02:34:25+0000 rocky9 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:34:25+0000 rocky9 webkit-runner[7201]: 2027/01/01 02:34:25 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:34:25+0000 rocky9 webkit-runner[7201]: 2027/01/01 02:34:25 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:34:26+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:26 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:34:26+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:26 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:34:26+0000 rocky9 webkit-runner[7201]: 2027/01/01 02:34:26 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:34:26+0000 rocky9 webkit-runner[7201]: 2027/01/01 02:34:26 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:34:32+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:32 launcher: v=2 op=start attempt=1c909a3e-c19a-4f8f-9eea-831a3de7b86c kind=catalog job=0de6c22c-f8c9-44ad-a379-3868e4fe6562 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:34:33+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:33 launcher: v=1 op=stop attempt=1c909a3e-c19a-4f8f-9eea-831a3de7b86c kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:34:34+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:34 launcher: v=1 op=start attempt=7a634249-4397-49e5-b043-bc9d9b62d0fc kind=script job=fe8f5ad2-5c43-40c1-840d-b7d20e7c7b54 account=labacct task=- outcome=ok
+2027-01-01T02:34:35+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:35 launcher: v=1 op=stop attempt=7a634249-4397-49e5-b043-bc9d9b62d0fc kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:34:36+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:36 launcher: v=1 op=start attempt=98cc8f61-9520-4417-bc7a-b36b8032e845 kind=script job=722cccf4-5bea-4e2b-8f50-61ae5132d697 account=root task=- outcome=ok
+2027-01-01T02:34:37+0000 rocky9 webkit-runner[7188]: 2027/01/01 02:34:37 launcher: v=1 op=stop attempt=98cc8f61-9520-4417-bc7a-b36b8032e845 kind=- job=- account=- task=- outcome=ok

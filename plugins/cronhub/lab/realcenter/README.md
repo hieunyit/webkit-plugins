@@ -16,7 +16,7 @@ relative to `plugins/cronhub/`.
 ```
 export BE_WORK=<scratch dir> VM_WORK=<scratch dir>
 lab/realcenter/backend.sh up
-export DEB_P2=<package of the Phase 2 tree dabe590> DEB_CUR=<package of the tree under test>    # .deb, or .rpm for Rocky
+export DEB_P2=<package of the Phase 2 tree 09d3764> DEB_CUR=<package of the tree under test>    # .deb, or .rpm for Rocky
 lab/vm/vm.sh up ubuntu2204
 lab/realcenter/run.sh vm ubuntu2204 <results dir>          # steps: p2 up runs cancel renew longrun leaseloss undo
 lab/realcenter/backend.sh down
@@ -25,6 +25,8 @@ lab/realcenter/backend.sh down
 `run.sh container <name> <results dir>` does the same in a systemd container started with `--network host`; `leaseloss` needs a VM, because
 it cuts the guest's own network (a container with `--network host` would cut the lab host's). Start with a fresh guest: `p2` expects a machine without a runner.
 
+- `fresh` (a guest of its own, instead of `p2` and `up`) installs the package with the fresh-host marker of the one-line installer and enrolls
+  afterwards: the first start is already Phase 3.
 - `cancel` measures from the operator's request until the task process is gone and until the center shows `cancelled`.
 - `renew` moves the expiry of the credential on both sides, so that the real renewal runs at once instead of after 13 hours.
 - `leaseloss` drops the traffic to the center and waits for the attempt to become `unknown` (more than 2 minutes). It is destructive, so it
@@ -40,5 +42,5 @@ Two limits of the operator session: it expires after about an hour, and the serv
 
 Runners are registered the way master does it (no service account: `POST /cronhub/runners` takes `{env, name, reason}`). The backend enforces the
 runner protocol floor, so a Phase 2 package that predates it is refused with `runner_protocol_too_old`: step `p2` needs a Phase 2 package
-that meets the floor. The results in `docs/lab/phase3-real-backend-2026-12-28.md` were taken before the floor and before core-managed
-registration, with the older operator; they were not repeated.
+that meets the floor. Tree `09d3764` does. The results of
+2026-12-28 were taken before the floor, with the older operator; `docs/lab/phase3-rerun-2027-01-01.md` repeats them on master.

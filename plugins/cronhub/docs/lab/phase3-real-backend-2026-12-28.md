@@ -9,7 +9,8 @@ Ubuntu versions.** Debian was not run: its image server redirects to a mirror th
 
 **Older than master:** these runs used a server before core-managed runner registration (#111) and the runner protocol floor (#110). The
 operator in `lab/realcenter` now registers runners without a service account; the Phase 2 package `dabe590` predates the floor and a current
-server refuses it, so the `p2` step needs a newer Phase 2 package. The results were not repeated after the merge of master.
+server refuses it, so the `p2` step needs a newer Phase 2 package. They were repeated on
+master on 2027-01-01: [phase3-rerun-2027-01-01.md](phase3-rerun-2027-01-01.md).
 
 | | |
 |---|---|

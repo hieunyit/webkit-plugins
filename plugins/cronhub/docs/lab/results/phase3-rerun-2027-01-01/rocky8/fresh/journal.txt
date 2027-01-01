@@ -1,0 +1,144 @@
+-- Logs begin at Fri 2027-01-01 02:47:07 UTC, end at Fri 2027-01-01 02:52:37 UTC. --
+2027-01-01T02:50:00+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:00+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:00+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:00+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:05+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:05+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:07+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:07+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:07+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:07+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:09+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:09+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:10+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:10+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:10+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:10+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:11+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:11+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:14+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:14+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:14+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:14+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:14+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:14+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:15+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:15+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:15+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:15+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:15+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:15+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:16+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:16+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:16+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:16+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:16+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:16+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:17+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:17+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:22+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:22+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:25+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:25+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:30+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:31+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:31+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:31+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:31+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:31+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:31+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:33+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:33+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:36+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:36+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:43+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:43+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:51+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:51+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:50:51+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:50:51+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:50:52+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:50:52+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:50:53+0000 rocky8 webkit-runner[5080]: 2027/01/01 02:50:53 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:50:53+0000 rocky8 webkit-runner[5080]: 2027/01/01 02:50:53 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:50:53+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:50:54+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:50:54 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2027-01-01T02:50:54+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:50:54 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:50:54+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:50:54 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:50:54+0000 rocky8 webkit-runner[5080]: 2027/01/01 02:50:54 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:50:54+0000 rocky8 webkit-runner[5080]: 2027/01/01 02:50:54 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:50:57+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:50:57+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2027-01-01T02:50:57+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:50:57+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:50:57+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:50:58+0000 rocky8 webkit-runner[5252]: 2027/01/01 02:50:58 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:50:58+0000 rocky8 webkit-runner[5252]: 2027/01/01 02:50:58 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:50:58+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:50:58 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:50:58+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:50:58 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:50:58+0000 rocky8 webkit-runner[5252]: 2027/01/01 02:50:58 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:50:58+0000 rocky8 webkit-runner[5252]: 2027/01/01 02:50:58 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:51:04+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:04 launcher: v=2 op=start attempt=e4a65049-6305-46c4-a779-afa9539b0a71 kind=catalog job=8c853e07-97bf-479b-a225-f5698cd307a7 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:51:05+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:05 launcher: v=1 op=stop attempt=e4a65049-6305-46c4-a779-afa9539b0a71 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:06+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:06 launcher: v=1 op=start attempt=7e29a7e7-d466-4717-8a2c-171921d75f74 kind=script job=556e24ad-7b5c-4b96-9675-640eb7813721 account=labacct task=- outcome=ok
+2027-01-01T02:51:07+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:07 launcher: v=1 op=stop attempt=7e29a7e7-d466-4717-8a2c-171921d75f74 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:08+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:08 launcher: v=1 op=start attempt=b95a3ff5-cbe7-45aa-b069-9a7c819ef638 kind=script job=04d9aedf-3dd6-4911-8d51-75b8088a9f84 account=root task=- outcome=ok
+2027-01-01T02:51:09+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:09 launcher: v=1 op=stop attempt=b95a3ff5-cbe7-45aa-b069-9a7c819ef638 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:11+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:11 launcher: v=2 op=start attempt=08d45394-cf5b-467f-9d5d-8bd57f388c71 kind=catalog job=8c853e07-97bf-479b-a225-f5698cd307a7 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:51:13+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:13 launcher: v=1 op=stop attempt=08d45394-cf5b-467f-9d5d-8bd57f388c71 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:15+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:15 launcher: v=1 op=start attempt=fd02ab65-0193-42fb-aec0-13cee1f79830 kind=script job=556e24ad-7b5c-4b96-9675-640eb7813721 account=labacct task=- outcome=ok
+2027-01-01T02:51:17+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:17 launcher: v=1 op=stop attempt=fd02ab65-0193-42fb-aec0-13cee1f79830 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:19+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:19 launcher: v=1 op=start attempt=e43f49a1-f22e-4613-bba7-fcd8582ae5c6 kind=script job=04d9aedf-3dd6-4911-8d51-75b8088a9f84 account=root task=- outcome=ok
+2027-01-01T02:51:20+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:20 launcher: v=1 op=stop attempt=e43f49a1-f22e-4613-bba7-fcd8582ae5c6 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:22+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:22 launcher: v=1 op=start attempt=e9e3e82b-f0ca-4c47-8e32-b8fd9678d62e kind=script job=b833486f-e1bf-4081-ba66-5eac269e2df6 account=labacct task=- outcome=ok
+2027-01-01T02:51:28+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:28 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:28+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:28 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:40+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:40 launcher: v=1 op=stop attempt=e9e3e82b-f0ca-4c47-8e32-b8fd9678d62e kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:42+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:42 launcher: v=1 op=start attempt=3f1f2cad-3474-4b04-aee3-e2af34a46f04 kind=script job=b833486f-e1bf-4081-ba66-5eac269e2df6 account=labacct task=- outcome=ok
+2027-01-01T02:51:56+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:56 launcher: v=1 op=stop attempt=3f1f2cad-3474-4b04-aee3-e2af34a46f04 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:58+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:58 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:51:58+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:51:58 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:52:00+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:52:00 launcher: v=2 op=start attempt=4729c7ed-b4a9-4b5c-8e07-812624779263 kind=catalog job=8c853e07-97bf-479b-a225-f5698cd307a7 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:52:12+0000 rocky8 webkit-runner[5108]: 2027/01/01 02:52:12 launcher: v=1 op=stop attempt=4729c7ed-b4a9-4b5c-8e07-812624779263 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:52:21+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2027-01-01T02:52:21+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2027-01-01T02:52:21+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2027-01-01T02:52:23+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:52:23+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2027-01-01T02:52:23+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2027-01-01T02:52:23+0000 rocky8 systemd[1]: /usr/lib/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2027-01-01T02:52:24+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2027-01-01T02:52:25+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:25 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2027-01-01T02:52:25+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6338]: 2027/01/01 02:52:25 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6338]: 2027/01/01 02:52:25 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6338]: 2027/01/01 02:52:25 task launcher supports per-job memory limits: advertising memory_max/1
+2027-01-01T02:52:25+0000 rocky8 webkit-runner[6338]: 2027/01/01 02:52:25 task launcher available: managed scripts and root tasks are offered again
+2027-01-01T02:52:30+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:30 launcher: v=2 op=start attempt=2608307b-c997-4b38-8ab7-43759430d6e9 kind=catalog job=8c853e07-97bf-479b-a225-f5698cd307a7 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2027-01-01T02:52:30+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:30 launcher: v=1 op=stop attempt=2608307b-c997-4b38-8ab7-43759430d6e9 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:52:32+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:32 launcher: v=1 op=start attempt=936b9992-298b-4c4e-9e5c-25ef1c1ec3f8 kind=script job=556e24ad-7b5c-4b96-9675-640eb7813721 account=labacct task=- outcome=ok
+2027-01-01T02:52:33+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:33 launcher: v=1 op=stop attempt=936b9992-298b-4c4e-9e5c-25ef1c1ec3f8 kind=- job=- account=- task=- outcome=ok
+2027-01-01T02:52:34+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:34 launcher: v=1 op=start attempt=00f1babe-594f-4282-a935-404ba1f0ea36 kind=script job=04d9aedf-3dd6-4911-8d51-75b8088a9f84 account=root task=- outcome=ok
+2027-01-01T02:52:34+0000 rocky8 webkit-runner[6328]: 2027/01/01 02:52:34 launcher: v=1 op=stop attempt=00f1babe-594f-4282-a935-404ba1f0ea36 kind=- job=- account=- task=- outcome=ok
