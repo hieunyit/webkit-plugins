@@ -451,7 +451,7 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
   cố đã được sửa), `not_readable` (từ chối một lần tải script, có `actor` và `target_id`). 503 `plugin_unavailable` của chính
   host Webkit với `reason=concurrency` hoặc trần tần suất được ghi log bởi host, không phải plugin.
 - **Mã thoát của runner:** 3 cần ghi danh lại, 6 bus xuất hiện trở lại trong namespace của runner (systemd khởi động lại nó),
-  7 unit không che bus (không khởi động lại, hãy sửa unit), 1 thông tin đăng nhập hết hạn trước khi gia hạn; `drain --wait
+  7 unit không che bus (không khởi động lại, hãy sửa unit), 8 mô hình catalog chạy trong process bị từ chối (không khởi động lại, hãy chuyển như ở 4.4), 1 thông tin đăng nhập hết hạn trước khi gia hạn; `drain --wait
   --timeout`: 4 còn attempt.
 
 ## 6. Vận hành

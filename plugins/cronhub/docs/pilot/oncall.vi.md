@@ -47,7 +47,6 @@ Dành cho người bị gọi lúc đêm mà không biết CronHub. Chi tiết �
 
 - Đừng xoá `<state_dir>/attempts/` hay `rejected/`: chúng là bằng chứng để đối soát.
 - Đừng khởi động lại `webkit-runner` khi chưa drain: mọi lượt đang chạy sẽ thành `unknown`.
-- Đừng gửi `SIGUSR1` cho runner cũ hơn 0.6.
 - Đừng **Tắt** (Disable) hay **Đăng ký lại** (Re-enroll) một runner còn đang chạy việc: drain, dừng nó, rồi mới thao tác.
 - Đừng đối soát, đóng sự cố hay xác nhận khi chưa có bằng chứng và lý do bằng văn bản.
 - Đừng đối soát, thu hồi hay ghi danh lại bằng API token: các việc này cần phiên trình duyệt.

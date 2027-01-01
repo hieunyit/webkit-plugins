@@ -24,7 +24,7 @@ if systemctl is-active --quiet "$unit" && [ -x "$binary" ]; then
 	if [ "$rc" != 0 ]; then
 		cat >&2 <<MSG
 webkit-runner: NOT removed, nothing was stopped: the runner is running and the in-flight check exited with status $rc
-(4 or 5: attempts in flight; anything else: the check itself failed, see above). Drain first, then remove again:
+(4: attempts in flight; anything else: the check itself failed, see above). Drain first, then remove again:
 
     $binary drain --wait --config $config
 

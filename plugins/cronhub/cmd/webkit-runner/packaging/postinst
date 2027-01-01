@@ -4,13 +4,10 @@
 # The new binary is already in place when this runs; the old process keeps running from the old file. Restart it
 # only when no attempt is in flight, because a restart turns every run in flight into `unknown`.
 #
-# `drain --wait --timeout 0` only reports (it asks for nothing): exit 0 nothing in flight, 4 attempts in flight in a
-# runner that can drain (0.6 or later), 5 attempts in flight in a runner that cannot (before 0.6, the first upgrade).
-# A runner before 0.6 must never be sent SIGUSR1 (that kills it and turns its runs into `unknown`) and does not read the
-# drain file, so it is not asked to drain.
+# `drain --wait --timeout 0` only reports (it asks for nothing): exit 0 nothing in flight, 4 attempts in flight.
 #
 # Known race: a runner claims work between the probe and the restart, and that attempt becomes `unknown`. The window
-# is the time between two commands; a runner that cannot drain cannot close it. Pause the jobs of the machine first
+# is the time between two commands; only a drain first can close it. Pause the jobs of the machine first
 # when even that is not acceptable.
 set -eu
 
@@ -373,15 +370,6 @@ rc=0
 case "$rc" in
 0)
 	systemctl try-restart "$unit"
-	;;
-5)
-	cat >&2 <<MSG
-The running webkit-runner is older than 0.6 and has attempts in flight. It cannot be drained (it ignores the drain
-file, and SIGUSR1 would kill it), so it keeps running and is not restarted. Repeat until it reports nothing in flight,
-then restart it:
-
-    $binary drain --wait --timeout 0 --config $config && systemctl restart $unit
-MSG
 	;;
 4)
 	cat >&2 <<MSG

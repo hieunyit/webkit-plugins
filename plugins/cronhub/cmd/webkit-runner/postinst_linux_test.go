@@ -238,7 +238,7 @@ func TestPostinstOrder(t *testing.T) {
 }
 
 func TestPostinstAttemptsInFlightKeepTheOldRunnerButStillSetUp(t *testing.T) {
-	for _, drainRC := range []string{"4", "5", "9"} {
+	for _, drainRC := range []string{"4", "9"} {
 		r := newPostinstRun(t, true)
 		rc, calls, stderr := r.run("STUB_DRAIN_RC=" + drainRC)
 		want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain}

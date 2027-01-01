@@ -46,7 +46,6 @@ For the person paged at night who does not know CronHub. Full detail: [pilot run
 
 - Do not delete `<state_dir>/attempts/` or `rejected/`: they are the evidence for reconcile.
 - Do not restart `webkit-runner` without a drain: every run in flight becomes `unknown`.
-- Do not send `SIGUSR1` to a runner older than 0.6.
 - Do not Disable or Re-enroll a runner that is still running work: drain it, stop it, then act.
 - Do not reconcile, resolve or acknowledge without evidence and a written reason.
 - Do not reconcile, revoke or re-enroll with an API token: these need a browser session.

@@ -452,7 +452,7 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   state repaired), `not_readable` (a script fetch refused, with `actor` and `target_id`). The Webkit host's own 503
   `plugin_unavailable` with `reason=concurrency` or the rate ceiling is logged by the host, not the plugin.
 - **Runner exit codes:** 3 re-enrollment required, 6 the bus came back into the runner's namespace (systemd restarts it),
-  7 the unit does not hide the bus (not restarted, fix the unit), 1 credential expired before renewal; `drain --wait
+  7 the unit does not hide the bus (not restarted, fix the unit), 8 the in-process catalog model is refused (not restarted, make the switch of 4.4), 1 credential expired before renewal; `drain --wait
   --timeout`: 4 attempts remain.
 
 ## 6. Operations
