@@ -27,6 +27,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/hieunyit/webkit/go/module"
 )
 
@@ -932,5 +934,67 @@ func TestInstallPackageEndsWithADeadlineAndClosesTheConnection(t *testing.T) {
 	}
 	if n := len(deadlines); n < 3 || deadlines[n-1].IsZero() || time.Until(deadlines[n-1]) <= 0 || time.Until(deadlines[n-1]) > installIdle {
 		t.Fatalf("deadlines = %v: the last must be a future idle deadline, not zero", deadlines)
+	}
+}
+
+// HTTP/2 forbids the Connection header, so an h2 package response must not carry it (a deadline is still set).
+func TestInstallPackageSendsConnectionCloseOnlyOnHTTP1(t *testing.T) {
+	kit := installTestKit(t, 256)
+	p, _, _ := installTestPlugin(t, kit, nil)
+	for _, tc := range []struct {
+		major int
+		want  string
+	}{{1, "close"}, {2, ""}} {
+		r := httptest.NewRequest(http.MethodGet, pathPkgs+"x", nil)
+		r.ProtoMajor, r.Proto = tc.major, fmt.Sprintf("HTTP/%d.0", tc.major)
+		r.SetPathValue("name", installTestPackageNames(installTestVersion)[0])
+		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder(), set: func(time.Time) {}}
+		p.serveInstallPackage(w, r)
+		if w.Code != 200 || w.Header().Get("Connection") != tc.want {
+			t.Errorf("HTTP/%d: %d, Connection=%q, want %q", tc.major, w.Code, w.Header().Get("Connection"), tc.want)
+		}
+	}
+}
+
+// A stray dotfile (.DS_Store, an editor swap file) makes the kit unavailable with a message that says to remove it,
+// not to rebuild; .keep stays allowed.
+func TestInstallKitNamesAStrayDotfile(t *testing.T) {
+	m := installTestFS(t, 64)
+	m[".DS_Store"] = &fstest.MapFile{Data: []byte("x")}
+	kit := loadInstallKit(m, installTestVersion)
+	if kit.Available() || !strings.Contains(kit.Why(), "stray file .DS_Store") || !strings.Contains(kit.Why(), "remove it") {
+		t.Fatalf("available=%v why=%q", kit.Available(), kit.Why())
+	}
+	m2 := installTestFS(t, 64)
+	m2[".keep"] = &fstest.MapFile{}
+	if !loadInstallKit(m2, installTestVersion).Available() {
+		t.Fatal(".keep must stay allowed")
+	}
+}
+
+// net/http answers 416 to an unsatisfiable Range on the installer and the CA as well as on the packages (the handler
+// test TestInstallETagAndRange pins the behaviour); the contract must say so.
+func TestOpenAPIDocumentsTheRange416OnTheInstallRoutes(t *testing.T) {
+	var spec struct {
+		Paths map[string]struct {
+			Get struct {
+				Responses map[string]struct {
+					Content map[string]any `yaml:"content"`
+				} `yaml:"responses"`
+			} `yaml:"get"`
+		} `yaml:"paths"`
+	}
+	if err := yaml.Unmarshal((&Plugin{}).OpenAPI(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/cronhub/install.sh", "/cronhub/install/ca.pem", "/cronhub/install/packages/{name}"} {
+		r, ok := spec.Paths[path].Get.Responses["416"]
+		if !ok {
+			t.Errorf("%s: no 416 response", path)
+			continue
+		}
+		if _, ok := r.Content["text/plain"]; !ok {
+			t.Errorf("%s: 416 must be text/plain", path)
+		}
 	}
 }

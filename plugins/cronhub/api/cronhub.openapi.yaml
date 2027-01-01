@@ -251,6 +251,12 @@ paths:
                 format: binary
         '206':
           description: The byte range asked for (Range).
+        '416':
+          description: The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it.
+          content:
+            text/plain:
+              schema:
+                type: string
         '304':
           description: Not modified (If-None-Match matched the ETag).
         '404':
@@ -292,6 +298,12 @@ paths:
                 format: binary
         '206':
           description: The byte range asked for (Range).
+        '416':
+          description: The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it.
+          content:
+            text/plain:
+              schema:
+                type: string
         '304':
           description: Not modified (If-None-Match matched the ETag).
         '404':
