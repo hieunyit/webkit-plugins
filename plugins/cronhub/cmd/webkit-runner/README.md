@@ -539,6 +539,10 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
    flight; otherwise it leaves the old binary running and prints the drain commands above. There is no blocking
    `ExecReload`. The probe and the restart are two commands: a runner that claims work between them leaves that attempt
    `unknown`. Drain the runner first (as above) to close the window.
+   On a host with the Phase 3 drop-in `20-runner-user.conf`, every such restart is followed by a check of the new main
+   process (`MainPID`, then `/proc/<pid>/status`): all four uids are the user `webkit-runner`'s, `CapEff` is 0 and the only
+   group allowed is the user's own. On a mismatch (an sssd or LDAP group added since, say) or when the runner is not running,
+   `postinst` prints what was wrong, runs `systemctl stop webkit-runner`, leaves the failure marker and exits 1.
 
 **A host that would run the in-process model** (catalog entries, no `catalog_exec`, the unit still holds `CAP_SETUID`, no Phase 2
 drop-in: a fresh install with entries in `runner.json`, or a Phase 1 host that goes straight to this release) is refused by plain `setup`,
@@ -1038,7 +1042,9 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    `/etc/webkit-runner/runner-user.disabled`, below); the host then stays on Phase 2. A host that would stay `in_process` with catalog
    entries (setup's exit 9, then no Phase 2 flip) stops the install after step 3: `postinst` exits 1 before any restart and
    nothing is restarted. If creating the user fails, the message names the tool and its exit status (`useradd failed with exit status N`). A failed flip does not fail the install ("runner-user flip did not happen"); fix the cause, check
-   with `webkit-runner setup --runner-user --check`, and run the flip by hand.
+   with `webkit-runner setup --runner-user --check`, and run the flip by hand. Because `postinst` restarts the runner itself
+   (`--no-restart`), it also does what `setup`'s own post-restart check would do: it verifies the running process (uid
+   of `webkit-runner`, `CapEff` 0, no supplementary group) and, if that fails, stops the runner and exits 1.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P13.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
