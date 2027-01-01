@@ -60,12 +60,12 @@ cmd_key() {
 
 # ---------------------------------------------------------------- verify
 
-# refs_in_file <file>: image refs a Dockerfile (FROM) or compose file (image:) pulls. Skips scratch, stage names,
+# refs_in_file <file>: image refs a Dockerfile (FROM), compose file (image:) or script (`run_suite <ref>`) pulls. Skips scratch, stage names,
 # variables and locally built `*:local` images.
 refs_in_file() {
 	local f="$1"
 	case "$(basename "$f")" in
-		Dockerfile*)
+		Dockerfile*|*.Dockerfile)
 			sed -n '1,/^[^#]/{s/^#[[:space:]]*syntax[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p}' "$f"
 			awk '
 				toupper($1) == "FROM" {
@@ -78,6 +78,8 @@ refs_in_file() {
 		*.yml|*.yaml)
 			sed -n 's/^[[:space:]]*image:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" |
 				sed -e "s/^[\"']//" -e "s/[\"']$//" | grep -v -e '\$' -e ':local$' || true ;;
+		*.sh)
+			sed -n 's/.*run_suite \([^[:space:]"$]*:[^[:space:]"$]*\) .*/\1/p' "$f" ;;
 	esac
 }
 
@@ -85,7 +87,8 @@ cmd_verify() {
 	local files=("$@") f ref bad=0 listed
 	if [[ ${#files[@]} -eq 0 ]]; then
 		files=("$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$repo_root/docker-compose.e2e.yml"
-			"$repo_root/plugins/cronhub/cmd/webkit-runner/Dockerfile" "$repo_root/.github/workflows/test.yml")
+			"$repo_root/plugins/cronhub/cmd/webkit-runner/Dockerfile" "$repo_root/.github/workflows/test.yml"
+			"$repo_root/scripts/test-runner-packages.sh" "$repo_root/scripts/lib/runner-packages/systemd.Dockerfile")
 	fi
 	listed="$(awk '$1 !~ /^#/ && NF >= 2 { print $2 }' "$list_file")"
 	for f in "${files[@]}"; do

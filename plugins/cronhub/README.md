@@ -7,7 +7,8 @@ Linux runners. Its API-backed dashboard shows scoped runner, job, revision,
 settings, execution, and log state. The backend also retains the observations
 and status endpoints.
 
-Guides, decisions and lab evidence: [documentation index](docs/README.md).
+Guides, decisions and lab evidence: [documentation index](docs/README.md). Paged at night during the pilot: the
+[on-call guide](docs/pilot/oncall.md).
 
 ## Control plane
 

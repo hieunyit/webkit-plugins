@@ -11,6 +11,7 @@ written in, shown in the tables below.
 - [CronHub](../README.md): features, enrollment, local quick check, limits
 - [Runner guide](../cmd/webkit-runner/README.md): install, configure, upgrade and roll back the Linux runner
 - [Pilot runbook](pilot/ch15-pilot-runbook.md): rollout waves, monitoring, incident playbooks
+- [On-call guide](pilot/oncall.md): one page for the person paged at night during the pilot
 
 ## Architecture and decisions
 
@@ -48,6 +49,7 @@ written in, shown in the tables below.
 | [14-hour soak](load/report-2026-12-28-soak.md) | English |
 | [14-hour soak with a deletion backlog](load/report-2026-12-29-soak2.md) | English |
 | [Claim statement cost](load/report-2026-12-29-claim-plan.md) | English |
+| [Audit hash chain on and off at 300 hosts](load/report-2026-12-28-hash-chain.md) | English |
 | [Earlier reports and profiles](load/) | English |
 
 ## Lab evidence
