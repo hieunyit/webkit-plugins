@@ -143,7 +143,13 @@ test.describe('Ubuntu 24.04 (apt)', () => {
     }, 'the runner never advertised report.health').toPass({ timeout: 90_000, intervals: [3_000] });
     await page.getByLabel('Task and policy version').selectOption({ label: SMOKE });
     await page.getByRole('button', { name: 'Save selected catalog and policy' }).click();
+    // Wait for the save to finish before navigating away: a page.goto aborts the request in flight, the server then
+    // sees a cancelled request (500) and never stores the catalog, so that creating the job fails with a 409.
+    const saved = page.waitForResponse((r) => /\/api\/v1\/cronhub\/settings\?/.test(r.url()) && r.request().method() === 'PATCH');
     await actAndConfirm(page, 'E2E: allow the smoke task', { confirmLabel: 'Save selected catalog and policy' });
+    const res = await saved;
+    expect(res.status(), await res.text()).toBe(200);
+    await expect(page.getByText('Task report.health @1.0.0, policy report-readonly @1.0.0')).toBeVisible();
 
     await openTab(page, 'jobs');
     const dialog = await fillJobDialog(page, { slug: SMOKE_JOB, task: SMOKE, mode: 'Manual', runner: `${name} · Development`, reason: 'E2E: install smoke job' });
