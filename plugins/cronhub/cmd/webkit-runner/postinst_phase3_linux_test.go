@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -273,7 +274,7 @@ func TestPostinstPhase3WaitsForTheNextUpgradeAfterAFreshPhase2Flip(t *testing.T)
 // ---- the fresh-host marker (runner-oneline-install.md 6.1, 11.1 row 2): a fresh host goes straight to Phase 3
 
 const (
-	cEnabled = "systemctl is-enabled --quiet webkit-runner.service"
+	cEnabled = "systemctl is-enabled webkit-runner.service"
 )
 
 // freshRun is a host that the one-line installer has just prepared: runner.json, no Phase 2 drop-in, a stopped and not enabled
@@ -367,14 +368,30 @@ func TestFreshMarkerRefused(t *testing.T) {
 			}
 			r.setConfig(`{"state_dir": "` + other + `"}`)
 		}, nil, "a runner credential exists"},
-		"unit enabled":       {nil, []string{"STUB_ENABLED=0"}, "is enabled"},
-		"unit running":       {nil, []string{"STUB_ACTIVE=0"}, "is running"},
-		"group writable":     {func(r *postinstRun) { r.writeFresh(testMachineID, 0o664) }, nil, "only root can write"},
-		"world writable":     {func(r *postinstRun) { r.writeFresh(testMachineID, 0o646) }, nil, "only root can write"},
-		"symbolic link":      {func(r *postinstRun) { r.linkFresh() }, nil, "symbolic link"},
-		"dangling link":      {func(r *postinstRun) { r.linkFresh(); _ = os.Remove(filepath.Join(r.dir, "target")) }, nil, "symbolic link"},
-		"directory":          {func(r *postinstRun) { _ = os.Remove(r.fresh); _ = os.Mkdir(r.fresh, 0o755) }, nil, "regular file"},
-		"not a regular file": {func(r *postinstRun) { _ = os.Remove(r.fresh); _ = os.Symlink("/dev/null", r.fresh) }, nil, "symbolic link"},
+		"unit enabled":   {nil, []string{"STUB_ENABLED=0"}, "is enabled"},
+		"unit masked":    {nil, []string{"STUB_ENABLED_OUT=masked"}, "is masked"},
+		"unit running":   {nil, []string{"STUB_ACTIVE=0"}, "is running"},
+		"group writable": {func(r *postinstRun) { r.writeFresh(testMachineID, 0o664) }, nil, "only root can write"},
+		"world writable": {func(r *postinstRun) { r.writeFresh(testMachineID, 0o646) }, nil, "only root can write"},
+		"symbolic link":  {func(r *postinstRun) { r.linkFresh() }, nil, "symbolic link"},
+		"dangling link":  {func(r *postinstRun) { r.linkFresh(); _ = os.Remove(filepath.Join(r.dir, "target")) }, nil, "symbolic link"},
+		"directory":      {func(r *postinstRun) { _ = os.Remove(r.fresh); _ = os.Mkdir(r.fresh, 0o755) }, nil, "regular file"},
+		"fifo": {func(r *postinstRun) {
+			_ = os.Remove(r.fresh)
+			if err := syscall.Mkfifo(r.fresh, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, "only root can write"},
+		"credential in a state_dir with a space": {func(r *postinstRun) {
+			other := filepath.Join(r.dir, "my state")
+			if err := os.MkdirAll(other, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(other, "credentials.json"), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			r.setConfig(`{"state_dir": "` + other + `"}`)
+		}, nil, "a runner credential exists"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, env := freshRun(t)

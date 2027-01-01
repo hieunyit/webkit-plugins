@@ -189,7 +189,7 @@ fi
 #    That lab ran in containers only (cgroup v2, no SELinux); Rocky 8/9 rely on the 2026-12-24 VM lab for the helper path.
 #    SELinux and cgroup v1 are not covered by the catalog-launcher lab.
 flipped=0
-# Whether the Phase 2 drop-in was already there before this run (the Phase 3 step needs a run of its own: see 2c).
+# Whether the Phase 2 drop-in was already there before this run (the Phase 3 step needs a run of its own, except on a fresh host whose marker is honoured: see 2c).
 phase2_before=0
 if [ -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
 	phase2_before=1
@@ -290,7 +290,8 @@ fi
 # on 2026-12-25; nothing is released until the owner cuts a release.
 #
 # Skipped, with the reason on stderr, and the user is not created either:
-#  - the Phase 2 drop-in is not installed, or this run has just installed it (Phase 3 follows at the next upgrade);
+#  - the Phase 2 drop-in is not installed, or this run has just installed it (Phase 3 follows at the next upgrade),
+#    except on a fresh host whose marker is honoured (fresh_host_check), which gets Phase 3 in this run;
 #  - the checks of flip_gate: no runner.json, runner.json pins "catalog_exec": "in_process", a container (the image keeps
 #    in_process), a distribution outside the lab list, systemd < 239.
 # The user is never added to another group, has no login shell and no home directory (/nonexistent).
@@ -306,10 +307,22 @@ fresh_host_refuse() {
 # fresh_host_check decides, once, whether the marker that the installer left says "go straight to Phase 3" (runner-oneline-
 # install.md 6.1). It returns 0 only when the marker is there AND the host really is fresh:
 #  - the marker is a regular file (no link) owned by root that nobody else can write (trusted_file);
-#  - its first line is this machine's /etc/machine-id (a marker copied into a cloned or re-imaged machine names another id);
+#  - its first line is this machine's /etc/machine-id (this catches a marker that ends up on a host with a different machine id; it cannot tell a clone of the same image);
 #  - no credential file and no attempts/ directory in the state directory, nor in the one runner.json names;
 #  - the unit is neither enabled nor active.
 # The marker is deleted by the caller whatever this returns (and again by on_exit).
+# fresh_state_clean DIR: no credential and no attempts/ in one state directory (DIR is one quoted path, spaces and all).
+fresh_state_clean() {
+	if [ -e "$1/credentials.json" ] || [ -L "$1/credentials.json" ]; then
+		fresh_host_refuse "a runner credential exists in $1"
+		return 1
+	fi
+	if [ -e "$1/attempts" ] || [ -L "$1/attempts" ]; then
+		fresh_host_refuse "$1/attempts exists (runs were taken on this host)"
+		return 1
+	fi
+	return 0
+}
 fresh_host_check() {
 	if [ ! -e "$fresh_marker" ] && [ ! -L "$fresh_marker" ]; then
 		return 1
@@ -325,28 +338,27 @@ fresh_host_check() {
 	fresh_id=$(sed -n 1p "$fresh_marker" 2>/dev/null || true)
 	this_id=$(sed -n 1p "$machine_id_file" 2>/dev/null || true)
 	if [ -z "$fresh_id" ] || [ -z "$this_id" ] || [ "$fresh_id" != "$this_id" ]; then
-		fresh_host_refuse "its machine id does not match $machine_id_file (a cloned or re-imaged machine, or an unreadable id)"
+		fresh_host_refuse "its machine id does not match $machine_id_file (the marker was written for another host, or an id is unreadable)"
 		return 1
 	fi
-	fresh_dirs=$statedir
 	cfg_state=$(sed -n 's/^.*"state_dir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' "$config" 2>/dev/null | sed -n 1p || true)
+	fresh_state_clean "$statedir" || return 1
 	if [ -n "$cfg_state" ] && [ "$cfg_state" != "$statedir" ]; then
-		fresh_dirs="$statedir $cfg_state"
+		fresh_state_clean "$cfg_state" || return 1
 	fi
-	for d in $fresh_dirs; do
-		if [ -e "$d/credentials.json" ] || [ -L "$d/credentials.json" ]; then
-			fresh_host_refuse "a runner credential exists in $d"
-			return 1
-		fi
-		if [ -e "$d/attempts" ] || [ -L "$d/attempts" ]; then
-			fresh_host_refuse "$d/attempts exists (runs were taken on this host)"
-			return 1
-		fi
-	done
-	if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+	# Enabled (exit 0) or masked: not fresh. `is-enabled` prints the state and exits non-zero for a masked unit.
+	enabled_rc=0
+	enabled_state=$(systemctl is-enabled "$unit" 2>/dev/null) || enabled_rc=$?
+	if [ "$enabled_rc" = 0 ]; then
 		fresh_host_refuse "$unit is enabled"
 		return 1
 	fi
+	case "$enabled_state" in
+	masked|masked-runtime)
+		fresh_host_refuse "$unit is masked"
+		return 1
+		;;
+	esac
 	if systemctl is-active --quiet "$unit" 2>/dev/null; then
 		fresh_host_refuse "$unit is running"
 		return 1
@@ -501,7 +513,7 @@ if ! systemctl is-active --quiet "$unit"; then
 	if [ "$phase3" = 1 ] && [ "$fresh_host" = 1 ]; then
 		# No restart, so no verify_runner_process: there is no process to check. The first start, after enrollment
 		# (systemctl enable --now), is already a Phase 3 start.
-		echo "webkit-runner: this fresh host is on Phase 3: $unit is not running, so the runner process was not checked; once it is started, 'ps -o user= -p \$(systemctl show -p MainPID --value $unit)' must say $runner_user" >&2
+		echo "webkit-runner: this fresh host is on Phase 3: $unit is not running, so the runner process was not checked here: install.sh checks it after the first start (uid $runner_user on all four ids, CapEff 0, no supplementary group). By hand: read Uid, CapEff and Groups in /proc/\$(systemctl show -p MainPID --value $unit)/status" >&2
 	fi
 	exit 0
 fi

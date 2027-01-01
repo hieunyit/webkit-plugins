@@ -893,8 +893,13 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     running. Any other case prints "the fresh-host marker ... is ignored: <reason>" and the host takes one phase per release. Every
     run deletes the marker. Every other gate still applies (no `runner.json`, `in_process` pin, a container, an unlisted
     distribution, systemd below 239, `runner-user.disabled`, a failed check). The unit is not running on a fresh host, so
-    `postinst` makes no restart and `verify_runner_process` has no process to check; it says so, and the first start (after
-    enrollment) is already a Phase 3 start.
+    `postinst` makes no restart and `verify_runner_process` has no process to check; it says so. The first start (after
+    enrollment) is already a Phase 3 start, and the process check after it (uid on all four ids, `CapEff` 0, no supplementary
+    group) is done by `install.sh`. A failed run consumes the marker too, so a later `dpkg --configure -a` takes one phase per
+    release; finish the flip by hand with `webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json` (only if
+    the Phase 2 drop-in is missing), then `webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json`. The marker
+    check catches a marker that ends up on a host with another machine id; it cannot tell a clone of the same image, which is why
+    the credential, `attempts/` and unit checks exist. A masked unit counts as not fresh.
 
 ## 4. Owner decisions
 

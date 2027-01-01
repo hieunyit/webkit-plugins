@@ -135,7 +135,7 @@ fi
 echo "systemctl $*" >> "$LOG"
 case "$1" in
 is-active) exit "${STUB_ACTIVE:-0}" ;;
-is-enabled) exit "${STUB_ENABLED:-1}" ;;
+is-enabled) echo "${STUB_ENABLED_OUT:-disabled}"; exit "${STUB_ENABLED:-1}" ;;
 show) echo "${STUB_MAINPID-4242}" ;;
 try-restart) case "$2" in cronhub-task-launcher.service) exit "${STUB_LAUNCHER_RC:-0}" ;; esac ;;
 esac

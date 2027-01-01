@@ -1052,7 +1052,10 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    file that only root can write, when its machine id is not this machine's, when a credential or an `attempts/` directory exists
    in the state directory, or when the unit is enabled or running. It deletes the marker on every run. The container skip,
    `runner-user.disabled` and every other check still apply. The unit is not running on such a host, so there is no restart and no
-   process check in `postinst`; the first start, after enrollment, is a Phase 3 start.
+   process check in `postinst`; the first start, after enrollment, is a Phase 3 start, and `install.sh` checks the process after it (uid, `CapEff`, `Groups`). A failed `postinst` run also consumes
+   the marker, so a later `dpkg --configure -a` takes one phase per release; finish by hand with
+   `webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json` (after `setup --catalog-launcher` if the Phase 2
+   drop-in is missing). A masked unit is not fresh either.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P13.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the

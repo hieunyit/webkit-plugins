@@ -1051,7 +1051,10 @@ Phase 3 (sub-PR 3D) chạy nó từ `postinst`** (xem "Nâng cấp lên Phase 3"
    machine id không phải của máy này, khi đã có credential hoặc thư mục `attempts/` trong thư mục state, hoặc khi unit đã được
    enable hoặc đang chạy. Mỗi lần chạy đều xoá dấu. Việc bỏ qua với container, `runner-user.disabled` và mọi kiểm tra khác vẫn
    áp dụng. Trên máy như vậy unit chưa chạy, nên `postinst` không khởi động lại và không kiểm tra tiến trình; lần khởi động đầu
-   tiên, sau khi đăng ký, đã là khởi động ở Phase 3.
+   tiên, sau khi đăng ký, đã là khởi động ở Phase 3, và `install.sh` kiểm tra tiến trình sau đó (uid, `CapEff`, `Groups`). Một lần
+   chạy `postinst` bị lỗi cũng tiêu thụ dấu, nên `dpkg --configure -a` về sau quay về mỗi bản một phase; hoàn tất bằng tay với
+   `webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json` (sau `setup --catalog-launcher` nếu thiếu drop-in
+   Phase 2). Unit bị mask cũng không được coi là mới.
 4. Khi có attempt đang chạy, drop-in được cài và runner không bị khởi động lại; hãy drain và khởi động lại nó như trong
    ghi chú Phase 2. Kiểm kết quả bằng dòng P13 của sổ tay chạy thử.
 5. **Quay lui:** `webkit-runner setup --runner-user --undo` (drain, `migrate-state --to-root`, gỡ drop-in, file
