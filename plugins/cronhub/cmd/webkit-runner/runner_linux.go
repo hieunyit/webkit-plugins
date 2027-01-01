@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -14,8 +15,11 @@ import (
 )
 
 const (
-	slotsCapability   = "slots/1"
-	longRunCapability = "long_run/1"
+	// codeRunnerProtocolTooOld is the 422 code of a heartbeat below the server's protocol floor (the runner is older
+	// than the server accepts).
+	codeRunnerProtocolTooOld = "runner_protocol_too_old"
+	slotsCapability          = "slots/1"
+	longRunCapability        = "long_run/1"
 	// cancelSignalCapability: the runner understands cancel_requested in check answers.
 	cancelSignalCapability = "cancel_signal/1"
 	// memoryMaxCapability: the runner reads memory_max from a script claim or Local grant, verifies it in the snapshot
@@ -34,6 +38,8 @@ const (
 	heartbeatInterval = 15 * time.Second
 	// checkUnreadLogEvery bounds the log line of a batched check answer that cannot be read (one per interval).
 	checkUnreadLogEvery = 10 * time.Minute
+	// heartbeatRefusedLogEvery bounds the log line of a heartbeat the server refuses with 422 (one per interval).
+	heartbeatRefusedLogEvery = 10 * time.Minute
 	// maxLease is the lease term of a claim and of each renewal (backend ledger.LeaseTerm).
 	maxLease = 120 * time.Second
 
@@ -116,6 +122,8 @@ type runner struct {
 	checkResume time.Time
 	// checkUnreadLogged is when an unreadable batched check answer was last logged (logUnreadableCheck), under checkMu.
 	checkUnreadLogged time.Time
+	// heartbeatRefusedLogged is when a refused heartbeat (422) was last logged with the fields it names, under checkMu.
+	heartbeatRefusedLogged time.Time
 	// onFirstRenewal is called, when set, after the lease of an attempt was renewed for the first time. The runner
 	// itself persists that fact in the attempt record (see unknownRetryDeadline); this is only a test hook.
 	onFirstRenewal func()
@@ -274,8 +282,7 @@ func (r *runner) renew(ctx context.Context, old credentials) (credentials, error
 			}
 			previous := r.api()
 			previous.http.CloseIdleConnections()
-			// A new client starts at the full protocol level and learns the server again with the next heartbeat, which
-			// is sent at once: a renewal is also a moment to notice a server that was upgraded meanwhile.
+			// The next heartbeat is sent at once with the new credential.
 			client.clock = previous.clock
 			client.advertise = previous.advertise
 			r.nextHeartbeat = time.Time{}
@@ -331,7 +338,7 @@ func (r *runner) renewalTooEarly(ctx context.Context, old credentials, err error
 		old.ExpiresAt.Sub(r.nowFunc()()) <= renewSkewGuard {
 		return false
 	}
-	probe := r.client.heartbeat(ctx, r.catalogKeys())
+	probe := r.sendHeartbeat(ctx)
 	if probe != nil && !retryable(probe) {
 		return false
 	}
@@ -425,13 +432,41 @@ func (r *runner) hostView() hostView {
 }
 
 // catalogKeys lists the catalog tasks whose executables are currently trusted, each marked root when it runs as
-// uid 0 and carrying the SHA-256 of its executable (the heartbeat sends the mark and the digest only to a server that
-// knows them, see heartbeatTasks).
-func (r *runner) catalogKeys() []heartbeatTask {
+// uid 0 and carrying the SHA-256 of its executable (both go in every heartbeat, see heartbeatBody).
+func (r *runner) catalogKeys() []heartbeatTask { return r.catalogKeysIn(r.takeSnapshot()) }
+
+// sendHeartbeat sends one heartbeat. The inputs both lists depend on are read once (hostSnapshot) and the catalog and
+// the profile are built from that snapshot, so tasks and profile.root_withheld_tasks are disjoint by construction
+// (the server refuses a heartbeat that names an entry in both). A client without an advertisement (the static
+// capabilities and profile) keeps the plain path.
+func (r *runner) sendHeartbeat(ctx context.Context) error {
+	if r.client.advertise == nil {
+		return r.client.heartbeat(ctx, r.catalogKeys())
+	}
+	snap := r.takeSnapshot()
+	tasks := r.catalogKeysIn(snap)
+	caps, profile := r.advertisementIn(snap)
+	if profile != nil {
+		tasks = withoutWithheld(tasks, profile.RootWithheldTasks)
+	}
+	return r.client.sendHeartbeat(ctx, tasks, caps, profile)
+}
+
+// withoutWithheld drops the withheld references from tasks: the lists are disjoint by construction, this keeps a
+// future change to either from producing a heartbeat the server refuses.
+func withoutWithheld(tasks []heartbeatTask, withheld []taskKey) []heartbeatTask {
+	if len(withheld) == 0 {
+		return tasks
+	}
+	return slices.DeleteFunc(tasks, func(t heartbeatTask) bool { return slices.Contains(withheld, t.taskKey) })
+}
+
+// catalogKeysIn is catalogKeys over one snapshot.
+func (r *runner) catalogKeysIn(snap hostSnapshot) []heartbeatTask {
 	tasks := make([]heartbeatTask, 0, len(r.config.Tasks))
 	paths := make(map[string]bool, len(r.config.Tasks))
 	for _, entry := range r.config.Tasks {
-		if !r.catalogUsable(entry) {
+		if !r.catalogUsableIn(snap, entry) {
 			continue // a root entry is offered only while the launcher works and deny-root is off
 		}
 		if path, err := trustedExecutable(entry.Executable); err == nil {
@@ -470,12 +505,39 @@ func (r *runner) heartbeat(ctx context.Context) error {
 	if time.Now().Before(r.nextHeartbeat) && !r.heartbeatNow.Swap(false) {
 		return nil
 	}
-	if err := r.client.heartbeat(ctx, r.catalogKeys()); err != nil {
+	if err := r.sendHeartbeat(ctx); err != nil {
+		r.logRefusedHeartbeat(err)
 		return err
 	}
 	r.nextHeartbeat = time.Now().Add(heartbeatInterval)
 	r.heartbeatSent.Store(true)
 	return nil
+}
+
+// logRefusedHeartbeat says, at most once per heartbeatRefusedLogEvery, which fields the server named when it refused
+// the heartbeat with 422. The heartbeat is never reduced to get past a refusal: the runner keeps sending the current
+// body on its normal schedule, so without the line a runner this server does not accept would only show a status.
+// Only the pointers and codes refusedFields lets through are logged. A clock that stepped back counts as due.
+func (r *runner) logRefusedHeartbeat(err error) {
+	var refused *statusError
+	if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity {
+		return
+	}
+	now := r.nowFunc()()
+	r.checkMu.Lock()
+	last := r.heartbeatRefusedLogged
+	due := last.IsZero() || now.Sub(last) >= heartbeatRefusedLogEvery || now.Before(last)
+	if due {
+		r.heartbeatRefusedLogged = now
+	}
+	r.checkMu.Unlock()
+	if due {
+		if refused.code == codeRunnerProtocolTooOld {
+			log.Printf("the server refused the heartbeat (422, code %q, fields %q): this runner is older than the server accepts, so the server records nothing from it; upgrade this runner to the release that matches the server (logged at most every %s)", refused.code, refused.problems, heartbeatRefusedLogEvery)
+			return
+		}
+		log.Printf("the server refused the heartbeat (422, code %q, fields %q); the runner keeps sending the current heartbeat (logged at most every %s)", refused.code, refused.problems, heartbeatRefusedLogEvery)
+	}
 }
 
 func (r *runner) catalogTask(a assignment) (task, error) {

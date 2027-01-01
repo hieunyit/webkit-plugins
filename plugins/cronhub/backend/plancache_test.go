@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hieunyit/plugins/cronhub/backend/internal/testdb"
@@ -185,7 +186,7 @@ func TestHeartbeatBindingUpdateSemantics(t *testing.T) {
 	task := []taskRef{{"demo", "1", "policy", "1"}}
 	beat(task, []string{"local_schedule/1"}, map[string]any{"slots": 2})
 	cat, caps, profile, x1 := state()
-	if caps != "{local_schedule/1}" || profile != `{"slots": 2}` || cat == "" {
+	if caps != pgList(floorList([]string{"local_schedule/1"})) || profile != `{"slots": 2}` || cat == "" {
 		t.Fatalf("first heartbeat: %s %s %s", cat, caps, profile)
 	}
 	// An identical heartbeat matches no row: the binding row is not rewritten.
@@ -199,16 +200,16 @@ func TestHeartbeatBindingUpdateSemantics(t *testing.T) {
 		t.Fatalf("profile change: %s %s %s", c, p, x3)
 	}
 	beat(task, nil, map[string]any{"slots": 3})
-	if _, c, _, _ := state(); c != "{}" {
-		t.Fatalf("capabilities cleared: %s", c)
+	if _, c, _, _ := state(); c != pgList(floorList(nil)) {
+		t.Fatalf("capabilities reset to the floor: %s", c)
 	}
 	beat(nil, nil, map[string]any{"slots": 3})
 	if c, _, _, _ := state(); c != "[]" {
 		t.Fatalf("catalog cleared: %s", c)
 	}
-	// A heartbeat without a profile (an older runner) clears it.
+	// A heartbeat without a profile (lifted to an empty one by the helper) stores an empty profile.
 	beat(task, []string{"local_schedule/1"}, nil)
-	if c, k, p, _ := state(); p != "{}" || k != "{local_schedule/1}" || c == "[]" {
+	if c, k, p, _ := state(); p != "{}" || k != pgList(floorList([]string{"local_schedule/1"})) || c == "[]" {
 		t.Fatalf("downgrade: %s %s %s", c, k, p)
 	}
 	// A refused heartbeat writes nothing.
@@ -223,3 +224,6 @@ func TestHeartbeatBindingUpdateSemantics(t *testing.T) {
 		t.Fatal("a refused heartbeat wrote the binding")
 	}
 }
+
+// pgList is the text form of a text[] of plain names.
+func pgList(items []string) string { return "{" + strings.Join(items, ",") + "}" }

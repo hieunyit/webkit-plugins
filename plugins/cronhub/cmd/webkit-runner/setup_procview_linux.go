@@ -219,7 +219,7 @@ func checkRunnerProcView(ctx context.Context, deps setupDeps, id runnerIdentity,
 	}
 	hostHidden, hostWhy := false, ""
 	if hostErr == nil {
-		hostHidden, hostWhy = procHidepid(host, []uint32{id.gid})
+		hostHidden, hostWhy = procHidepid(host, []uint32{id.gid}, false)
 	}
 	pid, running, err := unitMainPID(deps, runnerUnit)
 	if err != nil {
@@ -237,7 +237,7 @@ func checkRunnerProcView(ctx context.Context, deps setupDeps, id runnerIdentity,
 	measured, state := false, "is not running"
 	if running && execedUnitBinary(deps, pid) {
 		if data, err := deps.readFile(filepath.Join(deps.procDir, pid, "mountinfo")); err == nil {
-			hidden, why := procHidepid(data, []uint32{id.gid})
+			hidden, why := procHidepid(data, []uint32{id.gid}, false)
 			state = fmt.Sprintf("runs (pid %s, not hidden in its namespace, which may predate a drop-in)", pid)
 			switch props, err := unitProcSettings(deps, runnerUnit); {
 			case hidden:
@@ -288,7 +288,7 @@ func checkLauncherProcView(ctx context.Context, deps setupDeps, id runnerIdentit
 			checkLauncherProcViewByProbe(ctx, deps, id, fmt.Sprintf("ran (pid %s), but its mount table cannot be read (%v)", lpid, err), report)
 			break
 		}
-		if hidden, _ := procHidepid(data, []uint32{0, id.gid}); hidden {
+		if hidden, _ := procHidepid(data, []uint32{0, id.gid}, rootGroupIsKernelDefault(deps)); hidden {
 			report(false, "/proc: hidden from %s in its namespace (pid %s) even with the %s group that the switch gives it: it could not read /proc/<runner pid>/cgroup and would refuse the runner (peer_refused). Mount /proc with gid=<the %s group id> (or without hidepid) and restart both services", launcherServiceUnit, lpid, runnerUserName, runnerUserName)
 		} else {
 			report(true, "/proc: not hidden from %s in its namespace (pid %s), with the %s group that the switch gives it", launcherServiceUnit, lpid, runnerUserName)
@@ -376,7 +376,7 @@ func checkLauncherProcViewByProbe(ctx context.Context, deps setupDeps, id runner
 		host, hostErr = deps.readFile(filepath.Join(deps.procDir, "self", "mountinfo"))
 	}
 	if hostErr == nil && !procSettingsMayHide(props) {
-		if hostHidden, _ := procHidepid(host, []uint32{0, id.gid}); !hostHidden {
+		if hostHidden, _ := procHidepid(host, []uint32{0, id.gid}, rootGroupIsKernelDefault(deps)); !hostHidden {
 			report(true, "/proc: not hidden from %s (it %s: the host's mount table, and the unit sets no ProtectProc=, ProcSubset= or PrivatePIDs=)", launcherServiceUnit, state)
 			return
 		}
@@ -402,4 +402,11 @@ func checkLauncherProcViewByProbe(ctx context.Context, deps setupDeps, id runner
 	default:
 		report(true, "/proc: not hidden from %s in a transient unit with its current settings and the %s group that the switch gives it (%s; it %s): %s", launcherServiceUnit, runnerUserName, strings.Join(props, " "), state, detail)
 	}
+}
+
+// rootGroupIsKernelDefault: the launcher is root with group 0, which the kernel exempts under hidepid without gid= only
+// when the user namespace maps gids one to one. An unreadable gid_map is not assumed to (the probe or a failure decides).
+func rootGroupIsKernelDefault(deps setupDeps) bool {
+	data, err := deps.readFile(filepath.Join(deps.procDir, "self", "gid_map"))
+	return err == nil && identityGIDMap(data)
 }

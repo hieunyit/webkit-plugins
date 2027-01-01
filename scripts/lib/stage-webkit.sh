@@ -37,7 +37,7 @@ stage_webkit_host() {
 			npm install --prefix web --package-lock-only --ignore-scripts
 		)
 	else
-		docker run --rm -v "$webkit_root:/src" -w /src node:24-alpine sh -eu -c '
+		docker run --rm -v "$webkit_root:/src" -w /src node:26-alpine sh -eu -c '
 			npm ci --prefix web
 			node tools/webkit-plugin/bin/webkit-plugin.mjs sync
 			npm install --prefix web --package-lock-only --ignore-scripts

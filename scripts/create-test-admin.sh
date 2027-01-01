@@ -13,14 +13,24 @@ if [[ ! -r "$state_file" ]]; then
 	echo 'No kept test stack found. Start it with ./scripts/compose-test.sh --keep.' >&2
 	exit 1
 fi
-webkit_root="$(<"$state_file")"
+# State file: build root, certs dir, public host, HTTPS port (one per line).
+mapfile -t state <"$state_file"
+webkit_root="${state[0]:-}"
 if [[ ! -d "$webkit_root" ]]; then
 	echo 'The temporary Webkit build source has been removed. Recreate the kept test stack.' >&2
 	exit 1
 fi
 
-WEBKIT_TEST_ROOT="$webkit_root" docker compose \
+if [[ -z "${state[1]:-}" || ! -d "${state[1]}" ]]; then
+	echo 'Recreate the kept test stack (state from an older compose-test.sh).' >&2
+	exit 1
+fi
+export WEBKIT_TEST_ROOT="$webkit_root"
+export CRONHUB_TLS_CERTS="${state[1]:-}"
+export WEBKIT_TEST_PUBLIC_HOST="${state[2]:-localhost}"
+export WEBKIT_TEST_HTTP_PORT="${state[3]:-28443}"
+docker compose \
 	--project-name "$project" \
 	--project-directory "$repo_root" \
-	-f "$repo_root/docker-compose.test.yml" \
+	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml" \
 	run --rm webkit create-admin "$1" "$2"

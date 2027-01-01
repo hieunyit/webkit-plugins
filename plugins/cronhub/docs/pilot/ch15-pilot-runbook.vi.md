@@ -90,8 +90,8 @@ chỉ để tham khảo.
 
 - Lõi Webkit: commit được ghim trong `go.mod` sau G2. Cấp quyền cho máy cần `machine_tx` (Webkit PR #89), đã có trong
   nhánh được ghim ([README](../../README.vi.md) "Giới hạn hiện tại").
-- Server trước, runner sau, ở mọi lần nâng cấp: giao thức runner chỉ thêm chứ không bỏ, và runner tự lùi mức khi gặp
-  server cũ hơn ([README của runner](../../cmd/webkit-runner/README.vi.md) "Ghi chú nâng cấp"). **Nâng cấp mọi bản chạy** của server
+- Server trước, runner sau, ở mọi lần nâng cấp: runner luôn gửi heartbeat đầy đủ và không bao giờ lùi mức; heartbeat bị từ chối được ghi log và
+  thử lại ([README của runner](../../cmd/webkit-runner/README.vi.md) "Ghi chú nâng cấp"). **Nâng cấp mọi bản chạy** của server
   trước bất kỳ runner hay tính năng mới nào (nhiều ghi chú nâng cấp trong README dựa vào điều này).
 - Server Webkit chạy **2 bản** (chủ dự án quyết định 2026-12-25), vì HA (H1-H4) chỉ được chứng minh với 2 bản ở 300
   máy (rerun4, `ha300`). Một bản chưa được đo và không dùng trong đợt thử.
@@ -288,7 +288,7 @@ RHEL, Rocky và Alma, `secure_path` của `sudo` không có `/usr/local/bin`, n�
    các thư mục cha. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` từ
    thư mục plugin ([README của runner](../../cmd/webkit-runner/README.vi.md) "Build và cấu hình"). Tạo thư mục trạng thái:
    `sudo install -d -m 0700 /var/lib/webkit-runner`.
-3. **Bản gắn và token.** Trong CronHub, gắn tên runner và môi trường với một service account Webkit riêng; phản hồi
+3. **Bản gắn và token.** Trong CronHub, đăng ký runner theo tên và môi trường (cần quyền `cronhub:manage` trên workspace; không dùng service account hay role); phản hồi
    có token ghi danh dùng một lần, thời hạn ngắn. Đặt token vào file chỉ root đọc được (hoặc đầu vào chuẩn), không bao giờ đưa vào
    tham số.
 4. **Ghi danh và khởi động.**
@@ -437,7 +437,7 @@ Sự cố. Thông báo là một tin cho mỗi cặp (scope, loại), tối đa 
   host Webkit với `reason=concurrency` hoặc trần tần suất được ghi log bởi host, không phải plugin.
 - **Mã thoát của runner:** 3 cần ghi danh lại, 6 bus xuất hiện trở lại trong namespace của runner (systemd khởi động lại nó),
   7 unit không che bus (không khởi động lại, hãy sửa unit), 1 thông tin đăng nhập hết hạn trước khi gia hạn; `drain --wait
-  --timeout`: 4 còn attempt, 5 còn attempt trong runner trước 0.6.
+  --timeout`: 4 còn attempt.
 
 ## 6. Vận hành
 
@@ -479,7 +479,7 @@ sudo systemctl start webkit-runner
 ```
 
 `drain` tạo `<state_dir>/drain`; `drain --wait --timeout 5m` thoát 4 nếu còn attempt; `drain --wait --timeout 0` chỉ
-báo cáo (0 không có gì đang chạy, 4 drain được, 5 runner trước 0.6: không bao giờ gửi `SIGUSR1` cho nó). **Sau khi `--timeout` hết với mã thoát 4,
+báo cáo (0 không có gì đang chạy, 4 drain được). **Sau khi `--timeout` hết với mã thoát 4,
 yêu cầu drain vẫn còn hiệu lực**: runner không nhận gì, nên các tick Central của nó thành `missed`, và nó thoát 0 rồi ở trạng thái dừng
 khi đã hết việc. Chỉ có hai cách ra: để nó chạy xong rồi `systemctl start webkit-runner`, hoặc khởi động lại, làm mất
 các lượt đang chạy (`unknown`). Tick Local trong lúc drain là `skipped_overlap`. Khi runner dừng, attempt Central dành cho
@@ -546,14 +546,13 @@ Thứ tự này là bắt buộc. Dừng khi vấn đề đã hết. Với sự 
 kill switch (4.5): chúng có tác dụng trong 2 giây và không cần đổi `runner.json`.
 
 1. **Đưa `runner.json` về schema của version đích.** Trường mới hơn (ví dụ `limits.*.memory_max` trước khi có
-   chính sách bộ nhớ, hoặc cả khối `execution`, thứ 0.5.x không biết: có từ 0.6.0 ở commit `b99740f`) làm `run`, `drain`, `setup` và launcher lỗi. Khi bỏ
+   chính sách bộ nhớ) làm `run`, `drain`, `setup` và launcher lỗi. Khi bỏ
    `allow_root`, **cũng bỏ mọi mục `tasks[]` có `uid` 0**: mục như vậy mà không có `allow_root` làm file không hợp lệ
    (`uid 0 needs execution.allow_root`) và runner từ chối khởi động. Cũng bỏ `managed_scripts` và các tài khoản root nếu
    không cần. Launcher thấy việc bỏ `allow_root` ngay; runner chỉ thấy sau khi khởi động lại.
 2. **`sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`** (không bao giờ khởi động lại trơn). Xác nhận
-   `drain --wait --timeout 0` thoát 0 và `<state_dir>/attempts/` không còn. Runner cũ không đọc được thư mục `attempts/` hay
-   file trạng thái Local mới: **chỉ hạ cấp từ trạng thái đã drain**. Runner thấy cả `attempt.json` lẫn một
-   `attempts/` không rỗng thì từ chối khởi động.
+   `drain --wait --timeout 0` thoát 0 (không có gì đang chạy: `<state_dir>/attempts/` không còn bản ghi `*.json`; bản thân thư mục vẫn còn).
+   **Chỉ hạ cấp từ trạng thái đã drain**.
 3. **Trên máy đã được chuyển sang Phase 2** (có drop-in `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf`), chạy
    `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --undo --no-restart` bằng file thực thi **đang được cài**, trước khi
    thay nó. Thiếu bước này, file cũ chạy dưới drop-in có tập bounding rỗng sẽ lỗi mọi lần bắt đầu catalog trong process với
@@ -565,10 +564,8 @@ kill switch (4.5): chúng có tác dụng trong 2 giây và không cần đổi 
    và gỡ unit launcher khi không còn phần tự bật nào; máy đã drain nên không có gì đang chạy). Nếu `setup` báo
    file không hợp lệ, hãy sửa trước bước 5.
 5. **`sudo systemctl start webkit-runner`.**
-6. **Phê duyệt / plugin.** Quay lui plugin cần **thêm một lần super admin phê duyệt** (hash đổi). Quay lui ứng dụng về 0.5.x
-   chỉ an toàn **khi chưa có revision script nào**: `SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';`
-   phải là `0`; nếu không, hãy sửa tiến lên. Phần Down của migration không dành cho production. Các ảnh hưởng về hành vi của 0.5
-   được liệt kê trong ghi chú nâng cấp của README (job `queue` hoặc `parallel` chạy như `skip`; lượt trên 1 h kết thúc `unknown`).
+6. **Phê duyệt / plugin.** Quay lui plugin cần **thêm một lần super admin phê duyệt** (hash đổi). Phần Down của migration dành cho
+   database mới và test, không dành cho quay lui production.
    Diễn tập quay lui (B1-B3) **chưa chạy**.
 
 ## 7. Kịch bản ứng phó sự cố (6 kịch bản chính)
@@ -630,8 +627,7 @@ Luôn làm: ghi thời điểm, loại và đối tượng trong sự cố, xác
   dụ `allow_root` bị bỏ khỏi `runner.json`). Bật lại root, hoặc lưu trữ hay đổi đích các job script root thì
   sự cố tự giải quyết. Runner cũng bỏ luôn `managed_scripts` thì hoàn toàn không báo `root` và không mở sự cố nào,
   kể cả khi job script root vẫn nhắm tới nó: hãy kiểm các runner đó trong danh sách runner.
-- **Nguyên nhân `not_reported`:** runner cũ hơn `root_withheld/1` và chỉ báo `root: false`; đọc journal của nó để biết
-  nguyên nhân, hoặc nâng cấp nó. Launcher ngừng chạy thì thuộc kịch bản 4.
+- Launcher ngừng chạy thì thuộc kịch bản 4.
 - **Tự giải quyết** ở lượt quét kế tiếp sau heartbeat nhận lại việc root.
 
 ### Kịch bản 5. `root_new_digest` (nghiêm trọng)
@@ -673,7 +669,7 @@ Luôn làm: ghi thời điểm, loại và đối tượng trong sự cố, xác
 | **T25** | Runner vẫn giữ `CAP_SETUID`, `CAP_SETGID` và `CAP_KILL` (process uid 0). Một process thấy được bus là đường vòng tới bus qua `/proc/<pid>/root` khi capability của nó là tập con của runner; điều này gồm cả process thường, không root, của bất kỳ tài khoản nào. Dịch vụ khác và phiên người dùng trên máy không che bus. Cách sửa dứt điểm: **ADR đã được chấp nhận [runner-privilege.md](../architecture/runner-privilege.md)** (runner không có capability setuid), **vẫn đang làm**. Trong lúc chờ: cấp cho dịch vụ root một capability ngoài tập đó (ví dụ `CAP_WAKE_ALARM`) và `InaccessiblePaths=/run/dbus` ở nơi không cần bus. Phát hiện trong lần rà quyền nội bộ của host (runner uid 0 có `CAP_SETUID`/`CAP_SETGID` tới được bus qua `/proc/<pid>/root`) chính là mối đe doạ này |
 | **T26** | PID bị dùng lại: trên kernel dưới 6.5 (mọi máy được hỗ trợ trừ Ubuntu 24.04), phép kiểm phía bên kia đọc cgroup hai lần thay vì dùng `SO_PEERPIDFD`; đọc hai lần thu hẹp khoảng hở nhưng không đóng nó. Lab VM V6: khi launcher bị làm khựng, PID dùng lại vẫn nằm trong cgroup của runner khiến launcher chấp nhận một phía lạ **16/16 trên Ubuntu 20.04 và 11/11 trên Rocky 8**. Cần một process uid 0 lạ và một process trong unit của runner fork được tới khi nhận đúng PID vừa được giải phóng |
 | swap trên cgroup v1 | Trên cgroup v1 hoặc hybrid (mặc định của RHEL/Rocky/Alma 8, mặc định của Ubuntu 20.04), giới hạn bộ nhớ của task không chặn swap (4.6) |
-| Task catalog root | Server chỉ thấy những gì runner báo (`tasks[].root`, `catalog_root/1`): huy hiệu, audit và `root_new_digest` dựa trên lời khai của chính máy, runner quá cũ để báo thì hiện là chưa báo cáo, và file thực thi bị đổi dưới cùng version task chỉ mở `root_new_digest` với runner có báo digest file thực thi (`catalog_digest/1`), còn lượt root Local chỉ được xét theo `run_as` của báo cáo với runner có `local_run_as/1`. Thứ tự nâng cấp: **server trước, rồi tới đội runner** (runner báo digest cho một server chưa có mốc nền sẽ mở một `root_new_digest` cho mỗi mục root ở lần bắt đầu root đầu tiên). Catalog của máy và `allow_root` vẫn là chốt kiểm soát (T13, [managed-scripts.md](../architecture/managed-scripts.md) 4.3 "Root catalog entries"). |
+| Task catalog root | Server chỉ thấy những gì runner báo (`tasks[].root`, `catalog_root/1`): huy hiệu, audit và `root_new_digest` dựa trên lời khai của chính máy, runner không báo được bị từ chối ở heartbeat (`runner_protocol_too_old`) và không có gì được lưu, và file thực thi bị đổi dưới cùng version task mở `root_new_digest` dựa trên digest file thực thi mà mọi runner được chấp nhận đều báo (`catalog_digest/1`), còn lượt root Local được xét theo `run_as` của báo cáo (`local_run_as/1`, bắt buộc đi kèm `local_schedule/1`). Thứ tự nâng cấp: **server trước, rồi tới đội runner** (runner báo digest cho một server chưa có mốc nền sẽ mở một `root_new_digest` cho mỗi mục root ở lần bắt đầu root đầu tiên). Catalog của máy và `allow_root` vẫn là chốt kiểm soát (T13, [managed-scripts.md](../architecture/managed-scripts.md) 4.3 "Root catalog entries"). |
 | T1 | Người có `cronhub:approve` và `cronhub:publish` có thể tự duyệt và xuất bản script root tới các máy đã bật; không có cảnh báo thời gian thực cho chính việc duyệt, tín hiệu đầu tiên là `root_new_digest` ở lần bắt đầu root đầu tiên. Workspace có thể yêu cầu người thứ hai (cài đặt `self_approval`, mặc định tắt: `allowed`) |
 | T3, T4 | Kẻ tấn công chạy được SQL tuỳ ý, hoặc một điểm kết thúc TLS được cả hai phía tin, có thể giả mạo script: chấp nhận cho đợt thử (D8) |
 | T14 | Runner Local đang ngoại tuyến vẫn chạy version đã bị thu hồi tới khi hết cửa sổ |

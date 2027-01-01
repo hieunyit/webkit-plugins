@@ -22,8 +22,6 @@ export default defineModule({
     { path: '/cronhub/calendar', page: () => import('./pages/CalendarPage'), ...read },
     { path: '/cronhub/runners', page: () => import('./pages/RunnersPage'), ...read },
     { path: '/cronhub/settings', page: () => import('./pages/SettingsPage'), ...read },
-    // Legacy URL from the single-page layout.
-    { path: '/cronhub/runs', page: () => import('./pages/RunsRedirect'), ...read },
   ],
   nav: [
     {

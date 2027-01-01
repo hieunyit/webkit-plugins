@@ -47,7 +47,6 @@ func TestFlipDrainProbeOfRunnerOwnedDirectoryRunsAsTheRunnerUser(t *testing.T) {
 		sleep:   func(context.Context, time.Duration) error { fatal("sleep"); return nil },
 		now:     func() time.Time { fatal("now"); return time.Time{} },
 		running: func(string) bool { fatal("running"); return false },
-		capable: func(string) bool { fatal("capable"); return false },
 	}
 	probed := ""
 	d.ownerDrain = func(_ context.Context, dir string, _ io.Writer) (bool, error) { probed = dir; return true, nil }

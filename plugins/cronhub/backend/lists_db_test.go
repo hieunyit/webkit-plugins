@@ -53,7 +53,7 @@ func seedPages(t *testing.T, pool *pgxpool.Pool, scope uuid.UUID, n int) {
 			catalog = append(catalog, map[string]string{"task_id": fmt.Sprintf("task-%d", k), "task_version": "1", "policy_id": "std", "policy_version": fmt.Sprint(k % 2)})
 		}
 		data, _ := json.Marshal(catalog)
-		exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation) VALUES($1,$2,$3,1)`, runner, uuid.New(), data)
+		exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation) VALUES($1,$2,1)`, runner, data)
 		exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test',$3,$4,$5,'seed')`, job, scope, fmt.Sprintf("job-%02d", i), author, at)
 		exec(`INSERT INTO cronhub.job_revisions(id,job_id,revision_number,catalog_id,catalog_version,policy_id,policy_version,mode,target_mode,target_ids,created_by,created_at,create_reason)
  VALUES($1,$2,1,'demo','1','std','1','manual','pinned',$3,$4,$5,'seed')`, rev, job, []uuid.UUID{runner}, author, at)
@@ -66,7 +66,7 @@ func seedPages(t *testing.T, pool *pgxpool.Pool, scope uuid.UUID, n int) {
 			exec(`INSERT INTO cronhub.job_executions(id,scope_id,env,job_id,revision_id,trigger_kind,actor_id,idempotency_key,created_at) VALUES($1,$2,'test',$3,$4,'manual',$5,$6,$7)`,
 				execution, scope, job, rev, author, uuid.New(), at)
 			exec(`INSERT INTO cronhub.execution_targets VALUES($1,$2,$3,$4,$5,$6,'test',$7)`, target, execution, job, runner, fmt.Sprintf("page-runner-%02d", i), scope, rev)
-			exec(`INSERT INTO cronhub.execution_attempts(id,target_id,attempt_no,status) VALUES($1,$2,1,'queued')`, attempt, target)
+			exec(`INSERT INTO cronhub.execution_attempts(id,target_id,runner_id,attempt_no,status) VALUES($1,$2,$3,1,'queued')`, attempt, target, runner)
 		}
 	}
 }

@@ -1,0 +1,65 @@
+## S2 (a): runners hold their own NULL-runner_id attempts (created by the p2 replica after 00036), then all traffic moves to the current replica
+schema: cronhub max migration 36; runner_id column present: 1; LB target: p2 replica
+task starts before: p2a=2 cura=2 curb=0 
+job ja: concurrency_policy=queue max_parallel=1
+3 attempt(s) running after 1s
+first run (created and claimed and started through the p2 replica):
+96e6316b|cura|90155151-631d-480f-8db5-c3b811937992|3|running|NULL|1|0|2
+96e6316b|curb|71ec3ef0-d12f-4280-9e60-a735b0de7875|3|running|NULL|1|0|2
+96e6316b|p2a|524ab2cc-2115-4189-8015-6e7ca5f3b485|3|running|NULL|1|0|2
+attempt ids: 90155151-631d-480f-8db5-c3b811937992 71ec3ef0-d12f-4280-9e60-a735b0de7875 524ab2cc-2115-4189-8015-6e7ca5f3b485 
+== switch: LB -> current replica
+02:38:54.330 lb -> webkit-new
+second run created through the CURRENT replica (queue policy: one pending attempt per machine):
+96e6316b|cura|90155151-631d-480f-8db5-c3b811937992|3|running|NULL|1|0|2
+96e6316b|curb|71ec3ef0-d12f-4280-9e60-a735b0de7875|3|running|NULL|1|0|2
+96e6316b|p2a|524ab2cc-2115-4189-8015-6e7ca5f3b485|3|running|NULL|1|0|2
+6d51c570|cura|cbb1c5c5-7436-4a17-8889-f1533ab43e60|1|queued|411186e2-b94c-45bf-8f63-fea34708351b|1|0|0
+6d51c570|curb|7da4c93a-f77b-4930-a223-9a51bbfdc207|1|queued|877eeae6-1809-4d24-a078-72a2b0b1226f|1|0|0
+6d51c570|p2a|c0b8df30-751c-456b-84a7-dffd13cd5834|1|queued|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|0|0
+-- observation (bounded: until every first attempt had a renew 200 on the current replica, at most 110 s)
+   t+20s statuses: cura:running cura:queued curb:running curb:queued p2a:running p2a:queued 
+observation ended after 32s; renew 200 seen on the current replica for every first attempt: yes
+claim polls of curb (slots 2, free slot, queued second attempt waiting) on the current replica since the switch: 204=44 200=0
+state before release (second attempts must still be queued, first running):
+96e6316b|cura|90155151-631d-480f-8db5-c3b811937992|3|running|NULL|1|0|2
+96e6316b|curb|71ec3ef0-d12f-4280-9e60-a735b0de7875|3|running|NULL|1|0|2
+96e6316b|p2a|524ab2cc-2115-4189-8015-6e7ca5f3b485|3|running|NULL|1|0|2
+6d51c570|cura|cbb1c5c5-7436-4a17-8889-f1533ab43e60|1|queued|411186e2-b94c-45bf-8f63-fea34708351b|1|0|0
+6d51c570|curb|7da4c93a-f77b-4930-a223-9a51bbfdc207|1|queued|877eeae6-1809-4d24-a078-72a2b0b1226f|1|0|0
+6d51c570|p2a|c0b8df30-751c-456b-84a7-dffd13cd5834|1|queued|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|0|0
+task starts before release: p2a=3 cura=3 curb=1  (3 more than before expected, none for the queued attempts)
+-- release
+settled after 1s
+96e6316b|cura|90155151-631d-480f-8db5-c3b811937992|4|succeeded|NULL|1|1|3
+96e6316b|curb|71ec3ef0-d12f-4280-9e60-a735b0de7875|4|succeeded|NULL|1|1|3
+96e6316b|p2a|524ab2cc-2115-4189-8015-6e7ca5f3b485|4|succeeded|NULL|1|1|3
+6d51c570|cura|cbb1c5c5-7436-4a17-8889-f1533ab43e60|4|succeeded|411186e2-b94c-45bf-8f63-fea34708351b|1|1|3
+6d51c570|curb|7da4c93a-f77b-4930-a223-9a51bbfdc207|4|succeeded|877eeae6-1809-4d24-a078-72a2b0b1226f|1|1|3
+6d51c570|p2a|c0b8df30-751c-456b-84a7-dffd13cd5834|4|succeeded|fd2a2149-ed75-4359-b78d-415f6a3ad7da|1|1|3
+task starts after: p2a=4 cura=4 curb=2  (each +2 over the 'before' line)
+runner_id of the first attempts after the run: 3 NULL of 6
+-- per attempt, requests per replica (path suffix, status), first run:
+  attempt 90155151 replica-old: start 200,
+  attempt 90155151 replica-new: renew 200,result 204,
+  attempt 71ec3ef0 replica-old: start 200,
+  attempt 71ec3ef0 replica-new: renew 200,result 204,
+  attempt 524ab2cc replica-old: start 200,
+  attempt 524ab2cc replica-new: renew 200,result 204,
+-- second run:
+  attempt cbb1c5c5 replica-old: 
+  attempt cbb1c5c5 replica-new: start 200,result 204,
+  attempt 7da4c93a replica-old: 
+  attempt 7da4c93a replica-new: start 200,result 204,
+  attempt c0b8df30 replica-old: 
+  attempt c0b8df30 replica-new: start 200,result 204,
+-- check requests on the current replica carrying the NULL attempts:   runners/{runner_id}/attempts/check: n=56 status={200: 56} max_ms=66 avg_ms=10.7
+-- integrity: 
+   cura: db started=100004 attempts=100004 attempt_no>1=0 open=0 | container task starts=4
+   curb: db started=2 attempts=2 attempt_no>1=0 open=0 | container task starts=2
+   p2a: db started=100004 attempts=100004 attempt_no>1=0 open=0 | container task starts=4
+   results rows per attempt >1: 0; attempts with duplicate event versions: 0; executions: 200004; targets without attempt: 0
+DONE
+
+## Added after the run
+- The slot count of the claim statement over the NULL branch (`mine other` ... `< $8`) was not exercised: a runner asks for a claim only while it has a free slot of its own, so with central_slots 1 it never asks while holding its NULL attempt, and with central_slots 2 (curb) the second attempt is refused by the overlap rule (queue, max_parallel 1) before the slot count matters. The 44 claim answers 204 of curb are the observed refusal of the queued attempt behind a running NULL attempt of the same job (the `unf` branch), the strongest server-side evidence here.

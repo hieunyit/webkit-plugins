@@ -30,19 +30,13 @@ const (
 	// catalogRootCapability is advertised by a runner that marks its root catalog entries in the heartbeat
 	// (tasks[].root, managed-scripts.md 4.3). Without it, an entry without the flag may still run as root.
 	catalogRootCapability = "catalog_root/1"
-	// catalogDigestCapability is advertised by a runner that sends the SHA-256 of the executable of every catalog entry
-	// it can read (tasks[].sha256, managed-scripts.md 4.3). Without it a digest in a heartbeat is dropped.
-	catalogDigestCapability = "catalog_digest/1"
 	// rootWithheldCapability is advertised by a runner that tells why it withholds root (profile.root_withheld,
 	// managed-scripts.md 4.3). Without it the member is validated but not stored, and the incident SQL (incidents.go)
 	// spells the name as a literal.
 	rootWithheldCapability = "root_withheld/1"
-	// localRunAsCapability is advertised by a runner whose Local report of a started catalog tick carries run_as (root
-	// or catalog): the center then decides root from the report and not from the catalog it holds at report time.
-	localRunAsCapability = "local_run_as/1"
 	// taskLauncherCapability is advertised by a runner whose cronhub-task-launcher works (R4), whatever its managed
 	// script settings or kill switches: such a runner may run root catalog tasks through the launcher and needs the
-	// claim's job_id for allow_root.job_ids. Older runners never advertise it and keep the strict older claim shape.
+	// claim's job_id for allow_root.job_ids.
 	taskLauncherCapability = "task_launcher/1"
 	// catalogLauncherCapability is advisory (runner-privilege.md 2.5, Q6): a runner advertises it whenever its catalog
 	// model is "launcher", whether or not the launcher is up. task_launcher/1 keeps meaning "launcher reachable", so
@@ -81,7 +75,7 @@ const catalogMarkSQL = `b.catalog @> jsonb_build_array(jsonb_set(` + catalogEntr
 const catalogRootSQL = `coalesce(r.task_kind='` + taskKindCatalog + `' AND ` + catalogMarkSQL + `,false)`
 
 // rootCatalogSQL is catalogRootSQL with the answer of the report when there is one: runAs is the SQL text of the
-// run_as a Local report carried ("" when it carried none, or the runner lacks local_run_as/1). A start is root when
+// run_as a Local report carried ("" when it carried none). A start is root when
 // the report says root OR the catalog marks the entry at that moment (owner decision 2026-12-25, OR semantics): the
 // report closes the gap of a mark that disappeared, and a report that says "catalog" never hides a start the catalog
 // still marks (the disagreement is audited, localReport).
@@ -96,9 +90,8 @@ const catalogDigestSQL = `(SELECT e->>'sha256' FROM jsonb_array_elements(b.catal
 // "catalog:<task_id>@<task_version>/<policy_id>@<policy_version>", followed by "#sha256:<hex>" when the runner
 // advertised the digest of the entry's executable (catalog_digest/1). Identifiers match ident, which has no '@', '/',
 // ':' or '#', and the digest is validated hex, so the reference is unambiguous, cannot start like a script reference
-// ("sha256:") and cannot be forged by a task id. Without a digest the reference is the one of earlier releases: a
-// runner that lacks the capability keeps its code references as they were. A changed executable under the same version
-// is new code only for a runner that digests.
+// ("sha256:") and cannot be forged by a task id. Without a digest (an entry the runner user cannot read) the
+// reference has no suffix. A changed executable under the same version is new code only when it is digested.
 const catalogCodeRefSQL = `'` + rootCatalogRefPrefix + `'||r.catalog_id||'@'||r.catalog_version||'/'||r.policy_id||'@'||r.policy_version||coalesce('` + rootDigestSeparator + `'||` + catalogDigestSQL + `,'')`
 
 // emptyArgumentsDigest is the effective_args_digest of a catalog root start: a catalog entry takes no arguments from
@@ -527,7 +520,7 @@ func recordRootCatalogStart(ctx context.Context, tx pgx.Tx, runner, attempt, rev
 		return err
 	}
 	// Silent baseline: the first digested reference of an entry whose bare reference this runner already started as
-	// root is the upgrade of the runner to catalog_digest/1, not new code. It is written (so the key is known and a
+	// root is the first digest of a runner that could not read the entry before, not new code. It is written (so the key is known and a
 	// step down and up does not repeat it) with a NULL attempt_id, which the incident pass does not join. A brand-new
 	// entry, and a second digested reference of the same entry (a changed executable), keep their attempt and alert.
 	_, err := tx.Exec(ctx, `WITH c AS (SELECT `+catalogCodeRefSQL+` AS ref

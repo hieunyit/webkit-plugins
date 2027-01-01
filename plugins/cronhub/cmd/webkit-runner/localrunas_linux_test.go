@@ -11,12 +11,11 @@ import (
 )
 
 // local_run_as/1 (managed-scripts.md 4.3, follow-up 2): a Local report of a started catalog tick says what the run was,
-// so the center does not have to guess it from the catalog it holds at report time. A server before the field refuses
-// it with 422 unknown_field; the runner then repeats the report without it and does not send it again.
+// so the center does not have to guess it from the catalog it holds at report time. The report always carries it.
 
 type runAsServer struct {
 	mu     sync.Mutex
-	aware  bool // the server knows run_as on a report
+	aware  bool // the server decodes run_as on a report; otherwise it refuses it with 422 unknown_field
 	bodies []map[string]any
 }
 
@@ -62,53 +61,28 @@ func startedReport(run string) localReport {
 		ScheduledFor: time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), StartedAt: &started, FinishedAt: &finished, Status: "succeeded", RunAs: run}
 }
 
-func TestLocalReportSendsRunAsToAServerThatKnowsIt(t *testing.T) {
+func TestLocalReportSendsRunAs(t *testing.T) {
 	f := &runAsServer{aware: true}
 	client := testHTTPS(t, f.handler())
 	if err := client.localReport(t.Context(), startedReport(runAsRoot)); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.bodies) != 1 || f.bodies[0]["run_as"] != "root" || client.noRunAs.Load() {
-		t.Fatalf("%v noRunAs=%t", f.bodies, client.noRunAs.Load())
+	if len(f.bodies) != 1 || f.bodies[0]["run_as"] != "root" {
+		t.Fatalf("%v", f.bodies)
 	}
 }
 
-func TestLocalReportStepsDownForAServerWithoutRunAs(t *testing.T) {
+// A 422 on run_as is an error for the caller: one request, the member is not given up, the next report carries it.
+func TestLocalReportRefusalKeepsRunAs(t *testing.T) {
 	f := &runAsServer{}
 	client := testHTTPS(t, f.handler())
-	if err := client.localReport(t.Context(), startedReport(runAsRoot)); err != nil {
-		t.Fatalf("a report must be delivered without the field: %v", err)
+	for i := 0; i < 2; i++ {
+		if err := client.localReport(t.Context(), startedReport(runAsRoot)); err == nil {
+			t.Fatal("a refused report must fail")
+		}
 	}
-	if len(f.bodies) != 2 || f.bodies[0]["run_as"] != "root" || f.bodies[1]["run_as"] != nil || !client.noRunAs.Load() {
-		t.Fatalf("%v noRunAs=%t", f.bodies, client.noRunAs.Load())
-	}
-	// Remembered: the next report is one request and carries no run_as.
-	f.bodies = nil
-	next := startedReport(runAsCatalog)
-	next.EventID = "10000000-0000-4000-8000-0000000000a2"
-	if err := client.localReport(t.Context(), next); err != nil || len(f.bodies) != 1 || f.bodies[0]["run_as"] != nil {
-		t.Fatalf("%v %v", err, f.bodies)
-	}
-	// The reason still reaches this server: only the run_as member was given up.
-	f.bodies = nil
-	denied := startedReport("")
-	denied.StartedAt, denied.FinishedAt, denied.Status, denied.Reason = nil, nil, "policy_denied", reasonLauncherUnavailable
-	if err := client.localReport(t.Context(), denied); err != nil || len(f.bodies) != 1 || f.bodies[0]["reason"] != reasonLauncherUnavailable {
-		t.Fatalf("%v %v", err, f.bodies)
-	}
-}
-
-// Any other 422 is not a statement about the protocol: the report is not retried and the capability is kept.
-func TestLocalReportKeepsRunAsOnAnotherRefusal(t *testing.T) {
-	var calls int
-	client := testHTTPS(t, func(w http.ResponseWriter, _ *http.Request) {
-		calls++
-		w.Header().Set("Content-Type", "application/problem+json")
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "errors": []map[string]any{{"pointer": "/run_as", "code": "invalid_format"}}})
-	})
-	if err := client.localReport(t.Context(), startedReport(runAsRoot)); err == nil || calls != 1 || client.noRunAs.Load() {
-		t.Fatalf("err=%v calls=%d noRunAs=%t", err, calls, client.noRunAs.Load())
+	if len(f.bodies) != 2 || f.bodies[0]["run_as"] != "root" || f.bodies[1]["run_as"] != "root" {
+		t.Fatalf("%v", f.bodies)
 	}
 }
 

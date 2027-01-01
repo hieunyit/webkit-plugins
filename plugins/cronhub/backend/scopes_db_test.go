@@ -31,6 +31,8 @@ func TestListScopesIsLimitedToTheCallersWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	insertGroup(t, db, uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"), "alpha")
+	insertGroup(t, db, uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2"), "beta")
 	a1 := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1")
 	list := func(authz module.Authz, query string) (int, map[string]any) {
 		t.Helper()

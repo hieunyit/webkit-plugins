@@ -10,7 +10,7 @@ import { newContext, signIn } from '../lib/ui';
 // unverifiable entries shown plainly. The plugin README records that the Discovery (observations) tab and draft preview
 // UI were removed and are deferred; only backend observations remain.
 test.fixme('discovery: read-only crontab inventory shows source, owner and status of each entry', async ({ page }) => {
-  await page.goto(`/cronhub/discovery?scope=${readFixtures().group.id}`);
+  await page.goto(`/cronhub/discovery?scope=${encodeURIComponent(`cronhub.cronhub_group:${readFixtures().group.id}`)}`);
   await expect(page.getByRole('tab', { name: 'Discovery' })).toBeVisible();
 });
 
@@ -40,11 +40,6 @@ test('a user whose CronHub role is bound only to the workspace can open CronHub 
   await page.getByLabel('Workspace').selectOption(group.id);
   await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
   await expect.poll(() => decodeURIComponent(page.url())).toContain(`scope=cronhub.cronhub_group:${group.id}`);
-
-  // A link made before scope references were used (bare uuid) is converted instead of failing.
-  await page.goto(`/cronhub/jobs?scope=${group.id}`);
-  await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
-  await expect(page.getByLabel('Workspace')).toHaveValue(group.id);
 
   const scoped = permissionCalls.filter((c) => c.url.includes('scope='));
   expect(scoped.length).toBeGreaterThan(0);

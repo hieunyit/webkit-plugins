@@ -1,0 +1,8 @@
+#!/bin/dash
+# lab task: records each real start in /tmp/mix-exec.log; with /tmp/mix-hang present it waits (polling once a second, at
+# most 220 s) until the flag is removed and then ends normally; without the flag it ends at once.
+echo "$(date +%s) pid=$$" >> /tmp/mix-exec.log
+echo "mixed-lab-start"
+n=0
+while [ -e /tmp/mix-hang ] && [ $n -lt 220 ]; do n=$((n+1)); sleep 1; done
+echo "mixed-lab-done"

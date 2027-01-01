@@ -12,14 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -52,8 +50,8 @@ type assignment struct {
 	PolicyVersion string    `json:"policy_version"`
 	ExpiresAt     time.Time `json:"expires_at"`
 	// MaxRunSeconds is the revision's run maximum and CeilingRemainingSeconds the seconds left to the server's lease
-	// ceiling when it answered. A server that knows long_run/1 sends both to a runner that advertises it; an older
-	// one sends neither (docs/architecture/managed-scripts.md 2.1, 2.6).
+	// ceiling when it answered. The server sends both to a runner that advertises long_run/1, which every runner does
+	// (docs/architecture/managed-scripts.md 2.1, 2.6); assignment.validate refuses a claim without the maximum.
 	MaxRunSeconds           int  `json:"max_run_seconds,omitempty"`
 	CeilingRemainingSeconds *int `json:"ceiling_remaining_seconds,omitempty"`
 	// A script revision (managed_script/1, managed-scripts.md 6.9): no task_id/task_version, but the pinned script
@@ -134,7 +132,7 @@ func (a assignment) validate(expected binding) error {
 	if a.MemoryMax != nil && (!a.script() || *a.MemoryMax < minJobMemory || *a.MemoryMax > maxJobMemory) {
 		return errors.New("assignment carries an invalid memory limit")
 	}
-	if a.MaxRunSeconds != 0 && (a.MaxRunSeconds < minMaxRunSeconds || a.MaxRunSeconds > defaultMaxRunSeconds) ||
+	if a.MaxRunSeconds < minMaxRunSeconds || a.MaxRunSeconds > defaultMaxRunSeconds ||
 		a.CeilingRemainingSeconds != nil && *a.CeilingRemainingSeconds < 0 {
 		return errors.New("assignment carries an invalid run maximum or ceiling")
 	}
@@ -240,42 +238,17 @@ type apiClient struct {
 	runner binding
 	http   *http.Client
 	token  string
-	// capabilities and profile are advertised in the heartbeat. A server that does not know them rejects the field
-	// with 422, so the heartbeat steps down (see heartbeat) and proto remembers the level that worked.
+	// capabilities and profile are advertised in the heartbeat.
 	capabilities []string
 	profile      *heartbeatProfile
 	// advertise, when set, gives the capabilities and profile of each heartbeat instead of the fixed ones: managed
 	// scripts and root are advertised only while the launcher works and no kill switch is on (managed-scripts.md 4.4).
 	advertise func() ([]string, *heartbeatProfile)
-	// noReason: the server refused the reason field of a result or Local report (a release before it existed).
-	noReason atomic.Bool
-	// noConfigRefused: the server knows the reason field but refused the value config_refused as outside its enum (a
-	// release before migration 00030): that one value is then reported as a result without a reason.
-	noConfigRefused atomic.Bool
-	proto           atomic.Int32
-	// reprobeAt (unix nanoseconds) is when a runner that stepped down tries the full heartbeat again; clock replaces
-	// time.Now in tests.
-	reprobeAt atomic.Int64
-	clock     func() time.Time
-	// noRunAs: the server refused run_as on a Local report (a release before local_run_as/1); reports go without it.
-	noRunAs atomic.Bool
-	// noBatchCheck: the server has no batched check route; checks go one attempt at a time.
-	noBatchCheck atomic.Bool
+	clock     func() time.Time // replaces time.Now in tests
 }
 
-// Heartbeat protocol levels, from the newest to the oldest server this runner still talks to.
-const (
-	protoRootWithheld  = iota // profile.root_withheld and root_withheld/1 (managed-scripts.md 4.3, why root is withheld), with the digest level
-	protoCatalogDigest        // executable digests on catalog entries and catalog_digest/1 (managed-scripts.md 4.3), with the root level
-	protoRootCatalog          // root flags on catalog entries and catalog_root/1 (managed-scripts.md 4.3), with the full level
-	protoFull                 // capabilities and profile (a server with the 0.6 slots protocol)
-	protoCapabilities         // capabilities only (a 0.6 server before the slots protocol, or 0.4/0.5 with local mode)
-	protoBare                 // neither (a server older than local mode)
-)
-
 // rootWithheldCapability says that this heartbeat tells why the machine withholds root work (profile.root_withheld,
-// present only while it does). It is sent at protoRootWithheld only, so a server never reads the absence of the member
-// from a heartbeat that stepped down: without the capability the center knows it was not told.
+// present only while it does). Every heartbeat carries it, so the absence of the member means root is not withheld.
 const rootWithheldCapability = "root_withheld/1"
 
 // Reasons a runner that opted in to root withholds it while its launcher works (heartbeatProfile.RootWithheld). A
@@ -287,46 +260,25 @@ const (
 )
 
 // catalogDigestCapability says that this heartbeat carries the SHA-256 of the executable of every catalog entry it
-// could read (tasks[].sha256). Like catalog_root/1 it is sent only together with the digests (protoCatalogDigest), so
-// a server never stores a digest for a heartbeat that stepped down and lost them.
+// could read (tasks[].sha256). Every heartbeat carries it together with the digests.
 const catalogDigestCapability = "catalog_digest/1"
 
 // localRunAsCapability says that a Local report of a started catalog tick carries run_as: what the run actually was
-// (root or not), so the center decides root from the report and not from the catalog it holds at report time. The
-// report field itself steps down when a server refuses it (localReport).
+// (root or not), so the center decides root from the report and not from the catalog it holds at report time.
 const localRunAsCapability = "local_run_as/1"
 
-// catalogRootCapability says that this heartbeat marks every catalog entry that runs as root (tasks[].root). It is
-// sent only together with the flags (protoRootCatalog), so a server never stores it for a heartbeat that stepped
-// down and lost them: without it the center knows the root badge of this runner cannot be trusted.
+// catalogRootCapability says that this heartbeat marks every catalog entry that runs as root (tasks[].root). Every
+// heartbeat carries it together with the flags.
 const catalogRootCapability = "catalog_root/1"
 
-// heartbeatTask is a catalog entry as the heartbeat reports it: its reference and, at protoRootCatalog only, whether
-// it runs as root (uid 0, through the launcher). The flag is what this machine says about itself: the center shows it
+// heartbeatTask is a catalog entry as the heartbeat reports it: its reference and whether it runs as root (uid 0, through the launcher). The flag is what this machine says about itself: the center shows it
 // and raises root_new_digest on it, but cannot verify it (managed-scripts.md 4.3, T1).
 type heartbeatTask struct {
 	taskKey
 	Root bool `json:"root,omitempty"`
-	// SHA256 is the hex SHA-256 of the entry's executable, from protoCatalogDigest up. Advisory like Root: it is what
+	// SHA256 is the hex SHA-256 of the entry's executable. Advisory like Root: it is what
 	// this machine says about its own file. Empty when the file could not be read within the bound.
 	SHA256 string `json:"sha256,omitempty"`
-}
-
-// heartbeatTasks is the task list of a heartbeat at level: the digests from protoCatalogDigest up, the root flags
-// from protoRootCatalog up. A server before a member refuses it (it decodes strictly), so each lower level carries
-// exactly what that server knows.
-func heartbeatTasks(tasks []heartbeatTask, level int32) []heartbeatTask {
-	if level <= protoCatalogDigest || tasks == nil {
-		return tasks
-	}
-	out := make([]heartbeatTask, len(tasks))
-	for i, t := range tasks {
-		out[i] = heartbeatTask{taskKey: t.taskKey}
-		if level == protoRootCatalog {
-			out[i].Root = t.Root
-		}
-	}
-	return out
 }
 
 // heartbeatProfile is the profile of a heartbeat: slots is the Central attempts this runner may hold, max_run_seconds
@@ -334,15 +286,15 @@ func heartbeatTasks(tasks []heartbeatTask, level int32) []heartbeatTask {
 type heartbeatProfile struct {
 	Slots         int `json:"slots"`
 	MaxRunSeconds int `json:"max_run_seconds"`
-	// Sent only by a machine that opted in to managed scripts or root (managed-scripts.md 4.2, 6.9): an older server
-	// refuses unknown members, and a machine that did not opt in has nothing to say.
+	// Sent only by a machine that opted in to managed scripts or root (managed-scripts.md 4.2, 6.9): a machine that
+	// did not opt in has nothing to say.
 	Accounts       []string `json:"accounts,omitempty"`
 	Root           *bool    `json:"root,omitempty"`
 	Interpreters   []string `json:"interpreters,omitempty"`
 	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
 	Launcher       *bool    `json:"launcher,omitempty"`
 	// RootWithheld says why root work is withheld although the machine opted in to root and its launcher works
-	// (managed-scripts.md 4.3), at protoRootWithheld only and empty while root is offered or never was.
+	// (managed-scripts.md 4.3); empty while root is offered or never was.
 	RootWithheld string `json:"root_withheld,omitempty"`
 	// RootWithheldTasks are the root catalog entries this machine does not advertise because root is withheld (a
 	// withheld entry leaves the heartbeat's catalog, so the center could not otherwise tell that a job targets one).
@@ -360,10 +312,6 @@ func (a *apiClient) advertised() ([]string, *heartbeatProfile) {
 	}
 	return a.capabilities, a.profile
 }
-
-// slotsAccepted: the server takes the slots protocol (held_attempt_ids, batched check, several Central attempts).
-// Anything else holds one attempt at a time, exactly like an earlier release.
-func (a *apiClient) slotsAccepted() bool { return a.proto.Load() <= protoFull }
 
 func (c config) binding() binding {
 	return binding{protocolVersion, c.RunnerID, c.ScopeID, c.Environment}
@@ -425,17 +373,13 @@ func newAPIClient(c config, creds credentials) (*apiClient, error) {
 	return client, nil
 }
 
-// claim asks for one attempt. held lists the attempts this runner already holds; it is sent only to a server that
-// takes the slots protocol and only when there is one (an idle runner sends exactly the body of earlier releases).
+// claim asks for one attempt. held lists the attempts this runner already holds; it is sent only when there is one.
 func (a *apiClient) claim(ctx context.Context, held []string) (*assignment, error) {
 	var offer assignment
 	body := struct {
 		binding
 		Held []string `json:"held_attempt_ids,omitempty"`
-	}{binding: a.runner}
-	if a.slotsAccepted() {
-		body.Held = held
-	}
+	}{a.runner, held}
 	status, err := a.post(ctx, a.runnerPath()+"/claim", body, &offer, http.StatusOK, http.StatusNoContent)
 	if err != nil || status == http.StatusNoContent {
 		return nil, err
@@ -446,10 +390,6 @@ func (a *apiClient) claim(ctx context.Context, held []string) (*assignment, erro
 	return &offer, nil
 }
 
-// heartbeatReprobe is how long a runner that stepped down keeps to the lower level before it tries the full
-// heartbeat again, so a server upgraded in place is noticed without a runner restart.
-const heartbeatReprobe = 10 * time.Minute
-
 func (a *apiClient) now() time.Time {
 	if a.clock != nil {
 		return a.clock()
@@ -457,82 +397,29 @@ func (a *apiClient) now() time.Time {
 	return time.Now()
 }
 
-// heartbeat reports the catalog references, capabilities and profile. A server that predates a field refuses it with
-// 422 and an unknown_field error: the heartbeat then repeats without it, one level at a time, and remembers the level
-// that was accepted. Only that refusal steps down (any other 422 or error is the caller's to see), and a level is only
-// remembered after a success. A runner below the full level tries the full one again every heartbeatReprobe.
+// heartbeat reports the catalog references, capabilities and profile. The body is always the current one: a refusal
+// (422 included) is an error for the caller to log and retry on the normal schedule, never a reason to send less.
 func (a *apiClient) heartbeat(ctx context.Context, tasks []heartbeatTask) error {
-	start := a.proto.Load()
-	probing := false
-	if start > protoRootWithheld && a.now().UnixNano() >= a.reprobeAt.Load() {
-		start, probing = protoRootWithheld, true
-	}
-	for level := start; ; level++ {
-		_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, level), nil, http.StatusNoContent)
-		if err == nil {
-			previous := a.proto.Swap(level)
-			if previous != level {
-				log.Printf("heartbeat protocol level is now %d (0 is the newest; a lower level means the server does not know every field, see the README upgrade notes)", level)
-			}
-			if level > protoRootWithheld && (probing || previous != level) {
-				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
-			}
-			if previous > protoFull && level <= protoFull {
-				a.noBatchCheck.Store(false) // the server was upgraded: the batched route may exist now
-			}
-			return nil
-		}
-		var refused *statusError
-		if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity || !refused.unknownField || level >= protoBare {
-			if probing {
-				// The probe failed for another reason: keep the level that worked and probe again later.
-				a.reprobeAt.Store(a.now().Add(heartbeatReprobe).UnixNano())
-				return a.heartbeatAt(ctx, tasks)
-			}
-			return err
-		}
-	}
+	caps, profile := a.advertised()
+	return a.sendHeartbeat(ctx, tasks, caps, profile)
 }
 
-// heartbeatBody is the heartbeat of one protocol level: profile.root_withheld and root_withheld/1 at protoRootWithheld,
-// digests and catalog_digest/1 from protoCatalogDigest up, root flags
-// and catalog_root/1 from protoRootCatalog up, the profile up to protoFull, the capabilities up to protoCapabilities.
-func (a *apiClient) heartbeatBody(tasks []heartbeatTask, level int32) any {
-	body := struct {
+// sendHeartbeat is heartbeat with the capabilities and profile already built, for a caller that built them from the
+// same snapshot as tasks.
+func (a *apiClient) sendHeartbeat(ctx context.Context, tasks []heartbeatTask, caps []string, profile *heartbeatProfile) error {
+	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, caps, profile), nil, http.StatusNoContent)
+	return err
+}
+
+// heartbeatBody is the heartbeat: the catalog with root flags and digests, the capabilities (plus catalog_root/1,
+// catalog_digest/1 and root_withheld/1, which this body always carries) and the profile.
+func (a *apiClient) heartbeatBody(tasks []heartbeatTask, caps []string, profile *heartbeatProfile) any {
+	return struct {
 		binding
 		Tasks        []heartbeatTask   `json:"tasks"`
-		Capabilities []string          `json:"capabilities,omitempty"`
+		Capabilities []string          `json:"capabilities"`
 		Profile      *heartbeatProfile `json:"profile,omitempty"`
-	}{binding: a.runner, Tasks: heartbeatTasks(tasks, level)}
-	caps, profile := a.advertised()
-	if level <= protoCapabilities {
-		body.Capabilities = caps
-	}
-	if level <= protoRootCatalog {
-		body.Capabilities = append(slices.Clip(caps), catalogRootCapability)
-	}
-	if level <= protoCatalogDigest {
-		body.Capabilities = append(body.Capabilities, catalogDigestCapability)
-	}
-	if level == protoRootWithheld {
-		body.Capabilities = append(body.Capabilities, rootWithheldCapability)
-	}
-	if level <= protoFull {
-		body.Profile = profile
-		if level > protoRootWithheld && profile != nil && profile.RootWithheld != "" {
-			stripped := *profile
-			stripped.RootWithheld, stripped.RootWithheldTasks = "", nil // a server before the members refuses them (strict decoding)
-			body.Profile = &stripped
-		}
-	}
-	return body
-}
-
-// heartbeatAt repeats the heartbeat at the remembered level, after a probe of the newest level failed for a reason
-// that says nothing about the server's protocol.
-func (a *apiClient) heartbeatAt(ctx context.Context, tasks []heartbeatTask) error {
-	_, err := a.post(ctx, a.runnerPath()+"/heartbeat", a.heartbeatBody(tasks, a.proto.Load()), nil, http.StatusNoContent)
-	return err
+	}{a.runner, tasks, append(slices.Clip(caps), catalogRootCapability, catalogDigestCapability, rootWithheldCapability), profile}
 }
 
 // batchAttempt addresses one attempt in a batched check.
@@ -624,66 +511,21 @@ func (a *apiClient) readLease(ctx context.Context, ref attemptRef, operation str
 	return active, err
 }
 
-// report delivers a result. A server that predates the reason field refuses it as an unknown field (422): the result
-// is then delivered without it, and the field is not sent again by this client. A server that knows the field but
-// predates the value config_refused refuses that value as not_in_enum: the result is then delivered without the
-// reason, and the value is not sent again by this client. Each refusal is retried once, without the reason.
+// report delivers a result with the reason the server's enum accepts (serverReason).
 func (a *apiClient) report(ctx context.Context, report resultReport) error {
-	report.Reason = a.wireReason(report.Reason)
+	report.Reason = serverReason(report.Reason)
 	_, err := a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
-	if report.Reason != "" && a.reasonRefused(report.Reason, err, "results", "result") {
-		report.Reason = ""
-		_, err = a.post(ctx, a.attemptPath(report.attemptRef, "result"), report, nil, http.StatusNoContent)
-	}
 	return err
 }
 
-// wireReason is the reason as sent to this server: serverReason, minus what this client learned the server refuses.
-func (a *apiClient) wireReason(reason string) string {
-	reason = serverReason(reason)
-	if a.noReason.Load() || (reason == reasonConfigRefused && a.noConfigRefused.Load()) {
-		return ""
-	}
-	return reason
-}
-
-// reasonRefused tells whether err is the server refusing the reason that was sent, and remembers what it says: an
-// unknown field is the whole field (noReason), not_in_enum on config_refused is that value only (noConfigRefused).
-// Any other refusal, and not_in_enum for another value, says nothing about the server and is not retried.
-func (a *apiClient) reasonRefused(sent string, err error, what, noun string) bool {
-	switch {
-	case unknownFieldRefusal(err):
-		a.noReason.Store(true)
-		log.Printf("the server does not know the %s reason field; %s are reported without it", noun, what)
-		return true
-	case sent == reasonConfigRefused && reasonValueRefusal(err):
-		a.noConfigRefused.Store(true)
-		log.Printf("the server does not know the reason %s; it is reported without a reason", reasonConfigRefused)
-		return true
-	}
-	return false
-}
-
-// serverReason is the reason as sent: only the values a server of this release accepts (its enum and the
-// attempt_results CHECK), so a value that exists only in the runner never turns a result into a 422. config_refused
-// is accepted since migration 00030; an older server refuses it and wireReason then drops it for good.
+// serverReason is the reason as sent: only the values the server's enum and the attempt_results CHECK accept, so a
+// value that exists only in the runner never turns a result into a 422.
 func serverReason(reason string) string {
 	switch reason {
 	case reasonKillSwitch, reasonDraining, reasonLauncherUnavailable, reasonConfigRefused:
 		return reason
 	}
 	return ""
-}
-
-// reasonValueRefusal: a 422 that names /reason as not_in_enum.
-func reasonValueRefusal(err error) bool {
-	var refused *statusError
-	return errors.As(err, &refused) && refused.status == http.StatusUnprocessableEntity && refused.reasonNotInEnum
-}
-
-func unknownFieldRefusal(err error) bool {
-	var refused *statusError
-	return errors.As(err, &refused) && refused.status == http.StatusUnprocessableEntity && refused.unknownField
 }
 
 // fetchedScript is the answer of the script fetch route (managed-scripts.md 6.9).
@@ -731,26 +573,11 @@ func (a *apiClient) localSync(ctx context.Context, holdings []localHolding) (loc
 	return reply, nil
 }
 
-// localReport delivers one Local report. run_as (local_run_as/1) and reason are optional members a server before them
-// refuses with 422 unknown_field: run_as is dropped first, for good (noRunAs; a server that knows it knows reason too),
-// and the report is repeated; the reason then steps down as in report. Every step is one retry of the same event id.
+// localReport delivers one Local report, with the reason the server's enum accepts (serverReason).
 func (a *apiClient) localReport(ctx context.Context, report localReport) error {
 	var reply localReportReply
-	report.Reason = a.wireReason(report.Reason)
-	if a.noRunAs.Load() {
-		report.RunAs = ""
-	}
+	report.Reason = serverReason(report.Reason)
 	_, err := a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
-	if report.RunAs != "" && unknownFieldRefusal(err) {
-		a.noRunAs.Store(true)
-		log.Printf("the server does not know run_as on a Local report; reports go without it")
-		report.RunAs = ""
-		_, err = a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
-	}
-	if report.Reason != "" && a.reasonRefused(report.Reason, err, "Local reports", "report") {
-		report.Reason = ""
-		_, err = a.post(ctx, a.runnerPath()+"/local/report", report, &reply, http.StatusOK)
-	}
 	return err
 }
 
@@ -805,22 +632,17 @@ func (a *apiClient) postLimit(ctx context.Context, path string, payload, respons
 	// The problem body carries the stable error code; keep it for the log, never trust it for a decision.
 	head, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	var problem struct {
-		Code   string `json:"code"`
-		Errors []struct {
-			Pointer string `json:"pointer"`
-			Code    string `json:"code"`
-		} `json:"errors"`
+		Code   string         `json:"code"`
+		Errors []fieldProblem `json:"errors"`
 	}
 	_ = json.Unmarshal(head, &problem)
 	if !namePattern.MatchString(problem.Code) {
 		problem.Code = ""
 	}
-	unknown, notInEnum := false, false
-	for _, e := range problem.Errors {
-		unknown = unknown || e.Code == "unknown_field"
-		notInEnum = notInEnum || (e.Pointer == "/reason" && e.Code == "not_in_enum")
+	failure := &statusError{status: resp.StatusCode, code: problem.Code}
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		failure.problems = refusedFields(problem.Errors)
 	}
-	failure := &statusError{status: resp.StatusCode, code: problem.Code, unknownField: unknown, reasonNotInEnum: notInEnum}
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
 		failure.retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), a.now())
 	}

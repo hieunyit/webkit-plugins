@@ -89,13 +89,6 @@ describe('CronHubShell access gate (workspace-bound roles)', () => {
     expect(refreshPermissions).toHaveBeenCalledWith(`cronhub.cronhub_group:${ID}`);
   });
 
-  it('rewrites a bare-uuid link to the scope reference so permissions can load', async () => {
-    auth.scope = ID;
-    perms.granted = new Set(['cronhub:read']);
-    await render();
-    expect(setScope).toHaveBeenCalledWith(`cronhub.cronhub_group:${ID}`);
-  });
-
   it('ignores another plugin scope held by the shell', async () => {
     auth.scope = 'inventory.customer:acme';
     perms.granted = new Set(['cronhub:read']);

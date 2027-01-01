@@ -266,7 +266,7 @@ func TestCatalogLauncherFlipIsIdempotent(t *testing.T) {
 }
 
 // Attempts in flight: the drop-in stays (it takes effect at the next start), the runner is not restarted, and the
-// status says why (4, or 5 for a runner that cannot drain).
+// status says why (4).
 func TestCatalogLauncherFlipDoesNotRestartWithAttemptsInFlight(t *testing.T) {
 	f := newFlipRun(t)
 	f.inFlight()
@@ -282,16 +282,6 @@ func TestCatalogLauncherFlipDoesNotRestartWithAttemptsInFlight(t *testing.T) {
 		t.Fatalf("output:\n%s", f.out.String())
 	}
 
-	f.runnerOld = true
-	err = f.flip(false, false)
-	if !errors.Is(err, errDrainUnsupported) || exitStatus(err) != exitDrainUnsupported {
-		t.Fatalf("%v\n%s", err, f.out.String())
-	}
-	for _, e := range f.events {
-		if strings.HasPrefix(e, "try-restart") {
-			t.Fatalf("restarted: %q", f.events)
-		}
-	}
 }
 
 // A stopped runner and --no-restart: the drop-in and the reload only; no probe, no restart.

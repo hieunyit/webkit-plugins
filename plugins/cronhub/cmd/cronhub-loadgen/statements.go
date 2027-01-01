@@ -87,7 +87,7 @@ var stmtRules = []stmtRule{
 	// Request path (label only; see the note on top). Machine API and UI routes.
 	{class: classRequest, source: "machine API: credential check", prefix: "SELECT core_api.machine_require("},
 	{class: classRequest, source: "machine API: credential check", prefix: "WITH c AS MATERIALIZED (SELECT c.plugin_id,c.runner_id"},
-	{class: classRequest, source: "machine API: runner binding", prefix: "SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r"},
+	{class: classRequest, source: "machine API: runner binding", prefix: "SELECT r.scope_id,r.env,b.generation FROM cronhub.runners r"},
 	{class: classRequest, source: "machine API: claim", prefix: "WITH mine AS MATERIALIZED ("},
 	{class: classRequest, source: "machine API: heartbeat", prefix: "UPDATE cronhub.runners SET last_seen_at"},
 	{class: classRequest, source: "machine API: heartbeat", prefix: "UPDATE cronhub.runner_bindings SET catalog"},

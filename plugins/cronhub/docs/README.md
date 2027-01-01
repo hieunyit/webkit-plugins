@@ -62,7 +62,8 @@ written in, shown in the tables below.
 | [Phase 3 lab plan](lab/phase3-lab-plan.md) | English |
 | [Phase 3 in virtual machines](lab/phase3-vm-lab-2026-12-28.md) | English |
 | [Phase 3 on Rocky 9 and Ubuntu 22.04](lab/phase3-vm-lab-2026-12-29-rocky9-jammy.md) | English |
-| [Mixed runner and server versions](lab/mixed-versions-2026-12-29.md) | English |
+| [Historical: mixed runner and server versions (compatibility removed 2026-12-28)](lab/mixed-versions-2026-12-29.md) | English |
+| [Historical: mixed versions, part 2: NULL `runner_id`, replica switch, backfill (compatibility removed 2026-12-28)](lab/mixed-versions-2026-12-28-part2.md) | English |
 | [Phase 3 container lab, re-check](lab/phase3-recheck-2026-12-27.md) | English |
 | [Phase 3 with the real backend](lab/phase3-real-backend-2026-12-28.md) | English |
 | [How to run the container lab](../lab/README.md) | English |

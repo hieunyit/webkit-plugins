@@ -62,7 +62,8 @@ viết, ghi rõ trong các bảng bên dưới.
 | [Kế hoạch lab Phase 3](lab/phase3-lab-plan.md) | Tiếng Anh |
 | [Phase 3 trong máy ảo](lab/phase3-vm-lab-2026-12-28.md) | Tiếng Anh |
 | [Phase 3 trên Rocky 9 và Ubuntu 22.04](lab/phase3-vm-lab-2026-12-29-rocky9-jammy.md) | Tiếng Anh |
-| [Runner và server khác version](lab/mixed-versions-2026-12-29.md) | Tiếng Anh |
+| [Lịch sử: runner và server khác version (đã bỏ tương thích 2026-12-28)](lab/mixed-versions-2026-12-29.md) | Tiếng Anh |
+| [Lịch sử: version lẫn, phần 2: `runner_id` NULL, đổi replica, backfill (đã bỏ tương thích 2026-12-28)](lab/mixed-versions-2026-12-28-part2.md) | Tiếng Anh |
 | [Phase 3 trong container, kiểm tra lại](lab/phase3-recheck-2026-12-27.md) | Tiếng Anh |
 | [Phase 3 với backend thật](lab/phase3-real-backend-2026-12-28.md) | Tiếng Anh |
 | [Cách chạy lab container](../lab/README.md) | Tiếng Anh |
