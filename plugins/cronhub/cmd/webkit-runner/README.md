@@ -273,6 +273,43 @@ revoke its binding in CronHub.
 Rocky 8, and the Phase 2 and Phase 3 switches through these packages (the container suites skip them; the VM labs ran
 the post-install script of an earlier commit in hand-made packages).
 
+## One-line install
+
+The CronHub server serves the installer and the packages itself, once the install endpoints land (a later change; until
+then the script exists only as the template `packaging/install.sh`, and nothing serves it). After **Register runner** or
+**Re-enroll**, the dialog then shows one command for the runner host:
+
+```sh
+curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
+```
+
+The installer is POSIX `sh` and needs root, systemd, `/run/dbus`, curl or wget, and apt-get or dnf. It supports Ubuntu
+20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 on x86_64 and aarch64, and refuses anything else (there is no `--force`).
+
+* It downloads the package that this server embeds, checks its SHA-256 (written into the script), writes
+  `/etc/webkit-runner/runner.json` (Central only, `"tasks": []`; Local mode stays an edit of `runner.json`), installs the
+  package, enrolls with the one-time token, and runs `systemctl enable --now webkit-runner.service`.
+* With a self-signed certificate or a private CA, add `--ca-sha256 HEX` (the SHA-256 of the CA certificate's DER). The
+  installer fetches `ca.pem`, checks the fingerprint, stores it as `/etc/webkit-runner/server-ca.pem` and uses it for
+  every later download, for enrollment and for the runner's mTLS (`ca_file`).
+* The token is valid for 10 minutes. It never appears in the output and is never in a child's environment: it reaches
+  `webkit-runner enroll` on standard input only. It is visible in `ps` and in the shell history while the command runs.
+* A fresh host (package not installed, no `/var/lib/webkit-runner`, `/etc/webkit-runner` absent or empty) gets a
+  `/etc/webkit-runner/fresh-install` marker while the package installs, and the installer removes it at the end. After
+  the first start the installer checks that a Phase 3 runner really runs as the `webkit-runner` user with no capability,
+  and stops it otherwise.
+* A re-run on a host that holds a credential for the same runner exits 0 and does not use the token. A host that is
+  configured for another runner, workspace or environment is refused, and the refusal prints the reset steps.
+* `--reenroll` (the Re-enroll command) probes `drain --wait --timeout 0`, warns when attempts are in flight (their runs end
+  `unknown`: the old credential is revoked, and an `unknown` attempt blocks the runner until a manager reconciles it),
+  stops the service, and enrolls again.
+* `--smoke-task` adds the bundled `report.health` task (with `catalog_exec` `launcher`) and installs `report-v1`.
+* `--upgrade --url ...` (no token) installs the version this server serves; the post-install script then restarts the
+  runner only when nothing is in flight. Uninstall is the "Remove" steps above.
+* When enrollment fails, the package and `runner.json` stay and the service is not started. The causes are an expired or
+  used token, a revoked or re-enrolled binding or a deleted workspace, a disabled or unapproved plugin, or a `--url` that
+  is not the Webkit TLS endpoint. Re-enroll in CronHub and run the new command.
+
 ## Enroll and run
 
 Create the runner binding in Webkit and obtain a short-lived enrollment

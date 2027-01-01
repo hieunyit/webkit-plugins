@@ -274,6 +274,42 @@ nó trong CronHub.
 Rocky 8, và các bước chuyển Phase 2 và Phase 3 qua các gói này (các bộ kiểm trong container bỏ qua chúng; các lab máy ảo
 đã chạy script sau cài đặt của một commit trước đó trong các gói làm thủ công).
 
+## Cài đặt một dòng lệnh
+
+Máy chủ CronHub tự phục vụ bộ cài và các gói, khi các endpoint cài đặt được thêm vào (một thay đổi sau; cho đến lúc đó
+script chỉ tồn tại dưới dạng mẫu `packaging/install.sh` và chưa có gì phục vụ nó). Sau **Register runner** hoặc
+**Re-enroll**, hộp thoại sẽ hiển thị một lệnh để chạy trên máy runner:
+
+```sh
+curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
+```
+
+Bộ cài là `sh` POSIX và cần root, systemd, `/run/dbus`, curl hoặc wget, và apt-get hoặc dnf. Nó hỗ trợ Ubuntu
+20.04/22.04/24.04, Debian 11/12 và Rocky 8/9 trên x86_64 và aarch64, và từ chối mọi hệ khác (không có `--force`).
+
+* Nó tải gói mà máy chủ này nhúng sẵn, kiểm tra SHA-256 (được ghi vào script), ghi
+  `/etc/webkit-runner/runner.json` (chỉ chế độ Central, `"tasks": []`; chế độ Local vẫn là việc sửa `runner.json`), cài
+  gói, ghi danh bằng token dùng một lần, rồi chạy `systemctl enable --now webkit-runner.service`.
+* Với chứng chỉ tự ký hoặc CA riêng, thêm `--ca-sha256 HEX` (SHA-256 của DER chứng chỉ CA). Bộ cài tải `ca.pem`,
+  kiểm tra dấu vân tay, lưu thành `/etc/webkit-runner/server-ca.pem` và dùng nó cho mọi lần tải sau, cho việc ghi danh
+  và cho mTLS của runner (`ca_file`).
+* Token có hiệu lực 10 phút. Nó không bao giờ xuất hiện trong đầu ra và không nằm trong môi trường của tiến trình con:
+  nó chỉ đến `webkit-runner enroll` qua đầu vào chuẩn. Nó hiện trong `ps` và lịch sử shell khi lệnh đang chạy.
+* Máy mới (gói chưa cài, không có `/var/lib/webkit-runner`, `/etc/webkit-runner` không có hoặc rỗng) được đặt dấu
+  `/etc/webkit-runner/fresh-install` trong lúc cài gói, và bộ cài xóa nó khi kết thúc. Sau lần khởi động đầu, bộ cài
+  kiểm tra runner Phase 3 thực sự chạy bằng người dùng `webkit-runner` và không có capability nào, nếu không thì dừng nó.
+* Chạy lại trên máy đã có credential của cùng runner thì thoát với mã 0 và không dùng token. Máy đã cấu hình cho runner,
+  workspace hoặc môi trường khác bị từ chối, và thông báo từ chối in ra các bước đặt lại.
+* `--reenroll` (lệnh Re-enroll) chạy thăm dò `drain --wait --timeout 0`, cảnh báo khi còn attempt đang chạy (các lần chạy
+  đó kết thúc `unknown`: credential cũ đã bị thu hồi, và một attempt `unknown` chặn runner cho đến khi người quản lý
+  đối soát), dừng dịch vụ rồi ghi danh lại.
+* `--smoke-task` thêm task `report.health` đi kèm (với `catalog_exec` là `launcher`) và cài `report-v1`.
+* `--upgrade --url ...` (không có token) cài phiên bản mà máy chủ này phục vụ; script post-install sau đó chỉ khởi động
+  lại runner khi không có gì đang chạy. Gỡ cài đặt là các bước "Gỡ" ở trên.
+* Khi ghi danh thất bại, gói và `runner.json` được giữ lại và dịch vụ không được khởi động. Nguyên nhân có thể là token
+  hết hạn hoặc đã dùng, binding bị thu hồi hoặc ghi danh lại hoặc workspace đã bị xóa, plugin bị tắt hoặc chưa được
+  duyệt, hoặc `--url` không phải endpoint TLS của Webkit. Hãy Re-enroll trong CronHub và chạy lệnh mới.
+
 ## Ghi danh và chạy
 
 Tạo bản gắn runner trong Webkit và lấy token ghi danh ngắn hạn cho đúng
