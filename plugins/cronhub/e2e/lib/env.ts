@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 export function required(name: string): string {
   const value = process.env[name];
@@ -19,6 +19,20 @@ export function compose(args: string[], input?: string): string {
     ['compose', '--project-name', required('E2E_COMPOSE_PROJECT'), '--project-directory', required('E2E_COMPOSE_DIR'), ...files, ...args],
     { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 16 << 20 },
   );
+}
+
+/**
+ * Like compose(), but a failing command is a result, not an exception: the install E2E asserts on exit statuses.
+ * Output is stdout and stderr together, in arrival order per stream (stdout first).
+ */
+export function composeStatus(args: string[], timeoutMs: number): { status: number; out: string } {
+  const files = required('E2E_COMPOSE_FILES').split(':').flatMap((f) => ['-f', f]);
+  const r = spawnSync(
+    'docker',
+    ['compose', '--project-name', required('E2E_COMPOSE_PROJECT'), '--project-directory', required('E2E_COMPOSE_DIR'), ...files, ...args],
+    { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 16 << 20 },
+  );
+  return { status: r.status ?? 255, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
 /** Runs SQL as the Webkit superuser of the throwaway test database (fixtures and fast-forwarded clocks only). */

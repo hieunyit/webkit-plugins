@@ -194,8 +194,12 @@ From the repository root, start the isolated Webkit integration stack:
 It clones the selected Webkit branch to a temporary directory, stages the
 CronHub plugin there, builds Webkit, and starts Webkit, PostgreSQL, Redis, and
 Mailpit with an empty database. It checks host health, anonymous API rejection,
-and SPA routing; it does not enroll a runner or run a job. Open
-`http://localhost:28080/cronhub/jobs`. Create a local test administrator and
+and SPA routing; it does not enroll a runner or run a job. It serves HTTPS with
+a throwaway CA; open `https://localhost:28443/cronhub/jobs` (trust the server CA it
+prints, or accept the warning). Before staging Webkit it builds the runner packages
+into `backend/runnerdist` (needs `go`; git-ignored, never committed), so the demo
+serves the one-line install, and it checks that `ca.pem`, `install.sh` and a
+package are served and consistent. Create a local test administrator and
 receive the invite in Mailpit with:
 
 ```sh
@@ -203,7 +207,15 @@ receive the invite in Mailpit with:
 ```
 
 Open `http://localhost:28025` to follow the invite. The helper obtains the
-retained temporary Webkit path from the compose script. The script prints the
+retained temporary Webkit path from the compose script. It also (re)sets the
+plugin settings `cronhub.install_ca_pem` (the demo server CA) and
+`cronhub.install_origin` (the demo origin) in the demo database; a real deployment sets them with
+`PATCH /plugins/cronhub/settings` from an elevated admin session.
+
+To install a runner from the demo: sign in, open Runners, press **Register runner**,
+and paste the command of the dialog (pinned to the demo CA) as root on a Linux host
+that can reach the demo origin (`WEBKIT_TEST_PUBLIC_HOST`/`WEBKIT_TEST_BIND` open it
+to another machine). The script prints these steps at the end. The script prints the
 exact cleanup command; it removes the test database volume. The stack uses
 development-only keys and settings and is not a production deployment recipe.
 
@@ -331,6 +343,7 @@ pilot runbook). A backlog after the upgrade drains over several 5 minute passes.
   - Registering, re-enrolling, revoking and disabling a runner need `cronhub:manage` on the workspace and nothing else; the UI shows the 403 message when the caller lacks it.
 - Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit commit `edd1355` (PR #219, core-managed runner identity), after the first release `v1.0.0`; it includes per-job leases (`module.JobHandler.Lease`, PR #183), the two-transaction machine request (PR #184, migration `202612291000`) and `module.NoReplayStore()` (#175). The harness checks out the same tag.
 - The UI-to-runner end-to-end suite (`scripts/e2e.sh`, `e2e/`) runs a real runner container against a TLS/mTLS Compose stack; the plain `compose-test.sh` stack still has no runner.
+- The one-line install E2E (`E2E_INSTALL=1 scripts/e2e.sh`, `e2e/tests/08-one-line-install.spec.ts`, CI job `install-e2e`) registers runners in the UI and pastes the dialog's own command, as root, into systemd containers (Ubuntu 24.04, Rocky 9; `docker-compose.install-e2e.yml`, **privileged**). It checks: install, Phase 3 and Online; a smoke job; a re-run exits 0; Re-enroll with `--reenroll`; a wrong pin stops before `install.sh` with nothing installed; and a command minted before its workspace was deleted fails at enroll with the listed causes. It needs `go` (it builds the packages) and Docker that allows privileged containers.
 - Upgrade notes (ledger retention, migration 00035): two indexes built `CONCURRENTLY` on `job_executions` (no transaction, additive). Server first; no runner change, no API change, no `plugin.yaml` change (no new approval). The first passes after the upgrade delete everything older than 30 days in batches, so expect extra write load on `cronhub.*` for the first hours on a long-lived database. The `cronhub.execution_daily` dataset now accepts at most 30 days (it was 31): a client that asks for 31 gets `out_of_range`. Rolling back to a build without the sweep is safe: the rows already deleted are gone, nothing else changes.
 - Upgrade notes (second-person approval, migration 00036): adds `scope_settings.self_approval` with the default
   `allowed`, so nothing changes until a workspace picks another value. No `plugin.yaml` change (no new approval) and no

@@ -136,6 +136,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  install-e2e:
+    # The one-line runner install, end to end (docs/architecture/runner-oneline-install.md section 11.1, PR 5): the command
+    # of the Register runner dialog is run as root in systemd containers (Ubuntu 24.04 and Rocky 9). The containers are
+    # PRIVILEGED (systemd as PID 1), like the runner-packages job; the runner is installed into them only, never on the
+    # runner machine. It is its own job so that a systemd or package-mirror problem does not fail the plain e2e job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-images
+        with:
+          groups: webkit compose packages
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: plugins/cronhub/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium and its system libraries
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+        working-directory: plugins/cronhub/e2e
+      - name: Run the install E2E
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          E2E_SKIP_BROWSER_INSTALL: '1'
+          E2E_INSTALL: '1'
+          CI: 'true'
+        run: ./scripts/e2e.sh
+      - name: Upload Playwright report, traces and host logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cronhub-install-e2e-report
+          path: |
+            plugins/cronhub/e2e/playwright-report
+            plugins/cronhub/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   runner-packages:
     # Builds the deb and rpm of webkit-runner and tests them in throwaway containers. Nothing is signed, published,
     # tagged or released; the packages are only kept as a workflow artifact.

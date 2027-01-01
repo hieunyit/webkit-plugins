@@ -191,8 +191,12 @@ Từ gốc repo, khởi động bộ tích hợp Webkit riêng biệt:
 Script clone nhánh Webkit đã chọn vào thư mục tạm, đưa plugin CronHub
 vào đó, build Webkit rồi khởi động Webkit, PostgreSQL, Redis và
 Mailpit với database trống. Nó kiểm health của host, việc từ chối API ẩn danh
-và route SPA; nó không ghi danh runner hay chạy job. Mở
-`http://localhost:28080/cronhub/jobs`. Tạo quản trị viên thử trên máy và
+và route SPA; nó không ghi danh runner hay chạy job. Bộ này chạy HTTPS với
+CA dùng một lần; mở `https://localhost:28443/cronhub/jobs` (tin CA máy chủ mà script in ra,
+hoặc bỏ qua cảnh báo). Trước khi dựng Webkit, script build các gói runner vào
+`backend/runnerdist` (cần `go`; git bỏ qua, không bao giờ commit), nên bản demo phục vụ
+cài đặt một dòng lệnh, và script kiểm `ca.pem`, `install.sh` và một gói được phục vụ
+nhất quán. Tạo quản trị viên thử trên máy và
 nhận lời mời trong Mailpit bằng:
 
 ```sh
@@ -200,7 +204,15 @@ nhận lời mời trong Mailpit bằng:
 ```
 
 Mở `http://localhost:28025` để làm theo lời mời. Script phụ lấy
-đường dẫn Webkit tạm đã giữ lại từ script compose. Script compose in ra
+đường dẫn Webkit tạm đã giữ lại từ script compose. Nó cũng (đặt lại) các
+cài đặt plugin `cronhub.install_ca_pem` (CA máy chủ của demo) và
+`cronhub.install_origin` (origin của demo) trong database demo; triển khai thật đặt chúng bằng
+`PATCH /plugins/cronhub/settings` từ phiên quản trị đã nâng quyền.
+
+Để cài runner từ demo: đăng nhập, mở Runners, bấm **Register runner**,
+rồi dán lệnh trong hộp thoại (đã ghim CA của demo) bằng quyền root trên một máy Linux
+tới được origin của demo (`WEBKIT_TEST_PUBLIC_HOST`/`WEBKIT_TEST_BIND` mở nó cho máy khác).
+Script in các bước này ở cuối. Script compose in ra
 đúng lệnh dọn dẹp; lệnh đó xoá volume database thử. Bộ này dùng
 khoá và cấu hình chỉ dành cho dev, không phải công thức triển khai production.
 
@@ -327,6 +339,7 @@ runbook pilot). Phần tồn sau khi nâng cấp được dọn qua nhiều lư�
   - Đăng ký, ghi danh lại, thu hồi và vô hiệu hoá runner chỉ cần `cronhub:manage` trên workspace; giao diện hiện thông báo 403 khi người gọi thiếu quyền.
 - Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit commit `edd1355` (PR #219, danh tính runner do lõi quản lý), sau bản phát hành đầu tiên `v1.0.0`; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
 - Bộ test đầu cuối từ giao diện tới runner (`scripts/e2e.sh`, `e2e/`) chạy một container runner thật với bộ Compose có TLS/mTLS; bộ `compose-test.sh` thường vẫn không có runner.
+- Test E2E cài một dòng lệnh (`E2E_INSTALL=1 scripts/e2e.sh`, `e2e/tests/08-one-line-install.spec.ts`, job CI `install-e2e`) đăng ký runner trên giao diện và dán đúng lệnh của hộp thoại, bằng root, vào container systemd (Ubuntu 24.04, Rocky 9; `docker-compose.install-e2e.yml`, **privileged**). Nó kiểm: cài đặt, Phase 3 và Online; một job smoke; chạy lại lệnh thoát 0; Re-enroll với `--reenroll`; sai pin dừng trước `install.sh` và không cài gì; lệnh tạo trước khi workspace bị xoá thì enroll thất bại với các nguyên nhân đã liệt kê. Cần `go` (build gói) và Docker cho phép container privileged.
 - Ghi chú nâng cấp (thời hạn giữ sổ ghi, migration 00035): hai index dựng bằng `CONCURRENTLY` trên `job_executions` (không transaction, chỉ thêm). Server trước; runner, API và `plugin.yaml` không đổi (không cần duyệt lại). Các lượt đầu sau khi nâng cấp xoá mọi thứ cũ hơn 30 ngày theo lô, nên sẽ có thêm tải ghi trên `cronhub.*` trong vài giờ đầu với database đã chạy lâu. Dataset `cronhub.execution_daily` nay nhận tối đa 30 ngày (trước là 31): client yêu cầu 31 nhận `out_of_range`. Lùi về bản không có bước dọn này vẫn an toàn: các dòng đã xoá thì mất, ngoài ra không gì đổi.
 - Ghi chú nâng cấp (duyệt bởi người thứ hai, migration 00036): thêm `scope_settings.self_approval` với mặc định
   `allowed`, nên không gì đổi tới khi workspace chọn giá trị khác. `plugin.yaml` không đổi (không cần duyệt lại) và

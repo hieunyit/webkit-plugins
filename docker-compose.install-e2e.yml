@@ -1,0 +1,34 @@
+# Overlay for `E2E_INSTALL=1 scripts/e2e.sh` (with docker-compose.test.yml, docker-compose.tls.yml and
+# docker-compose.e2e.yml): three hosts with systemd as PID 1 on which the E2E runs the one-line install command exactly as
+# an operator would. The images are the ones of scripts/test-runner-packages.sh (Ubuntu 24.04 and Rocky 9). The containers
+# are PRIVILEGED (systemd needs it), so this overlay is for disposable CI and local runs only. Nothing is installed on
+# the machine that runs Docker; the containers are removed by `down -v`.
+x-systemd-host: &systemd-host
+  privileged: true
+  cgroup: private
+  tmpfs: ["/run", "/run/lock"]
+  stop_signal: SIGRTMIN+3
+  # The Dockerfiles set container=docker. Empty, systemd does not record a container, and the E2E removes /.dockerenv, so
+  # `webkit-runner setup` sees a host and the runner can reach the final privilege phase (as systemd-host.sh does).
+  environment:
+    container: ""
+  depends_on:
+    webkit:
+      condition: service_started
+
+services:
+  host-ubuntu:
+    <<: *systemd-host
+    image: cronhub-install-ubuntu:local
+    build:
+      context: ./scripts/lib/runner-packages
+      dockerfile: systemd.Dockerfile
+  host-deleted:
+    <<: *systemd-host
+    image: cronhub-install-ubuntu:local
+  host-rocky:
+    <<: *systemd-host
+    image: cronhub-install-rocky:local
+    build:
+      context: ./scripts/lib/runner-packages
+      dockerfile: systemd-rocky.Dockerfile

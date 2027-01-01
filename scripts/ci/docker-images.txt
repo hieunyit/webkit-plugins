@@ -8,7 +8,8 @@
 #   webkit    base images and `# syntax=` frontend of the staged Webkit deploy/Dockerfile (webkit-host and e2e jobs)
 #   compose   images of docker-compose.test.yml (webkit-host and e2e jobs)
 #   runner    base images of plugins/cronhub/cmd/webkit-runner/Dockerfile (e2e job)
-#   packages  containers of scripts/test-runner-packages.sh (runner-packages job)
+#   packages  containers of scripts/test-runner-packages.sh (runner-packages job) and the systemd hosts of the install E2E
+#             (install-e2e job, docker-compose.install-e2e.yml builds them from the same Dockerfiles)
 #
 # To bump a pin: edit the line here AND the file that uses it in the same PR. For the webkit group the
 # source of truth is deploy/Dockerfile at the Webkit ref pinned in plugins/cronhub/go.mod; when that pin

@@ -29,8 +29,13 @@ export WEBKIT_TEST_ROOT="$webkit_root"
 export CRONHUB_TLS_CERTS="${state[1]:-}"
 export WEBKIT_TEST_PUBLIC_HOST="${state[2]:-localhost}"
 export WEBKIT_TEST_HTTP_PORT="${state[3]:-28443}"
-docker compose \
-	--project-name "$project" \
-	--project-directory "$repo_root" \
-	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml" \
-	run --rm webkit create-admin "$1" "$2"
+compose=(docker compose --project-name "$project" --project-directory "$repo_root"
+	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml")
+
+# The one-line runner install needs the demo's server CA (runners pin it) and public origin. compose-test.sh sets them
+# at start; this sets them again so that an older kept stack or a reset setting works too (it is idempotent).
+# shellcheck source=lib/install-demo.sh
+source "$repo_root/scripts/lib/install-demo.sh"
+seed_install_settings compose "${state[1]}/server-ca.crt" "https://${WEBKIT_TEST_PUBLIC_HOST}:${WEBKIT_TEST_HTTP_PORT}"
+
+"${compose[@]}" run --rm webkit create-admin "$1" "$2"
