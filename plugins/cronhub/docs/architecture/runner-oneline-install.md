@@ -300,7 +300,14 @@ so a truncated download runs nothing. It never prints the token.
    its SHA-256.
 5. **`runner.json`** (root, 0644), written before the package so that `postinst` runs `setup`.
    - Contents: `server`, `runner_id`, `scope_id`, `environment`, `state_dir`, `poll_seconds`, `log_limit_bytes`, `ca_file`
-     when pinned, and `tasks: []`.
+     when pinned, `execution.catalog_exec: "launcher"`, and `tasks: []`. The launcher pin is what makes `postinst`'s
+     `setup` install the task launcher units (it installs them only when `runner.json` asks for the launcher); the
+     Phase 2 flip that Phase 3 builds on refuses a host without them. Found by the install E2E: without it a fresh host
+     stayed on Phase 1.
+   - The pin is written on every install, including a container host (LXC, LXD, nspawn). There `postinst` skips the
+     flips and the service keeps Phase 1, but catalog entries run through the launcher, the model managed scripts
+     already use. A host written by an earlier `install.sh` (no `execution` block) gains no pin on a re-run or an
+     upgrade; nothing was released with that form.
    - `--smoke-task` adds `report.health` and installs `report-v1`.
    - An existing file with the same ids is kept as it is.
 6. **Package:** `apt-get install -y ./pkg.deb` or `dnf install -y ./pkg.rpm`, skipped if the same version is already

@@ -178,7 +178,8 @@ sha256sum --check --ignore-missing SHA256SUMS
 | `/usr/lib/systemd/system/webkit-runner.service` | a copy in `/etc/systemd/system/` overrides it |
 | `/usr/lib/webkit-runner/postinst` | the post-install script, to run it again by hand |
 | `/etc/needrestart/conf.d/webkit-runner.conf` | configuration file (conffile; rpm `noreplace`): keeps `needrestart` from restarting the runner and running task units, see "Drain and upgrade runbook"; no effect without `needrestart` |
-| `/usr/share/doc/webkit-runner/` | this README, `copyright`, and `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (hosts that strip documentation do not get it) |
+| `/usr/share/doc/webkit-runner/` | this README, `copyright`, and `examples/`: `runner.example.json`, `catalog-concurrency.conf` (hosts that strip documentation do not get them) |
+| `/usr/share/webkit-runner/examples/` | `report-v1`, the smoke task that `install.sh --smoke-task` installs (not under `/usr/share/doc`, which minimal and container images exclude) |
 
 Under `/etc` the package owns only the `needrestart` rule above, and nothing under `/var`. The post-install script creates `/etc/webkit-runner` (root, `0755`) and
 `/var/lib/webkit-runner` (root, `0700`) when they are missing and never changes existing ones. `webkit-runner setup`
@@ -288,7 +289,7 @@ The installer is POSIX `sh` and needs root, systemd, `/run/dbus`, curl or wget, 
 20.04/22.04/24.04, Debian 11/12 and Rocky 8/9 on x86_64 and aarch64, and refuses anything else (there is no `--force`).
 
 * It downloads the package that this server embeds, checks its SHA-256 (written into the script), writes
-  `/etc/webkit-runner/runner.json` (Central only, `"tasks": []`; Local mode stays an edit of `runner.json`), installs the
+  `/etc/webkit-runner/runner.json` (Central only, `"execution": {"catalog_exec": "launcher"}` so that the task launcher units are installed for the Phase 2/3 switches, `"tasks": []`; Local mode stays an edit of `runner.json`), installs the
   package, enrolls with the one-time token, and runs `systemctl enable --now webkit-runner.service`.
 * With a self-signed certificate or a private CA, add `--ca-sha256 HEX` (the SHA-256 of the CA certificate's DER). The
   installer fetches `ca.pem`, checks the fingerprint, stores it as `/etc/webkit-runner/server-ca.pem` and uses it for
@@ -306,7 +307,7 @@ The installer is POSIX `sh` and needs root, systemd, `/run/dbus`, curl or wget, 
 * `--reenroll` (the Re-enroll command) probes `drain --wait --timeout 0`, warns when attempts are in flight (their runs end
   `unknown`: the old credential is revoked, and an `unknown` attempt blocks the runner until a manager reconciles it),
   stops the service, and enrolls again.
-* `--smoke-task` adds the bundled `report.health` task (with `catalog_exec` `launcher`) and installs `report-v1`.
+* `--smoke-task` adds the bundled `report.health` task and installs `report-v1`.
 * `--upgrade --url ...` (no token) installs the version this server serves; the post-install script then restarts the
   runner only when nothing is in flight. Uninstall is the "Remove" steps above.
 * When enrollment fails, the package and `runner.json` stay and the service is not started. The causes are an expired or

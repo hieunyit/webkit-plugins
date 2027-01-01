@@ -23,7 +23,7 @@ for arch in amd64 arm64; do
 -rw-r--r-- root/root /usr/share/doc/webkit-runner/README.md
 -rw-r--r-- root/root /usr/share/doc/webkit-runner/copyright
 -rw-r--r-- root/root /usr/share/doc/webkit-runner/examples/catalog-concurrency.conf
--rw-r--r-- root/root /usr/share/doc/webkit-runner/examples/report-v1
+-rw-r--r-- root/root /usr/share/webkit-runner/examples/report-v1
 -rw-r--r-- root/root /usr/share/doc/webkit-runner/examples/runner.example.json
 LIST
 )
