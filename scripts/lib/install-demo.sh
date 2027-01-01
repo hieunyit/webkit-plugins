@@ -20,7 +20,16 @@ build_runnerdist() {
 stage_runnerdist() {
 	local out="$1" webkit_root="$2"
 	mkdir -p "$webkit_root/plugins/cronhub/backend/runnerdist"
-	cp "$out"/* "$webkit_root/plugins/cronhub/backend/runnerdist/"
+	local dest="$webkit_root/plugins/cronhub/backend/runnerdist" f
+	rm -f -- "$dest"/webkit-runner* "$dest/install.sh" "$dest/SHA256SUMS"
+	# Only this build's files: an older build left in the folder must not be embedded.
+	for f in "$out"/*; do
+		case "${f##*/}" in
+		webkit-runner_*.deb | webkit-runner-*.rpm | install.sh | SHA256SUMS) ;;
+		*) continue ;;
+		esac
+		cp "$f" "$dest/"
+	done
 }
 
 # seed_install_settings <compose-array-name> <server-ca-file> <origin>
