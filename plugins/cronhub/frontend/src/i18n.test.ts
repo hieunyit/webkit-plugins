@@ -18,6 +18,12 @@ describe('cronhub i18n bundles', () => {
     const b = flat(vi_);
     for (const k of Object.keys(a)) expect([k, placeholders(b[k] ?? '')]).toEqual([k, placeholders(a[k]!)]);
   });
+  it('carry every install dialog string in both languages', () => {
+    for (const k of ['installCommand', 'copyCommand', 'commandCopied', 'installExpiresIn', 'installExpired', 'installWarning', 'installFingerprint', 'installDownloader', 'installDisabled', 'installUnavailable', 'installManual', 'installCaInvalid', 'installOriginInvalid', 'installNoOrigin', 'installInvalid', 'installWrongPin'] as const) {
+      expect([k, en.runner[k].length > 0]).toEqual([k, true]);
+      expect([k, vi_.runner[k].length > 0]).toEqual([k, true]);
+    }
+  });
   it('have no empty text', () => {
     for (const bundle of [en, vi_]) for (const [k, v] of Object.entries(flat(bundle))) expect([k, v.trim().length > 0]).toEqual([k, true]);
   });

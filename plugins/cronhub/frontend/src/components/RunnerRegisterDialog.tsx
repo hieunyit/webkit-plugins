@@ -8,11 +8,12 @@ import { useCronHubMutation } from '../api/useCronHubMutation';
 import { describeCronHubError } from '../lib/errors';
 import { useScopeId } from '../lib/scope';
 import { useCronHubLabels } from '../lib/labels';
+import type { EnrollmentContext } from '../hooks/useEnrollmentToken';
 import { runnerFormSchema, type RunnerFormValues } from '../lib/validation';
 
 const FIELDS = ['name', 'env', 'reason'];
 
-export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: boolean; onClose: () => void; onRegistered: (token: string) => void }) {
+export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: boolean; onClose: () => void; onRegistered: (token: string, context?: EnrollmentContext) => void }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
   const scopeId = useScopeId();
@@ -34,7 +35,7 @@ export function RunnerRegisterDialog({ open, onClose, onRegistered }: { open: bo
     try {
       const result = await mutation.mutateAsync({ kind: 'registerRunner', body: v });
       toast({ title: t('common.saved'), tone: 'success' });
-      onRegistered(result?.enrollment_token ?? '');
+      onRegistered(result?.enrollment_token ?? '', result?.id ? { runnerId: result.id, env: v.env, expiresAt: result.expires_at, reenroll: false } : undefined);
       // Drop the response (it carries the one-time token) from the mutation state right away.
       resetMutation();
       onClose();

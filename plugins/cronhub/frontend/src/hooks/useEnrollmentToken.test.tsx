@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, mount } from '../testing/harness';
 import { EnrollmentTokenDialog } from '../components/EnrollmentTokenDialog';
 import { useEnrollmentToken } from './useEnrollmentToken';
@@ -53,7 +54,7 @@ describe('enrollment token hygiene', () => {
     await act(async () => api.show('tok-789'));
     expect(tokenInput()).not.toBeNull();
     scope = 's2';
-    await act(async () => { m.root.render(<Probe />); });
+    await act(async () => { m.root.render(<QueryClientProvider client={m.client}><Probe /></QueryClientProvider>); });
     expect(api.token).toBe('');
     expect(tokenInput()).toBeNull();
   });
