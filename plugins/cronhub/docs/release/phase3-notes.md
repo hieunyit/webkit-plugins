@@ -35,7 +35,7 @@ on 2026-12-25, so sub-PR 3D merges once the review and the Phase 3 VM lab are gr
 The OQ2 gate (no `in_process` runner in the fleet view, 30 days after the Phase 2 release, fallback date) was dropped by
 the owner on 2026-12-25. Do not tag until the owner says so and every line below is ticked, with the evidence next to it.
 
-Evidence last checked on 2026-12-28 against master `c113c52` plus the fix `c13975b`: **three of four lines are ticked, one is open.** A
+Evidence last checked on 2026-12-28 against master `c113c52` plus the fix `c13975b`: **two of four lines are ticked, two are open.** A
 ticked line means that its linked evidence exists; the limits of that evidence are under "Open before release".
 
 - [ ] The server release that contains **d059be6** (T13 digest baseline, D1) is deployed and approved **before any runner is
@@ -52,10 +52,11 @@ ticked line means that its linked evidence exists; the limits of that evidence a
       for this line.** It covered `cmd/webkit-runner` up to master `c113c52` (PR #71 `09d3764..60f2b06`, #91, #94, #95) and was not repeated
       on the fix `c13975b` (check (g)), which was written by the same session. Evidence: [phase3-3d-review.md](phase3-3d-review.md),
       2026-12-28: no blocking finding, three low ones, one of them fixed.
-- [x] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
-      Evidence: 3A [#66](https://github.com/hieunyit/webkit-plugins/pull/66), 3B [#65](https://github.com/hieunyit/webkit-plugins/pull/65),
-      3C [#67](https://github.com/hieunyit/webkit-plugins/pull/67), 3D [#71](https://github.com/hieunyit/webkit-plugins/pull/71). The test evidence is the CI run of the PR that merges this branch (job `backend`: runs
-      the package with `-race`, and two root-only tests as root); CI on the PR that merges this branch.
+- [ ] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
+      **Open.** The sub-PRs are merged: 3A [#66](https://github.com/hieunyit/webkit-plugins/pull/66), 3B [#65](https://github.com/hieunyit/webkit-plugins/pull/65),
+      3C [#67](https://github.com/hieunyit/webkit-plugins/pull/67), 3D [#71](https://github.com/hieunyit/webkit-plugins/pull/71). The test evidence is the CI
+      run (job `backend`: the package with `-race`, and two root-only tests as root) of the PR that merges this branch. This line will be ticked,
+      with a link to that run, once that PR is green.
 
 ## Open before release
 

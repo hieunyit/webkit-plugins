@@ -33,7 +33,7 @@ it cuts the guest's own network (a container with `--network host` would cut the
   `/opt/lab-guest.staged` exists, which only `run.sh` creates when it stages a guest (like `/opt/p3vm` for `lab/vm/p3vm-proofs.sh`): the lab
   host may itself be a VM, so "is a VM" is not enough. `net` also needs `systemd-detect-virt --vm` to say `qemu` (the guests of `vm.sh`), no
   container, and no `hide-container` leftovers. `guard-test.sh` tests this with stubs for `systemd-detect-virt`, `iptables`, `nft` and `ip`, in a
-  temp dir; it changes nothing. Never run `guest.sh` by hand on the lab host.
+  temp dir; it changes nothing. Run it as a normal user: it refuses to run as root. Never run `guest.sh` by hand on the lab host.
 
 Two limits of the operator session: it expires after about an hour, and the server limits re-authentication. If `op` answers 401, run
 `backend.sh up` again: it starts from an empty database, so the guests must be fresh too. A job that could not be started is reported as `not-started`.

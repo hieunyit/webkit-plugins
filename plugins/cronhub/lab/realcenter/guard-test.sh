@@ -2,6 +2,7 @@
 # Test of the staged-guest guard of guest.sh. It never mutates anything: systemd-detect-virt, iptables, nft, ip, systemctl and useradd are
 # stubs first in PATH, and LAB_ROOT / LAB_SYSROOT point into a temp dir. Every "refused" case also checks that no mutating stub ran.
 set -uo pipefail
+if [ "$(id -u)" = 0 ]; then echo "guard-test.sh: run it as a normal user, not as root" >&2; exit 2; fi
 HERE=$(cd "$(dirname "$0")" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 mkdir -p "$T/bin" "$T/root" "$T/sys/run/systemd"
 for c in iptables nft ip systemctl useradd mount; do printf '#!/bin/sh\necho "%s $*" >> "%s/mutated"\n' "$c" "$T" > "$T/bin/$c"; chmod +x "$T/bin/$c"; done
