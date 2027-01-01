@@ -674,6 +674,7 @@ func TestProcViewNotYetExecedProcessIsNotMeasured(t *testing.T) {
 		r.hidepidMount, r.unitMount = hostHidepidMount, unitFreshMount // what the unit would show once set up
 		r.setProp("MainPID "+launcherServiceUnit, "5151")
 		r.dropIns["/fakeproc/5151/mountinfo"] = hostHidepidMount
+		r.noGIDMap = true // master (a176b4f): group 0 is exempt from hidepid only with an identity gid_map; without one the probe decides
 		r.procProbe = func([]string) (bool, string, error) {
 			return false, "open /proc/1/status: no such file or directory", nil
 		}
