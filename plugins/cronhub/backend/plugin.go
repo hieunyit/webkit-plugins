@@ -49,9 +49,10 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 		unavailableLog.Store(d.Log)
 	}
 	p.incidentRebuild.start(p.now())
-	if d.Log != nil && !p.install.Available() {
-		// The plugin runs without the one-line install: its routes answer 404 and info says available=false.
-		d.Log.Info("cronhub: one-line install is unavailable (no runner packages embedded in this build)", "reason", "install_unavailable")
+	if d.Log != nil && p.install != nil && !p.install.Available() {
+		// The plugin runs without the one-line install: its routes answer 404 and info says available=false. The error
+		// names build files only (keys reason and err are the ones the plugin already logs with).
+		d.Log.Info("cronhub: one-line install is unavailable (no runner packages embedded in this build)", "reason", "install_unavailable", "err", p.install.Why())
 	}
 	p.sizeGate()
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {

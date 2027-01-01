@@ -157,8 +157,8 @@ func TestInstallInfoReportsWhatIsOffOrBroken(t *testing.T) {
 	})
 	t.Run("an invalid origin and an invalid CA are not passed on", func(t *testing.T) {
 		body := read(h.infoPlugin(installTestKit(t, 64), &mockAuthz{}, map[string]any{settingInstallOrigin: "https://h/x;id", settingInstallCAPEM: "not a certificate"}))
-		if _, has := body["origin"]; has {
-			t.Fatalf("origin = %v", body["origin"])
+		if _, has := body["origin"]; has || body["origin_invalid"] != true {
+			t.Fatalf("origin = %v, body = %v", body["origin"], body)
 		}
 		if _, has := body["ca_sha256"]; has || body["ca_invalid"] != true {
 			t.Fatalf("body = %v", body)

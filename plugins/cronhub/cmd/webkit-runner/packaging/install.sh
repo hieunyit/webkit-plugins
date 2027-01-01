@@ -36,6 +36,7 @@ osrelease=/etc/os-release
 machine_id_file=/etc/machine-id
 systemd_run=/run/systemd/system
 dbus_run=/run/dbus
+localdir=/usr/local
 libexec=/usr/local/libexec/cronhub
 smoke_src=/usr/share/doc/webkit-runner/examples/report-v1
 failed_marker=/run/webkit-runner-postinst.failed
@@ -362,12 +363,18 @@ check_confdir() {
 	check_dir "$confdir"
 }
 
-# check_libexec: --smoke-task writes report-v1 into $libexec, and the catalog then runs it. The parent is checked too,
-# because whoever can write there can replace the directory. This runs before anything is installed.
+# check_libexec: --smoke-task writes report-v1 into $libexec, and the catalog then runs it. Every existing directory from
+# there up to and including $localdir is checked, because whoever can write to one of them can replace what is below it
+# ($libexec often does not exist yet, so the first one that does is usually /usr/local). This runs before anything is
+# installed.
 check_libexec() {
 	[ "$smoke" = 1 ] || return 0
-	check_dir "${libexec%/*}"
-	check_dir "$libexec"
+	cl_dir=$libexec
+	while [ -n "$cl_dir" ] && [ "$cl_dir" != "$localdir" ] && [ "$cl_dir" != / ]; do
+		check_dir "$cl_dir"
+		cl_dir=${cl_dir%/*}
+	done
+	check_dir "$localdir"
 }
 
 ensure_confdir() {

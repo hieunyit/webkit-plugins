@@ -271,6 +271,11 @@ func TestInstallKitWithoutThePackagesIsUnavailable(t *testing.T) {
 			m["SHA256SUMS"] = &fstest.MapFile{Data: []byte(strings.Join(slices.DeleteFunc(strings.Split(string(m["SHA256SUMS"].Data), "\n"), func(l string) bool { return strings.HasSuffix(l, pkg0) }), "\n"))}
 			return m
 		},
+		"an unlisted file": func(m fstest.MapFS) fstest.MapFS {
+			m["webkit-runner_9.8.6-1_amd64.deb"] = &fstest.MapFile{Data: []byte("stale")}
+			return m
+		},
+		"an unlisted extra":     func(m fstest.MapFS) fstest.MapFS { m["notes.txt"] = &fstest.MapFile{Data: []byte("x")}; return m },
 		"SHA256SUMS is garbage": func(m fstest.MapFS) fstest.MapFS { m["SHA256SUMS"] = &fstest.MapFile{Data: []byte("nope\n")}; return m },
 		"SHA256SUMS path inside": func(m fstest.MapFS) fstest.MapFS {
 			m["SHA256SUMS"] = &fstest.MapFile{Data: []byte(strings.Repeat("a", 64) + "  ../x\n")}
@@ -910,4 +915,22 @@ func installTestSecondIntermediate(t *testing.T) string {
 	_, root, rootKey := installTestCert(t, "hidden root", nil, nil)
 	text, _, _ := installTestCert(t, "second intermediate", root, rootKey)
 	return text
+}
+
+// The last thing a package response does is the final flush, and it needs a deadline too; the connection is closed
+// afterwards, so no deadline is left behind for the next request whatever http.write_timeout is.
+func TestInstallPackageEndsWithADeadlineAndClosesTheConnection(t *testing.T) {
+	kit := installTestKit(t, 256)
+	p, _, _ := installTestPlugin(t, kit, nil)
+	var deadlines []time.Time
+	r := httptest.NewRequest(http.MethodGet, pathPkgs+"x", nil)
+	r.SetPathValue("name", installTestPackageNames(installTestVersion)[0])
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder(), set: func(d time.Time) { deadlines = append(deadlines, d) }}
+	p.serveInstallPackage(w, r)
+	if w.Code != 200 || w.Header().Get("Connection") != "close" {
+		t.Fatalf("%d, Connection=%q", w.Code, w.Header().Get("Connection"))
+	}
+	if n := len(deadlines); n < 3 || deadlines[n-1].IsZero() || time.Until(deadlines[n-1]) <= 0 || time.Until(deadlines[n-1]) > installIdle {
+		t.Fatalf("deadlines = %v: the last must be a future idle deadline, not zero", deadlines)
+	}
 }

@@ -49,6 +49,9 @@ done
 # and checks every file against SHA256SUMS. Pass plugins/cronhub/backend/runnerdist as OUTPUT_DIR to embed them.
 cp "$plugin/cmd/webkit-runner/packaging/install.sh" "$work/out/install.sh"
 (cd "$work/out" && sha256sum -- install.sh *.deb *.rpm > SHA256SUMS)
+# A build into a directory that an earlier build filled (plugins/cronhub/backend/runnerdist) must not keep the old
+# packages: the server refuses a runnerdist with a file it does not list.
+rm -f -- "$out"/webkit-runner* "$out/install.sh" "$out/SHA256SUMS"
 cp "$work/out"/* "$out/"
 echo "packages and SHA256SUMS in $out:"
 cat "$out/SHA256SUMS"

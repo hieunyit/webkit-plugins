@@ -125,6 +125,20 @@ func loadInstallKit(fsys fs.FS, version string) *installKit {
 		{name: "webkit-runner-" + version + "-1.x86_64.rpm", placeholder: "@SHA256_RPM_X86_64@"},
 		{name: "webkit-runner-" + version + "-1.aarch64.rpm", placeholder: "@SHA256_RPM_AARCH64@"},
 	}
+	// Nothing else may sit in runnerdist: a package of an older build left behind by the build script must not ship.
+	allowed := map[string]bool{".keep": true, installSumsFile: true, installTemplate: true}
+	for _, pkg := range pkgs {
+		allowed[pkg.name] = true
+	}
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return bad("runnerdist: %v", err)
+	}
+	for _, e := range entries {
+		if !allowed[e.Name()] {
+			return bad("runnerdist holds the unlisted file %s (rebuild it with scripts/build-runner-packages.sh)", e.Name())
+		}
+	}
 	sums, err := readInstallSums(fsys)
 	if err != nil {
 		return bad("%s: %v", installSumsFile, err)
@@ -216,10 +230,11 @@ func sha256Hex(b []byte) string {
 
 // installSettingsNow is what one request reads from the settings. They change at runtime, so nothing is cached.
 type installSettingsNow struct {
-	public bool
-	origin string
-	ca     *installCA
-	caSet  bool // the setting is not empty (ca is nil when it was refused)
+	public    bool
+	origin    string
+	originSet bool // the setting is not empty (origin is empty when it was refused)
+	ca        *installCA
+	caSet     bool // the setting is not empty (ca is nil when it was refused)
 }
 
 // readInstallSettings reads the three settings. A value that breaks its rule (a stored origin that is not a bare https
@@ -239,6 +254,7 @@ func (p *Plugin) readInstallSettings(ctx context.Context) (installSettingsNow, e
 			return s, fmt.Errorf("%w: setting %s: %v", errUnavailable, read.key, err)
 		}
 	}
+	s.originSet = origin != ""
 	if validInstallOrigin(origin) {
 		s.origin = origin
 	}
@@ -335,7 +351,12 @@ func (p *Plugin) serveInstallPackage(w http.ResponseWriter, r *http.Request) {
 		controlError(w, r, fmt.Errorf("%w: no write deadline on this connection: %v", errUnavailable, err))
 		return
 	}
-	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }() // the connection may serve another request
+	// The final flush after the handler returns also needs a bound, so the deferred call sets one instead of clearing it.
+	// The host's http.write_timeout (default 30 s) re-arms the deadline for the next request on a kept-alive connection,
+	// but it may be 0; a stale deadline would then break the next response. So the connection is closed after a package
+	// whatever the setting: a download is not a request that benefits from keep-alive.
+	defer func() { _ = rc.SetWriteDeadline(time.Now().Add(installIdle)) }()
+	w.Header().Set("Connection", "close")
 	setInstallHeaders(w, "application/octet-stream", pkg.sum, "public, max-age=31536000, immutable")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+pkg.name+`"`)
 	http.ServeContent(&idleWriter{ResponseWriter: w, rc: rc, idle: installIdle}, r, "", time.Time{}, content)
@@ -367,6 +388,7 @@ type installInfoBody struct {
 	Origin        string `json:"origin,omitempty"`
 	CASHA256      string `json:"ca_sha256,omitempty"`
 	CAInvalid     bool   `json:"ca_invalid,omitempty"`
+	OriginInvalid bool   `json:"origin_invalid,omitempty"`
 }
 
 // installInfo tells the dialog what it may put in the command. It needs cronhub:manage on exactly that workspace (the
@@ -392,6 +414,7 @@ func (p *Plugin) installInfo(w http.ResponseWriter, r *http.Request) {
 		body.CASHA256 = s.ca.sha256
 	}
 	body.CAInvalid = s.caSet && s.ca == nil
+	body.OriginInvalid = s.originSet && s.origin == ""
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, body)
 }

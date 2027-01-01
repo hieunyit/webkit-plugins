@@ -1009,6 +1009,8 @@ export interface components {
             origin?: string;
             /** @description Lower-case hex SHA-256 of the DER of the served CA certificate (no colons), for --ca-sha256. Omitted when no valid CA is configured. */
             ca_sha256?: string;
+            /** @description True when cronhub.install_origin is set but is not a bare https://host[:port] (path, query, user info, spaces, IPv6 brackets and the like are refused). origin is then omitted and the UI uses the page origin. */
+            origin_invalid?: boolean;
             /** @description True when cronhub.install_ca_pem is set but does not reduce to one certificate (a private key, a broken certificate, or a chain without exactly one self-signed CA). ca_sha256 is then omitted. */
             ca_invalid?: boolean;
         };
@@ -2431,7 +2433,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (the CA route needs no packages), or the name is not one of the four packages, or no valid CA is configured */
+            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (available is false) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2440,7 +2442,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The plugin settings cannot be read, or the connection cannot take a write deadline */
+            /** @description The plugin settings cannot be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2486,7 +2488,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (the CA route needs no packages), or the name is not one of the four packages, or no valid CA is configured */
+            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or cronhub.install_ca_pem is empty or does not reduce to one certificate (this route does not depend on the embedded packages) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2495,7 +2497,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The plugin settings cannot be read, or the connection cannot take a write deadline */
+            /** @description The plugin settings cannot be read */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2518,7 +2520,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One of the four runner packages (webkit-runner_VERSION-1_amd64.deb, _arm64.deb, webkit-runner-VERSION-1.x86_64.rpm, .aarch64.rpm; no other name is served). No session is needed. The response is streamed and each write has an idle deadline of about 30 s, so a reader that stops reading is dropped. There is no cap on size, rate or duration. A Range that cannot be satisfied answers 416 with a plain text body. */
+            /** @description One of the four runner packages (webkit-runner_VERSION-1_amd64.deb, _arm64.deb, webkit-runner-VERSION-1.x86_64.rpm, .aarch64.rpm; no other name is served). No session is needed. The response is streamed and each write has an idle deadline of about 30 s, so a reader that stops reading is dropped. There is no cap on size, rate or duration. */
             200: {
                 headers: {
                     /** @description Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request. */
@@ -2544,7 +2546,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (the CA route needs no packages), or the name is not one of the four packages, or no valid CA is configured */
+            /** @description The routes are switched off (plugin setting cronhub.install_public is false), this build embeds no runner packages, or the name is not one of the four packages */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2553,7 +2555,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The plugin settings cannot be read, or the connection cannot take a write deadline */
+            /** @description The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The plugin settings cannot be read, or the connection cannot take a write deadline (a download without an idle deadline is refused) */
             503: {
                 headers: {
                     [name: string]: unknown;

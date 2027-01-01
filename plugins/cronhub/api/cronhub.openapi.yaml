@@ -254,13 +254,13 @@ paths:
         '304':
           description: Not modified (If-None-Match matched the ETag).
         '404':
-          description: The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (the CA route needs no packages), or the name is not one of the four packages, or no valid CA is configured
+          description: The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (available is false)
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '503':
-          description: The plugin settings cannot be read, or the connection cannot take a write deadline
+          description: The plugin settings cannot be read
           content:
             application/problem+json:
               schema:
@@ -295,13 +295,13 @@ paths:
         '304':
           description: Not modified (If-None-Match matched the ETag).
         '404':
-          description: The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (the CA route needs no packages), or the name is not one of the four packages, or no valid CA is configured
+          description: The routes are switched off (plugin setting cronhub.install_public is false), or cronhub.install_ca_pem is empty or does not reduce to one certificate (this route does not depend on the embedded packages)
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '503':
-          description: The plugin settings cannot be read, or the connection cannot take a write deadline
+          description: The plugin settings cannot be read
           content:
             application/problem+json:
               schema:
@@ -323,7 +323,7 @@ paths:
           type: string
       responses:
         '200':
-          description: One of the four runner packages (webkit-runner_VERSION-1_amd64.deb, _arm64.deb, webkit-runner-VERSION-1.x86_64.rpm, .aarch64.rpm; no other name is served). No session is needed. The response is streamed and each write has an idle deadline of about 30 s, so a reader that stops reading is dropped. There is no cap on size, rate or duration. A Range that cannot be satisfied answers 416 with a plain text body.
+          description: One of the four runner packages (webkit-runner_VERSION-1_amd64.deb, _arm64.deb, webkit-runner-VERSION-1.x86_64.rpm, .aarch64.rpm; no other name is served). No session is needed. The response is streamed and each write has an idle deadline of about 30 s, so a reader that stops reading is dropped. There is no cap on size, rate or duration.
           headers:
             ETag:
               schema:
@@ -340,16 +340,22 @@ paths:
                 format: binary
         '206':
           description: The byte range asked for (Range).
+        '416':
+          description: The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it.
+          content:
+            text/plain:
+              schema:
+                type: string
         '304':
           description: Not modified (If-None-Match matched the ETag).
         '404':
-          description: The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (the CA route needs no packages), or the name is not one of the four packages, or no valid CA is configured
+          description: The routes are switched off (plugin setting cronhub.install_public is false), this build embeds no runner packages, or the name is not one of the four packages
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '503':
-          description: The plugin settings cannot be read, or the connection cannot take a write deadline
+          description: The plugin settings cannot be read, or the connection cannot take a write deadline (a download without an idle deadline is refused)
           content:
             application/problem+json:
               schema:
@@ -5542,6 +5548,9 @@ components:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: Lower-case hex SHA-256 of the DER of the served CA certificate (no colons), for --ca-sha256. Omitted when no valid CA is configured.
+        origin_invalid:
+          type: boolean
+          description: True when cronhub.install_origin is set but is not a bare https://host[:port] (path, query, user info, spaces, IPv6 brackets and the like are refused). origin is then omitted and the UI uses the page origin.
         ca_invalid:
           type: boolean
           description: True when cronhub.install_ca_pem is set but does not reduce to one certificate (a private key, a broken certificate, or a chain without exactly one self-signed CA). ca_sha256 is then omitted.

@@ -124,7 +124,7 @@ func newInstallRun(t *testing.T) *installRun {
 		t.Fatal(err)
 	}
 	r := &installRun{t: t, dir: dir, env: map[string]string{}, pkgs: map[string]installPkg{}}
-	for _, d := range []string{"bin", "sys", "www/packages", "tmp", "run/systemd/system", "run/dbus", "proc"} {
+	for _, d := range []string{"bin", "sys", "usr/local", "www/packages", "tmp", "run/systemd/system", "run/dbus", "proc"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -229,7 +229,7 @@ cp "$WWW/$p" "$out"
 case "$1" in
 enroll)
 	t=0; grep -q report.health "$D/etc/runner.json" && t=1
-	x=no; [ -f "$D/libexec/report-v1" ] && x=yes
+	x=no; [ -f "$D/usr/local/libexec/cronhub/report-v1" ] && x=yes
 	echo "enroll-state smoke-task=$t report-v1=$x" >> "$LOG"
 	cat > "$D/enroll-stdin"
 	[ -z "$STUB_ENROLL_FAIL" ] || { echo "enrollment refused" >&2; exit 1; }
@@ -300,7 +300,8 @@ func (r *installRun) render(template string, placeholders *strings.Replacer) str
 		"systemd_run=/run/systemd/system\n":                           "systemd_run=" + d + "/run/systemd/system\n",
 		"dbus_run=/run/dbus\n":                                        "dbus_run=" + d + "/run/dbus\n",
 		"tmpbase=/tmp\n":                                              "tmpbase=" + d + "/tmp\n",
-		"libexec=/usr/local/libexec/cronhub\n":                        "libexec=" + d + "/libexec\n",
+		"localdir=/usr/local\n":                                       "localdir=" + d + "/usr/local\n",
+		"libexec=/usr/local/libexec/cronhub\n":                        "libexec=" + d + "/usr/local/libexec/cronhub\n",
 		"smoke_src=/usr/share/doc/webkit-runner/examples/report-v1\n": "smoke_src=" + d + "/examples/report-v1\n",
 		"failed_marker=/run/webkit-runner-postinst.failed\n":          "failed_marker=" + d + "/failed\n",
 		"proc_root=/proc\n":                                           "proc_root=" + d + "/proc\n",
@@ -1113,20 +1114,20 @@ func TestInstallShSmokeTask(t *testing.T) {
 	// is missing); report-v1 is copied, then runner.json gets the task, and only then is the runner enrolled.
 	res.want(t, "pkg-config smoke-task=0", "enroll-state smoke-task=1 report-v1=yes")
 	text := strings.ReplaceAll(r.read("etc/runner.json"), r.dir, "")
-	for _, s := range []string{`"catalog_exec": "launcher"`, `"id": "report.health"`, `"policy_id": "report-readonly"`, `/libexec/report-v1"`} {
+	for _, s := range []string{`"catalog_exec": "launcher"`, `"id": "report.health"`, `"policy_id": "report-readonly"`, `/usr/local/libexec/cronhub/report-v1"`} {
 		if !strings.Contains(text, s) {
 			t.Fatalf("runner.json lacks %s:\n%s", s, text)
 		}
 	}
 	var cfg config
-	if err := decodeJSON(strings.NewReader(strings.ReplaceAll(r.read("etc/runner.json"), r.dir+"/libexec", "/usr/local/libexec/cronhub")), &cfg); err != nil {
+	if err := decodeJSON(strings.NewReader(strings.ReplaceAll(r.read("etc/runner.json"), r.dir+"/usr/local/libexec/cronhub", "/usr/local/libexec/cronhub")), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	cfg.StateDir = "/var/lib/webkit-runner"
 	if err := cfg.validate(); err != nil {
 		t.Fatalf("the smoke configuration does not validate: %v", err)
 	}
-	info, err := os.Stat(r.path("libexec/report-v1"))
+	info, err := os.Stat(r.path("usr/local/libexec/cronhub/report-v1"))
 	if err != nil || info.Mode().Perm() != 0o755 {
 		t.Fatalf("report-v1: %v, %v", info, err)
 	}
@@ -1137,7 +1138,7 @@ func TestInstallShSmokeTaskNeedsTheInstalledFile(t *testing.T) {
 	r.env["STUB_NO_EXAMPLE"] = "1"
 	res := r.run(installArgs("--smoke-task")...)
 	res.fails(t, 1, "report-v1", "runner.json was not changed")
-	if r.read("etc/runner.json") != r.canonicalConfig() || res.count("runner enroll") != 0 || r.exists("libexec") {
+	if r.read("etc/runner.json") != r.canonicalConfig() || res.count("runner enroll") != 0 || r.exists("usr/local/libexec") {
 		t.Fatalf("the configuration must still name no task: %v", res.calls)
 	}
 	// A re-run with the file present finishes the job, though runner.json exists already.
@@ -1290,32 +1291,35 @@ func TestInstallShRefusesAnUnsafeConfigurationDirectory(t *testing.T) {
 }
 
 func TestInstallShRefusesAnUnsafeSmokeDirectory(t *testing.T) {
+	const lib = "usr/local/libexec" // the parent of libexec; usr/local is the first directory that exists on a stock host
+	mk := func(r *installRun, dir string, mode os.FileMode) {
+		_ = os.MkdirAll(r.path(dir), 0o755)
+		if err := os.Chmod(r.path(dir), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
 	cases := map[string]func(r *installRun){
-		"libexec group writable": func(r *installRun) {
-			_ = os.MkdirAll(r.path("libexec"), 0o755)
-			_ = os.Chmod(r.path("libexec"), 0o775)
+		"usr/local group writable, libexec absent": func(r *installRun) { mk(r, "usr/local", 0o775) },
+		"usr/local world writable, libexec absent": func(r *installRun) { mk(r, "usr/local", 0o757) },
+		"usr/local a link": func(r *installRun) {
+			r.write("elsewhere/x", "")
+			_ = os.Remove(r.path("usr/local"))
+			if err := os.Symlink(r.path("elsewhere"), r.path("usr/local")); err != nil {
+				t.Fatal(err)
+			}
 		},
-		"libexec world writable": func(r *installRun) {
-			_ = os.MkdirAll(r.path("libexec"), 0o755)
-			_ = os.Chmod(r.path("libexec"), 0o757)
-		},
+		"libexec parent group writable": func(r *installRun) { mk(r, lib, 0o775) },
+		"libexec parent world writable": func(r *installRun) { mk(r, lib, 0o757) },
+		"libexec group writable":        func(r *installRun) { mk(r, lib+"/cronhub", 0o775) },
+		"libexec world writable":        func(r *installRun) { mk(r, lib+"/cronhub", 0o757) },
 		"libexec a link": func(r *installRun) {
 			r.write("elsewhere/x", "")
-			if err := os.Symlink(r.path("elsewhere"), r.path("libexec")); err != nil {
+			mk(r, lib, 0o755)
+			if err := os.Symlink(r.path("elsewhere"), r.path(lib+"/cronhub")); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"libexec a file": func(r *installRun) { r.write("libexec", "x") },
-		"parent group writable": func(r *installRun) {
-			if err := os.Chmod(r.dir, 0o775); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"parent world writable": func(r *installRun) {
-			if err := os.Chmod(r.dir, 0o757); err != nil {
-				t.Fatal(err)
-			}
-		},
+		"libexec a file": func(r *installRun) { mk(r, lib, 0o755); r.write(lib+"/cronhub", "x") },
 	}
 	for name, setup := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -1324,16 +1328,19 @@ func TestInstallShRefusesAnUnsafeSmokeDirectory(t *testing.T) {
 			res := r.run(installArgs("--smoke-task")...)
 			res.fails(t, 1, "only root can write")
 			// Refused before anything is installed, enrolled or written.
-			if res.count("apt-get") != 0 || res.count("runner enroll") != 0 || r.exists("pkgdb") || r.exists("etc/runner.json") || r.exists("libexec/report-v1") {
+			if res.count("apt-get") != 0 || res.count("runner enroll") != 0 || r.exists("pkgdb") || r.exists("etc/runner.json") || r.exists(lib+"/cronhub/report-v1") {
 				t.Fatalf("calls = %v", res.calls)
 			}
 		})
 	}
-	t.Run("without --smoke-task libexec is not looked at", func(t *testing.T) {
+	t.Run("without --smoke-task the smoke directories are not looked at", func(t *testing.T) {
 		r := newInstallRun(t)
-		_ = os.MkdirAll(r.path("libexec"), 0o755)
-		_ = os.Chmod(r.path("libexec"), 0o777)
+		mk(r, "usr/local", 0o777)
 		r.run(installArgs()...).ok(t)
+	})
+	t.Run("a stock layout passes", func(t *testing.T) {
+		r := newInstallRun(t)
+		r.run(installArgs("--smoke-task")...).ok(t)
 	})
 }
 

@@ -9,6 +9,7 @@ export const InstallInfoSchema = /* @__PURE__ */ (() =>
     runner_version: z.string().optional(),
     origin: z.string().optional(),
     ca_sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')).optional(),
+    origin_invalid: z.boolean().optional(),
     ca_invalid: z.boolean().optional(),
   }))();
 
