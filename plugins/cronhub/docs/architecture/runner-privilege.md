@@ -884,6 +884,22 @@ Phase 3 (Option B, §2.3) lands as sub-PRs 3A to 3D. Each stays inert until the 
     gets Phase 3 at the next upgrade (Q4: one phase per release). Known minor case: if a first run flipped Phase 2 and then
     failed later (so `dpkg --configure -a` re-runs the script), the re-run finds the drop-in already there and does Phase 3 in
     the same upgrade. That is accepted: both flips are checked and reversible.
+  - **Q4 exception, the fresh host (owner decision, 2026-12-28).** A host on which the one-line installer is the first install
+    goes straight to Phase 3 in the run that installs the package (`runner-oneline-install.md` 6.1). The installer writes the
+    marker `/etc/webkit-runner/fresh-install` (root, 0644, the contents of `/etc/machine-id`); `postinst` step 2c reads it
+    with `trusted_file` and lifts only the one-phase-per-release rule, and only when the host really is fresh: the marker is
+    a regular file owned by root that nobody else can write (no link), its id is this machine's id, the state directory holds no
+    `credentials.json` and no `attempts/` (also in the `state_dir` that `runner.json` names), and the unit is neither enabled nor
+    running. Any other case prints "the fresh-host marker ... is ignored: <reason>" and the host takes one phase per release. Every
+    run deletes the marker. Every other gate still applies (no `runner.json`, `in_process` pin, a container, an unlisted
+    distribution, systemd below 239, `runner-user.disabled`, a failed check). The unit is not running on a fresh host, so
+    `postinst` makes no restart and `verify_runner_process` has no process to check; it says so. The first start (after
+    enrollment) is already a Phase 3 start, and the process check after it (uid on all four ids, `CapEff` 0, no supplementary
+    group) is done by `install.sh`. A failed run consumes the marker too, so a later `dpkg --configure -a` takes one phase per
+    release; finish the flip by hand with `webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json` (only if
+    the Phase 2 drop-in is missing), then `webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json`. The marker
+    check catches a marker that ends up on a host with another machine id; it cannot tell a clone of the same image, which is why
+    the credential, `attempts/` and unit checks exist. A masked unit counts as not fresh.
 
 ## 4. Owner decisions
 
@@ -894,7 +910,7 @@ All twelve were **approved by the owner on 2026-12-24 with the recommended defau
 | Q1 | Is the task launcher **required on every systemd machine that runs catalog tasks**? This changes D9/D10, under which the launcher is installed only on opt-in. Consequence: a launcher outage stops catalog work too, not only scripts and root. | **Yes** (approved). The launcher is socket-activated and has no network. Its outage is visible: `task_launcher/1` is withdrawn while `catalog_launcher/1` stays, and the incident is extended by Q6. |
 | Q2 | Hosts that cannot run the launcher (the container image, systemd < 239): keep the in-process catalog path there, or drop catalog support? | **Keep it for the container image only** (approved), selected explicitly and refused under systemd from Phase 3. Document that the container must not mount the host's `/run`, `/proc` or PID namespace. Unsupported for systemd < 239 (already outside the host table). |
 | Q3 | Is a **dedicated system user** `webkit-runner` acceptable on every machine (created by `postinst` or the README step, never added to other groups)? | **Yes** (approved), fixed name, no login shell, no home. Whether the uid is fixed is Q12. |
-| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each (the 30-day wait between Phase 2 and Phase 3 was dropped with OQ2; the one-release separation stays, enforced in `postinst`). The fleet view (§3.1) shows who is still on `in_process`; it is no longer a release condition. Phase 3 is released when the owner says so. |
+| Q4 | **Migration window**: how long `in_process` and the legacy capability drop-in survive. | (Approved.) Phase 1 → 2 → 3 one release each (the 30-day wait between Phase 2 and Phase 3 was dropped with OQ2; the one-release separation stays, enforced in `postinst`; **exception: a fresh host from the one-line installer goes straight to Phase 3**, see §3.5). The fleet view (§3.1) shows who is still on `in_process`; it is no longer a release condition. Phase 3 is released when the owner says so. |
 | Q5 | Catalog tasks' writable paths and limits move from runner-unit overrides to `runner.json` (per-entry `read_write_paths`). What memory limit applies? | **Changed by the owner (2026-12-24).** Writable paths as proposed. The 1 GiB, no-swap default is rejected. For scripts and catalog, root and non-root: default `MemoryMax=` is 80 % of host RAM (computed at run time; an admin may set a fixed cap in `runner.json`), swap allowed, and a per-job `memory_max` in the revision, approved like other fields and capped by the machine. Delivered by a separate PR; Phase 2 waits for it (§2.1). |
 | Q6 | Add the capability `catalog_launcher/1` and extend `runner_launcher_unavailable` to catalog targets (backend change, no migration)? | **Yes** (approved), in Phase 1. |
 | Q7 | If Phase 3 (B) slips, is Phase 2 (A) an acceptable long-term state? | **Yes, temporarily** (approved). PID 1 signals, T25(b)(c) and host-secret reads stay documented residuals until B. |
