@@ -119,6 +119,9 @@ exit 9
 				t.Fatalf("install.sh was not fetched with the CA: %q %v", got, err)
 			}
 			args, _ := os.ReadFile(filepath.Join(dir, "sudo-args"))
+			if strings.HasSuffix(name, "Reenroll") && !strings.Contains(string(args), "--reenroll") {
+				t.Fatalf("--reenroll did not reach the installer: %q", args)
+			}
 			if !strings.Contains(string(args), "--ca-sha256 "+goodPin) {
 				t.Fatalf("sudo args %q", args)
 			}

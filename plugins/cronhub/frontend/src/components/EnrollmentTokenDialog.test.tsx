@@ -122,6 +122,44 @@ describe('install command in the enrollment dialog', () => {
     expect(document.body.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(TOKEN);
   });
 
+  it('counts from the arrival of the reply, whatever the browser clock says about expires_at', async () => {
+    await mount(<Probe />);
+    // expires_at is an hour behind this (skewed) browser clock; the countdown still starts from the 10-minute TTL.
+    await show(TOKEN, ctx({ expiresAt: new Date(T0 - 3_600_000).toISOString() }));
+    expect($('install-countdown')?.textContent).toContain('10:00');
+    expect($('install-expired')).toBeNull();
+    expect(command()).not.toBeNull();
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect($('install-countdown')?.textContent).toContain('09:00');
+  });
+
+  it('stops ticking once expired', async () => {
+    await mount(<Probe />);
+    await show(TOKEN, ctx());
+    await act(async () => { vi.advanceTimersByTime(10 * 60_000 + 1000); });
+    expect($('install-expired')).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('builds no command from a cached info whose refetch failed', async () => {
+    await mount(<Probe />);
+    await show(TOKEN, ctx());
+    expect(command()).not.toBeNull();
+    await act(async () => handle.clear());
+    requestRaw.mockRejectedValue(new Error('boom'));
+    await act(async () => { vi.setSystemTime(T0 + 60_000); });
+    await show(TOKEN, ctx());
+    expect(command()).toBeNull();
+    expect(document.body.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(TOKEN);
+  });
+
+  it('says so when the runner of the token is unknown', async () => {
+    await mount(<Probe />);
+    await show(TOKEN);
+    expect($('install-no-context')).not.toBeNull();
+    expect(command()).toBeNull();
+  });
+
   it('is disabled-aware: public=false keeps the command with a notice about the setting', async () => {
     info = { ...INFO, public: false };
     await mount(<Probe />);

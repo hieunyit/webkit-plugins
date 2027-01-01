@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Dialog, Input, useToast } from '@hieunyit/webkit-ui';
 import { useInstallInfo } from '../hooks/useInstallInfo';
-import type { EnrollmentContext } from '../hooks/useEnrollmentToken';
+import { ENROLLMENT_TOKEN_TTL_MS, type EnrollmentContext } from '../hooks/useEnrollmentToken';
 import { buildInstallCommand, resolveOrigin, type Downloader } from '../lib/installCommand';
 import { useScopeId } from '../lib/scope';
 
-/** The clock of the countdown: re-read every second while a token with an expiry is shown. */
+/** The clock of the countdown: re-read every second while `active`, and not at all once the token has expired. */
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -36,13 +36,23 @@ export function EnrollmentTokenDialog({ token, replayed = false, context, onClos
   const [copied, setCopied] = useState(false);
   const [downloader, setDownloader] = useState<Downloader>('curl');
   useEffect(() => setCopied(false), [token]);
+  // Local time the token arrived: the start of its countdown, and the oldest info read that may build its command.
+  const [arrivedAt, setArrivedAt] = useState<number | undefined>();
+  useEffect(() => setArrivedAt(token === '' ? undefined : Date.now()), [token]);
   const info = useInstallInfo(scopeId, token !== '');
-  const i = info.data?.available ? info.data : undefined;
+  // Only an info read that succeeded after this token arrived counts: a cached answer from an earlier open, whose
+  // refetch then failed, must not build a command.
+  const fresh = info.isSuccess && arrivedAt !== undefined && info.dataUpdatedAt >= arrivedAt ? info.data : undefined;
+  const i = fresh?.available ? fresh : undefined;
 
-  const expiresMs = context?.expiresAt ? Date.parse(context.expiresAt) : NaN;
-  const now = useNow(token !== '' && !Number.isNaN(expiresMs));
-  const remaining = Number.isNaN(expiresMs) ? null : expiresMs - now;
+  // The browser clock can be wrong, so `expires_at` is not compared with it: the token lives for its server TTL from
+  // the moment its reply arrived, and only the time elapsed since then is measured locally.
+  const counting = token !== '' && !!context?.expiresAt && arrivedAt !== undefined;
+  const [expiredAlready, setExpiredAlready] = useState(false);
+  const now = useNow(counting && !expiredAlready);
+  const remaining = counting ? ENROLLMENT_TOKEN_TTL_MS - (now - (arrivedAt ?? now)) : null;
   const expired = remaining !== null && remaining <= 0;
+  useEffect(() => setExpiredAlready(expired), [expired]);
 
   const pageOrigin = typeof window === 'undefined' ? undefined : window.location.origin;
   const origin = i ? resolveOrigin(i.origin, pageOrigin) : '';
@@ -79,12 +89,13 @@ export function EnrollmentTokenDialog({ token, replayed = false, context, onClos
             ? <Alert variant="danger" role="status" data-testid="install-expired">{t('runner.installExpired')}</Alert>
             : <p className="text-sm" data-testid="install-countdown">{t('runner.installExpiresIn')} <time>{clock(remaining)}</time></p>
         )}
-        {info.data && !info.data.available && <Alert variant="info" role="status" data-testid="install-unavailable">{t('runner.installUnavailable')}</Alert>}
+        {fresh && !fresh.available && <Alert variant="info" role="status" data-testid="install-unavailable">{t('runner.installUnavailable')}</Alert>}
         {i && !i.public && <Alert variant="warning" role="status" data-testid="install-disabled">{t('runner.installDisabled')}</Alert>}
         {i?.ca_invalid && <Alert variant="warning" role="status" data-testid="install-ca-invalid">{t('runner.installCaInvalid')}</Alert>}
         {i?.origin_invalid && <Alert variant="warning" role="status" data-testid="install-origin-invalid">{t('runner.installOriginInvalid')}</Alert>}
+        {i && !context && <Alert variant="warning" role="status" data-testid="install-no-context">{t('runner.installNoContext')}</Alert>}
         {i && !origin && <Alert variant="warning" role="status" data-testid="install-no-origin">{t('runner.installNoOrigin')}</Alert>}
-        {i && origin && context && !command && <Alert variant="warning" role="status" data-testid="install-invalid">{t('runner.installInvalid')}</Alert>}
+        {i && context && origin && !command && <Alert variant="warning" role="status" data-testid="install-invalid">{t('runner.installInvalid')}</Alert>}
         {showCommand && (
           <section className="space-y-2" aria-label={t('runner.installCommand')}>
             <h3 className="text-sm font-medium">{t('runner.installCommand')}</h3>

@@ -357,8 +357,9 @@ func (p *Plugin) serveInstallPackage(w http.ResponseWriter, r *http.Request) {
 	// The final flush after the handler returns also needs a bound, so the deferred call sets one instead of clearing it.
 	// The host's http.write_timeout (default 30 s) re-arms the deadline for the next request on a kept-alive connection,
 	// but it may be 0; a stale deadline would then break the next response. So the connection is closed after a package
-	// whatever the setting: a download is not a request that benefits from keep-alive. HTTP/2 forbids the header (the
-	// connection is shared by other streams), so only an HTTP/1 response carries it.
+	// whatever the setting: a download is not a request that benefits from keep-alive. RFC 9113 forbids connection-specific
+	// headers such as Connection in HTTP/2, so only an HTTP/1 response carries it; over HTTP/2 the per-write idle deadline
+	// above is what frees the slot.
 	defer func() { _ = rc.SetWriteDeadline(time.Now().Add(installIdle)) }()
 	if r.ProtoMajor == 1 {
 		w.Header().Set("Connection", "close")
