@@ -119,6 +119,10 @@ exit 0
 func newInstallRun(t *testing.T) *installRun {
 	t.Helper()
 	dir := t.TempDir()
+	// The directory stands for /usr/local: only root writes it (a umask of 002 would make it group writable).
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	r := &installRun{t: t, dir: dir, env: map[string]string{}, pkgs: map[string]installPkg{}}
 	for _, d := range []string{"bin", "sys", "www/packages", "tmp", "run/systemd/system", "run/dbus", "proc"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
@@ -1215,7 +1219,7 @@ func TestInstallShRpmReRunAfterAFailedPostinst(t *testing.T) {
 		r.seedHost(false)
 		r.write("failed", "1\n")
 		res := r.run(installArgs()...)
-		res.fails(t, 1, "failed earlier", "reinstall")
+		res.fails(t, 1, "failed earlier", "reinstall /path/to/webkit-runner", "cannot find it")
 		if res.count("runner enroll") != 0 || res.count("systemctl enable") != 0 {
 			t.Fatalf("calls = %v", res.calls)
 		}
@@ -1283,6 +1287,54 @@ func TestInstallShRefusesAnUnsafeConfigurationDirectory(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestInstallShRefusesAnUnsafeSmokeDirectory(t *testing.T) {
+	cases := map[string]func(r *installRun){
+		"libexec group writable": func(r *installRun) {
+			_ = os.MkdirAll(r.path("libexec"), 0o755)
+			_ = os.Chmod(r.path("libexec"), 0o775)
+		},
+		"libexec world writable": func(r *installRun) {
+			_ = os.MkdirAll(r.path("libexec"), 0o755)
+			_ = os.Chmod(r.path("libexec"), 0o757)
+		},
+		"libexec a link": func(r *installRun) {
+			r.write("elsewhere/x", "")
+			if err := os.Symlink(r.path("elsewhere"), r.path("libexec")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"libexec a file": func(r *installRun) { r.write("libexec", "x") },
+		"parent group writable": func(r *installRun) {
+			if err := os.Chmod(r.dir, 0o775); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"parent world writable": func(r *installRun) {
+			if err := os.Chmod(r.dir, 0o757); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := newInstallRun(t)
+			setup(r)
+			res := r.run(installArgs("--smoke-task")...)
+			res.fails(t, 1, "only root can write")
+			// Refused before anything is installed, enrolled or written.
+			if res.count("apt-get") != 0 || res.count("runner enroll") != 0 || r.exists("pkgdb") || r.exists("etc/runner.json") || r.exists("libexec/report-v1") {
+				t.Fatalf("calls = %v", res.calls)
+			}
+		})
+	}
+	t.Run("without --smoke-task libexec is not looked at", func(t *testing.T) {
+		r := newInstallRun(t)
+		_ = os.MkdirAll(r.path("libexec"), 0o755)
+		_ = os.Chmod(r.path("libexec"), 0o777)
+		r.run(installArgs()...).ok(t)
+	})
 }
 
 func TestInstallShDoesNotFollowPlantedLinks(t *testing.T) {
