@@ -1,0 +1,43 @@
+--- launcher ProtectProc=default, MainPID=0
+runner-user check (read-only: no unit, file or setting is modified; the readability probe runs as the runner user):
+  [PASS] user: webkit-runner uid 999 gid 988, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user in the namespace of webkit-runner.service (pid 2761)
+  [PASS] /proc: not hidden from cronhub-task-launcher.service (it is not running: the host's mount table, and the unit sets no ProtectProc=, ProcSubset= or PrivatePIDs=)
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 999)
+result: PASS; `webkit-runner setup --runner-user` would switch this machine
+runs: acct=succeeded log='1001 CapEff:	0000000000000000  ' root=succeeded log='0  ' catalog=succeeded log='1001 CapEff:	0000000000000000  '
+--- launcher ProtectProc=invisible, MainPID=0
+runner-user check (read-only: no unit, file or setting is modified; the readability probe runs as the runner user):
+  [PASS] user: webkit-runner uid 999 gid 988, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user in the namespace of webkit-runner.service (pid 2948)
+  [PASS] /proc: not hidden from cronhub-task-launcher.service in a transient unit with its current settings and the webkit-runner group that the switch gives it (ProtectKernelTunables=yes ProtectControlGroups=yes ProtectProc=invisible ProcSubset=all MountAPIVFS=no CapabilityBoundingSet=cap_wake_alarm SupplementaryGroups=988; it is not running): (uid 0; /proc rw,nosuid,nodev,noexec,relatime - proc proc rw,hidepid=invisible)
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 999)
+result: PASS; `webkit-runner setup --runner-user` would switch this machine
+runs: acct=succeeded log='1001 CapEff:	0000000000000000  ' root=succeeded log='0  ' catalog=succeeded log='1001 CapEff:	0000000000000000  '
+--- launcher ProtectProc=ptraceable, MainPID=0
+runner-user check (read-only: no unit, file or setting is modified; the readability probe runs as the runner user):
+  [PASS] user: webkit-runner uid 999 gid 988, its own group and no privileged group
+  [PASS] Phase 2: /etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf is installed and the effective bounding set lacks CAP_SETUID
+  [PASS] launcher: units match this release
+  [PASS] runner.json: execution.catalog_exec does not pin "in_process"
+  [PASS] ReadWritePaths=: no override in webkit-runner.service (apart from -/run/webkit-runner of the Phase 3 drop-in)
+  [PASS] catalog and accounts: no entry or account uses the reserved identity or is refused for a task unit
+  [PASS] state directory /var/lib/webkit-runner: owned by the runner or handed over by systemd at the next start
+  [PASS] /proc: not hidden from the runner user in the namespace of webkit-runner.service (pid 3158)
+  [FAIL] /proc: hidden from cronhub-task-launcher.service in a transient unit with its settings and the webkit-runner group that the switch gives it (ProtectKernelTunables=yes ProtectControlGroups=yes ProtectProc=ptraceable ProcSubset=all MountAPIVFS=no CapabilityBoundingSet=cap_wake_alarm SupplementaryGroups=988): open /proc/1/status: no such file or directory; open /proc/1/cgroup: no such file or directory (uid 0; /proc rw,nosuid,nodev,noexec,relatime - proc proc rw,hidepid=ptraceable). It could not read /proc/<runner pid>/cgroup and would refuse the runner (peer_refused). Mount /proc with gid=<the webkit-runner group id> (or without hidepid) and restart both services
+  [PASS] readable by the webkit-runner user: runner.json, the CA file and every catalog executable (probe run as uid 999)
+result: FAIL (1 failed); the machine stays on Phase 2
+runner-user check failed (1)
+runs: acct=policy_denied log=' ' root=policy_denied log=' ' catalog=policy_denied log=' '

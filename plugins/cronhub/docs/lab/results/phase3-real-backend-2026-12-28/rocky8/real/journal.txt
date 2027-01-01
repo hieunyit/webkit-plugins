@@ -1,0 +1,400 @@
+2026-12-28T02:26:50+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:26:50+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 13.
+2026-12-28T02:26:50+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:26:50+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:26:51+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:26:51+0000 rocky8 webkit-runner[5528]: 2026/12/28 02:26:51 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:26:51+0000 rocky8 webkit-runner[5528]: read enrolled credentials: no such file or directory
+2026-12-28T02:26:51+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:26:51+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:27:01+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:27:01+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 14.
+2026-12-28T02:27:01+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:27:01+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:27:02+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:27:02+0000 rocky8 webkit-runner[5538]: 2026/12/28 02:27:02 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:27:02+0000 rocky8 webkit-runner[5538]: read enrolled credentials: no such file or directory
+2026-12-28T02:27:02+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:27:02+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 15.
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:27:12+0000 rocky8 webkit-runner[5547]: 2026/12/28 02:27:12 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:27:12+0000 rocky8 webkit-runner[5547]: read enrolled credentials: no such file or directory
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:27:12+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 16.
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:27:23+0000 rocky8 webkit-runner[5558]: 2026/12/28 02:27:23 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:27:23+0000 rocky8 webkit-runner[5558]: read enrolled credentials: no such file or directory
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:27:23+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:27:33+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:27:33+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 17.
+2026-12-28T02:27:33+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:27:33+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:27:34+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:27:34+0000 rocky8 webkit-runner[5567]: 2026/12/28 02:27:34 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:27:34+0000 rocky8 webkit-runner[5567]: read enrolled credentials: no such file or directory
+2026-12-28T02:27:34+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:27:34+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:27:44+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:27:44+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 18.
+2026-12-28T02:27:44+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:27:44+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:27:45+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:27:45+0000 rocky8 webkit-runner[5577]: 2026/12/28 02:27:45 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:27:45+0000 rocky8 webkit-runner[5577]: read enrolled credentials: no such file or directory
+2026-12-28T02:27:45+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:27:45+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 19.
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:27:55+0000 rocky8 webkit-runner[5586]: 2026/12/28 02:27:55 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:27:55+0000 rocky8 webkit-runner[5586]: read enrolled credentials: no such file or directory
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:27:55+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 20.
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:28:06+0000 rocky8 webkit-runner[5595]: 2026/12/28 02:28:06 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:28:06+0000 rocky8 webkit-runner[5595]: read enrolled credentials: no such file or directory
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:28:06+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:28:16+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:28:16+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 21.
+2026-12-28T02:28:16+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:28:16+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:28:17+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:28:17+0000 rocky8 webkit-runner[5605]: 2026/12/28 02:28:17 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:28:17+0000 rocky8 webkit-runner[5605]: read enrolled credentials: no such file or directory
+2026-12-28T02:28:17+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:28:17+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:28:27+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:28:27+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 22.
+2026-12-28T02:28:27+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:28:27+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:28:28+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:28:28+0000 rocky8 webkit-runner[5615]: 2026/12/28 02:28:28 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:28:28+0000 rocky8 webkit-runner[5615]: read enrolled credentials: no such file or directory
+2026-12-28T02:28:28+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:28:28+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 23.
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:28:38+0000 rocky8 webkit-runner[5624]: 2026/12/28 02:28:38 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:28:38+0000 rocky8 webkit-runner[5624]: read enrolled credentials: no such file or directory
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:28:38+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 24.
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:28:49+0000 rocky8 webkit-runner[5634]: 2026/12/28 02:28:49 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:28:49+0000 rocky8 webkit-runner[5634]: read enrolled credentials: no such file or directory
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:28:49+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:28:59+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:28:59+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 25.
+2026-12-28T02:28:59+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:28:59+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:29:00+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:29:00+0000 rocky8 webkit-runner[5643]: 2026/12/28 02:29:00 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:29:00+0000 rocky8 webkit-runner[5643]: read enrolled credentials: no such file or directory
+2026-12-28T02:29:00+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:29:00+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:29:10+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:29:10+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 26.
+2026-12-28T02:29:10+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:29:10+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:29:11+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:29:11+0000 rocky8 webkit-runner[5653]: 2026/12/28 02:29:11 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:29:11+0000 rocky8 webkit-runner[5653]: read enrolled credentials: no such file or directory
+2026-12-28T02:29:11+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:29:11+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: webkit-runner.service: Service RestartSec=10s expired, scheduling restart.
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: webkit-runner.service: Scheduled restart job, restart counter is at 27.
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:29:21+0000 rocky8 webkit-runner[5663]: 2026/12/28 02:29:21 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:29:21+0000 rocky8 webkit-runner[5663]: read enrolled credentials: no such file or directory
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: webkit-runner.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-28T02:29:21+0000 rocky8 systemd[1]: webkit-runner.service: Failed with result 'exit-code'.
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:29:29+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:30:03+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:03+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:07+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:07+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:30:08+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:08+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:08+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:08+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:08+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:08+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:09+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:09+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:10+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:10+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:30:21+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:21+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:30:21+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:21+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:22+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:30:22+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:30:22+0000 rocky8 webkit-runner[6242]: 2026/12/28 02:30:22 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T02:30:22+0000 rocky8 webkit-runner[6242]: 2026/12/28 02:30:22 catalog model: in_process; catalog entries run in the runner's own cgroup
+2026-12-28T02:30:23+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2026-12-28T02:30:23+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:23 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2026-12-28T02:30:23+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:23 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:23+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:23 launcher: v=1 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:23+0000 rocky8 webkit-runner[6242]: 2026/12/28 02:30:23 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:30:23+0000 rocky8 webkit-runner[6242]: 2026/12/28 02:30:23 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:30:28+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:28+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:30:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:29+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:30:30+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T02:30:30+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2026-12-28T02:30:30+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:30:30+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:30:30+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:30:30+0000 rocky8 webkit-runner[6323]: 2026/12/28 02:30:30 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T02:30:30+0000 rocky8 webkit-runner[6323]: 2026/12/28 02:30:30 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:31 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:31 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6323]: 2026/12/28 02:30:31 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6323]: 2026/12/28 02:30:31 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:30:31+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T02:30:31+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2026-12-28T02:30:31+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:30:31+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:30:31+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6335]: 2026/12/28 02:30:31 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6335]: 2026/12/28 02:30:31 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T02:30:31+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:31 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:32+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:32 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:32+0000 rocky8 webkit-runner[6335]: 2026/12/28 02:30:32 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:30:32+0000 rocky8 webkit-runner[6335]: 2026/12/28 02:30:32 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:30:35+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T02:30:35+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2026-12-28T02:30:35+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:30:35+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:30:36+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:30:36+0000 rocky8 webkit-runner[6375]: 2026/12/28 02:30:36 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T02:30:36+0000 rocky8 webkit-runner[6375]: 2026/12/28 02:30:36 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T02:30:36+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:36 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:36+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:36 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:36+0000 rocky8 webkit-runner[6375]: 2026/12/28 02:30:36 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:30:36+0000 rocky8 webkit-runner[6375]: 2026/12/28 02:30:36 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:30:42+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:42 launcher: v=2 op=start attempt=1e516380-69c3-4ef4-9e5a-ff513e9cfcf5 kind=catalog job=e6b3b546-ff5e-4243-bd09-d8c2fe02784c account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T02:30:43+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:43 launcher: v=1 op=stop attempt=1e516380-69c3-4ef4-9e5a-ff513e9cfcf5 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:45+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:45 launcher: v=1 op=start attempt=f04d610d-06e5-450a-8996-dd70bf302c11 kind=script job=0d88749d-f8d6-40b9-b725-3baded9da3c5 account=labacct task=- outcome=ok
+2026-12-28T02:30:46+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:46 launcher: v=1 op=stop attempt=f04d610d-06e5-450a-8996-dd70bf302c11 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:47+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:47 launcher: v=1 op=start attempt=34c8e23d-9a9a-4568-acd0-0a6dc4196197 kind=script job=2909c63d-06ff-45b7-86da-77d90ecf9d08 account=root task=- outcome=ok
+2026-12-28T02:30:48+0000 rocky8 webkit-runner[6249]: 2026/12/28 02:30:48 launcher: v=1 op=stop attempt=34c8e23d-9a9a-4568-acd0-0a6dc4196197 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:30:59+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:59+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:30:59+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:30:59+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:01+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:01+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:31:01+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:01+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:04+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:04+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:31:04+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:04+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:05+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T02:31:05+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2026-12-28T02:31:05+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T02:31:05+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2026-12-28T02:31:06+0000 rocky8 webkit-runner[6586]: 2026/12/28 02:31:06 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2026-12-28T02:31:07+0000 rocky8 webkit-runner[6586]: 2026/12/28 02:31:07 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:07+0000 rocky8 webkit-runner[6586]: 2026/12/28 02:31:07 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:13+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:13+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:31:13+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:13+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:14+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T02:31:14+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2026-12-28T02:31:14+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T02:31:14+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:16+0000 rocky8 webkit-runner[6693]: 2026/12/28 02:31:16 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T02:31:16+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2026-12-28T02:31:18+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:18+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:31:18+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:18+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:19 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2026-12-28T02:31:20+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T02:31:20+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2026-12-28T02:31:20+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:31:20+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:31:21+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:31:21+0000 rocky8 webkit-runner[6776]: 2026/12/28 02:31:21 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T02:31:22+0000 rocky8 webkit-runner[6776]: 2026/12/28 02:31:22 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T02:31:22+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:22 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:22+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:22 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:22+0000 rocky8 webkit-runner[6776]: 2026/12/28 02:31:22 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:31:22+0000 rocky8 webkit-runner[6776]: 2026/12/28 02:31:22 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:31:24+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:24+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:31:24+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:31:24+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:31:44+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:44 launcher: v=2 op=start attempt=6008b9e4-d0d5-4482-8198-82720dc3beb8 kind=catalog job=e6b3b546-ff5e-4243-bd09-d8c2fe02784c account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T02:31:45+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:45 launcher: v=1 op=stop attempt=6008b9e4-d0d5-4482-8198-82720dc3beb8 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:47+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:47 launcher: v=1 op=start attempt=723c8028-3bf6-4cf2-97aa-46f7442a9b7c kind=script job=0d88749d-f8d6-40b9-b725-3baded9da3c5 account=labacct task=- outcome=ok
+2026-12-28T02:31:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:48 launcher: v=1 op=stop attempt=723c8028-3bf6-4cf2-97aa-46f7442a9b7c kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:50+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:50 launcher: v=1 op=start attempt=60b02a78-6bc0-4db0-b9eb-207b908936ad kind=script job=2909c63d-06ff-45b7-86da-77d90ecf9d08 account=root task=- outcome=ok
+2026-12-28T02:31:50+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:50 launcher: v=1 op=stop attempt=60b02a78-6bc0-4db0-b9eb-207b908936ad kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:52+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:52 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:52+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:52 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:31:52+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:31:52 launcher: v=1 op=start attempt=bbbcb4cf-56c0-4aed-b315-1ed7703f2227 kind=script job=f69eb671-df51-463b-934b-f65171709cb3 account=labacct task=- outcome=ok
+2026-12-28T02:32:04+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:04 launcher: v=1 op=stop attempt=bbbcb4cf-56c0-4aed-b315-1ed7703f2227 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:05+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:05 launcher: v=1 op=start attempt=d5728d2f-c79f-4707-a4b3-d030b9b1d653 kind=script job=f69eb671-df51-463b-934b-f65171709cb3 account=labacct task=- outcome=ok
+2026-12-28T02:32:16+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:16 launcher: v=1 op=stop attempt=d5728d2f-c79f-4707-a4b3-d030b9b1d653 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:20+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:20 launcher: v=2 op=start attempt=7ade324b-821e-468c-842b-fbc86820334d kind=catalog job=e6b3b546-ff5e-4243-bd09-d8c2fe02784c account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T02:32:22+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:22 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:22+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:22 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:32+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:32 launcher: v=1 op=stop attempt=7ade324b-821e-468c-842b-fbc86820334d kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:41+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T02:32:41+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2026-12-28T02:32:41+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:32:46+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:32:46+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:32:46+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:32:46+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:32:47+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:32:47+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:32:47+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:32:47 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T02:32:47+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:32:47 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T02:32:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:48 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:32:48 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:32:48+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:32:48 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:32:48+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:32:48 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:33:11+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:11 launcher: v=1 op=start attempt=a8a1323b-9146-4f2f-b27f-99ee5046f505 kind=script job=0d88749d-f8d6-40b9-b725-3baded9da3c5 account=labacct task=- outcome=ok
+2026-12-28T02:33:12+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:12 launcher: v=1 op=stop attempt=a8a1323b-9146-4f2f-b27f-99ee5046f505 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:33:13+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:13 launcher: v=1 op=start attempt=25a0abaf-7df7-4622-b159-95cf190d7c40 kind=script job=7e69e35a-f417-4589-927b-f7c6fa2d2692 account=labacct task=- outcome=ok
+2026-12-28T02:33:18+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:18 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:33:18+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:18 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:33:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:48 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:33:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:33:48 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:34:18+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:34:18 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:34:18+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:34:18 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:34:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:34:48 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:34:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:34:48 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:35:18+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:35:18 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:35:18+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:35:18 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:35:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:35:48 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:35:48+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:35:48 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:36:04+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:36:04 launcher: v=1 op=stop attempt=25a0abaf-7df7-4622-b159-95cf190d7c40 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:36:06+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:36:06 launcher: v=1 op=start attempt=044ca50d-c2f7-44ce-9f6b-84b582c3840c kind=script job=f69eb671-df51-463b-934b-f65171709cb3 account=labacct task=- outcome=ok
+2026-12-28T02:36:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:36:19 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:36:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:36:19 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:36:24+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:24 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:36:26+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:26 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:36:28+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:28 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:36:33+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:33 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:36:38+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:38 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:36:46+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:46 lease renewal 1 failed (HTTPS request failed); retrying in 628ms with 1m20s of the lease left
+2026-12-28T02:36:48+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:48 lease renewal 1 failed (HTTPS request failed); retrying in 1.839s with 1m18s of the lease left
+2026-12-28T02:36:49+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:36:49 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:36:49+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:36:49 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:36:50+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:50 lease renewal 1 failed (HTTPS request failed); retrying in 2.891s with 1m16s of the lease left
+2026-12-28T02:36:54+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:54 lease renewal 1 failed (HTTPS request failed); retrying in 6.809s with 1m12s of the lease left
+2026-12-28T02:36:55+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:36:55 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:37:02+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:37:02 lease renewal 1 failed (HTTPS request failed); retrying in 12.312s with 1m4s of the lease left
+2026-12-28T02:37:16+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:37:16 lease renewal 1 failed (HTTPS request failed); retrying in 11.676s with 50s of the lease left
+2026-12-28T02:37:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:37:19 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:37:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:37:19 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:37:26+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:37:26 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:37:28+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:37:28 lease renewal 1 failed (HTTPS request failed); retrying in 13.282s with 38s of the lease left
+2026-12-28T02:37:42+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:37:42 lease renewal 1 failed (HTTPS request failed); retrying in 9.925s with 24s of the lease left
+2026-12-28T02:37:49+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:37:49 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:37:49+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:37:49 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:37:52+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:37:52 lease renewal 1 failed (HTTPS request failed); retrying in 6.999s with 14s of the lease left
+2026-12-28T02:38:00+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:38:00 lease renewal 1 failed (HTTPS request failed); retrying in 2.999s with 6s of the lease left
+2026-12-28T02:38:04+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:38:04 lease renewal 1 failed (HTTPS request failed); retrying in 999ms with 2s of the lease left
+2026-12-28T02:38:06+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:38:06 stopping the task of attempt 044ca50d-c2f7-44ce-9f6b-84b582c3840c: lease lost: the lease ended before a renewal succeeded
+2026-12-28T02:38:06+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:38:06 launcher: v=1 op=stop attempt=044ca50d-c2f7-44ce-9f6b-84b582c3840c kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:38:06+0000 rocky8 webkit-runner[7489]: 2026/12/28 02:38:06 runner will retry: heartbeat: HTTPS request failed
+2026-12-28T02:38:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:38:19 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:38:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:38:19 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:38:49+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:38:49 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:38:49+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:38:49 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:39:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:39:19 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:39:19+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:39:19 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:39:33+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:39:33 launcher: v=1 op=start attempt=a4d3de25-2772-4e9a-a98e-6b3004dcca32 kind=script job=0d88749d-f8d6-40b9-b725-3baded9da3c5 account=labacct task=- outcome=ok
+2026-12-28T02:39:34+0000 rocky8 webkit-runner[6723]: 2026/12/28 02:39:34 launcher: v=1 op=stop attempt=a4d3de25-2772-4e9a-a98e-6b3004dcca32 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:39:38+0000 rocky8 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T02:39:38+0000 rocky8 systemd[1]: webkit-runner.service: Succeeded.
+2026-12-28T02:39:38+0000 rocky8 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T02:39:40+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:44: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:39:40+0000 rocky8 systemd[1]: /etc/systemd/system/cronhub-task-launcher.service:45: Unknown lvalue 'ProtectHostname' in section 'Service'
+2026-12-28T02:39:40+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:30: Unknown lvalue 'ProtectKernelLogs' in section 'Service'
+2026-12-28T02:39:40+0000 rocky8 systemd[1]: /etc/systemd/system/webkit-runner.service:64: Unknown lvalue 'OOMPolicy' in section 'Service'
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: cronhub-task-launcher.service: Succeeded.
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Started CronHub task launcher.
+2026-12-28T02:39:41+0000 rocky8 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:39:42 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 239)
+2026-12-28T02:39:42+0000 rocky8 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7846]: 2026/12/28 02:39:42 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7846]: 2026/12/28 02:39:42 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:39:42 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:39:42 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7846]: 2026/12/28 02:39:42 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T02:39:42+0000 rocky8 webkit-runner[7846]: 2026/12/28 02:39:42 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T02:40:03+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:40:03 launcher: v=2 op=start attempt=d6139726-0644-44c3-ad47-c8a1cd05d2b9 kind=catalog job=e6b3b546-ff5e-4243-bd09-d8c2fe02784c account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T02:40:04+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:40:04 launcher: v=1 op=stop attempt=d6139726-0644-44c3-ad47-c8a1cd05d2b9 kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:40:05+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:40:05 launcher: v=1 op=start attempt=be482198-bf2b-4a4e-9acf-6c52764dae4d kind=script job=0d88749d-f8d6-40b9-b725-3baded9da3c5 account=labacct task=- outcome=ok
+2026-12-28T02:40:07+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:40:07 launcher: v=1 op=stop attempt=be482198-bf2b-4a4e-9acf-6c52764dae4d kind=- job=- account=- task=- outcome=ok
+2026-12-28T02:40:08+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:40:08 launcher: v=1 op=start attempt=df5577ed-a0fa-43ea-9efd-c96ccc039df7 kind=script job=2909c63d-06ff-45b7-86da-77d90ecf9d08 account=root task=- outcome=ok
+2026-12-28T02:40:09+0000 rocky8 webkit-runner[7836]: 2026/12/28 02:40:09 launcher: v=1 op=stop attempt=df5577ed-a0fa-43ea-9efd-c96ccc039df7 kind=- job=- account=- task=- outcome=ok

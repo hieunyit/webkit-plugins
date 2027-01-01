@@ -35,12 +35,48 @@ on 2026-12-25, so sub-PR 3D merges once the review and the Phase 3 VM lab are gr
 The OQ2 gate (no `in_process` runner in the fleet view, 30 days after the Phase 2 release, fallback date) was dropped by
 the owner on 2026-12-25. Do not tag until the owner says so and every line below is ticked, with the evidence next to it.
 
+Evidence last checked on 2026-12-28 against master `c113c52` plus the fix `c13975b`: **two of four lines are ticked, two are open.** A
+ticked line means that its linked evidence exists; the limits of that evidence are under "Open before release".
+
 - [ ] The server release that contains **d059be6** (T13 digest baseline, D1) is deployed and approved **before any runner is
       upgraded** (this is also the "server release" of the ordering section below: one line, not two).
-- [ ] The **Phase 3 lab is green** (`lab/phase3`: F3, F4, L255, SOCK, MIG, STATE-REFUSE, ROLLBACK, UPGRADE, on Ubuntu
+      **Open.** The code is on master ([PR #68](https://github.com/hieunyit/webkit-plugins/pull/68)), but the repository has no tag and
+      no release, and holds no record of a deployment or an approval.
+- [x] The **Phase 3 lab is green** (`lab/phase3`: F3, F4, L255, SOCK, MIG, STATE-REFUSE, ROLLBACK, UPGRADE, on Ubuntu
       20.04/22.04/24.04, Debian 11/12, Rocky 8/9; results under `docs/lab/results/phase3`).
-- [ ] The independent review of 3D is green (evidence: review link).
+      Evidence: all eight proofs PASS on all seven distros, [phase3-lab-plan.md](../lab/phase3-lab-plan.md) "Product results", on the 3D
+      branch with PR #77 (merge `93128c7`). On master `c113c52` they were repeated on the three Ubuntu versions only, all PASS:
+      [phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
+- [x] The review of 3D is green (evidence: review link).
+      **Reviewed by Claude (an AI model, a Claude Code session), not by a person. The owner decided on 2027-01-01 that a Claude review is enough
+      for this line.** It covered `cmd/webkit-runner` up to master `c113c52` (PR #71 `09d3764..60f2b06`, #91, #94, #95) and was not repeated
+      on the fix `c13975b` (check (g)), which was written by the same session. Evidence: [phase3-3d-review.md](phase3-3d-review.md),
+      2026-12-28: no blocking finding, three low ones, one of them fixed.
 - [ ] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
+      **Open.** The sub-PRs are merged: 3A [#66](https://github.com/hieunyit/webkit-plugins/pull/66), 3B [#65](https://github.com/hieunyit/webkit-plugins/pull/65),
+      3C [#67](https://github.com/hieunyit/webkit-plugins/pull/67), 3D [#71](https://github.com/hieunyit/webkit-plugins/pull/71). The test evidence is the CI
+      run (job `backend`: the package with `-race`, and two root-only tests as root) of the PR that merges this branch. This line will be ticked,
+      with a link to that run, once that PR is green.
+
+## Open before release
+
+**Required by the checklist:** the server release (deployed and approved), and the owner's word to tag.
+
+**Closed on 2026-12-28:** the `POSTINST` and `Q4` container proofs (the harness was out of date, now 19 of 19 PASS), check (g) with plain
+`hidepid=2` in a VM (#94, #95), the operator cancel with the fixed runner (#91), VM + Phase 3 + the real backend (Ubuntu 22.04, 24.04, Rocky 8, 9), and the first VM run on
+Ubuntu 24.04. Evidence: [phase3-real-backend-2026-12-28.md](../lab/phase3-real-backend-2026-12-28.md) and
+[phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
+These results predate #110 (the protocol floor), #111 (core-managed runner registration) and `a176b4f` (the gid_map-aware hidepid check) and were not repeated after them.
+
+**Gaps in the evidence** (not checklist lines; the owner decides which of them must be closed before the tag):
+
+| Gap | State |
+|---|---|
+| Debian 11, 12 on the release tree | Not repeated since `93128c7` (containers). PRs #91, #94, #95 and `c13975b` changed the runner after it. The lab host of this check could not reach the Debian mirrors |
+| Rocky 8, 9 on the release tree | Real backend with SELinux enforcing: done on 2026-12-28. The container proofs, the `/proc` check, reboot, mixed versions and downgrade were not repeated there since the VM labs before #91, #94 and #95 |
+| Debian 11 and 12 in a VM | Never run |
+| Other VM-only items | RHEL 8 `RestrictSUIDSGID`; `SocketGroup=` with a missing group; socket restart with a running task; the 200-run latency gate and catalog parity under the Phase 3 unit; the spool after migration |
+| Two low findings of the 3D review | Start limit of the launcher, and `--undo` during a crash loop: see the operator notes below |
 
 ## Ordering: server before runners
 
@@ -98,6 +134,11 @@ first (checklist above). The digest is advisory (a compromised runner can hide i
 - **Rollback sticks.** `setup --runner-user --undo` writes `/etc/webkit-runner/runner-user.disabled` (root-owned, 0644);
   `postinst` prints "runner-user flip skipped" and keeps the host on Phase 2 while it exists (read like the container marker: a
   regular file, no link, root-owned, not writable by others; anything else is reported and ignored). `setup --runner-user` removes it.
+- **Rollback of a runner that does not stay up:** `--undo` refuses while systemd keeps restarting the runner. Run `systemctl stop webkit-runner`
+  first, then `webkit-runner setup --runner-user --undo`, then `systemctl start webkit-runner` (the command does not start a runner it found stopped).
+- **Several switches or package runs within 10 seconds** can hit systemd's start limit for the task launcher (5 starts in 10 s): its socket
+  stays failed, or `postinst` exits 1. Run `systemctl reset-failed cronhub-task-launcher.socket cronhub-task-launcher.service`, then
+  `systemctl start cronhub-task-launcher.socket`, and repeat the command.
 - **Re-running `postinst`** (`apt --reinstall`, `dpkg --configure -a`) does Phase 3 in the same release for a host that already
   has the Phase 2 drop-in; the "one phase per release" rule holds only for the run that installs that drop-in.
 - **D3 digests:** an executable only root can read (`0711`, `0700`) runs under Phase 3 but gets no catalog digest (the runner user
