@@ -89,9 +89,14 @@ func (p *Plugin) onScopeDeleted(ctx context.Context, e module.Event) error {
 // gone); reads of the kept data are not affected.
 var errScopeDeleted = errors.New("cronhub: workspace no longer exists")
 
-// requireLiveScope refuses a write in tx to a workspace that is not in core_api.groups_public. A deleted group keeps
-// its data but takes no change.
-func requireLiveScope(ctx context.Context, tx pgx.Tx, scope uuid.UUID) error {
+// rowQuerier is the part of pgx.Tx and *pgxpool.Pool that requireLiveScope needs.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// requireLiveScope refuses a request for a workspace that is not in core_api.groups_public (404). A deleted group keeps
+// its data but takes no change; a read that must not show it (the install info) asks the same question with the pool.
+func requireLiveScope(ctx context.Context, tx rowQuerier, scope uuid.UUID) error {
 	var live bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM core_api.groups_public WHERE id=$1)`, scope).Scan(&live); err != nil {
 		return err

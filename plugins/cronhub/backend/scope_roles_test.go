@@ -73,6 +73,9 @@ func TestEveryHumanRouteAdmitsWorkspaceBoundRoles(t *testing.T) {
 			}
 			continue
 		}
+		if route.spec.Public { // the anonymous downloads of the one-line install: no role, no workspace
+			continue
+		}
 		human++
 		if route.spec.AnyScopeKind != "cronhub."+cronhubScopeKind || route.spec.ScopeFn != nil {
 			t.Errorf("%s %s: a workspace-bound role is refused by the router (AnyScopeKind=%q)", route.method, route.path, route.spec.AnyScopeKind)
@@ -91,7 +94,7 @@ func TestReadHandlersAuthorizeOnTheExactWorkspace(t *testing.T) {
 	(&Plugin{}).Routes(router)
 	tested := 0
 	for _, route := range router.routes {
-		if route.spec.Machine || route.method != http.MethodGet || route.path == "/cronhub/status" || route.path == "/cronhub/scopes" {
+		if route.spec.Machine || route.spec.Public || route.method != http.MethodGet || route.path == "/cronhub/status" || route.path == "/cronhub/scopes" {
 			continue
 		}
 		tested++

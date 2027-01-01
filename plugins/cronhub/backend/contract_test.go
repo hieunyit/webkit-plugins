@@ -1,6 +1,7 @@
 package backend_test
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +62,7 @@ func TestOpenAPIAndProtectedRoutes(t *testing.T) {
 		Paths       map[string]map[string]struct {
 			Permission string `yaml:"x-permission"`
 			Machine    bool   `yaml:"x-machine"`
+			Security   *[]any `yaml:"security"`
 		} `yaml:"paths"`
 	}
 	if err := yaml.Unmarshal(p.OpenAPI(), &spec); err != nil {
@@ -75,12 +77,27 @@ func TestOpenAPIAndProtectedRoutes(t *testing.T) {
 	}
 	router := &stubRouter{}
 	p.Routes(router)
+	// The only anonymous routes are the three downloads of the one-line install (capabilities.public_routes). The
+	// contract marks them security: [] and gives them no permission.
+	publicRoutes := []string{"/cronhub/install.sh", "/cronhub/install/ca.pem", "/cronhub/install/packages/{name}"}
 	for _, route := range router.routes {
-		if route.spec.Public || route.spec.Authenticated || len(route.spec.Perms) != 1 {
-			t.Fatalf("unprotected route %s", route.path)
-		}
 		methods := spec.Paths[route.path]
 		method := strings.ToLower(route.method)
+		if route.spec.Public {
+			op := methods[method]
+			if !slices.Contains(publicRoutes, route.path) || route.method != http.MethodGet || len(route.spec.Perms) != 0 || route.spec.Authenticated ||
+				op.Permission != "" || op.Security == nil || len(*op.Security) != 0 {
+				t.Fatalf("public route %s %s is not one of the three downloads, or its contract is not security: []", route.method, route.path)
+			}
+			delete(methods, method)
+			if len(methods) == 0 {
+				delete(spec.Paths, route.path)
+			}
+			continue
+		}
+		if route.spec.Authenticated || len(route.spec.Perms) != 1 {
+			t.Fatalf("unprotected route %s", route.path)
+		}
 		if methods[method].Permission != route.spec.Perms[0] {
 			t.Errorf("%s %s permission differs", method, route.path)
 		}
