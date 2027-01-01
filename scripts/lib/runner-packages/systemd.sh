@@ -95,3 +95,69 @@ settle
 [ "$(readlink -f $UNITS/multi-user.target.wants/webkit-runner.service)" = $VENDOR ] || fail "enable link $(readlink $UNITS/multi-user.target.wants/webkit-runner.service)"
 [ "$(show NeedDaemonReload)" = no ] || fail "a daemon-reload is pending"
 operator_files_intact "$sum"
+
+step "Phase 3 host: postinst checks the process it restarted (uid, CapEff, groups) and stops a runner that is not unprivileged"
+# The drop-in setup --runner-user writes (runnerUserDropInText) and its tmpfiles entry, written by hand: this case tests
+# postinst's check, not setup. The configuration has no catalog entries, because a non-root runner with entries would
+# exit 8 (in_process) in a container.
+id webkit-runner >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin webkit-runner
+cp "$CFG" /tmp/runner.json.phase3-saved
+cat >"$CFG" <<'JSON'
+{"server":"https://127.0.0.1:9","runner_id":"11111111-1111-4111-8111-111111111111",
+ "scope_id":"22222222-2222-4222-8222-222222222222","environment":"test","state_dir":"/var/lib/webkit-runner",
+ "poll_seconds":5,"log_limit_bytes":16384,"execution":{"central_slots":1}}
+JSON
+chgrp webkit-runner "$CFG"
+chmod 0640 "$CFG"
+chown -R webkit-runner: "$STATE"
+cat >/etc/tmpfiles.d/webkit-runner.conf <<'TMPF'
+d /run/webkit-runner 2750 webkit-runner root -
+TMPF
+systemd-tmpfiles --create /etc/tmpfiles.d/webkit-runner.conf
+install -d $UNITS/webkit-runner.service.d
+cat >$UNITS/webkit-runner.service.d/20-runner-user.conf <<'DROPIN'
+# Installed by "webkit-runner setup --runner-user" (docs/architecture/runner-privilege.md 2.3, 3.5, Phase 3).
+# Remove it with "webkit-runner setup --runner-user --undo", which drains, migrates the state directory back to root,
+# reloads systemd and restarts the runner. Do not edit: setup rewrites a file that differs.
+#
+# The runner is the unprivileged user webkit-runner with an empty capability set. The empty RuntimeDirectory= resets the
+# base unit's: /run/webkit-runner is created by /etc/tmpfiles.d/webkit-runner.conf (setgid, group root). This file must
+# sort after 10-catalog-launcher.conf and set no ProtectProc=.
+[Service]
+User=webkit-runner
+Group=webkit-runner
+CapabilityBoundingSet=
+AmbientCapabilities=
+RuntimeDirectory=
+ReadWritePaths=-/run/webkit-runner
+DROPIN
+ok systemctl daemon-reload
+ok systemctl restart webkit-runner.service
+settle
+[ "$(stat -c %U "/proc/$(show MainPID)")" = webkit-runner ] || fail "the runner does not run as webkit-runner"
+
+ok apt install --reinstall /pkg/new/webkit-runner_0.0.2-1_amd64.deb
+! grep -qF "not the unprivileged process" /tmp/out || fail "a good process was reported as not unprivileged"
+settle
+
+# The account gains a group (as sssd or LDAP could give it): the next restart must be stopped and the install must fail.
+usermod -aG disk webkit-runner
+no apt install --reinstall /pkg/new/webkit-runner_0.0.2-1_amd64.deb
+said "not the unprivileged process"
+said "supplementary group"
+[ "$(show ActiveState)" = inactive ] || fail "the runner is still $(show ActiveState)"
+
+# Clean up: the extra group, the drop-in, the state owner and the configuration, then finish the half-configured package.
+gpasswd -d webkit-runner disk >/dev/null
+rm -f $UNITS/webkit-runner.service.d/20-runner-user.conf /etc/tmpfiles.d/webkit-runner.conf
+rmdir $UNITS/webkit-runner.service.d 2>/dev/null || true
+chown -R root:root "$STATE"
+chmod 0700 "$STATE"
+cp /tmp/runner.json.phase3-saved "$CFG"
+chown root:root "$CFG"
+chmod 0600 "$CFG"
+ok systemctl daemon-reload
+ok dpkg --configure -a
+ok systemctl start webkit-runner.service
+settle
+operator_files_intact "$sum"
