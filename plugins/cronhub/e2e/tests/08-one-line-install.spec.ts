@@ -157,7 +157,11 @@ test.describe('Ubuntu 24.04 (apt)', () => {
     await expect(dialog).toBeHidden();
     await approveAndPublish(page, SMOKE_JOB);
     await page.getByRole('button', { name: `Run now: ${SMOKE_JOB}` }).click();
+    // As above: wait for the run request to finish; navigating away aborts it (500, no attempt is ever created).
+    const requested = page.waitForResponse((r) => /\/jobs\/[^/]+\/runs\?/.test(r.url()) && r.request().method() === 'POST');
     await actAndConfirm(page, 'E2E: run the smoke job', { confirm: false, confirmLabel: 'Run now' });
+    const run = await requested;
+    expect(run.status(), await run.text()).toBeLessThan(300);
     await openTab(page, 'executions');
     await expect(async () => {
       await page.reload();

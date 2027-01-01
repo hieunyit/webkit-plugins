@@ -24,7 +24,7 @@ describe('run rule', () => {
 });
 
 describe('runner action rules', () => {
-  it('a healthy runner can be disabled or revoked, not re-enrolled', () => expect(runnerActionsFor({ revoked_at: null, disabled_at: null })).toEqual(['disable', 'revoke']));
+  it('a healthy runner can be disabled, revoked or re-enrolled (recovery of an offline one)', () => expect(runnerActionsFor({ revoked_at: null, disabled_at: null })).toEqual(['disable', 'revoke', 'reenroll']));
   it('a disabled runner can be revoked or re-enrolled, not disabled again', () => expect(runnerActionsFor({ revoked_at: null, disabled_at: 'x' })).toEqual(['revoke', 'reenroll']));
   it('a revoked runner can only be re-enrolled', () => expect(runnerActionsFor({ revoked_at: 'x', disabled_at: null })).toEqual(['reenroll']));
 });

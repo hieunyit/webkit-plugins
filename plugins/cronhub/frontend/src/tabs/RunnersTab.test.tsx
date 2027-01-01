@@ -70,7 +70,7 @@ describe('RunnersTab actions per runner state', () => {
     serve(() => ({ data: {} }));
     await mountAt(<RunnersTab />, '/cronhub/runners');
     await settle();
-    expect(actionsOf('healthy')).toEqual(['actions.disable', 'actions.revoke']);
+    expect(actionsOf('healthy')).toEqual(['actions.disable', 'actions.revoke', 'actions.reenroll']);
     expect(actionsOf('disabled')).toEqual(['actions.revoke', 'actions.reenroll']);
     expect(actionsOf('revoked')).toEqual(['actions.reenroll']);
   });
