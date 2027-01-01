@@ -1,9 +1,13 @@
 #!/bin/sh
 # One-line installer of the CronHub runner (docs/architecture/runner-oneline-install.md, section 6).
 #
-#   curl -fsSL https://HOST/api/v1/cronhub/install.sh | sudo sh -s -- --url https://HOST --token wken_... \
-#       --runner RUNNER_UUID --group WORKSPACE_UUID --env ENVIRONMENT [--ca-sha256 HEX] [--reenroll] [--smoke-task]
-#   curl -fsSL https://HOST/api/v1/cronhub/install.sh | sudo sh -s -- --upgrade --url https://HOST [--ca-sha256 HEX]
+#   s=$(mktemp) && curl -fsSL https://HOST/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://HOST \
+#       --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env ENVIRONMENT [--ca-sha256 HEX] [--reenroll] [--smoke-task]
+#   s=$(mktemp) && curl -fsSL https://HOST/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --upgrade --url https://HOST [--ca-sha256 HEX]
+#
+# It is downloaded to a file first, so a failed download runs nothing. With a self-signed server (pinned variant) the
+# command first fetches install/ca.pem, checks its SHA-256 against --ca-sha256, and only then fetches this script with
+# --cacert; see docs/architecture/runner-oneline-install.md section 5 and frontend/src/lib/installCommand.ts.
 #
 # This file is a TEMPLATE. The CronHub server renders it: it replaces the five placeholders (a name between two at-signs;
 # each appears exactly once, in the assignments below) and serves the result:
