@@ -69,6 +69,7 @@ written in, shown in the tables below.
 | [Historical: mixed versions, part 2: NULL `runner_id`, replica switch, backfill (compatibility removed 2026-12-28)](lab/mixed-versions-2026-12-28-part2.md) | English |
 | [Phase 3 container lab, re-check](lab/phase3-recheck-2026-12-27.md) | English |
 | [Phase 3 with the real backend](lab/phase3-real-backend-2026-12-28.md) | English |
+| [Phase 3, repeated on the merged tree](lab/phase3-rerun-2027-01-01.md) | English |
 | [How to run the container lab](../lab/README.md) | English |
 | [How to run the VM lab](../lab/vm/README.md) | English |
 | [How to run the lab with the real backend](../lab/realcenter/README.md) | English |

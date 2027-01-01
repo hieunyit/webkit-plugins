@@ -69,6 +69,7 @@ viết, ghi rõ trong các bảng bên dưới.
 | [Lịch sử: version lẫn, phần 2: `runner_id` NULL, đổi replica, backfill (đã bỏ tương thích 2026-12-28)](lab/mixed-versions-2026-12-28-part2.md) | Tiếng Anh |
 | [Phase 3 trong container, kiểm tra lại](lab/phase3-recheck-2026-12-27.md) | Tiếng Anh |
 | [Phase 3 với backend thật](lab/phase3-real-backend-2026-12-28.md) | Tiếng Anh |
+| [Phase 3, chạy lại trên mã đã merge](lab/phase3-rerun-2027-01-01.md) | Tiếng Anh |
 | [Cách chạy lab container](../lab/README.md) | Tiếng Anh |
 | [Cách chạy lab máy ảo](../lab/vm/README.md) | Tiếng Anh |
 | [Cách chạy lab với backend thật](../lab/realcenter/README.md) | Tiếng Anh |

@@ -1,0 +1,26 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following packages will be DOWNGRADED:
+  webkit-runner
+0 upgraded, 0 newly installed, 1 downgraded, 0 to remove and 0 not upgraded.
+Need to get 0 B/6816 kB of archives.
+After this operation, 13.0 MB disk space will be freed.
+Get:1 /opt/p3vm/pkg/webkit-runner_0.5.0_amd64.deb webkit-runner amd64 0.5.0 [6816 kB]
+dpkg: warning: downgrading webkit-runner from 1.0.1-1 to 0.5.0
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 64705 files and directories currently installed.)
+Preparing to unpack .../webkit-runner_0.5.0_amd64.deb ...
+Unpacking webkit-runner (0.5.0) over (1.0.1-1) ...
+dpkg: warning: unable to delete old directory '/usr/lib/systemd/system': Directory not empty
+Setting up webkit-runner (0.5.0) ...
+the task launcher socket is installed and enabled (catalog entries exist, managed scripts or root are opted in, or catalog_exec is launcher)
+
+Running kernel seems to be up-to-date.
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.

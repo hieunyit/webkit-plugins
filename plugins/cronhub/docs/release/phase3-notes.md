@@ -67,15 +67,17 @@ ticked line means that its linked evidence exists; the limits of that evidence a
 `hidepid=2` in a VM (#94, #95), the operator cancel with the fixed runner (#91), VM + Phase 3 + the real backend (Ubuntu 22.04, 24.04, Rocky 8, 9), and the first VM run on
 Ubuntu 24.04. Evidence: [phase3-real-backend-2026-12-28.md](../lab/phase3-real-backend-2026-12-28.md) and
 [phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
-These results predate #110 (the protocol floor), #111 (core-managed runner registration) and `a176b4f` (the gid_map-aware hidepid check) and were not repeated after them.
+These results predate #110 (the protocol floor), #111 (core-managed runner registration) and `a176b4f` (the gid_map-aware hidepid check). They were
+repeated on 2027-01-01 on master `45b5654` with the release packages, and the package steps again after #122: [phase3-rerun-2027-01-01.md](../lab/phase3-rerun-2027-01-01.md).
 
 **Gaps in the evidence** (not checklist lines; the owner decides which of them must be closed before the tag):
 
 | Gap | State |
 |---|---|
 | Debian 11, 12 on the release tree | Not repeated since `93128c7` (containers). PRs #91, #94, #95 and `c13975b` changed the runner after it. The lab host of this check could not reach the Debian mirrors |
-| Rocky 8, 9 on the release tree | Real backend with SELinux enforcing: done on 2026-12-28. The container proofs, the `/proc` check, reboot, mixed versions and downgrade were not repeated there since the VM labs before #91, #94 and #95 |
+| Rocky 8, 9 on the release tree | Real backend with SELinux enforcing: done on 2026-12-28 and again on 2027-01-01. The container proofs, the `/proc` check, reboot, mixed versions and downgrade were not repeated there since the VM labs before #91, #94 and #95 |
 | Debian 11 and 12 in a VM | Never run |
+| One-line installer (`install.sh`, #123) | Not run in a VM. Its fresh-host marker (#122) was, on Rocky 8 and 9 |
 | Other VM-only items | RHEL 8 `RestrictSUIDSGID`; `SocketGroup=` with a missing group; socket restart with a running task; the 200-run latency gate and catalog parity under the Phase 3 unit; the spool after migration |
 | Two low findings of the 3D review | Start limit of the launcher, and `--undo` during a crash loop: see the operator notes below |
 

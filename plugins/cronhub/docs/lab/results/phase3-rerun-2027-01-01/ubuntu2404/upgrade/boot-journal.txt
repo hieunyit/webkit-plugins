@@ -1,0 +1,975 @@
+[    0.000000] ubuntu2404 kernel: Linux version 6.8.0-155-generic (buildd@lcy02-amd64-014) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #155-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 12:32:28 UTC 2026 (Ubuntu 6.8.0-155.155-generic 6.8.12)
+[    0.000000] ubuntu2404 kernel: Command line: BOOT_IMAGE=/vmlinuz-6.8.0-155-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+[    0.000000] ubuntu2404 kernel: KERNEL supported cpus:
+[    0.000000] ubuntu2404 kernel:   Intel GenuineIntel
+[    0.000000] ubuntu2404 kernel:   AMD AuthenticAMD
+[    0.000000] ubuntu2404 kernel:   Hygon HygonGenuine
+[    0.000000] ubuntu2404 kernel:   Centaur CentaurHauls
+[    0.000000] ubuntu2404 kernel:   zhaoxin   Shanghai  
+[    0.000000] ubuntu2404 kernel: BIOS-provided physical RAM map:
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x0000000000100000-0x00000000bffd9fff] usable
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x00000000bffda000-0x00000000bfffffff] reserved
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+[    0.000000] ubuntu2404 kernel: BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] ubuntu2404 kernel: NX (Execute Disable) protection: active
+[    0.000000] ubuntu2404 kernel: APIC: Static calls initialized
+[    0.000000] ubuntu2404 kernel: SMBIOS 3.0.0 present.
+[    0.000000] ubuntu2404 kernel: DMI: QEMU Ubuntu 24.04 PC v2 (i440FX + PIIX, arch_caps fix, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] ubuntu2404 kernel: tsc: Fast TSC calibration using PIT
+[    0.000000] ubuntu2404 kernel: tsc: Detected 2299.989 MHz processor
+[    0.009367] ubuntu2404 kernel: e820: update [mem 0x00000000-0x00000fff] usable ==> reserved
+[    0.009641] ubuntu2404 kernel: e820: remove [mem 0x000a0000-0x000fffff] usable
+[    0.009916] ubuntu2404 kernel: last_pfn = 0xbffda max_arch_pfn = 0x10000000000
+[    0.010652] ubuntu2404 kernel: MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+[    0.010883] ubuntu2404 kernel: x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.030515] ubuntu2404 kernel: found SMP MP-table at [mem 0x000f5470-0x000f547f]
+[    0.032251] ubuntu2404 kernel: Using GB pages for direct mapping
+[    0.035741] ubuntu2404 kernel: RAMDISK: [mem 0x3454d000-0x3629dfff]
+[    0.037242] ubuntu2404 kernel: ACPI: Early table checksum verification disabled
+[    0.037750] ubuntu2404 kernel: ACPI: RSDP 0x00000000000F5280 000014 (v00 BOCHS )
+[    0.038094] ubuntu2404 kernel: ACPI: RSDT 0x00000000BFFE1CB9 000034 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.038853] ubuntu2404 kernel: ACPI: FACP 0x00000000BFFE1B65 000074 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.039640] ubuntu2404 kernel: ACPI: DSDT 0x00000000BFFE0040 001B25 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.039738] ubuntu2404 kernel: ACPI: FACS 0x00000000BFFE0000 000040
+[    0.039804] ubuntu2404 kernel: ACPI: APIC 0x00000000BFFE1BD9 000080 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.039839] ubuntu2404 kernel: ACPI: HPET 0x00000000BFFE1C59 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.039869] ubuntu2404 kernel: ACPI: WAET 0x00000000BFFE1C91 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.039974] ubuntu2404 kernel: ACPI: Reserving FACP table memory at [mem 0xbffe1b65-0xbffe1bd8]
+[    0.040000] ubuntu2404 kernel: ACPI: Reserving DSDT table memory at [mem 0xbffe0040-0xbffe1b64]
+[    0.040011] ubuntu2404 kernel: ACPI: Reserving FACS table memory at [mem 0xbffe0000-0xbffe003f]
+[    0.040019] ubuntu2404 kernel: ACPI: Reserving APIC table memory at [mem 0xbffe1bd9-0xbffe1c58]
+[    0.040026] ubuntu2404 kernel: ACPI: Reserving HPET table memory at [mem 0xbffe1c59-0xbffe1c90]
+[    0.040032] ubuntu2404 kernel: ACPI: Reserving WAET table memory at [mem 0xbffe1c91-0xbffe1cb8]
+[    0.042782] ubuntu2404 kernel: No NUMA configuration found
+[    0.042818] ubuntu2404 kernel: Faking a node at [mem 0x0000000000000000-0x00000000bffd9fff]
+[    0.043525] ubuntu2404 kernel: NODE_DATA(0) allocated [mem 0xbffaf000-0xbffd9fff]
+[    0.053474] ubuntu2404 kernel: Zone ranges:
+[    0.053534] ubuntu2404 kernel:   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.053652] ubuntu2404 kernel:   DMA32    [mem 0x0000000001000000-0x00000000bffd9fff]
+[    0.053670] ubuntu2404 kernel:   Normal   empty
+[    0.053692] ubuntu2404 kernel:   Device   empty
+[    0.053708] ubuntu2404 kernel: Movable zone start for each node
+[    0.053742] ubuntu2404 kernel: Early memory node ranges
+[    0.053770] ubuntu2404 kernel:   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.053921] ubuntu2404 kernel:   node   0: [mem 0x0000000000100000-0x00000000bffd9fff]
+[    0.054135] ubuntu2404 kernel: Initmem setup node 0 [mem 0x0000000000001000-0x00000000bffd9fff]
+[    0.055222] ubuntu2404 kernel: On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.055497] ubuntu2404 kernel: On node 0, zone DMA: 97 pages in unavailable ranges
+[    0.072051] ubuntu2404 kernel: On node 0, zone DMA32: 38 pages in unavailable ranges
+[    0.072932] ubuntu2404 kernel: ACPI: PM-Timer IO Port: 0x608
+[    0.073548] ubuntu2404 kernel: ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.074063] ubuntu2404 kernel: IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.074184] ubuntu2404 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.074573] ubuntu2404 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+[    0.074637] ubuntu2404 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[    0.074739] ubuntu2404 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+[    0.074753] ubuntu2404 kernel: ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+[    0.074980] ubuntu2404 kernel: ACPI: Using ACPI (MADT) for SMP configuration information
+[    0.075028] ubuntu2404 kernel: ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.075319] ubuntu2404 kernel: smpboot: Allowing 2 CPUs, 0 hotplug CPUs
+[    0.076128] ubuntu2404 kernel: PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.076176] ubuntu2404 kernel: PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+[    0.076314] ubuntu2404 kernel: [mem 0xc0000000-0xfffbffff] available for PCI devices
+[    0.076383] ubuntu2404 kernel: Booting paravirtualized kernel on bare hardware
+[    0.076705] ubuntu2404 kernel: clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.077360] ubuntu2404 kernel: setup_percpu: NR_CPUS:8192 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+[    0.112221] ubuntu2404 kernel: percpu: Embedded 86 pages/cpu s229376 r8192 d114688 u1048576
+[    0.112829] ubuntu2404 kernel: pcpu-alloc: s229376 r8192 d114688 u1048576 alloc=1*2097152
+[    0.112933] ubuntu2404 kernel: pcpu-alloc: [0] 0 1 
+[    0.115612] ubuntu2404 kernel: Kernel command line: BOOT_IMAGE=/vmlinuz-6.8.0-155-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+[    0.117266] ubuntu2404 kernel: random: crng init done
+[    0.118544] ubuntu2404 kernel: Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.119195] ubuntu2404 kernel: Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.124860] ubuntu2404 kernel: Fallback order for Node 0: 0 
+[    0.125317] ubuntu2404 kernel: Built 1 zonelists, mobility grouping on.  Total pages: 773850
+[    0.125353] ubuntu2404 kernel: Policy zone: DMA32
+[    0.125966] ubuntu2404 kernel: mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.147228] ubuntu2404 kernel: Memory: 3003776K/3145184K available (22528K kernel code, 4444K rwdata, 14472K rodata, 4948K init, 4756K bss, 141204K reserved, 0K cma-reserved)
+[    0.161837] ubuntu2404 kernel: SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.208369] ubuntu2404 kernel: ftrace: allocating 57898 entries in 228 pages
+[    0.208842] ubuntu2404 kernel: ftrace: allocated 228 pages with 4 groups
+[    0.219346] ubuntu2404 kernel: Dynamic Preempt: voluntary
+[    0.223397] ubuntu2404 kernel: rcu: Preemptible hierarchical RCU implementation.
+[    0.223478] ubuntu2404 kernel: rcu:         RCU restricting CPUs from NR_CPUS=8192 to nr_cpu_ids=2.
+[    0.223594] ubuntu2404 kernel:         Trampoline variant of Tasks RCU enabled.
+[    0.223604] ubuntu2404 kernel:         Rude variant of Tasks RCU enabled.
+[    0.223612] ubuntu2404 kernel:         Tracing variant of Tasks RCU enabled.
+[    0.223717] ubuntu2404 kernel: rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.223743] ubuntu2404 kernel: rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.225098] ubuntu2404 kernel: RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.225136] ubuntu2404 kernel: RCU Tasks Rude: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.225151] ubuntu2404 kernel: RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.245223] ubuntu2404 kernel: NR_IRQS: 524544, nr_irqs: 440, preallocated irqs: 16
+[    0.255498] ubuntu2404 kernel: rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.263530] ubuntu2404 kernel: Console: colour VGA+ 80x25
+[    0.263880] ubuntu2404 kernel: printk: legacy console [tty1] enabled
+[    0.271011] ubuntu2404 kernel: printk: legacy console [ttyS0] enabled
+[    0.278498] ubuntu2404 kernel: ACPI: Core revision 20230628
+[    0.284601] ubuntu2404 kernel: clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+[    0.290523] ubuntu2404 kernel: APIC: Switch to symmetric I/O mode setup
+[    0.295452] ubuntu2404 kernel: ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.301162] ubuntu2404 kernel: tsc: Marking TSC unstable due to TSCs unsynchronized
+[    0.301686] ubuntu2404 kernel: Calibrating delay loop (skipped), value calculated using timer frequency.. 4599.97 BogoMIPS (lpj=2299989)
+[    0.304361] ubuntu2404 kernel: x86/cpu: User Mode Instruction Prevention (UMIP) activated
+[    0.315920] ubuntu2404 kernel: Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+[    0.316317] ubuntu2404 kernel: Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+[    0.317603] ubuntu2404 kernel: Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.318264] ubuntu2404 kernel: Spectre V2 : Mitigation: Retpolines
+[    0.318395] ubuntu2404 kernel: Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+[    0.318736] ubuntu2404 kernel: Speculative Store Bypass: Vulnerable
+[    0.324670] ubuntu2404 kernel: x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+[    0.328460] ubuntu2404 kernel: x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+[    0.328640] ubuntu2404 kernel: x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+[    0.328755] ubuntu2404 kernel: x86/fpu: Supporting XSAVE feature 0x008: 'MPX bounds registers'
+[    0.328876] ubuntu2404 kernel: x86/fpu: Supporting XSAVE feature 0x010: 'MPX CSR'
+[    0.329066] ubuntu2404 kernel: x86/fpu: Supporting XSAVE feature 0x200: 'Protection Keys User registers'
+[    0.329351] ubuntu2404 kernel: x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+[    0.329593] ubuntu2404 kernel: x86/fpu: xstate_offset[3]:  960, xstate_sizes[3]:   64
+[    0.329705] ubuntu2404 kernel: x86/fpu: xstate_offset[4]: 1024, xstate_sizes[4]:   64
+[    0.329816] ubuntu2404 kernel: x86/fpu: xstate_offset[9]: 2688, xstate_sizes[9]:    8
+[    0.329934] ubuntu2404 kernel: x86/fpu: Enabled xstate features 0x21f, context size is 2696 bytes, using 'standard' format.
+[    0.481160] ubuntu2404 kernel: Freeing SMP alternatives memory: 48K
+[    0.482608] ubuntu2404 kernel: pid_max: default: 32768 minimum: 301
+[    0.491074] ubuntu2404 kernel: LSM: initializing lsm=lockdown,capability,landlock,yama,apparmor,integrity
+[    0.492585] ubuntu2404 kernel: landlock: Up and running.
+[    0.492769] ubuntu2404 kernel: Yama: becoming mindful.
+[    0.500061] ubuntu2404 kernel: AppArmor: AppArmor initialized
+[    0.507172] ubuntu2404 kernel: Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.507668] ubuntu2404 kernel: Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.644441] ubuntu2404 kernel: smpboot: CPU0: AMD QEMU TCG CPU version 2.5+ (family: 0x6, model: 0x6, stepping: 0x3)
+[    0.655811] ubuntu2404 kernel: Performance Events: PMU not available due to virtualization, using software events only.
+[    0.657170] ubuntu2404 kernel: signal: max sigframe size: 3632
+[    0.659070] ubuntu2404 kernel: rcu: Hierarchical SRCU implementation.
+[    0.659239] ubuntu2404 kernel: rcu:         Max phase no-delay instances is 400.
+[    0.668761] ubuntu2404 kernel: NMI watchdog: Perf NMI watchdog permanently disabled
+[    0.672923] ubuntu2404 kernel: smp: Bringing up secondary CPUs ...
+[    0.679877] ubuntu2404 kernel: smpboot: x86: Booting SMP configuration:
+[    0.680046] ubuntu2404 kernel: .... node  #0, CPUs:      #1
+[    0.761970] ubuntu2404 kernel: smp: Brought up 1 node, 2 CPUs
+[    0.762608] ubuntu2404 kernel: smpboot: Max logical packages: 1
+[    0.762800] ubuntu2404 kernel: smpboot: Total of 2 processors activated (9207.48 BogoMIPS)
+[    0.785824] ubuntu2404 kernel: devtmpfs: initialized
+[    0.789526] ubuntu2404 kernel: x86/mm: Memory block size: 128MB
+[    0.801692] ubuntu2404 kernel: clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.802545] ubuntu2404 kernel: futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.806385] ubuntu2404 kernel: pinctrl core: initialized pinctrl subsystem
+[    0.814464] ubuntu2404 kernel: PM: RTC time: 02:55:11, date: 2027-01-01
+[    0.831093] ubuntu2404 kernel: NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.836079] ubuntu2404 kernel: DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[    0.837505] ubuntu2404 kernel: DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.844036] ubuntu2404 kernel: DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.844546] ubuntu2404 kernel: audit: initializing netlink subsys (disabled)
+[    0.846746] ubuntu2404 kernel: audit: type=2000 audit(1798772110.557:1): state=initialized audit_enabled=0 res=1
+[    0.852663] ubuntu2404 kernel: thermal_sys: Registered thermal governor 'fair_share'
+[    0.852722] ubuntu2404 kernel: thermal_sys: Registered thermal governor 'bang_bang'
+[    0.852883] ubuntu2404 kernel: thermal_sys: Registered thermal governor 'step_wise'
+[    0.852977] ubuntu2404 kernel: thermal_sys: Registered thermal governor 'user_space'
+[    0.853067] ubuntu2404 kernel: thermal_sys: Registered thermal governor 'power_allocator'
+[    0.854865] ubuntu2404 kernel: cpuidle: using governor ladder
+[    0.855008] ubuntu2404 kernel: cpuidle: using governor menu
+[    0.857530] ubuntu2404 kernel: acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+[    0.860837] ubuntu2404 kernel: PCI: Using configuration type 1 for base access
+[    0.861816] ubuntu2404 kernel: mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.861959] ubuntu2404 kernel: mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.862064] ubuntu2404 kernel: mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.862158] ubuntu2404 kernel: mtrr: probably your BIOS does not setup all CPUs.
+[    0.862244] ubuntu2404 kernel: mtrr: corrected configuration.
+[    0.865287] ubuntu2404 kernel: kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[    0.901809] ubuntu2404 kernel: HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.902137] ubuntu2404 kernel: HugeTLB: 16380 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.902264] ubuntu2404 kernel: HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.902460] ubuntu2404 kernel: HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.919872] ubuntu2404 kernel: ACPI: Added _OSI(Module Device)
+[    0.920114] ubuntu2404 kernel: ACPI: Added _OSI(Processor Device)
+[    0.920214] ubuntu2404 kernel: ACPI: Added _OSI(Processor Aggregator Device)
+[    0.939782] ubuntu2404 kernel: ACPI: 1 ACPI AML tables successfully acquired and loaded
+[    0.957350] ubuntu2404 kernel: ACPI: _OSC evaluation for CPUs failed, trying _PDC
+[    0.959792] ubuntu2404 kernel: ACPI: Interpreter enabled
+[    0.961167] ubuntu2404 kernel: ACPI: PM: (supports S0 S3 S4 S5)
+[    0.961381] ubuntu2404 kernel: ACPI: Using IOAPIC for interrupt routing
+[    0.962974] ubuntu2404 kernel: PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    0.963291] ubuntu2404 kernel: PCI: Using E820 reservations for host bridge windows
+[    0.965308] ubuntu2404 kernel: ACPI: Enabled 2 GPEs in block 00 to 0F
+[    1.006294] ubuntu2404 kernel: ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+[    1.007463] ubuntu2404 kernel: acpi PNP0A03:00: _OSC: OS supports [ASPM ClockPM Segments MSI EDR HPX-Type3]
+[    1.007849] ubuntu2404 kernel: acpi PNP0A03:00: _OSC: not requesting OS control; OS requires [ExtendedConfig ASPM ClockPM MSI]
+[    1.008877] ubuntu2404 kernel: acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.015809] ubuntu2404 kernel: acpiphp: Slot [3] registered
+[    1.016065] ubuntu2404 kernel: acpiphp: Slot [4] registered
+[    1.016477] ubuntu2404 kernel: acpiphp: Slot [5] registered
+[    1.016642] ubuntu2404 kernel: acpiphp: Slot [6] registered
+[    1.016801] ubuntu2404 kernel: acpiphp: Slot [7] registered
+[    1.016941] ubuntu2404 kernel: acpiphp: Slot [8] registered
+[    1.017074] ubuntu2404 kernel: acpiphp: Slot [9] registered
+[    1.017348] ubuntu2404 kernel: acpiphp: Slot [10] registered
+[    1.017533] ubuntu2404 kernel: acpiphp: Slot [11] registered
+[    1.017676] ubuntu2404 kernel: acpiphp: Slot [12] registered
+[    1.017812] ubuntu2404 kernel: acpiphp: Slot [13] registered
+[    1.017947] ubuntu2404 kernel: acpiphp: Slot [14] registered
+[    1.018086] ubuntu2404 kernel: acpiphp: Slot [15] registered
+[    1.018303] ubuntu2404 kernel: acpiphp: Slot [16] registered
+[    1.018542] ubuntu2404 kernel: acpiphp: Slot [17] registered
+[    1.018690] ubuntu2404 kernel: acpiphp: Slot [18] registered
+[    1.018852] ubuntu2404 kernel: acpiphp: Slot [19] registered
+[    1.019045] ubuntu2404 kernel: acpiphp: Slot [20] registered
+[    1.019326] ubuntu2404 kernel: acpiphp: Slot [21] registered
+[    1.019534] ubuntu2404 kernel: acpiphp: Slot [22] registered
+[    1.019678] ubuntu2404 kernel: acpiphp: Slot [23] registered
+[    1.019864] ubuntu2404 kernel: acpiphp: Slot [24] registered
+[    1.020006] ubuntu2404 kernel: acpiphp: Slot [25] registered
+[    1.020158] ubuntu2404 kernel: acpiphp: Slot [26] registered
+[    1.020374] ubuntu2404 kernel: acpiphp: Slot [27] registered
+[    1.020568] ubuntu2404 kernel: acpiphp: Slot [28] registered
+[    1.020706] ubuntu2404 kernel: acpiphp: Slot [29] registered
+[    1.020844] ubuntu2404 kernel: acpiphp: Slot [30] registered
+[    1.020997] ubuntu2404 kernel: acpiphp: Slot [31] registered
+[    1.021493] ubuntu2404 kernel: PCI host bridge to bus 0000:00
+[    1.021743] ubuntu2404 kernel: pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+[    1.021960] ubuntu2404 kernel: pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+[    1.022062] ubuntu2404 kernel: pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+[    1.022336] ubuntu2404 kernel: pci_bus 0000:00: root bus resource [mem 0xc0000000-0xfebfffff window]
+[    1.022457] ubuntu2404 kernel: pci_bus 0000:00: root bus resource [mem 0x100000000-0x17fffffff window]
+[    1.022728] ubuntu2404 kernel: pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.024601] ubuntu2404 kernel: pci 0000:00:00.0: [8086:1237] type 00 class 0x060000 conventional PCI endpoint
+[    1.029830] ubuntu2404 kernel: pci 0000:00:01.0: [8086:7000] type 00 class 0x060100 conventional PCI endpoint
+[    1.030795] ubuntu2404 kernel: pci 0000:00:01.1: [8086:7010] type 00 class 0x010180 conventional PCI endpoint
+[    1.031919] ubuntu2404 kernel: pci 0000:00:01.1: BAR 4 [io  0xc120-0xc12f]
+[    1.032291] ubuntu2404 kernel: pci 0000:00:01.1: BAR 0 [io  0x01f0-0x01f7]: legacy IDE quirk
+[    1.032484] ubuntu2404 kernel: pci 0000:00:01.1: BAR 1 [io  0x03f6]: legacy IDE quirk
+[    1.032621] ubuntu2404 kernel: pci 0000:00:01.1: BAR 2 [io  0x0170-0x0177]: legacy IDE quirk
+[    1.032732] ubuntu2404 kernel: pci 0000:00:01.1: BAR 3 [io  0x0376]: legacy IDE quirk
+[    1.033777] ubuntu2404 kernel: pci 0000:00:01.3: [8086:7113] type 00 class 0x068000 conventional PCI endpoint
+[    1.034460] ubuntu2404 kernel: pci 0000:00:01.3: quirk: [io  0x0600-0x063f] claimed by PIIX4 ACPI
+[    1.034665] ubuntu2404 kernel: pci 0000:00:01.3: quirk: [io  0x0700-0x070f] claimed by PIIX4 SMB
+[    1.035524] ubuntu2404 kernel: pci 0000:00:02.0: [1234:1111] type 00 class 0x030000 conventional PCI endpoint
+[    1.036441] ubuntu2404 kernel: pci 0000:00:02.0: BAR 0 [mem 0xfd000000-0xfdffffff pref]
+[    1.036623] ubuntu2404 kernel: pci 0000:00:02.0: BAR 2 [mem 0xfeb90000-0xfeb90fff]
+[    1.036790] ubuntu2404 kernel: pci 0000:00:02.0: ROM [mem 0xfeb80000-0xfeb8ffff pref]
+[    1.037627] ubuntu2404 kernel: pci 0000:00:02.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+[    1.038710] ubuntu2404 kernel: pci 0000:00:03.0: [1af4:1000] type 00 class 0x020000 conventional PCI endpoint
+[    1.039898] ubuntu2404 kernel: pci 0000:00:03.0: BAR 0 [io  0xc100-0xc11f]
+[    1.040218] ubuntu2404 kernel: pci 0000:00:03.0: BAR 4 [mem 0xfe000000-0xfe003fff 64bit pref]
+[    1.040520] ubuntu2404 kernel: pci 0000:00:03.0: ROM [mem 0xfeb00000-0xfeb7ffff pref]
+[    1.049857] ubuntu2404 kernel: pci 0000:00:04.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    1.050479] ubuntu2404 kernel: pci 0000:00:04.0: BAR 0 [io  0xc000-0xc07f]
+[    1.050667] ubuntu2404 kernel: pci 0000:00:04.0: BAR 1 [mem 0xfeb91000-0xfeb91fff]
+[    1.051504] ubuntu2404 kernel: pci 0000:00:04.0: BAR 4 [mem 0xfe004000-0xfe007fff 64bit pref]
+[    1.058197] ubuntu2404 kernel: pci 0000:00:05.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    1.059480] ubuntu2404 kernel: pci 0000:00:05.0: BAR 0 [io  0xc080-0xc0ff]
+[    1.059638] ubuntu2404 kernel: pci 0000:00:05.0: BAR 1 [mem 0xfeb92000-0xfeb92fff]
+[    1.059739] ubuntu2404 kernel: pci 0000:00:05.0: BAR 4 [mem 0xfe008000-0xfe00bfff 64bit pref]
+[    1.071911] ubuntu2404 kernel: ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+[    1.073080] ubuntu2404 kernel: ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+[    1.073987] ubuntu2404 kernel: ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+[    1.074896] ubuntu2404 kernel: ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+[    1.075391] ubuntu2404 kernel: ACPI: PCI: Interrupt link LNKS configured for IRQ 9
+[    1.081616] ubuntu2404 kernel: iommu: Default domain type: Translated
+[    1.081647] ubuntu2404 kernel: iommu: DMA domain TLB invalidation policy: lazy mode
+[    1.086040] ubuntu2404 kernel: SCSI subsystem initialized
+[    1.088059] ubuntu2404 kernel: libata version 3.00 loaded.
+[    1.089559] ubuntu2404 kernel: ACPI: bus type USB registered
+[    1.090074] ubuntu2404 kernel: usbcore: registered new interface driver usbfs
+[    1.090636] ubuntu2404 kernel: usbcore: registered new interface driver hub
+[    1.091001] ubuntu2404 kernel: usbcore: registered new device driver usb
+[    1.091800] ubuntu2404 kernel: pps_core: LinuxPPS API ver. 1 registered
+[    1.091929] ubuntu2404 kernel: pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.092224] ubuntu2404 kernel: PTP clock support registered
+[    1.093801] ubuntu2404 kernel: EDAC MC: Ver: 3.0.0
+[    1.107641] ubuntu2404 kernel: NetLabel: Initializing
+[    1.107800] ubuntu2404 kernel: NetLabel:  domain hash size = 128
+[    1.107885] ubuntu2404 kernel: NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    1.108921] ubuntu2404 kernel: NetLabel:  unlabeled traffic allowed by default
+[    1.113781] ubuntu2404 kernel: mctp: management component transport protocol core
+[    1.113935] ubuntu2404 kernel: NET: Registered PF_MCTP protocol family
+[    1.114506] ubuntu2404 kernel: PCI: Using ACPI for IRQ routing
+[    1.114723] ubuntu2404 kernel: PCI: pci_cache_line_size set to 64 bytes
+[    1.115123] ubuntu2404 kernel: e820: reserve RAM buffer [mem 0x0009fc00-0x0009ffff]
+[    1.115285] ubuntu2404 kernel: e820: reserve RAM buffer [mem 0xbffda000-0xbfffffff]
+[    1.116828] ubuntu2404 kernel: pci 0000:00:02.0: vgaarb: setting as boot VGA device
+[    1.117066] ubuntu2404 kernel: pci 0000:00:02.0: vgaarb: bridge control possible
+[    1.117221] ubuntu2404 kernel: pci 0000:00:02.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+[    1.117490] ubuntu2404 kernel: vgaarb: loaded
+[    1.118537] ubuntu2404 kernel: hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+[    1.118943] ubuntu2404 kernel: hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+[    1.127240] ubuntu2404 kernel: clocksource: Switched to clocksource hpet
+[    1.136768] ubuntu2404 kernel: VFS: Disk quotas dquot_6.6.0
+[    1.137271] ubuntu2404 kernel: VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    1.144690] ubuntu2404 kernel: AppArmor: AppArmor Filesystem Enabled
+[    1.145339] ubuntu2404 kernel: pnp: PnP ACPI init
+[    1.148680] ubuntu2404 kernel: pnp 00:02: [dma 2]
+[    1.151372] ubuntu2404 kernel: pnp: PnP ACPI: found 6 devices
+[    1.189300] ubuntu2404 kernel: clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[    1.190866] ubuntu2404 kernel: NET: Registered PF_INET protocol family
+[    1.193094] ubuntu2404 kernel: IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    1.271725] ubuntu2404 kernel: tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    1.272558] ubuntu2404 kernel: Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    1.273162] ubuntu2404 kernel: TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    1.275014] ubuntu2404 kernel: TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+[    1.275690] ubuntu2404 kernel: TCP: Hash tables configured (established 32768 bind 32768)
+[    1.278101] ubuntu2404 kernel: MPTCP token hash table entries: 4096 (order: 5, 98304 bytes, linear)
+[    1.278854] ubuntu2404 kernel: UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    1.279391] ubuntu2404 kernel: UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    1.281228] ubuntu2404 kernel: NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    1.281863] ubuntu2404 kernel: NET: Registered PF_XDP protocol family
+[    1.283025] ubuntu2404 kernel: pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+[    1.283236] ubuntu2404 kernel: pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+[    1.284328] ubuntu2404 kernel: pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+[    1.284544] ubuntu2404 kernel: pci_bus 0000:00: resource 7 [mem 0xc0000000-0xfebfffff window]
+[    1.284663] ubuntu2404 kernel: pci_bus 0000:00: resource 8 [mem 0x100000000-0x17fffffff window]
+[    1.285354] ubuntu2404 kernel: pci 0000:00:01.0: PIIX3: Enabling Passive Release
+[    1.285695] ubuntu2404 kernel: pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+[    1.285893] ubuntu2404 kernel: PCI: CLS 0 bytes, default 64
+[    1.292068] ubuntu2404 kernel: Trying to unpack rootfs image as initramfs...
+[    1.293977] ubuntu2404 kernel: Initialise system trusted keyrings
+[    1.297365] ubuntu2404 kernel: Key type blacklist registered
+[    1.299850] ubuntu2404 kernel: workingset: timestamp_bits=36 max_order=20 bucket_order=0
+[    1.300125] ubuntu2404 kernel: zbud: loaded
+[    1.304392] ubuntu2404 kernel: squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    1.306959] ubuntu2404 kernel: fuse: init (API version 7.39)
+[    1.311799] ubuntu2404 kernel: integrity: Platform Keyring initialized
+[    1.312331] ubuntu2404 kernel: integrity: Machine keyring initialized
+[    1.369210] ubuntu2404 kernel: Key type asymmetric registered
+[    1.369834] ubuntu2404 kernel: Asymmetric key parser 'x509' registered
+[    1.370736] ubuntu2404 kernel: Block layer SCSI generic (bsg) driver version 0.4 loaded (major 243)
+[    1.373335] ubuntu2404 kernel: io scheduler mq-deadline registered
+[    1.376975] ubuntu2404 kernel: shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+[    1.382377] ubuntu2404 kernel: input: Power Button as /devices/LNXSYSTM:00/LNXPWRBN:00/input/input0
+[    1.386987] ubuntu2404 kernel: ACPI: button: Power Button [PWRF]
+[    1.560482] ubuntu2404 kernel: ACPI: \_SB_.LNKC: Enabled at IRQ 11
+[    1.734278] ubuntu2404 kernel: ACPI: \_SB_.LNKD: Enabled at IRQ 10
+[    1.926981] ubuntu2404 kernel: ACPI: \_SB_.LNKA: Enabled at IRQ 10
+[    1.930385] ubuntu2404 kernel: Serial: 8250/16550 driver, 32 ports, IRQ sharing enabled
+[    1.956302] ubuntu2404 kernel: 00:04: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[    1.986758] ubuntu2404 kernel: Linux agpgart interface v0.103
+[    2.023026] ubuntu2404 kernel: loop: module loaded
+[    2.024471] ubuntu2404 kernel: virtio_blk virtio1: 2/0/0 default/read/poll queues
+[    2.034580] ubuntu2404 kernel: virtio_blk virtio1: [vda] 25165824 512-byte logical blocks (12.9 GB/12.0 GiB)
+[    2.054975] ubuntu2404 kernel:  vda: vda1 vda14 vda15 vda16
+[    2.061225] ubuntu2404 kernel: virtio_blk virtio2: 2/0/0 default/read/poll queues
+[    2.064452] ubuntu2404 kernel: virtio_blk virtio2: [vdb] 732 512-byte logical blocks (375 kB/366 KiB)
+[    2.073352] ubuntu2404 kernel: ata_piix 0000:00:01.1: version 2.13
+[    2.083649] ubuntu2404 kernel: scsi host0: ata_piix
+[    2.087622] ubuntu2404 kernel: scsi host1: ata_piix
+[    2.088309] ubuntu2404 kernel: ata1: PATA max MWDMA2 cmd 0x1f0 ctl 0x3f6 bmdma 0xc120 irq 14 lpm-pol 0
+[    2.088784] ubuntu2404 kernel: ata2: PATA max MWDMA2 cmd 0x170 ctl 0x376 bmdma 0xc128 irq 15 lpm-pol 0
+[    2.090068] ubuntu2404 kernel: ACPI: bus type drm_connector registered
+[    2.096810] ubuntu2404 kernel: tun: Universal TUN/TAP device driver, 1.6
+[    2.106226] ubuntu2404 kernel: PPP generic driver version 2.4.2
+[    2.110195] ubuntu2404 kernel: i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+[    2.114791] ubuntu2404 kernel: serio: i8042 KBD port at 0x60,0x64 irq 1
+[    2.115257] ubuntu2404 kernel: serio: i8042 AUX port at 0x60,0x64 irq 12
+[    2.117699] ubuntu2404 kernel: mousedev: PS/2 mouse device common for all mice
+[    2.121331] ubuntu2404 kernel: rtc_cmos 00:05: RTC can wake from S4
+[    2.124572] ubuntu2404 kernel: input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+[    2.128964] ubuntu2404 kernel: rtc_cmos 00:05: registered as rtc0
+[    2.129875] ubuntu2404 kernel: rtc_cmos 00:05: setting system clock to 2027-01-01T02:55:12 UTC (1798772112)
+[    2.132047] ubuntu2404 kernel: rtc_cmos 00:05: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+[    2.132650] ubuntu2404 kernel: i2c_dev: i2c /dev entries driver
+[    2.133322] ubuntu2404 kernel: device-mapper: core: CONFIG_IMA_DISABLE_HTABLE is disabled. Duplicate IMA measurements will not be recorded in the IMA log.
+[    2.134069] ubuntu2404 kernel: device-mapper: uevent: version 1.0.3
+[    2.135330] ubuntu2404 kernel: device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@redhat.com
+[    2.135483] ubuntu2404 kernel: amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+[    2.137189] ubuntu2404 kernel: ledtrig-cpu: registered to indicate activity on CPUs
+[    2.139611] ubuntu2404 kernel: drop_monitor: Initializing network drop monitor service
+[    2.141709] ubuntu2404 kernel: NET: Registered PF_INET6 protocol family
+[    2.187233] ubuntu2404 kernel: Freeing initrd memory: 30020K
+[    2.259699] ubuntu2404 kernel: ata2: found unknown device (class 0)
+[    2.265206] ubuntu2404 kernel: ata2.00: ATAPI: QEMU DVD-ROM, 2.5+, max UDMA/100
+[    2.277578] ubuntu2404 kernel: scsi 1:0:0:0: CD-ROM            QEMU     QEMU DVD-ROM     2.5+ PQ: 0 ANSI: 5
+[    2.333587] ubuntu2404 kernel: sr 1:0:0:0: [sr0] scsi3-mmc drive: 4x/4x cd/rw xa/form2 tray
+[    2.352033] ubuntu2404 kernel: cdrom: Uniform CD-ROM driver Revision: 3.20
+[    2.362132] ubuntu2404 kernel: sr 1:0:0:0: Attached scsi CD-ROM sr0
+[    2.363389] ubuntu2404 kernel: sr 1:0:0:0: Attached scsi generic sg0 type 5
+[    2.513762] ubuntu2404 kernel: Segment Routing with IPv6
+[    2.514375] ubuntu2404 kernel: In-situ OAM (IOAM) with IPv6
+[    2.515801] ubuntu2404 kernel: NET: Registered PF_PACKET protocol family
+[    2.517192] ubuntu2404 kernel: Key type dns_resolver registered
+[    2.522214] ubuntu2404 kernel: IPI shorthand broadcast: enabled
+[    2.541311] ubuntu2404 kernel: registered taskstats version 1
+[    2.545846] ubuntu2404 kernel: Loading compiled-in X.509 certificates
+[    2.561403] ubuntu2404 kernel: Loaded X.509 cert 'Build time autogenerated kernel key: 7afde7bec38d97504b60cd7e9789068c6883d614'
+[    2.564949] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Live Patch Signing 2025 Kmod: d541cef61dc7e793b7eb7e899970a2eef0b5dc8c'
+[    2.567858] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Live Patch Signing: 14df34d1a87cf37625abec039ef2bf521249b969'
+[    2.570765] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Kernel Module Signing 2025 Kmod: 4627603d2357a2a3f81006370894c221175893e9'
+[    2.573870] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Kernel Module Signing: 88f752e560a1e0737e31163a466ad7b70a850c19'
+[    2.574267] ubuntu2404 kernel: blacklist: Loading compiled-in revocation X.509 certificates
+[    2.576338] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing: 61482aa2830d0ab2ad5af10b7250da9033ddcef0'
+[    2.576832] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2017): 242ade75ac4a15e50d50c84b0d45ff3eae707a03'
+[    2.577085] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (ESM 2018): 365188c1d374d6b07c3c8f240f8ef722433d6a8b'
+[    2.577382] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2019): c0746fd6c5da3ae827864651ad66ae47fe24b3e8'
+[    2.577850] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v1): a8d54bbb3825cfb94fa13c9f8a594a195c107b8d'
+[    2.578106] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v2): 4cf046892d6fd3c9a5b03f98d845f90851dc6a8c'
+[    2.578395] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (2021 v3): 100437bb6de6e469b581e61cd66bce3ef4ed53af'
+[    2.578907] ubuntu2404 kernel: Loaded X.509 cert 'Canonical Ltd. Secure Boot Signing (Ubuntu Core 2019): c1d57b8f6b743f23ee41f4f7ee292f06eecadfb9'
+[    2.604331] ubuntu2404 kernel: Key type .fscrypt registered
+[    2.604708] ubuntu2404 kernel: Key type fscrypt-provisioning registered
+[    2.939745] ubuntu2404 kernel: cryptd: max_cpu_qlen set to 1000
+[    3.026848] ubuntu2404 kernel: AVX2 version of gcm_enc/dec engaged.
+[    3.028641] ubuntu2404 kernel: AES CTR mode by8 optimization enabled
+[    3.438976] ubuntu2404 kernel: Key type encrypted registered
+[    3.439336] ubuntu2404 kernel: AppArmor: AppArmor sha256 policy hashing enabled
+[    3.440114] ubuntu2404 kernel: ima: No TPM chip found, activating TPM-bypass!
+[    3.440409] ubuntu2404 kernel: Loading compiled-in module X.509 certificates
+[    3.442174] ubuntu2404 kernel: Loaded X.509 cert 'Build time autogenerated kernel key: 7afde7bec38d97504b60cd7e9789068c6883d614'
+[    3.442494] ubuntu2404 kernel: ima: Allocated hash algorithm: sha256
+[    3.445263] ubuntu2404 kernel: ima: No architecture policies found
+[    3.446090] ubuntu2404 kernel: evm: Initialising EVM extended attributes:
+[    3.446284] ubuntu2404 kernel: evm: security.selinux
+[    3.446373] ubuntu2404 kernel: evm: security.SMACK64
+[    3.446585] ubuntu2404 kernel: evm: security.SMACK64EXEC
+[    3.446699] ubuntu2404 kernel: evm: security.SMACK64TRANSMUTE
+[    3.446772] ubuntu2404 kernel: evm: security.SMACK64MMAP
+[    3.446837] ubuntu2404 kernel: evm: security.apparmor
+[    3.446896] ubuntu2404 kernel: evm: security.ima
+[    3.446951] ubuntu2404 kernel: evm: security.capability
+[    3.447024] ubuntu2404 kernel: evm: HMAC attrs: 0x1
+[    3.450594] ubuntu2404 kernel: PM:   Magic number: 11:143:914
+[    3.450868] ubuntu2404 kernel: port serial8250:0.8: hash matches
+[    3.512754] ubuntu2404 kernel: RAS: Correctable Errors collector initialized.
+[    3.514918] ubuntu2404 kernel: Unstable clock detected, switching default tracing clock to "global"
+                                  If you want to keep using the local clock, then add:
+                                    "trace_clock=local"
+                                  on the kernel command line
+[    3.516313] ubuntu2404 kernel: clk: Disabling unused clocks
+[    3.575661] ubuntu2404 kernel: Freeing unused decrypted memory: 2028K
+[    3.661587] ubuntu2404 kernel: Freeing unused kernel image (initmem) memory: 4948K
+[    3.662029] ubuntu2404 kernel: Write protecting the kernel read-only data: 38912k
+[    3.665237] ubuntu2404 kernel: Freeing unused kernel image (rodata/data gap) memory: 1912K
+[    3.807216] ubuntu2404 kernel: x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[    3.807878] ubuntu2404 kernel: Run /init as init process
+[    3.808030] ubuntu2404 kernel:   with arguments:
+[    3.808070] ubuntu2404 kernel:     /init
+[    3.808090] ubuntu2404 kernel:   with environment:
+[    3.808106] ubuntu2404 kernel:     HOME=/
+[    3.808122] ubuntu2404 kernel:     TERM=linux
+[    5.644728] ubuntu2404 kernel: Floppy drive(s): fd0 is 2.88M AMI BIOS
+[    5.667947] ubuntu2404 kernel: FDC 0 is a S82078B
+[    5.789910] ubuntu2404 kernel: virtio_net virtio0 ens3: renamed from eth0
+[    6.789237] ubuntu2404 kernel: input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
+[    9.066506] ubuntu2404 kernel: raid6: avx2x4   gen()  3177 MB/s
+[    9.083456] ubuntu2404 kernel: raid6: avx2x2   gen()  3265 MB/s
+[    9.100469] ubuntu2404 kernel: raid6: avx2x1   gen()  3079 MB/s
+[    9.100643] ubuntu2404 kernel: raid6: using algorithm avx2x2 gen() 3265 MB/s
+[    9.117505] ubuntu2404 kernel: raid6: .... xor() 1831 MB/s, rmw enabled
+[    9.117792] ubuntu2404 kernel: raid6: using avx2x2 recovery algorithm
+[    9.127366] ubuntu2404 kernel: xor: automatically using best checksumming function   avx       
+[    9.134920] ubuntu2404 kernel: async_tx: api initialized (async)
+[   10.697347] ubuntu2404 kernel: Btrfs loaded, zoned=yes, fsverity=yes
+[   10.874667] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   10.875055] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   11.446134] ubuntu2404 kernel: EXT4-fs (vda1): mounted filesystem 49f4dbbd-3903-43fd-a853-f3182dc12f52 ro with ordered data mode. Quota mode: none.
+[   13.165036] ubuntu2404 systemd[1]: Inserted module 'autofs4'
+[   13.422310] ubuntu2404 systemd[1]: systemd 255.4-1ubuntu8.19 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+[   13.423740] ubuntu2404 systemd[1]: Detected virtualization qemu.
+[   13.424398] ubuntu2404 systemd[1]: Detected architecture x86-64.
+[   13.436780] ubuntu2404 systemd[1]: Hostname set to <ubuntu2404>.
+[   15.518721] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   15.519058] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   16.856502] ubuntu2404 systemd[1]: Queued start job for default target graphical.target.
+[   16.977077] ubuntu2404 systemd[1]: Created slice system-modprobe.slice - Slice /system/modprobe.
+[   16.985566] ubuntu2404 systemd[1]: Created slice system-serial\x2dgetty.slice - Slice /system/serial-getty.
+[   16.990843] ubuntu2404 systemd[1]: Created slice system-systemd\x2dfsck.slice - Slice /system/systemd-fsck.
+[   16.994979] ubuntu2404 systemd[1]: Created slice user.slice - User and Session Slice.
+[   16.998229] ubuntu2404 systemd[1]: Started systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+[   17.005794] ubuntu2404 systemd[1]: Set up automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+[   17.007863] ubuntu2404 systemd[1]: Expecting device dev-disk-by\x2dlabel-BOOT.device - /dev/disk/by-label/BOOT...
+[   17.009189] ubuntu2404 systemd[1]: Expecting device dev-disk-by\x2dlabel-UEFI.device - /dev/disk/by-label/UEFI...
+[   17.010197] ubuntu2404 systemd[1]: Expecting device dev-ttyS0.device - /dev/ttyS0...
+[   17.011634] ubuntu2404 systemd[1]: Reached target integritysetup.target - Local Integrity Protected Volumes.
+[   17.012984] ubuntu2404 systemd[1]: Reached target slices.target - Slice Units.
+[   17.014055] ubuntu2404 systemd[1]: Reached target snapd.mounts-pre.target - Mounting snaps.
+[   17.015197] ubuntu2404 systemd[1]: Reached target snapd.mounts.target - Mounted snaps.
+[   17.016325] ubuntu2404 systemd[1]: Reached target swap.target - Swaps.
+[   17.017373] ubuntu2404 systemd[1]: Reached target veritysetup.target - Local Verity Protected Volumes.
+[   17.021402] ubuntu2404 systemd[1]: Listening on dm-event.socket - Device-mapper event daemon FIFOs.
+[   17.025288] ubuntu2404 systemd[1]: Listening on lvm2-lvmpolld.socket - LVM2 poll daemon socket.
+[   17.028997] ubuntu2404 systemd[1]: Listening on multipathd.socket - multipathd control socket.
+[   17.031678] ubuntu2404 systemd[1]: Listening on syslog.socket - Syslog Socket.
+[   17.033768] ubuntu2404 systemd[1]: Listening on systemd-fsckd.socket - fsck to fsckd communication Socket.
+[   17.035677] ubuntu2404 systemd[1]: Listening on systemd-initctl.socket - initctl Compatibility Named Pipe.
+[   17.038257] ubuntu2404 systemd[1]: Listening on systemd-journald-dev-log.socket - Journal Socket (/dev/log).
+[   17.040880] ubuntu2404 systemd[1]: Listening on systemd-journald.socket - Journal Socket.
+[   17.043472] ubuntu2404 systemd[1]: Listening on systemd-networkd.socket - Network Service Netlink Socket.
+[   17.045431] ubuntu2404 systemd[1]: systemd-pcrextend.socket - TPM2 PCR Extension (Varlink) was skipped because of an unmet condition check (ConditionSecurity=measured-uki).
+[   17.047962] ubuntu2404 systemd[1]: Listening on systemd-udevd-control.socket - udev Control Socket.
+[   17.057105] ubuntu2404 systemd[1]: Listening on systemd-udevd-kernel.socket - udev Kernel Socket.
+[   17.086247] ubuntu2404 systemd[1]: Mounting dev-hugepages.mount - Huge Pages File System...
+[   17.104351] ubuntu2404 systemd[1]: Mounting dev-mqueue.mount - POSIX Message Queue File System...
+[   17.134532] ubuntu2404 systemd[1]: Mounting sys-kernel-debug.mount - Kernel Debug File System...
+[   17.165410] ubuntu2404 systemd[1]: Mounting sys-kernel-tracing.mount - Kernel Trace File System...
+[   17.310945] ubuntu2404 systemd[1]: Starting systemd-journald.service - Journal Service...
+[   17.617110] ubuntu2404 systemd[1]: Starting keyboard-setup.service - Set the console keyboard layout...
+[   17.686839] ubuntu2404 systemd[1]: Starting kmod-static-nodes.service - Create List of Static Device Nodes...
+[   17.767203] ubuntu2404 systemd[1]: Starting lvm2-monitor.service - Monitoring of LVM2 mirrors, snapshots etc. using dmeventd or progress polling...
+[   18.014447] ubuntu2404 systemd-journald[301]: Collecting audit messages is disabled.
+[   18.328224] ubuntu2404 systemd[1]: Starting modprobe@configfs.service - Load Kernel Module configfs...
+[   18.482119] ubuntu2404 systemd[1]: Starting modprobe@dm_mod.service - Load Kernel Module dm_mod...
+[   18.483515] ubuntu2404 systemd-journald[301]: Journal started
+[   18.489210] ubuntu2404 systemd-journald[301]: Runtime Journal (/run/log/journal/07ca4d1ac88944d8b8cf4cacb3f2ca85) is 3.7M, max 29.7M, 26.0M free.
+[   18.698838] ubuntu2404 systemd[1]: Starting modprobe@drm.service - Load Kernel Module drm...
+[   19.616226] ubuntu2404 systemd[1]: Starting modprobe@efi_pstore.service - Load Kernel Module efi_pstore...
+[   19.660749] ubuntu2404 systemd[1]: Starting modprobe@fuse.service - Load Kernel Module fuse...
+[   19.963205] ubuntu2404 systemd[1]: Starting modprobe@loop.service - Load Kernel Module loop...
+[   19.971565] ubuntu2404 systemd[1]: netplan-ovs-cleanup.service - OpenVSwitch configuration for cleanup was skipped because of an unmet condition check (ConditionFileIsExecutable=/usr/bin/ovs-vsctl).
+[   20.199642] ubuntu2404 systemd[1]: Starting systemd-fsck-root.service - File System Check on Root Device...
+[   20.353425] ubuntu2404 systemd[1]: Starting systemd-modules-load.service - Load Kernel Modules...
+[   20.499040] ubuntu2404 systemd[1]: systemd-pcrmachine.service - TPM2 PCR Machine ID Measurement was skipped because of an unmet condition check (ConditionSecurity=measured-uki).
+[   20.501729] ubuntu2404 systemd[1]: systemd-tpm2-setup-early.service - TPM2 SRK Setup (Early) was skipped because of an unmet condition check (ConditionSecurity=measured-uki).
+[   20.569442] ubuntu2404 systemd[1]: Starting systemd-udev-trigger.service - Coldplug All udev Devices...
+[   20.646268] ubuntu2404 systemd[1]: Started systemd-journald.service - Journal Service.
+[   20.669460] ubuntu2404 systemd[1]: Mounted dev-hugepages.mount - Huge Pages File System.
+[   20.690937] ubuntu2404 systemd[1]: Mounted dev-mqueue.mount - POSIX Message Queue File System.
+[   20.705901] ubuntu2404 systemd[1]: Mounted sys-kernel-debug.mount - Kernel Debug File System.
+[   20.718222] ubuntu2404 systemd[1]: Mounted sys-kernel-tracing.mount - Kernel Trace File System.
+[   20.734270] ubuntu2404 systemd[1]: Finished keyboard-setup.service - Set the console keyboard layout.
+[   20.747007] ubuntu2404 systemd[1]: Finished kmod-static-nodes.service - Create List of Static Device Nodes.
+[   20.761282] ubuntu2404 systemd[1]: Finished lvm2-monitor.service - Monitoring of LVM2 mirrors, snapshots etc. using dmeventd or progress polling.
+[   20.780590] ubuntu2404 systemd[1]: modprobe@configfs.service: Deactivated successfully.
+[   20.796337] ubuntu2404 systemd[1]: Finished modprobe@configfs.service - Load Kernel Module configfs.
+[   20.818430] ubuntu2404 systemd[1]: modprobe@dm_mod.service: Deactivated successfully.
+[   20.866498] ubuntu2404 systemd-modules-load[317]: Module 'i2c_dev' is built in
+[   20.897324] ubuntu2404 systemd[1]: Finished modprobe@dm_mod.service - Load Kernel Module dm_mod.
+[   20.907179] ubuntu2404 systemd[1]: modprobe@drm.service: Deactivated successfully.
+[   20.913424] ubuntu2404 systemd[1]: Finished modprobe@drm.service - Load Kernel Module drm.
+[   20.932376] ubuntu2404 systemd[1]: modprobe@efi_pstore.service: Deactivated successfully.
+[   20.938861] ubuntu2404 systemd[1]: Finished modprobe@efi_pstore.service - Load Kernel Module efi_pstore.
+[   20.955331] ubuntu2404 systemd[1]: modprobe@fuse.service: Deactivated successfully.
+[   20.965291] ubuntu2404 systemd[1]: Finished modprobe@fuse.service - Load Kernel Module fuse.
+[   20.978220] ubuntu2404 systemd[1]: modprobe@loop.service: Deactivated successfully.
+[   20.984406] ubuntu2404 systemd[1]: Finished modprobe@loop.service - Load Kernel Module loop.
+[   21.086318] ubuntu2404 systemd-modules-load[317]: Inserted module 'msr'
+[   21.296548] ubuntu2404 systemd-modules-load[317]: Inserted module 'dm_multipath'
+[   21.312316] ubuntu2404 systemd[1]: Finished systemd-modules-load.service - Load Kernel Modules.
+[   21.359364] ubuntu2404 systemd[1]: Mounting sys-fs-fuse-connections.mount - FUSE Control File System...
+[   21.395586] ubuntu2404 systemd[1]: Mounting sys-kernel-config.mount - Kernel Configuration File System...
+[   21.440392] ubuntu2404 systemd[1]: Started systemd-fsckd.service - File System Check Daemon to report status.
+[   21.447313] ubuntu2404 systemd-fsck[330]: cloudimg-rootfs: clean, 85538/1441792 files, 557627/2883323 blocks
+[   21.464304] ubuntu2404 systemd[1]: systemd-repart.service - Repartition Root Disk was skipped because no trigger condition checks were met.
+[   21.534558] ubuntu2404 systemd[1]: Starting systemd-sysctl.service - Apply Kernel Variables...
+[   21.648522] ubuntu2404 systemd[1]: Starting systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully...
+[   21.692485] ubuntu2404 systemd[1]: Finished systemd-fsck-root.service - File System Check on Root Device.
+[   22.313573] ubuntu2404 systemd[1]: Starting systemd-remount-fs.service - Remount Root and Kernel File Systems...
+[   22.752924] ubuntu2404 systemd[1]: Mounted sys-fs-fuse-connections.mount - FUSE Control File System.
+[   22.909359] ubuntu2404 systemd[1]: Finished systemd-udev-trigger.service - Coldplug All udev Devices.
+[   23.093228] ubuntu2404 systemd[1]: Mounted sys-kernel-config.mount - Kernel Configuration File System.
+[   23.232303] ubuntu2404 systemd[1]: Finished systemd-sysctl.service - Apply Kernel Variables.
+[   23.265889] ubuntu2404 systemd[1]: Finished systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+[   26.309724] ubuntu2404 kernel: EXT4-fs (vda1): re-mounted 49f4dbbd-3903-43fd-a853-f3182dc12f52 r/w.
+[   26.312914] ubuntu2404 systemd[1]: Finished systemd-remount-fs.service - Remount Root and Kernel File Systems.
+[   26.343006] ubuntu2404 systemd[1]: Starting multipathd.service - Device-Mapper Multipath Device Controller...
+[   26.353890] ubuntu2404 systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database was skipped because of an unmet condition check (ConditionNeedsUpdate=/etc).
+[   26.434237] ubuntu2404 systemd[1]: Starting systemd-journal-flush.service - Flush Journal to Persistent Storage...
+[   26.435446] ubuntu2404 systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival was skipped because of an unmet condition check (ConditionDirectoryNotEmpty=/sys/fs/pstore).
+[   26.671649] ubuntu2404 systemd[1]: Starting systemd-random-seed.service - Load/Save OS Random Seed...
+[   26.680817] ubuntu2404 systemd[1]: systemd-sysusers.service - Create System Users was skipped because no trigger condition checks were met.
+[   26.699530] ubuntu2404 systemd[1]: Starting systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev...
+[   26.708237] ubuntu2404 systemd[1]: systemd-tpm2-setup.service - TPM2 SRK Setup was skipped because of an unmet condition check (ConditionSecurity=measured-uki).
+[   27.073651] ubuntu2404 systemd[1]: Finished systemd-random-seed.service - Load/Save OS Random Seed.
+[   27.297974] ubuntu2404 systemd-journald[301]: Time spent on flushing to /var/log/journal/07ca4d1ac88944d8b8cf4cacb3f2ca85 is 613.397ms for 567 entries.
+[   27.297974] ubuntu2404 systemd-journald[301]: System Journal (/var/log/journal/07ca4d1ac88944d8b8cf4cacb3f2ca85) is 18.0M, max 1.0G, 1.0G free.
+[   27.332013] ubuntu2404 systemd-journald[301]: Received client request to flush runtime journal.
+[   27.391058] ubuntu2404 systemd-journald[301]: /var/log/journal/07ca4d1ac88944d8b8cf4cacb3f2ca85/system.journal: Journal file uses a different sequence number ID, rotating.
+[   27.391303] ubuntu2404 systemd-journald[301]: Rotating system journal.
+[   27.964570] ubuntu2404 multipathd[359]: multipathd v0.9.4: start up
+[   27.989242] ubuntu2404 systemd[1]: Finished systemd-journal-flush.service - Flush Journal to Persistent Storage.
+[   28.317979] ubuntu2404 multipathd[359]: reconfigure: setting up paths and maps
+[   28.320344] ubuntu2404 systemd[1]: Started multipathd.service - Device-Mapper Multipath Device Controller.
+[   30.126523] ubuntu2404 systemd[1]: Finished systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+[   30.134399] ubuntu2404 systemd[1]: Reached target local-fs-pre.target - Preparation for Local File Systems.
+[   30.169423] ubuntu2404 systemd[1]: Starting systemd-udevd.service - Rule-based Manager for Device Events and Files...
+[   30.843499] ubuntu2404 systemd-udevd[375]: Using default interface naming scheme 'v255'.
+[   31.071204] ubuntu2404 systemd[1]: Started systemd-udevd.service - Rule-based Manager for Device Events and Files.
+[   31.467110] ubuntu2404 systemd[1]: plymouth-start.service - Show Plymouth Boot Screen was skipped because of an unmet condition check (ConditionKernelCommandLine=splash).
+[   31.473935] ubuntu2404 systemd[1]: Started systemd-ask-password-console.path - Dispatch Password Requests to Console Directory Watch.
+[   31.567901] ubuntu2404 systemd[1]: systemd-ask-password-plymouth.path - Forward Password Requests to Plymouth Directory Watch was skipped because of an unmet condition check (ConditionPathExists=/run/plymouth/pid).
+[   31.572552] ubuntu2404 systemd[1]: Reached target cryptsetup.target - Local Encrypted Volumes.
+[   34.394242] ubuntu2404 (udev-worker)[387]: ens3: Could not set WakeOnLan to off, ignoring: Operation not supported
+[   36.025219] ubuntu2404 systemd[1]: Found device dev-ttyS0.device - /dev/ttyS0.
+[   38.552423] ubuntu2404 systemd[1]: Found device dev-disk-by\x2dlabel-BOOT.device - /dev/disk/by-label/BOOT.
+[   38.640225] ubuntu2404 systemd[1]: Starting systemd-fsck@dev-disk-by\x2dlabel-BOOT.service - File System Check on /dev/disk/by-label/BOOT...
+[   39.075629] ubuntu2404 systemd-fsck[430]: BOOT: clean, 600/58496 files, 24575/233728 blocks
+[   39.105600] ubuntu2404 systemd[1]: Finished systemd-fsck@dev-disk-by\x2dlabel-BOOT.service - File System Check on /dev/disk/by-label/BOOT.
+[   39.141176] ubuntu2404 systemd[1]: Mounting boot.mount - /boot...
+[   39.422900] ubuntu2404 kernel: EXT4-fs (vda16): mounted filesystem 57ca1e72-7b1f-4185-ac6f-14411cb96695 r/w with ordered data mode. Quota mode: none.
+[   39.437316] ubuntu2404 systemd[1]: Mounted boot.mount - /boot.
+[   39.589780] ubuntu2404 kernel: parport_pc 00:03: reported by Plug and Play ACPI
+[   39.590720] ubuntu2404 kernel: parport0: PC-style at 0x378, irq 7 [PCSPP,TRISTATE]
+[   39.583948] ubuntu2404 systemd[1]: Found device dev-disk-by\x2dlabel-UEFI.device - /dev/disk/by-label/UEFI.
+[   39.617291] ubuntu2404 systemd[1]: Starting systemd-fsck@dev-disk-by\x2dlabel-UEFI.service - File System Check on /dev/disk/by-label/UEFI...
+[   40.106204] ubuntu2404 systemd[1]: Listening on systemd-rfkill.socket - Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[   40.148009] ubuntu2404 systemd-fsck[441]: fsck.fat 4.2 (2021-01-31)
+[   40.148009] ubuntu2404 systemd-fsck[441]: /dev/vda15: 12 files, 12499/213663 clusters
+[   40.178274] ubuntu2404 systemd[1]: Finished systemd-fsck@dev-disk-by\x2dlabel-UEFI.service - File System Check on /dev/disk/by-label/UEFI.
+[   40.221263] ubuntu2404 systemd[1]: Mounting boot-efi.mount - /boot/efi...
+[   40.528851] ubuntu2404 kernel: ppdev: user-space parallel port driver
+[   40.737315] ubuntu2404 systemd[1]: Mounted boot-efi.mount - /boot/efi.
+[   40.749545] ubuntu2404 systemd[1]: Reached target local-fs.target - Local File Systems.
+[   40.767210] ubuntu2404 systemd[1]: Listening on systemd-sysext.socket - System Extension Image Management (Varlink).
+[   40.790305] ubuntu2404 systemd[1]: Starting apparmor.service - Load AppArmor profiles...
+[   40.824276] ubuntu2404 systemd[1]: Starting console-setup.service - Set console font and keymap...
+[   40.858303] ubuntu2404 systemd[1]: Starting finalrd.service - Create final runtime dir for shutdown pivot root...
+[   40.869237] ubuntu2404 systemd[1]: ldconfig.service - Rebuild Dynamic Linker Cache was skipped because no trigger condition checks were met.
+[   40.912315] ubuntu2404 systemd[1]: Starting plymouth-read-write.service - Tell Plymouth To Write Out Runtime Data...
+[   41.026730] ubuntu2404 systemd[1]: Starting systemd-binfmt.service - Set Up Additional Binary Formats...
+[   41.182259] ubuntu2404 systemd[1]: Starting systemd-tmpfiles-setup.service - Create Volatile Files and Directories...
+[   41.333726] ubuntu2404 systemd[1]: Starting ufw.service - Uncomplicated firewall...
+[   42.060236] ubuntu2404 apparmor.systemd[450]: Restarting AppArmor
+[   42.306293] ubuntu2404 apparmor.systemd[450]: /lib/apparmor/apparmor.systemd: 148: [: Illegal number: yes
+[   42.306293] ubuntu2404 apparmor.systemd[450]: Reloading AppArmor profiles
+[   42.347931] ubuntu2404 kernel: kvm_amd: Nested Virtualization enabled
+[   42.349750] ubuntu2404 kernel: kvm_amd: Nested Paging enabled
+[   42.351009] ubuntu2404 kernel: kvm_amd: Virtual GIF supported
+[   42.351085] ubuntu2404 kernel: kvm_amd: PMU virtualization is disabled
+[   42.412316] ubuntu2404 systemd[1]: Finished console-setup.service - Set console font and keymap.
+[   42.495289] ubuntu2404 systemd[1]: Finished finalrd.service - Create final runtime dir for shutdown pivot root.
+[   42.515216] ubuntu2404 systemd[1]: Finished plymouth-read-write.service - Tell Plymouth To Write Out Runtime Data.
+[   42.598334] ubuntu2404 systemd[1]: proc-sys-fs-binfmt_misc.automount: Got automount request for /proc/sys/fs/binfmt_misc, triggered by 455 (systemd-binfmt)
+[   42.656249] ubuntu2404 systemd[1]: Mounting proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System...
+[   42.695279] ubuntu2404 systemd[1]: Finished ufw.service - Uncomplicated firewall.
+[   42.874920] ubuntu2404 kernel: audit: type=1400 audit(1798772153.243:2): apparmor="STATUS" operation="profile_load" profile="unconfined" name="Discord" pid=478 comm="apparmor_parser"
+[   42.885843] ubuntu2404 kernel: audit: type=1400 audit(1798772153.252:3): apparmor="STATUS" operation="profile_load" profile="unconfined" name="1password" pid=477 comm="apparmor_parser"
+[   42.936232] ubuntu2404 kernel: audit: type=1400 audit(1798772153.306:4): apparmor="STATUS" operation="profile_load" profile="unconfined" name=4D6F6E676F444220436F6D70617373 pid=479 comm="apparmor_parser"
+[   42.941063] ubuntu2404 kernel: audit: type=1400 audit(1798772153.311:5): apparmor="STATUS" operation="profile_load" profile="unconfined" name="QtWebEngineProcess" pid=480 comm="apparmor_parser"
+[   42.977550] ubuntu2404 kernel: audit: type=1400 audit(1798772153.347:6): apparmor="STATUS" operation="profile_load" profile="unconfined" name="balena-etcher" pid=481 comm="apparmor_parser"
+[   42.986190] ubuntu2404 kernel: audit: type=1400 audit(1798772153.355:7): apparmor="STATUS" operation="profile_load" profile="unconfined" name="brave" pid=482 comm="apparmor_parser"
+[   43.019977] ubuntu2404 kernel: audit: type=1400 audit(1798772153.390:8): apparmor="STATUS" operation="profile_load" profile="unconfined" name="cam" pid=484 comm="apparmor_parser"
+[   43.021388] ubuntu2404 kernel: audit: type=1400 audit(1798772153.391:9): apparmor="STATUS" operation="profile_load" profile="unconfined" name="buildah" pid=483 comm="apparmor_parser"
+[   43.062037] ubuntu2404 kernel: audit: type=1400 audit(1798772153.432:10): apparmor="STATUS" operation="profile_load" profile="unconfined" name="ch-checkns" pid=486 comm="apparmor_parser"
+[   43.069223] ubuntu2404 kernel: audit: type=1400 audit(1798772153.439:11): apparmor="STATUS" operation="profile_load" profile="unconfined" name="ch-run" pid=487 comm="apparmor_parser"
+[   43.082251] ubuntu2404 systemd[1]: Finished systemd-tmpfiles-setup.service - Create Volatile Files and Directories.
+[   43.134693] ubuntu2404 systemd[1]: Mounted proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System.
+[   43.149338] ubuntu2404 systemd[1]: systemd-firstboot.service - First Boot Wizard was skipped because of an unmet condition check (ConditionFirstBoot=yes).
+[   43.155123] ubuntu2404 systemd[1]: first-boot-complete.target - First Boot Complete was skipped because of an unmet condition check (ConditionFirstBoot=yes).
+[   43.155914] ubuntu2404 systemd[1]: systemd-journal-catalog-update.service - Rebuild Journal Catalog was skipped because of an unmet condition check (ConditionNeedsUpdate=/var).
+[   43.157191] ubuntu2404 systemd[1]: systemd-machine-id-commit.service - Commit a transient machine-id on disk was skipped because of an unmet condition check (ConditionPathIsMountPoint=/etc/machine-id).
+[   43.221458] ubuntu2404 systemd[1]: Starting systemd-resolved.service - Network Name Resolution...
+[   43.277329] ubuntu2404 systemd[1]: Starting systemd-timesyncd.service - Network Time Synchronization...
+[   43.294246] ubuntu2404 systemd[1]: systemd-update-done.service - Update is Completed was skipped because no trigger condition checks were met.
+[   43.340336] ubuntu2404 systemd[1]: Starting systemd-update-utmp.service - Record System Boot/Shutdown in UTMP...
+[   43.355463] ubuntu2404 systemd[1]: vgauth.service - Authentication service for virtual machines hosted on VMware was skipped because of an unmet condition check (ConditionVirtualization=vmware).
+[   43.357826] ubuntu2404 systemd[1]: open-vm-tools.service - Service for virtual machines hosted on VMware was skipped because of an unmet condition check (ConditionVirtualization=vmware).
+[   43.417840] ubuntu2404 systemd[1]: Starting cloud-init-local.service - Cloud-init: Local Stage (pre-network)...
+[   43.441253] ubuntu2404 systemd[1]: Finished systemd-binfmt.service - Set Up Additional Binary Formats.
+[   44.232449] ubuntu2404 systemd[1]: Finished systemd-update-utmp.service - Record System Boot/Shutdown in UTMP.
+[   44.826281] ubuntu2404 systemd-resolved[499]: Positive Trust Anchors:
+[   44.839598] ubuntu2404 systemd-resolved[499]: . IN DS 20326 8 2 e06d44b80b8f1d39a95c0b0d7c65d08458e880409bbc683457104237c7f8ec8d
+[   44.844748] ubuntu2404 systemd-resolved[499]: . IN DS 38696 8 2 683d2d0acb8c9b712a1948b27f741219298d0a450d612c483af444a4c0fb2b16
+[   44.845493] ubuntu2404 systemd-resolved[499]: Negative trust anchors: home.arpa 10.in-addr.arpa 16.172.in-addr.arpa 17.172.in-addr.arpa 18.172.in-addr.arpa 19.172.in-addr.arpa 20.172.in-addr.arpa 21.172.in-addr.arpa 22.172.in-addr.arpa 23.172.in-addr.arpa 24.172.in-addr.arpa 25.172.in-addr.arpa 26.172.in-addr.arpa 27.172.in-addr.arpa 28.172.in-addr.arpa 29.172.in-addr.arpa 30.172.in-addr.arpa 31.172.in-addr.arpa 170.0.0.192.in-addr.arpa 171.0.0.192.in-addr.arpa 168.192.in-addr.arpa d.f.ip6.arpa ipv4only.arpa corp home internal intranet lan local private test
+[   44.876400] ubuntu2404 systemd[1]: Started systemd-timesyncd.service - Network Time Synchronization.
+[   44.888731] ubuntu2404 systemd[1]: Reached target time-set.target - System Time Set.
+[   45.650861] ubuntu2404 systemd-resolved[499]: Using system hostname 'ubuntu2404'.
+[   45.730377] ubuntu2404 systemd[1]: Started systemd-resolved.service - Network Name Resolution.
+[   45.739719] ubuntu2404 systemd[1]: Reached target nss-lookup.target - Host and Network Name Lookups.
+[   45.759218] ubuntu2404 systemd[1]: Finished apparmor.service - Load AppArmor profiles.
+[   45.792236] ubuntu2404 systemd[1]: Starting snapd.apparmor.service - Load AppArmor profiles managed internally by snapd...
+[   47.167213] ubuntu2404 snapd-apparmor[591]: main.go:142: No profiles to load
+[   47.201488] ubuntu2404 systemd[1]: Finished snapd.apparmor.service - Load AppArmor profiles managed internally by snapd.
+[   49.743197] ubuntu2404 cloud-init[602]: Cloud-init v. 26.2-0ubuntu1~24.04.3 running 'init-local' at Fri, 01 Jan 2027 02:55:59 +0000. Up 49.50 seconds.
+[   50.030070] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   50.031730] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   50.201592] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   50.201899] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   50.336638] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   50.336934] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   50.455238] ubuntu2404 kernel: floppy0: floppy_queue_rq: timeout handler died.  old request running
+[   50.477575] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   50.477859] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   50.612651] ubuntu2404 kernel: I/O error, dev fd0, sector 0 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+[   50.612942] ubuntu2404 kernel: floppy: error 10 while reading block 0
+[   50.788365] ubuntu2404 kernel: ISO 9660 Extensions: Microsoft Joliet Level 3
+[   50.791560] ubuntu2404 kernel: ISO 9660 Extensions: RRIP_1991A
+[   50.863274] ubuntu2404 systemd[1]: run-cloud\x2dinit-tmp-tmpf2mh7rsf.mount: Deactivated successfully.
+[   51.677810] ubuntu2404 systemd[1]: Finished cloud-init-local.service - Cloud-init: Local Stage (pre-network).
+[   51.691488] ubuntu2404 systemd[1]: Reached target network-pre.target - Preparation for Network.
+[   51.726276] ubuntu2404 systemd[1]: Starting systemd-networkd.service - Network Configuration...
+[   52.240393] ubuntu2404 systemd-networkd[615]: lo: Link UP
+[   52.245074] ubuntu2404 systemd-networkd[615]: lo: Gained carrier
+[   52.281320] ubuntu2404 systemd-networkd[615]: Enumeration completed
+[   52.284664] ubuntu2404 systemd[1]: Started systemd-networkd.service - Network Configuration.
+[   52.290387] ubuntu2404 systemd[1]: Reached target network.target - Network.
+[   52.306913] ubuntu2404 systemd-networkd[615]: ens3: Configuring with /run/systemd/network/10-netplan-ens3.network.
+[   52.318546] ubuntu2404 systemd[1]: Starting systemd-networkd-wait-online.service - Wait for Network to be Configured...
+[   52.362896] ubuntu2404 systemd-networkd[615]: ens3: Link UP
+[   52.373316] ubuntu2404 systemd-networkd[615]: ens3: Gained carrier
+[   52.418317] ubuntu2404 systemd-networkd[615]: ens3: DHCPv4 address 10.0.2.15/24, gateway 10.0.2.2 acquired from 10.0.2.2
+[   52.442769] ubuntu2404 systemd-timesyncd[505]: Network configuration changed, trying to establish connection.
+[   54.307878] ubuntu2404 systemd-networkd[615]: ens3: Gained IPv6LL
+[   54.316286] ubuntu2404 systemd-timesyncd[505]: Network configuration changed, trying to establish connection.
+[   54.533863] ubuntu2404 systemd[1]: Finished systemd-networkd-wait-online.service - Wait for Network to be Configured.
+[   54.556245] ubuntu2404 systemd[1]: Starting cloud-init.service - Cloud-init: Network Stage...
+[   54.934638] ubuntu2404 systemd-timesyncd[505]: Network configuration changed, trying to establish connection.
+[   57.838882] ubuntu2404 cloud-init[625]: Cloud-init v. 26.2-0ubuntu1~24.04.3 running 'init' at Fri, 01 Jan 2027 02:56:08 +0000. Up 57.62 seconds.
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: ++++++++++++++++++++++++++++++++++++++Net device info++++++++++++++++++++++++++++++++++++++
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: | Device |  Up  |          Address           |      Mask     | Scope  |     Hw-Address    |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |  ens3  | True |         10.0.2.15          | 255.255.255.0 | global | 52:54:00:12:34:56 |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |  ens3  | True | fec0::5054:ff:fe12:3456/64 |       .       |  site  | 52:54:00:12:34:56 |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |  ens3  | True | fe80::5054:ff:fe12:3456/64 |       .       |  link  | 52:54:00:12:34:56 |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |   lo   | True |         127.0.0.1          |   255.0.0.0   |  host  |         .         |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |   lo   | True |          ::1/128           |       .       |  host  |         .         |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +--------+------+----------------------------+---------------+--------+-------------------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: ++++++++++++++++++++++++++++Route IPv4 info+++++++++++++++++++++++++++++
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +-------+-------------+----------+-----------------+-----------+-------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: | Route | Destination | Gateway  |     Genmask     | Interface | Flags |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +-------+-------------+----------+-----------------+-----------+-------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |   0   |   0.0.0.0   | 10.0.2.2 |     0.0.0.0     |    ens3   |   UG  |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |   1   |   10.0.2.0  | 0.0.0.0  |  255.255.255.0  |    ens3   |   U   |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |   2   |   10.0.2.2  | 0.0.0.0  | 255.255.255.255 |    ens3   |   UH  |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: |   3   |   10.0.2.3  | 0.0.0.0  | 255.255.255.255 |    ens3   |   UH  |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +-------+-------------+----------+-----------------+-----------+-------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +++++++++++++++++++Route IPv6 info+++++++++++++++++++
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +-------+-------------+---------+-----------+-------+
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: | Route | Destination | Gateway | Interface | Flags |
+[   57.999520] ubuntu2404 cloud-init[625]: ci-info: +-------+-------------+---------+-----------+-------+
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: |   0   |  fe80::/64  |    ::   |    ens3   |   U   |
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: |   1   |  fec0::/64  |    ::   |    ens3   |   Ue  |
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: |   2   |     ::/0    | fe80::2 |    ens3   |  UGe  |
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: |   4   |    local    |    ::   |    ens3   |   U   |
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: |   5   |    local    |    ::   |    ens3   |   U   |
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: |   6   |  multicast  |    ::   |    ens3   |   U   |
+[   58.038104] ubuntu2404 cloud-init[625]: ci-info: +-------+-------------+---------+-----------+-------+
+[   60.383400] ubuntu2404 systemd[1]: Finished cloud-init.service - Cloud-init: Network Stage.
+[   60.392849] ubuntu2404 systemd[1]: Reached target cloud-config.target - Cloud-config availability.
+[   60.395293] ubuntu2404 systemd[1]: Reached target network-online.target - Network is Online.
+[   60.396299] ubuntu2404 systemd[1]: Reached target sysinit.target - System Initialization.
+[   60.397561] ubuntu2404 systemd[1]: apport-autoreport.path - Process error reports when automatic reporting is enabled (file watch) was skipped because of an unmet condition check (ConditionPathExists=/var/lib/apport/autoreport).
+[   60.398863] ubuntu2404 systemd[1]: tpm-udev.path - Handle dynamically added tpm devices was skipped because of an unmet condition check (ConditionVirtualization=container).
+[   60.399738] ubuntu2404 systemd[1]: apport-autoreport.timer - Process error reports when automatic reporting is enabled (timer based) was skipped because of an unmet condition check (ConditionPathExists=/var/lib/apport/autoreport).
+[   60.403296] ubuntu2404 systemd[1]: Started dpkg-db-backup.timer - Daily dpkg database backup timer.
+[   60.404522] ubuntu2404 systemd[1]: Started e2scrub_all.timer - Periodic ext4 Online Metadata Check for All Filesystems.
+[   60.406355] ubuntu2404 systemd[1]: Started fstrim.timer - Discard unused filesystem blocks once a week.
+[   60.407883] ubuntu2404 systemd[1]: Started fwupd-refresh.timer - Refresh fwupd metadata regularly.
+[   60.409371] ubuntu2404 systemd[1]: Started logrotate.timer - Daily rotation of log files.
+[   60.410916] ubuntu2404 systemd[1]: Started man-db.timer - Daily man-db regeneration.
+[   60.412571] ubuntu2404 systemd[1]: Started motd-news.timer - Message of the Day.
+[   60.413984] ubuntu2404 systemd[1]: snapd.snap-repair.timer - Timer to automatically fetch and run repair assertions was skipped because no trigger condition checks were met.
+[   60.414703] ubuntu2404 systemd[1]: Started sysstat-collect.timer - Run system activity accounting tool every 10 minutes.
+[   60.415937] ubuntu2404 systemd[1]: Started sysstat-summary.timer - Generate summary of yesterday's process accounting.
+[   60.417186] ubuntu2404 systemd[1]: Started systemd-tmpfiles-clean.timer - Daily Cleanup of Temporary Directories.
+[   60.418872] ubuntu2404 systemd[1]: ua-timer.timer - Ubuntu Pro Timer for running repeated jobs was skipped because of an unmet condition check (ConditionPathExists=/var/lib/ubuntu-advantage/private/machine-token.json).
+[   60.419964] ubuntu2404 systemd[1]: Started update-notifier-download.timer - Download data for packages that failed at package install time.
+[   60.420884] ubuntu2404 systemd[1]: Started update-notifier-motd.timer - Check to see whether there is a new version of Ubuntu available.
+[   60.421921] ubuntu2404 systemd[1]: Reached target paths.target - Path Units.
+[   60.423005] ubuntu2404 systemd[1]: Reached target timers.target - Timer Units.
+[   60.423998] ubuntu2404 systemd[1]: apport-forward.socket - Unix socket for apport crash forwarding was skipped because of an unmet condition check (ConditionVirtualization=container).
+[   60.426955] ubuntu2404 systemd[1]: Listening on cloud-init-hotplugd.socket - cloud-init hotplug hook socket.
+[   60.441251] ubuntu2404 systemd[1]: Starting cronhub-task-launcher.socket - CronHub task launcher socket...
+[   60.445168] ubuntu2404 systemd[1]: Listening on dbus.socket - D-Bus System Message Bus Socket.
+[   60.451190] ubuntu2404 systemd[1]: Listening on iscsid.socket - Open-iSCSI iscsid Socket.
+[   60.471507] ubuntu2404 systemd[1]: Starting lxd-installer.socket - Helper to install lxd snap on demand...
+[   60.484228] ubuntu2404 systemd[1]: Starting snapd.socket - Socket activation for snappy daemon...
+[   60.521303] ubuntu2404 systemd[1]: Listening on ssh.socket - OpenBSD Secure Shell server socket.
+[   60.524666] ubuntu2404 systemd[1]: Listening on uuidd.socket - UUID daemon activation socket.
+[   60.526982] ubuntu2404 systemd[1]: open-iscsi.service - Login to default iSCSI targets was skipped because no trigger condition checks were met.
+[   60.527743] ubuntu2404 systemd[1]: Reached target remote-fs-pre.target - Preparation for Remote File Systems.
+[   60.528680] ubuntu2404 systemd[1]: Reached target remote-fs.target - Remote File Systems.
+[   60.529493] ubuntu2404 systemd[1]: Finished blk-availability.service - Availability of block devices.
+[   60.530422] ubuntu2404 systemd[1]: systemd-pcrphase-sysinit.service - TPM2 PCR Barrier (Initialization) was skipped because of an unmet condition check (ConditionSecurity=measured-uki).
+[   60.536492] ubuntu2404 systemd[1]: Listening on cronhub-task-launcher.socket - CronHub task launcher socket.
+[   60.538608] ubuntu2404 systemd[1]: Listening on lxd-installer.socket - Helper to install lxd snap on demand.
+[   60.540888] ubuntu2404 systemd[1]: Listening on snapd.socket - Socket activation for snappy daemon.
+[   60.544152] ubuntu2404 systemd[1]: Reached target sockets.target - Socket Units.
+[   60.545293] ubuntu2404 systemd[1]: Reached target basic.target - Basic System.
+[   60.578414] ubuntu2404 systemd[1]: Starting apport.service - automatic crash report generation...
+[   60.595194] ubuntu2404 systemd[1]: Starting cloud-config.service - Cloud-init: Config Stage...
+[   60.628249] ubuntu2404 systemd[1]: Started cron.service - Regular background program processing daemon.
+[   60.661868] ubuntu2404 systemd[1]: Starting dbus.service - D-Bus System Message Bus...
+[   60.703883] ubuntu2404 systemd[1]: Started dmesg.service - Save initial kernel messages after boot.
+[   60.811290] ubuntu2404 systemd[1]: Starting e2scrub_reap.service - Remove Stale Online ext4 Metadata Check Snapshots...
+[   60.812810] ubuntu2404 systemd[1]: getty-static.service - getty on tty2-tty6 if dbus and logind are not available was skipped because of an unmet condition check (ConditionPathExists=!/usr/bin/dbus-daemon).
+[   60.908310] ubuntu2404 systemd[1]: Starting grub-common.service - Record successful boot for GRUB...
+[   61.023820] ubuntu2404 systemd[1]: networkd-dispatcher.service - Dispatcher daemon for systemd-networkd was skipped because no trigger condition checks were met.
+[   61.168295] ubuntu2404 (cron)[664]: cron.service: Referenced but unset environment variable evaluates to an empty string: EXTRA_OPTS
+[   61.277833] ubuntu2404 cron[664]: (CRON) INFO (pidfile fd = 3)
+[   61.288172] ubuntu2404 systemd[1]: Starting polkit.service - Authorization Manager...
+[   61.384327] ubuntu2404 cron[664]: (CRON) INFO (Running @reboot jobs)
+[   61.460302] ubuntu2404 systemd[1]: Starting pollinate.service - Pollinate to seed the pseudo random number generator...
+[   61.599723] ubuntu2404 systemd[1]: Starting rsyslog.service - System Logging Service...
+[   61.619237] ubuntu2404 systemd[1]: secureboot-db.service - Secure Boot updates for DB and DBX was skipped because of an unmet condition check (ConditionPathExists=/sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f).
+[   61.642442] ubuntu2404 systemd[1]: snapd.core-fixup.service - Automatically repair incorrect owner/permissions on core devices was skipped because no trigger condition checks were met.
+[   61.643594] ubuntu2404 systemd[1]: snapd.recovery-chooser-trigger.service - Wait for the Ubuntu Core chooser trigger was skipped because of an unmet condition check (ConditionKernelCommandLine=snapd_recovery_mode).
+[   61.647690] ubuntu2404 systemd[1]: Reached target getty-pre.target - Preparation for Logins.
+[   61.777351] ubuntu2404 dbus-daemon[665]: [system] AppArmor D-Bus mediation is enabled
+[   61.884614] ubuntu2404 systemd[1]: Starting snapd.seeded.service - Wait until snapd is fully seeded...
+[   62.103384] ubuntu2404 systemd[1]: Starting snapd.service - Snap Daemon...
+[   62.352309] ubuntu2404 systemd[1]: Starting sysstat.service - Resets System Activity Logs...
+[   62.820277] ubuntu2404 systemd[1]: Starting systemd-logind.service - User Login Management...
+[   62.832201] ubuntu2404 systemd[1]: systemd-pcrphase.service - TPM2 PCR Barrier (User) was skipped because of an unmet condition check (ConditionSecurity=measured-uki).
+[   62.987340] ubuntu2404 systemd[1]: Starting systemd-user-sessions.service - Permit User Sessions...
+[   63.000328] ubuntu2404 systemd[1]: ua-reboot-cmds.service - Ubuntu Pro reboot cmds was skipped because of an unmet condition check (ConditionPathExists=/var/lib/ubuntu-advantage/private/machine-token.json).
+[   63.009433] ubuntu2404 systemd[1]: ubuntu-advantage.service - Ubuntu Pro Background Auto Attach was skipped because no trigger condition checks were met.
+[   63.178318] ubuntu2404 systemd[1]: Starting udisks2.service - Disk Manager...
+[   63.552331] ubuntu2404 systemd[1]: Starting webkit-runner.service - Webkit CronHub runner...
+[   63.771717] ubuntu2404 systemd[1]: Started dbus.service - D-Bus System Message Bus.
+[   64.434207] ubuntu2404 systemd[1]: e2scrub_reap.service: Deactivated successfully.
+[   64.489655] ubuntu2404 systemd[1]: Finished e2scrub_reap.service - Remove Stale Online ext4 Metadata Check Snapshots.
+[   65.081506] ubuntu2404 systemd[1]: Finished sysstat.service - Resets System Activity Logs.
+[   65.170257] ubuntu2404 systemd-timesyncd[505]: Timed out waiting for reply from 185.125.190.58:123 (ntp.ubuntu.com).
+[   65.186488] ubuntu2404 systemd[1]: Finished systemd-user-sessions.service - Permit User Sessions.
+[   65.407722] ubuntu2404 kernel: kauditd_printk_skb: 107 callbacks suppressed
+[   65.407813] ubuntu2404 kernel: audit: type=1400 audit(1798772175.774:119): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="rsyslogd" pid=692 comm="apparmor_parser"
+[   65.404409] ubuntu2404 udisksd[679]: udisks daemon version 2.10.1 starting
+[   65.650873] ubuntu2404 systemd[1]: Finished apport.service - automatic crash report generation.
+[   66.360230] ubuntu2404 systemd[1]: Starting plymouth-quit-wait.service - Hold until boot process finishes up...
+[   66.390365] ubuntu2404 dbus-daemon[665]: [system] Activating via systemd: service name='org.freedesktop.PolicyKit1' unit='polkit.service' requested by ':1.3' (uid=0 pid=679 comm="/usr/libexec/udisks2/udisksd" label="unconfined")
+[   66.554251] ubuntu2404 systemd-logind[677]: Watching system buttons on /dev/input/event0 (Power Button)
+[   66.579266] ubuntu2404 systemd-logind[677]: Watching system buttons on /dev/input/event1 (AT Translated Set 2 keyboard)
+[   66.603445] ubuntu2404 systemd-logind[677]: New seat seat0.
+[   66.604509] ubuntu2404 systemd[1]: Starting plymouth-quit.service - Terminate Plymouth Boot Screen...
+[   66.699239] ubuntu2404 systemd[1]: Started systemd-logind.service - User Login Management.
+[   67.400251] ubuntu2404 snapd[673]: seclog.go:107: security logger enabled
+[   68.051596] ubuntu2404 polkitd[669]: Started polkitd version 124
+[   68.478699] ubuntu2404 systemd[1]: Finished plymouth-quit-wait.service - Hold until boot process finishes up.
+[   68.777285] ubuntu2404 polkitd[669]: Loading rules from directory /etc/polkit-1/rules.d
+[   68.787338] ubuntu2404 polkitd[669]: Loading rules from directory /usr/share/polkit-1/rules.d
+[   68.812776] ubuntu2404 rsyslogd[702]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog' (fd 3) from systemd.  [v8.2312.0]
+[   68.826888] ubuntu2404 rsyslogd[702]: rsyslogd's groupid changed to 102
+[   68.827726] ubuntu2404 rsyslogd[702]: rsyslogd's userid changed to 102
+[   68.830552] ubuntu2404 rsyslogd[702]: [origin software="rsyslogd" swVersion="8.2312.0" x-pid="702" x-info="https://www.rsyslog.com"] start
+[   68.901363] ubuntu2404 polkitd[669]: Finished loading, compiling and executing 6 rules
+[   68.961919] ubuntu2404 dbus-daemon[665]: [system] Successfully activated service 'org.freedesktop.PolicyKit1'
+[   69.009538] ubuntu2404 polkitd[669]: Acquired the name org.freedesktop.PolicyKit1 on the system bus
+[   69.025024] ubuntu2404 systemd[1]: Started serial-getty@ttyS0.service - Serial Getty on ttyS0.
+[   69.214340] ubuntu2404 systemd[1]: Starting setvtrgb.service - Set console scheme...
+[   69.305662] ubuntu2404 systemd[1]: Started rsyslog.service - System Logging Service.
+[   69.453437] ubuntu2404 systemd[1]: Finished plymouth-quit.service - Terminate Plymouth Boot Screen.
+[   69.491693] ubuntu2404 systemd[1]: Started polkit.service - Authorization Manager.
+[   69.513706] ubuntu2404 pollinate[787]: client sent challenge to [https://entropy.ubuntu.com/]
+[   69.691683] ubuntu2404 systemd[1]: grub-common.service: Deactivated successfully.
+[   69.714163] ubuntu2404 systemd[1]: Finished grub-common.service - Record successful boot for GRUB.
+[   70.401999] ubuntu2404 systemd[1]: Starting ModemManager.service - Modem Manager...
+[   70.633258] ubuntu2404 systemd[1]: Starting grub-initrd-fallback.service - GRUB failed boot detection...
+[   70.750269] ubuntu2404 udisksd[679]: Acquired the name org.freedesktop.UDisks2 on the system message bus
+[   70.803918] ubuntu2404 systemd[1]: systemd-fsckd.service: Deactivated successfully.
+[   70.992888] ubuntu2404 systemd[1]: Finished setvtrgb.service - Set console scheme.
+[   71.132766] ubuntu2404 systemd[1]: Started udisks2.service - Disk Manager.
+[   71.353567] ubuntu2404 systemd[1]: Created slice system-getty.slice - Slice /system/getty.
+[   71.480969] ubuntu2404 systemd[1]: Started getty@tty1.service - Getty on tty1.
+[   71.530629] ubuntu2404 systemd[1]: Reached target getty.target - Login Prompts.
+[   71.617362] ubuntu2404 systemd[1]: Started webkit-runner.service - Webkit CronHub runner.
+[   71.739270] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:22 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+[   71.888003] ubuntu2404 snapd[673]: overlord.go:316: Acquiring state lock file
+[   71.911959] ubuntu2404 snapd[673]: overlord.go:321: Acquired state lock file
+[   72.168494] ubuntu2404 snapd[673]: patch.go:64: Patching system state level 6 to sublevel 1...
+[   72.213297] ubuntu2404 snapd[673]: patch.go:64: Patching system state level 6 to sublevel 2...
+[   72.256399] ubuntu2404 snapd[673]: patch.go:64: Patching system state level 6 to sublevel 3...
+[   72.359154] ubuntu2404 ModemManager[810]: <msg> ModemManager (version 1.23.4) starting in system bus...
+[   72.379647] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:22 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+[   72.608471] ubuntu2404 snapd[673]: daemon.go:421: started snapd/2.78+ubuntu24.04 (series 16; classic) ubuntu/24.04 (amd64) linux/6.8.0-155-generic.
+[   72.639725] ubuntu2404 systemd[1]: Started cronhub-task-launcher.service - CronHub task launcher.
+[   72.800378] ubuntu2404 systemd[1]: grub-initrd-fallback.service: Deactivated successfully.
+[   72.811888] ubuntu2404 systemd[1]: Finished grub-initrd-fallback.service - GRUB failed boot detection.
+[   73.414275] ubuntu2404 systemd[1]: Started ModemManager.service - Modem Manager.
+[   73.640362] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:24 runner will retry: heartbeat: HTTPS request failed
+[   73.678406] ubuntu2404 kernel: loop0: detected capacity change from 0 to 8
+[   74.030404] ubuntu2404 pollinate[856]: [1.0K blob data]
+[   74.137364] ubuntu2404 snapd[673]: daemon.go:515: adjusting startup timeout by 30s (pessimistic estimate of 30s plus 5s per snap)
+[   74.165347] ubuntu2404 systemd[1]: tmp-syscheck\x2dmountpoint\x2d1117665971.mount: Deactivated successfully.
+[   74.273440] ubuntu2404 snapd[673]: backends.go:70: AppArmor status: apparmor is enabled and all features are available
+[   74.295670] ubuntu2404 systemd[1]: pollinate.service: Deactivated successfully.
+[   74.302514] ubuntu2404 systemd[1]: Finished pollinate.service - Pollinate to seed the pseudo random number generator.
+[   74.318328] ubuntu2404 systemd[1]: pollinate.service: Consumed 2.546s CPU time.
+[   74.403393] ubuntu2404 systemd[1]: Starting ssh.service - OpenBSD Secure Shell server...
+[   74.762218] ubuntu2404 webkit-runner[845]: 2027/01/01 02:56:25 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 255)
+[   75.016666] ubuntu2404 webkit-runner[845]: 2027/01/01 02:56:25 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+[   75.115032] ubuntu2404 webkit-runner[845]: 2027/01/01 02:56:25 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+[   75.119699] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:25 task launcher supports per-job memory limits: advertising memory_max/1
+[   75.119699] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:25 task launcher available: managed scripts and root tasks are offered again
+[   75.209441] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:25 runner will retry: heartbeat: HTTPS request failed
+[   75.273684] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:25 runner will retry: heartbeat: HTTPS request failed
+[   75.386239] ubuntu2404 snapd[673]: backend.go:147: reloading profiles for snap-confine
+[   75.413310] ubuntu2404 systemd-timesyncd[505]: Timed out waiting for reply from 185.125.190.57:123 (ntp.ubuntu.com).
+[   76.437542] ubuntu2404 systemd[1]: dmesg.service: Deactivated successfully.
+[   76.544711] ubuntu2404 systemd[1]: dmesg.service: Consumed 1.603s CPU time.
+[   76.962286] ubuntu2404 sshd[882]: Server listening on 0.0.0.0 port 22.
+[   76.997648] ubuntu2404 sshd[882]: Server listening on :: port 22.
+[   76.999885] ubuntu2404 systemd[1]: Started ssh.service - OpenBSD Secure Shell server.
+[   77.081441] ubuntu2404 kernel: audit: type=1400 audit(1798772187.450:120): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=881 comm="apparmor_parser"
+[   77.462734] ubuntu2404 cloud-init[887]: Cloud-init v. 26.2-0ubuntu1~24.04.3 running 'modules:config' at Fri, 01 Jan 2027 02:56:26 +0000. Up 75.77 seconds.
+[   77.627228] ubuntu2404 sshd[884]: Connection closed by 10.0.2.2 port 55800 [preauth]
+[   77.662428] ubuntu2404 sshd[885]: Connection closed by 10.0.2.2 port 46134 [preauth]
+[   78.096264] ubuntu2404 snapd[673]: standby.go:95: will consider standby after: 5s
+[   78.136259] ubuntu2404 systemd[1]: Started snapd.service - Snap Daemon.
+[   78.239750] ubuntu2404 systemd[1]: Finished cloud-config.service - Cloud-init: Config Stage.
+[   78.269497] ubuntu2404 sshd[886]: Accepted publickey for lab from 10.0.2.2 port 44400 ssh2: ED25519 SHA256:sWomsrJk3ujcv2XT3l0njh3l57uuyNXTAfQfoUDSybc
+[   78.312892] ubuntu2404 dbus-daemon[665]: [system] Activating via systemd: service name='org.freedesktop.timedate1' unit='dbus-org.freedesktop.timedate1.service' requested by ':1.8' (uid=0 pid=673 comm="/usr/lib/snapd/snapd" label="unconfined")
+[   78.319674] ubuntu2404 sshd[886]: pam_unix(sshd:session): session opened for user lab(uid=1000) by lab(uid=0)
+[   78.443238] ubuntu2404 systemd[1]: Starting systemd-timedated.service - Time & Date Service...
+[   78.600567] ubuntu2404 systemd-logind[677]: New session 1 of user lab.
+[   78.654001] ubuntu2404 systemd[1]: Created slice user-1000.slice - User Slice of UID 1000.
+[   78.682278] ubuntu2404 systemd[1]: Starting user-runtime-dir@1000.service - User Runtime Directory /run/user/1000...
+[   78.723006] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:29 runner will retry: heartbeat: HTTPS request failed
+[   78.993492] ubuntu2404 systemd[1]: Finished user-runtime-dir@1000.service - User Runtime Directory /run/user/1000.
+[   79.029930] ubuntu2404 systemd[1]: Starting user@1000.service - User Manager for UID 1000...
+[   79.183251] ubuntu2404 dbus-daemon[665]: [system] Successfully activated service 'org.freedesktop.timedate1'
+[   79.184604] ubuntu2404 systemd[1]: Started systemd-timedated.service - Time & Date Service.
+[   79.214193] ubuntu2404 (systemd)[902]: pam_unix(systemd-user:session): session opened for user lab(uid=1000) by lab(uid=0)
+[   79.411290] ubuntu2404 systemd[1]: Finished snapd.seeded.service - Wait until snapd is fully seeded.
+[   79.430987] ubuntu2404 systemd[1]: snapd.autoimport.service - Auto import assertions from block devices was skipped because no trigger condition checks were met.
+[   79.443307] ubuntu2404 systemd[1]: Reached target multi-user.target - Multi-User System.
+[   79.456238] ubuntu2404 systemd[1]: Reached target graphical.target - Graphical Interface.
+[   79.474224] ubuntu2404 systemd[1]: Starting cloud-final.service - Cloud-init: Final Stage...
+[   79.513551] ubuntu2404 systemd[1]: Starting systemd-update-utmp-runlevel.service - Record Runlevel Change in UTMP...
+[   79.695490] ubuntu2404 ModemManager[810]: <msg> [base-manager] couldn't check support for device '/sys/devices/pci0000:00/0000:00:03.0': not supported by any plugin
+[   80.292170] ubuntu2404 systemd[1]: systemd-update-utmp-runlevel.service: Deactivated successfully.
+[   80.316026] ubuntu2404 systemd[1]: Finished systemd-update-utmp-runlevel.service - Record Runlevel Change in UTMP.
+[   80.493241] ubuntu2404 snapd[673]: snapmgr.go:1675: performing periodic snap downloads cache cleanup
+[   80.493241] ubuntu2404 snapd[673]: snapmgr.go:1685: cannot clean store downloads cache: open /var/lib/snapd/cache: no such file or directory
+[   80.506550] ubuntu2404 snapd[673]: stateengine.go:171: state ensure error: Get "https://api.snapcraft.io/api/v1/snaps/sections": dial tcp: lookup api.snapcraft.io on 127.0.0.53:53: no such host
+[   80.521278] ubuntu2404 snapd[673]: autorepair.go:324: WARNING: the system booted with an old initrd without unlocked status reporting
+[   80.979910] ubuntu2404 systemd[902]: Queued start job for default target default.target.
+[   81.078945] ubuntu2404 systemd-journald[301]: /var/log/journal/07ca4d1ac88944d8b8cf4cacb3f2ca85/user-1000.journal: Journal file uses a different sequence number ID, rotating.
+[   81.391016] ubuntu2404 systemd[902]: Created slice app.slice - User Application Slice.
+[   81.400946] ubuntu2404 systemd[902]: Started launchpadlib-cache-clean.timer - Clean up old files in the Launchpadlib cache.
+[   81.408496] ubuntu2404 systemd[902]: Reached target paths.target - Paths.
+[   81.411023] ubuntu2404 systemd[902]: Reached target timers.target - Timers.
+[   81.414394] ubuntu2404 systemd[902]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[   81.417431] ubuntu2404 systemd[902]: Listening on dirmngr.socket - GnuPG network certificate management daemon.
+[   81.418262] ubuntu2404 systemd[902]: Listening on gpg-agent-browser.socket - GnuPG cryptographic agent and passphrase cache (access for web browsers).
+[   81.418929] ubuntu2404 systemd[902]: Listening on gpg-agent-extra.socket - GnuPG cryptographic agent and passphrase cache (restricted).
+[   81.422685] ubuntu2404 systemd[902]: Starting gpg-agent-ssh.socket - GnuPG cryptographic agent (ssh-agent emulation)...
+[   81.423387] ubuntu2404 systemd[902]: Listening on gpg-agent.socket - GnuPG cryptographic agent and passphrase cache.
+[   81.423766] ubuntu2404 systemd[902]: Listening on keyboxd.socket - GnuPG public key management service.
+[   81.425978] ubuntu2404 systemd[902]: Listening on pk-debconf-helper.socket - debconf communication socket.
+[   81.429621] ubuntu2404 systemd[902]: Listening on snapd.session-agent.socket - REST API socket for snapd user session agent.
+[   81.555509] ubuntu2404 systemd[902]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[   81.817365] ubuntu2404 systemd[902]: Listening on gpg-agent-ssh.socket - GnuPG cryptographic agent (ssh-agent emulation).
+[   81.823644] ubuntu2404 systemd[902]: Reached target sockets.target - Sockets.
+[   81.833526] ubuntu2404 systemd[902]: Reached target basic.target - Basic System.
+[   81.838959] ubuntu2404 systemd[902]: Reached target default.target - Main User Target.
+[   81.839693] ubuntu2404 systemd[902]: Startup finished in 2.482s.
+[   81.853837] ubuntu2404 systemd[1]: Started user@1000.service - User Manager for UID 1000.
+[   81.864559] ubuntu2404 systemd[1]: Started session-1.scope - Session 1 of User lab.
+[   83.108254] ubuntu2404 snapd[673]: standby.go:101: standby conditions met, initiating standby...
+[   83.149317] ubuntu2404 snapd[673]: hookmgr.go:219: gracefully waiting for running hooks
+[   83.149317] ubuntu2404 snapd[673]: hookmgr.go:221: done waiting for running hooks
+[   84.730918] ubuntu2404 cloud-init[1008]: Cloud-init v. 26.2-0ubuntu1~24.04.3 running 'modules:final' at Fri, 01 Jan 2027 02:56:34 +0000. Up 84.18 seconds.
+[   84.994762] ubuntu2404 cloud-init[1008]: Cloud-init v. 26.2-0ubuntu1~24.04.3 finished at Fri, 01 Jan 2027 02:56:35 +0000. Datasource DataSourceNoCloud [seed=/dev/vdb].  Up 84.94 seconds
+[   85.160602] ubuntu2404 sshd[1018]: Received disconnect from 10.0.2.2 port 44400:11: disconnected by user
+[   85.180602] ubuntu2404 sshd[1018]: Disconnected from user lab 10.0.2.2 port 44400
+[   85.181502] ubuntu2404 sshd[886]: pam_unix(sshd:session): session closed for user lab
+[   85.231679] ubuntu2404 systemd[1]: session-1.scope: Deactivated successfully.
+[   85.248163] ubuntu2404 systemd[1]: session-1.scope: Consumed 3.192s CPU time.
+[   85.254332] ubuntu2404 systemd-logind[677]: Session 1 logged out. Waiting for processes to exit.
+[   85.285308] ubuntu2404 systemd-logind[677]: Removed session 1.
+[   85.326328] ubuntu2404 systemd[1]: Finished cloud-final.service - Cloud-init: Final Stage.
+[   85.342304] ubuntu2404 systemd[1]: Reached target cloud-init.target - Cloud-init target.
+[   85.342949] ubuntu2404 systemd[1]: Startup finished in 12.968s (kernel) + 1min 12.371s (userspace) = 1min 25.340s.
+[   85.663322] ubuntu2404 systemd-timesyncd[505]: Timed out waiting for reply from 91.189.91.157:123 (ntp.ubuntu.com).
+[   85.734709] ubuntu2404 sshd[1020]: Accepted publickey for lab from 10.0.2.2 port 44412 ssh2: ED25519 SHA256:sWomsrJk3ujcv2XT3l0njh3l57uuyNXTAfQfoUDSybc
+[   85.762140] ubuntu2404 sshd[1020]: pam_unix(sshd:session): session opened for user lab(uid=1000) by lab(uid=0)
+[   85.823252] ubuntu2404 systemd-logind[677]: New session 3 of user lab.
+[   85.838635] ubuntu2404 systemd[1]: Started session-3.scope - Session 3 of User lab.
+[   86.149885] ubuntu2404 snapd[673]: standby.go:121: standby monitoring stop requested
+[   86.158021] ubuntu2404 snapd[673]: overlord.go:577: Released state lock file
+[   86.158021] ubuntu2404 snapd[673]: seclog.go:122: security logger disabled
+[   86.165417] ubuntu2404 snapd[673]: daemon stop requested to wait for socket activation
+[   86.185291] ubuntu2404 systemd[1]: snapd.service: Deactivated successfully.
+[   86.188506] ubuntu2404 systemd[1]: snapd.service: Consumed 5.431s CPU time.
+[   87.486221] ubuntu2404 webkit-runner[745]: 2027/01/01 02:56:37 runner will retry: heartbeat: HTTPS request failed
+[   87.826346] ubuntu2404 sudo[1077]:      lab : PWD=/home/lab ; USER=root ; COMMAND=/usr/bin/bash /opt/p3vm/p3vm-proofs.sh deb /opt/p3vm/upgrade reboot-post runs undo
+[   87.841833] ubuntu2404 sudo[1077]: pam_unix(sudo:session): session opened for user root(uid=0) by lab(uid=1000)
