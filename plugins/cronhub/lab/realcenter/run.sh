@@ -10,10 +10,12 @@ HERE=$(cd "$(dirname "$0")" && pwd); KIND=$1; G=$2; RES=$3; shift 3; STEPS=("$@"
 if [ "$KIND" = vm ]; then
   SRV=https://10.0.2.2:$BE_PORT; V=$HERE/../vm/vm.sh
   g() { "$V" ssh "$G" sudo bash /opt/lab-guest.sh "$@"; }
+  stage_marker() { "$V" ssh "$G" sudo touch /opt/lab-guest.staged; }   # only this creates the marker that guest.sh demands
   put() { "$V" scp "$G" "$1" "/tmp/$(basename "$2")" && "$V" ssh "$G" sudo install -m 0755 "/tmp/$(basename "$2")" "$2"; }
 else
   SRV=https://127.0.0.1:$BE_PORT
   g() { docker exec -i "$G" bash /opt/lab-guest.sh "$@"; }
+  stage_marker() { docker exec "$G" touch /opt/lab-guest.staged; }
   put() { docker cp -q "$1" "$G:$2"; }
 fi
 R=rc-${RC_NAME:-$G}   # RC_NAME: another runner name, for a second fresh guest against the same backend
@@ -38,7 +40,7 @@ RID=$(op runner-id "$R" 2>/dev/null || true)
 
 step_p2() { # Phase 2 host, real enrollment, real jobs
   local o e f s r
-  put "$HERE/guest.sh" /opt/lab-guest.sh; [ "$KIND" = vm ] || g hide-container
+  put "$HERE/guest.sh" /opt/lab-guest.sh; stage_marker; [ "$KIND" = vm ] || g hide-container
   put "$DEB_P2" "/opt/p2.${DEB_P2##*.}"; put "$DEB_CUR" "/opt/cur.${DEB_CUR##*.}"
   RID=$(op mkrunner "$R"); op catalog lab.task 1.0.0 lab-policy 1.0.0 >/dev/null
   g prep "$SRV" "$RID" "$(op scope)" 00000000-0000-4000-8000-000000000001 < "$BE_WORK/certs/server-ca.crt"
@@ -92,7 +94,7 @@ step_longrun() { # longer than the 120 s lease: a renewal that succeeds
 step_leaseloss() {
   # cuts the guest's network: a VM of lab/vm/vm.sh only (guest.sh `net` checks again, inside the guest)
   if [ "$KIND" != vm ]; then record RC-LEASELOSS 1 "refused: leaseloss runs only in a lab VM, not in kind=$KIND"; return 1; fi
-  g require-vm || { record RC-LEASELOSS 1 "refused: the guest is not a disposable lab VM"; return 1; }
+  g require-vm || { record RC-LEASELOSS 1 "refused: the guest is not a staged lab VM"; return 1; }
   local id t0 t1 s1 k s2; start "$R-hang" && wait_st "$R-hang" running 60; sleep 5; id=$(last "$R-hang" a.id); g net off "$BE_PORT"; t0=$(date +%s)
   wait_st "$R-hang" unknown 300; t1=$(( $(date +%s) - t0 )); s1=$(last "$R-hang" a.status); k=$(g procs); g net on "$BE_PORT"; online 180
   op reconcile "$id" "$(last "$R-hang" a.version)" failed >/dev/null; s2=$(last "$R-hang" a.status); local r; r=$(one "$R-acct")

@@ -4,16 +4,30 @@ set -uo pipefail; export PATH=/usr/local/sbin:/usr/local/bin:$PATH   # sudo on R
 if ! systemd-detect-virt >/dev/null 2>&1; then echo "guest.sh: guest only" >&2; exit 2; fi
 CFG=/etc/webkit-runner/runner.json; UNITD=/etc/systemd/system/webkit-runner.service.d
 pid() { systemctl show -p MainPID --value webkit-runner.service; }
-# Destructive steps (they cut the guest's network) run only in a real virtual machine with its own network stack. A container started with
-# --network host shares the network of the lab host, and bare metal is not a lab guest at all: refuse both.
+# Staged-guest guard. The lab host may itself be a VM, so "is a VM" proves nothing. Every command that changes the machine runs only in a
+# guest that run.sh staged: this script is installed at $LAB_ROOT/lab-guest.sh (the path of run.sh's `put`) and run.sh, from outside, created
+# the marker $LAB_ROOT/lab-guest.staged (`stage_marker` in run.sh; no guest.sh command creates it). Same idea as /opt/p3vm in
+# lab/vm/p3vm-proofs.sh. LAB_ROOT (default /opt) and LAB_SYSROOT (default empty, prefix of the hide-container leftovers) exist for guard-test.sh.
+LAB_ROOT=${LAB_ROOT:-/opt}; LAB_SYSROOT=${LAB_SYSROOT:-}
+refuse() { echo "guest.sh $cmd: refused, $1" >&2; exit 2; }
+require_staged() {
+  [ "$(readlink -f "$0")" = "$LAB_ROOT/lab-guest.sh" ] || refuse "not run as $LAB_ROOT/lab-guest.sh, the path run.sh installs"
+  [ -f "$LAB_ROOT/lab-guest.staged" ] || refuse "this guest was not staged by run.sh (no $LAB_ROOT/lab-guest.staged): not a disposable lab guest"
+}
+# The destructive network cut additionally needs a real qemu VM of lab/vm/vm.sh with its own network stack: a container started with
+# --network host shares the lab host's network, and hide-container leftovers mean a container guest.
 require_vm() {
   local virt cont
+  require_staged
   virt=$(systemd-detect-virt --vm 2>/dev/null) || virt=none; cont=$(systemd-detect-virt --container 2>/dev/null) || cont=none
-  if [ "$virt" = none ] || [ "$cont" != none ]; then echo "guest.sh $cmd: refused, this is not a disposable lab VM (vm=$virt container=$cont)" >&2; exit 2; fi
+  if [ "$virt" != qemu ] || [ "$cont" != none ]; then refuse "this is not a lab VM of vm.sh (vm=$virt container=$cont)"; fi
+  if [ -e "$LAB_SYSROOT/run/systemd/container.lab" ] || [ -e "$LAB_SYSROOT/.dockerenv.lab" ]; then refuse "hide-container leftovers: this is a container guest"; fi
 }
 cmd=$1; shift
+case $cmd in state|procs|watch-gone|now|avc|journal) ;; *) require_staged;; esac   # read-only commands stay unguarded
 case $cmd in
 require-vm) require_vm;;   # run.sh asks before it starts a destructive step
+check-staged) ;;   # the guard above is the whole command; guard-test.sh uses it
 hide-container) # container guests only: the signals `setup` reads (see lab/phase3/body.sh)
   [ ! -e /run/systemd/container ] || mv /run/systemd/container /run/systemd/container.lab; [ ! -e /.dockerenv ] || mv /.dockerenv /.dockerenv.lab
   : > /run/lab-empty-environ; mount --bind /run/lab-empty-environ /proc/1/environ;;

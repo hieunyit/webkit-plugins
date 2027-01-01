@@ -28,8 +28,12 @@ it cuts the guest's own network (a container with `--network host` would cut the
 - `cancel` measures from the operator's request until the task process is gone and until the center shows `cancelled`.
 - `renew` moves the expiry of the credential on both sides, so that the real renewal runs at once instead of after 13 hours.
 - `leaseloss` drops the traffic to the center and waits for the attempt to become `unknown` (more than 2 minutes). It is destructive, so it
-  refuses to run unless the guest is a real virtual machine: `run.sh` needs `vm` as the kind, and `guest.sh` (`net`, `require-vm`) needs
-  `systemd-detect-virt --vm` to report a VM and `--container` to report none. `guard-test.sh` tests that guard and cuts no network.
+  is guarded twice. `run.sh` refuses unless the kind is `vm`. In the guest, `guest.sh` refuses every command that changes the machine (all but
+  `state`, `procs`, `watch-gone`, `now`, `avc`, `journal`) unless it runs as `/opt/lab-guest.sh` (where `run.sh` installs it) and the marker
+  `/opt/lab-guest.staged` exists, which only `run.sh` creates when it stages a guest (like `/opt/p3vm` for `lab/vm/p3vm-proofs.sh`): the lab
+  host may itself be a VM, so "is a VM" is not enough. `net` also needs `systemd-detect-virt --vm` to say `qemu` (the guests of `vm.sh`), no
+  container, and no `hide-container` leftovers. `guard-test.sh` tests this with stubs for `systemd-detect-virt`, `iptables`, `nft` and `ip`, in a
+  temp dir; it changes nothing. Never run `guest.sh` by hand on the lab host.
 
 Two limits of the operator session: it expires after about an hour, and the server limits re-authentication. If `op` answers 401, run
 `backend.sh up` again: it starts from an empty database, so the guests must be fresh too. A job that could not be started is reported as `not-started`.
