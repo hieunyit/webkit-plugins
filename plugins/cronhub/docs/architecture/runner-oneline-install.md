@@ -65,7 +65,7 @@ Owner decisions (2026-12-28), checked against this revision:
 | Fact | Source | Consequence |
 | --- | --- | --- |
 | A plugin may register `module.Public()` routes, but only ones listed under `capabilities.public_routes` (method, path relative to `/api/v1`, a reason for each). | `go/module/plugin.go` (`PublicRoutes`, `AllowsPublicRoute`), `go/internal/plugins/verify.go` | Anonymous downloads need no core change. The new capability changes the approval hash (§11.2). |
-| A plugin reads only the settings it registers through `Module.Settings()` (`SettingDef`), and each registered key must match `capabilities.settings`. Admins edit them through `PATCH /api/v1/plugins/{plugin_id}/settings`. | `go/internal/plugins/seal.go` (`pluginSettings`), `verify.go`, `go/internal/plugins/api.go` | The three `cronhub.install_*` settings need `capabilities.settings`. That also changes the approval hash. |
+| A plugin reads only the settings it registers through `Module.Settings()` (`SettingDef`), and each registered key must match `capabilities.settings`. Admins edit them through `PATCH /api/v1/plugins/{plugin_id}/settings`. | `go/internal/plugins/seal.go` (`pluginSettings`), `verify.go`, `go/internal/plugins/api.go` | The three `cronhub.install_…` settings need `capabilities.settings`. `MatchCapability` expands only a trailing `.*`, so the keys are listed one by one. That also changes the approval hash. |
 | An isolated plugin may not read host files or the environment. `go:embed` and `http.ServeFileFS` on an `embed.FS` are allowed. Build-constrained files are forbidden. | `tools/webkit-plugin/analyzer/pluginlint/pluginlint.go` | The packages are embedded. A mounted directory would need a core capability. |
 | Plugin routes have the tier deadline (`limits.timeout: 30s`) unless they are `Streaming()`. The core's per-IP `RegularAPIRule` wraps every `/api/v1` route. | `go/internal/plugins/isolate.go` (`WrapHTTP`), `go/webkit/serve.go` | Package routes are `Streaming()`. Rate limiting is left to the core. |
 | The plugin cannot see the TLS certificate or `app.base_url`. | `go/module/deps.go` | The origin and the CA come from plugin settings. |
@@ -188,12 +188,14 @@ audit trail. Who ran the install is in the host's sudo log.
 | `GET /cronhub/install.sh` | Public | The installer, rendered at `New()` with the version, the package names and their SHA-256. |
 | `GET /cronhub/install/ca.pem` | Public | The CA from the setting, re-encoded from its DER (one certificate, LF line endings). 404 if none is set. |
 | `GET /cronhub/install/packages/{name}` | Public, `Streaming()` | Allowlisted names only, served with `http.ServeFileFS` (Range, ETag, `immutable`). |
-| `GET /cronhub/install/info?scope_id=…` | `cronhub:manage` on that workspace | `{available, public, runner_version, origin, ca_sha256?}` for the dialog. 404 for a deleted or unknown workspace, like every CronHub route. |
+| `GET /cronhub/install/info?scope_id=…` | `cronhub:manage` on that workspace | `{available, public, runner_version, origin, ca_sha256?}` for the dialog. 404 for an unknown workspace, and for a deleted one through an explicit check: #116 keeps reads of a deleted workspace, and `info` is a read. |
 
 `info` takes `scope_id` because `cronhub:manage` is a scoped permission: the dialog always has the workspace, and the check
 matches the one on bind.
 
-**Settings:** registered as `SettingDef`s, and declared with `capabilities.settings: ["cronhub.install_*"]`.
+**Settings:** registered as `SettingDef`s, and declared by name in `capabilities.settings`: `cronhub.install_public`,
+`cronhub.install_origin`, `cronhub.install_ca_pem`. A pattern such as `cronhub.install_*` would match nothing, because
+`MatchCapability` expands only a trailing `.*`.
 - `cronhub.install_public`: boolean, default `true`. When it is false, the three public routes answer 404.
 - `cronhub.install_origin`: the HTTPS origin runners use, where TLS is terminated by Webkit itself (§1). When it is empty,
   the UI uses the page origin.
@@ -267,9 +269,12 @@ so a truncated download runs nothing. It never prints the token.
    - **`--reenroll`, with a token from Re-enroll:** the old credential is already revoked by the re-enroll transaction.
      The installer runs the probe `drain --wait --timeout 0`:
      - exit 0: it stops the service and goes on;
-     - exit 4 (attempts in flight): it stops and prints the drain command. Stopping now would turn those runs into
-       `unknown`.
-     - any other status: it stops and prints the status.
+     - exit 4 (attempts in flight): a drain cannot finish. An attempt record clears only once its result is reported
+       (`inFlight` in `drain_linux.go` counts the files in `attempts/`), and every report on the revoked credential gets
+       401. So the installer prints a warning: those runs end `unknown` on the server by lease expiry, and their results
+       cannot be delivered. An `unknown` attempt blocks the runner until a manager reconciles it in CronHub. The installer
+       then stops the service and goes on (§12, Q6).
+     - any other status: it stops without changing anything and prints the status.
 
      There is no other exit status to handle (no exit 5).
 3. **Trust:** the CA pin as in §5, or the system CAs.
@@ -392,7 +397,8 @@ Tests:
 What PR #116 changed, as it affects the install:
 
 - **No command for a deleted workspace.** The workspace is hidden: it is gone from the picker and from `GET
-  /cronhub/scopes`. Bind, re-enroll and every other admin write to it answer 404, and so does `info`. The dialog never
+  /cronhub/scopes`. Bind, re-enroll and every other admin write to it answer 404. `info` is a read, and #116 keeps reads of a deleted
+  workspace, so `info` checks for the deletion explicitly and answers 404 too. The dialog never
   opens with a token.
 - **A command minted just before the deletion** fails at step 8: the exchange requires the group to exist. The core also
   revokes the group's runner credentials in the deletion transaction. The installer reports the generic enrollment failure
@@ -466,7 +472,7 @@ approval hash.**
 | 0 | **PR #100** (we own it now), `feat/cronhub-runner-packages` | `scripts/build-runner-packages.sh`, `scripts/lib/runner-packages/*`, `cmd/webkit-runner/packaging/nfpm.yaml`, `packaging/pkg/{prerm,postrm,posttrans,copyright}`, `packaging/needrestart.conf`, the `postinst` changes, `postinst_package_linux_test.go`, runner README | its deb, rpm and systemd container suites (`scripts/test-runner-packages.sh`), CI job | none | no (`plugin.yaml` unchanged) |
 | 1 | `feat(cronhub)`: `install.sh` | new `cmd/webkit-runner/packaging/install.sh` (the template, with `@VERSION@` and `@SHA256_<pkg>@` placeholders); new `cmd/webkit-runner/install_sh_linux_test.go`; a runner-side floor-literal test; runner README (en, vi), "One-line install" | shellcheck; a harness in the style of `postinst_linux_test.go` with stubbed curl, wget, apt, dnf, systemctl and runner; the cases in §11.4 | none | no |
 | 2 | `feat(cronhub)`: fresh-host marker in `postinst` | `cmd/webkit-runner/packaging/postinst` (step 2c reads the marker), `postinst_phase3_linux_test.go`, `freshhost_linux_test.go`, the runner-privilege doc (Q4 exception) | marker honoured; marker refused with a cloned machine id, a credential present, an `attempts/` dir, an enabled unit, a symlink, or a non-root owner; marker deleted on every path; container and `runner-user.disabled` still skip | none | no |
-| 3 | `feat(cronhub)`: install endpoints | new `backend/install.go` (embed, rendering, routes, `info`), new `backend/install_settings.go` (`SettingDef`s), `backend/runnerdist/.keep`, `.gitignore`, `backend/plugin.go` (register routes and settings), **`plugin.yaml`** (`public_routes`, `settings`), `api/cronhub.openapi.yaml`, `frontend/api/schema.*`, `scripts/build-runner-packages.sh` (copy the template), README (en, vi) upgrade note with the re-approval, build notes | public routes without a session; allowlisted names only; ETag and Range; the rendered script carries the package hashes and no placeholder; an empty `runnerdist` gives `available: false` and the plugin keeps serving; CA parse and fingerprint (matching `openssl x509 -fingerprint -sha256`); `install_public=false` gives 404 on all three routes; `info` needs `cronhub:manage` on the exact `scope_id`, with 403 without it and 404 for a deleted workspace (reuse the #116 test helpers); `verify` passes with the new capabilities | none | **YES**: `capabilities.public_routes` (3 entries, each with a reason) and `capabilities.settings` (`cronhub.install_*`) |
+| 3 | `feat(cronhub)`: install endpoints | new `backend/install.go` (embed, rendering, routes, `info`), new `backend/install_settings.go` (`SettingDef`s), `backend/runnerdist/.keep`, `.gitignore`, `backend/plugin.go` (register routes and settings), **`plugin.yaml`** (`public_routes`, `settings`), `api/cronhub.openapi.yaml`, `frontend/api/schema.*`, `scripts/build-runner-packages.sh` (copy the template), README (en, vi) upgrade note with the re-approval, build notes | public routes without a session; allowlisted names only; ETag and Range; the rendered script carries the package hashes and no placeholder; an empty `runnerdist` gives `available: false` and the plugin keeps serving; CA parse and fingerprint (matching `openssl x509 -fingerprint -sha256`); `install_public=false` gives 404 on all three routes; `info` needs `cronhub:manage` on the exact `scope_id`, with 403 without it and 404 for a deleted workspace (reuse the #116 test helpers); `verify` passes with the new capabilities | none | **YES**: `capabilities.public_routes` (3 entries, each with a reason) and `capabilities.settings` (the three `cronhub.install_…` keys, listed one by one) |
 | 4 | `feat(cronhub)`: install dialog | `frontend/src/components/EnrollmentTokenDialog.tsx`, `RunnerRegisterDialog.tsx`, `tabs/RunnersTab.tsx`, `hooks/useEnrollmentToken.ts`, new `hooks/useInstallInfo.ts`, `frontend/i18n/{en,vi}.json` | vitest: the curl and wget commands, with and without a pin, and the quoting; `--reenroll` only from Re-enroll; no command on a replay; the countdown and the expired state; the disabled and unavailable states; the token removed from the DOM on close (as today); i18n parity | none | no |
 | 5 | `test(cronhub)`: demo and E2E | `scripts/compose-test.sh`, `scripts/e2e.sh` (build the packages into `runnerdist` before staging), `scripts/create-test-admin.sh` (set `install_ca_pem` to the server CA, and `install_origin`), new E2E spec, `.github/workflows/test.yml` if needed | register in the UI, then run the command in PR #100's systemd containers (Ubuntu 22.04, Rocky 9); the runner shows Online (its first heartbeat passes the floor); a smoke job runs; a re-run exits 0; Re-enroll with `--reenroll`; a deleted workspace: the command minted before the deletion fails at enroll with the listed causes | none | no (the dev compose auto-approves) |
 | 6 | `docs(cronhub)`: VM lab report | new `docs/lab/runner-oneline-install-lab-<date>.md`, `docs/README*.md` | Rocky 9 (SELinux enforcing) and Ubuntu 22.04: the command from the UI, `ls -Z` with no AVCs, the phase reached (Phase 3 on a fresh host), an expired token followed by Re-enroll, `--upgrade`, removal, the §6.3 reset | none | no |
@@ -511,7 +517,8 @@ If we want any of these, each one is a separate Webkit PR:
 - the wget path;
 - a re-run exiting 0 without calling `enroll`;
 - a foreign runner id or workspace: refused, with the reset steps printed;
-- `--reenroll`: probe 0 stops and goes on; probe 4 stops with the drain command; any other status is reported;
+- `--reenroll`: probe 0 stops the service and goes on; probe 4 warns that the in-flight runs end `unknown`, then stops and
+  goes on; any other status stops with nothing changed;
 - an enrollment failure: package and `runner.json` kept, the service disabled, the causes listed;
 - the fresh-host marker written only on a fresh host, and removed by the trap;
 - the token never in the output or in the environment of the child processes, except `enroll`'s stdin.
@@ -522,7 +529,8 @@ If we want any of these, each one is a separate Webkit PR:
 - `http.write_timeout` against a ~7 MB download;
 - whether `tasks: []` passes validation;
 - whether `setup` works before enrollment;
-- whether a runner whose credential was revoked by Re-enroll can still finish a drain (the probe result in §6, step 2);
+- what the re-enrolled runner does with the attempt records left in `attempts/` by the revoked credential (§6, step 2):
+  whether it reports them under the new generation, or drops them;
 - whether production host builds keep untracked plugin files.
 
 ## 12. Open questions for the owner
@@ -534,3 +542,4 @@ If we want any of these, each one is a separate Webkit PR:
 | Q3 | The enrollment TTL is 10 minutes, fixed in the core. Is that long enough for the paste-and-run flow? | **Accept 10 minutes.** The countdown shows it, and Re-enroll is one click. A longer TTL needs a core change (§11.3). |
 | Q4 | The 401 of the enrollment exchange does not say why. Should we ask the core for a reason code? | **No, for now.** The installer lists the causes (§6). Revisit if support tickets show confusion. |
 | Q5 | Should the default `runner.json` of the one-line install enable `local_schedule`? | **No.** The install is Central-only with `tasks: []`. Local mode stays an operator edit of `runner.json`, documented in the runner README. |
+| Q6 | `--reenroll` on a host with attempts in flight: the old credential is already revoked, so the runs cannot be reported and a drain cannot finish. Should the installer stop the runner anyway? | **Yes, with a warning.** The runs are already lost to the server (they end `unknown` by lease expiry), and waiting would leave the host stuck. The warning says that an `unknown` attempt blocks its runner until a manager reconciles it (`POST /cronhub/attempts/{id}/reconcile`), so the re-enrolled runner claims nothing new until then. The alternative is to refuse, which leaves the host unusable until someone stops the service by hand. |
