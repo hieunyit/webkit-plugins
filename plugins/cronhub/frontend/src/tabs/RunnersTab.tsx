@@ -41,6 +41,8 @@ export default function RunnersTab() {
   const [opened, setOpened] = useState<Runner | null>(null);
   const [spec, setSpec] = useState<ActionSpec | null>(null);
   const enrollment = useEnrollmentToken();
+  // The runner a Re-enroll was asked for: its environment is not in the action reply.
+  const reenrolling = useRef<Runner | null>(null);
   const filterKey = [url.q, url.enabled, url.revoked, url.env].join('|');
   const runners = useQuery({
     queryKey: [CRONHUB_QUERY_ROOT, 'runners', scopeId, filterKey, url.page_size, url.page_token],
@@ -71,6 +73,7 @@ export default function RunnersTab() {
   const ask = (row: Runner, action: 'disable' | 'revoke' | 'reenroll') => {
     const target = [t('runner.targetLine', { name: row.name, env: L.env(row.env) })];
     const base = { id: row.id, version: row.version };
+    if (action === 'reenroll') reenrolling.current = row;
     const kinds = { disable: 'disableRunner', revoke: 'revokeRunner', reenroll: 'reenrollRunner' } as const;
     setSpec({
       title: action === 'disable' ? t('runner.dialog.disable', { name: row.name }) : action === 'revoke' ? t('runner.dialog.revoke', { name: row.name }) : t('runner.dialog.reenroll', { name: row.name }),
@@ -131,8 +134,13 @@ export default function RunnersTab() {
       />
       <RunnerDetailDialog runner={opened} onClose={() => setOpened(null)} />
       <RunnerRegisterDialog open={registering} onClose={() => setRegistering(false)} onRegistered={enrollment.show} />
-      <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r, action) => { if (action.kind === 'reenrollRunner') enrollment.show(r?.enrollment_token ?? ''); }} />
-      <EnrollmentTokenDialog token={enrollment.token} replayed={enrollment.replayed} onClose={enrollment.clear} />
+      <ActionDialog spec={spec} onClose={() => setSpec(null)} onDone={(r, action) => {
+        if (action.kind !== 'reenrollRunner') return;
+        const row = reenrolling.current;
+        reenrolling.current = null;
+        enrollment.show(r?.enrollment_token ?? '', row ? { runnerId: row.id, env: row.env, expiresAt: r?.expires_at, reenroll: true } : undefined);
+      }} />
+      <EnrollmentTokenDialog token={enrollment.token} replayed={enrollment.replayed} context={enrollment.context} onClose={enrollment.clear} />
     </>
   );
 }

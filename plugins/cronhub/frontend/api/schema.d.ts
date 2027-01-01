@@ -2442,6 +2442,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
             /** @description The plugin settings cannot be read */
             503: {
                 headers: {
@@ -2495,6 +2504,15 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description The plugin settings cannot be read */

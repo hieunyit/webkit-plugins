@@ -144,8 +144,8 @@ func TestOpenAPIErrorResponsesAreProblemJSON(t *testing.T) {
 				if status[0] != '4' && status[0] != '5' {
 					continue
 				}
-				// net/http writes the 416 of a Range it cannot satisfy as plain text; the download route documents it so.
-				if status == "416" && path == "/cronhub/install/packages/{name}" && len(resp.Content) == 1 && resp.Content["text/plain"].Schema.Ref == "" {
+				// net/http writes the 416 of a Range it cannot satisfy as plain text; the three public install routes document it so.
+				if status == "416" && (path == "/cronhub/install.sh" || path == "/cronhub/install/ca.pem" || path == "/cronhub/install/packages/{name}") && len(resp.Content) == 1 && resp.Content["text/plain"].Schema.Ref == "" {
 					continue
 				}
 				if got := resp.Content["application/problem+json"].Schema.Ref; got != "#/components/schemas/Problem" || len(resp.Content) != 1 {

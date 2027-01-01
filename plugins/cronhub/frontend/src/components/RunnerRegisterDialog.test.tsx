@@ -44,7 +44,7 @@ describe('RunnerRegisterDialog', () => {
     const post = requestRaw.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(JSON.stringify(post[1].body)).not.toContain('service_account_id');
     expect(post[1].body).toMatchObject({ name: 'runner-1', env: 'dev', reason: 'new runner' });
-    expect(onRegistered).toHaveBeenCalledWith('tok');
+    expect(onRegistered).toHaveBeenCalledWith('tok', { runnerId: 'r1', env: 'dev', expiresAt: undefined, reenroll: false });
   });
 
   it('explains a 403 from registration', async () => {
