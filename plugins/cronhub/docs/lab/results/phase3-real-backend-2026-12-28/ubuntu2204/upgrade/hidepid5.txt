@@ -1,0 +1,45 @@
+--- launcher ProtectProc=default, MainPID=0
+flag provided but not defined: -runner-user
+Usage of setup:
+  -catalog-launcher
+    	Phase 2 switch: check, then install the drop-in 10-catalog-launcher.conf (empty CapabilityBoundingSet=) and restart the runner after a drain probe
+  -check
+    	with --catalog-launcher: only report, change nothing; exit non-zero when a check fails
+  -config string
+    	absolute path to local runner configuration (default "/etc/webkit-runner/runner.json")
+  -no-restart
+    	with --catalog-launcher or --undo: change the drop-in and reload systemd, but leave the runner restart to the caller
+  -undo
+    	with --catalog-launcher: remove the drop-in (rollback) and restart the runner after a drain probe
+flag provided but not defined: -runner-user
+runs: acct=succeeded log='1001 CapEff:	0000000000000000  ' root=succeeded log='0  ' catalog=succeeded log='1001 CapEff:	0000000000000000  '
+--- launcher ProtectProc=invisible, MainPID=0
+flag provided but not defined: -runner-user
+Usage of setup:
+  -catalog-launcher
+    	Phase 2 switch: check, then install the drop-in 10-catalog-launcher.conf (empty CapabilityBoundingSet=) and restart the runner after a drain probe
+  -check
+    	with --catalog-launcher: only report, change nothing; exit non-zero when a check fails
+  -config string
+    	absolute path to local runner configuration (default "/etc/webkit-runner/runner.json")
+  -no-restart
+    	with --catalog-launcher or --undo: change the drop-in and reload systemd, but leave the runner restart to the caller
+  -undo
+    	with --catalog-launcher: remove the drop-in (rollback) and restart the runner after a drain probe
+flag provided but not defined: -runner-user
+runs: acct=succeeded log='1001 CapEff:	0000000000000000  ' root=succeeded log='0  ' catalog=succeeded log='1001 CapEff:	0000000000000000  '
+--- launcher ProtectProc=ptraceable, MainPID=0
+flag provided but not defined: -runner-user
+Usage of setup:
+  -catalog-launcher
+    	Phase 2 switch: check, then install the drop-in 10-catalog-launcher.conf (empty CapabilityBoundingSet=) and restart the runner after a drain probe
+  -check
+    	with --catalog-launcher: only report, change nothing; exit non-zero when a check fails
+  -config string
+    	absolute path to local runner configuration (default "/etc/webkit-runner/runner.json")
+  -no-restart
+    	with --catalog-launcher or --undo: change the drop-in and reload systemd, but leave the runner restart to the caller
+  -undo
+    	with --catalog-launcher: remove the drop-in (rollback) and restart the runner after a drain probe
+flag provided but not defined: -runner-user
+runs: acct=succeeded log='1001 CapEff:	0000000000000000  ' root=succeeded log='0  ' catalog=succeeded log='1001 CapEff:	0000000000000000  '

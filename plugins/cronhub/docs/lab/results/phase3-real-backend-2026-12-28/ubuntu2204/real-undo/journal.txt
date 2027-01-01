@@ -1,0 +1,108 @@
+2026-12-28T01:44:10+0000 ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T01:44:11+0000 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T01:44:11+0000 ubuntu2204 webkit-runner[2367]: 2026/12/28 01:44:11 catalog model: in_process (catalog_exec unset and the process holds CAP_SETUID)
+2026-12-28T01:44:11+0000 ubuntu2204 webkit-runner[2367]: 2026/12/28 01:44:11 catalog model: in_process; catalog entries run in the runner's own cgroup
+2026-12-28T01:44:11+0000 ubuntu2204 systemd[1]: Started CronHub task launcher.
+2026-12-28T01:44:11+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:11 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T01:44:12+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:12 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:12+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:12 launcher: v=1 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:12+0000 ubuntu2204 webkit-runner[2367]: 2026/12/28 01:44:12 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T01:44:12+0000 ubuntu2204 webkit-runner[2367]: 2026/12/28 01:44:12 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T01:44:20+0000 ubuntu2204 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T01:44:20+0000 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T01:44:20+0000 ubuntu2204 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T01:44:20+0000 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 1.248s CPU time.
+2026-12-28T01:44:20+0000 ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T01:44:21+0000 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T01:44:21+0000 ubuntu2204 webkit-runner[2490]: 2026/12/28 01:44:21 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T01:44:21+0000 ubuntu2204 webkit-runner[2490]: 2026/12/28 01:44:21 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T01:44:21+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:21 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:21+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:21 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:21+0000 ubuntu2204 webkit-runner[2490]: 2026/12/28 01:44:21 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T01:44:21+0000 ubuntu2204 webkit-runner[2490]: 2026/12/28 01:44:21 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T01:44:21+0000 ubuntu2204 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T01:44:21+0000 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T01:44:21+0000 ubuntu2204 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T01:44:21+0000 ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T01:44:22+0000 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T01:44:22+0000 ubuntu2204 webkit-runner[2504]: 2026/12/28 01:44:22 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T01:44:22+0000 ubuntu2204 webkit-runner[2504]: 2026/12/28 01:44:22 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T01:44:22+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:22 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:22+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:22 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:22+0000 ubuntu2204 webkit-runner[2504]: 2026/12/28 01:44:22 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T01:44:22+0000 ubuntu2204 webkit-runner[2504]: 2026/12/28 01:44:22 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T01:44:27+0000 ubuntu2204 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T01:44:27+0000 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T01:44:27+0000 ubuntu2204 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T01:44:27+0000 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 1.064s CPU time.
+2026-12-28T01:44:28+0000 ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T01:44:28+0000 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T01:44:28+0000 ubuntu2204 webkit-runner[2576]: 2026/12/28 01:44:28 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T01:44:28+0000 ubuntu2204 webkit-runner[2576]: 2026/12/28 01:44:28 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T01:44:29+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:29 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:29+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:29 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:29+0000 ubuntu2204 webkit-runner[2576]: 2026/12/28 01:44:29 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T01:44:29+0000 ubuntu2204 webkit-runner[2576]: 2026/12/28 01:44:29 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T01:44:36+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:36 launcher: v=2 op=start attempt=4597cc30-1bee-43f2-bbea-d96350d6d08b kind=catalog job=3dc50129-782c-4a11-b186-a2b2ffd7b268 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T01:44:37+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:37 launcher: v=1 op=stop attempt=4597cc30-1bee-43f2-bbea-d96350d6d08b kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:39+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:39 launcher: v=1 op=start attempt=00bf1cc1-b9fb-4be8-9f3c-5c4866171f64 kind=script job=441af9b7-896b-43c6-9575-3989cf735dd2 account=labacct task=- outcome=ok
+2026-12-28T01:44:39+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:39 launcher: v=1 op=stop attempt=00bf1cc1-b9fb-4be8-9f3c-5c4866171f64 kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:40+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:40 launcher: v=1 op=start attempt=5a3f9b2e-466a-41e6-81a8-30a3deb8ea0e kind=script job=b3707929-67c6-4ad8-85da-745691d7e78e account=root task=- outcome=ok
+2026-12-28T01:44:41+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:41 launcher: v=1 op=stop attempt=5a3f9b2e-466a-41e6-81a8-30a3deb8ea0e kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:59+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:59 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:44:59+0000 ubuntu2204 webkit-runner[2376]: 2026/12/28 01:44:59 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:00+0000 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T01:45:00+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T01:45:00+0000 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T01:45:00+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Consumed 1.191s CPU time.
+2026-12-28T01:45:00+0000 ubuntu2204 systemd[1]: Started CronHub task launcher.
+2026-12-28T01:45:01+0000 ubuntu2204 webkit-runner[2881]: 2026/12/28 01:45:01 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T01:45:08+0000 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T01:45:08+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T01:45:08+0000 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T01:45:08+0000 ubuntu2204 systemd[1]: Started CronHub task launcher.
+2026-12-28T01:45:12+0000 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T01:45:12+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T01:45:12+0000 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T01:45:12+0000 ubuntu2204 systemd[1]: Started CronHub task launcher.
+2026-12-28T01:45:17+0000 ubuntu2204 webkit-runner[3035]: 2026/12/28 01:45:17 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T01:45:18+0000 ubuntu2204 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T01:45:18+0000 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T01:45:18+0000 ubuntu2204 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T01:45:18+0000 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 3.038s CPU time.
+2026-12-28T01:45:18+0000 ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T01:45:19+0000 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T01:45:19+0000 ubuntu2204 webkit-runner[3096]: 2026/12/28 01:45:19 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T01:45:19+0000 ubuntu2204 webkit-runner[3096]: 2026/12/28 01:45:19 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T01:45:19+0000 ubuntu2204 webkit-runner[3035]: 2026/12/28 01:45:19 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:19+0000 ubuntu2204 webkit-runner[3035]: 2026/12/28 01:45:19 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:19+0000 ubuntu2204 webkit-runner[3096]: 2026/12/28 01:45:19 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T01:45:19+0000 ubuntu2204 webkit-runner[3096]: 2026/12/28 01:45:19 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T01:45:29+0000 ubuntu2204 systemd[1]: Stopping Webkit CronHub runner...
+2026-12-28T01:45:29+0000 ubuntu2204 systemd[1]: webkit-runner.service: Deactivated successfully.
+2026-12-28T01:45:29+0000 ubuntu2204 systemd[1]: Stopped Webkit CronHub runner.
+2026-12-28T01:45:29+0000 ubuntu2204 systemd[1]: webkit-runner.service: Consumed 1.547s CPU time.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Consumed 1.279s CPU time.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Started CronHub task launcher.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Stopping CronHub task launcher...
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: cronhub-task-launcher.service: Deactivated successfully.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Stopped CronHub task launcher.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Started CronHub task launcher.
+2026-12-28T01:45:33+0000 ubuntu2204 systemd[1]: Starting Webkit CronHub runner...
+2026-12-28T01:45:34+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:34 launcher: serving launcher/1 and launcher/2 for /system.slice/webkit-runner.service (systemd 249)
+2026-12-28T01:45:34+0000 ubuntu2204 systemd[1]: Started Webkit CronHub runner.
+2026-12-28T01:45:34+0000 ubuntu2204 webkit-runner[3309]: 2026/12/28 01:45:34 catalog model: launcher (catalog_exec unset and the unit's CapabilityBoundingSet= lacks CAP_SETUID (the drop-in 10-catalog-launcher.conf, or another drop-in))
+2026-12-28T01:45:34+0000 ubuntu2204 webkit-runner[3309]: 2026/12/28 01:45:34 catalog model: launcher; catalog entries run in cronhub-task units through launcher/2
+2026-12-28T01:45:34+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:34 launcher: v=1 op=list attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:35+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:35 launcher: v=2 op=features attempt=- kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:35+0000 ubuntu2204 webkit-runner[3309]: 2026/12/28 01:45:35 task launcher supports per-job memory limits: advertising memory_max/1
+2026-12-28T01:45:35+0000 ubuntu2204 webkit-runner[3309]: 2026/12/28 01:45:35 task launcher available: managed scripts and root tasks are offered again
+2026-12-28T01:45:42+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:42 launcher: v=2 op=start attempt=07f38058-7bd7-43dc-a500-2eabc266833d kind=catalog job=3dc50129-782c-4a11-b186-a2b2ffd7b268 account=- task=lab.task@1.0.0/lab-policy@1.0.0 outcome=ok
+2026-12-28T01:45:42+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:42 launcher: v=1 op=stop attempt=07f38058-7bd7-43dc-a500-2eabc266833d kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:44+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:44 launcher: v=1 op=start attempt=fe5fda4a-6a53-430c-9a5c-f72ed271bcf6 kind=script job=441af9b7-896b-43c6-9575-3989cf735dd2 account=labacct task=- outcome=ok
+2026-12-28T01:45:45+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:45 launcher: v=1 op=stop attempt=fe5fda4a-6a53-430c-9a5c-f72ed271bcf6 kind=- job=- account=- task=- outcome=ok
+2026-12-28T01:45:47+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:47 launcher: v=1 op=start attempt=32ceba60-69ff-475e-b054-612746b4ff14 kind=script job=b3707929-67c6-4ad8-85da-745691d7e78e account=root task=- outcome=ok
+2026-12-28T01:45:48+0000 ubuntu2204 webkit-runner[3300]: 2026/12/28 01:45:48 launcher: v=1 op=stop attempt=32ceba60-69ff-475e-b054-612746b4ff14 kind=- job=- account=- task=- outcome=ok
