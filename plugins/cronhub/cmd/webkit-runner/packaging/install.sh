@@ -450,7 +450,7 @@ write_marker() {
 install_package() {
 	if [ "$installed_version" = "$want_version" ]; then
 		if [ -e "$failed_marker" ]; then
-			die "the post-install script of the installed package failed earlier (status $(cat "$failed_marker" 2>/dev/null || echo unknown)); fix the cause, then reinstall the package from its file ('dnf reinstall /path/to/$pkgname' or 'apt-get install --reinstall /path/to/$pkgname'; a package installed from a local file is in no repository, so 'dnf reinstall webkit-runner' cannot find it) or run the installed post-install script, then run this command again"
+			die "the post-install script of the installed package failed earlier (status $(cat "$failed_marker" 2>/dev/null || echo unknown)); fix the cause, then reinstall from the package file (download $pkgname again from $url/api/v1/cronhub/install/packages/$pkgname, then 'dnf reinstall ./$pkgname' or 'apt-get install --reinstall ./$pkgname'; a package installed from a local file is in no repository, so 'dnf reinstall webkit-runner' cannot find it) or run the installed post-install script, then run this command again"
 		fi
 		say "webkit-runner $want_version is already installed"
 		return 0

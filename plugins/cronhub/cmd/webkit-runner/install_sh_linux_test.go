@@ -1219,7 +1219,7 @@ func TestInstallShRpmReRunAfterAFailedPostinst(t *testing.T) {
 		r.seedHost(false)
 		r.write("failed", "1\n")
 		res := r.run(installArgs()...)
-		res.fails(t, 1, "failed earlier", "reinstall /path/to/webkit-runner", "cannot find it")
+		res.fails(t, 1, "failed earlier", "reinstall ./webkit-runner", "cannot find it", "/api/v1/cronhub/install/packages/webkit-runner")
 		if res.count("runner enroll") != 0 || res.count("systemctl enable") != 0 {
 			t.Fatalf("calls = %v", res.calls)
 		}
