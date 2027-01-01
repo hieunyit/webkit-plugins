@@ -74,6 +74,30 @@ systemd_up() {
   [[ $state == running || $state == degraded ]] || fail "systemd did not start: $state"
 }
 apt() { apt-get -o Dpkg::Use-Pty=0 -y --no-install-recommends --allow-downgrades "$@"; }
+# The package tool of the image (ubuntu: apt and dpkg; rocky: rpm, whose dependencies are in the image), so that one
+# systemd.sh serves both. pkg_install also upgrades, downgrades and reinstalls; pkg_purge is the removal on rpm, which
+# has no purge, and pkg_finish finishes a package whose post-install failed (by hand on rpm, see the postinst).
+if command -v apt-get >/dev/null 2>&1; then
+  flavor=deb
+  old_pkg=/pkg/old/webkit-runner_0.0.1-1_amd64.deb
+  new_pkg=/pkg/new/webkit-runner_0.0.2-1_amd64.deb
+  lab_pkg=/pkg/lab/webkit-runner_0.0.0-1_amd64.deb
+  pkg_install() { apt install "$@"; }
+  pkg_reinstall() { apt install --reinstall "$@"; }
+  pkg_remove() { apt remove webkit-runner; }
+  pkg_purge() { apt purge webkit-runner; }
+  pkg_finish() { dpkg --configure -a; }
+else
+  flavor=rpm
+  old_pkg=/pkg/old/webkit-runner-0.0.1-1.x86_64.rpm
+  new_pkg=/pkg/new/webkit-runner-0.0.2-1.x86_64.rpm
+  lab_pkg=/pkg/lab/webkit-runner-0.0.0-1.x86_64.rpm
+  pkg_install() { rpm -U --oldpackage --replacepkgs "$@"; }
+  pkg_reinstall() { rpm -U --oldpackage --replacepkgs "$@"; }
+  pkg_remove() { rpm -e webkit-runner; }
+  pkg_purge() { :; }
+  pkg_finish() { /usr/lib/webkit-runner/postinst; }
+fi
 show() { systemctl show -p "$1" --value webkit-runner.service; }
 settle() { sleep 3; [ "$(show ActiveState)" = active ] || { journalctl -u webkit-runner --no-pager | tail -30 >&2; fail "the runner is $(show ActiveState)"; }; }
 

@@ -157,7 +157,7 @@ From the repository root (needs Go and the Go module proxy, which provides the p
 
 ```sh
 scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
-scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
+scripts/test-runner-packages.sh                       # needs Docker; the systemd suites run privileged containers
 ```
 
 A clean checkout of the same commit, with the same version and Go toolchain, gives the same bytes (`SOURCE_DATE_EPOCH` defaults to the commit time). The CI
@@ -267,9 +267,10 @@ revoke its binding in CronHub.
 | the same image made to look like a host, not a container | the commands of "Install" end with a running runner |
 | `ubuntu:24.04` container, dpkg with a `systemctl` stub | file list and modes, reinstall, upgrade, `abort-upgrade`, half-configured and recovery, remove, purge, a unit copied by hand |
 | `rockylinux:9` container, `rpm --nodeps` with the same stub | the rpm cases: scriptlet counts, `%post` failure, removal refused, remove, lab layout |
+| `rockylinux:9` container with systemd as PID 1 (privileged), real `rpm` | the steps of the Ubuntu systemd suite on the rpm: install, reinstall and upgrade restart an idle runner once, drain and removal refused with an attempt in flight, remove (rpm has no purge), the lab layout, the Phase 3 process check (pass, and fail with the `disk` group); no needrestart (EPEL only) and no host run. Suite `systemd-rpm` |
 | arm64 | built and inspected only; **never run** |
 
-**Not tested:** any virtual or physical machine, Rocky or RHEL with systemd or SELinux, Debian, Ubuntu 20.04 and 22.04,
+**Not tested:** any virtual or physical machine, Rocky or RHEL on a machine, and any SELinux policy (the container does not enforce it), Debian, Ubuntu 20.04 and 22.04,
 Rocky 8, and the Phase 2 and Phase 3 switches through these packages (the container suites skip them; the VM labs ran
 the post-install script of an earlier commit in hand-made packages).
 
