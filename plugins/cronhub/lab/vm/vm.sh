@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # LAB ONLY: boot a cloud image in QEMU (TCG, no KVM) inside a cronhub-vm-* container and drive it over SSH.
-#   vm.sh up   <rocky8|rocky9|ubuntu2004|ubuntu2204> [extra kernel args]   # overlay disk + cloud-init seed + container, waits for SSH
+#   vm.sh up   <rocky8|rocky9|ubuntu2004|ubuntu2204|ubuntu2404> [extra kernel args]   # overlay disk + cloud-init seed + container, waits for SSH
 #   vm.sh ssh  <name> [cmd...]                           # ssh as the lab user
 #   vm.sh scp  <name> src... dest                        # scp to lab@vm:dest
 #   vm.sh down <name>                                    # stop and remove the container (disk kept until rm -rf $VM_WORK)
@@ -20,6 +20,7 @@ up)
     rocky9) base=$IMG/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2;;
     ubuntu2004) base=$IMG/ubuntu-20.04-server-cloudimg-amd64.img;;
     ubuntu2204) base=$IMG/ubuntu-22.04-server-cloudimg-amd64.img;;
+    ubuntu2404) base=$IMG/ubuntu-24.04-server-cloudimg-amd64.img;;
     *) echo "unknown vm $name" >&2; exit 2;;
   esac
   case $name in
@@ -27,6 +28,7 @@ up)
     rocky9) sum=4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e;;
     ubuntu2004) sum=18f2977d77dfea1b74aee14533bd21c34f789139e949c57023b7364894b7e5e9;;
     ubuntu2204) sum=3b788f8261b332ecda073aae2d3eed458b54a824479c045a4902bc4861932143;;
+    ubuntu2404) sum=ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2;;
   esac
   echo "$sum  $base" | sha256sum -c --quiet - || { echo "SHA-256 mismatch for $base" >&2; exit 1; }
   d=$VM_WORK/$name; rm -rf "$d"; mkdir -p "$d"
