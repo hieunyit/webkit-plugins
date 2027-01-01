@@ -74,8 +74,8 @@ if [ "$flavor" = deb ]; then
   [ "$(show MainPID)" != "$pid" ] || fail "needrestart did not restart the runner without the rule: this case tests nothing"
   mv /tmp/needrestart-rule "$rule"
   systemctl stop "$task" exec-stub.service 2>/dev/null || true
-  attempt_done
 fi
+attempt_done
 
 step "removal stops and disables (rpm has no purge: its removal is the purge), purge keeps configuration and state"
 ok pkg_remove
@@ -145,7 +145,14 @@ settle
 
 # The account gains a group (as sssd or LDAP could give it): the next restart must be stopped and the install must fail.
 usermod -aG disk webkit-runner
-no pkg_reinstall $new_pkg
+if [ "$flavor" = deb ]; then
+  no pkg_reinstall $new_pkg
+else
+  # rpm reports success when %post fails: %posttrans says so last and leaves the failure marker.
+  ok pkg_reinstall $new_pkg
+  said "THE INSTALL IS NOT COMPLETE"
+  [ -e /run/webkit-runner-postinst.failed ] || fail "no failure marker"
+fi
 said "not the unprivileged process"
 said "supplementary group"
 [ "$(show ActiveState)" = inactive ] || fail "the runner is still $(show ActiveState)"
