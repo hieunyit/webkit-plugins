@@ -24,14 +24,13 @@ type state struct {
 	Admin    sess              `json:"admin"`
 	Reviewer sess              `json:"reviewer"`
 	Scope    string            `json:"scope"`
-	Role     string            `json:"role"`
 	Env      string            `json:"env"`
 	Runners  map[string]rinfo  `json:"runners"`
 	Jobs     map[string]string `json:"jobs"`
 	Scripts  map[string]string `json:"scripts"` // slug -> script_version_id
 }
 type rinfo struct {
-	ID, Token, SA string
+	ID, Token string
 }
 type sess struct {
 	Cookies  map[string]string `json:"cookies"`
@@ -154,46 +153,22 @@ func main() {
 			die(err)
 		}
 		st.Scope, st.Env = g.ID, "dev"
-		var role struct {
-			ID string `json:"id"`
-		}
-		res, err = admin.okRetry(ctx, "POST", "/roles", map[string]any{"name": "Mixed CronHub runner identity", "permissions": []string{"cronhub:runner"}}, nil)
-		if err == nil {
-			err = res.decode(&role)
-		}
-		if err != nil {
-			die(err)
-		}
-		st.Role = role.ID
 		fmt.Println("scope", st.Scope)
 	case "mkrunner": // name
 		ensureElevated(ctx, admin)
 		name := rest[0]
-		scope := map[string]string{"module": "cronhub", "type": "cronhub_group", "id": st.Scope}
-		var sa struct {
-			ID string `json:"id"`
-		}
-		res, err := admin.okRetry(ctx, "POST", "/service-accounts", map[string]string{"name": name, "owner_user_id": admin.userID}, nil)
-		if err == nil {
-			err = res.decode(&sa)
-		}
-		if err == nil {
-			_, err = admin.okRetry(ctx, "POST", "/role-bindings", map[string]any{"subject_type": "service_account", "subject_id": sa.ID, "role_id": st.Role, "scope": scope}, nil)
-		}
 		var c struct {
 			ID    string `json:"id"`
 			Token string `json:"enrollment_token"`
 		}
-		if err == nil {
-			res, err = admin.okRetry(ctx, "POST", "/cronhub/runners"+q, map[string]string{"env": st.Env, "name": name, "service_account_id": sa.ID, "reason": "mixed lab: bind " + name}, nil)
-		}
+		res, err := admin.okRetry(ctx, "POST", "/cronhub/runners"+q, map[string]string{"env": st.Env, "name": name, "reason": "lab: register " + name}, nil)
 		if err == nil {
 			err = res.decode(&c)
 		}
 		if err != nil {
 			die(err)
 		}
-		st.Runners[name] = rinfo{ID: c.ID, Token: c.Token, SA: sa.ID}
+		st.Runners[name] = rinfo{ID: c.ID, Token: c.Token}
 		fmt.Println(c.ID)
 	case "catalog": // id ver policy pver
 		ensureElevated(ctx, admin)

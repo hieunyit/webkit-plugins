@@ -5,7 +5,7 @@ Verdict: **no finding blocks the merge that already happened or a release. One l
 | | |
 |---|---|
 | Date | 2026-12-28 |
-| Reviewer | Claude (Claude Code session), asked for by the owner of the repository. It did not write the 3D code or the fixes #91, #94, #95. It is not a human review, and the same session wrote the fix of finding 1, which nobody else has reviewed yet |
+| Reviewer | Claude (Claude Code session), asked for by the owner of the repository. It did not write the 3D code or the fixes #91, #94, #95. It is not a human review: the reviewer is an AI model. The owner accepted a Claude review for the release checklist on 2026-12-29. The same session wrote the fix of finding 1 (`c13975b`), which is outside the reviewed range `c113c52` and which nobody else has reviewed yet |
 | Code | [PR #71](https://github.com/hieunyit/webkit-plugins/pull/71) (`09d3764..60f2b06`) and every later change of `cmd/webkit-runner` up to master `c113c52` ([#91](https://github.com/hieunyit/webkit-plugins/pull/91), [#94](https://github.com/hieunyit/webkit-plugins/pull/94), [#95](https://github.com/hieunyit/webkit-plugins/pull/95)) |
 | Read | `packaging/postinst`, `setup_runneruser_linux.go`, `setup_procview_linux.go`, `catalogmodel_linux.go` in full; the diffs of `setup_linux.go`, `setup_flip_linux.go`, `setup_check_linux.go`, `managed_linux.go`, `main_linux.go`, `runneruser_linux.go`, `api_linux.go`, `worker_linux.go`, `runner_linux.go` |
 | Not reviewed | The server side (T13 digest baseline), Phase 1, 2 and 3A to 3C code that 3D does not change, the test code as such, SELinux policy |

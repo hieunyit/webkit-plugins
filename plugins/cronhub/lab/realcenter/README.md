@@ -23,11 +23,18 @@ lab/realcenter/backend.sh down
 ```
 
 `run.sh container <name> <results dir>` does the same in a systemd container started with `--network host`; `leaseloss` needs a VM, because
-it cuts the guest's own network. Start with a fresh guest: `p2` expects a machine without a runner.
+it cuts the guest's own network (a container with `--network host` would cut the lab host's). Start with a fresh guest: `p2` expects a machine without a runner.
 
 - `cancel` measures from the operator's request until the task process is gone and until the center shows `cancelled`.
 - `renew` moves the expiry of the credential on both sides, so that the real renewal runs at once instead of after 13 hours.
-- `leaseloss` drops the traffic to the center and waits for the attempt to become `unknown` (more than 2 minutes).
+- `leaseloss` drops the traffic to the center and waits for the attempt to become `unknown` (more than 2 minutes). It is destructive, so it
+  refuses to run unless the guest is a real virtual machine: `run.sh` needs `vm` as the kind, and `guest.sh` (`net`, `require-vm`) needs
+  `systemd-detect-virt --vm` to report a VM and `--container` to report none. `guard-test.sh` tests that guard and cuts no network.
 
 Two limits of the operator session: it expires after about an hour, and the server limits re-authentication. If `op` answers 401, run
 `backend.sh up` again: it starts from an empty database, so the guests must be fresh too. A job that could not be started is reported as `not-started`.
+
+Runners are registered the way master does it (no service account: `POST /cronhub/runners` takes `{env, name, reason}`). The backend enforces the
+runner protocol floor, so a Phase 2 package that predates it is refused with `runner_protocol_too_old`: step `p2` needs a Phase 2 package
+that meets the floor. The results in `docs/lab/phase3-real-backend-2026-12-28.md` were taken before the floor and before core-managed
+registration, with the older operator; they were not repeated.

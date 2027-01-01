@@ -90,6 +90,9 @@ step_longrun() { # longer than the 120 s lease: a renewal that succeeds
   [[ $r == *succeeded ]] && [ "$n" -ge 1 ]; record RC-LONGRUN $? "a 170 s script under the 120 s lease: $r; renewals answered 200: $n; log: $(logof "$R-170")"
 }
 step_leaseloss() {
+  # cuts the guest's network: a VM of lab/vm/vm.sh only (guest.sh `net` checks again, inside the guest)
+  if [ "$KIND" != vm ]; then record RC-LEASELOSS 1 "refused: leaseloss runs only in a lab VM, not in kind=$KIND"; return 1; fi
+  g require-vm || { record RC-LEASELOSS 1 "refused: the guest is not a disposable lab VM"; return 1; }
   local id t0 t1 s1 k s2; start "$R-hang" && wait_st "$R-hang" running 60; sleep 5; id=$(last "$R-hang" a.id); g net off "$BE_PORT"; t0=$(date +%s)
   wait_st "$R-hang" unknown 300; t1=$(( $(date +%s) - t0 )); s1=$(last "$R-hang" a.status); k=$(g procs); g net on "$BE_PORT"; online 180
   op reconcile "$id" "$(last "$R-hang" a.version)" failed >/dev/null; s2=$(last "$R-hang" a.status); local r; r=$(one "$R-acct")

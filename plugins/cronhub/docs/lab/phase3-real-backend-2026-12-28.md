@@ -7,6 +7,10 @@ do the fixes [#91](https://github.com/hieunyit/webkit-plugins/pull/91), [#94](ht
 **Result: yes against the real backend on Ubuntu 22.04, 24.04 and Rocky 8, 9 (SELinux enforcing), and yes for the `/proc` check on the two
 Ubuntu versions.** Debian was not run: its image server redirects to a mirror that the lab host could not reach.
 
+**Older than master:** these runs used a server before core-managed runner registration (#111) and the runner protocol floor (#110). The
+operator in `lab/realcenter` now registers runners without a service account; the Phase 2 package `dabe590` predates the floor and a current
+server refuses it, so the `p2` step needs a newer Phase 2 package. The results were not repeated after the merge of master.
+
 | | |
 |---|---|
 | Runner under test | master `c113c52` plus `c13975b` (check (g) of `setup --runner-user`); binary SHA-256 `5a671163…` in all packages from 0.9.0 on. Exceptions are named below |

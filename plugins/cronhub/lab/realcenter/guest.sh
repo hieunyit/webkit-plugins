@@ -4,8 +4,16 @@ set -uo pipefail; export PATH=/usr/local/sbin:/usr/local/bin:$PATH   # sudo on R
 if ! systemd-detect-virt >/dev/null 2>&1; then echo "guest.sh: guest only" >&2; exit 2; fi
 CFG=/etc/webkit-runner/runner.json; UNITD=/etc/systemd/system/webkit-runner.service.d
 pid() { systemctl show -p MainPID --value webkit-runner.service; }
+# Destructive steps (they cut the guest's network) run only in a real virtual machine with its own network stack. A container started with
+# --network host shares the network of the lab host, and bare metal is not a lab guest at all: refuse both.
+require_vm() {
+  local virt cont
+  virt=$(systemd-detect-virt --vm 2>/dev/null) || virt=none; cont=$(systemd-detect-virt --container 2>/dev/null) || cont=none
+  if [ "$virt" = none ] || [ "$cont" != none ]; then echo "guest.sh $cmd: refused, this is not a disposable lab VM (vm=$virt container=$cont)" >&2; exit 2; fi
+}
 cmd=$1; shift
 case $cmd in
+require-vm) require_vm;;   # run.sh asks before it starts a destructive step
 hide-container) # container guests only: the signals `setup` reads (see lab/phase3/body.sh)
   [ ! -e /run/systemd/container ] || mv /run/systemd/container /run/systemd/container.lab; [ ! -e /.dockerenv ] || mv /.dockerenv /.dockerenv.lab
   : > /run/lab-empty-environ; mount --bind /run/lab-empty-environ /proc/1/environ;;
@@ -53,6 +61,7 @@ open(p, "w").write(json.dumps(c)); os.chown(p, st.st_uid, st.st_gid)
 P
   ;;
 net) # off|on port : drop only the traffic to the center
+  require_vm
   if command -v iptables >/dev/null; then
     if [ "$1" = off ]; then iptables -I OUTPUT -p tcp --dport "$2" -j DROP; else iptables -D OUTPUT -p tcp --dport "$2" -j DROP; fi
   elif command -v nft >/dev/null; then

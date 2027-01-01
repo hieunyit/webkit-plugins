@@ -47,9 +47,11 @@ ticked line means that its linked evidence exists; the limits of that evidence a
       Evidence: all eight proofs PASS on all seven distros, [phase3-lab-plan.md](../lab/phase3-lab-plan.md) "Product results", on the 3D
       branch with PR #77 (merge `93128c7`). On master `c113c52` they were repeated on the three Ubuntu versions only, all PASS:
       [phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
-- [x] The independent review of 3D is green (evidence: review link).
-      Evidence: [phase3-3d-review.md](phase3-3d-review.md), 2026-12-28: no blocking finding, three low ones, one of them fixed. The reviewer is
-      Claude, not a person; the owner decides whether that is enough.
+- [x] The review of 3D is green (evidence: review link).
+      **Reviewed by Claude (an AI model, a Claude Code session), not by a person. The owner decided on 2026-12-29 that a Claude review is enough
+      for this line.** It covered `cmd/webkit-runner` up to master `c113c52` (PR #71 `09d3764..60f2b06`, #91, #94, #95) and was not repeated
+      on the fix `c13975b` (check (g)), which was written by the same session. Evidence: [phase3-3d-review.md](phase3-3d-review.md),
+      2026-12-28: no blocking finding, three low ones, one of them fixed.
 - [x] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
       Evidence: 3A [#66](https://github.com/hieunyit/webkit-plugins/pull/66), 3B [#65](https://github.com/hieunyit/webkit-plugins/pull/65),
       3C [#67](https://github.com/hieunyit/webkit-plugins/pull/67), 3D [#71](https://github.com/hieunyit/webkit-plugins/pull/71); CI on master
