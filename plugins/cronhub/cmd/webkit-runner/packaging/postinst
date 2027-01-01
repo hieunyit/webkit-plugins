@@ -23,6 +23,11 @@ machine_id_file=/etc/machine-id
 # The operator's rollback of Phase 3 (`setup --runner-user --undo`) leaves this marker: a package upgrade must not flip
 # the host back (N2). `setup --runner-user` run by hand removes it.
 runner_user_disabled=/etc/webkit-runner/runner-user.disabled
+# The fresh-host marker that the one-line installer writes on a host with no earlier install (docs/architecture/
+# runner-oneline-install.md 6.1): one line, this machine's /etc/machine-id. Step 2c honours it once, under the checks there,
+# and every run deletes it. It asks for nothing else: a host that is not fresh, or a marker that fails a check, gets the
+# one-phase-per-release progression as before.
+fresh_marker=/etc/webkit-runner/fresh-install
 # Exit status of plain `setup` for a machine that would run the in-process model: the launcher units are installed and
 # nothing was restarted; step 2b makes the switch (exitSetupNeedsLauncherSwitch in catalogmodel_linux.go).
 setup_needs_switch_rc=9
@@ -54,6 +59,7 @@ fi
 # switched or restarted. `configure` (deb), 1 and 2 (the rpm instance count) and no argument (by hand) do the work below.
 case "${1:-}" in
 abort-upgrade|abort-remove|abort-deconfigure|triggered)
+	rm -f "${fresh_marker:?}" 2>/dev/null || true
 	systemctl daemon-reload || true
 	exit 0
 	;;
@@ -62,6 +68,8 @@ esac
 rm -f "${failed_marker:?}" 2>/dev/null || true
 on_exit() {
 	exit_rc=$?
+	# The fresh-host marker is consumed on every path, a failed run included (a later run is an ordinary one).
+	rm -f "${fresh_marker:?}" 2>/dev/null || true
 	if [ "$exit_rc" != 0 ]; then
 		{ echo "$exit_rc" > "$failed_marker"; } 2>/dev/null || true
 		if command -v logger >/dev/null 2>&1; then
@@ -181,7 +189,7 @@ fi
 #    That lab ran in containers only (cgroup v2, no SELinux); Rocky 8/9 rely on the 2026-12-24 VM lab for the helper path.
 #    SELinux and cgroup v1 are not covered by the catalog-launcher lab.
 flipped=0
-# Whether the Phase 2 drop-in was already there before this run (the Phase 3 step needs a run of its own: see 2c).
+# Whether the Phase 2 drop-in was already there before this run (the Phase 3 step needs a run of its own, except on a fresh host whose marker is honoured: see 2c).
 phase2_before=0
 if [ -e "$unitdir/webkit-runner.service.d/10-catalog-launcher.conf" ]; then
 	phase2_before=1
@@ -282,11 +290,85 @@ fi
 # on 2026-12-25; nothing is released until the owner cuts a release.
 #
 # Skipped, with the reason on stderr, and the user is not created either:
-#  - the Phase 2 drop-in is not installed, or this run has just installed it (Phase 3 follows at the next upgrade);
+#  - the Phase 2 drop-in is not installed, or this run has just installed it (Phase 3 follows at the next upgrade),
+#    except on a fresh host whose marker is honoured (fresh_host_check), which gets Phase 3 in this run;
 #  - the checks of flip_gate: no runner.json, runner.json pins "catalog_exec": "in_process", a container (the image keeps
 #    in_process), a distribution outside the lab list, systemd < 239.
 # The user is never added to another group, has no login shell and no home directory (/nonexistent).
 phase3=0
+# fresh_host is 1 when the fresh-host marker is honoured in this run (see fresh_host_check): the host goes straight to
+# Phase 3 in the run that flips it to Phase 2.
+fresh_host=0
+# fresh_host_refuse WHY: the marker is ignored, with the reason; the host takes one phase per release as usual.
+fresh_host_refuse() {
+	echo "webkit-runner: the fresh-host marker $fresh_marker is ignored: $1; this host takes one phase per release" >&2
+	return 1
+}
+# fresh_host_check decides, once, whether the marker that the installer left says "go straight to Phase 3" (runner-oneline-
+# install.md 6.1). It returns 0 only when the marker is there AND the host really is fresh:
+#  - the marker is a regular file (no link) owned by root that nobody else can write (trusted_file);
+#  - its first line is this machine's /etc/machine-id (this catches a marker that ends up on a host with a different machine id; it cannot tell a clone of the same image);
+#  - no credential file and no attempts/ directory in the state directory, nor in the one runner.json names;
+#  - the unit is neither enabled nor active.
+# The marker is deleted by the caller whatever this returns (and again by on_exit).
+# fresh_state_clean DIR: no credential and no attempts/ in one state directory (DIR is one quoted path, spaces and all).
+fresh_state_clean() {
+	if [ -e "$1/credentials.json" ] || [ -L "$1/credentials.json" ]; then
+		fresh_host_refuse "a runner credential exists in $1"
+		return 1
+	fi
+	if [ -e "$1/attempts" ] || [ -L "$1/attempts" ]; then
+		fresh_host_refuse "$1/attempts exists (runs were taken on this host)"
+		return 1
+	fi
+	return 0
+}
+fresh_host_check() {
+	if [ ! -e "$fresh_marker" ] && [ ! -L "$fresh_marker" ]; then
+		return 1
+	fi
+	if [ -L "$fresh_marker" ]; then
+		fresh_host_refuse "it is a symbolic link"
+		return 1
+	fi
+	if ! trusted_file "$fresh_marker"; then
+		fresh_host_refuse "it is not a regular file owned by root that only root can write"
+		return 1
+	fi
+	fresh_id=$(sed -n 1p "$fresh_marker" 2>/dev/null || true)
+	this_id=$(sed -n 1p "$machine_id_file" 2>/dev/null || true)
+	if [ -z "$fresh_id" ] || [ -z "$this_id" ] || [ "$fresh_id" != "$this_id" ]; then
+		fresh_host_refuse "its machine id does not match $machine_id_file (the marker was written for another host, or an id is unreadable)"
+		return 1
+	fi
+	cfg_state=$(sed -n 's/^.*"state_dir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' "$config" 2>/dev/null | sed -n 1p || true)
+	fresh_state_clean "$statedir" || return 1
+	if [ -n "$cfg_state" ] && [ "$cfg_state" != "$statedir" ]; then
+		fresh_state_clean "$cfg_state" || return 1
+	fi
+	# Enabled (exit 0) or masked: not fresh. `is-enabled` prints the state and exits non-zero for a masked unit.
+	enabled_rc=0
+	enabled_state=$(systemctl is-enabled "$unit" 2>/dev/null) || enabled_rc=$?
+	if [ "$enabled_rc" = 0 ]; then
+		fresh_host_refuse "$unit is enabled"
+		return 1
+	fi
+	case "$enabled_state" in
+	masked|masked-runtime)
+		fresh_host_refuse "$unit is masked"
+		return 1
+		;;
+	esac
+	if systemctl is-active --quiet "$unit" 2>/dev/null; then
+		fresh_host_refuse "$unit is running"
+		return 1
+	fi
+	return 0
+}
+if fresh_host_check; then
+	fresh_host=1
+fi
+rm -f "${fresh_marker:?}" 2>/dev/null || true
 phase3_gate() {
 	# N2: the operator rolled Phase 3 back; a package upgrade must not undo that. `setup --runner-user` (by hand) removes the
 	# marker. It is read like the container marker: a regular file, no link, root-owned, not writable by others. Anything
@@ -302,7 +384,9 @@ phase3_gate() {
 	fi
 	# Q4: one phase per release (the 30-day wait was dropped with OQ2). A host that this very run moved to Phase 2 (the drop-in
 	# did not exist before step 2b) gets Phase 3 at the next upgrade, not in the same restart.
-	if [ "$flipped" = 1 ] && [ "$phase2_before" = 0 ]; then
+	# A fresh host (the marker was honoured, fresh_host_check) is the exception (the owner, 2026-12-28): it has no runner to
+	# keep on an older phase, so it goes straight to Phase 3 in this run.
+	if [ "$flipped" = 1 ] && [ "$phase2_before" = 0 ] && [ "$fresh_host" != 1 ]; then
 		echo "webkit-runner: runner-user flip skipped: this run just switched the host to Phase 2 (Q4: one phase per release); Phase 3 follows at the next upgrade" >&2
 		return 1
 	fi
@@ -426,6 +510,11 @@ verify_runner_process() {
 
 # 3. The drain probe and the runner restart. After a flip, this restart is the one that applies the new capability set.
 if ! systemctl is-active --quiet "$unit"; then
+	if [ "$phase3" = 1 ] && [ "$fresh_host" = 1 ]; then
+		# No restart, so no verify_runner_process: there is no process to check. The first start, after enrollment
+		# (systemctl enable --now), is already a Phase 3 start.
+		echo "webkit-runner: this fresh host is on Phase 3: $unit is not running, so the runner process was not checked here: install.sh checks it after the first start (uid $runner_user on all four ids, CapEff 0, no supplementary group). By hand: read Uid, CapEff and Groups in /proc/\$(systemctl show -p MainPID --value $unit)/status" >&2
+	fi
 	exit 0
 fi
 rc=0

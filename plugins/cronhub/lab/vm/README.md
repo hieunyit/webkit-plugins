@@ -23,6 +23,7 @@ Images (`vm.sh up` checks these SHA-256 values and fails on mismatch; not commit
 | Rocky 9 GenericCloud (cgroup v2, SELinux) | https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2 | 4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e (from the official `.CHECKSUM` file) |
 | Ubuntu 20.04 cloud | https://cloud-images.ubuntu.com/releases/focal/release/ubuntu-20.04-server-cloudimg-amd64.img | 18f2977d77dfea1b74aee14533bd21c34f789139e949c57023b7364894b7e5e9 |
 | Ubuntu 22.04 cloud (cgroup v2) | https://cloud-images.ubuntu.com/releases/jammy/release/ubuntu-22.04-server-cloudimg-amd64.img | 3b788f8261b332ecda073aae2d3eed458b54a824479c045a4902bc4861932143 (from the official `release/SHA256SUMS`) |
+| Ubuntu 24.04 cloud (cgroup v2) | https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img | ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2 (from the official `release/SHA256SUMS`) |
 
 (`latest` and `release` move; the checksums are of the files used.) `run-proofs.sh` runs inside the guest and appends
 `extra-proofs.sh` to `proofs.sh` so both share helpers. `pidreuse.py` is the V6 PID-reuse attempt.
@@ -33,3 +34,7 @@ when `LAB_MEMORY_MAX` (bytes) is set (`labctl.py claim`). M5 needs the launcher 
 
 Phase 3 VM lab (2026-12-28, `docs/lab/phase3-vm-lab-2026-12-28.md`): `vm.sh` also reads `VM_PREFIX`, `VM_SMP`, `VM_MEM`, `VM_CPUS`, `VM_NICE`, `VM_IMAGE`;
 `p3vm-stage.sh` and `p3vm-proofs.sh` run real apt/dnf upgrades, hidepid, reboot, mixed-version and renewal steps in a booted guest.
+The steps `hidepid4` and `hidepid5` check the `/proc` check of `setup --runner-user` (finding F3) against real switches and real jobs. They
+need a host whose units have a procfs of their own (systemd 247+, kernel 5.8+) and a results directory that `prep` has set up.
+
+A guest can also run against the real backend instead of the stand-in center: [`../realcenter/README.md`](../realcenter/README.md).

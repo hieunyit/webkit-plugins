@@ -1084,6 +1084,17 @@ Phase 3 release (sub-PR 3D) runs it from `postinst`** (see "Upgrade to Phase 3" 
    with `webkit-runner setup --runner-user --check`, and run the flip by hand. Because `postinst` restarts the runner itself
    (`--no-restart`), it also does what `setup`'s own post-restart check would do: it verifies the running process (uid
    of `webkit-runner`, `CapEff` 0, no supplementary group) and, if that fails, stops the runner and exits 1.
+   **Fresh host (exception to "one phase per release").** The one-line installer (`runner-oneline-install.md` 6.1) writes
+   `/etc/webkit-runner/fresh-install` (root, 0644, the contents of `/etc/machine-id`) only on a host with no earlier install.
+   `postinst` honours it once and then goes straight to Phase 3 in the same run. It refuses the marker, with a message
+   ("the fresh-host marker ... is ignored"), and falls back to one phase per release, when the marker is a link or not a root-owned
+   file that only root can write, when its machine id is not this machine's, when a credential or an `attempts/` directory exists
+   in the state directory, or when the unit is enabled or running. It deletes the marker on every run. The container skip,
+   `runner-user.disabled` and every other check still apply. The unit is not running on such a host, so there is no restart and no
+   process check in `postinst`; the first start, after enrollment, is a Phase 3 start, and `install.sh` checks the process after it (uid, `CapEff`, `Groups`). A failed `postinst` run also consumes
+   the marker, so a later `dpkg --configure -a` takes one phase per release; finish by hand with
+   `webkit-runner setup --runner-user --config /etc/webkit-runner/runner.json` (after `setup --catalog-launcher` if the Phase 2
+   drop-in is missing). A masked unit is not fresh either.
 4. With attempts in flight the drop-in is installed and the runner is not restarted; drain and restart it as in the
    Phase 2 notes. Verify the result with the pilot runbook row P13.
 5. **Rollback:** `webkit-runner setup --runner-user --undo` (drains, `migrate-state --to-root`, removes the drop-in, the
