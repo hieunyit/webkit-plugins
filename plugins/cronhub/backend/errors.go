@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -34,6 +35,9 @@ const (
 
 	// The workspace setting self_approval asks for a second person (approve and publish).
 	codeIndependentApproval = "independent_approval_required"
+
+	// The browser closed the request before the answer (nginx's 499). Nobody reads the response; the host logs it below ERROR.
+	codeClientClosed = "client_closed_request"
 )
 
 func init() {
@@ -47,6 +51,7 @@ func init() {
 	apierr.Register(codeScriptRevoked, http.StatusConflict, "The script version is revoked")
 	apierr.Register(codeScriptArchived, http.StatusConflict, "The script is archived")
 	apierr.Register(codeScriptQuota, http.StatusConflict, "The workspace script quota is exhausted")
+	apierr.Register(codeClientClosed, 499, "Client closed the request")
 	apierr.Register(codeIndependentApproval, http.StatusConflict, "This workspace requires an independent approver")
 }
 
@@ -56,9 +61,15 @@ var errIdempotencyReused = errors.New("idempotency key reused with a different r
 // controlError answers err as application/problem+json (docs/guides/module-authoring.md, "Lỗi"): every
 // CronHub failure carries a stable `code`, and validation failures carry `errors[].pointer` / `.parameter`.
 // Status codes: 400 malformed, 403 denied, 404 missing or outside scope, 409 state conflict, 412 stale
-// version, 422 field validation or idempotency_key_reused, 428 If-Match missing, 503 dependency unavailable, 500 anything else
+// version, 422 field validation or idempotency_key_reused, 428 If-Match missing, 499 the caller closed the request, 503 dependency unavailable, 500 anything else
 // (the cause is logged by the host and never put in the body).
 func controlError(w http.ResponseWriter, r *http.Request, err error) {
+	// A cancellation that comes from the request context itself is the caller leaving, not a server fault: 499, which the
+	// host's access log records as a warning. Any other cancellation (or a deadline, which core answers 503) keeps its mapping.
+	if errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
+		httpx.Fail(w, r, apierr.New(codeClientClosed).WithCause(err))
+		return
+	}
 	if errors.Is(err, errUnavailable) {
 		logUnavailable(r, err)
 	}

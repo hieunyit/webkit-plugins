@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
@@ -49,6 +50,35 @@ func TestControlErrorProblemMapping(t *testing.T) {
 			rec := httptest.NewRecorder()
 			controlError(rec, httptest.NewRequest(http.MethodGet, "/", nil), tc.err)
 			decodeProblem(t, rec, tc.status, tc.code)
+		})
+	}
+}
+
+// A request the browser aborted is answered 499, not 500 (a 5xx is logged at ERROR by the host); a cancellation that does
+// not come from the request context keeps the ordinary mapping.
+func TestControlErrorClientClosedRequest(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	cases := []struct {
+		name   string
+		ctx    context.Context
+		err    error
+		status int
+		code   string
+	}{
+		{"canceled", cancelled, fmt.Errorf("begin: %w", context.Canceled), 499, "client_closed_request"},
+		{"canceled inside pgx", cancelled, fmt.Errorf("query: %w", &pgconn.PgError{Code: "57014", Message: "x"}), 503, "unavailable"},
+		{"canceled, request alive", context.Background(), context.Canceled, 500, "internal"},
+		{"deadline", context.Background(), context.DeadlineExceeded, 503, "unavailable"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPatch, "/api/v1/cronhub/settings", nil).WithContext(c.ctx)
+			rec := httptest.NewRecorder()
+			controlError(rec, req, c.err)
+			if rec.Code != c.status || !strings.Contains(rec.Body.String(), `"code":"`+c.code+`"`) {
+				t.Fatalf("status %d body %s, want %d %s", rec.Code, rec.Body.String(), c.status, c.code)
+			}
 		})
 	}
 }
