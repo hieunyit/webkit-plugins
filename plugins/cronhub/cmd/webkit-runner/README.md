@@ -281,7 +281,7 @@ then the script exists only as the template `packaging/install.sh`, and nothing 
 **Re-enroll**, the dialog then shows one command for the runner host:
 
 ```sh
-curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
+s=$(mktemp) && curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
 ```
 
 The installer is POSIX `sh` and needs root, systemd, `/run/dbus`, curl or wget, and apt-get or dnf. It supports Ubuntu

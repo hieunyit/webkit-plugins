@@ -74,13 +74,15 @@ resolve_addr="$bind_addr"
 case "$bind_addr" in 0.0.0.0|::|'[::]') resolve_addr=127.0.0.1 ;; esac
 curl_tls=(--cacert "$server_ca" --resolve "${public_host}:${https_port}:${resolve_addr}")
 
-# The runner packages go into backend/runnerdist (git-ignored) before staging, so the staged copy embeds them and the
-# demo server can serve the one-line install.
-build_runnerdist "$repo_root"
+# The runner packages are built into a temporary directory and copied into the STAGED plugin, so the demo server can
+# serve the one-line install and the worktree's backend/runnerdist stays empty (only .keep).
+runnerdist="$tmp_root/runnerdist"
+build_runnerdist "$repo_root" "$runnerdist"
 
 # shellcheck source=lib/stage-webkit.sh
 source "$repo_root/scripts/lib/stage-webkit.sh"
 stage_webkit_host "$plugin_root" "$webkit_repo" "$webkit_ref" "$webkit_root"
+stage_runnerdist "$runnerdist" "$webkit_root"
 
 cd "$plugin_root"
 "${compose[@]}" up --build -d
@@ -146,7 +148,7 @@ if grep -q '@[A-Z0-9_]*@' "$tmp_root/install.sh" || ! grep -q '^main "\$@"$' "$t
 	exit 1
 fi
 deb_sha="$(sed -n 's/^sha_deb_amd64="\([0-9a-f]\{64\}\)"$/\1/p' "$tmp_root/install.sh")"
-deb_name="$(cd "$plugin_root/backend/runnerdist" && ls webkit-runner_*_amd64.deb | head -1)"
+deb_name="$(cd "$runnerdist" && ls webkit-runner_*_amd64.deb | head -1)"
 curl --silent --show-error --fail "${curl_tls[@]}" "${base_url}/api/v1/cronhub/install/packages/${deb_name}" -o "$tmp_root/pkg.deb"
 if [[ -z "$deb_sha" || "$(sha256sum "$tmp_root/pkg.deb" | cut -c1-64)" != "$deb_sha" ]]; then
 	echo 'The served package does not match the hash rendered into install.sh.' >&2

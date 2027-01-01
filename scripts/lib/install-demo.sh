@@ -2,16 +2,25 @@
 # Shared by the Compose harnesses (compose-test.sh, create-test-admin.sh, e2e.sh): the runner packages that the CronHub
 # server serves for the one-line install (docs/architecture/runner-oneline-install.md, sections 3 and 4).
 
-# build_runnerdist <repo_root>
-# Builds the four packages, install.sh and SHA256SUMS into plugins/cronhub/backend/runnerdist, whose contents the plugin
-# embeds. They are git-ignored build output and must never be committed. The package version is the plugin's own: the
-# server checks it against plugin.yaml's `version` and serves nothing (available=false) when they differ.
+# build_runnerdist <repo_root> <out_dir>
+# Builds the four packages, install.sh and SHA256SUMS into <out_dir>, a temporary directory: the worktree's
+# backend/runnerdist keeps only its .keep. The package version is the plugin's own: the server checks it against
+# plugin.yaml's `version` and serves nothing (available=false) when they differ. Follow with stage_runnerdist.
 build_runnerdist() {
-	local repo_root="$1" version
+	local repo_root="$1" out="$2" version
 	command -v go >/dev/null 2>&1 || { echo 'go is required to build the runner packages.' >&2; return 1; }
 	version="$(sed -n 's/^version: "\([0-9][0-9.]*\)".*/\1/p' "$repo_root/plugins/cronhub/plugin.yaml" | head -1)"
 	[[ -n "$version" ]] || { echo 'Cannot read the plugin version from plugin.yaml.' >&2; return 1; }
-	"$repo_root/scripts/build-runner-packages.sh" "$version" "$repo_root/plugins/cronhub/backend/runnerdist" >&2
+	mkdir -p "$out"
+	"$repo_root/scripts/build-runner-packages.sh" "$version" "$out" >&2
+}
+
+# stage_runnerdist <out_dir> <webkit_root>
+# Copies the built packages into the STAGED plugin (run it after stage_webkit_host), where the plugin embeds them.
+stage_runnerdist() {
+	local out="$1" webkit_root="$2"
+	mkdir -p "$webkit_root/plugins/cronhub/backend/runnerdist"
+	cp "$out"/* "$webkit_root/plugins/cronhub/backend/runnerdist/"
 }
 
 # seed_install_settings <compose-array-name> <server-ca-file> <origin>

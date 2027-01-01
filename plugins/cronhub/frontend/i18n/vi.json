@@ -116,7 +116,7 @@
     "installNoContext": "Không xác định được runner của mã này nên không tạo được lệnh. Dùng mã ở mục Cài đặt thủ công, hoặc đăng ký lại runner.",
     "installInvalid": "Không tạo được lệnh vì một giá trị không qua kiểm tra. Dùng mã ở mục Cài đặt thủ công.",
     "installWrongPin": "Khi có ghim vân tay, lệnh kiểm tra CA trước. Nếu lệnh thoát với mã thoát 1 trước khi cài gì, CA của máy chủ không khớp với vân tay: đừng tiếp tục và hãy kiểm tra vân tay với quản trị viên.",
-    "reenrollForbidden": "Đăng ký lại bị từ chối. Tài khoản dịch vụ gắn với runner này phải do bạn sở hữu; hãy nhờ chủ sở hữu hoặc quản trị viên.",
+    "reenrollForbidden": "Đăng ký lại bị từ chối: bạn cần quyền cronhub:manage trên không gian làm việc này.",
     "capability": {
       "task_launcher": "Trình khởi chạy tác vụ khả dụng",
       "catalog_launcher": "Tác vụ danh mục chạy qua trình khởi chạy tác vụ",

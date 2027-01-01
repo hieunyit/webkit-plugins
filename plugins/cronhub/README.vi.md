@@ -193,8 +193,8 @@ vào đó, build Webkit rồi khởi động Webkit, PostgreSQL, Redis và
 Mailpit với database trống. Nó kiểm health của host, việc từ chối API ẩn danh
 và route SPA; nó không ghi danh runner hay chạy job. Bộ này chạy HTTPS với
 CA dùng một lần; mở `https://localhost:28443/cronhub/jobs` (tin CA máy chủ mà script in ra,
-hoặc bỏ qua cảnh báo). Trước khi dựng Webkit, script build các gói runner vào
-`backend/runnerdist` (cần `go`; git bỏ qua, không bao giờ commit), nên bản demo phục vụ
+hoặc bỏ qua cảnh báo). Script build các gói runner vào thư mục tạm rồi chép vào
+plugin đã staged (cần `go`; không có gì rơi vào worktree), nên bản demo phục vụ
 cài đặt một dòng lệnh, và script kiểm `ca.pem`, `install.sh` và một gói được phục vụ
 nhất quán. Tạo quản trị viên thử trên máy và
 nhận lời mời trong Mailpit bằng:

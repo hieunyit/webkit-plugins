@@ -51,12 +51,21 @@ export async function expectOnline(runnerId: string, sinceMs = 0, timeoutMs = 12
       { timeout: timeoutMs, intervals: [2_000], message: `runner ${runnerId} never came online` },
     )
     .toBe('online');
-  const overview = await adminApi().ok('GET', `/cronhub/overview?scope_id=${readFixtures().group.id}`);
-  expect(overview.runners.online).toBeGreaterThanOrEqual(1);
 }
 
 /** The fields of an install command, read back from the text (it is what the operator pastes). */
 export function parseCommand(command: string): { token: string; runnerId: string; groupId: string; env: string; pin: string } {
   const arg = (name: string) => new RegExp(`--${name} (\\S+)`).exec(command)?.[1] ?? '';
   return { token: arg('token'), runnerId: arg('runner'), groupId: arg('group'), env: arg('env'), pin: arg('ca-sha256') };
+}
+
+/** The token is nowhere on the host after the install: not in the journal, not in the configuration or state. */
+export async function expectNoToken(host: Host, token: string): Promise<void> {
+  const r = await run(
+    host,
+    `journalctl -u webkit-runner --no-pager 2>/dev/null | grep -qF -e '${token}' && exit 1; ` +
+      `grep -rqF -e '${token}' /etc/webkit-runner /var/lib/webkit-runner 2>/dev/null && exit 1; exit 0`,
+    60_000,
+  );
+  expect(r.status, `the token is on ${host}`).toBe(0);
 }

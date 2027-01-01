@@ -8,7 +8,7 @@
 #   scripts/e2e.sh -- <args>  pass the remaining arguments to `playwright test`
 #   E2E_INSTALL=1 scripts/e2e.sh
 #                             the one-line install E2E (tests/08-one-line-install.spec.ts) instead of the suite above:
-#                             builds the runner packages into backend/runnerdist (needs go), starts three PRIVILEGED
+#                             builds the runner packages into a temp dir and stages them (needs go), starts three PRIVILEGED
 #                             systemd containers (Ubuntu 24.04, Rocky 9; docker-compose.install-e2e.yml) instead of the
 #                             runner container, and runs the real install command in them. Disposable CI or local use.
 #
@@ -49,7 +49,8 @@ done
 webkit_resolve_ref "$plugin_root"
 webkit_ref="$WEBKIT_RESOLVED_REF"
 
-project="${CRONHUB_E2E_PROJECT:-cronhub-e2e}"
+project="${CRONHUB_E2E_PROJECT:-${E2E_INSTALL:+cronhub-install-e2e}}"
+project="${project:-cronhub-e2e}"
 # Keep the compose-test demo settings from leaking into the e2e stack.
 unset WEBKIT_TEST_PUBLIC_HOST WEBKIT_TEST_BIND
 export WEBKIT_TEST_HTTP_PORT="${WEBKIT_E2E_HTTPS_PORT:-29443}"
@@ -111,8 +112,10 @@ trap cleanup EXIT
 started_at=$SECONDS
 e2e_make_certs "$certs_dir"
 # The plugin embeds the packages it serves: build them before staging (the staging copies the untracked files along).
-if [[ -n "$install_mode" ]]; then build_runnerdist "$repo_root"; fi
+# (built into a temporary directory and copied into the staged plugin; the worktree's backend/runnerdist stays empty).
+if [[ -n "$install_mode" ]]; then build_runnerdist "$repo_root" "$tmp_root/runnerdist"; fi
 stage_webkit_host "$plugin_root" "$webkit_repo" "$webkit_ref" "$webkit_root"
+if [[ -n "$install_mode" ]]; then stage_runnerdist "$tmp_root/runnerdist" "$webkit_root"; fi
 
 cd "$repo_root"
 stack_started=1

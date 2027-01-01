@@ -8,7 +8,7 @@ import { X509Certificate } from 'node:crypto';
 import { buildInstallCommand } from '../../frontend/src/lib/installCommand';
 import { actAndConfirm, adminApi, approveAndPublish, ensureAdminApiElevated, fillJobDialog, openTab, row } from '../lib/cronhub';
 import { required, sql } from '../lib/env';
-import { HOSTS, NOTHING_INSTALLED, expectOnline, parseCommand, prepareHost, run, type Host } from '../lib/install';
+import { HOSTS, NOTHING_INSTALLED, expectNoToken, expectOnline, parseCommand, prepareHost, run, type Host } from '../lib/install';
 import { readFixtures } from '../lib/state';
 import { elevate, newContext, signIn } from '../lib/ui';
 
@@ -63,10 +63,10 @@ async function register(name: string): Promise<{ command: string; runnerId: stri
   await dialog.getByLabel('Runner name').fill(name);
   await dialog.getByLabel('Reason').fill(`E2E: register ${name}`);
   await dialog.getByRole('button', { name: 'Register runner' }).click();
-  return readDialogCommand();
+  return readDialogCommand(name);
 }
 
-async function readDialogCommand(): Promise<{ command: string; runnerId: string; token: string }> {
+async function readDialogCommand(name: string): Promise<{ command: string; runnerId: string; token: string }> {
   const tokenDialog = page.getByRole('dialog', { name: 'One-time enrollment token' });
   const shown = tokenDialog.getByTestId('install-command');
   await expect(shown).toContainText('install.sh');
@@ -85,6 +85,12 @@ async function readDialogCommand(): Promise<{ command: string; runnerId: string;
     runnerId: parsed.runnerId, groupId: parsed.groupId, env: parsed.env, reenroll: /--reenroll\b/.test(command),
   });
   expect(rebuilt).toBe(command);
+  // The ids in it are the ones of this runner: the row registered under that name, in the fixture workspace, env dev.
+  const registered = (await adminApi().ok('GET', `/cronhub/runners?scope_id=${readFixtures().group.id}`)).items.find((r: { name: string }) => r.name === name);
+  expect(registered, `no runner named ${name}`).toBeTruthy();
+  expect(parsed.runnerId).toBe(registered.id);
+  expect(parsed.groupId).toBe(readFixtures().group.id);
+  expect(parsed.env).toBe('dev');
   await tokenDialog.getByRole('button', { name: 'I have stored the token' }).click();
   await expect(tokenDialog).toBeHidden();
   return { command, runnerId: parsed.runnerId, token: parsed.token };
@@ -97,7 +103,8 @@ async function expectPhase3(host: Host): Promise<void> {
     'test -f /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf && ' +
       'systemctl is-active webkit-runner.service && ' +
       'pid=$(systemctl show -p MainPID --value webkit-runner.service) && test "$pid" != 0 && ' +
-      'test "$(stat -c %U "/proc/$pid")" = webkit-runner',
+      // All four Uid fields (real, effective, saved, filesystem) are the runner user's.
+      'uid=$(id -u webkit-runner) && awk -v u="$uid" \'/^Uid:/ { f = 1; for (i = 2; i <= 5; i++) if ($i != u) bad = 1 } END { exit !(f && !bad) }\' "/proc/$pid/status"',
     60_000,
   );
   expect(r.status, r.out).toBe(0);
@@ -118,6 +125,7 @@ test.describe('Ubuntu 24.04 (apt)', () => {
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain('privilege phase 3');
     expect(r.out).not.toContain(reg.token); // the token is never printed
+    await expectNoToken(HOSTS.ubuntu, reg.token);
     await expectPhase3(HOSTS.ubuntu);
     await expectOnline(runnerId);
     // The UI shows the heartbeat too.
@@ -171,7 +179,7 @@ test.describe('Ubuntu 24.04 (apt)', () => {
     await openTab(page, 'runners');
     await page.getByRole('button', { name: `Re-enroll: ${name}` }).click();
     await actAndConfirm(page, 'E2E: re-enroll the installed runner', { confirmLabel: 'Re-enroll' });
-    const again = await readDialogCommand();
+    const again = await readDialogCommand(name);
     expect(again.runnerId).toBe(runnerId);
     expect(again.command).toContain('--reenroll');
     const since = Date.now();
@@ -199,7 +207,7 @@ test.describe('Rocky Linux 9 (dnf)', () => {
     const bad = reg.command.split(pin).join(flipped);
     expect(bad).not.toBe(reg.command);
     const r = await run(HOSTS.rocky, bad);
-    expect(r.status, r.out).not.toBe(0);
+    expect(r.status, r.out).toBe(1);
     expect(r.out).not.toContain('install.sh:'); // the script never ran, so it printed nothing
     const none = await run(HOSTS.rocky, NOTHING_INSTALLED, 60_000);
     expect(none.status, `something was installed: ${none.out}`).toBe(0);
@@ -207,6 +215,7 @@ test.describe('Rocky Linux 9 (dnf)', () => {
     const ok = await run(HOSTS.rocky, reg.command);
     expect(ok.status, ok.out).toBe(0);
     expect(ok.out).toContain('privilege phase 3');
+    await expectNoToken(HOSTS.rocky, reg.token);
     await expectPhase3(HOSTS.rocky);
     await expectOnline(reg.runnerId);
   });
@@ -236,7 +245,10 @@ test.describe('workspace deleted after the command was minted', () => {
     expect(r.out).toContain('enrollment failed');
     expect(r.out).toContain('the token expired');
     expect(r.out).toMatch(/workspace was deleted/);
+    // The cause is a refusal by the server, not a connect or TLS failure on the way.
+    expect(r.out).toContain('unexpected HTTPS response status 401');
     expect(r.out).not.toContain(runner.enrollment_token);
+    await expectNoToken(HOSTS.deleted, runner.enrollment_token);
     // §8: the package and runner.json stay, the service is not enabled, and no credential was issued.
     const host = await run(HOSTS.deleted, 'test -f /etc/webkit-runner/runner.json && dpkg -s webkit-runner >/dev/null && ! systemctl is-enabled --quiet webkit-runner.service && test ! -e /var/lib/webkit-runner/credentials.json', 60_000);
     expect(host.status, host.out).toBe(0);

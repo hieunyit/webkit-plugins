@@ -45,14 +45,20 @@ export function buildInstallCommand(i: InstallCommandInput): string | null {
   if (pin) args.push('--ca-sha256', pin);
   args.push('--token', i.token, '--runner', i.runnerId, '--group', i.groupId, '--env', i.env);
   if (i.reenroll) args.push('--reenroll');
-  const tail = `| sudo sh -s -- ${args.join(' ')}`;
+  // install.sh goes to a temporary file that `sudo sh` then runs, not into a pipe: a failed download (404, a reset, a
+  // server that answers with another CA) then stops the chain with curl's or wget's non-zero status and sudo never
+  // runs, whereas `curl | sudo sh` would run an empty script and exit 0. No `; rm`: it would run after a failure and hide
+  // its status; the files hold only the public installer and CA.
+  const run = `sudo sh "$s" ${args.join(' ')}`;
   if (!pin) {
-    return i.downloader === 'curl' ? `curl -fsSL ${base}/install.sh ${tail}` : `wget -qO- ${base}/install.sh ${tail}`;
+    return i.downloader === 'curl'
+      ? `s=$(mktemp) && curl -fsSL ${base}/install.sh -o "$s" && ${run}`
+      : `s=$(mktemp) && wget -q -O "$s" ${base}/install.sh && ${run}`;
   }
   // Only ca.pem is fetched without verification. The inline check stops the command before install.sh is fetched when
-  // the fingerprint differs, with a silent exit status 1. No `; rm`: it would run after a failed check and hide it.
+  // the fingerprint differs, with a silent exit status 1.
   const check = `[ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" = ${pin} ]`;
   return i.downloader === 'curl'
-    ? `t=$(mktemp) && curl -fsSLk ${base}/install/ca.pem -o "$t" && ${check} && curl -fsSL --cacert "$t" ${base}/install.sh ${tail}`
-    : `t=$(mktemp) && wget -q --no-check-certificate -O "$t" ${base}/install/ca.pem && ${check} && wget -qO- --ca-certificate="$t" ${base}/install.sh ${tail}`;
+    ? `t=$(mktemp) && s=$(mktemp) && curl -fsSLk ${base}/install/ca.pem -o "$t" && ${check} && curl -fsSL --cacert "$t" ${base}/install.sh -o "$s" && ${run}`
+    : `t=$(mktemp) && s=$(mktemp) && wget -q --no-check-certificate -O "$t" ${base}/install/ca.pem && ${check} && wget -q --ca-certificate="$t" -O "$s" ${base}/install.sh && ${run}`;
 }

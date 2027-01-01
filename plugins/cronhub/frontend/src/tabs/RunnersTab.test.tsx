@@ -82,7 +82,7 @@ describe('RunnersTab actions per runner state', () => {
     expect(actionsOf('revoked')).toEqual([]);
   });
 
-  it('explains a 403 on re-enroll as a service account owned by someone else', async () => {
+  it('explains a 403 on re-enroll as a missing cronhub:manage', async () => {
     serve(() => { throw new ApiError({ status: 403, problem: { type: 'about:blank', title: 't', status: 403, code: 'permission_denied' } as never }); });
     await reenroll('revoked');
     expect(document.body.textContent).toContain('runner.reenrollForbidden');

@@ -282,7 +282,7 @@ script chỉ tồn tại dưới dạng mẫu `packaging/install.sh` và chưa c
 **Re-enroll**, hộp thoại sẽ hiển thị một lệnh để chạy trên máy runner:
 
 ```sh
-curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
+s=$(mktemp) && curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
 ```
 
 Bộ cài là `sh` POSIX và cần root, systemd, `/run/dbus`, curl hoặc wget, và apt-get hoặc dnf. Nó hỗ trợ Ubuntu

@@ -49,9 +49,9 @@ describe('install command in the enrollment dialog', () => {
   it('shows the curl command by default and switches to wget', async () => {
     await mount(<Probe />);
     await show(TOKEN, ctx());
-    expect(command()).toBe(`curl -fsSL https://hub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://hub.example.com --token ${TOKEN} --runner ${RUNNER} --group ${GROUP} --env prod`);
+    expect(command()).toBe(`s=$(mktemp) && curl -fsSL https://hub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://hub.example.com --token ${TOKEN} --runner ${RUNNER} --group ${GROUP} --env prod`);
     await click([...document.body.querySelectorAll('button')].find((b) => b.textContent === 'wget')!);
-    expect(command()).toBe(`wget -qO- https://hub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://hub.example.com --token ${TOKEN} --runner ${RUNNER} --group ${GROUP} --env prod`);
+    expect(command()).toBe(`s=$(mktemp) && wget -q -O "$s" https://hub.example.com/api/v1/cronhub/install.sh && sudo sh "$s" --url https://hub.example.com --token ${TOKEN} --runner ${RUNNER} --group ${GROUP} --env prod`);
   });
 
   it('uses the pinned form with the lower-case pin exactly as info returns it', async () => {
@@ -72,7 +72,7 @@ describe('install command in the enrollment dialog', () => {
     await mount(<Probe />);
     vi.stubGlobal('location', { origin: 'https://page.example' });
     await show(TOKEN, ctx());
-    expect(command()).toContain('curl -fsSL https://page.example/api/v1/cronhub/install.sh');
+    expect(command()).toContain('curl -fsSL https://page.example/api/v1/cronhub/install.sh -o');
     vi.stubGlobal('location', { origin: 'http://page.example' });
     await act(async () => handle.clear());
     await show(TOKEN, ctx());

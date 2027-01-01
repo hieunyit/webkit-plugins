@@ -9,6 +9,8 @@ export default defineConfig({
   testMatch: /.*\.spec\.ts/,
   outputDir: './test-results',
   timeout: 60_000,
+  // The install E2E (E2E_INSTALL=1) runs apt and dnf in containers: bound the whole run below the CI job's timeout.
+  globalTimeout: process.env.E2E_INSTALL ? 50 * 60_000 : 0,
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,

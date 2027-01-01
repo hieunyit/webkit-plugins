@@ -32,8 +32,8 @@ After **Register runner** (or **Re-enroll**), the dialog shows one command. Past
 4. enrolls with the one-time token;
 5. enables and starts the service.
 
-There is no git clone and no build on the host. The flow is GitLab Runner's: `curl …/install.sh | sudo sh`, with the URL and
-the token as arguments.
+There is no git clone and no build on the host. The flow is GitLab Runner's, with the URL and the token as arguments; the script is downloaded to a file and then
+run with `sudo sh`, not piped (§5).
 
 Owner decisions (2026-12-28), checked against this revision:
 
@@ -163,7 +163,7 @@ audit trail. Who ran the install is in the host's sudo log.
   packages and `SHA256SUMS` reproducibly (same commit, version and Go toolchain).
   - It needs `go` and the Go module proxy (for the pinned nfpm).
   - The CI packages job (`.github/workflows/test.yml`) runs it, and so do `scripts/compose-test.sh` and
-    `E2E_INSTALL=1 scripts/e2e.sh` (PR 5, through `scripts/lib/install-demo.sh`) before staging. The image build must run
+    `E2E_INSTALL=1 scripts/e2e.sh` (PR 5, through `scripts/lib/install-demo.sh`) into a temporary directory that they copy into the staged plugin. The image build must run
     it before `deploy/Dockerfile`.
   - PR 3 (§11) adds one step to it: copy the installer template, `cmd/webkit-runner/packaging/install.sh`, next to the
     packages and list it in `SHA256SUMS`.
@@ -224,28 +224,33 @@ Without a token (a replayed request), it builds no command.
 Register, trusted certificate:
 
 ```sh
-curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
+s=$(mktemp) && curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
 Register, self-signed certificate or private CA (the demo stack):
 
 ```sh
-t=$(mktemp) && curl -fsSLk https://cronhub.example:8443/api/v1/cronhub/install/ca.pem -o "$t" && [ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" = 4a7d…90 ] && curl -fsSL --cacert "$t" https://cronhub.example:8443/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example:8443 --ca-sha256 4a7d…90 --token wken_… --runner 1b0e… --group 7c41… --env prod
+t=$(mktemp) && s=$(mktemp) && curl -fsSLk https://cronhub.example:8443/api/v1/cronhub/install/ca.pem -o "$t" && [ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" = 4a7d…90 ] && curl -fsSL --cacert "$t" https://cronhub.example:8443/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example:8443 --ca-sha256 4a7d…90 --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
 Only `ca.pem` is fetched without verification. The `[ … ] &&` check stops the command before `install.sh` is fetched
 when the fingerprint does not match, so nothing runs as root and the token is never handed to unverified code. The
-temporary file is left in place (no `; rm`: it would run, and hide the exit status, even after a failed check); it holds
-only the public CA.
+temporary files are left in place (no `; rm`: it would run, and hide the exit status, even after a failed check); they
+hold only the public CA and the public installer.
+
+**Why a file and not a pipe.** `install.sh` is downloaded to `$s`, and `sudo sh "$s"` runs only after the download
+succeeded. With `curl … | sudo sh`, a failed download (a 404, a reset, or a server that serves another CA, so that the
+TLS check of the `install.sh` fetch fails) still starts `sh` on an empty script, and the whole command exits 0 with
+nothing installed. The `&&` chain gives the command curl's or wget's non-zero status instead, and `sudo` never runs.
 
 wget variant (the UI has a curl/wget switch):
 
 ```sh
-wget -qO- https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
+s=$(mktemp) && wget -q -O "$s" https://cronhub.example.com/api/v1/cronhub/install.sh && sudo sh "$s" --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
 - With a pin, the wget variant does the same: `wget -q --no-check-certificate -O "$t" …/install/ca.pem`, the same
-  inline check, then `wget -qO- --ca-certificate="$t" …/install.sh | sudo sh -s -- … --ca-sha256 …`.
+  inline check, then `wget -q --ca-certificate="$t" -O "$s" …/install.sh && sudo sh "$s" … --ca-sha256 …`.
 - The **Re-enroll** dialog adds `--reenroll`. Without it, the installer finds the local credential of the same runner and
   exits 0 without using the token (§6, step 2), and the new token would expire unused.
 
@@ -438,8 +443,10 @@ What PR #116 (plugin) and Webkit #223 (core) changed, as it affects the install:
   - A stolen, unused token lets someone enroll as that runner until the binding is revoked. On a real install, "enrollment
     refused" after a token that was never used therefore means: Revoke, then Re-enroll.
   - The runner it enrolls can only do what `cronhub:runner` on that workspace allows.
-- **`curl | sh` as root:** mitigated by HTTPS (with the pin on self-signed servers), the `main` wrapper, and the package
-  hashes inside the script.
+- **Running a downloaded script as root:** mitigated by HTTPS (with the pin on self-signed servers), the `main` wrapper,
+  and the package hashes inside the script. The command downloads `install.sh` to a file and runs it only after the
+  download succeeded (§5), so a failed or truncated download, or a server that serves another CA, ends with a non-zero
+  status and nothing runs as root. It is not a pipe into `sudo sh`, which would exit 0 on an empty script.
 - **`-k` (self-signed only) is no longer an accepted risk.** Only `ca.pem` is fetched without verification. The command
   checks its fingerprint inline, in the user's own shell, before it fetches `install.sh` with `--cacert` (§5), as
   `kubeadm join` checks the CA hash before it trusts anything. An on-path attacker can serve a wrong CA, which fails the
@@ -506,7 +513,7 @@ approval hash.**
 All paths are under `plugins/cronhub/`, except `scripts/`, `.github/` and the root `.gitignore`.
 
 **PR 5 as built:**
-- **Demo:** `compose-test.sh` builds the packages into `runnerdist` before staging and, once Webkit is healthy, sets
+- **Demo:** `compose-test.sh` builds the packages into a temporary directory, copies them into the staged plugin's `runnerdist` (the worktree's stays empty) and, once Webkit is healthy, sets
   `cronhub.install_ca_pem` (the demo's **server** CA, the one runners pin: the machine CA only signs client certificates)
   and `cronhub.install_origin`, then checks that `ca.pem`, `install.sh` and a package are served and agree. The core
   settings API needs an elevated MFA session, which a script that only creates an invitation does not have, so the demo

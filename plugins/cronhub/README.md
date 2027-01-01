@@ -196,8 +196,8 @@ CronHub plugin there, builds Webkit, and starts Webkit, PostgreSQL, Redis, and
 Mailpit with an empty database. It checks host health, anonymous API rejection,
 and SPA routing; it does not enroll a runner or run a job. It serves HTTPS with
 a throwaway CA; open `https://localhost:28443/cronhub/jobs` (trust the server CA it
-prints, or accept the warning). Before staging Webkit it builds the runner packages
-into `backend/runnerdist` (needs `go`; git-ignored, never committed), so the demo
+prints, or accept the warning). It builds the runner packages into a temporary
+directory and copies them into the staged plugin (needs `go`; nothing lands in the worktree), so the demo
 serves the one-line install, and it checks that `ca.pem`, `install.sh` and a
 package are served and consistent. Create a local test administrator and
 receive the invite in Mailpit with:

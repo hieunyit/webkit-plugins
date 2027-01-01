@@ -168,7 +168,7 @@ jobs:
           CI: 'true'
         run: ./scripts/e2e.sh
       - name: Upload Playwright report, traces and host logs
-        if: ${{ !cancelled() }}
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cronhub-install-e2e-report
