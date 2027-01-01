@@ -48,7 +48,7 @@ ticked line means that its linked evidence exists; the limits of that evidence a
       branch with PR #77 (merge `93128c7`). On master `c113c52` they were repeated on the three Ubuntu versions only, all PASS:
       [phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
 - [x] The review of 3D is green (evidence: review link).
-      **Reviewed by Claude (an AI model, a Claude Code session), not by a person. The owner decided on 2026-12-29 that a Claude review is enough
+      **Reviewed by Claude (an AI model, a Claude Code session), not by a person. The owner decided on 2027-01-01 that a Claude review is enough
       for this line.** It covered `cmd/webkit-runner` up to master `c113c52` (PR #71 `09d3764..60f2b06`, #91, #94, #95) and was not repeated
       on the fix `c13975b` (check (g)), which was written by the same session. Evidence: [phase3-3d-review.md](phase3-3d-review.md),
       2026-12-28: no blocking finding, three low ones, one of them fixed.
