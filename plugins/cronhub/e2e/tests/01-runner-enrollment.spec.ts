@@ -35,26 +35,22 @@ test('switching tabs keeps the selected workspace', async () => {
   await expect(page.getByLabel('Workspace')).toHaveValue(readFixtures().group.id);
 });
 
-test('a user only sees their own service accounts when registering a runner', async () => {
-  const { serviceAccounts } = readFixtures();
+test('registering a runner asks for a name and an environment only, no service account', async () => {
   await openTab(page, 'runners');
   await page.getByRole('button', { name: 'Register runner' }).click();
   const dialog = page.getByRole('dialog');
-  const picker = dialog.getByLabel('Service account ID');
-  await expect(picker.getByRole('option', { name: serviceAccounts.admin.name })).toHaveCount(1);
-  // The reviewer's account exists and is active, but is owned by someone else: it must not be offered.
-  await expect(picker.getByRole('option', { name: serviceAccounts.reviewer.name })).toHaveCount(0);
+  await expect(dialog.getByLabel('Runner name')).toBeVisible();
+  await expect(dialog.getByLabel('Environment')).toBeVisible();
+  await expect(dialog.getByLabel('Service account ID')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 });
 
 test('registers a runner through the UI and shows the one-time enrollment token once', async () => {
-  const { serviceAccounts } = readFixtures();
   await openTab(page, 'runners');
   await page.getByRole('button', { name: 'Register runner' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Runner name').fill(RUNNER);
-  await dialog.getByLabel('Service account ID').selectOption({ label: serviceAccounts.admin.name });
   await dialog.getByLabel('Reason').fill('E2E: bind the test runner');
   const created = page.waitForResponse((r) => r.url().includes('/api/v1/cronhub/runners') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Register runner' }).click();
@@ -66,6 +62,8 @@ test('registers a runner through the UI and shows the one-time enrollment token 
 
   const runner = (await adminApi().ok('GET', `/cronhub/runners?scope_id=${readFixtures().group.id}`)).items.find((r: { name: string }) => r.name === RUNNER);
   expect(runner).toBeTruthy();
+  // Who registered the runner is recorded for display (the core's own enrolled_by is not readable by the plugin).
+  expect(runner.enrolled_by).toBe(readFixtures().people.admin.userId);
   patchRuntime({ runnerId: runner.id, runnerName: RUNNER });
 
   // The runner generates its key locally, enrolls over mTLS with the one-use token and persists its credentials.

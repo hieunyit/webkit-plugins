@@ -74,7 +74,6 @@
   },
   "runner": {
     "name": "Tên runner",
-    "serviceAccount": "ID tài khoản dịch vụ",
     "register": "Đăng ký runner",
     "oneTimeToken": "Mã đăng ký dùng một lần",
     "tokenWarning": "Hãy sao chép mã này ngay và lưu an toàn. Mã chỉ hiển thị một lần và không thể xem lại; đóng cửa sổ này sẽ hủy mã.",
@@ -94,8 +93,7 @@
       "revoke": "Thông tin xác thực hiện tại của runner bị vô hiệu vĩnh viễn. Runner chỉ quay lại được bằng cách Đăng ký lại, khi đó cấp mã đăng ký mới.",
       "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
     },
-    "noOwnServiceAccount": "Bạn chưa sở hữu tài khoản dịch vụ nào đang hoạt động. Để đăng ký runner, bạn phải là chủ của một tài khoản dịch vụ có quyền cronhub:runner trên không gian làm việc này. Hãy tạo mới hoặc nhờ quản trị viên.",
-    "registerForbidden": "Đăng ký runner bị từ chối. Tài khoản dịch vụ phải do bạn sở hữu và có quyền cronhub:runner trên không gian làm việc này.",
+    "registerForbidden": "Đăng ký runner bị từ chối: bạn cần quyền cronhub:manage trên không gian làm việc này.",
     "copyToken": "Sao chép mã",
     "tokenCopied": "Đã sao chép mã",
     "tokenCopyFailed": "Không sao chép được. Hãy chọn mã và sao chép thủ công.",
@@ -118,6 +116,8 @@
       "in_process_launcher": "Chạy trong tiến trình runner (có trình khởi chạy cho script và root)",
       "in_process": "Chạy trong tiến trình runner"
     },
+    "registeredBy": "Đăng ký bởi",
+    "registeredByUnknown": "Không có ghi nhận",
     "detailTitle": "Runner {{name}}",
     "catalogExecution": "Thực thi tác vụ danh mục",
     "capabilities": "Khả năng",
@@ -143,8 +143,6 @@
     "catalogRoot": {
       "targets_one": "Chạy với quyền root trên {{names}}: máy đó báo rằng nó chạy mục catalog này với quyền root. Hãy duyệt như thể bạn đang trao một shell root.",
       "targets_other": "Chạy với quyền root trên {{count}} máy đích ({{names}}): các máy đó báo rằng chúng chạy mục catalog này với quyền root. Hãy duyệt như thể bạn đang trao một shell root.",
-      "unreported_one": "{{names}} đã bật script hoặc root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
-      "unreported_other": "{{count}} máy đích ({{names}}) đã bật script hoặc root nhưng runner quá cũ để báo mục catalog nào chạy với quyền root: mục này có thể chạy với quyền root ở đó.",
       "disabled": "{{name}} (đã tắt)",
       "revoked": "{{name}} (đã thu hồi)"
     },
@@ -224,7 +222,7 @@
     "inFlight_one": "Còn {{count}} lần chạy của phiên bản trước đang chạy. Phát hành không dừng chúng.",
     "concurrencyPolicy": "Khi đến hạn chạy mà máy đang bận",
     "concurrencyPolicyHint": "Áp dụng theo từng máy, cho cả lần chạy theo lịch và lần chạy thủ công. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả.",
-    "concurrencyPolicyHintLocal": "Áp dụng theo từng máy, cho từng lần chạy theo lịch. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả. Với công việc Local, chính máy áp dụng chính sách, kể cả khi mất kết nối. Lần chạy đang xếp hàng mà không kịp bắt đầu trước khi hết thời hạn ngoại tuyến, hoặc khi công việc bị tạm dừng, giữ hoặc dừng, được ghi nhận là bị lỡ. Máy phải công bố local_overlap/1; thời gian chạy tối đa khác 60 phút cũng cần khả năng này.",
+    "concurrencyPolicyHintLocal": "Áp dụng theo từng máy, cho từng lần chạy theo lịch. Bỏ qua: ghi nhận lần chạy là bị bỏ qua. Xếp hàng: giữ một lần chạy chờ cho đến khi lần hiện tại kết thúc hoặc đã quá thời gian chạy tối đa cộng 5 phút. Song song: chạy cùng lúc tối đa số lần đã đặt. Một lần chạy ở trạng thái không rõ sẽ chặn tất cả. Với công việc Local, chính máy áp dụng chính sách, kể cả khi mất kết nối. Lần chạy đang xếp hàng mà không kịp bắt đầu trước khi hết thời hạn ngoại tuyến, hoặc khi công việc bị tạm dừng, giữ hoặc dừng, được ghi nhận là bị lỡ.",
     "policyName": {
       "skip": "Bỏ qua",
       "queue": "Xếp hàng một lần chạy",
@@ -484,7 +482,6 @@
     "unsupportedMedia": "Máy chủ từ chối định dạng yêu cầu. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên.",
     "preconditionRequired": "Yêu cầu thiếu phiên bản bản ghi. Hãy tải lại trang rồi thử lại.",
     "independentApproval": "Workspace này yêu cầu người khác duyệt: người không viết phiên bản và cũng không viết phiên bản script của nó. Hãy nhờ họ duyệt; nếu phiên bản đã được duyệt rồi thì tạo phiên bản mới trước.",
-    "selfAction": "Bạn không thể tự phê duyệt hoặc phát hành thay đổi của mình. Hãy nhờ người có quyền khác.",
     "idempotencyReused": "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang và gửi lại.",
     "validation": "Một số trường không hợp lệ. Kiểm tra các trường được đánh dấu rồi thử lại.",
     "invalidTransition": "Lượt chạy không còn ở trạng thái cho phép thao tác này, hoặc không thể nhận kết quả đã chọn. Hãy tải lại trang và xem lại.",
@@ -568,7 +565,6 @@
     "scheduleRequired": "Công việc lịch trung tâm cần lịch cron.",
     "timezoneInvalid": "Nhập múi giờ IANA hợp lệ, ví dụ Asia/Ho_Chi_Minh.",
     "nameRequired": "Nhập tên runner.",
-    "serviceAccountRequired": "Chọn tài khoản dịch vụ.",
     "outcomeRequired": "Chọn kết quả.",
     "offlineInvalid": "Nhập số phút nguyên từ 5 đến 240.",
     "contentRequired": "Nhập mã nguồn script.",
@@ -711,8 +707,7 @@
       "memory_cap_unknown": "Không tính được giới hạn bộ nhớ của root (đặt execution.limits.root.memory_max trong runner.json)",
       "deny_root": "Công tắc chặn root đang bật",
       "root_dir_refused": "Kiểm tra của máy từ chối thư mục làm việc của root",
-      "root_off": "Quyền root đã bị tắt trên runner (runner không nêu lý do khác)",
-      "not_reported": "Runner không cung cấp quyền root và quá cũ để cho biết lý do"
+      "root_off": "Quyền root đã bị tắt trên runner (runner không nêu lý do khác)"
     },
     "fields": {
       "kind": "Loại",

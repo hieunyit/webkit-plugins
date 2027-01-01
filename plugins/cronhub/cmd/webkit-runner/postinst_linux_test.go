@@ -59,6 +59,31 @@ func (r *postinstRun) phase2DropIn(present bool) {
 	}
 }
 
+// phase3DropIn installs the drop-in that marks a Phase 3 host (the check of the restarted process looks for it).
+func (r *postinstRun) phase3DropIn() {
+	r.t.Helper()
+	d := filepath.Join(r.dir, "units", "webkit-runner.service.d")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d, "20-runner-user.conf"), []byte("[Service]\n"), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// procStatus writes /proc/<pid>/status (the harness's proc root) with the three lines the script reads.
+func (r *postinstRun) procStatus(pid, uid, capEff, groups string) {
+	r.t.Helper()
+	d := filepath.Join(r.dir, "proc", pid)
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	text := "Name:\twebkit-runner\nUid:\t" + uid + "\nGid:\t990\t990\t990\t990\nCapEff:\t" + capEff + "\nGroups:\t" + groups + "\n"
+	if err := os.WriteFile(filepath.Join(d, "status"), []byte(text), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 // removeTool takes a stub off PATH (the machine has no such command).
 func (r *postinstRun) removeTool(names ...string) {
 	r.t.Helper()
@@ -87,7 +112,7 @@ func newPostinstRun(t *testing.T, configExists bool) *postinstRun {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"grep", "sed", "cat", "find"} {
+	for _, tool := range []string{"grep", "sed", "cat", "find", "mkdir", "rm"} {
 		real, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -108,6 +133,7 @@ fi
 echo "systemctl $*" >> "$LOG"
 case "$1" in
 is-active) exit "${STUB_ACTIVE:-0}" ;;
+show) echo "${STUB_MAINPID-4242}" ;;
 try-restart) case "$2" in cronhub-task-launcher.service) exit "${STUB_LAUNCHER_RC:-0}" ;; esac ;;
 esac
 exit 0
@@ -121,6 +147,13 @@ exit 0
 group) [ "${STUB_GROUP_EXISTS:-0}" = 1 ] ;;
 passwd) [ "${STUB_USER_EXISTS:-0}" = 1 ] ;;
 *) exit 2 ;;
+esac
+`)
+	// The account of the runner, as `id` reports it (the real `id` would not know the user).
+	stub(filepath.Join(dir, "bin", "id"), `case "$1" in
+-u) echo "${STUB_UID:-990}" ;;
+-g) echo "${STUB_GID:-990}" ;;
+*) exit 1 ;;
 esac
 `)
 	for _, tool := range []string{"groupadd", "useradd", "addgroup", "adduser"} {
@@ -161,7 +194,12 @@ exit 0
 	for old, repl := range map[string]string{"binary=/usr/local/bin/webkit-runner": "binary=" + binary, "config=/etc/webkit-runner/runner.json": "config=" + config,
 		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "unitdir=/etc/systemd/system": "unitdir=" + filepath.Join(dir, "units"),
 		"sbinpath=/usr/sbin:/sbin": "sbinpath=", "nologin_default=/usr/sbin/nologin": "nologin_default=NOLOGIN", "container_marker=/etc/webkit-runner/container": "container_marker=" + r.marker,
-		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled} {
+		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled,
+		"confdir=/etc/webkit-runner": "confdir=" + filepath.Join(dir, "etc"), "statedir=/var/lib/webkit-runner": "statedir=" + filepath.Join(dir, "state"),
+		"vendor_unit=/usr/lib/systemd/system/webkit-runner.service": "vendor_unit=" + filepath.Join(dir, "vendor.service"),
+		"installed_copy=/usr/lib/webkit-runner/postinst":            "installed_copy=" + filepath.Join(dir, "postinst"),
+		"failed_marker=/run/webkit-runner-postinst.failed":          "failed_marker=" + filepath.Join(dir, "failed"),
+		"proc_root=/proc": "proc_root=" + filepath.Join(dir, "proc")} {
 		if !strings.Contains(script, old) {
 			t.Fatalf("postinst no longer has %q: update the harness", old)
 		}
@@ -188,7 +226,13 @@ exit 0
 // run returns the exit status, the log of calls (with the temporary directory removed) and stderr.
 func (r *postinstRun) run(env ...string) (rc int, calls []string, stderr string) {
 	r.t.Helper()
-	cmd := exec.Command("sh", r.script)
+	return r.runArgs(nil, env...)
+}
+
+// runArgs is run with the arguments dpkg or rpm give the script.
+func (r *postinstRun) runArgs(args []string, env ...string) (rc int, calls []string, stderr string) {
+	r.t.Helper()
+	cmd := exec.Command("sh", append([]string{r.script}, args...)...)
 	cmd.Env = append(append([]string(nil), r.env...), env...)
 	var errBuf bytes.Buffer
 	cmd.Stderr = &errBuf
@@ -228,7 +272,7 @@ func TestPostinstOrder(t *testing.T) {
 }
 
 func TestPostinstAttemptsInFlightKeepTheOldRunnerButStillSetUp(t *testing.T) {
-	for _, drainRC := range []string{"4", "5", "9"} {
+	for _, drainRC := range []string{"4", "9"} {
 		r := newPostinstRun(t, true)
 		rc, calls, stderr := r.run("STUB_DRAIN_RC=" + drainRC)
 		want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain}
@@ -450,4 +494,89 @@ func TestPostinstFlipWithAttemptsInFlightKeepsTheRunner(t *testing.T) {
 	if !strings.Contains(stderr, "drop-in is installed") {
 		t.Fatalf("stderr %q", stderr)
 	}
+}
+
+const (
+	cShow = "systemctl show -p MainPID --value webkit-runner.service"
+	cStop = "systemctl stop webkit-runner.service"
+)
+
+// The restart of a Phase 3 host is followed by a check of the process that runs now (uid, CapEff, groups).
+func TestPostinstVerifiesTheRestartedRunnerProcess(t *testing.T) {
+	const ok = "990\t990\t990\t990"
+	zero := "0000000000000000"
+	for _, tc := range []struct {
+		name, uid, cap, groups string
+		env                    []string
+		wantRC                 int
+		wantErr                string
+	}{
+		{"matching process", ok, zero, "", nil, 0, ""},
+		{"primary group only", ok, zero, "990", nil, 0, ""},
+		{"wrong uid", "0\t0\t0\t0", zero, "", nil, 1, "uid"},
+		{"one of four uids differs", "990\t990\t0\t990", zero, "", nil, 1, "uid"},
+		{"capability", ok, "0000000000000400", "", nil, 1, "capabilities"},
+		{"extra group", ok, zero, "990 999", nil, 1, "supplementary group 999"},
+		{"no main process", ok, zero, "", []string{"STUB_MAINPID=0"}, 1, "not running"},
+		{"empty main pid", ok, zero, "", []string{"STUB_MAINPID="}, 1, "not running"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newPostinstRun(t, true)
+			r.phase3DropIn()
+			r.procStatus("4242", tc.uid, tc.cap, tc.groups)
+			rc, calls, stderr := r.run(tc.env...)
+			if rc != tc.wantRC {
+				t.Fatalf("rc %d want %d\ncalls %v\nstderr %s", rc, tc.wantRC, calls, stderr)
+			}
+			if !containsCall(calls, cShow) {
+				t.Fatalf("MainPID was not read: %v", calls)
+			}
+			_, markerErr := os.Stat(filepath.Join(r.dir, "failed"))
+			if tc.wantRC == 0 {
+				if containsCall(calls, cStop) || markerErr == nil {
+					t.Fatalf("a good process was stopped or marked failed: %v", calls)
+				}
+				return
+			}
+			if calls[len(calls)-1] != cStop {
+				t.Fatalf("the unit was not stopped last: %v", calls)
+			}
+			if markerErr != nil {
+				t.Fatal("the failure marker was not written")
+			}
+			if !strings.Contains(stderr, tc.wantErr) {
+				t.Fatalf("stderr does not name %q: %s", tc.wantErr, stderr)
+			}
+		})
+	}
+}
+
+// No Phase 3 drop-in: nothing is read or stopped, whatever the process looks like.
+func TestPostinstSkipsTheProcessCheckWithoutThePhase3DropIn(t *testing.T) {
+	r := newPostinstRun(t, true)
+	r.procStatus("4242", "0\t0\t0\t0", "000001ffffffffff", "0 999")
+	rc, calls, stderr := r.run()
+	want := []string{cReload, cSetup, cLaunch, cFlip, cActive, cDrain, cRestart}
+	if rc != 0 || !reflect.DeepEqual(calls, want) {
+		t.Fatalf("rc %d calls\n%s\nstderr %s", rc, strings.Join(calls, "\n"), stderr)
+	}
+}
+
+// With attempts in flight the runner is not restarted, so there is no new process to verify.
+func TestPostinstNoProcessCheckWithoutARestart(t *testing.T) {
+	r := newPostinstRun(t, true)
+	r.phase3DropIn()
+	rc, calls, _ := r.run("STUB_DRAIN_RC=4")
+	if rc != 0 || containsCall(calls, cShow) {
+		t.Fatalf("rc %d calls %v", rc, calls)
+	}
+}
+
+func containsCall(calls []string, want string) bool {
+	for _, c := range calls {
+		if c == want {
+			return true
+		}
+	}
+	return false
 }

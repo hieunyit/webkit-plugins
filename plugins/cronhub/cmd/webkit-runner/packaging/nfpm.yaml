@@ -1,0 +1,98 @@
+# nfpm (github.com/goreleaser/nfpm/v2) description of the webkit-runner deb and rpm. Built by
+# scripts/build-runner-packages.sh, which sets PKG_VERSION, PKG_ARCH and PKG_BINARY. Paths are relative to the runner
+# directory (cmd/webkit-runner). See the runner README, "Packages".
+#
+# Nothing of the runner's configuration (/etc/webkit-runner) and no /var/lib/webkit-runner: the package owns neither the
+# configuration nor the state, so no package operation can overwrite, re-own or delete them. The one file under /etc is
+# the needrestart rule. The task launcher units are written by `webkit-runner setup`.
+name: webkit-runner
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+version_schema: none
+release: "1"
+section: admin
+priority: optional
+maintainer: CronHub maintainers <noreply@example.invalid>
+vendor: CronHub
+homepage: https://github.com/hieunyit/webkit-plugins
+# The repository has no LICENSE file.
+license: LicenseRef-NoLicenseDeclared
+description: CronHub Linux runner for Webkit. Installing it neither configures, enables nor starts the runner.
+
+umask: 0o022
+contents:
+  # needrestart (an apt hook on Ubuntu) restarts a service whose binary was replaced, whatever runs in it: an upgrade
+  # that the post-install script leaves running would be restarted anyway, and every run in flight would become
+  # `unknown`. This rule keeps it off the runner and off the task units cronhub-task-<uuid>.service, whose main process
+  # is `webkit-runner task-exec` (the task launcher holds no run and may be restarted). Without
+  # needrestart the file has no effect. A conffile: an operator's edit is kept, `purge` removes it.
+  - src: packaging/needrestart.conf
+    dst: /etc/needrestart/conf.d/webkit-runner.conf
+    type: config|noreplace
+    file_info: {mode: 0644, owner: root, group: root}
+  # rpm removes only the directories that a package owns.
+  - dst: /usr/lib/webkit-runner
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
+  - dst: /usr/share/doc/webkit-runner
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
+  - dst: /usr/share/doc/webkit-runner/examples
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
+  # /usr/local/bin, not /usr/bin: the shipped units, `setup` and its checks, the drop-ins on installed hosts and the
+  # documentation all name this path.
+  - src: ${PKG_BINARY}
+    dst: /usr/local/bin/webkit-runner
+    expand: true
+    file_info: {mode: 0755, owner: root, group: root}
+  - src: webkit-runner.service
+    dst: /usr/lib/systemd/system/webkit-runner.service
+    file_info: {mode: 0644, owner: root, group: root}
+  - src: packaging/postinst
+    dst: /usr/lib/webkit-runner/postinst
+    file_info: {mode: 0755, owner: root, group: root}
+  - src: runner.example.json
+    dst: /usr/share/doc/webkit-runner/examples/runner.example.json
+    file_info: {mode: 0644, owner: root, group: root}
+  - src: packaging/catalog-concurrency.conf
+    dst: /usr/share/doc/webkit-runner/examples/catalog-concurrency.conf
+    file_info: {mode: 0644, owner: root, group: root}
+  - src: catalog/report-v1
+    dst: /usr/share/doc/webkit-runner/examples/report-v1
+    file_info: {mode: 0644, owner: root, group: root}
+  - src: README.md
+    dst: /usr/share/doc/webkit-runner/README.md
+    file_info: {mode: 0644, owner: root, group: root}
+  - src: packaging/pkg/copyright
+    dst: /usr/share/doc/webkit-runner/copyright
+    file_info: {mode: 0644, owner: root, group: root}
+
+scripts:
+  postinstall: packaging/postinst
+  preremove: packaging/pkg/prerm
+  postremove: packaging/pkg/postrm
+
+overrides:
+  deb:
+    depends:
+      - systemd (>= 239)
+      - dbus
+      - passwd
+      - ca-certificates
+  rpm:
+    depends:
+      - systemd >= 239
+      - dbus
+      - shadow-utils
+      - findutils
+      - grep
+      - sed
+      - ca-certificates
+
+rpm:
+  buildhost: cronhub-build
+  summary: CronHub Linux runner for Webkit
+  scripts:
+    posttrans: packaging/pkg/posttrans

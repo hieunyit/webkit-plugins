@@ -1,5 +1,9 @@
 # ADR: Long runs, overlap policy, root execution, self-approval and managed scripts
 
+> **Superseded 2026-12-28 (no deployments exist):** the server no longer gates on `slots/1`, `long_run/1`, `cancel_signal/1`, `local_overlap/1`, `local_run_as/1` or `catalog_digest/1`. Every current runner advertises them, so the 3 600 s default and the `long_run` / `local_overlap` target refusals, the reply-field gating on those capabilities (`max_run_seconds`, `ceiling_remaining_seconds`, `cancel_requested`, `job_id`) and the digest and `run_as` filtering are gone; a binding that has not sent a heartbeat yet has one slot. A **protocol floor** replaces the gates: a heartbeat without a profile, or without `slots/1`, `long_run/1`, `cancel_signal/1`, `catalog_root/1`, `catalog_digest/1` and `root_withheld/1` (plus `local_overlap/1` and `local_run_as/1` next to `local_schedule/1`), is refused with 422 `runner_protocol_too_old` and nothing from it is recorded, so the server reads `catalog_root/1` and `root_withheld/1` as always present too. That removes the **unreported** root state: `root_unreported_target_ids` (revision reads), the fail-closed branch of the `forbidden_privileged` self-approval check that counted an unreported target as root, and the `not_reported` cause of `runner_root_withheld` no longer exist (a runner that cannot mark its entries is refused at the heartbeat and has no catalog stored). The `unreported` text below is kept for the record. `local_schedule/1`, `managed_script/1`, `task_launcher/1`, `catalog_launcher/1` and `memory_max/1` are unchanged. The sections below describe the design as written and keep the compatibility text for the record.
+>
+> **Also superseded 2026-12-28 (no older deployments; compatibility removed in #104–#108):** `execution_attempts.runner_id` is NOT NULL (00037) and the claim has no NULL branch; the runner sends one full heartbeat and never steps down (no `unknown_field` levels, no 10-minute re-probe), and keeps no one-slot, no-`reason`, no-`run_as` or single-check fallback for an older server; the runner has no pre-0.6 state or drain compatibility (no `attempt.json` migration, no `drain-capable` marker, no drain exit 5; `attempts/` stays after a drain and a drained runner has no `*.json` records in it). Statements below about 0.5 or early-0.6 runners and servers, mixed fleets, step-down, the 00033 backfill, `attempt.json` and rollback to 0.5.x are history, not current behaviour.
+
 **Status:** Proposed (2026-12-23), design and security review; owner decisions D1–D5 below are binding · **Base:**
 CronHub `e4513b6` (plugin 0.5.0, migrations 00001–00016), Webkit pin `725e3a87eda6` in `go.mod`, Webkit standard
 `origin/master@1bef858` (AGENTS.md, docs/ai/RULES.md) · **Plan:** [plugin-cronhub.md](../plans/plugin-cronhub.md),
@@ -109,7 +113,7 @@ ceiling. A dead runner loses its lease within 2 minutes, and the next `reconcile
 |---|---|---|
 | Runner process crash or restart mid-run (Central) | In-unit catalog tasks die with the runner (`KillMode=control-group`). Transient task units are stopped by three independent means (§4.4 "Runner death"): the helper kills its task when the exec socket closes, the runner has the launcher list and stop every leftover `cronhub-task-*` unit at start **before** any script or root claim or tick, and `RuntimeMaxSec` bounds the rest. The lease runs out within ≤ 2 min and the attempt becomes `unknown`. On restart the runner reports `unknown` from its attempt record. | No resurrection; same as today. A 3 h run lost at 2 h 50 min is `unknown`, not `failed`. The operator reconciles (CH12 `attempt_unknown`, critical). |
 | Runner upgrade | **Asynchronous drain** (PR R1). `SIGUSR1`, or the file `<state_dir>/drain`, puts the runner in drain: it stops claiming Central work and starting Local ticks (those are reported `skipped_overlap` with reason `draining`), keeps renewing and reporting in-flight runs, and exits 0 when none is left. `webkit-runner drain --wait [--timeout D]` creates the file and waits, reading the state directory, until the attempt records are gone. There is no blocking `ExecReload`. The package post-install script runs `systemctl try-restart` only when `drain --wait --timeout 0` reports no attempt in flight; otherwise it leaves the old binary running and prints the command to drain first. **After a clean drain the runner exits 0 and, with `Restart=on-failure`, stays stopped**: the runbook is drain, install, `systemctl start webkit-runner`. While it is stopped, Central attempts for it become `missed` at their deadlines and Local ticks are reported `missed` after the restart (no catch-up). | Without drain, every upgrade turns in-flight long runs into `unknown`. |
-| Runner state format | `attempt.json` becomes `attempts/<attempt_id>.json`. A new runner moves an existing `attempt.json` into `attempts/` at start (same content, atomic rename), and on a clean drain exit leaves `attempts/` empty and removed. | An older runner does not know `attempts/` and cannot refuse it, so **downgrade is supported only from a drained state** (README and runbook). A new runner refuses to start if both `attempt.json` and a non-empty `attempts/` exist. |
+| Runner state format | `attempt.json` becomes `attempts/<attempt_id>.json`. A new runner moves an existing `attempt.json` into `attempts/` at start (same content, atomic rename), and on a clean drain exit leaves `attempts/` empty and removed. | An older runner does not know `attempts/` and cannot refuse it, so **downgrade is supported only from a drained state** (README and runbook). A new runner refuses to start if both `attempt.json` and a non-empty `attempts/` exist. **Superseded 2026-12-28:** there is no `attempt.json` migration or refusal any more; `attempts/` stays after a drain and a drained runner has no `*.json` records in it. |
 | Network loss mid-run (Central) | Renewals fail. The runner retries inside the lease and kills the task when the lease runs out (existing rule). | The center never thinks a run holds a lease it cannot renew. Long Central jobs on flaky links should be Local (§2.2 last row). |
 | Local run longer than `offline_ttl_seconds` | Expiry stops new starts and never kills a running process (local-mode §2.3). The run finishes and its report is spooled. | Unchanged rule. Offline TTL (5 min–4 h) limits when a run may **start**, never how long it may last. |
 | Local report of a long run arriving late | Accepted when its tick lies in an assignment interval of that runner, whatever the arrival time (unchanged). | — |
@@ -139,8 +143,8 @@ batched check, Local sync and report, script fetch) calls `Machines.RequireInTx`
 every domain and audit write, as the Webkit contract asks. The earlier call at the top of the transaction is gone:
 the host middleware has already authenticated the credential for the request, the final call's row locks cover
 revocation and expiry until commit, and a refusal rolls back everything before it. The binding lookup that opens the
-transaction is keyed by the caller's service account (`b.service_account_id` = the host-set actor, one active credential
-per account), so before the gate a credential only reads, locks or writes its own runner's rows; another runner's ids
+transaction is keyed by the caller's runner id (`r.id` = the host-set actor of type `machine`, whose id is the runner id since
+the core manages the runner identity, Webkit PR #219), so before the gate a credential only reads, locks or writes its own runner's rows; another runner's ids
 answer the same 404 as unknown ones, and the refused-fetch log of §6.5 names the caller's own runner. This also fixes an
 older hole: a valid credential sending another runner's ids took `FOR UPDATE` on that runner's binding before any
 identity check (cross-runner lock and 404/403 oracle). The renewal move above needs the verified generation before the
@@ -258,7 +262,7 @@ claim replay, the batched check), so a 0.6 runner and a 0.6 server meet on the f
   single check plus `attempt_id`, and `code: not_found` (with `canceled: true`) for an attempt that does not exist for
   the runner. The slot count is the profile's `slots` only together with the capability `slots/1`; any other runner has
   exactly one. All server request bodies stay strict.
-- **Old server, new runner.** The runner always sends `capabilities` (`slots/1`, `long_run/1`, `local_schedule/1` when
+- **Old server, new runner.** *(Superseded 2026-12-28: the runner no longer steps down; a refused heartbeat is logged and retried. Kept as history.)* The runner always sends `capabilities` (`slots/1`, `long_run/1`, `local_schedule/1` when
   configured) and the profile. A server that does not know a field answers 422 (`unknown_field`), and the heartbeat
   repeats one level down: without the profile (a B2 server), then without capabilities (a server before Local mode).
   Only a 422 that names an unknown field steps down. The level is remembered after a success, the full level is tried
@@ -270,13 +274,13 @@ claim replay, the batched check), so a 0.6 runner and a 0.6 server meet on the f
   single checks.
 - **Local attempts and slots.** A Local attempt that is unknown keeps a lease at the center but holds no Central slot (the
   slot count joins the revision and skips `mode = 'local'`).
-- **First upgrade from 0.5.** A 0.5 runner knows neither the drain file nor `SIGUSR1` (which kills it). `drain` writes
+- **First upgrade from 0.5.** *(Superseded 2026-12-28: no 0.5 runner exists; the `drain-capable` marker and exit 5 are removed.)* A 0.5 runner knows neither the drain file nor `SIGUSR1` (which kills it). `drain` writes
   nothing for a runner that did not announce itself in `<state_dir>/drain-capable` (its PID, removed at exit) and exits 5;
   the post-install script then tells the operator to wait for `drain --wait --timeout 0` to exit 0 and restart. The probe
   and the restart are two commands, so a claim between them leaves one attempt `unknown` (documented race).
 - **Machine cap lowered after publish.** The runner uses the lower value: the run is killed at the cap and reported
   `timed_out`.
-- **Old runner, new server.** Unchanged by construction: no `slots/1` means one slot, no `profile` clears the stored one,
+- **Old runner, new server.** *(Superseded 2026-12-28: only the no-profile default of one slot remains.)* Unchanged by construction: no `slots/1` means one slot, no `profile` clears the stored one,
   an absent `held_attempt_ids` is an empty list, and replies to a runner without `long_run/1` carry exactly the 0.5
   fields (also in the batched route).
 - **Claim.** The replay of a lost claim skips a claimed attempt listed in `held_attempt_ids`; a claim of a free slot takes
@@ -442,7 +446,7 @@ center (profile `slots`, capability `slots/1`): Local runs hold no lease at the 
   lease expired (not yet reconciled) do, so a pending `queue` run survives and is claimed after the cancel.
 - **Local.** *(Superseded by §3.6, PR R2.)* B3 refused `queue` and `parallel` on a Local revision and reset an inherited
   pair to `skip`.
-- **Mixed fleet during a rolling upgrade.** A 0.5 replica's reconcile applies the one-minute rule and marks a `queue`
+- **Mixed fleet during a rolling upgrade.** *(Superseded 2026-12-28: no 0.5 replicas exist; the replica-order rule still holds for future upgrades.)* A 0.5 replica's reconcile applies the one-minute rule and marks a `queue`
   pending attempt `missed` at the end of its tick's minute, ignoring `not_after`. Upgrade every replica before using
   `queue` on Central or Manual jobs.
 - **Wording.** `missed` from an expired queue deadline feeds `tick_missed` ("Missed schedule ticks"), also for a Manual
@@ -694,7 +698,7 @@ changed after approval and a forged or stale advertisement.
     from a heartbeat that also carries `catalog_root/1`: a mark without the capability is dropped, so a target is
     either reported or unreported, never both. A runner without root entries stores exactly what it stored before.
     One reference appears once, root or not.
-  - **Compatibility.** Machine bodies are decoded strictly, the task items too, so a server before the mark answers
+  - **Compatibility** *(superseded 2026-12-28: the runner no longer steps down; it always sends the full heartbeat)*. Machine bodies are decoded strictly, the task items too, so a server before the mark answers
     422 `unknown_field`. The runner has a heartbeat level above the full one (`protoRootCatalog`): it sends the marks
     and `catalog_root/1` there, and on that refusal repeats the heartbeat at the full level, with the profile and
     every other capability but without the marks and without `catalog_root/1`, then probes the top level again every
@@ -771,7 +775,7 @@ changed after approval and a forged or stale advertisement.
     carries them adds `catalog_digest/1` (the runner sends the digest of every entry it could read, root or not). The
     server stores `sha256` in `runner_bindings.catalog` only from a heartbeat that also carries `catalog_digest/1`
     (stripped otherwise, like the root marks), validates its shape (`422 /tasks/<i>/sha256`) and uses it only in the
-    code reference of a root entry. The runner has a heartbeat level above `protoRootCatalog` (`protoCatalogDigest`):
+    code reference of a root entry. *(Step-down levels removed 2026-12-28; the sentences up to "steps down once per start" are history.)* The runner has a heartbeat level above `protoRootCatalog` (`protoCatalogDigest`):
     on `422 unknown_field` it repeats at the root level (marks and `catalog_root/1` kept, no digests, no
     `catalog_digest/1`), then at the full level on a second refusal, and probes the top level again every 10 minutes
     and after a credential renewal. Because the digest goes with every entry, a machine against a server that predates
@@ -1213,7 +1217,8 @@ library only); server in `backend` (migration 00026). Lab with the real binaries
     (always, so "no reason" is distinguishable from "not told") and, only while root is withheld, `profile.root_withheld`
     (the cause) and `profile.root_withheld_tasks` (the root catalog entries the machine would run: a withheld entry
     leaves `tasks[]`, so this is the only way the center sees that a catalog job targets one; at most 128, none for an
-    entry the host checks refused). A server before this release refuses the profile member (strict decoding, 422
+    entry the host checks refused; an entry also listed in `tasks[]` is refused, 422 `/profile/root_withheld_tasks/<i>` `duplicate`, so
+    the two lists are disjoint and a withheld entry can never be approved against a stored catalog that advertises it). *(History: the step-down was removed 2026-12-28.)* A server before this release refuses the profile member (strict decoding, 422
     `unknown_field`) and the runner steps down one level, to the digest level, keeping the digests, marks and profile; it
     probes the top level every 10 minutes like the other levels. A runner that does not withhold root sends no member, so
     the same old server accepts the top level and the runner stays there. The server validates `root_withheld` always
@@ -1489,7 +1494,7 @@ Rejecting one's own revision is also allowed under the same permission. It is ha
 
 D4 stays the default. `cronhub.scope_settings.self_approval` (migration 00036) lets a workspace ask for more:
 `allowed` (default, everything above), `forbidden_privileged` (a script revision, or a catalog revision with a
-`root_target_ids` or `root_unreported_target_ids` entry, so an unreported root state counts as root) or `forbidden`
+`root_target_ids` entry; the unreported state of earlier releases no longer exists) or `forbidden`
 (every revision). The approver must then have written neither the revision nor, for a script revision, the pinned script
 version, whether or not that version is new to the job (stricter than the `script_author_approved` label of §6.4).
 
@@ -1503,7 +1508,7 @@ version, whether or not that version is new to the job (stricter than the `scrip
 - It is changed like the other settings (`cronhub:manage`); the audit entry has the old and new value.
 - Residual: a holder of `cronhub:manage` can loosen it, approve, and tighten it again. The audit trail shows it; nothing
   prevents it. The root state of a catalog entry is the runner's claim and is not re-checked after publication.
-- Residual window: a current runner that stepped down for a server older than the slots protocol sends an empty profile
+- Residual window *(superseded 2026-12-28: the runner never steps down)*: a current runner that stepped down for a server older than the slots protocol sends an empty profile
   `{}` and probes the newer levels only every 10 minutes (and after a credential renewal). Shortly after that server is
   upgraded, the runner's root catalog entries are neither marked nor listed as unreported.
 
@@ -1740,14 +1745,14 @@ revocation does not take effect at once while a machine is offline (local-mode �
   and `localSync` gain `OR r.task_kind = 'script'` for the catalog half. The policy half stays.
 - `b.catalog @>` checks become "catalog entry trusted" for catalog revisions, or "`managed_script/1` advertised and the
   interpreter advertised" for script revisions.
-- **App rollback.** 0.5.0 code reads `catalog_id` as a non-null string and does not know `approval_kind`. It works on
+- **App rollback.** *(Superseded 2026-12-28: rollback to 0.5.x is not supported; there is no 0.5 deployment.)* 0.5.0 code reads `catalog_id` as a non-null string and does not know `approval_kind`. It works on
   the 00018–00023 schema **as long as no script revision exists** (all new columns have defaults, and a self-approved
   row breaks no 0.5 query). Once the first script revision is written, rollback to 0.5 is not supported; the procedure
   is roll forward. B1 ships a runbook query (`SELECT count(*) FROM cronhub.job_revisions WHERE task_kind='script'`)
   and the upgrade notes state the rule. Making 0.5.x tolerant was rejected: it would be a release of old code just to
   support a downgrade window.
 
-**Rollback runbook (shipped by B1).** Before rolling the app back to 0.5.x, run:
+**Rollback runbook (shipped by B1; superseded 2026-12-28, no 0.5 deployment to roll back to).** Before rolling the app back to 0.5.x, run:
 
 ```sql
 SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';
@@ -1987,7 +1992,7 @@ generated clients and a diff review.
 | T22 | T | Request injection into unit properties. | Properties are never taken from the request; the only request fields are a UUID, an account name looked up in local config, an integer range and an op enum. `launcher/2` adds the catalog key: four names of the config's ID shape (never starting with `-`), looked up in the launcher's own `runner.json` and passed to the helper as separate `ExecStart=` arguments, never as properties. | — |
 | T23 | S | A root process moves itself into `webkit-runner.service`'s cgroup to pass the peer check. | Writing to another unit's `cgroup.procs` needs write access to cgroupfs, which `ProtectControlGroups=yes` removes for the runner, the launcher and every task unit, root units included (§4.4 step 2); the README recommends it for other services. | An unsandboxed root process can do it, but it could already call the bus itself, so it gains nothing. |
 | T19 | D | A hung job under the 6 h default holds its slot and skips its own ticks. | Editor copy recommends a lower `max_run_seconds` for short jobs; `skipped_overlap` and `timed_out` are visible; cancel releases it. | Up to 6 h of skipped ticks per (job, runner) with the default (D9). |
-| T24 | S/D | A runner credential sends another runner's ids to lock that runner's binding (stalling its claims and renewals), to probe which bindings exist, or to have a refused script fetch logged in the other runner's name. | The binding lookup is keyed by the caller's service account, so a foreign or unknown runner, scope or environment is the same 404 without any lock or work; `Machines.RequireInTx` stays the single final gate (§2.3). | — |
+| T24 | S/D | A runner credential sends another runner's ids to lock that runner's binding (stalling its claims and renewals), to probe which bindings exist, or to have a refused script fetch logged in the other runner's name. | The binding lookup is keyed by the caller's runner id (the `machine` actor), so a foreign or unknown runner, scope or environment is the same 404 without any lock or work; `Machines.RequireInTx` stays the single final gate (§2.3). | — |
 | T15 | E | `owner` (or a custom role with approve + publish) granted broadly, so many people can publish alone. | IAM binding changes are audited by core. The CronHub settings page shows "N people can approve and publish alone here". | Organizational |
 | T16 | D | A queued or parallel policy amplifies a misbehaving job. | Pending ≤ 1, parallel ≤ 8, an unknown run blocks everything, retry is 0. | — |
 
@@ -2004,8 +2009,8 @@ generated clients and a diff review.
 | Launcher | Launcher absent, stopped, version-mismatched; a startup sweep that fails; malformed, oversized and out-of-range requests; a request from another root process; a launcher restart during a 3 h run. An OOM kill, a SIGKILLed helper and a `RuntimeMaxSec` timeout on systemd 239 and ≥ 243. An account path under `/tmp`. An override that removes the bus line from the runner unit. | Absent or failing: no script or root claims, Local script ticks `policy_denied` (`launcher_unavailable`), `runner_launcher_unavailable` open, catalog work unaffected. Bad requests and foreign peers refused and logged. A launcher restart leaves running tasks untouched; kill still works through the exec socket. A runner spec carrying a foreign `uid`/`gid` still runs as the launcher-resolved account; `kind: "script"` under `deny-scripts` and a `job_id` outside `allow_root.job_ids` are refused; removing `allow_root` takes effect on the next start without a launcher restart; an old runner with `v: 1` keeps stop/status after a package upgrade. OOM reports `killed` on every version (`OOMPolicy=continue` where it exists). A helper killed without a report gives `killed`/`timed_out` from the failed unit's `Result`, and the unit is reset afterwards. A `/tmp` or `/var/tmp` account path is refused at config load and by the launcher. With the bus lines removed, the runner's self-check connects, logs the cause and exits with status 6 at start, and within 30 s if a path reappears later. The launcher runs with `CapabilityBoundingSet=CAP_WAKE_ALARM` and is not dumpable. |
 | Self-approval | An owner approves and publishes their own revision. An editor tries to approve their own. Approve is revoked between draft and approve. A super admin. A token. The script-author case. A single-owner workspace. | Allowed with `self` / 403 / 403 with nothing written / allowed / 403 / allowed with `script_author_approved`. The single owner can publish alone. `self_action_forbidden` is never returned. The audit action is `cronhub.self_approve`. **No incident and no notification** is produced by any self-approval. The DB CHECK refuses a wrong label. |
 | Managed scripts | Create, version, diff, approve and run. A tampered cache. A transit mismatch. Fetch of another job's script. A revoked version during a run. A secret in the content (blocking and warning tiers). A Manual parameter out of contract, and a root string parameter outside the safe set. An old runner as target. A viewer opening a version. A revision with a half-NULL script reference. | A digest mismatch is never executed (`policy_denied`). Cross-job fetch is 404. Revoke kills Central and stops Local at the next sync. 422 codes as in §7. An old runner is refused at revision write. The viewer gets metadata without `content`, and 403 on diff. The half-NULL row is refused by the DB. Nothing is written to disk outside the cache. |
-| Drain and upgrade | `drain --wait` with a 3 h run in flight; package upgrade during a run; restart with `attempt.json` from 0.5; downgrade attempt with a non-empty `attempts/`. | No new start during drain (`skipped_overlap`, `reason: draining`). The run finishes and reports. Post-install does not restart while runs are in flight. The old `attempt.json` is moved into `attempts/` and resolved. The runbook blocks the downgrade. |
-| Rolling upgrade | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00018–00023 schema with and without a script revision. | Catalog jobs are unaffected in every combination. Long, script and root revisions target only capable runners (`long_run/1`, `managed_script/1`, `run_as/1`). App rollback works with no script revision; with one, the runbook query blocks it and the procedure is roll forward (§6.8). |
+| Drain and upgrade *(the `attempt.json` and non-empty `attempts/` parts are superseded 2026-12-28)* | `drain --wait` with a 3 h run in flight; package upgrade during a run; restart with `attempt.json` from 0.5; downgrade attempt with a non-empty `attempts/`. | No new start during drain (`skipped_overlap`, `reason: draining`). The run finishes and reports. Post-install does not restart while runs are in flight. The old `attempt.json` is moved into `attempts/` and resolved. The runbook blocks the downgrade. |
+| Rolling upgrade *(the 0.5 runner and 0.5 rollback cases are superseded 2026-12-28)* | Server 0.6 with 0.5 runners, then mixed runners, then a rollback of the app on the 00018–00023 schema with and without a script revision. | Catalog jobs are unaffected in every combination. Long, script and root revisions target only capable runners (`long_run/1`, `managed_script/1`, `run_as/1`). App rollback works with no script revision; with one, the runbook query blocks it and the procedure is roll forward (§6.8). |
 
 ### 11.2 Unit and DB tests per PR
 

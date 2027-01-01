@@ -15,6 +15,8 @@ x-webkit-load: &webkit-load
     # first one's queued plugin audit entries as forged and quarantines the plugin (capability_violation, found by the
     # first 2-replica run). Production requires the key (WEBKIT_KEYS_AUDIT_HMAC); this value is a throwaway.
     WEBKIT_KEYS_AUDIT_HMAC: 6c6f61642d746573742d61756469742d686d61632d6b65792d30303030303031
+    # The audit hash chain, the same on every replica (none is Webkit's default). Recorded in the result files.
+    WEBKIT_AUDIT_TAMPER_EVIDENCE: ${CRONHUB_LOAD_TAMPER_EVIDENCE:-none}
     # The API rate limit is per client IP; the load generator and the simulated operator share one.
     WEBKIT_LIMITS_API_PER_MINUTE: "10000000"
     # Webkit's session_absolute is 12h by default; a soak run of more than 12h needs the operator (UI) session of the load

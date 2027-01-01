@@ -20,6 +20,8 @@ func TestScopeDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	insertGroup(t, pool, uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"), "alpha")
+	insertGroup(t, pool, uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2"), "beta")
 	p := &Plugin{}
 	if err := p.Init(ctx, module.Deps{DB: pool}); err != nil {
 		t.Fatal(err)

@@ -13,7 +13,7 @@ vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111' }),
 }));
 
-const runner = (id: string, name: string, over: Record<string, unknown>) => ({ id, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 1, revoked_at: null, disabled_at: null, enabled: true, ...over });
+const runner = (id: string, name: string, over: Record<string, unknown>) => ({ id, scope_id: 's', env: 'dev', name, last_seen_at: null, version: 1, enrolled_by: null, enrolled_by_name: null, revoked_at: null, disabled_at: null, enabled: true, ...over });
 const RUNNERS = [
   runner('r1', 'alpha', { capabilities: ['managed_script/1'], profile: { accounts: ['backup', 'deploy'], root: true, interpreters: ['bash', 'sh'] } }),
   runner('r2', 'beta', { capabilities: ['managed_script/1'], profile: { accounts: ['backup'], root: false, interpreters: ['bash'] } }),

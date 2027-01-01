@@ -45,16 +45,16 @@ export function runnerActionsFor(runner: Pick<Runner, 'revoked_at' | 'disabled_a
 export const canAcknowledgeIncident = (status: string): boolean => status === 'open';
 export const canResolveIncident = (status: string): boolean => status === 'open' || status === 'acknowledged';
 
-type ApprovalRevision = Pick<JobRevision, 'task_kind' | 'created_by' | 'script' | 'root_target_ids' | 'root_unreported_target_ids'>;
+type ApprovalRevision = Pick<JobRevision, 'task_kind' | 'created_by' | 'script' | 'root_target_ids'>;
 
 /**
  * Whether the workspace setting self_approval refuses an approval by this user (the server's rule, control_approval.go):
  * an independent approver wrote neither the revision nor its script version. forbidden_privileged asks for one only on
- * a script, or a catalog entry that runs or may run as root. False while either side is unknown: the server decides.
+ * a script, or a catalog entry that runs as root. False while either side is unknown: the server decides.
  */
 export function approvalBlocked(setting: Settings['self_approval'] | undefined, revision: ApprovalRevision | undefined, userId: string | undefined): boolean {
   if (!setting || setting === 'allowed' || !revision || !userId) return false;
   const script = revision.task_kind === 'script';
-  if (setting === 'forbidden_privileged' && !script && !revision.root_target_ids?.length && !revision.root_unreported_target_ids?.length) return false;
+  if (setting === 'forbidden_privileged' && !script && !revision.root_target_ids?.length) return false;
   return revision.created_by === userId || (script && revision.script?.version_created_by === userId);
 }

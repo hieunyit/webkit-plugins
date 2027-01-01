@@ -258,8 +258,10 @@ var listSpecs = []listSpec{
 	},
 	{
 		path: "runners", summary: "List CronHub runners",
-		from: `cronhub.runners r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=r.id`,
-		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id,r.scope_id,r.name,r.env,r.last_seen_at,b.version,b.revoked_at,b.disabled_at,
+		// enrolled_by_name: the display name of the user who registered the runner (core_api.users_public, the plugin's
+		// core_read grant); null when that user no longer exists.
+		from: `cronhub.runners r LEFT JOIN cronhub.runner_bindings b ON b.runner_id=r.id LEFT JOIN core_api.users_public eu ON eu.id=b.enrolled_by`,
+		payload: `(SELECT to_jsonb(x) FROM (SELECT r.id,r.scope_id,r.name,r.env,r.last_seen_at,b.version,b.enrolled_by,eu.name AS enrolled_by_name,b.revoked_at,b.disabled_at,
  (b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL) AS enabled,
  coalesce(b.capabilities,'{}') AS capabilities,coalesce(b.profile,'{}'::jsonb) AS profile) x)`,
 		keys:    []string{"r.name", "r.id"},
@@ -287,10 +289,10 @@ var listSpecs = []listSpec{
 		extra: `b.revoked_at IS NULL AND b.disabled_at IS NULL`,
 		// root: the runner runs the entry as root (its heartbeat said so, advisory; managed-scripts.md 4.3).
 		// sha256: the hex digest of the entry's executable as the runner reported it (catalog_digest/1, advisory). The
-		// member is absent (jsonb_strip_nulls) unless the runner advertises the capability now and the stored value has
-		// the digest shape, so a runner that stepped down or a stored value of another shape never reaches the UI.
+		// member is absent (jsonb_strip_nulls) unless the stored value has the digest shape, so a value of another shape
+		// never reaches the UI.
 		payload: `(SELECT jsonb_strip_nulls(to_jsonb(x)) FROM (SELECT r.id AS runner_id,ref.task_id,ref.task_version,ref.policy_id,ref.policy_version,coalesce(ref.root,false) AS root,
- CASE WHEN b.capabilities @> ARRAY['` + catalogDigestCapability + `'] AND length(ref.sha256)=64 AND ref.sha256 !~ '[^0-9a-f]' THEN ref.sha256 END AS sha256) x)`,
+ CASE WHEN length(ref.sha256)=64 AND ref.sha256 !~ '[^0-9a-f]' THEN ref.sha256 END AS sha256) x)`,
 		keys: []string{"r.id", "ref.task_id", "ref.task_version", "ref.policy_id", "ref.policy_version"},
 		schema: scopeSchema("r.scope_id", []query.SortTerm{
 			{Field: "runner_id", Column: "r.id"}, {Field: "task_id", Column: "ref.task_id"},

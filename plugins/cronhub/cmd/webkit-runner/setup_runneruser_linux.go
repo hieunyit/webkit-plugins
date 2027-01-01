@@ -25,7 +25,7 @@ import (
 // the base unit. The switch runs every check first and changes nothing when one fails. It then installs, in this order
 // and each step after the previous one verified: the tmpfiles file (and checks /run/webkit-runner: 2750, owned by the
 // runner, group root), the launcher socket variant (SocketGroup=webkit-runner, so the draining root runner keeps its
-// launcher), the drop-in, and restarts the runner only through the drain probe (exit 4/5 when attempts are in flight). It
+// launcher), the drop-in, and restarts the runner only through the drain probe (exit 4 when attempts are in flight). It
 // reads the new process's credentials afterwards. Nobody runs it automatically before sub-PR 3D (postinst).
 //
 // Release gate OQ2 was dropped by the owner on 2026-12-25; the one-release separation from Phase 2 (Q4) is enforced by
@@ -735,7 +735,7 @@ func runnerProcessCreds(deps setupDeps) (c procCreds, err error) {
 	return c, nil
 }
 
-// undoRunnerUser is the rollback. A running runner is drained first (exit 4/5, nothing changed), stopped, and the state
+// undoRunnerUser is the rollback. A running runner is drained first (exit 4, nothing changed), stopped, and the state
 // directory is handed back to root with migrate-state before the drop-in goes: a runner that fails to migrate stays
 // stopped under the Phase 3 unit and the command can simply be repeated. Then the drop-in, the socket variant (back to
 // the 0600 text) and the tmpfiles file are removed and the runner starts as root. With --no-restart a running runner is
@@ -754,8 +754,8 @@ func undoRunnerUser(ctx context.Context, cfg config, deps setupDeps, noRestart b
 		}
 		if err := drainProbe(ctx, cfg, deps, out); err != nil {
 			switch {
-			case errors.Is(err, errDrainPending), errors.Is(err, errDrainUnsupported):
-				fmt.Fprintf(out, "attempts are in flight (or the runner predates drain): nothing was changed. Drain it, then run this again:\n    webkit-runner drain --wait --config %s\n", defaultConfigPath)
+			case errors.Is(err, errDrainPending):
+				fmt.Fprintf(out, "attempts are in flight: nothing was changed. Drain it, then run this again:\n    webkit-runner drain --wait --config %s\n", defaultConfigPath)
 				return err
 			}
 			return fmt.Errorf("drain probe: %w", err)

@@ -1,7 +1,8 @@
 // Plan: cronhub-acceptance.md "Log và audit" (logs filtered of secrets, readable only with the right permission) and
 // the execution-view E2E. The run goes through the real runner container: claim -> start -> dash -> report.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { actAndConfirm, adminApi, openTab, row } from '../lib/cronhub';
+import { ApiSession } from '../lib/api';
+import { actAndConfirm, adminApi, ensureAdminApiElevated, openTab, row } from '../lib/cronhub';
 import { TASKS } from '../lib/runner';
 import { readFixtures, readRuntime, storagePath } from '../lib/state';
 import { elevate, newContext, signIn } from '../lib/ui';
@@ -49,7 +50,7 @@ test('running the published job shows an execution that succeeds on the runner',
 });
 
 test('the execution page shows its attempt and the captured, redacted output', async () => {
-  await admin.goto(`/cronhub/executions/${executionId}?scope=${readFixtures().group.id}`);
+  await admin.goto(`/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${readFixtures().group.id}`)}`);
   await expect(admin.getByRole('heading', { name: SLUG })).toBeVisible();
   const attempts = admin.getByRole('table');
   await expect(attempts).toContainText('Succeeded');
@@ -69,7 +70,7 @@ test('a user without cronhub:logs sees the execution but neither the log nor the
   await limitedCtx.storageState({ path: storagePath('limited') });
   const scope = readFixtures().group.id;
 
-  await limited.goto(`/cronhub/executions/${executionId}?scope=${scope}`);
+  await limited.goto(`/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`);
   await expect(limited.getByRole('heading', { name: SLUG })).toBeVisible();
   await expect(limited.getByRole('table')).toContainText('Succeeded');
   await expect(limited.getByText('Execution log')).toHaveCount(0);
@@ -122,4 +123,38 @@ test('log download requires cronhub:download, separate from cronhub:logs', async
   const event = events.items.find((e: { target?: { id?: string } }) => e.target?.id === attemptId);
   expect(event, `no cronhub.download_log audit event for ${attemptId}: ${JSON.stringify(events).slice(0, 400)}`).toBeTruthy();
   expect(event.actor?.id ?? event.actor_id).toBe(readFixtures().people.admin.userId);
+});
+
+// Registering a runner needs cronhub:manage on the workspace and nothing else (no service account, no role of the runner).
+test('a user without cronhub:manage cannot register a runner', async ({ browser }) => {
+  const scope = readFixtures().group.id;
+  const ctx = await newContext(browser, 'reviewer');
+  const cookies = await ctx.cookies();
+  const api = new ApiSession(cookies.map((c) => `${c.name}=${c.value}`).join('; '));
+  await api.request('GET', '/auth/sessions/current'); // learns the CSRF token of the session
+  const res = await api.request('POST', `/cronhub/runners?scope_id=${scope}`, { env: 'dev', name: 'e2e-denied', reason: 'E2E: must be refused' }, { 'idempotency-key': crypto.randomUUID() });
+  expect(res.status, JSON.stringify(res.json)).toBe(403);
+  expect(res.json.code).toBe('permission_denied');
+  const listed = (await adminApi().ok('GET', `/cronhub/runners?scope_id=${scope}`)).items;
+  expect(listed.some((r: { name: string }) => r.name === 'e2e-denied')).toBe(false);
+  await ctx.close();
+});
+
+// A runner id belongs to its first workspace: a manager of another workspace (here the admin, who manages both) cannot
+// re-enroll or revoke it through that other workspace.
+test('re-enroll and revoke through another workspace are refused', async () => {
+  const scope = readFixtures().group.id;
+  const { runnerId } = readRuntime();
+  const api = adminApi();
+  await ensureAdminApiElevated(api);
+  const other = await api.ok('POST', '/groups', { name: `E2E CronHub other group ${Date.now()}` });
+  const before = (await api.ok('GET', `/cronhub/runners?scope_id=${scope}`)).items.find((r: { id: string }) => r.id === runnerId);
+  expect(before?.enabled).toBe(true);
+  for (const op of ['reenroll', 'revoke']) {
+    const res = await api.request('POST', `/cronhub/runners/${runnerId}/${op}?scope_id=${other.id}`, { reason: `E2E: ${op} through another workspace` }, { 'idempotency-key': crypto.randomUUID(), 'if-match': `"v${before.version}"` });
+    expect(res.status, `${op}: ${JSON.stringify(res.json)}`).toBe(404);
+  }
+  const after = (await api.ok('GET', `/cronhub/runners?scope_id=${scope}`)).items.find((r: { id: string }) => r.id === runnerId);
+  expect(after.enabled).toBe(true);
+  expect(after.version).toBe(before.version);
 });

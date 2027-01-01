@@ -42,21 +42,14 @@ func (a *testControlAudit) InTx(ctx context.Context, tx pgx.Tx, entry module.Aud
 }
 
 type testControlMachines struct {
-	sa    uuid.UUID
 	allow bool
-	// accounts overrides the service account of a runner (a job with several machines has one account each).
-	accounts map[uuid.UUID]uuid.UUID
 }
 
 func (m *testControlMachines) RequireInTx(ctx context.Context, tx pgx.Tx, i module.MachineIntent) (module.MachineRef, error) {
 	if !m.allow {
 		return module.MachineRef{}, module.ErrPermissionDenied
 	}
-	sa := m.sa
-	if other, ok := m.accounts[i.RunnerID]; ok {
-		sa = other
-	}
-	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, ServiceAccountID: sa, Generation: 1}, nil
+	return module.MachineRef{Scope: i.Scope, RunnerID: i.RunnerID, Env: i.Env, Generation: 1}, nil
 }
 
 // testReplayKey stands in for the host's private actorctx flag, set only by the test dispatcher
@@ -137,10 +130,12 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	defer db.Close()
 	scope := uuid.New()
 	otherScope := uuid.New()
+	ensureGroup(t, db, scope)
+	ensureGroup(t, db, otherScope)
 	deniedPermission := "-"
 	actor := module.Actor{SubjectType: "user", ID: uuid.New(), SessionID: uuid.New()}
 	audit := &testControlAudit{}
-	machines := &testControlMachines{sa: uuid.New(), allow: true}
+	machines := &testControlMachines{allow: true}
 	p := &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines, Human: module.HumanFunc(func(ctx context.Context, _ pgx.Tx, i module.HumanIntent) (module.HumanRef, error) {
 		if i.Permission == deniedPermission || i.Scope == nil || !i.RequireElevated || (i.Scope.ID != scope && i.Scope.ID != otherScope) {
 			return module.HumanRef{}, module.ErrPermissionDenied
@@ -230,7 +225,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v0"`, settings, 503)
 	audit.fail = false
 	call("settings", uuid.Nil, uuid.Nil, uuid.New(), `"v0"`, settings, 200)
-	binding := changeRequest{Env: "test", Name: "runner-" + scope.String(), Reason: "test", ServiceAccountID: &machines.sa}
+	binding := changeRequest{Env: "test", Name: "runner-" + scope.String(), Reason: "test"}
 	key := uuid.New()
 	runner := call("bind", uuid.Nil, uuid.Nil, key, "", binding, 200)
 	if runner.Token == "" {
@@ -239,9 +234,19 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	if retry := call("bind", uuid.Nil, uuid.Nil, key, "", binding, 200); retry.ID != runner.ID || retry.Token != "" {
 		t.Fatal("unsafe replay")
 	}
+	// The registering user is kept in the plugin's own row (display only); the runner needs no service account, and a
+	// request that still names one is refused as an unknown field.
+	var enrolledBy uuid.UUID
+	if err := db.QueryRow(ctx, `SELECT enrolled_by FROM cronhub.runner_bindings WHERE runner_id=$1`, runner.ID).Scan(&enrolledBy); err != nil || enrolledBy != actor.ID {
+		t.Fatalf("enrolled_by = %v, %v; want %v", enrolledBy, err, actor.ID)
+	}
+	call("bind", uuid.Nil, uuid.Nil, uuid.New(), "", map[string]any{"env": "test", "name": "with-sa", "reason": "test", "service_account_id": uuid.New()}, 422)
 	m := machineMessage{Runner: runner.ID, Scope: scope, Protocol: 1, Env: "test", Tasks: tasksOf(taskRef{"system-check", "1", "standard", "1"})}
 	send := func(op string, expected int) map[string]json.RawMessage {
 		t.Helper()
+		if op == "heartbeat" {
+			m = atFloor(m)
+		}
 		data, _ := json.Marshal(m)
 		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(data))
 		r.Header.Set("Content-Type", "application/json")
@@ -660,7 +665,7 @@ func TestControlPlaneHTTPWithPostgres(t *testing.T) {
 	requestScope = scope
 	// A machine (or any non-user actor) cannot resume: humanChange requires a user session.
 	machineActor := actor
-	actor = module.Actor{SubjectType: "service_account", ID: uuid.New()}
+	actor = module.Actor{SubjectType: "machine", ID: uuid.New()}
 	call("resume", scheduled.ID, uuid.Nil, uuid.New(), `"v4"`, pauseReason, 403)
 	actor = machineActor
 	attemptsBefore, auditBefore := attemptSnapshot(), len(audit.entries)

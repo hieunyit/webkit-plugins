@@ -25,7 +25,22 @@ health của Webkit, kiểm endpoint status của CronHub từ chối request �
 route của SPA. Máy cần Docker, Docker Compose, Git và curl. Nếu chưa cài Node.js/npm,
 script dùng image Docker của Node để đồng bộ plugin.
 
-Mở `http://localhost:28080/cronhub/jobs`. Để tạo một tài khoản quản trị thật trên máy và
+Bộ này phục vụ **HTTPS** (TLS 1.3) tại `127.0.0.1:28443` với chứng chỉ dùng một lần và
+CA cho máy, nên đăng ký runner hoạt động được. Mở `https://localhost:28443/cronhub/jobs`.
+Script in ra đường dẫn CA của server và vân tay SHA-256: hoặc nhập CA đó vào kho tin cậy
+của trình duyệt/hệ điều hành, hoặc chấp nhận cảnh báo chứng chỉ. Runner dùng cùng tệp này
+làm `ca_file`.
+
+Để truy cập từ máy khác, hoặc bind và đặt tên host rõ ràng (chứng chỉ server khi đó có
+tên này, và script in cảnh báo vì bộ này dùng khoá dev cố định):
+
+```sh
+WEBKIT_TEST_BIND=0.0.0.0 WEBKIT_TEST_PUBLIC_HOST=demo.example.test ./scripts/compose-test.sh --keep
+```
+
+hoặc giữ bind loopback mặc định và dùng SSH tunnel
+(`ssh -L 28443:127.0.0.1:28443 user@host`, rồi mở `https://localhost:28443`).
+`WEBKIT_TEST_HTTPS_PORT` đổi cổng. Để tạo một tài khoản quản trị thật trên máy và
 nhận lời mời trong Mailpit, chạy:
 
 ```sh
@@ -34,7 +49,7 @@ nhận lời mời trong Mailpit, chạy:
 
 Mở `http://localhost:28025` rồi làm theo lời mời. Script phụ này đọc đường dẫn build tạm mà
 `compose-test.sh --keep` đã lưu, nên Compose tự nhận được biến `WEBKIT_TEST_ROOT` cần
-thiết. Đổi cổng bằng `WEBKIT_TEST_HTTP_PORT`, `WEBKIT_TEST_DB_PORT` và
+thiết. Đổi các cổng khác bằng `WEBKIT_TEST_DB_PORT` và
 `CRONHUB_TEST_MAILPIT_PORT`. Để dừng bộ này và xoá volume database, chạy lệnh dọn dẹp mà
 `compose-test.sh` in ra.
 
@@ -57,8 +72,8 @@ dùng một lần được sinh vào thư mục tạm lúc test, qua `tls.cert_f
 gồm các task vô hại dạng `/usr/bin/dash -c ...`. Sau đó script chạy bộ Playwright trong
 `plugins/cronhub/e2e` trên giao diện. Không có gì thật bị đụng tới: không có máy pilot, không có thông tin đăng nhập.
 
-Bộ test là một kịch bản tuần tự (workers: 1, các file chạy theo thứ tự): quản trị viên đăng nhập với MFA và nâng quyền; người dùng chỉ thấy
-service account của chính mình; đăng ký runner qua giao diện, token ghi danh dùng một lần, ghi danh mTLS và
+Bộ test là một kịch bản tuần tự (workers: 1, các file chạy theo thứ tự): quản trị viên đăng nhập với MFA và nâng quyền; đăng ký
+runner qua giao diện chỉ với tên và môi trường (không cần service account), token ghi danh dùng một lần, ghi danh mTLS và
 heartbeat kèm catalog; tạo job, người thứ hai duyệt và
 publish, một revision tự duyệt được gắn nhãn đúng như vậy, chế độ manual và central; một lượt chạy do runner thực thi với output đã che, kiểm
 quyền xem log và quyền tải log riêng; một attempt `unknown` (runner bị kill giữa chừng) được đối soát qua giao diện với `If-Match`, lý do và
@@ -112,8 +127,9 @@ quyền của Webkit, phiên người dùng đã nâng quyền, bản ghi audit,
 idempotency và điều kiện version. API và giao diện không tạo tài khoản hệ điều hành,
 không triển khai máy runner và không cài file thực thi của task.
 
-Ghi danh runner bắt đầu khi một người có quyền gắn runner với một
-service account của Webkit. CronHub trả về một token ghi danh ngắn hạn, dùng một lần. Trên
+Ghi danh runner bắt đầu khi một người có quyền `cronhub:manage` trên workspace
+đăng ký runner theo tên và môi trường; không cần service account, role hay
+role binding, vì lõi tự quản lý danh tính của runner. CronHub trả về một token ghi danh ngắn hạn, dùng một lần. Trên
 máy runner, runner Linux tự tạo khoá và đổi token lấy
 thông tin đăng nhập của máy; sau khi dùng, hãy xoá token và bảo vệ thư mục
 trạng thái của runner. Nếu mất phản hồi khi ghi danh hoặc gia hạn, hay thông tin đăng nhập bị thu hồi,
@@ -132,7 +148,7 @@ Bộ Compose ở trên là phép kiểm tích hợp trên máy, dùng khoá ch�
 và database trống. Nó kiểm Webkit khởi động được, route API được bảo vệ
 và SPA được phục vụ; nó không cấu hình runner production và không chứng minh
 hệ thống sẵn sàng cho production. Muốn dùng thử trên máy, làm theo hướng dẫn mời quản trị viên
-ở trên, rồi cấu hình workspace, service account, gắn runner,
+ở trên, rồi cấu hình workspace, gắn runner,
 catalog của runner và job qua giao diện hoặc API. Không dùng khoá hay
 thông tin đăng nhập dev của bộ này ở bất kỳ nơi nào khác.
 
@@ -152,5 +168,5 @@ go test -race -p 1 ./backend/...
 - Tick của Central phải được nhận trong đúng phút đã lên lịch; nếu không, nó được ghi là missed.
 - Danh sách bị giới hạn 500 dòng, không phân trang.
 - Tab Discovery (observation) và giao diện xem trước bản nháp của CH04/CH10 đã bị gỡ cùng frontend demo; phần observation ở backend vẫn còn. Để sau.
-- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit `v1.0.0` (commit `487f7e9`), bản phát hành đầu tiên; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
+- Ghi danh runner cần phần xác thực máy của lõi Webkit (`machine_tx`, hieunyit/webkit PR #89). `go.mod` ghim Webkit commit `edd1355` (PR #219: danh tính runner do lõi quản lý, không dùng service account), sau bản phát hành đầu tiên `v1.0.0`; bản này có lease theo từng job (`module.JobHandler.Lease`, PR #183), request máy dùng hai transaction (PR #184, migration `202612291000`) và `module.NoReplayStore()` (#175). Bộ test checkout đúng tag đó.
 - Phần được test đầu cuối (từ giao diện tới runner) nằm trong `scripts/e2e.sh`; xem mục "Test đầu cuối" ở trên để biết nó kiểm những gì và các mục kế hoạch còn mở.

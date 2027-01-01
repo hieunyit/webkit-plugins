@@ -51,7 +51,7 @@ func (p managedPlan) root() bool { return p.runAs == runAsRoot }
 func denied(reason string) *outcome { return &outcome{status: "policy_denied", reason: reason} }
 
 // configRefused is a refusal by the host checks (L2) before anything started. The log says why on every server;
-// the reason is sent too when the server accepts it (migration 00030), see apiClient.wireReason.
+// the reason is sent too, see apiClient.report.
 func configRefused(id, why string) *outcome {
 	log.Printf("task %s: refused by the machine's host checks: %s", id, why)
 	return &outcome{status: "policy_denied", reason: reasonConfigRefused,
@@ -282,17 +282,53 @@ func (r *runner) referencedScripts() map[string]bool {
 
 // advertisement is what the heartbeat says about this machine (4.2, 4.4, 4.5). Managed scripts and root are offered
 // only while the launcher works and their kill switch is off; the profile's script fields are sent only by a machine
-// that opted in (an older server refuses them, and a machine that did not opt in has nothing to say).
+// that opted in (a machine that did not opt in has nothing to say).
 //
 // Catalog through the launcher (runner-privilege.md 2.5): catalog_launcher/1 whenever that is the model, and
 // task_launcher/1 while the launcher works (with launcher/2), with no profile member on a machine that did not opt in.
 // On an in-process machine task_launcher/1 keeps its meaning of the managed-scripts release: opted in and the launcher
 // answers, so root catalog claims keep their job_id.
 func (r *runner) advertisement() ([]string, *heartbeatProfile) {
+	return r.advertisementIn(r.takeSnapshot())
+}
+
+// hostSnapshot is the mutable state one heartbeat depends on, read once: the deny-root and deny-scripts kill
+// switches, whether a launcher is present and usable, and the launcher's memory-cap and memory_max reports. The
+// catalog (tasks) and the profile (root_withheld, root_withheld_tasks) of one heartbeat are both built from the same
+// snapshot, so a switch or a probe that flips while the catalog is being digested cannot put a root entry in both
+// lists. The host-check refusals (config.refused) and the config do not change after start, so they are not copied.
+type hostSnapshot struct {
+	denyRoot, denyScripts bool
+	launcherPresent       bool // the runner has a managedExec at all
+	available             bool
+	capUnknown            bool
+	capUnknownRoot        bool
+	memoryMax             bool
+}
+
+func (r *runner) takeSnapshot() hostSnapshot {
+	var s hostSnapshot
+	s.denyRoot, s.denyScripts = r.switches.last()
+	if m := r.managed; m != nil {
+		s.launcherPresent = true
+		s.available, s.capUnknown, s.capUnknownRoot = m.available.Load(), m.capUnknown.Load(), m.capUnknownRoot.Load()
+		s.memoryMax = m.memoryMax.Load()
+	}
+	return s
+}
+
+// usable mirrors managedExec.usable on the snapshot.
+func (s hostSnapshot) usable() bool { return s.launcherPresent && s.available && !s.capUnknown }
+
+// usableFor mirrors managedExec.usableFor on the snapshot.
+func (s hostSnapshot) usableFor(root bool) bool { return s.usable() && !(root && s.capUnknownRoot) }
+
+// advertisementIn is advertisement over one snapshot.
+func (r *runner) advertisementIn(snap hostSnapshot) ([]string, *heartbeatProfile) {
 	caps := advertisedCapabilities(r.config)
 	profile := &heartbeatProfile{Slots: r.config.Execution.central(), MaxRunSeconds: r.config.Execution.maxRun()}
 	e := r.config.Execution
-	launcher := r.managed != nil && r.managed.usable()
+	launcher := snap.usable()
 	if e.catalogLauncher() {
 		caps = append(caps, catalogLauncherCapability)
 	}
@@ -302,7 +338,7 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 		}
 		return caps, profile
 	}
-	denyRoot, denyScripts := r.switches.last()
+	denyRoot, denyScripts := snap.denyRoot, snap.denyScripts
 	interpreters := []string{}
 	for name := range e.Interpreters {
 		if _, err := r.interpreterPath(name); err == nil {
@@ -317,9 +353,9 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 		}
 	}
 	scripts := e.ManagedScripts && !denyScripts
-	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == "" && !r.managed.capUnknownRoot.Load()
-	if profile.RootWithheld = r.rootWithheld(launcher, denyRoot); profile.RootWithheld != "" {
-		profile.RootWithheldTasks = r.withheldRootEntries()
+	root := e.AllowRoot != nil && !denyRoot && launcher && r.config.refused.rootDir == "" && !snap.capUnknownRoot
+	if profile.RootWithheld = r.rootWithheld(snap, launcher); profile.RootWithheld != "" {
+		profile.RootWithheldTasks = r.withheldRootEntriesIn(snap)
 	}
 	profile.Accounts, profile.Interpreters = accounts, interpreters
 	profile.ManagedScripts, profile.Root, profile.Launcher = &scripts, &root, &launcher
@@ -329,7 +365,7 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 	if scripts && launcher && len(interpreters) > 0 {
 		caps = append(caps, managedScriptCapability)
 		// Only once the launcher confirmed it applies a per-job limit (managedExec.probeFeatures).
-		if r.managed.memoryMax.Load() {
+		if snap.memoryMax {
 			caps = append(caps, memoryMaxCapability)
 		}
 	}
@@ -345,22 +381,22 @@ func (r *runner) advertisement() ([]string, *heartbeatProfile) {
 //     refused.rootDir only to scripts), so it must not mask a cause that also withholds the catalog entries.
 var rootWithheldOrder = []struct {
 	cause string
-	holds func(r *runner, denyRoot bool) bool
+	holds func(r *runner, snap hostSnapshot) bool
 }{
-	{rootWithheldDenyRoot, func(_ *runner, denyRoot bool) bool { return denyRoot }},
-	{rootWithheldMemoryCap, func(r *runner, _ bool) bool { return r.managed.capUnknownRoot.Load() }},
-	{rootWithheldRootDir, func(r *runner, _ bool) bool { return r.config.refused.rootDir != "" }},
+	{rootWithheldDenyRoot, func(_ *runner, snap hostSnapshot) bool { return snap.denyRoot }},
+	{rootWithheldMemoryCap, func(_ *runner, snap hostSnapshot) bool { return snap.capUnknownRoot }},
+	{rootWithheldRootDir, func(r *runner, _ hostSnapshot) bool { return r.config.refused.rootDir != "" }},
 }
 
 // rootWithheld says why a machine that opted in to root and whose launcher works still offers none, or "" (root is
 // offered, never was, or the launcher is down: profile.launcher false says that one). Several causes at once report
 // the first of rootWithheldOrder.
-func (r *runner) rootWithheld(launcher, denyRoot bool) string {
+func (r *runner) rootWithheld(snap hostSnapshot, launcher bool) string {
 	if r.config.Execution.AllowRoot == nil || !launcher {
 		return ""
 	}
 	for _, c := range rootWithheldOrder {
-		if c.holds(r, denyRoot) {
+		if c.holds(r, snap) {
 			return c.cause
 		}
 	}
@@ -370,10 +406,13 @@ func (r *runner) rootWithheld(launcher, denyRoot bool) string {
 // withheldRootEntries are the root catalog entries this machine does not advertise (catalogUsable is false) and that
 // the host checks did not refuse (that is config_refused, another cause), within the bound the center takes. A refused
 // root directory withholds root scripts only: a root catalog entry stays usable and advertised, so it is not listed.
-func (r *runner) withheldRootEntries() []taskKey {
+func (r *runner) withheldRootEntries() []taskKey { return r.withheldRootEntriesIn(r.takeSnapshot()) }
+
+// withheldRootEntriesIn is withheldRootEntries over one snapshot.
+func (r *runner) withheldRootEntriesIn(snap hostSnapshot) []taskKey {
 	var out []taskKey
 	for _, entry := range r.config.Tasks {
-		if _, refused := r.config.refused.entry(entry.key()); entry.root() && !refused && !r.catalogUsable(entry) && len(out) < maxHeartbeatTasks {
+		if _, refused := r.config.refused.entry(entry.key()); entry.root() && !refused && !r.catalogUsableIn(snap, entry) && len(out) < maxHeartbeatTasks {
 			out = append(out, entry.key())
 		}
 	}
@@ -388,21 +427,20 @@ func (r *runner) catalogViaLauncher(t task) bool {
 
 // catalogUsable reports whether a catalog entry can run now: one through the launcher needs the launcher, and a root
 // entry no deny-root.
-func (r *runner) catalogUsable(t task) bool {
+func (r *runner) catalogUsable(t task) bool { return r.catalogUsableIn(r.takeSnapshot(), t) }
+
+// catalogUsableIn is catalogUsable over one snapshot.
+func (r *runner) catalogUsableIn(snap hostSnapshot, t task) bool {
 	if _, refused := r.config.refused.entry(t.key()); refused {
 		return false // disabled by the host checks (L2)
 	}
 	if !r.catalogViaLauncher(t) {
 		return true
 	}
-	if r.managed == nil || !r.managed.usableFor(t.root()) {
+	if !snap.usableFor(t.root()) {
 		return false
 	}
-	if t.root() {
-		denyRoot, _ := r.switches.last()
-		return !denyRoot
-	}
-	return true
+	return !(t.root() && snap.denyRoot)
 }
 
 // catalogRunAs is the managedPlan.runAs of a catalog entry through the launcher: root, or none (the entry's own uid).

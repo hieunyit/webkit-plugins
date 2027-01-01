@@ -54,6 +54,8 @@ export const RunnerSchema = /* @__PURE__ */ (() =>
     name: z.string(),
     last_seen_at: z.iso.datetime({ offset: true }).nullable(),
     version: z.int().nullable(),
+    enrolled_by: z.uuid().nullable(),
+    enrolled_by_name: z.string().nullable(),
     revoked_at: z.iso.datetime({ offset: true }).nullable(),
     disabled_at: z.iso.datetime({ offset: true }).nullable(),
     enabled: z.boolean(),
@@ -84,7 +86,7 @@ export const IncidentSchema = /* @__PURE__ */ (() =>
       execution_id: z.uuid().optional(),
       attempt_id: z.uuid().optional(),
       runner_name: z.string().optional(),
-      cause: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'root_off', 'not_reported']).optional(),
+      cause: z.enum(['memory_cap_unknown', 'deny_root', 'root_dir_refused', 'root_off']).optional(),
     }),
   }))();
 
@@ -285,7 +287,6 @@ export const JobRevisionSchema = /* @__PURE__ */ (() =>
     arguments: ArgumentValuesSchema,
     script: RevisionScriptSchema.nullable(),
     root_target_ids: z.array(z.uuid()).nullable().optional(),
-    root_unreported_target_ids: z.array(z.uuid()).nullable().optional(),
   }))();
 
 export const JobRevisionListSchema = /* @__PURE__ */ (() =>
@@ -401,7 +402,6 @@ export const CreateRunnerSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     env: z.string(),
     name: z.string(),
-    service_account_id: z.uuid(),
     reason: z.string(),
   }))();
 

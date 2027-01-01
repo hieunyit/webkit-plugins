@@ -40,7 +40,7 @@ test.afterAll(async () => {
 test('fixtures: a script with a parameters contract and a bound runner that advertises managed scripts and root', async () => {
   const api = adminApi();
   await ensureAdminApiElevated(api);
-  const { group, people } = readFixtures();
+  const { group } = readFixtures();
   const scope = `scope_id=${group.id}`;
   // The script revision uses the workspace policy: it was selected in the governance spec.
   const settings = await api.ok('GET', `/cronhub/settings?${scope}`);
@@ -56,12 +56,7 @@ test('fixtures: a script with a parameters contract and a bound runner that adve
   });
   scriptId = created.id;
 
-  const sa = await api.ok('POST', '/service-accounts', { name: `e2e-script-runner-sa-${Date.now()}`, owner_user_id: people.admin.userId });
-  const roles = await api.ok('GET', '/roles');
-  const runnerRole = (roles.items ?? roles).find((r: { name: string }) => r.name.startsWith('E2E CronHub runner identity'));
-  expect(runnerRole).toBeTruthy();
-  await api.ok('POST', '/role-bindings', { subject_type: 'service_account', subject_id: sa.id, role_id: runnerRole.id, scope: { module: 'cronhub', type: 'cronhub_group', id: group.id } });
-  const runner = await api.ok('POST', `/cronhub/runners?${scope}`, { env: 'dev', name: RUNNER, service_account_id: sa.id, reason: 'E2E: runner that advertises managed scripts' });
+  const runner = await api.ok('POST', `/cronhub/runners?${scope}`, { env: 'dev', name: RUNNER, reason: 'E2E: runner that advertises managed scripts' });
   const runnerId = runner.id ?? (await api.ok('GET', `/cronhub/runners?${scope}`)).items.find((r: { name: string }) => r.name === RUNNER).id;
   sql(`UPDATE cronhub.runner_bindings SET capabilities = '{managed_script/1,long_run/1,slots/1}', profile = '${JSON.stringify(SCRIPT_PROFILE)}'::jsonb WHERE runner_id = '${runnerId}'`);
   const listed = (await api.ok('GET', `/cronhub/runners?${scope}`)).items.find((r: { name: string }) => r.name === RUNNER);

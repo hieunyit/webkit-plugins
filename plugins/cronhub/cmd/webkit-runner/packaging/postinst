@@ -4,13 +4,10 @@
 # The new binary is already in place when this runs; the old process keeps running from the old file. Restart it
 # only when no attempt is in flight, because a restart turns every run in flight into `unknown`.
 #
-# `drain --wait --timeout 0` only reports (it asks for nothing): exit 0 nothing in flight, 4 attempts in flight in a
-# runner that can drain (0.6 or later), 5 attempts in flight in a runner that cannot (before 0.6, the first upgrade).
-# A runner before 0.6 must never be sent SIGUSR1 (that kills it and turns its runs into `unknown`) and does not read the
-# drain file, so it is not asked to drain.
+# `drain --wait --timeout 0` only reports (it asks for nothing): exit 0 nothing in flight, 4 attempts in flight.
 #
 # Known race: a runner claims work between the probe and the restart, and that attempt becomes `unknown`. The window
-# is the time between two commands; a runner that cannot drain cannot close it. Pause the jobs of the machine first
+# is the time between two commands; only a drain first can close it. Pause the jobs of the machine first
 # when even that is not acceptable.
 set -eu
 
@@ -33,6 +30,16 @@ unitdir=/etc/systemd/system
 sbinpath=/usr/sbin:/sbin
 nologin_default=/usr/sbin/nologin
 runner_user=webkit-runner
+confdir=/etc/webkit-runner
+statedir=/var/lib/webkit-runner
+vendor_unit=/usr/lib/systemd/system/webkit-runner.service
+# Where the packages also install this script, so that it can be run again by hand (rpm has no "configure again").
+installed_copy=/usr/lib/webkit-runner/postinst
+# Left behind when this script fails: the rpm %posttrans script repeats the failure at the end of the transaction.
+failed_marker=/run/webkit-runner-postinst.failed
+# Where the kernel publishes the status of a process (only ever read, as root: one fixed path, no symlink of the runner's
+# is followed, because /proc/<pid>/status is a kernel file).
+proc_root=/proc
 
 # useradd, groupadd and adduser live in sbin, which a package manager's PATH has but a plain `sh` may not. The tools are
 # found through PATH (root's, plus sbin); an operator or a hook that puts another directory first on PATH decides which
@@ -43,7 +50,51 @@ if [ -n "$sbinpath" ]; then
 	export PATH
 fi
 
+# dpkg also calls a post-install script to unwind a failed operation: nothing was installed then, so nothing is set up,
+# switched or restarted. `configure` (deb), 1 and 2 (the rpm instance count) and no argument (by hand) do the work below.
+case "${1:-}" in
+abort-upgrade|abort-remove|abort-deconfigure|triggered)
+	systemctl daemon-reload || true
+	exit 0
+	;;
+esac
+
+rm -f "${failed_marker:?}" 2>/dev/null || true
+on_exit() {
+	exit_rc=$?
+	if [ "$exit_rc" != 0 ]; then
+		{ echo "$exit_rc" > "$failed_marker"; } 2>/dev/null || true
+		if command -v logger >/dev/null 2>&1; then
+			logger -t webkit-runner -p daemon.err "the package post-install script failed with exit status $exit_rc; see the output of the package manager, fix the cause and run $installed_copy" || true
+		fi
+	fi
+}
+trap on_exit EXIT
+
+# Both directories hold what only the operator and the runner write (credentials, runner.json, undelivered results). No
+# package owns them, so no package operation changes their owner or removes them. An existing one is never touched: under
+# Phase 3 the state directory belongs to the runner user.
+[ -e "$confdir" ] || mkdir -m 0755 "$confdir" || true
+[ -e "$statedir" ] || mkdir -m 0700 "$statedir" || true
+
 systemctl daemon-reload || true
+
+# The unit is packaged in /usr/lib/systemd/system. A copy in /etc/systemd/system (the README's install by hand) wins over it.
+# With rpm ($1 is a number) an earlier package's file is only removed after this script: %posttrans does this check there.
+case "${1:-}" in
+1|2) ;;
+*)
+	if [ -e "$vendor_unit" ]; then
+		if [ -e "$unitdir/$unit" ]; then
+			echo "webkit-runner: $unitdir/$unit exists and overrides the packaged unit $vendor_unit, so upgrades do not change the unit in use. Compare the two, then remove the copy (and run 'systemctl daemon-reload' and 'systemctl reenable $unit' if it was enabled) or keep it up to date by hand." >&2
+		elif [ -L "$unitdir/multi-user.target.wants/$unit" ] && [ ! -e "$unitdir/multi-user.target.wants/$unit" ]; then
+			# Enabled from a unit file that is gone (an earlier package that installed the unit in /etc): point the link at
+			# the packaged unit. reenable starts nothing.
+			systemctl reenable "$unit" || true
+		fi
+	fi
+	;;
+esac
 
 # Order (docs/architecture/runner-privilege.md 3.3, Q9): setup, then the launcher restart, then the drain probe and the
 # runner restart. Phase 3 (step 2c) creates the webkit-runner user after the Phase 2 flip. Re-running this script after a failure
@@ -75,6 +126,8 @@ webkit-runner: $what $state
 
 A restart (including a reboot or a crash restart) would now run the new binary with this configuration and fail.
 $remedy
+
+Installed from a package, "this script" is 'dpkg --configure -a' (deb) or '$installed_copy' (rpm).
 MSG
 	exit 1
 }
@@ -138,6 +191,7 @@ fi
 # trusted_file PATH: a regular file (no link) owned by root (this script runs as root) that nobody else can write. The rules
 # of the runner's reader for the container marker, and the ones the Phase 3 rollback marker uses.
 trusted_file() {
+	# shellcheck disable=SC3067 # -O: dash, the sh of Debian and Ubuntu, and bash both have it
 	{ [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]; } || return 1
 	[ -z "$(find "$1" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]
 }
@@ -171,6 +225,7 @@ flip_gate() {
 		echo "webkit-runner: $label skipped: cannot read $osrelease to identify the distribution" >&2
 		return 1
 	fi
+	# shellcheck source=/dev/null
 	distro=$( . "$osrelease" >/dev/null 2>&1; echo "${ID:-unknown}:${VERSION_ID:-unknown}" )
 	case "$distro" in
 	ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|debian:11|debian:12|rocky:8|rocky:8.*|rocky:9|rocky:9.*) ;;
@@ -309,6 +364,66 @@ MSG
 	fi
 fi
 
+# verify_runner_process proves that the runner just restarted on a Phase 3 host is what Phase 3 promises: the uid of
+# $runner_user (all four ids), no capability (CapEff 0) and no supplementary group but its own. `setup --runner-user` checks
+# the same after its own restart, but this script restarts the runner itself (--no-restart), so the check is repeated here.
+# Without it, an account that sssd or LDAP has put into docker or disk would start a root-equivalent runner and the package
+# would still report success. The unit is Type=exec, so try-restart does not notice a runner that starts and then dies.
+# Returns 1 with the reason on stderr; the caller stops the unit.
+verify_runner_process() {
+	want_uid=$(id -u "$runner_user" 2>/dev/null) || want_uid=
+	want_gid=$(id -g "$runner_user" 2>/dev/null) || want_gid=
+	case "$want_uid" in ''|*[!0-9]*)
+		echo "webkit-runner: cannot verify the runner process: the user $runner_user has no uid" >&2
+		return 1
+		;;
+	esac
+	# Only reached for a unit that was active before the restart (the is-active test above), so a main pid of 0 means that
+	# the restart left the runner stopped or that it died at once.
+	pid=$(systemctl show -p MainPID --value "$unit" 2>/dev/null) || pid=
+	case "$pid" in ''|0|*[!0-9]*)
+		echo "webkit-runner: $unit is not running after the restart (no main process), so the runner process cannot be verified" >&2
+		return 1
+		;;
+	esac
+	if [ ! -r "$proc_root/$pid/status" ]; then
+		echo "webkit-runner: cannot read $proc_root/$pid/status: the runner process is gone" >&2
+		return 1
+	fi
+	got_uid= got_cap= got_groups= seen_groups=0
+	while read -r key rest; do
+		case "$key" in
+		Uid:) got_uid=$rest ;;
+		CapEff:) got_cap=$rest ;;
+		Groups:) got_groups=$rest; seen_groups=1 ;;
+		esac
+	done < "$proc_root/$pid/status" || true
+	bad=
+	# shellcheck disable=SC2086
+	set -- $got_uid
+	if [ "$#" != 4 ] || [ "$1" != "$want_uid" ] || [ "$2" != "$want_uid" ] || [ "$3" != "$want_uid" ] || [ "$4" != "$want_uid" ]; then
+		bad="${bad}the process has uid '$got_uid' instead of $want_uid (real, effective, saved, filesystem); "
+	fi
+	case "$got_cap" in
+	''|*[!0-9a-fA-F]*|*[1-9a-fA-F]*) bad="${bad}the process has the effective capabilities '$got_cap' instead of 0; " ;;
+	esac
+	if [ "$seen_groups" != 1 ]; then
+		bad="${bad}the process has no Groups line; "
+	else
+		for g in $got_groups; do
+			if [ "$g" != "$want_gid" ]; then
+				bad="${bad}the process has the supplementary group $g (only $want_gid, the group of $runner_user, is allowed); "
+			fi
+		done
+	fi
+	if [ -n "$bad" ]; then
+		echo "webkit-runner: the runner (pid $pid) is not the unprivileged process that Phase 3 requires: $bad" >&2
+		echo "webkit-runner: check the groups of $runner_user ('id $runner_user'; sssd or LDAP may add some)." >&2
+		return 1
+	fi
+	return 0
+}
+
 # 3. The drain probe and the runner restart. After a flip, this restart is the one that applies the new capability set.
 if ! systemctl is-active --quiet "$unit"; then
 	exit 0
@@ -318,15 +433,17 @@ rc=0
 case "$rc" in
 0)
 	systemctl try-restart "$unit"
-	;;
-5)
-	cat >&2 <<MSG
-The running webkit-runner is older than 0.6 and has attempts in flight. It cannot be drained (it ignores the drain
-file, and SIGUSR1 would kill it), so it keeps running and is not restarted. Repeat until it reports nothing in flight,
-then restart it:
-
-    $binary drain --wait --timeout 0 --config $config && systemctl restart $unit
-MSG
+	# Every restart of a Phase 3 host, not only the one that flipped it: the drop-in is what makes the runner $runner_user,
+	# and a change of the account's groups since the last restart matters as much as the flip.
+	if [ -e "$unitdir/webkit-runner.service.d/20-runner-user.conf" ]; then
+		verify_rc=0
+		verify_runner_process || verify_rc=$?
+		if [ "$verify_rc" != 0 ]; then
+			echo "webkit-runner: stopping $unit; fix the cause, then start it again (or undo with '$binary setup --runner-user --undo --config $config')." >&2
+			systemctl stop "$unit" || true
+			exit 1
+		fi
+	fi
 	;;
 4)
 	cat >&2 <<MSG

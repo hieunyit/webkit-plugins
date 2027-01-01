@@ -1,0 +1,31 @@
+#!/bin/sh
+# rpm %posttrans of webkit-runner, after the whole transaction: an earlier package's files are gone now.
+set -eu
+unit=webkit-runner.service
+unitdir=/etc/systemd/system
+vendor_unit=/usr/lib/systemd/system/webkit-runner.service
+failed_marker=/run/webkit-runner-postinst.failed
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl daemon-reload || true
+	if [ -e "$vendor_unit" ]; then
+		if [ -e "$unitdir/$unit" ]; then
+			echo "webkit-runner: $unitdir/$unit exists and overrides the packaged unit $vendor_unit, so upgrades do not change the unit in use. Compare the two, then remove the copy (and run 'systemctl daemon-reload' and 'systemctl reenable $unit' if it was enabled) or keep it up to date by hand." >&2
+		elif [ -L "$unitdir/multi-user.target.wants/$unit" ] && [ ! -e "$unitdir/multi-user.target.wants/$unit" ]; then
+			systemctl reenable "$unit" || true
+		fi
+	fi
+fi
+
+# rpm only warns when %post fails and reports the transaction as done: say it again, last.
+if [ -e "$failed_marker" ]; then
+	cat >&2 <<MSG
+
+****************************************************************************************************
+webkit-runner: THE INSTALL IS NOT COMPLETE although rpm reports success: the post-install script failed
+(its message is above). The new binary is on disk; the runner was not restarted. Fix the cause, then run
+
+    /usr/lib/webkit-runner/postinst
+****************************************************************************************************
+MSG
+fi

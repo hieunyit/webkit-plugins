@@ -43,6 +43,8 @@ webkit_resolve_ref "$plugin_root"
 webkit_ref="$WEBKIT_RESOLVED_REF"
 
 project="${CRONHUB_E2E_PROJECT:-cronhub-e2e}"
+# Keep the compose-test demo settings from leaking into the e2e stack.
+unset WEBKIT_TEST_PUBLIC_HOST WEBKIT_TEST_BIND
 export WEBKIT_TEST_HTTP_PORT="${WEBKIT_E2E_HTTPS_PORT:-29443}"
 export WEBKIT_TEST_DB_PORT="${WEBKIT_E2E_DB_PORT:-29432}"
 export CRONHUB_TEST_MAILPIT_PORT="${CRONHUB_E2E_MAILPIT_PORT:-29025}"
@@ -52,8 +54,9 @@ webkit_root="$tmp_root/webkit"
 certs_dir="$tmp_root/certs"
 export WEBKIT_TEST_ROOT="$webkit_root"
 export CRONHUB_E2E_CERTS="$certs_dir"
+export CRONHUB_TLS_CERTS="$certs_dir"
 compose=(docker compose --project-name "$project" --project-directory "$repo_root"
-	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.e2e.yml")
+	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml" -f "$repo_root/docker-compose.e2e.yml")
 stack_started=0
 browser_name="${project}-browser"
 browser_started=0
@@ -71,9 +74,9 @@ cleanup() {
 	fi
 	rm -rf "$e2e_dir/.state"
 	if [[ "$keep_stack" == 1 && "$stack_started" == 1 ]]; then
-		printf 'E2E stack is still running (https://localhost:%s). Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_E2E_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s down -v\n' \
-			"$WEBKIT_TEST_HTTP_PORT" "$webkit_root" "$certs_dir" "$project" "$repo_root" \
-			"$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.e2e.yml"
+		printf 'E2E stack is still running (https://localhost:%s). Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_E2E_CERTS=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s -f %s down -v\n' \
+			"$WEBKIT_TEST_HTTP_PORT" "$webkit_root" "$certs_dir" "$certs_dir" "$project" "$repo_root" \
+			"$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$repo_root/docker-compose.e2e.yml"
 	else
 		if [[ "$stack_started" == 1 ]]; then
 			"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
@@ -109,8 +112,8 @@ if [[ "$ready" != 1 ]]; then
 fi
 
 # Three humans, created through Webkit's own invitation flow (create-admin
-# prints a one-use invite URL). Roles, scope and service accounts are created
-# by the suite through the API.
+# prints a one-use invite URL). Roles and scope are created by the suite through
+# the API (a runner needs no service account or role).
 invites=()
 for who in admin reviewer limited; do
 	out="$("${compose[@]}" run --rm -T --no-deps webkit create-admin "e2e-${who}@example.test" "E2E ${who}" | tail -1)"
@@ -142,7 +145,7 @@ export NODE_EXTRA_CA_CERTS="$certs_dir/server-ca.crt"
 export E2E_BASE_URL="$base_url"
 export E2E_CERTS_DIR="$certs_dir"
 export E2E_COMPOSE_PROJECT="$project"
-export E2E_COMPOSE_FILES="$repo_root/docker-compose.test.yml:$repo_root/docker-compose.e2e.yml"
+export E2E_COMPOSE_FILES="$repo_root/docker-compose.test.yml:$repo_root/docker-compose.tls.yml:$repo_root/docker-compose.e2e.yml"
 export E2E_COMPOSE_DIR="$repo_root"
 export E2E_INVITE_ADMIN="${invites[0]}" E2E_INVITE_REVIEWER="${invites[1]}" E2E_INVITE_LIMITED="${invites[2]}"
 npx playwright test "${pw_args[@]}"

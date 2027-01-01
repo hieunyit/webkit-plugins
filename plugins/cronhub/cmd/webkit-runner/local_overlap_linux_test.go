@@ -729,10 +729,9 @@ func TestInFlightCountsLocalRunsOfBothStateShapes(t *testing.T) {
 	}
 }
 
-// Wire compatibility. New runner, old server: the requests carry no member an older server would refuse (its bodies are
-// decoded strictly), and a grant in format 1 (no overlap members) is accepted as before. Old runner, new server: the
-// grant decoder here is strict, which is why the center never sends the new members without the capability.
-func TestLocalRequestsKeepTheirShapeForOlderServers(t *testing.T) {
+// The Local report and holding keep exactly the members the server decodes strictly (format 1 still uses them as they
+// are): a new member here is a 422 for every Local runner.
+func TestLocalRequestsKeepTheirShape(t *testing.T) {
 	now := time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
 	keys := func(v any) map[string]bool {
 		data, err := json.Marshal(v)
@@ -757,7 +756,7 @@ func TestLocalRequestsKeepTheirShapeForOlderServers(t *testing.T) {
 		}
 		for k := range got {
 			if !ok[k] {
-				t.Errorf("a member an older server refuses: %s", k)
+				t.Errorf("a member the server does not decode: %s", k)
 			}
 		}
 	}

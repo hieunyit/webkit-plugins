@@ -135,3 +135,33 @@ jobs:
             plugins/cronhub/e2e/test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  runner-packages:
+    # Builds the deb and rpm of webkit-runner and tests them in throwaway containers. Nothing is signed, published,
+    # tagged or released; the packages are only kept as a workflow artifact.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-images
+        with:
+          groups: packages
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: plugins/cronhub/go.sum
+      - name: Test the packages
+        run: ./scripts/test-runner-packages.sh
+      - name: Build the packages
+        run: ./scripts/build-runner-packages.sh "0.0.0~ci.${GITHUB_RUN_NUMBER}" dist/runner
+      - name: A second build gives the same bytes
+        run: |
+          ./scripts/build-runner-packages.sh "0.0.0~ci.${GITHUB_RUN_NUMBER}" "$RUNNER_TEMP/again"
+          diff dist/runner/SHA256SUMS "$RUNNER_TEMP/again/SHA256SUMS"
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-runner-packages
+          path: dist/runner
+          if-no-files-found: error
+          retention-days: 7

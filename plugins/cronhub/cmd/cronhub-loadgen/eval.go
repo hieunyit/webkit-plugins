@@ -58,6 +58,7 @@ type summary struct {
 	MaxConns       int64                                `json:"max_pg_connections"`
 	MaxConnCfg     int64                                `json:"pg_max_connections"`
 	LogHits        map[string]int                       `json:"log_hits"`
+	Audit          *auditReport                         `json:"audit,omitempty"`
 	pass, fail, nm int
 }
 
@@ -589,6 +590,9 @@ func writeOutputs(c *cfg, s *summary, w *world, smp *sampler) error {
 		fmt.Fprintf(&b, "- WARNING %s\n", w)
 	}
 	fmt.Fprintf(&b, "- retention: old attempts at window start %d, end %d; retention DELETE rows %d (-1: not measured)\n", rep.Retention.OldStart, rep.Retention.OldEnd, rep.Retention.DeletedAttempts)
+	if s.Audit != nil {
+		b.WriteString(s.Audit.markdown())
+	}
 	if len(s.Events) > 0 {
 		b.WriteString("\n## Chaos events\n\n")
 		for _, e := range s.Events {

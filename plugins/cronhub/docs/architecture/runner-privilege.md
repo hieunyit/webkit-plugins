@@ -389,6 +389,8 @@ the state between the interim PR and Phase 2 below.
 
 ### 2.5 Capability negotiation and mixed versions
 
+> **Superseded 2026-12-28 (no older deployments; compatibility removed in #104–#108):** the runner no longer steps down. It always sends one full heartbeat, and a server that refuses it is an error that is logged and retried, so the `protoRootCatalog` / `protoCatalogDigest` levels, the `unknown_field` repeats and the re-probe below are history. Skew that still happens in normal upgrades (a launcher process not restarted after a runner upgrade, a runner upgraded behind its server, replicas of two builds during a rolling deploy) is unchanged. The text below is kept as written.
+
 - **Claiming and running need no server change.** The catalog is offered by the advertised keys, and the runner
   withholds them while the launcher is unavailable. `job_id` becomes optional for non-root catalog, so pre-R3 servers
   keep working. The heartbeat stays within 16 capabilities (`backend/control_machine.go:305-311`; at most 12 with
@@ -653,7 +655,7 @@ stays `in_process` until Phase 2.
   `daemon-reload`, confirms the effective `CapabilityBoundingSet=` no longer holds `CAP_SETUID` (else removes its
   drop-in, reloads and fails; a value that names no capability counts as holding it), then restarts only through
   `postinst`'s rule (and afterwards reads the new main process's `CapEff`, warning when it does not match): `drain --wait --timeout 0` and
-  `systemctl try-restart` when nothing is in flight; otherwise exit 4 (5 for a runner before 0.6) with the drop-in kept
+  `systemctl try-restart` when nothing is in flight; otherwise exit 4 with the drop-in kept
   and the drain commands printed. A stopped runner is not started; `--no-restart` stops after the check of the
   effective set. Idempotent: no rewrite of an identical drop-in, a reload only on change or `NeedDaemonReload`, no
   restart of a runner whose running process already lacks `CAP_SETUID`.

@@ -49,9 +49,9 @@ func rootProfile() *runnerProfile {
 
 func TestCatalogRootFlagIsStored(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("db-1", longRunCapability)
+	r := h.bind("db-1")
 	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}, {taskRef: taskRef{"other", "1", "standard", "1"}}},
-		[]string{longRunCapability, catalogRootCapability}, rootProfile())
+		[]string{catalogRootCapability}, rootProfile())
 	var stored string
 	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
 	// Only true is stored: the other entry is exactly what a runner before the flag sent.
@@ -66,7 +66,7 @@ func TestCatalogRootFlagIsStored(t *testing.T) {
 		t.Fatalf("duplicate reference with another root mark: %d %v", code, body)
 	}
 	// A heartbeat without the marks (an older runner, or a runner that stepped down) clears them.
-	beatCatalog(t, r, tasksOf(systemCheck), []string{longRunCapability}, nil)
+	beatCatalog(t, r, tasksOf(systemCheck), []string{}, nil)
 	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
 	if bytes.Contains([]byte(stored), []byte("root")) {
 		t.Fatalf("stale root mark: %s", stored)
@@ -125,25 +125,22 @@ func auditFor(h *longRunHarness, action string) []module.AuditEntry {
 	return out
 }
 
-// Three targets of one catalog job: root (marks the entry, catalog_root/1), plain (catalog_root/1, no mark) and old
-// (opted in to root, but a runner before the flag: no capability, no mark). Only root gets the badge, the audit field,
-// the first start and the incident; old is listed as unreported.
+// Two targets of one catalog job: root (marks the entry) and plain (no mark), both opted in to root. Only root gets the
+// badge, the audit field, the first start and the incident.
 func TestCatalogRootTargetsFirstStartAndIncident(t *testing.T) {
 	h := newLongRunHarness(t)
-	root := h.bind("root", longRunCapability)
-	plain := h.bind("plain", longRunCapability)
-	old := h.bind("old", longRunCapability)
-	beatCatalog(t, root, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability, catalogRootCapability}, rootProfile())
-	beatCatalog(t, plain, tasksOf(systemCheck), []string{longRunCapability, catalogRootCapability}, rootProfile())
-	beatCatalog(t, old, tasksOf(systemCheck), []string{longRunCapability}, rootProfile())
+	root := h.bind("root")
+	plain := h.bind("plain")
+	beatCatalog(t, root, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{catalogRootCapability}, rootProfile())
+	beatCatalog(t, plain, tasksOf(systemCheck), []string{catalogRootCapability}, rootProfile())
 
-	job, rev := h.job("check", nil, root.id, plain.id, old.id)
+	job, rev := h.job("check", nil, root.id, plain.id)
 	body := revisionRead(t, h, job, rev)
 	if got := ids(body["root_target_ids"]); !slices.Equal(got, []string{root.id.String()}) {
 		t.Fatalf("root_target_ids %v", body["root_target_ids"])
 	}
-	if got := ids(body["root_unreported_target_ids"]); !slices.Equal(got, []string{old.id.String()}) {
-		t.Fatalf("root_unreported_target_ids %v", body["root_unreported_target_ids"])
+	if _, has := body["root_unreported_target_ids"]; has {
+		t.Fatalf("root_unreported_target_ids is gone: %v", body)
 	}
 	for _, action := range []string{"cronhub.approve", "cronhub.publish"} {
 		entries := auditFor(h, action)
@@ -155,7 +152,7 @@ func TestCatalogRootTargetsFirstStartAndIncident(t *testing.T) {
 	startAll := func() {
 		t.Helper()
 		h.run(job)
-		for _, r := range []*longRunner{root, plain, old} {
+		for _, r := range []*longRunner{root, plain} {
 			offered, _ := r.claim()
 			if offered == nil {
 				t.Fatalf("%s: nothing offered", r.id)
@@ -242,14 +239,14 @@ func TestCatalogRootTargetsFirstStartAndIncident(t *testing.T) {
 }
 
 // A script revision has no root target lists (its run_as says it), and a catalog revision on a target that marks
-// nothing has none, but names it as unreported when it opted in to root without catalog_root/1.
+// nothing has an empty list.
 func TestCatalogRootTargetsAreNullForScriptsAndEmptyWithoutMarks(t *testing.T) {
 	h := newScriptHarness(t)
 	s := h.script("noop", "bash", "exit 0\n", nil)
 	r := h.scriptRunner("runner", scriptCaps, scriptProfile(true, "backup"))
 	job, rev := h.scriptJob("noop", "manual", s.version, "root", nil, r.id)
 	body := revisionRead(t, h.longRunHarness, job, rev)
-	if v, ok := body["root_target_ids"]; !ok || v != nil || body["root_unreported_target_ids"] != nil {
+	if v, ok := body["root_target_ids"]; !ok || v != nil {
 		t.Fatalf("script revision %v", body)
 	}
 	for _, action := range []string{"cronhub.approve", "cronhub.publish"} {
@@ -263,10 +260,6 @@ func TestCatalogRootTargetsAreNullForScriptsAndEmptyWithoutMarks(t *testing.T) {
 	body = revisionRead(t, h.longRunHarness, job2, rev2)
 	if l, ok := body["root_target_ids"].([]any); !ok || len(l) != 0 {
 		t.Fatalf("catalog revision without marks: %v", body["root_target_ids"])
-	}
-	// This runner opted in to root but does not send catalog_root/1: its catalog marks cannot be trusted.
-	if got := ids(body["root_unreported_target_ids"]); !slices.Equal(got, []string{r.id.String()}) {
-		t.Fatalf("root_unreported_target_ids %v", body["root_unreported_target_ids"])
 	}
 	entries := auditFor(h.longRunHarness, "cronhub.publish")
 	if last := entries[len(entries)-1].Changes["root_target_ids"]; last == nil || len(last.([]string)) != 0 {
@@ -365,34 +358,27 @@ func TestCatalogRootLocalReport(t *testing.T) {
 	}
 }
 
-// A root mark without catalog_root/1 is not stored: the runner does not claim to mark every root entry, so the target
-// is listed as unreported (when it opted in to root) and never also as a root target, and its start records nothing.
-func TestCatalogRootMarkWithoutCapabilityIsIgnored(t *testing.T) {
+// A runner that cannot say which entries run as root (no catalog_root/1) cannot have a heartbeat accepted at all: its
+// marks and its catalog are never stored, so no target is left in a "may be root, not told" state.
+func TestCatalogRootMarkWithoutCapabilityIsRefusedNotStored(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.bind("mixed", longRunCapability)
-	beatCatalog(t, r, []heartbeatTask{{taskRef: systemCheck, Root: true}}, []string{longRunCapability}, rootProfile())
-	var stored string
-	h.scalar(`SELECT catalog::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &stored, r.id)
-	if bytes.Contains([]byte(stored), []byte("root")) {
-		t.Fatalf("a mark without catalog_root/1 was stored: %s", stored)
+	r := h.bind("mixed")
+	var before string
+	h.scalar(`SELECT catalog::text||capabilities::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &before, r.id)
+	caps := slices.DeleteFunc(slices.Clone(baselineCapabilities), func(c string) bool { return c == catalogRootCapability })
+	m := r.base()
+	m.Tasks, m.Capabilities, m.Profile = []heartbeatTask{{taskRef: systemCheck, Root: true}}, caps, rootProfile()
+	if code, body := r.sendRaw("heartbeat", m); code != 422 || !bytes.Contains(body["code"], []byte(codeRunnerProtocolTooOld)) {
+		t.Fatalf("a heartbeat without catalog_root/1: %d %v", code, body)
+	}
+	var after string
+	h.scalar(`SELECT catalog::text||capabilities::text FROM cronhub.runner_bindings WHERE runner_id=$1`, &after, r.id)
+	if after != before {
+		t.Fatalf("a refused heartbeat changed the binding: %s -> %s", before, after)
 	}
 	job, rev := h.job("mixed", nil, r.id)
 	body := revisionRead(t, h, job, rev)
 	if got := ids(body["root_target_ids"]); len(got) != 0 {
 		t.Fatalf("root_target_ids %v", got)
-	}
-	if got := ids(body["root_unreported_target_ids"]); !slices.Equal(got, []string{r.id.String()}) {
-		t.Fatalf("root_unreported_target_ids %v", got)
-	}
-	h.run(job)
-	offered, _ := r.claim()
-	if offered == nil {
-		t.Fatal("nothing offered")
-	}
-	r.start(*offered)
-	var n int
-	h.scalar(`SELECT count(*) FROM cronhub.root_first_starts`, &n)
-	if n != 0 {
-		t.Fatalf("%d first starts from an ignored mark", n)
 	}
 }

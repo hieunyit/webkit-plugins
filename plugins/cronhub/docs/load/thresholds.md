@@ -115,7 +115,19 @@ missed, unknown, skipped), seeded as it would accumulate from the job mix above.
 | B2 | Rolling combination: old plugin build and new schema, then new build and new schema, keep one schedule owner and 0 duplicates |
 | B3 | Rollback per the runbook (stop issuing commands, stop the scheduler, reconcile running executions, return to the compatible build, keep audit and logs, verify one scheduler owner) leaves 0 data loss in ledger, audit and logs; any step the platform cannot do is listed as a limit, not skipped |
 
-## 9. Evidence rules
+## 9. Harness checks (not acceptance gates)
+
+These rows say whether a run measured what it claims to measure. They set no limit on CronHub, but they count in the
+pass/fail total and a FAIL makes the run invalid: repeat it, do not read it as a result of the product. An unreadable proof
+is a FAIL for the same reason.
+
+| ID | Applies to | Condition |
+|---|---|---|
+| A0 | `CRONHUB_LOAD_TAMPER_EVIDENCE=none` (default) | No audit event has a hash: the chain was really off |
+| A1 | `hash_chain` | Every audit event has a hash and links to the one before it, and the chain head is the last event |
+| A2 | `hash_chain` | After the drain no plugin audit entry is queued and none is quarantined |
+
+## 10. Evidence rules
 
 The report states commit SHAs, Webkit ref, runner/loadgen version, exact commands, host specification, numbers and pass/fail
 per row above, and every deviation from this file. A row that was not measured is marked `NOT MEASURED` with the reason; it is

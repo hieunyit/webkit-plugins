@@ -16,8 +16,6 @@ export function describeCronHubError(error: unknown, t: Translate): string {
   if (error.isNetworkError) return t('cronhub:errors.network');
   // Stable problem `code`s with their own recovery advice come first; the server's English `detail` is never shown.
   switch (error.code) {
-    case 'self_action_forbidden':
-      return t('cronhub:errors.selfAction');
     case 'independent_approval_required':
       return t('cronhub:errors.independentApproval');
     case 'idempotency_key_reused':

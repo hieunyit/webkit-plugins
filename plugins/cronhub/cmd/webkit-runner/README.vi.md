@@ -3,7 +3,7 @@
 [English](README.md) · **Tiếng Việt**
 
 Runner cần một host Webkit đã bật các route máy của CronHub và một
-service account gắn riêng cho runner này. Sau khi ghi danh, nó nối thẳng tới
+runner đã được đăng ký trong CronHub (chỉ cần tên và môi trường; không dùng service account). Sau khi ghi danh, nó nối thẳng tới
 origin HTTPS đã cấu hình bằng TLS 1.3 và TLS hai chiều.
 Dùng chứng chỉ server mà Linux tin cậy, hoặc đặt `ca_file` tới một gói PEM được bảo
 vệ. Client không đi theo chuyển hướng và không dùng cấu hình proxy HTTP.
@@ -25,7 +25,8 @@ docker run --rm -v "$PWD/cmd/webkit-runner:/runner" -w /runner \
   -e GO111MODULE=off golang:1.26 sh -c 'go test -race -count=1 . && go vet .'
 ```
 
-Cài file thực thi vào `/usr/local/bin/webkit-runner`, unit vào
+Để cài từ gói deb hoặc rpm, xem "Gói cài đặt" bên dưới. Cài bằng tay thì đặt
+file thực thi vào `/usr/local/bin/webkit-runner`, unit vào
 `/etc/systemd/system/`, và cấu hình vào
 `/etc/webkit-runner/runner.json`. Các file này và thư mục
 cha phải thuộc root và không cho người dùng khác sửa. Tạo
@@ -143,6 +144,136 @@ Hệ quả:
 Khi triển khai bằng container, đừng mount `/run/dbus` hay
 `/run/systemd` của máy vào container runner.
 
+## Gói cài đặt
+
+Có thể build gói deb và rpm từ repository, cho amd64 và arm64. Chúng **chưa được ký và chưa được phát hành**: không có
+kho gói và không có bản release nào, và ngoài người build ra chúng thì không ai bảo đảm cho chúng. Version của gói là
+tham số của lệnh build; bản thân file thực thi không báo version. Repository không có file LICENSE, và các gói ghi rõ
+điều đó (`LicenseRef-NoLicenseDeclared`).
+
+### Build và kiểm tra
+
+Từ thư mục gốc của repository (cần Go và Go module proxy, nơi cung cấp `nfpm` đã ghim version):
+
+```sh
+scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
+scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
+```
+
+Bản checkout sạch của cùng commit, với cùng version và toolchain Go, cho ra cùng các byte (`SOURCE_DATE_EPOCH` mặc định là thời điểm commit). Job CI
+`runner-packages` build và kiểm chúng, rồi giữ lại dưới dạng workflow artifact với version
+`0.0.0~ci.<run number>`. Sau khi chép một gói sang máy, kiểm nó trong thư mục chứa gói và `SHA256SUMS`:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`SHA256SUMS` chỉ phát hiện được file hỏng hoặc bị tráo khi các tổng đến máy qua một đường mà bạn tin.
+
+### Gói chứa những gì
+
+| Đường dẫn | Ghi chú |
+| --- | --- |
+| `/usr/local/bin/webkit-runner` | file thực thi tĩnh; các unit, `setup` và các drop-in của nó dùng đúng đường dẫn này |
+| `/usr/lib/systemd/system/webkit-runner.service` | bản chép trong `/etc/systemd/system/` ghi đè nó |
+| `/usr/lib/webkit-runner/postinst` | script sau cài đặt, để chạy lại bằng tay |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | file cấu hình (conffile; rpm `noreplace`): không cho `needrestart` khởi động lại runner và các unit task đang chạy, xem "Sổ tay drain và nâng cấp"; không có `needrestart` thì không có tác dụng |
+| `/usr/share/doc/webkit-runner/` | README này, `copyright`, và `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (máy loại bỏ tài liệu khi cài sẽ không có) |
+
+Dưới `/etc`, gói chỉ sở hữu quy tắc `needrestart` ở trên, và không có gì dưới `/var`. Script sau cài đặt tạo `/etc/webkit-runner` (root, `0755`) và
+`/var/lib/webkit-runner` (root, `0700`) khi chúng chưa có và không bao giờ đổi thư mục đã có. `webkit-runner setup`
+ghi các unit launcher của task. Phụ thuộc: systemd 239 trở lên, dbus, công cụ quản lý tài khoản (`passwd` hoặc
+`shadow-utils`), chứng chỉ CA, và trên rpm thêm `findutils`, `grep` và `sed`.
+
+### Cài
+
+```sh
+sudo apt install ./webkit-runner_0.7.0-1_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./webkit-runner-0.7.0-1.x86_64.rpm       # Rocky, RHEL, Alma
+```
+
+Lần cài đầu không cấu hình, không bật và không khởi động gì. Viết `/etc/webkit-runner/runner.json` (bắt đầu từ file
+mẫu), rồi:
+
+```sh
+sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
+sudo systemctl enable --now webkit-runner.service
+```
+
+Trên máy không phải container và `runner.json` có mục catalog, lệnh `setup` đầu tiên cài task launcher rồi **thoát 9**:
+đây là điều dự kiến, và `setup --catalog-launcher` sau đó thực hiện bước chuyển. Đừng bỏ qua: runner sẽ từ chối khởi
+động (mã thoát 8). Trong container, hoặc khi không có mục catalog, `setup` thoát 0; bỏ qua lệnh thứ hai.
+
+### Nâng cấp
+
+Cài gói mới hơn theo cùng cách đó. Không có gì dừng runner trong lúc nâng cấp; script sau cài đặt chỉ khởi động lại nó
+khi lần dò drain báo không còn gì đang chạy (xem "Sổ tay drain và nâng cấp"). Cài đè lên bản cài bằng tay, hoặc lên
+các gói lab làm thủ công, cũng hoạt động như vậy:
+
+* Unit **chép bằng tay** tới `/etc/systemd/system/webkit-runner.service` được giữ lại và tiếp tục ghi đè unit của gói.
+  Quá trình cài báo điều đó. Các lần nâng cấp không cập nhật unit đang dùng cho tới khi bạn xoá bản chép.
+* Unit mà một gói lab trước đây cài vào `/etc/systemd/system/` mất đi cùng gói đó, và runner đang được bật vẫn được
+  bật trên unit của gói. Với rpm, lần khởi động lại trong lúc nâng cấp còn dùng unit cũ; unit của gói áp dụng từ lần
+  khởi động kế tiếp.
+
+**Khi script sau cài đặt lỗi** (`runner.json` không hợp lệ, xem "Nếu `setup` lỗi" bên dưới), không có gì được khởi động
+lại:
+
+* deb: lệnh thất bại và gói ở trạng thái `half-configured`. Sửa nguyên nhân rồi chạy `sudo dpkg --configure -a`.
+  Cho tới lúc đó, apt và unattended upgrades báo lỗi ở mỗi lần chạy. Đây là chủ ý: file thực thi trên đĩa không chấp
+  nhận file cấu hình, nên lần khởi động lại máy kế tiếp sẽ làm runner ngừng, và một lần cài báo thành công sẽ che mất
+  điều đó. Hãy xem lại việc này nếu gói được phân phối từ một repository có nâng cấp tự động.
+* rpm: **giao dịch báo thành công.** Thông báo của script và dòng kết "THE INSTALL IS NOT COMPLETE" nằm trong output,
+  và journal có một lỗi `webkit-runner`. Sửa nguyên nhân rồi chạy
+  `sudo /usr/lib/webkit-runner/postinst`. Công cụ tự động phải kiểm output hoặc journal, không dựa vào mã thoát.
+
+Để lùi một version, dùng `apt install --allow-downgrades` hoặc `dnf downgrade`, sau khi làm các bước hạ cấp trong
+README này áp dụng cho máy đó (chúng liên quan tới `runner.json` và các drop-in đặc quyền).
+
+### Gỡ
+
+Drain trước:
+
+```sh
+sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
+sudo apt remove webkit-runner       # or: sudo dnf remove webkit-runner
+```
+
+Khi runner đang chạy và còn attempt đang chạy (hoặc lần dò lỗi), việc gỡ **bị từ chối** và không có gì thay đổi. Lần dò
+và lần dừng là hai lệnh: việc được nhận xen giữa chúng kết thúc `unknown`, nên dù vậy vẫn hãy drain trước. Việc gỡ
+dừng và tắt tự khởi động của runner cùng task launcher, và xoá các unit launcher mà `setup` đã ghi.
+
+| Được giữ | Khi `remove` (deb và rpm) | Khi `apt purge` |
+| --- | --- | --- |
+| `/etc/webkit-runner` (`runner.json`, CA, kill switch) | giữ | giữ |
+| `/var/lib/webkit-runner` (khoá, thông tin đăng nhập, kết quả lượt chạy chưa gửi được) | giữ | giữ |
+| người dùng và nhóm `webkit-runner` | giữ | giữ |
+| drop-in do `setup` ghi (Phase 2, Phase 3, dấu container) và `/etc/tmpfiles.d/webkit-runner.conf` | giữ | xoá; giữ nếu còn `/usr/local/bin/webkit-runner` hoặc `/etc/systemd/system/webkit-runner.service` (bản cài bằng tay) |
+| `/etc/needrestart/conf.d/webkit-runner.conf` | deb: giữ; rpm: xoá (bản đã sửa được lưu thành `.rpmsave`) | xoá, kể cả trên máy sau đó đã cài bằng tay: thêm lại ở đó |
+| drop-in của riêng bạn và unit chép bằng tay | giữ | giữ |
+
+rpm không có purge. Sau khi cài lại, hãy bật lại runner. Trên máy Phase 3, **purge** xoá drop-in chạy runner bằng
+`webkit-runner` nhưng để thư mục trạng thái thuộc người dùng đó: sau khi cài lại, hoặc chạy
+`webkit-runner setup --catalog-launcher` rồi `webkit-runner setup --runner-user`, hoặc, khi runner đã dừng,
+`webkit-runner migrate-state --to-root`. Chỉ xoá tay các thư mục được giữ khi máy bị loại bỏ, và thu hồi bản gắn của
+nó trong CronHub.
+
+### Những gì đã được kiểm
+
+| Ở đâu | Kiểm gì |
+| --- | --- |
+| container `ubuntu:24.04` với systemd làm PID 1, apt, `needrestart`, runner thật (không nối được tới trung tâm) | cài kèm phụ thuộc, không bật hay khởi động, cài lại và khởi động lại khi nâng cấp, nâng cấp và gỡ khi còn việc đang chạy, `needrestart` không đụng tới runner và một unit task đang chạy `task-exec`, gỡ, purge, nâng cấp từ bố cục lab |
+| cùng image đó, được làm cho giống máy thật chứ không phải container | các lệnh ở mục "Cài" kết thúc với runner đang chạy |
+| container `ubuntu:24.04`, dpkg với `systemctl` giả | danh sách file và mode, cài lại, nâng cấp, `abort-upgrade`, half-configured và khôi phục, gỡ, purge, unit chép bằng tay |
+| container `rockylinux:9`, `rpm --nodeps` với cùng bản giả đó | các trường hợp rpm: số lần scriptlet chạy, `%post` lỗi, gỡ bị từ chối, gỡ, bố cục lab |
+| arm64 | chỉ build và kiểm nội dung; **chưa bao giờ chạy** |
+
+**Chưa kiểm:** máy ảo hay máy vật lý bất kỳ, Rocky hoặc RHEL với systemd hay SELinux, Debian, Ubuntu 20.04 và 22.04,
+Rocky 8, và các bước chuyển Phase 2 và Phase 3 qua các gói này (các bộ kiểm trong container bỏ qua chúng; các lab máy ảo
+đã chạy script sau cài đặt của một commit trước đó trong các gói làm thủ công).
+
 ## Ghi danh và chạy
 
 Tạo bản gắn runner trong Webkit và lấy token ghi danh ngắn hạn cho đúng
@@ -152,10 +283,15 @@ tham số process.
 
 ```sh
 sudo install -d -m 0700 /var/lib/webkit-runner
-sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl daemon-reload
+sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
 sudo systemctl enable --now webkit-runner.service
 ```
+
+Như ở "Gói cài đặt", mục "Cài": có mục catalog và không phải container thì lệnh `setup` đầu thoát 9 (dự kiến) và lệnh thứ
+hai là bắt buộc; nếu không, `setup` thoát 0 và bạn bỏ qua lệnh đó.
 
 Xoá file token dùng một lần sau khi ghi danh. Runner tự tạo
 khoá riêng P-256 và lưu chứng chỉ client cùng
@@ -260,12 +396,11 @@ request, nên đồng hồ runner và server không cần khớp nhau.
 Lệnh huỷ của người vận hành là ngoại lệ duy nhất: nó để attempt ở
 `cancel_requested`, khi đó gia hạn trả 409 `lease_lost` nhưng check trả
 `canceled`. Sau `lease_lost`, runner check một lần trước khi kill
-task. Runner công bố `cancel_signal/1`, và server biết năng lực này thêm
+task. Runner công bố `cancel_signal/1`, và server thêm
 `cancel_requested` vào phản hồi check: chỉ true khi người vận hành huỷ rõ
 ràng. Khi đó attempt kết thúc `cancelled`; nếu `cancel_requested` là false (attempt
 đã bị đối soát thành `unknown`, bị thu hồi, lease hết hạn)
-hoặc check lỗi thì kết thúc `unknown`. Server không gửi trường này
-giữ quy tắc trước: chỉ `canceled` là đủ để kết thúc `cancelled`. `lease_expired`,
+hoặc check lỗi thì kết thúc `unknown`. `lease_expired`,
 `lease_revoked` và các từ chối khác không bao giờ hỏi check. Check
 định kỳ không đổi: nó dừng lượt chạy khi có `canceled`, dù nguyên nhân nào.
 
@@ -321,20 +456,42 @@ cho runner biết trần còn bao nhiêu (`ceiling_remaining_seconds`
 trong phản hồi nhận việc, bắt đầu và check, đo như lease nên đồng hồ
 không cần khớp). Trần tính từ lúc nhận việc còn đồng hồ đếm tính từ lúc
 bắt đầu, nên bắt đầu chậm làm ngắn lượt chạy thay vì biến hết giờ thành
-`unknown`: kết quả là `timed_out`, được báo trong 120 giây ân hạn. Server
-không gửi mức tối đa (bản trước 0.6) có trần một giờ, nên
-runner tự giới hạn ở một giờ.
+`unknown`: kết quả là `timed_out`, được báo trong 120 giây ân hạn. Lượt nhận việc
+không có mức tối đa bị từ chối là không hợp lệ.
 
 Các attempt đang chạy được kiểm chung bằng một request (`POST
 .../attempts/check`): mỗi 2 giây khi có lượt chạy dưới 10 phút, mỗi
 10 giây sau đó. Check lỗi (mạng, 5xx, 429, lỗi thông tin đăng nhập) không
 dừng task; gia hạn lease mới là nơi quyết định, và nó dừng lượt chạy đã mất
-lease. Server cũ không có route này nhận một check cho mỗi attempt, mỗi
-2 giây.
+lease. Nếu lô bị từ chối hoặc không dùng được phản hồi, vòng đó check từng attempt
+riêng; vòng sau lại hỏi theo lô.
 
 ## Sổ tay drain và nâng cấp
 
 Khởi động lại biến mọi lượt đang chạy thành `unknown`, nên hãy nâng cấp qua drain (chờ chạy hết).
+
+**`needrestart` (Debian, Ubuntu).** Nó chạy sau các giao dịch apt (Ubuntu 24.04 cài sẵn) và khởi động lại service có file
+thực thi đã bị thay, bất kể còn attempt đang chạy hay không. Gói deb và rpm kèm
+`/etc/needrestart/conf.d/webkit-runner.conf`, giữ nó không đụng tới `webkit-runner.service` và các unit task
+`cronhub-task-<uuid>.service`, có tiến trình chính là `webkit-runner task-exec`: khởi động lại một unit như vậy sẽ giết
+task đang chạy. Task launcher được phép khởi động lại: nó không giữ lượt chạy nào. **Máy cài bằng tay không có quy tắc
+này**: bất kỳ lần chạy apt nào sau đó, kể cả unattended upgrades, có thể khởi động lại runner và các unit task đang chạy
+một khi file thực thi đã bị thay. Thêm quy tắc trước khi thay file:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+sudo tee /etc/needrestart/conf.d/webkit-runner.conf >/dev/null <<'EOF'
+$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;
+$nrconf{override_rc}{qr(^cronhub-task-[0-9a-f]{8}-)} = 0;
+EOF
+```
+
+File phải chứa đúng hai dòng này, không thêm gì (không có tiêu đề kiểu "managed by"): gói kèm đúng file đó dưới dạng
+conffile. Nếu file có sẵn khác dù chỉ một byte, dpkg hỏi giữ bản nào; khi không có ai trả lời (cài không tương tác),
+lần cài đầu sẽ lỗi và để gói ở trạng thái chưa cấu hình. Muốn giữ file của mình (vẫn phải có đủ cả hai dòng) thì cài
+với `-o Dpkg::Options::=--force-confold`:
+`sudo apt install -o Dpkg::Options::=--force-confold ./webkit-runner_0.7.0-1_amd64.deb`. Nếu đã lỗi như vậy, chạy
+`sudo dpkg --force-confold --configure -a`.
 
 Task launcher (`cronhub-task-launcher.service`) là một process riêng và giữ file thực thi cũ cho tới khi
 được khởi động lại. Script postinst của gói chạy `systemctl try-restart cronhub-task-launcher.service` ở mọi lần nâng cấp, không
@@ -360,16 +517,10 @@ sudo systemctl start webkit-runner
 | `webkit-runner drain` | Tạo file drain rồi trả về (mã thoát 0). |
 | `webkit-runner drain --wait` | Tạo file và chờ, không giới hạn, tới khi hết bản ghi attempt và lượt Local. |
 | `webkit-runner drain --wait --timeout 5m` | Như trên, tối đa 5 phút; mã thoát 4 nếu còn attempt. |
-| `webkit-runner drain --wait --timeout 0` | Không yêu cầu gì: chỉ báo cáo và thoát 0 (không có gì đang chạy), 4 (có attempt đang chạy, runner drain được) hoặc 5 (có attempt đang chạy trong runner trước 0.6, không drain được). |
+| `webkit-runner drain --wait --timeout 0` | Không yêu cầu gì: chỉ báo cáo và thoát 0 (không có gì đang chạy) hoặc 4 (có attempt đang chạy). |
 
 `drain --wait` trả về khi các bản ghi đã hết **và** process runner đã thoát (nó đọc khoá của thư mục
 trạng thái), nên lần cài tiếp theo không bao giờ thay file thực thi dưới một runner còn đang tắt.
-
-**Lần nâng cấp đầu tiên từ 0.5.** Runner 0.5 không biết file drain, và `SIGUSR1` giết nó (các lượt chạy thành
-`unknown`): không bao giờ gửi tín hiệu đó cho runner cũ hơn 0.6. `drain` từ chối yêu cầu runner như vậy (mã thoát 5, không
-ghi gì). Thay vào đó, chờ tới khi `webkit-runner drain --wait --timeout 0` thoát 0 rồi chạy `systemctl restart
-webkit-runner`. Runner 0.5 có khoảng trống giữa các attempt (lần dò có thể thoát 0 ngay trước khi nó nhận việc kế tiếp), nên
-hãy tạm dừng các job của máy trước, hoặc chấp nhận một attempt có thể thành `unknown`. Từ 0.6 trở đi dùng cách drain ở trên.
 
 Nếu runner không chạy mà còn bản ghi, `drain --wait` báo như vậy và thoát
 4 thay vì chờ: hãy khởi động runner để nó báo các bản ghi đó. Runner khi khởi động
@@ -386,10 +537,13 @@ Script sau cài đặt của gói ([packaging/postinst](packaging/postinst)) là
 2. `systemctl try-restart cronhub-task-launcher.service` (không cần drain).
 3. Chuyển sang Phase 2 (xem dưới).
 4. Dò drain, và chỉ `systemctl try-restart webkit-runner` khi `drain --wait --timeout 0` báo không còn gì
-   đang chạy; nếu không, nó để file cũ chạy tiếp và in các lệnh drain ở trên (với runner trước 0.6 thì in
-   lệnh chờ rồi khởi động lại). Không có `ExecReload` kiểu chặn. Dò và khởi động lại là hai
-   lệnh: runner nhận việc giữa hai lệnh sẽ để attempt đó thành `unknown`. Runner 0.6 đóng được khoảng hở này
-   (drain trước, như trên); runner cũ hơn thì không.
+   đang chạy; nếu không, nó để file cũ chạy tiếp và in các lệnh drain ở trên. Không có `ExecReload` kiểu chặn.
+   Dò và khởi động lại là hai lệnh: runner nhận việc giữa hai lệnh sẽ để attempt đó thành `unknown`. Drain runner
+   trước (như trên) để đóng khoảng hở này.
+   Trên máy có drop-in Phase 3 `20-runner-user.conf`, mỗi lần khởi động lại như vậy được theo sau bởi bước kiểm tra tiến trình
+   chính mới (`MainPID`, rồi `/proc/<pid>/status`): cả bốn uid là của người dùng `webkit-runner`, `CapEff` bằng 0 và nhóm duy nhất
+   được phép là nhóm của chính nó. Nếu lệch (ví dụ sssd hoặc LDAP đã thêm nhóm) hoặc runner không chạy, `postinst` in điều sai,
+   chạy `systemctl stop webkit-runner`, để lại dấu lỗi và thoát 1.
 
 **Máy sẽ rơi vào mô hình chạy trong process** (có mục catalog, không đặt `catalog_exec`, unit còn giữ `CAP_SETUID`, không có
 drop-in Phase 2: bản cài mới có sẵn mục trong `runner.json`, hoặc máy Phase 1 lên thẳng bản này) bị `setup` thường từ chối,
@@ -410,8 +564,8 @@ và script thoát 1: file thực thi đã được thay, nên khởi động l�
 file cấu hình nó từ chối, làm runner ngừng hẳn. Runner và launcher đang chạy tiếp tục dùng file cũ với
 cấu hình lúc khởi động; runner đang dừng thì vẫn dừng, và script nói rõ trường hợp nào. Sửa `runner.json` (hoặc quay
 lui, bên dưới) rồi chạy lại script: nó làm nốt mọi việc còn dở. Trong lúc đó, khởi động lại vì lý do khác
-(crash, khởi động lại máy) sẽ chạy bản mới với file không hợp lệ. Nếu sau này có gói deb, hãy xem lại `exit 1`:
-postinst lỗi để gói ở trạng thái cấu hình dở và có thể kéo theo lỗi của apt và unattended-upgrades.
+(crash, khởi động lại máy) sẽ chạy bản mới với file không hợp lệ.
+Gói deb vẫn giữ `exit 1` này dù nó để gói ở trạng thái cấu hình dở (xem "Gói cài đặt", "Nâng cấp").
 
 **Khi `runner.json` bỏ phần bật tính năng trong cùng lần nâng cấp** (không còn mục catalog, không script hay root, `catalog_exec`
 khác `launcher`), `setup` chạy `disable --now` với launcher và gỡ các unit của nó trong khi process runner cũ
@@ -470,43 +624,18 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
   `systemctl` và các client bus khác trong script bằng lệnh grep bên dưới. Chạy lại
   `webkit-runner setup` sau khi nâng cấp để unit launcher có các
   dòng mới (setup tự nạp lại systemd và khởi động lại launcher).
-* **Server trước.** Runner 0.6 gửi `profile` trong heartbeat và
-  `held_attempt_ids` khi nhận việc, và dùng check theo lô. Server
-  chưa có chúng từ chối trường lạ với 422: runner khi đó gửi lại
-  heartbeat không có profile, rồi không có năng lực nếu server từ chối
-  cả phần đó, và ghi log mức nó dừng lại. Chỉ 422 nêu tên một trường lạ
-  mới làm nó lùi mức, và runner dưới mức đầy đủ thử lại mức đầy đủ
-  mỗi 10 phút và sau mỗi lần gia hạn thông tin đăng nhập, nên server nâng cấp
-  tại chỗ được nhận ra mà không cần khởi động lại. Mức mới nhất thêm `root: true` cho mỗi
-  mục catalog chạy với uid 0, cùng năng lực `catalog_root/1`;
-  server chưa có báo cáo catalog root từ chối dấu này, và runner khi đó
-  gửi mức đầy đủ (kể cả profile) không có dấu. Máy không có
-  mục catalog root không bao giờ lùi mức vì lý do này. Trên đó một mức, mỗi mục catalog mang `sha256` (
-  SHA-256 của file thực thi, tối đa 256 MiB, có cache theo dấu file) với năng lực `catalog_digest/1`; server
-  không biết nó từ chối trường này và runner lùi một mức, vẫn giữ dấu root. Mức cao nhất thêm, chỉ khi root đang bị giữ lại, `profile.root_withheld` và `profile.root_withheld_tasks` với năng lực `root_withheld/1` (luôn gửi ở mức đó); server cũ hơn từ chối trường này và runner lùi một mức, giữ digest và dấu, còn máy không giữ lại root thì không bao giờ lùi mức vì nó. Báo cáo Local
-  của một tick catalog đã bắt đầu mang `run_as` (`root` hoặc `catalog`, năng lực `local_run_as/1`); server từ chối
-  nó sẽ nhận lại báo cáo không có trường này, và runner ngừng gửi. Nâng server trước runner: server coi tham chiếu đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì. Khi không có profile (server có
-  `long_run/1` nhưng chưa có giao thức slot), runner vẫn công bố `long_run/1`,
-  nên server đó gửi `max_run_seconds` cùng trần và lượt chạy có thể dài tới 6 giờ;
-  runner giữ một slot Central và check từng attempt. Khi không có
-  năng lực nào (server trước chế độ Local), nó không công bố gì, không bao giờ nhận
-  revision dài và tự giới hạn ở một giờ. Không gì hỏng; tính năng mới
-  chờ server.
-* **Huỷ qua check định kỳ.** Các bản build runner từ `cc7f194` tới bản sửa phản hồi check theo lô
-  không đọc được phản hồi đó từ server biết `cancel_signal/1` (nó mang `cancel_requested`): mọi
-  check theo lô bị bỏ qua, và lượt chạy bị huỷ chỉ dừng ở lần gia hạn lease kế tiếp (khoảng 40 giây). Dùng runner
-  đã có bản sửa với server như vậy. Phản hồi check theo lô mà runner không đọc được nay được ghi log, tối đa
-  mỗi 10 phút một lần.
-* **Định dạng trạng thái.** `attempt.json` của các bản trước thành
-  `attempts/<attempt_id>.json`: runner mới chuyển file có sẵn vào đó lúc
-  khởi động (cùng nội dung, đổi tên nguyên tử). Runner thấy cả `attempt.json`
-  lẫn một `attempts/` không rỗng thì từ chối khởi động. Sau một lần drain sạch, `attempts/`
-  bị xoá, nên trạng thái trông như bản cũ.
-* **Chỉ hạ cấp từ trạng thái đã drain.** Runner cũ không biết
-  `attempts/` và sẽ lặng lẽ bỏ qua các attempt trong đó. Drain, xác nhận
-  `drain --wait --timeout 0` thoát 0 và `<state_dir>/attempts/` không còn,
-  rồi cài file thực thi cũ. Nếu còn bản ghi, khởi động runner mới và để
-  nó báo chúng trước.
+* **Server trước.** Runner luôn gửi heartbeat đầy đủ và không bao giờ lùi mức. Heartbeat mang `profile`,
+  các năng lực (trong đó có `catalog_root/1`, `catalog_digest/1` và `root_withheld/1`), `root: true` cho mỗi mục
+  catalog chạy với uid 0, và `sha256` cho mỗi mục catalog (SHA-256 của file thực thi, tối đa 256 MiB, có cache theo
+  dấu file); khi root đang bị giữ lại, nó thêm `profile.root_withheld` và `profile.root_withheld_tasks`. Khi nhận việc
+  runner gửi `held_attempt_ids` và check theo lô. Báo cáo Local của một tick catalog đã bắt đầu mang `run_as` (`root`
+  hoặc `catalog`, năng lực `local_run_as/1`). Server từ chối heartbeat (bất kỳ mã nào) là một lỗi: mỗi lần thử ghi dòng
+  `runner will retry: heartbeat: …` và runner thử lại theo lịch thường với cùng nội dung. Chỉ 422 mới có thêm dòng
+  nêu tên các trường bị từ chối, tối đa mỗi 10 phút. Nâng server trước runner, lên cùng bản hoặc mới hơn: server coi tham chiếu
+  đầu tiên có digest của một mục root đã từng chạy là mốc nền, không báo gì.
+* **Huỷ qua check định kỳ.** Lượt chạy bị huỷ dừng ở lần check định kỳ kế tiếp (khi gặp `canceled`; phản hồi cũng
+  mang `cancel_requested`, chỉ lần check sau `lease_lost` dùng tới). Phản hồi check theo lô mà runner không đọc được
+  được ghi log, tối đa mỗi 10 phút một lần.
 * **Bus bị che.** Unit đi kèm nay che các endpoint quản lý unit của systemd
   và cấm các syscall kiểu ptrace (xem "Build và cấu hình").
   Trước khi nâng cấp:
@@ -533,12 +662,10 @@ Phase 3, ghim này làm `setup` thường lỗi với runner như vậy (không 
        -p User=<task-user> <executable> <args>
      ```
 
-  Unit của runner được cài bằng tay hoặc bằng công cụ quản lý cấu hình (nâng cấp
-  không thay nó), nên hãy thay bằng bản của lần phát hành này và chạy
-  `systemctl daemon-reload` trong chuỗi drain, cài và khởi động thường lệ. Bản
+  Unit runner cài bằng tay hoặc bằng công cụ quản lý cấu hình không được
+  thay khi nâng cấp (unit của gói thì được thay, trừ khi một bản chép như vậy ghi đè nó), nên hãy thay nó bằng bản của lần phát hành này và chạy
+  `systemctl daemon-reload` như một phần của trình tự drain, cài và khởi động thường lệ. Bản
   cũ dưới `/etc/systemd/system/` cần thêm các dòng bằng tay. Thiếu chúng, runner từ chối khởi động (mã 7).
-* Server không biết `long_run/1` không bao giờ giao cho runner này lượt chạy dài
-  hơn một giờ (nó không giao revision mà nó không biết runner có chạy được không).
 
 Dàn đều tải. Chu kỳ đầu của một process chờ một phần ngẫu nhiên của `poll_seconds` (phân bố đều trong [0, poll)), và mỗi
 lượt hỏi thường chờ `poll_seconds` rút ngắn tối đa 20 %, nên các máy khởi động cùng lúc sẽ lệch dần nhau thay vì
@@ -565,7 +692,7 @@ làm xong. Dùng lưu trữ bền cho thư mục trạng thái riêng.
 ## Lịch Local (ngoại tuyến)
 
 Đặt `"local_schedule": true` trong cấu hình runner để cho phép trung tâm giao cho máy này lịch của các job Local
-(mặc định tắt). Nâng server trước: server chưa có chế độ Local từ chối phần `capabilities` trong heartbeat (runner lùi mức và chế độ Local khi đó vẫn tắt).
+(mặc định tắt). Nâng server trước: server chưa có chế độ Local từ chối phần `capabilities` trong heartbeat (heartbeat bị từ chối và ghi log, chế độ Local không khởi động).
 
 - Trung tâm gửi một snapshot (lịch, múi giờ, tham chiếu task và policy trong catalog, thời hạn ngoại tuyến, digest).
   Runner kiểm digest, cú pháp lịch và việc task cùng policy có trong catalog của chính nó, lưu bền snapshot
@@ -636,10 +763,8 @@ chúng lúc khởi động, launcher chạy ở mỗi yêu cầu bắt đầu, c
 chỉ tắt phần liên quan, ghi log dạng `runner configuration: account "x" is disabled on this machine: …`:
 tài khoản rời profile của heartbeat, root thành false, hoặc mục catalog không còn được công bố. Lượt chạy vẫn
 nêu tên nó bị từ chối trước khi bắt đầu, là `policy_denied` (hoặc `failed` với attempt Central đã bắt đầu) kèm
-dòng log `not started: … (config_refused): <why>`. Server từ migration 00030 trở đi còn nhận lý do
-`config_refused` (Central hiện nó trên attempt). Server cũ hơn từ chối giá trị này với 422 `/reason` `not_in_enum`:
-runner khi đó gửi cùng kết quả không kèm lý do, ghi log một lần, và không gửi lại giá trị đó; dòng log là
-lời giải thích ở trường hợp ấy. Attempt bị từ chối mà ở trung tâm đã bắt đầu thì kết thúc `failed` và không mang lý do.
+dòng log `not started: … (config_refused): <why>`. Server (migration 00030) còn nhận lý do
+`config_refused` (Central hiện nó trên attempt); dòng log cũng mang lời giải thích. Attempt bị từ chối mà ở trung tâm đã bắt đầu thì kết thúc `failed` và không mang lý do.
 
 * Mỗi đường dẫn ghi được cũng được kiểm ở nơi nó thật sự trỏ tới, vì systemd đi theo liên kết trong `ReadWritePaths=`.
 * Tài khoản, hoặc mục catalog không root, không được thuộc nhóm tương đương root, dù là nhóm chính hay
@@ -684,7 +809,7 @@ lời giải thích ở trường hợp ấy. Attempt bị từ chối mà ở t
   mới thu hẹp phạm vi). Runner khi đó giữ `task_launcher/1`, `managed_script/1`, `memory_max/1` và công việc quản lý
   lẫn catalog không root, và giữ lại root: `root: false` trong profile, mục catalog root bị bỏ khỏi
   `tasks[]`, việc bắt đầu root bị từ chối là `config_refused` (hãy đặt `execution.limits.root.memory_max`), một dòng log khi thay đổi.
-  Sự cố launcher không sẵn sàng không phát, vì launcher vẫn chạy. Thay vào đó heartbeat nói vì sao root bị giữ lại (`profile.root_withheld`, năng lực `root_withheld/1`: `memory_cap_unknown`, `deny_root` hoặc `root_dir_refused`) và trung tâm mở `runner_root_withheld` khi có job root nhắm tới runner này. Server trước bản đó từ chối trường này và runner lùi một mức heartbeat (xem ghi chú nâng cấp).
+  Sự cố launcher không sẵn sàng không phát, vì launcher vẫn chạy. Thay vào đó heartbeat nói vì sao root bị giữ lại (`profile.root_withheld`, năng lực `root_withheld/1`: `memory_cap_unknown`, `deny_root` hoặc `root_dir_refused`) và trung tâm mở `runner_root_withheld` khi có job root nhắm tới runner này.
 * `capture_script_output` giữ output của script trong log của attempt (cùng giới hạn và che dữ liệu như task catalog). Với lượt
   có thể kéo dài hơn một giờ, log giữ nửa đầu và nửa cuối của giới hạn, có dấu
   `[… truncated …]` ở giữa.
@@ -733,9 +858,9 @@ mọi unit task không thuộc task nào đang chạy.
 
 Khi launcher không trả lời (thiếu socket, đã dừng, khác version schema, một lần quét lỗi), runner
 công bố `launcher: false`, ngừng công bố `managed_script/1` và root, báo tick Local của script và root là
-`policy_denied` với lý do `launcher_unavailable`, và kiểm lại mỗi 30 giây. Task catalog không bị ảnh hưởng (trừ khi
-đặt `catalog_exec: "launcher"`, xem dưới), và task đang chạy vẫn dừng được qua socket exec. Trung tâm hiện sự cố `runner_launcher_unavailable`
-khi runner như vậy là đích của một revision script đang hoạt động. Launcher có thể khởi động lại hoặc nâng cấp mà không cần
+`policy_denied` với lý do `launcher_unavailable`, và kiểm lại mỗi 30 giây. Task catalog không bị ảnh hưởng khi runner
+tự khởi chạy chúng; với mô hình launcher (`catalog_exec: "launcher"` hoặc bước chuyển Phase 2, xem dưới) chúng cũng bị rút lại, và task đang chạy vẫn dừng được qua socket exec. Trung tâm hiện sự cố `runner_launcher_unavailable`
+khi runner như vậy là đích của một revision script đang hoạt động, hoặc, với mô hình launcher, của một revision catalog đang hoạt động. Launcher có thể khởi động lại hoặc nâng cấp mà không cần
 drain: unit task đang chạy là unit riêng do runner giữ.
 
 ### Task catalog qua launcher (tự chọn bật)
@@ -827,8 +952,7 @@ người vận hành chạy tay được trên bất kỳ máy nào.
    drop-in, nạp lại và báo lỗi.
 4. Nó chỉ khởi động lại runner qua cách dò drain của script sau cài đặt: `drain --wait --timeout 0`, rồi
    `systemctl try-restart webkit-runner` khi không có gì đang chạy. Khi có attempt đang chạy, nó không khởi động lại gì, giữ
-   drop-in (runner nhận ở lần khởi động kế tiếp), in các lệnh drain và thoát 4 (5 với runner trước
-   0.6). Runner đang dừng không được khởi động. `--no-restart` dừng sau bước 3 và để việc khởi động lại cho bên gọi.
+   drop-in (runner nhận ở lần khởi động kế tiếp), in các lệnh drain và thoát 4. Runner đang dừng không được khởi động. `--no-restart` dừng sau bước 3 và để việc khởi động lại cho bên gọi.
    Sau khi khởi động lại, nó đọc `CapEff` của process chính mới: chỉ báo "restarted with the new capability set"
    khi khớp, và cảnh báo nếu không.
 
@@ -917,7 +1041,9 @@ Phase 3 (sub-PR 3D) chạy nó từ `postinst`** (xem "Nâng cấp lên Phase 3"
    `/etc/webkit-runner/runner-user.disabled`, bên dưới); máy khi đó ở lại Phase 2. Máy sẽ vẫn `in_process` mà có mục
    catalog (setup thoát 9, rồi không chuyển được Phase 2) làm việc cài dừng sau bước 3: `postinst` thoát 1 trước mọi lần khởi động lại và
    không có gì được khởi động lại. Nếu tạo người dùng lỗi, thông báo nêu công cụ và mã thoát của nó (`useradd failed with exit status N`). Chuyển lỗi không làm việc cài lỗi ("runner-user flip did not happen"); hãy sửa nguyên nhân, kiểm
-   bằng `webkit-runner setup --runner-user --check`, và chạy bước chuyển bằng tay.
+   bằng `webkit-runner setup --runner-user --check`, và chạy bước chuyển bằng tay. Vì `postinst` tự khởi động lại runner
+   (`--no-restart`), nó cũng làm phần việc mà bước kiểm tra sau khởi động lại của `setup` sẽ làm: kiểm tra tiến trình đang chạy
+   (uid của `webkit-runner`, `CapEff` 0, không có nhóm phụ) và nếu sai thì dừng runner và thoát 1.
 4. Khi có attempt đang chạy, drop-in được cài và runner không bị khởi động lại; hãy drain và khởi động lại nó như trong
    ghi chú Phase 2. Kiểm kết quả bằng dòng P13 của sổ tay chạy thử.
 5. **Quay lui:** `webkit-runner setup --runner-user --undo` (drain, `migrate-state --to-root`, gỡ drop-in, file
@@ -987,7 +1113,7 @@ gợi ý này; journal của launcher có chi tiết. Áp dụng thay đổi `gi
    systemd và xác minh unit hiệu lực (User, Group, tập bounding rỗng, `RuntimeDirectory=` và `SupplementaryGroups=`,
    thư mục runtime trong `ReadWritePaths=`). Nếu có gì lỗi ở bước 2 tới 4, mọi thứ lần chạy này đã ghi được thu lại (
    drop-in, biến thể socket kèm khởi động lại socket, file tmpfiles, chủ sở hữu và mode của `/run/webkit-runner`).
-5. Nó chỉ khởi động lại runner qua dò drain (thoát 4 khi có attempt đang chạy, 5 với runner trước 0.6), rồi
+5. Nó chỉ khởi động lại runner qua dò drain (thoát 4 khi có attempt đang chạy), rồi
    đọc process chính mới: chỉ thành công khi đúng uid của runner, `CapEff` rỗng và không có nhóm phụ nào
    ngoài nhóm chính của runner (`Groups:` rỗng, hoặc chỉ có gid `webkit-runner` do `initgroups` thêm; nhóm
    khác, kể cả từ NSS, là lỗi), và **nếu không thì thoát khác 0**. Nhóm thêm cho launcher là của launcher: unit của

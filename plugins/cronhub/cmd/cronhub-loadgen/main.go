@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,7 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const version = "ch14-3"
+const version = "ch14-4"
 
 type cfg struct {
 	endpoints      []string
@@ -56,6 +57,8 @@ type cfg struct {
 	runnerJitter   bool
 	renewTestAfter time.Duration
 	seedOld        int64
+	tamper         string
+	cpuLimits      string
 }
 
 func main() {
@@ -91,7 +94,12 @@ func main() {
 	flag.StringVar(&c.label, "label", "run", "label in the output")
 	flag.StringVar(&c.webkitRef, "webkit-ref", "", "recorded in the summary")
 	flag.StringVar(&c.pluginSHA, "plugin-sha", "", "recorded in the summary")
+	flag.StringVar(&c.tamper, "tamper-evidence", tamperNone, "audit.tamper_evidence the stack runs with (none or hash_chain); recorded, and checked against the events at the end")
+	flag.StringVar(&c.cpuLimits, "cpu-limits", "", "container CPU limits, recorded in the summary")
 	flag.Parse()
+	if c.tamper != tamperNone && c.tamper != tamperHashChain {
+		log.Fatalf("-tamper-evidence %q is not none or hash_chain", c.tamper)
+	}
 	c.endpoints = strings.Split(base, ",")
 	if strings.Contains(composeStr, "\x1f") {
 		c.compose = strings.Split(composeStr, "\x1f") // load.sh separates the words with US so a path may hold spaces
@@ -223,6 +231,8 @@ func run(ctx context.Context, c *cfg) error {
 	var maxLive, maxConn atomic.Int64
 	go smp.run(bgCtx, c.project, 5*time.Second)
 	go dbSampler(bgCtx, db, &maxLive, &maxConn)
+	audit := &auditMonitor{}
+	go audit.run(bgCtx, db, time.Second)
 	go operator(bgCtx, fx, w)
 	go prober(bgCtx, fx, w)
 	var events []chaosEvent
@@ -244,7 +254,9 @@ func run(ctx context.Context, c *cfg) error {
 	oldStart := countOldAttempts(ctx, db) // before the reset: this scan is not part of the statements the gate reads
 	_, _ = db.Exec(ctx, `SELECT pg_stat_statements_reset()`)
 	dl0, _ := one[int64](ctx, db, `SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`)
+	cpu0, cpuFrom := selfCPU(), time.Now()
 	sleepCtx(ctx, time.Until(measureTo))
+	loadgenCPU := float64(selfCPU()-cpu0) / float64(max(time.Since(cpuFrom), time.Millisecond)) * 100
 	if ctx.Err() != nil {
 		stopBG()
 		stopRunners()
@@ -266,6 +278,7 @@ func run(ctx context.Context, c *cfg) error {
 	logf("drain: settled=%v after %s", drained, fmtDur(time.Since(drainStart)))
 	// Let the runners flush their last reports before they stop.
 	sleepCtx(ctx, 20*time.Second)
+	waitAuditEmpty(ctx, db, c.drain)
 	stopBG()
 	stopRunners()
 	wg.Wait()
@@ -299,6 +312,22 @@ func run(ctx context.Context, c *cfg) error {
 		rep.Deadlocks = dl - dl0
 	}
 	sum := buildSummary(c, w, rep, smp, events, steps, start, measureFrom, measureTo, end, maxConn.Load(), drained, db)
+	samples, sampleErrs := audit.snapshot()
+	sum.Audit = &auditReport{Mode: c.tamper, HostCPUs: runtime.NumCPU(), Limits: c.cpuLimits, LoadgenCPUPct: loadgenCPU,
+		Window: summarizeAudit(samples, measureFrom, measureTo), Statements: auditStatements(rawStmts), SampleErrors: sampleErrs,
+		RefusedWrites: logCount(c.compose, "db", "audit entries queued"), DrainWarnings: logCount(c.compose, "webkit", "plugin audit entries not chained yet")}
+	if len(c.endpoints) > 1 {
+		sum.Audit.DrainWarnings += max(logCount(c.compose, "webkit2", "plugin audit entries not chained yet"), 0)
+	}
+	if proof, e := readChainProof(context.Background(), db); e == nil {
+		sum.Audit.Proof = &proof
+	} else {
+		logf("audit chain proof: %v", e)
+	}
+	auditChecks(sum, sum.Audit)
+	if err := audit.writeCSV(filepath.Join(c.out, "audit-samples.csv")); err != nil {
+		return err
+	}
 	if err := writeOutputs(c, sum, w, smp); err != nil {
 		return err
 	}

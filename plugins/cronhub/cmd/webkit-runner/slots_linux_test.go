@@ -21,8 +21,7 @@ import (
 )
 
 // Slots, long runs and drain (docs/architecture/managed-scripts.md 2.1, 2.2, 3.4; PR R1). The server side is a fake
-// that keeps the wire exactly: with oldServer set it decodes every request strictly into the fields of the previous
-// release, like the real server's DisallowUnknownFields does.
+// that keeps the wire exactly.
 
 const testWait = 10 * time.Second // only bounds a failure: every wait below is for an event
 
@@ -33,7 +32,7 @@ func attemptN(n int) attemptRef {
 }
 
 func offerN(n int) assignment {
-	return assignment{attemptRef: attemptN(n), TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(maxLease)}
+	return assignment{attemptRef: attemptN(n), TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(maxLease), MaxRunSeconds: defaultMaxRunSeconds}
 }
 
 // fakeCentral is the server of the Central protocol.
@@ -49,8 +48,7 @@ type fakeCentral struct {
 	results     []resultReport
 	renewTokens []string
 	renewed     chan struct{} // when set, receives once per renewal
-	oldServer   bool          // decodes bodies strictly into the previous release's fields; no batched route
-	noBatch     bool          // only the batched route is missing
+	noBatch     bool          // the batched route is missing
 	ceiling     *int          // ceiling_remaining_seconds on start and check answers
 	cancel      map[string]bool
 	missing     map[string]bool // attempts answered not_found in a batch
@@ -75,12 +73,6 @@ func (f *fakeCentral) handler() http.HandlerFunc {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		action := filepath.Base(req.URL.Path)
-		reject := func() {
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "status": 422,
-				"errors": []map[string]any{{"pointer": "/profile", "code": "unknown_field"}}})
-		}
 		lease := func() map[string]any {
 			reply := map[string]any{"canceled": false, "expires_at": time.Now().Add(maxLease)}
 			if f.ceiling != nil {
@@ -90,34 +82,10 @@ func (f *fakeCentral) handler() http.HandlerFunc {
 		}
 		switch {
 		case action == "heartbeat":
-			var old struct {
-				binding
-				Tasks        []taskKey `json:"tasks"`
-				Capabilities []string  `json:"capabilities"`
-			}
-			var into any
-			if f.oldServer {
-				into = &old
-			}
-			body := f.strict(req, into)
-			if body == nil {
-				reject()
-				return
-			}
-			f.heartbeats = append(f.heartbeats, body)
+			f.heartbeats = append(f.heartbeats, f.strict(req, nil))
 			w.WriteHeader(http.StatusNoContent)
 		case action == "claim":
-			var old binding
-			var into any
-			if f.oldServer {
-				into = &old
-			}
-			body := f.strict(req, into)
-			if body == nil {
-				reject()
-				return
-			}
-			f.claims = append(f.claims, body)
+			f.claims = append(f.claims, f.strict(req, nil))
 			if len(f.offers) == 0 {
 				w.WriteHeader(http.StatusNoContent)
 				return
@@ -129,7 +97,7 @@ func (f *fakeCentral) handler() http.HandlerFunc {
 			}
 			_ = json.NewEncoder(w).Encode(offer)
 		case action == "check" && strings.HasSuffix(filepath.Dir(req.URL.Path), "/attempts"):
-			if f.oldServer || f.noBatch {
+			if f.noBatch {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
@@ -460,45 +428,8 @@ func TestMaxTasksBoundsClaimsAcrossPools(t *testing.T) {
 	r.wait()
 }
 
-func TestOldServerKeepsOneSlotAndTheOldBodies(t *testing.T) {
-	// The previous release's server rejects profile and held_attempt_ids (unknown fields) and has no batched route.
-	f := &fakeCentral{t: t, oldServer: true, offers: []assignment{offerN(1), offerN(2)}}
-	r, _, gate := slotRunner(t, f, executionConfig{CentralSlots: 4})
-	ctx := t.Context()
-	r.mustCycle(t, ctx)
-	gate.waitStarted(t)
-	if r.api().proto.Load() != protoCapabilities {
-		t.Fatalf("protocol level %d, want capabilities only", r.api().proto.Load())
-	}
-	hb := f.heartbeats[len(f.heartbeats)-1]
-	if _, has := hb["profile"]; has || hb["capabilities"] == nil {
-		t.Fatalf("heartbeat for the old server = %v", hb)
-	}
-	if r.centralSlots() != 1 {
-		t.Fatalf("an old server must get one slot, got %d", r.centralSlots())
-	}
-	// One attempt held: no second claim although central_slots is 4.
-	r.mustCycle(t, ctx)
-	if len(f.claims) != 1 {
-		t.Fatalf("%d claims against an old server with an attempt held", len(f.claims))
-	}
-	// The check is one request per attempt.
-	r.mu.Lock()
-	w := r.active[attemptN(1).AttemptID]
-	r.mu.Unlock()
-	w.setStarted(time.Now().Add(-time.Hour)) // old enough for the 10 s cadence, which an old server never gets
-	r.checkRound(ctx)
-	f.mu.Lock()
-	singles, batches := len(f.singles), len(f.batches)
-	f.mu.Unlock()
-	if singles != 1 || batches != 0 {
-		t.Fatalf("checks: %d single, %d batched", singles, batches)
-	}
-	gate.finish(1, outcome{status: "succeeded"})
-	r.wait()
-}
-
-func TestHeartbeatRefusedForAnotherReasonNeverDemotes(t *testing.T) {
+// A refused heartbeat (503 here) is an error and nothing else: the body of the next one is the same.
+func TestRefusedHeartbeatKeepsTheBody(t *testing.T) {
 	var refuse atomic.Bool
 	refuse.Store(true)
 	var seen []string
@@ -522,8 +453,8 @@ func TestHeartbeatRefusedForAnotherReasonNeverDemotes(t *testing.T) {
 		t.Fatal("a 503 heartbeat succeeded")
 	}
 	refuse.Store(false)
-	if err := client.heartbeat(t.Context(), nil); err != nil || client.proto.Load() != protoRootWithheld {
-		t.Fatalf("a 503 must not demote the protocol: %v level %d", err, client.proto.Load())
+	if err := client.heartbeat(t.Context(), nil); err != nil {
+		t.Fatal(err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -574,7 +505,7 @@ func TestChecksSlowDownOnceARunIsOlderThanTenMinutes(t *testing.T) {
 	count := func(from time.Time, d time.Duration) int {
 		n := 0
 		for at := from; at.Before(from.Add(d)); at = at.Add(checkInterval) {
-			n += len(r.dueChecks(at, true))
+			n += len(r.dueChecks(at))
 		}
 		return n
 	}
@@ -584,31 +515,27 @@ func TestChecksSlowDownOnceARunIsOlderThanTenMinutes(t *testing.T) {
 	if got := count(start.Add(time.Hour), 5*time.Minute); got != 30 {
 		t.Fatalf("an old run is checked every %s: %d checks in 5 minutes", longRunCheckInterval, got)
 	}
-	// A server without the batch keeps the two-second cadence it always had.
-	w.setStarted(start)
-	if got := func() int {
-		n := 0
-		for at := start.Add(time.Hour); at.Before(start.Add(time.Hour + 5*time.Minute)); at = at.Add(checkInterval) {
-			n += len(r.dueChecks(at, false))
-		}
-		return n
-	}(); got != 150 {
-		t.Fatalf("without the batch an old run is checked every %s: %d", checkInterval, got)
-	}
 }
 
-func TestMissingBatchRouteFallsBackToSingleChecks(t *testing.T) {
+// A refused batch (here: no route) says nothing about one attempt: the round checks it on its own, and the next round
+// asks for the batch again.
+func TestMissingBatchRouteFallsBackToSingleChecksForTheRound(t *testing.T) {
 	f := &fakeCentral{t: t, noBatch: true}
 	r, _, _ := slotRunner(t, f, executionConfig{CentralSlots: 2})
 	w := newAttemptWorker(attemptN(1))
-	w.setStarted(time.Now())
+	w.setStarted(time.Now().Add(-time.Hour))
 	r.register(w)
-	r.checkRound(t.Context())
-	f.mu.Lock()
-	singles := len(f.singles)
-	f.mu.Unlock()
-	if !r.api().noBatchCheck.Load() || singles != 1 {
-		t.Fatalf("fallback: noBatch=%v singles=%d", r.api().noBatchCheck.Load(), singles)
+	for round := 1; round <= 2; round++ {
+		w.mu.Lock()
+		w.nextCheck = time.Time{}
+		w.mu.Unlock()
+		r.checkRound(t.Context())
+		f.mu.Lock()
+		singles := len(f.singles)
+		f.mu.Unlock()
+		if singles != round {
+			t.Fatalf("round %d: %d single checks", round, singles)
+		}
 	}
 }
 
@@ -624,8 +551,6 @@ func TestRunLimitIsTheSmallestOfTaskRevisionAndMachineCap(t *testing.T) {
 		{"revision lowest", task{TimeoutSeconds: 7200}, assignment{MaxRunSeconds: 600}, 600 * time.Second},
 		{"catalog lowest", task{TimeoutSeconds: 300}, assignment{MaxRunSeconds: 7200}, 300 * time.Second},
 		{"machine cap lowest", long, assignment{MaxRunSeconds: 21600}, 7200 * time.Second},
-		// A server that sends no revision maximum has the older 1 h ceiling from the claim.
-		{"older server", long, assignment{}, 3600 * time.Second},
 	} {
 		if got := r.runLimit(tc.entry, tc.offer); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
@@ -780,85 +705,18 @@ func TestCredentialRenewalMidRunKeepsTheRunAlive(t *testing.T) {
 	}
 }
 
-func TestRenewStartsTheNewClientAtTheFullLevel(t *testing.T) {
+func TestRenewedClientKeepsTheProfileAndHeartbeatsAtOnce(t *testing.T) {
 	f := newRenewalFixture(t)
-	f.r.client.proto.Store(protoCapabilities)
-	f.r.client.noBatchCheck.Store(true)
 	f.r.config.Execution = executionConfig{CentralSlots: 2}
 	f.r.nextHeartbeat = time.Now().Add(time.Hour)
 	if _, err := f.r.renew(t.Context(), f.first); err != nil {
 		t.Fatal(err)
 	}
-	// A renewal is a moment to notice an upgraded server: the new client starts at the top and heartbeats at once.
-	if f.r.api().proto.Load() != protoRootWithheld || f.r.api().noBatchCheck.Load() || !f.r.nextHeartbeat.IsZero() {
-		t.Fatal("the renewed client did not start over")
+	if !f.r.nextHeartbeat.IsZero() {
+		t.Fatal("the renewed client does not heartbeat at once")
 	}
 	if f.r.api().profile == nil || f.r.api().profile.Slots != 2 {
 		t.Fatal("the renewed client lost the profile")
-	}
-}
-
-func TestSteppedDownRunnerProbesTheFullLevelAgain(t *testing.T) {
-	f := &fakeCentral{t: t, oldServer: true}
-	r, _, _ := slotRunner(t, f, executionConfig{CentralSlots: 2})
-	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	c := r.api()
-	c.clock = func() time.Time { return now }
-	if err := c.heartbeat(t.Context(), nil); err != nil || c.proto.Load() != protoCapabilities {
-		t.Fatalf("step down: %v level %d", err, c.proto.Load())
-	}
-	f.mu.Lock()
-	n := len(f.heartbeats)
-	f.mu.Unlock()
-	// Before the probe is due the heartbeat goes straight to the remembered level.
-	now = now.Add(heartbeatReprobe - time.Second)
-	_ = c.heartbeat(t.Context(), nil)
-	f.mu.Lock()
-	same := len(f.heartbeats) == n+1
-	f.mu.Unlock()
-	if !same {
-		t.Fatal("a heartbeat before the probe was due tried the full level")
-	}
-	// The server is upgraded in place: the next due probe succeeds and the runner is back at the top.
-	f.mu.Lock()
-	f.oldServer = false
-	f.mu.Unlock()
-	now = now.Add(2 * time.Second)
-	if err := c.heartbeat(t.Context(), nil); err != nil || c.proto.Load() != protoRootWithheld {
-		t.Fatalf("probe: %v level %d", err, c.proto.Load())
-	}
-	f.mu.Lock()
-	_, withProfile := f.heartbeats[len(f.heartbeats)-1]["profile"]
-	f.mu.Unlock()
-	if !withProfile {
-		t.Fatal("the probe did not carry the profile")
-	}
-}
-
-func TestOnlyAnUnknownFieldRefusalStepsDown(t *testing.T) {
-	var levels []string
-	var mu sync.Mutex
-	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		var body map[string]any
-		_ = json.NewDecoder(req.Body).Decode(&body)
-		_, hasProfile := body["profile"]
-		levels = append(levels, fmt.Sprint(hasProfile))
-		w.Header().Set("Content-Type", "application/problem+json")
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		// A validation error that is not about an unknown field (for example a bad task reference).
-		_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "errors": []map[string]any{{"pointer": "/tasks/0", "code": "invalid_format"}}})
-	})
-	client.capabilities = []string{slotsCapability}
-	client.profile = &heartbeatProfile{Slots: 1, MaxRunSeconds: 60}
-	if err := client.heartbeat(t.Context(), nil); err == nil || client.proto.Load() != protoRootWithheld {
-		t.Fatalf("a 422 that names no unknown field changed the level: %v %d", err, client.proto.Load())
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(levels) != 1 {
-		t.Fatalf("the heartbeat was repeated %d times", len(levels))
 	}
 }
 
@@ -908,23 +766,6 @@ func TestACorruptRecordIsSetAsideAndRunsContinue(t *testing.T) {
 	r.wait()
 }
 
-func TestLeftoverTempFilesDoNotBlockTheMigration(t *testing.T) {
-	state := &stateStore{dir: t.TempDir()}
-	legacy := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
-	if err := state.write(attemptFile, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(state.dir, attemptsDir), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(state.dir, attemptsDir, ".runner-write-123"), []byte("x"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.migrateLegacyAttempt(); err != nil {
-		t.Fatalf("an interrupted write blocked the migration: %v", err)
-	}
-}
-
 func TestRunnerHoldsStateReadsTheLockTable(t *testing.T) {
 	dir := t.TempDir()
 	if runnerHoldsState(dir) {
@@ -948,38 +789,6 @@ func TestRunnerHoldsStateReadsTheLockTable(t *testing.T) {
 	if runnerHoldsState(dir) {
 		t.Fatal("a released lock was still seen")
 	}
-}
-
-func TestDrainMarkerMustNameTheLockHolder(t *testing.T) {
-	dir := t.TempDir()
-	if drainCapable(dir) {
-		t.Fatal("no marker")
-	}
-	file, err := os.OpenFile(filepath.Join(dir, "runner.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	if err := writeDrainMarker(dir); err != nil {
-		t.Fatal(err)
-	}
-	if drainCapable(dir) {
-		t.Fatal("a marker without a lock holder was accepted")
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
-	}
-	if !drainCapable(dir) {
-		t.Fatal("this process holds the lock and wrote the marker")
-	}
-	// A marker of another PID (a crashed 0.6 runner, then an older runner holding the lock) means nothing.
-	if err := os.WriteFile(filepath.Join(dir, drainMarker), []byte("2147483646\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if drainCapable(dir) {
-		t.Fatal("a marker of another process was accepted")
-	}
-	removeDrainMarker(dir)
 }
 
 func TestParseLockHolderMatchesDeviceInodeAndKind(t *testing.T) {
@@ -1030,7 +839,7 @@ func TestAnActiveAttemptIsNeverSetAsideOrStartedTwice(t *testing.T) {
 
 func TestDrainStopsClaimingWaitsForTheRunAndExitsClean(t *testing.T) {
 	f := &fakeCentral{t: t, offers: []assignment{offerN(1), offerN(2)}}
-	r, state, gate := slotRunner(t, f, executionConfig{CentralSlots: 2})
+	r, _, gate := slotRunner(t, f, executionConfig{CentralSlots: 2})
 	r.config.PollSeconds = 30 // only events move the loop in this test
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -1063,9 +872,6 @@ func TestDrainStopsClaimingWaitsForTheRunAndExitsClean(t *testing.T) {
 	f.mu.Unlock()
 	if reported != 1 {
 		t.Fatalf("%d results reported", reported)
-	}
-	if _, err := os.Stat(filepath.Join(state.dir, attemptsDir)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a clean drain must leave no attempts/ directory: %v", err)
 	}
 }
 
@@ -1112,12 +918,6 @@ func TestDrainWithARecordLeftIsNotDrained(t *testing.T) {
 	if r.drained() {
 		t.Fatal("drained with an unreported attempt")
 	}
-	if err := state.removeEmptyAttemptsDir(); err != nil {
-		t.Fatal(err)
-	}
-	if n := spooled(t, state); n != 1 {
-		t.Fatal("removeEmptyAttemptsDir removed a record")
-	}
 }
 
 func TestDrainCommand(t *testing.T) {
@@ -1135,7 +935,6 @@ func TestDrainCommand(t *testing.T) {
 	deps := drainDeps{
 		now:     time.Now,
 		running: func(string) bool { return alive },
-		capable: func(string) bool { return true },
 		sleep: func(context.Context, time.Duration) error {
 			polls++
 			if polls == 3 {
@@ -1177,24 +976,6 @@ func TestDrainCommand(t *testing.T) {
 	if err := runDrain(t.Context(), dir, true, 5*time.Minute, &out, deps); !errors.Is(err, errDrainPending) || !strings.Contains(out.String(), "timed out") {
 		t.Fatalf("timeout: %v\n%s", err, out.String())
 	}
-	// An older runner (no drain) in flight: nothing is asked of it, the answer is exit status 5.
-	if err := os.WriteFile(record, []byte("{}"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.Remove(filepath.Join(dir, drainFile))
-	old := deps
-	old.capable = func(string) bool { return false }
-	out.Reset()
-	if err := runDrain(t.Context(), dir, true, -1, &out, old); !errors.Is(err, errDrainUnsupported) || !strings.Contains(out.String(), "predates drain") {
-		t.Fatalf("older runner: %v\n%s", err, out.String())
-	}
-	if _, err := os.Stat(filepath.Join(dir, drainFile)); err == nil {
-		t.Fatal("a drain file was created for a runner that cannot drain")
-	}
-	// The probe is allowed against it, and exits 5 (not 4) while attempts are in flight.
-	if err := runDrain(t.Context(), dir, true, 0, &out, old); !errors.Is(err, errDrainUnsupported) {
-		t.Fatalf("probe of an older runner: %v", err)
-	}
 	// A runner that is not running cannot report: waiting would never end.
 	deps.running = func(string) bool { return false }
 	out.Reset()
@@ -1224,7 +1005,6 @@ func TestDrainWaitsForTheProcessToExit(t *testing.T) {
 	polls := 0
 	deps := drainDeps{
 		now:     time.Now,
-		capable: func(string) bool { return true },
 		running: func(string) bool { return polls < 3 },
 		sleep:   func(context.Context, time.Duration) error { polls++; return nil },
 	}
@@ -1243,90 +1023,6 @@ func TestDrainWaitsForTheProcessToExit(t *testing.T) {
 	deps.now = func() time.Time { clock = clock.Add(time.Minute); return clock }
 	if err := runDrain(t.Context(), dir, true, 5*time.Minute, &out, deps); !errors.Is(err, errDrainPending) {
 		t.Fatalf("a process that never exits: %v", err)
-	}
-}
-
-func TestLegacyAttemptRecordMovesIntoAttemptsAndIsResolved(t *testing.T) {
-	f := &fakeCentral{t: t}
-	r, state, _ := slotRunner(t, f, executionConfig{})
-	record := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
-	if err := state.write(attemptFile, &record); err != nil {
-		t.Fatal(err)
-	}
-	original, _ := os.ReadFile(filepath.Join(state.dir, attemptFile))
-	if err := state.migrateLegacyAttempt(); err != nil {
-		t.Fatal(err)
-	}
-	moved, err := os.ReadFile(filepath.Join(state.dir, attemptsDir, attemptN(1).AttemptID+".json"))
-	if err != nil || !bytes.Equal(original, moved) {
-		t.Fatalf("the record must move with the same content: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(state.dir, attemptFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the legacy file is still there")
-	}
-	// It is an attempt without a result and without a worker: recorded as unknown, reported, removed. No task runs.
-	r.runTask = func(context.Context, task, int, []*regexp.Regexp) outcome {
-		t.Error("a task was started")
-		return outcome{}
-	}
-	r.mustCycle(t, t.Context())
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.results) != 1 || f.results[0].Status != "unknown" || spooled(t, state) != 0 {
-		t.Fatalf("results %+v, records %d", f.results, spooled(t, state))
-	}
-}
-
-func TestStartRefusesALegacyRecordBesideNewOnes(t *testing.T) {
-	state := &stateStore{dir: t.TempDir()}
-	legacy := attemptRecord{Offer: offerN(1), StartEventID: attemptN(9).AttemptID}
-	if err := state.write(attemptFile, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	other := attemptRecord{Offer: offerN(2), StartEventID: attemptN(9).AttemptID}
-	if err := state.writeAttempt(&other); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.migrateLegacyAttempt(); err == nil || !strings.Contains(err.Error(), "both") {
-		t.Fatalf("a runner started with both layouts: %v", err)
-	}
-	if _, err := state.readAttempts(testBinding()); err == nil {
-		t.Fatal("records were read from a state that is both old and new")
-	}
-	// An empty attempts/ beside a legacy file is fine (a drained new runner leaves none; an older one never made it).
-	if err := os.Remove(filepath.Join(state.dir, attemptsDir, attemptN(2).AttemptID+".json")); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.migrateLegacyAttempt(); err != nil {
-		t.Fatalf("an empty attempts/ must not block the migration: %v", err)
-	}
-}
-
-func TestCleanDrainLeavesTheStateAnOlderReleaseCanRead(t *testing.T) {
-	// The downgrade rule of the README: only a drained state is safe, because attempts/ is gone and no record is
-	// left in a layout the older runner does not know.
-	f := &fakeCentral{t: t, offers: []assignment{offerN(1)}}
-	r, state, gate := slotRunner(t, f, executionConfig{})
-	r.mustCycle(t, t.Context())
-	gate.waitStarted(t)
-	gate.finish(1, outcome{status: "succeeded"})
-	r.wait()
-	r.mustCycle(t, t.Context()) // reports and clears the record
-	r.beginDrain("test")
-	if !r.drained() {
-		t.Fatal("not drained")
-	}
-	if err := r.finishDrain(); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(state.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if e.Name() == attemptsDir || e.Name() == attemptFile {
-			t.Fatalf("%s left behind by a clean drain", e.Name())
-		}
 	}
 }
 
@@ -1591,11 +1287,11 @@ func TestChecksAreDueEveryTickDespiteWakeupJitter(t *testing.T) {
 	// Wake-up delays after each tick: 30 ms, then 5 ms (sooner), then 40 ms, then 1 ms.
 	for i, delay := range []time.Duration{30 * time.Millisecond, 5 * time.Millisecond, 40 * time.Millisecond, time.Millisecond} {
 		at := tick.Add(time.Duration(i)*checkInterval + delay)
-		if got := len(r.dueChecks(at, true)); got != 1 {
+		if got := len(r.dueChecks(at)); got != 1 {
 			t.Fatalf("tick %d (read at +%s): %d due, want 1", i, delay, got)
 		}
 		// Never twice within one tick.
-		if got := len(r.dueChecks(at.Add(checkInterval/4), true)); got != 0 {
+		if got := len(r.dueChecks(at.Add(checkInterval / 4))); got != 0 {
 			t.Fatalf("tick %d: checked again a quarter tick later", i)
 		}
 	}
@@ -1610,26 +1306,26 @@ func TestOldRunsAreCheckedEveryTenSecondsDespiteWakeupJitter(t *testing.T) {
 	w.setStarted(started)
 	r.register(w)
 	first := started.Add(youngRunAge + time.Minute)
-	if got := len(r.dueChecks(first, true)); got != 1 {
+	if got := len(r.dueChecks(first)); got != 1 {
 		t.Fatalf("first check of an old run: %d due, want 1", got)
 	}
 	// Next check is 10 s after the reading (due from half a tick early); ticks are 2 s apart with a little jitter.
 	jitter := []time.Duration{40 * time.Millisecond, time.Millisecond, 30 * time.Millisecond, 5 * time.Millisecond}
 	for i, d := range jitter {
 		at := first.Add(time.Duration(i+1) * checkInterval).Add(d)
-		if got := len(r.dueChecks(at, true)); got != 0 {
+		if got := len(r.dueChecks(at)); got != 0 {
 			t.Fatalf("read at +%s: an old run was checked before its %s", at.Sub(first), longRunCheckInterval)
 		}
 	}
 	// 10 s after the reading (inside the half-tick slack the schedule allows) it is due, and then not again.
 	at := first.Add(longRunCheckInterval)
-	if got := len(r.dueChecks(at, true)); got != 1 {
+	if got := len(r.dueChecks(at)); got != 1 {
 		t.Fatalf("10 s later: %d due, want 1", got)
 	}
-	if got := len(r.dueChecks(at.Add(checkInterval), true)); got != 0 {
+	if got := len(r.dueChecks(at.Add(checkInterval))); got != 0 {
 		t.Fatal("checked again one tick after a slow check")
 	}
-	if got := len(r.dueChecks(at.Add(longRunCheckInterval-checkInterval/2), true)); got != 1 {
+	if got := len(r.dueChecks(at.Add(longRunCheckInterval - checkInterval/2))); got != 1 {
 		t.Fatalf("a slow check is due 10 s after the previous one (read half a tick early): %d due, want 1", got)
 	}
 }

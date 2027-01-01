@@ -16,24 +16,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// legacyScopeGetSQL is the Get query before the groups_public guard was shared: the NOT EXISTS read the view a second
-// time. It is kept verbatim as the reference for the equivalence check below.
-const legacyScopeGetSQL = `SELECT id,name FROM (SELECT id,name FROM core_api.groups_public WHERE id=$1 UNION ALL ` +
-	`SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE scope_id=$1 ` +
-	`AND NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=$1)) groups LIMIT 1`
-
-const legacyScopeGetRunnersOnlySQL = `SELECT id,name FROM (SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE scope_id=$1) groups LIMIT 1`
-
-// The point of the rewrite: the group lookup (and with it the view's core.plugin_may_read() check) is spelled once.
+// The group lookup is spelled once: the groups_public view runs core.plugin_may_read() on every reference.
 func TestScopeGetSQLReadsGroupsPublicOnce(t *testing.T) {
-	if n := strings.Count(scopeGetSQL(true), "groups_public"); n != 1 {
-		t.Fatalf("groups_public appears %d times in the Get query, want 1:\n%s", n, scopeGetSQL(true))
+	if n := strings.Count(scopeGetSQL, "groups_public"); n != 1 {
+		t.Fatalf("groups_public appears %d times in the Get query, want 1:\n%s", n, scopeGetSQL)
 	}
-	if strings.Contains(scopeGetSQL(false), "groups_public") {
-		t.Fatalf("the runners-only Get query must not read groups_public:\n%s", scopeGetSQL(false))
-	}
-	if n := strings.Count(legacyScopeGetSQL, "groups_public"); n != 2 {
-		t.Fatalf("reference query changed: %d groups_public reads", n)
+	if strings.Contains(scopeGetSQL, "cronhub.runners") || strings.Contains(groupsSQL, "cronhub.runners") {
+		t.Fatal("a scope that only runners know (a deleted group) must not be listed or resolved")
 	}
 }
 
@@ -47,12 +36,12 @@ type scopeFixture struct {
 
 // seedScopes builds, through the real core_api.groups_public view (core.groups), one scope of every kind Get meets:
 //
-//	both       a group that also has runners (the group name wins, in every env row)
+//	both       a group that also has runners (the group name, in every env row)
 //	group      a group without runners
 //	selfnamed  a group whose name is its own id text, with a runner
-//	historic   runners only, no group ever (a phantom scope)
-//	deleted    runners left behind after the group was deleted (answers with the id as name, like historic)
-//	reborn     a deleted group id that was created again afterwards (the group wins again)
+//	historic   runners only, no group ever (a phantom scope): hidden
+//	deleted    runners left behind after the group was deleted: hidden
+//	reborn     a deleted group id that was created again afterwards (the group is live again)
 //	unknown    in neither place
 func seedScopes(t *testing.T, perKind int, seed int64) *scopeFixture {
 	t.Helper()
@@ -108,7 +97,7 @@ func seedScopes(t *testing.T, perKind int, seed int64) *scopeFixture {
 
 		id = uuid.New()
 		runners(id)
-		add("historic", id, id.String())
+		add("historic", id, "")
 
 		id = uuid.New()
 		group(id, fmt.Sprintf("gone-%d-%s", i, id))
@@ -116,7 +105,7 @@ func seedScopes(t *testing.T, perKind int, seed int64) *scopeFixture {
 		if _, err := db.Exec(t.Context(), `DELETE FROM core.groups WHERE id=$1`, id); err != nil {
 			t.Fatal(err)
 		}
-		add("deleted", id, id.String())
+		add("deleted", id, "")
 
 		id = uuid.New()
 		group(id, fmt.Sprintf("tmp-%d-%s", i, id))
@@ -136,17 +125,16 @@ func seedScopes(t *testing.T, perKind int, seed int64) *scopeFixture {
 	return f
 }
 
-func (f *scopeFixture) provider(withGroups bool) *cronhubGroupScopeProvider {
+func (f *scopeFixture) provider() *cronhubGroupScopeProvider {
 	p := &Plugin{}
 	p.deps.DB = f.db
-	p.deps.Capabilities = module.NewCapabilitySet(func(name string) bool { return withGroups && name == module.CapGroupsPublic })
 	return &cronhubGroupScopeProvider{p: p}
 }
 
 // Get against the real core_api.groups_public view pins the tricky scope kinds.
 func TestScopeProviderGetSemanticsOnRealGroupsPublic(t *testing.T) {
 	f := seedScopes(t, 3, 1)
-	s := f.provider(true)
+	s := f.provider()
 	for _, id := range f.ids {
 		info, err := s.Get(t.Context(), id)
 		if f.want[id] == "" {
@@ -159,59 +147,10 @@ func TestScopeProviderGetSemanticsOnRealGroupsPublic(t *testing.T) {
 			t.Fatalf("Get(%s %s) = %+v, %v, want name %q", f.kind[id], id, info, err, f.want[id])
 		}
 	}
-
-	// Without the groups_public capability only the runners answer, with the id as name, group or not.
-	s = f.provider(false)
-	for _, id := range f.ids {
-		info, err := s.Get(t.Context(), id)
-		switch f.kind[id] {
-		case "group", "unknown":
-			if !errors.Is(err, module.ErrNotFound) {
-				t.Fatalf("no capability: Get(%s %s) = %+v, %v, want ErrNotFound", f.kind[id], id, info, err)
-			}
-		default:
-			if err != nil || info.ID != id || info.Name != id.String() {
-				t.Fatalf("no capability: Get(%s %s) = %+v, %v, want the id as name", f.kind[id], id, info, err)
-			}
-		}
-	}
 }
 
-// Old and new SQL answer the same row (or no row) for every id of a seeded set covering every scope kind.
-func TestScopeGetSQLEquivalentToLegacy(t *testing.T) {
-	f := seedScopes(t, 40, 20261225)
-	type row struct {
-		found bool
-		id    uuid.UUID
-		name  string
-	}
-	run := func(sql string, id uuid.UUID) row {
-		var r row
-		err := f.db.QueryRow(t.Context(), sql, id).Scan(&r.id, &r.name)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			t.Fatalf("%s: %v", sql, err)
-		}
-		r.found = err == nil
-		return r
-	}
-	kinds := map[string]int{}
-	for _, id := range f.ids {
-		kinds[f.kind[id]]++
-		if old, nw := run(legacyScopeGetSQL, id), run(scopeGetSQL(true), id); old != nw {
-			t.Fatalf("%s %s: legacy %+v, new %+v", f.kind[id], id, old, nw)
-		}
-		if old, nw := run(legacyScopeGetRunnersOnlySQL, id), run(scopeGetSQL(false), id); old != nw {
-			t.Fatalf("runners only, %s %s: legacy %+v, new %+v", f.kind[id], id, old, nw)
-		}
-	}
-	if len(kinds) != 7 || len(f.ids) != 7*40 {
-		t.Fatalf("seed does not cover every kind: %v", kinds)
-	}
-}
-
-// The view's capability check is in the Get path: a webkit_plugin_* session without a grant reads no groups, so a group
-// id falls through to the runners branch and answers with the id as its name. (The group lookup is the CTE, so this also
-// proves the shared lookup still goes through the view and not around it.)
+// The view's capability check is in the Get path: a webkit_plugin_* session without a grant reads no groups, so no
+// group answers at all, whether it has runners or not (the lookup goes through the view, not around it).
 func TestScopeProviderGetHonoursGroupsPublicCapability(t *testing.T) {
 	f := seedScopes(t, 1, 7)
 	const role = "webkit_plugin_scopetest_nogrant"
@@ -262,14 +201,14 @@ func TestScopeProviderGetHonoursGroupsPublicCapability(t *testing.T) {
 			groupOnly = id
 		}
 	}
-	privileged, ungranted := f.provider(true), f.provider(true)
+	privileged, ungranted := f.provider(), f.provider()
 	ungranted.p.deps.DB = restricted
 
 	if info, err := privileged.Get(ctx, both); err != nil || info.Name != f.want[both] {
 		t.Fatalf("core session: Get(both) = %+v, %v, want the group name %q", info, err, f.want[both])
 	}
-	if info, err := ungranted.Get(ctx, both); err != nil || info.Name != both.String() {
-		t.Fatalf("ungranted plugin role: Get(group with runners) = %+v, %v, want the id %q as name", info, err, both)
+	if info, err := ungranted.Get(ctx, both); !errors.Is(err, module.ErrNotFound) {
+		t.Fatalf("ungranted plugin role: Get(group with runners) = %+v, %v, want ErrNotFound", info, err)
 	}
 	if _, err := ungranted.Get(ctx, groupOnly); !errors.Is(err, module.ErrNotFound) {
 		t.Fatalf("ungranted plugin role: Get(group without runners) = %v, want ErrNotFound", err)

@@ -14,6 +14,8 @@ itself: the numbers are lab numbers from [report-2026-12-25-rerun4.md](../load/r
 [report-2026-12-25-recheck-c20e969.md](../load/report-2026-12-25-recheck-c20e969.md) and gates from
 [thresholds.md](../load/thresholds.md).
 
+**On call?** Start with the one-page [on-call guide](oncall.md).
+
 Sources: [plugin README](../../README.md) · [runner README](../../cmd/webkit-runner/README.md) ·
 [managed-scripts.md](../architecture/managed-scripts.md) · [runner-privilege.md](../architecture/runner-privilege.md) ·
 [local-mode.md](../architecture/local-mode.md) · [CH12-incidents.md](../architecture/CH12-incidents.md) ·
@@ -90,8 +92,8 @@ are for reference only.
 
 - Webkit core: the commit pinned in `go.mod` after G2. Machine authorization needs `machine_tx` (Webkit PR #89), already in
   the pinned lineage ([README](../../README.md) "Current limitations").
-- Server first, runners after, in every upgrade: the runner protocol is additive and a runner steps down by itself against an
-  older server ([runner README](../../cmd/webkit-runner/README.md) "Upgrade notes"). **Upgrade every replica** of the server
+- Server first, runners after, in every upgrade: the runner always sends the full heartbeat and never steps down; a refused heartbeat is logged and
+  retried ([runner README](../../cmd/webkit-runner/README.md) "Upgrade notes"). **Upgrade every replica** of the server
   before any runner or any new feature (several README upgrade notes depend on it).
 - The Webkit server runs **2 replicas** (owner decision 2026-12-25), because HA (H1-H4) was proven only with 2 replicas at 300
   hosts (rerun4, `ha300`). One replica was not measured and is not used in the pilot.
@@ -224,7 +226,7 @@ Also stop adding hosts and open the section 7 playbooks if any of: D5 > 0 or D6 
 99.5 % over a wave; any C1-C6 breach.
 
 **Taking hosts out of a wave:** never stop the service (that turns runs in flight into `unknown`). Drain the host (6.3), then
-disable its binding (6.5). Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, even though the UI dialog currently says otherwise (a product fix is tracked). Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5). Neither deletes data.
+disable its binding (6.5). Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, as the confirmation dialog in the UI also says. Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5). Neither deletes data.
 
 ### 3.3 Expected R3 per wave (estimate, not a measurement)
 
@@ -276,7 +278,9 @@ organisation's existing configuration-management tool. Files and what the runner
 | `/etc/webkit-runner/deny-scripts`, `/etc/webkit-runner/deny-root` | **any content, owner or mode** (a file that cannot be checked counts as present); manage them as present or absent files in the tool |
 | the enrollment token file, for example `/run/webkit-runner.enrollment` | root-only; never managed by the tool; deleted after enrollment |
 
-The deb or rpm packaging is not described in the runner README except the `postinst`; the manual steps below are the README's. On
+A deb and an rpm can be built but are neither signed nor published
+([runner README](../../cmd/webkit-runner/README.md) "Packages", which also lists what was not tested); the manual steps below are the README's
+install by hand. On
 RHEL, Rocky and Alma `sudo` has no `/usr/local/bin` in its `secure_path`, so every command below uses the full path
 `/usr/local/bin/webkit-runner`.
 
@@ -287,16 +291,20 @@ RHEL, Rocky and Alma `sudo` has no `/usr/local/bin` in its `secure_path`, so eve
    `/etc/systemd/system/webkit-runner.service`, and `/etc/webkit-runner/runner.json`, all root-owned and protected, with
    their parent directories. Build: `CGO_ENABLED=0 go build -trimpath -o /tmp/webkit-runner ./cmd/webkit-runner` from the
    plugin directory ([runner README](../../cmd/webkit-runner/README.md) "Build and configure"). Create the state directory:
-   `sudo install -d -m 0700 /var/lib/webkit-runner`.
-3. **Binding and token.** In CronHub, bind a runner name and environment to a dedicated Webkit service account; the response
+   `sudo install -d -m 0700 /var/lib/webkit-runner`. On Debian and Ubuntu also add the `needrestart` rule (6.3).
+3. **Registration and token.** In CronHub, register the runner by name and environment (you need `cronhub:manage` on the workspace; no service account or role is involved); the response
    holds a short-lived one-time enrollment token. Put the token in a root-only file (or standard input), never in
    arguments.
 4. **Enroll and start.**
    ```sh
-   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl daemon-reload
+   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner setup --catalog-launcher --config /etc/webkit-runner/runner.json
+   sudo /usr/local/bin/webkit-runner enroll --token-file /run/webkit-runner.enrollment
    sudo systemctl enable --now webkit-runner.service
    ```
+   With catalog entries outside a container the first `setup` exits 9 (expected) and the second command is required:
+   without it the runner refuses to start (exit status 8). Otherwise `setup` exits 0; skip the second command.
    Remove the token file afterwards.
 5. **Verify.** The runner shows `online` in the Runners list within a heartbeat (15 s); its capabilities and profile are on
    the runner record. Run the harmless `report.health` smoke job (catalog `report-v1`, installed root-owned `0755` at
@@ -330,18 +338,24 @@ root-owned trees (`/etc`, `/usr`, `/var`, `/run`, `/tmp`, `/var/tmp`, `/home`, .
 root-owned all the way up. Groups that come only from LDAP or SSSD are **not seen**: check them by hand
 ([runner README](../../cmd/webkit-runner/README.md) "Opt in").
 
-### 4.4 Launcher: only where scripts or root are opted in
+### 4.4 Launcher: catalog entries, scripts or root
 
-- Catalog-only hosts: no launcher. `setup` installs nothing without an opt-in.
-- Hosts with `managed_scripts` or `allow_root`. On a host that is **not yet running**, `setup` then `systemctl start`. On a host
-  where the runner **is running**, never use a bare restart (it turns runs in flight into `unknown`); either nothing is in
-  flight, or drain:
+- Hosts with no catalog entries, no opt-in and `catalog_exec` not `launcher`: no launcher.
+- Hosts with catalog entries, `managed_scripts` or `allow_root`. Never use a bare restart on a
+  host where the runner **is running** (it turns runs in flight into `unknown`): either nothing is in flight, or drain. On
+  a host that is **not yet running**, run the same commands without the `drain` line:
   ```sh
   sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json
   sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json
+  sudo systemctl try-restart cronhub-task-launcher.service
+  sudo /usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json
   sudo systemctl start webkit-runner
   ```
-  `setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file opts in, and removes
+  With catalog entries on a host that is not a container and has not switched yet, the first `setup` **exits 9**
+  (expected): the `setup --catalog-launcher` line then makes the switch, and without it the runner fails to start (exit
+  status 8). Skip that line when the first `setup` exits 0: a container, no catalog entries (scripts or root only), or a
+  host already switched.
+  `setup` installs and enables `cronhub-task-launcher.socket` (and its service) only when the file needs it, and removes
   them when it no longer does; it also loads and validates the file (an invalid file fails here, before the runner is started).
   Run it again after every change of those settings and after every runner upgrade (it picks up new unit lines).
 - Non-root task units **hide D-Bus**: scripts and catalog tasks cannot use `systemctl`, `busctl`, `loginctl` or any bus
@@ -368,9 +382,11 @@ switch does not contain a root script already running; for up to 2 s it has full
   Until the launcher runs the new binary the center sends no limited revision to that runner.
 - On **cgroup v1 or hybrid** (Rocky/RHEL 8, Ubuntu 20.04) swap is **not bounded** (VM lab: 300 MiB survived a 64M limit with
   swap on). To make a limit hard, disable swap on that host or set a lower cap. The runner does not report this to the center.
-- **Catalog tasks are not task units yet.** They still run inside `webkit-runner.service` and are bound by its `MemoryMax=256M`
-  and `TasksMax=64` (or the drop-in `catalog-concurrency.conf`), **not** by the 80 % default, until the runner-privilege ADR's
-  catalog-through-launcher phases land. The 80 % default, swap policy and per-job `memory_max` apply to managed scripts and root tasks.
+- **Catalog tasks are task units on a host that uses the launcher for them** (`catalog_exec: "launcher"`, or switched by
+  `setup --catalog-launcher`, 4.4): each runs in its own `cronhub-task-<uuid>.service` with the same machine cap (the 80 %
+  default or `execution.limits`) and swap policy as scripts. Only where the runner still runs them itself (`in_process`,
+  for example a container runner) are they inside `webkit-runner.service`, bound by its `MemoryMax=256M` and `TasksMax=64`
+  (or the drop-in `catalog-concurrency.conf`). A per-job `memory_max` applies to script revisions only.
 - Several concurrent tasks are each capped at 80 %, not their sum. `execution.max_tasks` and the per-job limit are the controls.
 
 ### 4.7 Keeping Local mode off (pilot is Central only)
@@ -390,7 +406,7 @@ Per [runner README](../../cmd/webkit-runner/README.md) "Local (offline) schedule
 
 | Watch | Source | Healthy | Act when |
 |---|---|---|---|
-| **R3** DB CPU | DB host CPU monitoring: 10-minute mean of all postgres processes as % of one core (P2) | up to 60 % through wave 3; **73-79 % expected at 300**; see 3.3 per wave | above 79 %: investigate, add no hosts; **85 %: stop the rollout immediately** (7, playbook 6) |
+| **R3** DB CPU | DB host CPU monitoring: 10-minute mean of all postgres processes as % of one core (P2) | up to 60 % through wave 3; **73-79 % expected at 300**; see 3.3 per wave | above 79 %: investigate, add no hosts; **85 %: stop the rollout immediately** (section 7, playbook 6) |
 | **D2** in-minute claim | Appendix A queries Q1 (share claimed in the minute) and Q2 (`core.jobs` start lag of `cronhub.dispatch`) | >= 99.5 % | below 99.5 %: playbook 1 (outside the HA drill; during the drill H6 applies ([thresholds.md](../load/thresholds.md) §6)) |
 | **D5** 5xx | Webkit access log; rerun4 reports 503 `plugin_unavailable` with `reason=concurrency` (cap 64 in flight) | 0 | any in normal or burst: playbook 6 |
 | **D6** 401/403, UI 503 | same | 0 | any |
@@ -410,11 +426,11 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
 |---|---|---|---|
 | `tick_missed` | warning | a `missed` attempt in 24 h after the last success: late dispatch, skew, a stopped runner | 1 |
 | `attempt_unknown` | critical | an attempt lost its lease or the runner restarted; the runner is **blocked** until reconcile | 3 |
-| `runner_launcher_unavailable` | warning | a runner reports `launcher: false` and is a target of an active script or root revision | 4 |
+| `runner_launcher_unavailable` | warning | the launcher does not answer on a runner that is a target of an active script or root revision, or, with the launcher model, of a catalog revision | 4 |
 | `runner_root_withheld` | warning | a runner offers no root work (deny-root, refused root directory, root memory cap unknown) while an active root job targets it; the cause is in the incident | 4b |
 | `root_new_digest` | critical | first root start of new code, new arguments, or code switched to root; **always notified**, not coalesced | 5 |
 | `attempt_failed` | critical | `failed` or `timed_out` after the last success | job owner |
-| `runner_offline` | warning | enabled runner not seen for 5 min | 7, other quick references |
+| `runner_offline` | warning | enabled runner not seen for 5 min | section 7, "Other quick references" |
 | `runner_reenroll_required` | warning | binding revoked while an active job targets it | 6.5 |
 
 ### 5.3 Where to look
@@ -436,8 +452,8 @@ page. Notification is one message per (scope, kind), at most every 15 minutes, t
   state repaired), `not_readable` (a script fetch refused, with `actor` and `target_id`). The Webkit host's own 503
   `plugin_unavailable` with `reason=concurrency` or the rate ceiling is logged by the host, not the plugin.
 - **Runner exit codes:** 3 re-enrollment required, 6 the bus came back into the runner's namespace (systemd restarts it),
-  7 the unit does not hide the bus (not restarted, fix the unit), 1 credential expired before renewal; `drain --wait
-  --timeout`: 4 attempts remain, 5 attempts in a pre-0.6 runner.
+  7 the unit does not hide the bus (not restarted, fix the unit), 8 the in-process catalog model is refused (not restarted, make the switch of 4.4), 1 credential expired before renewal; `drain --wait
+  --timeout`: 4 attempts remain.
 
 ## 6. Operations
 
@@ -479,12 +495,31 @@ sudo systemctl start webkit-runner
 ```
 
 `drain` creates `<state_dir>/drain`; `drain --wait --timeout 5m` exits 4 if attempts remain; `drain --wait --timeout 0` only
-reports (0 nothing in flight, 4 can drain, 5 pre-0.6 runner: never send `SIGUSR1` to it). **After `--timeout` expires with exit 4
+reports (0 nothing in flight, 4 can drain). **After `--timeout` expires with exit 4
 the drain stays requested**: the runner claims nothing, so its Central ticks become `missed`, and it exits 0 and stays stopped
 once it is empty. The only ways out are to let it finish and then `systemctl start webkit-runner`, or to restart it, which loses
 the runs in flight (`unknown`). Local ticks during a drain are `skipped_overlap`. While a runner is stopped, Central attempts for
 it become `missed` at their deadlines. The package `postinst` restarts the runner only if the probe reports nothing in flight,
 otherwise it prints the drain commands.
+
+**`needrestart` (Debian, Ubuntu)** restarts a service whose binary was replaced after apt transactions, attempts in flight
+or not. The deb and rpm ship a rule that keeps it off `webkit-runner.service` and off the task units
+`cronhub-task-<uuid>.service` (their main process is `webkit-runner task-exec`, so a restart kills the running task);
+**hosts installed by hand do not have it**. Add it there, through the configuration-management tool, before replacing the
+binary:
+
+```sh
+sudo install -d /etc/needrestart/conf.d
+sudo tee /etc/needrestart/conf.d/webkit-runner.conf >/dev/null <<'EOF'
+$nrconf{override_rc}{qr(^webkit-runner\.service$)} = 0;
+$nrconf{override_rc}{qr(^cronhub-task-[0-9a-f]{8}-)} = 0;
+EOF
+```
+
+The file must hold exactly these two lines (no header added by the configuration-management tool): the deb ships the same
+file, and if the existing one differs by a byte, a noninteractive first install fails at the conffile question and leaves
+the package unconfigured. Otherwise install with `-o Dpkg::Options::=--force-confold` (your file is kept and must contain
+both lines). To recover: `sudo dpkg --force-confold --configure -a`.
 
 ### 6.4 Revoke a script version
 
@@ -503,7 +538,7 @@ When the runner exits 3 (`reenroll_required`), or credentials were revoked or a 
 stop the service, an administrator re-enrolls the binding to get a fresh token, run `webkit-runner enroll --token-file ...`
 again, start the service. Keep the state directory and its attempt records. Re-enrollment ends the attempts in flight
 (`unknown`) and clears the stored capabilities and profile until the new heartbeat. **The UI offers Re-enroll only on a disabled or revoked runner.** For a healthy runner that must re-enroll (for example exit 3 after a lost renewal): stop the service, **Disable** it, then **Re-enroll**. The unit does not restart a runner that
-exited 3 or 7 (`RestartPreventExitStatus=3 7`).
+exited 3, 7 or 8 (`RestartPreventExitStatus=3 7 8`).
 
 **In the UI** (`cronhub:manage`, elevated session): open **Runners**, find the runner, open its row actions and choose
 **Re-enroll**, **Disable** or **Revoke**, write the reason and confirm.
@@ -516,7 +551,7 @@ exited 3 or 7 (`RestartPreventExitStatus=3 7`).
 For reference only (browser session required, API tokens refused): `POST /api/v1/cronhub/runners/{id}/reenroll|disable|revoke?scope_id=...`
 with `Idempotency-Key`, `If-Match "v<runner version>"` and body `{"reason": "..."}`.
 
-Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, even though the UI dialog currently says otherwise (a product fix is tracked). Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5).
+Disable revokes the runner's credential immediately: from then on the server refuses every request from that runner. CronHub does not cancel running attempts at that moment, but the runner can no longer renew their leases. Within one lease (about 2 minutes) it kills each running task, and the attempt ends `unknown` and must be reconciled. Disable therefore interrupts running work, as the confirmation dialog in the UI also says. Always drain the host first (6.3) and disable only a stopped, drained runner. Bringing it back needs Re-enroll (6.5).
 
 ### 6.6 Upgrade order
 
@@ -535,7 +570,9 @@ does not know breaks all four.
    new binary and unit; `sudo systemctl daemon-reload`. The package `postinst` runs `systemctl try-restart cronhub-task-launcher.service`
    (no drain; task units outlive it; a start racing the restart may end `failed` or `launcher_unavailable`); on a manual install run it
    yourself. On hosts with the launcher run `sudo /usr/local/bin/webkit-runner setup --config /etc/webkit-runner/runner.json` (it
-   validates the file and reloads systemd; it restarts the launcher only when unit files changed, so the `try-restart` above covers the rest). Then `sudo systemctl start webkit-runner`.
+   validates the file and reloads systemd; it restarts the launcher only when unit files changed, so the `try-restart` above covers the rest). If `setup` exits 9 (catalog entries on a host that has not switched), run
+   `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --no-restart --config /etc/webkit-runner/runner.json` (4.4).
+   Then `sudo systemctl start webkit-runner`.
 6. **Only after both the runner and the launcher on that host run the new binary**, add new `runner.json` members (for example
    `execution.limits.*.memory_max`), run `setup` (validation), and apply them through a drain and start, never a bare restart.
 7. Check the runner's advertised capabilities (`memory_max/1` appears only after the launcher confirmed it).
@@ -546,14 +583,13 @@ The order is unconditional. Stop when the problem is gone. For an urgent script 
 file(s) (4.5): they act within 2 seconds and need no change to `runner.json`.
 
 1. **Revert `runner.json` to the schema of the target version.** A newer member (for example `limits.*.memory_max` before the
-   memory policy, or the whole `execution` block, which 0.5.x does not know: it was introduced in 0.6.0 by commit `b99740f`) makes `run`, `drain`, `setup` and the launcher fail. When removing
+   memory policy) makes `run`, `drain`, `setup` and the launcher fail. When removing
    `allow_root`, **also remove every `tasks[]` entry with `uid` 0**: such an entry without `allow_root` makes the file invalid
    (`uid 0 needs execution.allow_root`) and the runner refuses to start. Also remove `managed_scripts` and the root accounts if
    they are not wanted. The launcher sees an `allow_root` removal at once; the runner only after a restart.
 2. **`sudo /usr/local/bin/webkit-runner drain --wait --config /etc/webkit-runner/runner.json`** (never a bare restart). Confirm
-   `drain --wait --timeout 0` exits 0 and `<state_dir>/attempts/` is gone. An older runner cannot read the `attempts/` directory or
-   the new Local state file: **downgrade only from a drained state**. A runner that finds both `attempt.json` and a non-empty
-   `attempts/` refuses to start.
+   `drain --wait --timeout 0` exits 0 (nothing in flight: `<state_dir>/attempts/` holds no `*.json` records; the directory itself stays).
+   **Downgrade only from a drained state**.
 3. **On a host that the Phase 2 flip switched** (the drop-in `/etc/systemd/system/webkit-runner.service.d/10-catalog-launcher.conf` exists), run
    `sudo /usr/local/bin/webkit-runner setup --catalog-launcher --undo --no-restart` with the binary that is **still installed**, before
    replacing it. Without this step an older binary under the empty-bounding-set drop-in fails every in-process catalog start with
@@ -565,10 +601,8 @@ file(s) (4.5): they act within 2 seconds and need no change to `runner.json`.
    and removes the launcher units when no opt-in remains; the host is drained, so nothing is running). If `setup` reports an
    invalid file, fix it before step 5.
 5. **`sudo systemctl start webkit-runner`.**
-6. **Approval / plugin.** Rolling the plugin back needs **another super admin approval** (hash change). App rollback to 0.5.x is
-   safe **only while no script revision exists**: `SELECT count(*) FROM cronhub.job_revisions WHERE task_kind = 'script';`
-   must be `0`; otherwise roll forward. The migrations' Down sections are not for production. Behavioural effects of 0.5 are
-   listed in the README upgrade notes (a `queue` or `parallel` job behaves as `skip`; a run above 1 h ends `unknown`).
+6. **Approval / plugin.** Rolling the plugin back needs **another super admin approval** (hash change). The migrations' Down sections are for
+   fresh databases and tests, not for production rollback.
    The rollback drill (B1-B3) was **not run**.
 
 ## 7. Incident response playbooks (top 6)
@@ -604,7 +638,8 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 ### Playbook 4. `runner_launcher_unavailable`
 
 - **Meaning:** the runner advertises `launcher: false`, withdraws `managed_script/1` and root, reports Local script and root
-  ticks `policy_denied` with reason `launcher_unavailable`, and probes again every 30 s. **Catalog tasks are not affected.**
+  ticks `policy_denied` with reason `launcher_unavailable`, and probes again every 30 s. **On a host switched to the launcher
+  (the default for this release) catalog tasks are withheld too**; only a host still on `in_process` keeps running them.
 - **Check:** `systemctl status cronhub-task-launcher.socket cronhub-task-launcher.service`; socket present; the launcher binary
   version (it keeps the old binary until restarted); an account or path check failing (log line); a missing `/run/dbus`.
 - **Act:** `systemctl restart cronhub-task-launcher.service` (no drain needed; running task units are separate), or
@@ -630,8 +665,7 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
   example the `allow_root` opt-in was removed from `runner.json`). Offer root again, or archive or retarget the root script jobs and the
   incident resolves itself. A runner that also left the `managed_scripts` opt-in reports no `root` at all and raises nothing,
   even while root script jobs still target it: check those runners in the runner list instead.
-- **Cause `not_reported`:** the runner is older than `root_withheld/1` and says only `root: false`; read its journal for the
-  cause, or upgrade it. A launcher that is down is playbook 4 instead.
+- **Launcher down** is playbook 4 instead.
 - **Resolves** by itself at the next pass after the heartbeat that offers root again.
 
 ### Playbook 5. `root_new_digest` (critical)
@@ -673,7 +707,7 @@ Always: note the time, the kind and the subject in the incident, acknowledge it 
 | **T25** | The runner still holds `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL` (a uid 0 process). A process that can see the bus reaches it through `/proc/<pid>/root` when its capabilities are a subset of the runner's; this includes ordinary non-root processes of any account. Other services and user sessions on a host do not hide the bus. Definitive fix: the **accepted ADR [runner-privilege.md](../architecture/runner-privilege.md)** (a runner without setuid capabilities), **still in progress**. Until then: give root services one capability outside the set (for example `CAP_WAKE_ALARM`) and `InaccessiblePaths=/run/dbus` where the bus is not needed. The internal host permission review finding (uid-0 runner with `CAP_SETUID`/`CAP_SETGID` reaching the bus via `/proc/<pid>/root`) is this threat |
 | **T26** | PID reuse: on kernels below 6.5 (every supported host except Ubuntu 24.04) the peer check reads the cgroup twice instead of using `SO_PEERPIDFD`; the double read narrows the window but does not close it. VM lab V6: with the launcher stalled, a reused PID that stayed inside the runner's cgroup made the launcher accept a foreign peer **16/16 on Ubuntu 20.04 and 11/11 on Rocky 8**. Needs a foreign uid 0 process and a process of the runner's unit that can fork until it gets the freed PID |
 | cgroup v1 swap | On cgroup v1 or hybrid (RHEL/Rocky/Alma 8 default, Ubuntu 20.04 default) swap is not bounded by the task memory limit (4.6) |
-| Root catalog tasks | Visible to the server only as far as the runner reports them (`tasks[].root`, `catalog_root/1`): badge, audit and `root_new_digest` rest on the machine's own claim, a runner too old to report is shown as unreported, and a changed executable under the same task version raises `root_new_digest` only for a runner that reports executable digests (`catalog_digest/1`), and a Local root run is judged from the report's `run_as` only for a runner with `local_run_as/1`. Upgrade order: **the server first, then the runner fleet** (a runner that digests against a server without the silent baseline opens one `root_new_digest` per root entry at its first root start). The machine's catalog and `allow_root` stay the control (T13, [managed-scripts.md](../architecture/managed-scripts.md) 4.3 "Root catalog entries"). |
+| Root catalog tasks | Visible to the server only as far as the runner reports them (`tasks[].root`, `catalog_root/1`): badge, audit and `root_new_digest` rest on the machine's own claim, a runner that cannot report is refused at the heartbeat (`runner_protocol_too_old`) and has nothing stored, and a changed executable under the same task version raises `root_new_digest` from the executable digest every accepted runner reports (`catalog_digest/1`), and a Local root run is judged from the report's `run_as` (`local_run_as/1`, required next to `local_schedule/1`). Upgrade order: **the server first, then the runner fleet** (a runner that digests against a server without the silent baseline opens one `root_new_digest` per root entry at its first root start). The machine's catalog and `allow_root` stay the control (T13, [managed-scripts.md](../architecture/managed-scripts.md) 4.3 "Root catalog entries"). |
 | T1 | A holder of `cronhub:approve` and `cronhub:publish` can self-approve and publish a root script to opted-in machines; no real-time alert on the approval itself, the first signal is `root_new_digest` at the first root start. A workspace can require a second person (setting `self_approval`, off by default: `allowed`) |
 | T3, T4 | Arbitrary-SQL attacker or a TLS terminator trusted on both sides can forge a script: accepted for the pilot (D8) |
 | T14 | An offline Local runner keeps running a revoked version until its window ends |

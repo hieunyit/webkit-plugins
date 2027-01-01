@@ -35,7 +35,7 @@ func TestRunnerExecutesCatalogTaskAndReplaysOnlyResult(t *testing.T) {
 	offer := assignment{
 		attemptRef: testAttempt(b),
 		TaskID:     "report.test", TaskVersion: "1.0.0", PolicyID: "report.test.policy", PolicyVersion: "1.1.0",
-		ExpiresAt: time.Now().Add(30 * time.Second),
+		ExpiresAt: time.Now().Add(30 * time.Second), MaxRunSeconds: defaultMaxRunSeconds,
 	}
 	token := "wkmt_" + strings.Repeat("A", 43)
 	var mu sync.Mutex
@@ -170,8 +170,8 @@ func TestRecoveryReportsUnknownWithoutStartingTask(t *testing.T) {
 	b := testBinding()
 	state := &stateStore{dir: t.TempDir()}
 	offer := assignment{attemptRef: testAttempt(b), TaskID: "report.test", TaskVersion: "1",
-		PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(-time.Second)}
-	if err := state.write(attemptFile, &attemptRecord{Offer: offer, StartEventID: testAttempt(b).AttemptID}); err != nil {
+		PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(-time.Second), MaxRunSeconds: defaultMaxRunSeconds}
+	if err := state.writeAttempt(&attemptRecord{Offer: offer, StartEventID: testAttempt(b).AttemptID}); err != nil {
 		t.Fatal(err)
 	}
 	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
@@ -213,7 +213,7 @@ func TestRunnerRejectsCrossScopeAndRedirect(t *testing.T) {
 			return
 		}
 		offer := assignment{attemptRef: testAttempt(b), TaskID: "report.test", TaskVersion: "1",
-			PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)}
+			PolicyID: "report.policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds}
 		offer.ScopeID = "10000000-0000-4000-8000-000000000009"
 		_ = json.NewEncoder(w).Encode(offer)
 	})
@@ -457,11 +457,11 @@ func TestPermanentlyRejectedResultIsRetiredAndClaimingContinues(t *testing.T) {
 		b := testBinding()
 		ref := testAttempt(b)
 		record := attemptRecord{
-			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)},
+			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds},
 			StartEventID: "10000000-0000-4000-8000-0000000000aa",
 		}
 		record.Result = &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"}
-		if err := state.write(attemptFile, record); err != nil {
+		if err := state.writeAttempt(&record); err != nil {
 			t.Fatal(err)
 		}
 		var claims atomic.Int32
@@ -504,11 +504,11 @@ func TestRetryableReportFailuresKeepTheSpool(t *testing.T) {
 		state := &stateStore{dir: t.TempDir()}
 		ref := testAttempt(testBinding())
 		record := attemptRecord{
-			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute)},
+			Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds},
 			StartEventID: "10000000-0000-4000-8000-0000000000aa",
 			Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "succeeded"},
 		}
-		if err := state.write(attemptFile, record); err != nil {
+		if err := state.writeAttempt(&record); err != nil {
 			t.Fatal(err)
 		}
 		client := testHTTPS(t, func(w http.ResponseWriter, r *http.Request) {
@@ -578,11 +578,11 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 	ref := testAttempt(testBinding())
 	expires := time.Date(2026, 12, 1, 0, 1, 0, 0, time.UTC)
 	record := attemptRecord{
-		Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: expires},
+		Offer:        assignment{attemptRef: ref, TaskID: "t", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1", ExpiresAt: expires, MaxRunSeconds: defaultMaxRunSeconds},
 		StartEventID: "10000000-0000-4000-8000-0000000000aa",
 		Result:       &resultReport{attemptRef: ref, EventID: "10000000-0000-4000-8000-0000000000bb", Status: "unknown"},
 	}
-	if err := state.write(attemptFile, record); err != nil {
+	if err := state.writeAttempt(&record); err != nil {
 		t.Fatal(err)
 	}
 	var reports atomic.Int32
@@ -629,7 +629,7 @@ func TestUnknownReportRefusedBeforeLeaseExpiryIsKeptThenRetired(t *testing.T) {
 
 	// The wait is bounded: a 409 that persists beyond the grace is retired as before.
 	accept.Store(false)
-	if err := state.write(attemptFile, record); err != nil {
+	if err := state.writeAttempt(&record); err != nil {
 		t.Fatal(err)
 	}
 	clock = expires.Add(unknownRetryGrace)
