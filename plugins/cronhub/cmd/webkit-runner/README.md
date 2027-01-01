@@ -298,6 +298,8 @@ The installer is POSIX `sh` and needs root, systemd, `/run/dbus`, curl or wget, 
   `/etc/webkit-runner/fresh-install` marker while the package installs, and the installer removes it at the end. After
   the first start the installer checks that a Phase 3 runner really runs as the `webkit-runner` user with no capability,
   and stops it otherwise.
+* If the package install itself fails, a retry is no longer a fresh host (the package or the configuration directory
+  may exist), so it takes one privilege phase per release instead of going straight to the final phase.
 * A re-run on a host that holds a credential for the same runner exits 0 and does not use the token. A host that is
   configured for another runner, workspace or environment is refused, and the refusal prints the reset steps.
 * `--reenroll` (the Re-enroll command) probes `drain --wait --timeout 0`, warns when attempts are in flight (their runs end

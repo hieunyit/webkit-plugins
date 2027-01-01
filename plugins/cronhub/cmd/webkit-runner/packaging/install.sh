@@ -40,6 +40,7 @@ libexec=/usr/local/libexec/cronhub
 smoke_src=/usr/share/doc/webkit-runner/examples/report-v1
 failed_marker=/run/webkit-runner-postinst.failed
 proc_root=/proc
+tmpbase=/tmp
 unit=webkit-runner.service
 runner_user=webkit-runner
 
@@ -150,7 +151,7 @@ preflight() {
 	rocky:8 | rocky:8.* | rocky:9 | rocky:9.*) family=rpm ;;
 	*) die "$distro is not a supported distribution (ubuntu 20.04/22.04/24.04, debian 11/12, rocky 8/9); refused" ;;
 	esac
-	for tool in systemctl sha256sum base64 sed grep tr mktemp; do
+	for tool in systemctl sha256sum base64 sed grep tr mktemp find; do
 		command -v "$tool" >/dev/null 2>&1 || die "$tool is required but not installed"
 	done
 	if command -v curl >/dev/null 2>&1; then
@@ -171,6 +172,17 @@ preflight() {
 	fi
 	want_version=${version}-1
 	installed_version=$(pkg_version)
+	if [ -n "$installed_version" ] && [ "$installed_version" != "$want_version" ] && installed_is_newer; then
+		die "webkit-runner $installed_version is installed, which is newer than the $want_version this server serves; refused (upgrade the server, or remove the package first)"
+	fi
+}
+
+installed_is_newer() {
+	if [ "$family" = deb ]; then
+		dpkg --compare-versions "$installed_version" gt "$want_version" </dev/null
+	else
+		[ "$(printf '%s\n%s\n' "$installed_version" "$want_version" | sort -V | sed -n '$p')" = "$installed_version" ]
+	fi
 }
 
 # pkg_version prints the installed version-release of webkit-runner, nothing when it is not installed.
@@ -201,22 +213,22 @@ cleanup() {
 fetch() {
 	if [ "$dl" = curl ]; then
 		if [ -n "$cacert" ]; then
-			curl -fsSL --proto '=https' --proto-redir '=https' --cacert "$cacert" -o "$2" "$1" </dev/null
+			curl -q -fsSL --proto '=https' --proto-redir '=https' --cacert "$cacert" -o "$2" "$1" </dev/null
 		else
-			curl -fsSL --proto '=https' --proto-redir '=https' -o "$2" "$1" </dev/null
+			curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$2" "$1" </dev/null
 		fi
 	elif [ -n "$cacert" ]; then
-		wget -q --ca-certificate="$cacert" -O "$2" "$1" </dev/null
+		wget --no-config -q --ca-certificate="$cacert" -O "$2" "$1" </dev/null
 	else
-		wget -q -O "$2" "$1" </dev/null
+		wget --no-config -q -O "$2" "$1" </dev/null
 	fi
 }
 
 fetch_insecure() {
 	if [ "$dl" = curl ]; then
-		curl -fsSLk --proto '=https' --proto-redir '=https' -o "$2" "$1" </dev/null
+		curl -q -fsSLk --proto '=https' --proto-redir '=https' -o "$2" "$1" </dev/null
 	else
-		wget -q --no-check-certificate -O "$2" "$1" </dev/null
+		wget --no-config -q --no-check-certificate -O "$2" "$1" </dev/null
 	fi
 }
 
@@ -337,57 +349,82 @@ download_package() {
 	chmod 0644 "$tmp/$pkgname"
 }
 
+# check_confdir: an existing configuration directory must be a real directory that only root can write, because this
+# script writes its files there as root.
+check_confdir() {
+	[ -e "$confdir" ] || [ -L "$confdir" ] || return 0
+	if [ -L "$confdir" ] || [ ! -d "$confdir" ] || [ ! -O "$confdir" ] ||
+		[ -n "$(find "$confdir" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]; then
+		die "$confdir is not a real directory that only root can write (a link, another owner, or writable by others); refused"
+	fi
+}
+
 ensure_confdir() {
 	[ -d "$confdir" ] || mkdir -m 0755 "$confdir" || die "could not create $confdir"
+}
+
+# safe_write DEST MODE writes standard input to DEST through DEST.new without following a link planted there: the old
+# name is removed and the new one is created exclusively (noclobber), then renamed over DEST.
+safe_write() {
+	sw_tmp=$1.new
+	rm -f "$sw_tmp"
+	( set -C; cat > "$sw_tmp" ) || die "could not write $sw_tmp"
+	chmod "$2" "$sw_tmp"
+	mv -f "$sw_tmp" "$1"
 }
 
 write_ca_file() {
 	[ "$write_ca" = 1 ] || return 0
 	ensure_confdir
-	cat "$tmp/ca.pem" > "$ca_file.new"
-	chmod 0644 "$ca_file.new"
-	mv -f "$ca_file.new" "$ca_file"
+	safe_write "$ca_file" 0644 < "$tmp/ca.pem"
 	wrote_ca=1
 }
 
-# runner.json: kept as it is when the host already has one for this runner.
+# config_text SMOKE prints runner.json; SMOKE=1 adds the bundled smoke task.
+config_text() {
+	printf '{\n'
+	printf '  "server": "%s",\n' "$url"
+	printf '  "runner_id": "%s",\n' "$runner"
+	printf '  "scope_id": "%s",\n' "$group"
+	printf '  "environment": "%s",\n' "$envname"
+	printf '  "state_dir": "%s",\n' "$statedir"
+	printf '  "poll_seconds": 2,\n'
+	printf '  "log_limit_bytes": 16384,\n'
+	if [ "$write_ca" = 1 ]; then
+		printf '  "ca_file": "%s",\n' "$ca_file"
+	fi
+	if [ "$1" = 1 ]; then
+		printf '  "execution": {\n    "catalog_exec": "launcher"\n  },\n'
+		printf '  "tasks": [\n    {\n'
+		printf '      "id": "report.health",\n      "version": "1.0.0",\n      "policy_id": "report-readonly",\n      "policy_version": "1.0.0",\n'
+		printf '      "executable": "%s/report-v1",\n      "working_directory": "/",\n      "uid": 65534,\n      "gid": 65534,\n' "$libexec"
+		printf '      "timeout_seconds": 5,\n      "capture_output": true\n    }\n  ]\n'
+	else
+		printf '  "tasks": []\n'
+	fi
+	printf '}\n'
+}
+
+# runner.json: kept as it is when the host already has one for this runner. The smoke task is added later (see
+# install_smoke): postinst's Phase 3 check refuses a catalog entry whose executable is not installed yet, so the file
+# is written with tasks: [] first. A re-run that finds exactly that file finishes the job.
 write_config() {
-	smoke_cfg=0
+	smoke_pending=0
 	if [ "$have_cfg" = 1 ]; then
 		say "keeping the existing $config"
 		if [ "$smoke" = 1 ]; then
-			warn "--smoke-task ignored: $config already exists"
+			if [ "$(cat "$config")" = "$(config_text 0)" ]; then
+				smoke_pending=1
+			else
+				warn "--smoke-task ignored: $config already exists"
+			fi
 		fi
 		return 0
 	fi
 	ensure_confdir
-	{
-		printf '{\n'
-		printf '  "server": "%s",\n' "$url"
-		printf '  "runner_id": "%s",\n' "$runner"
-		printf '  "scope_id": "%s",\n' "$group"
-		printf '  "environment": "%s",\n' "$envname"
-		printf '  "state_dir": "%s",\n' "$statedir"
-		printf '  "poll_seconds": 2,\n'
-		printf '  "log_limit_bytes": 16384,\n'
-		if [ "$write_ca" = 1 ]; then
-			printf '  "ca_file": "%s",\n' "$ca_file"
-		fi
-		if [ "$smoke" = 1 ]; then
-			printf '  "execution": {\n    "catalog_exec": "launcher"\n  },\n'
-			printf '  "tasks": [\n    {\n'
-			printf '      "id": "report.health",\n      "version": "1.0.0",\n      "policy_id": "report-readonly",\n      "policy_version": "1.0.0",\n'
-			printf '      "executable": "%s/report-v1",\n      "working_directory": "/",\n      "uid": 65534,\n      "gid": 65534,\n' "$libexec"
-			printf '      "timeout_seconds": 5,\n      "capture_output": true\n    }\n  ]\n'
-			smoke_cfg=1
-		else
-			printf '  "tasks": []\n'
-		fi
-		printf '}\n'
-	} > "$config.new"
-	chmod 0644 "$config.new"
-	mv -f "$config.new" "$config"
+	config_text 0 | safe_write "$config" 0644
 	wrote_config=1
+	smoke_pending=$smoke
 }
 
 # The marker that tells the package's post-install script this host is fresh: the machine id on its first line.
@@ -396,21 +433,23 @@ write_marker() {
 	mid=$(sed -n 1p "$machine_id_file" 2>/dev/null || true)
 	[ -n "$mid" ] || return 0
 	ensure_confdir
-	printf '%s\n' "$mid" > "$fresh_marker"
-	chmod 0644 "$fresh_marker"
+	printf '%s\n' "$mid" | safe_write "$fresh_marker" 0644
 }
 
 install_package() {
 	if [ "$installed_version" = "$want_version" ]; then
+		if [ -e "$failed_marker" ]; then
+			die "the post-install script of the installed package failed earlier (status $(cat "$failed_marker" 2>/dev/null || echo unknown)); fix the cause, then reinstall the package ('dnf reinstall webkit-runner', or run the installed post-install script) and run this command again"
+		fi
 		say "webkit-runner $want_version is already installed"
 		return 0
 	fi
 	say "installing $pkgname"
 	rm -f "$failed_marker" 2>/dev/null || true
 	if [ "$family" = deb ]; then
-		DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp/$pkgname" </dev/null || die "apt-get could not install $pkgname"
+		DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp/$pkgname" </dev/null || die "apt-get could not install $pkgname; a retry is no longer a fresh host, so it takes one privilege phase per release"
 	else
-		dnf install -y "$tmp/$pkgname" </dev/null || die "dnf could not install $pkgname"
+		dnf install -y "$tmp/$pkgname" </dev/null || die "dnf could not install $pkgname; a retry is no longer a fresh host, so it takes one privilege phase per release"
 	fi
 	# rpm reports success when the post-install script fails; the script leaves this marker.
 	if [ -e "$failed_marker" ]; then
@@ -431,14 +470,16 @@ selinux_contexts() {
 	done
 }
 
+# install_smoke copies report-v1, and only then rewrites runner.json with the task, so that a missing file leaves a
+# configuration that names no task (a re-run with --smoke-task then tries again).
 install_smoke() {
-	[ "$smoke_cfg" = 1 ] || return 0
-	[ -f "$smoke_src" ] || die "the package did not install $smoke_src (--smoke-task)"
+	[ "$smoke_pending" = 1 ] || return 0
+	[ -f "$smoke_src" ] || die "the package did not install $smoke_src (--smoke-task); runner.json was not changed"
 	mkdir -p "$libexec" || die "could not create $libexec"
-	cat "$smoke_src" > "$libexec/report-v1.new"
-	chmod 0755 "$libexec/report-v1.new"
-	mv -f "$libexec/report-v1.new" "$libexec/report-v1"
+	safe_write "$libexec/report-v1" 0755 < "$smoke_src"
+	config_text 1 | safe_write "$config" 0644
 	wrote_smoke=1
+	wrote_config=1
 }
 
 enroll() {
@@ -456,6 +497,9 @@ install.sh: enrollment failed (exit status $enroll_rc). The server answers every
 The package and $config stay in place and the runner was not started. Use Re-enroll in CronHub (or register the runner
 again if the workspace is gone) and run the new command.
 MSG
+		if [ "$reenroll" = 1 ]; then
+			systemctl disable --now "$unit" </dev/null || true
+		fi
 		exit 1
 	fi
 }
@@ -524,8 +568,8 @@ start_service() {
 	if [ -e "$unitdir/$unit.d/20-runner-user.conf" ]; then
 		phase=3
 		if ! verify_runner_process; then
-			systemctl stop "$unit" </dev/null || true
-			die "stopped $unit: fix the cause, then start it again (or undo with '$binary setup --runner-user --undo --config $config')"
+			systemctl disable --now "$unit" </dev/null || true
+			die "stopped and disabled $unit: fix the cause, then start it again (or undo with '$binary setup --runner-user --undo --config $config')"
 		fi
 	elif [ -e "$unitdir/$unit.d/10-catalog-launcher.conf" ]; then
 		phase=2
@@ -535,6 +579,7 @@ start_service() {
 run_install() {
 	decide_fresh
 	check_existing
+	check_confdir
 	prepare_reenroll
 	setup_trust
 	if [ "$installed_version" != "$want_version" ]; then
@@ -565,9 +610,10 @@ run_upgrade() {
 }
 
 main() {
+	set +x
 	tmp=
 	wrote_config= wrote_ca= wrote_smoke=
-	smoke_cfg=0 phase=1
+	smoke_pending=0 phase=1
 	exec </dev/null
 	parse_args "$@"
 	validate_args
@@ -578,7 +624,7 @@ main() {
 	trap 'exit 129' HUP
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
-	tmp=$(mktemp -d) || die "could not create a temporary directory"
+	tmp=$(mktemp -d "$tmpbase/webkit-runner.XXXXXX") || die "could not create a temporary directory"
 	chmod 0755 "$tmp"
 	if [ "$upgrade" = 1 ]; then
 		run_upgrade

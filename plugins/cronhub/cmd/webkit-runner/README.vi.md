@@ -298,6 +298,8 @@ Bộ cài là `sh` POSIX và cần root, systemd, `/run/dbus`, curl hoặc wget,
 * Máy mới (gói chưa cài, không có `/var/lib/webkit-runner`, `/etc/webkit-runner` không có hoặc rỗng) được đặt dấu
   `/etc/webkit-runner/fresh-install` trong lúc cài gói, và bộ cài xóa nó khi kết thúc. Sau lần khởi động đầu, bộ cài
   kiểm tra runner Phase 3 thực sự chạy bằng người dùng `webkit-runner` và không có capability nào, nếu không thì dừng nó.
+* Nếu chính việc cài gói thất bại, lần thử lại không còn là máy mới (gói hoặc thư mục cấu hình có thể đã tồn tại), nên
+  mỗi bản phát hành chỉ qua một phase đặc quyền thay vì đi thẳng tới phase cuối.
 * Chạy lại trên máy đã có credential của cùng runner thì thoát với mã 0 và không dùng token. Máy đã cấu hình cho runner,
   workspace hoặc môi trường khác bị từ chối, và thông báo từ chối in ra các bước đặt lại.
 * `--reenroll` (lệnh Re-enroll) chạy thăm dò `drain --wait --timeout 0`, cảnh báo khi còn attempt đang chạy (các lần chạy

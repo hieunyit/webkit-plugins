@@ -88,6 +88,10 @@ m=no; [ -e "$D/etc/fresh-install" ] && m=yes
 c=no; [ -e "$D/etc/runner.json" ] && c=yes
 k=no; [ -e "$D/etc/server-ca.pem" ] && k=yes
 echo "pkg-state marker=$m config=$c ca=$k" >> "$LOG"
+if [ "$c" = yes ]; then
+	t=0; grep -q report.health "$D/etc/runner.json" && t=1
+	echo "pkg-config smoke-task=$t" >> "$LOG"
+fi
 if [ "$m" = yes ]; then
 	set -- $(ls -ln "$D/etc/fresh-install")
 	echo "marker-mode $1 owner $3" >> "$LOG"
@@ -99,7 +103,7 @@ f=${last##*/}
 echo "$v" > "$D/pkgdb"
 mkdir -p "$D/state" "$D/examples"
 chmod 700 "$D/state"
-echo report > "$D/examples/report-v1"
+[ -n "$STUB_NO_EXAMPLE" ] || echo report > "$D/examples/report-v1"
 if [ "$STUB_PHASE" = 3 ]; then
 	mkdir -p "$D/units/webkit-runner.service.d"
 	: > "$D/units/webkit-runner.service.d/20-runner-user.conf"
@@ -121,7 +125,7 @@ func newInstallRun(t *testing.T) *installRun {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"sha256sum", "base64", "sed", "tr", "mktemp", "grep", "cat", "ls", "rm", "mkdir", "mv", "chmod", "readlink", "cp"} {
+	for _, tool := range []string{"sha256sum", "base64", "sed", "tr", "mktemp", "grep", "cat", "ls", "rm", "mkdir", "mv", "chmod", "readlink", "cp", "find", "sort"} {
 		real, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -149,6 +153,10 @@ esac
 	stub(bin("sleep"), installStubHead+`chk sleep; echo "sleep $*" >> "$LOG"
 `)
 	stub(bin("dpkg"), installStubHead+`chk dpkg; echo "dpkg $*" >> "$LOG"
+if [ "$1" = --compare-versions ] && [ "$3" = gt ]; then
+	[ "$2" != "$4" ] && [ "$(printf '%s\n%s\n' "$2" "$4" | sort -V | sed -n '$p')" = "$2" ]
+	exit $?
+fi
 `)
 	stub(bin("dpkg-query"), installStubHead+`chk dpkg-query
 [ -f "$D/pkgdb" ] || exit 1
@@ -216,6 +224,9 @@ cp "$WWW/$p" "$out"
 { echo "== runner $1"; export -p; } >> "$ENVLOG"
 case "$1" in
 enroll)
+	t=0; grep -q report.health "$D/etc/runner.json" && t=1
+	x=no; [ -f "$D/libexec/report-v1" ] && x=yes
+	echo "enroll-state smoke-task=$t report-v1=$x" >> "$LOG"
 	cat > "$D/enroll-stdin"
 	[ -z "$STUB_ENROLL_FAIL" ] || { echo "enrollment refused" >&2; exit 1; }
 	: > "$D/state/credentials.json"
@@ -284,6 +295,7 @@ func (r *installRun) render(template string, placeholders *strings.Replacer) str
 		"machine_id_file=/etc/machine-id\n":                           "machine_id_file=" + d + "/machine-id\n",
 		"systemd_run=/run/systemd/system\n":                           "systemd_run=" + d + "/run/systemd/system\n",
 		"dbus_run=/run/dbus\n":                                        "dbus_run=" + d + "/run/dbus\n",
+		"tmpbase=/tmp\n":                                              "tmpbase=" + d + "/tmp\n",
 		"libexec=/usr/local/libexec/cronhub\n":                        "libexec=" + d + "/libexec\n",
 		"smoke_src=/usr/share/doc/webkit-runner/examples/report-v1\n": "smoke_src=" + d + "/examples/report-v1\n",
 		"failed_marker=/run/webkit-runner-postinst.failed\n":          "failed_marker=" + d + "/failed\n",
@@ -391,7 +403,7 @@ func (r *installRun) runScript(script string, args ...string) installResult {
 	cmd := exec.Command("sh", append([]string{"-s", "--"}, args...)...)
 	cmd.Stdin = strings.NewReader(script)
 	env := []string{"PATH=" + r.path("bin") + ":" + r.path("sys"), "D=" + r.dir, "LOG=" + r.path("log"), "ENVLOG=" + r.path("envlog"),
-		"WWW=" + r.path("www"), "TMPDIR=" + r.path("tmp")}
+		"WWW=" + r.path("www"), "TMPDIR=" + r.path("nowhere")}
 	for k, v := range r.env {
 		env = append(env, k+"="+v)
 	}
@@ -427,6 +439,16 @@ func (r *installRun) runScript(script string, args ...string) installResult {
 			r.t.Fatalf("a child inherited the script's standard input: %s", c)
 		}
 	}
+	// No file of the host holds the token (enroll's stdin is captured by the stub on purpose).
+	_ = filepath.WalkDir(r.dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !d.Type().IsRegular() || path == r.path("enroll-stdin") {
+			return nil
+		}
+		if data, rerr := os.ReadFile(path); rerr == nil && bytes.Contains(data, []byte(installToken[5:])) {
+			r.t.Fatalf("the token is in the file %s", strings.TrimPrefix(path, r.dir+"/"))
+		}
+		return nil
+	})
 	if left, _ := os.ReadDir(r.path("tmp")); len(left) != 0 {
 		r.t.Fatalf("temporary files left behind: %v", left)
 	}
@@ -516,7 +538,9 @@ func TestInstallShUnrenderedTemplateRefuses(t *testing.T) {
 	r := newInstallRun(t)
 	template := r.render(installTemplate(t), strings.NewReplacer())
 	r.runScript(template, installArgs()...).fails(t, 1, "not rendered")
-	r.exists("etc")
+	if r.exists("etc") || r.exists("pkgdb") {
+		t.Fatal("the host was changed")
+	}
 }
 
 func TestInstallShTruncatedDownloadRunsNothing(t *testing.T) {
@@ -629,7 +653,7 @@ func TestInstallShFreshInstall(t *testing.T) {
 	res := r.run(installArgs()...)
 	res.ok(t)
 	pkg := "webkit-runner_" + installVersion + "-1_amd64.deb"
-	res.want(t, "curl -fsSL --proto =https --proto-redir =https -o", "apt-get install -y", "runner enroll --token - --config etc/runner.json", "systemctl enable --now webkit-runner.service", "systemctl is-active")
+	res.want(t, "curl -q -fsSL --proto =https --proto-redir =https -o", "apt-get install -y", "runner enroll --token - --config etc/runner.json", "systemctl enable --now webkit-runner.service", "systemctl is-active")
 	if i := res.index("curl "); !strings.HasSuffix(res.calls[i], installURL+"/api/v1/cronhub/install/packages/"+pkg) {
 		t.Fatalf("download call %q", res.calls[i])
 	}
@@ -668,7 +692,7 @@ func TestInstallShWgetPath(t *testing.T) {
 	if res.count("wget") != 1 || res.count("curl") != 0 {
 		t.Fatalf("calls = %v", res.calls)
 	}
-	res.want(t, "wget -q -O", "apt-get", "runner enroll")
+	res.want(t, "wget --no-config -q -O", "apt-get", "runner enroll")
 }
 
 func TestInstallShPinnedCA(t *testing.T) {
@@ -696,7 +720,7 @@ func TestInstallShPinnedCA(t *testing.T) {
 					break
 				}
 			}
-			if !strings.Contains(first, "-fsSLk") || !strings.HasSuffix(first, "/install/ca.pem") {
+			if !strings.Contains(first, "-q -fsSLk") || !strings.HasSuffix(first, "/install/ca.pem") {
 				t.Fatalf("first fetch %q", first)
 			}
 			if !strings.Contains(second, "--cacert") || strings.Contains(second, "-k") || !strings.Contains(second, "/install/packages/") {
@@ -709,9 +733,8 @@ func TestInstallShPinnedCA(t *testing.T) {
 			if info, _ := os.Stat(r.path("etc/server-ca.pem")); info.Mode().Perm() != 0o644 {
 				t.Fatalf("server-ca.pem mode %v", info.Mode().Perm())
 			}
-			want := strings.Replace(r.canonicalConfig(), `  "tasks": []`, `  "ca_file": "`+r.dir+`/etc/server-ca.pem",`+"\n"+`  "tasks": []`, 1)
 			// ca_file goes before tasks, after log_limit_bytes.
-			want = strings.Replace(r.canonicalConfig(), "  \"tasks\": []", "  \"ca_file\": \""+r.dir+"/etc/server-ca.pem\",\n  \"tasks\": []", 1)
+			want := strings.Replace(r.canonicalConfig(), "  \"tasks\": []", "  \"ca_file\": \""+r.dir+"/etc/server-ca.pem\",\n  \"tasks\": []", 1)
 			if got := r.read("etc/runner.json"); got != want {
 				t.Fatalf("runner.json =\n%s\nwant\n%s", got, want)
 			}
@@ -725,11 +748,27 @@ func TestInstallShPinnedCAWithWget(t *testing.T) {
 	r.env["STUB_SELFSIGNED"] = "1"
 	res := r.run(installArgs("--ca-sha256", r.caSHA)...)
 	res.ok(t)
-	if i := res.index("wget"); !strings.Contains(res.calls[i], "--no-check-certificate") {
-		t.Fatalf("first fetch %q", res.calls[i])
+	first := res.index("wget")
+	if !strings.Contains(res.calls[first], "--no-check-certificate") || !strings.HasSuffix(res.calls[first], "/install/ca.pem") {
+		t.Fatalf("first fetch %q", res.calls[first])
 	}
-	if !strings.Contains(strings.Join(res.calls, "\n"), "--ca-certificate=etc/server-ca.pem") && !strings.Contains(strings.Join(res.calls, "\n"), "--ca-certificate=") {
-		t.Fatalf("calls = %v", res.calls)
+	packages := 0
+	for _, c := range res.calls[first+1:] {
+		if !strings.HasPrefix(c, "wget") {
+			continue
+		}
+		if strings.Contains(c, "--no-check-certificate") {
+			t.Fatalf("a fetch after ca.pem ignores the certificate: %q", c)
+		}
+		if strings.Contains(c, "/install/packages/") {
+			packages++
+			if !strings.Contains(c, "--ca-certificate=") {
+				t.Fatalf("the package fetch does not use the pinned CA: %q", c)
+			}
+		}
+	}
+	if packages != 1 {
+		t.Fatalf("package fetches = %d: %v", packages, res.calls)
 	}
 }
 
@@ -972,8 +1011,8 @@ func TestInstallShPhase3VerifiesTheRunnerProcess(t *testing.T) {
 			r.env["STUB_PHASE"] = "3"
 			r.write("proc/4242/status", c.text)
 			res := r.run(installArgs()...)
-			res.fails(t, 1, c.why, "stopped webkit-runner.service")
-			res.want(t, "systemctl enable --now", "systemctl show", "systemctl stop webkit-runner.service")
+			res.fails(t, 1, c.why, "stopped and disabled webkit-runner.service")
+			res.want(t, "systemctl enable --now", "systemctl show", "systemctl disable --now webkit-runner.service")
 		})
 	}
 	t.Run("stops/no status file", func(t *testing.T) {
@@ -981,7 +1020,7 @@ func TestInstallShPhase3VerifiesTheRunnerProcess(t *testing.T) {
 		r.env["STUB_PHASE"] = "3"
 		res := r.run(installArgs()...)
 		res.fails(t, 1, "runner process is gone")
-		res.want(t, "systemctl enable --now", "systemctl stop webkit-runner.service")
+		res.want(t, "systemctl enable --now", "systemctl disable --now webkit-runner.service")
 	})
 	t.Run("stops/no main pid", func(t *testing.T) {
 		r := newInstallRun(t)
@@ -989,7 +1028,7 @@ func TestInstallShPhase3VerifiesTheRunnerProcess(t *testing.T) {
 		r.env["STUB_MAINPID"] = "0"
 		res := r.run(installArgs()...)
 		res.fails(t, 1, "no main process")
-		res.want(t, "systemctl stop webkit-runner.service")
+		res.want(t, "systemctl disable --now webkit-runner.service")
 	})
 	t.Run("phase 2 and phase 1 are not checked", func(t *testing.T) {
 		for _, phase := range []string{"2", ""} {
@@ -1066,6 +1105,9 @@ func TestInstallShSmokeTask(t *testing.T) {
 	r := newInstallRun(t)
 	res := r.run(installArgs("--smoke-task")...)
 	res.ok(t)
+	// The package is installed while runner.json names no task (postinst's Phase 3 check refuses a task whose executable
+	// is missing); report-v1 is copied, then runner.json gets the task, and only then is the runner enrolled.
+	res.want(t, "pkg-config smoke-task=0", "enroll-state smoke-task=1 report-v1=yes")
 	text := strings.ReplaceAll(r.read("etc/runner.json"), r.dir, "")
 	for _, s := range []string{`"catalog_exec": "launcher"`, `"id": "report.health"`, `"policy_id": "report-readonly"`, `/libexec/report-v1"`} {
 		if !strings.Contains(text, s) {
@@ -1084,7 +1126,32 @@ func TestInstallShSmokeTask(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o755 {
 		t.Fatalf("report-v1: %v, %v", info, err)
 	}
-	res.want(t, "apt-get", "runner enroll")
+}
+
+func TestInstallShSmokeTaskNeedsTheInstalledFile(t *testing.T) {
+	r := newInstallRun(t)
+	r.env["STUB_NO_EXAMPLE"] = "1"
+	res := r.run(installArgs("--smoke-task")...)
+	res.fails(t, 1, "report-v1", "runner.json was not changed")
+	if r.read("etc/runner.json") != r.canonicalConfig() || res.count("runner enroll") != 0 || r.exists("libexec") {
+		t.Fatalf("the configuration must still name no task: %v", res.calls)
+	}
+	// A re-run with the file present finishes the job, though runner.json exists already.
+	delete(r.env, "STUB_NO_EXAMPLE")
+	r.write("examples/report-v1", "report\n")
+	res = r.run(installArgs("--smoke-task")...)
+	res.ok(t)
+	res.want(t, "enroll-state smoke-task=1 report-v1=yes")
+	// An edited runner.json is never rewritten.
+	r2 := newInstallRun(t)
+	r2.seedHost(false)
+	edited := strings.Replace(r2.canonicalConfig(), `"tasks": []`, `"local_schedule": true, "tasks": []`, 1)
+	r2.write("etc/runner.json", edited)
+	res = r2.run(installArgs("--smoke-task")...)
+	res.ok(t)
+	if r2.read("etc/runner.json") != edited || !strings.Contains(res.stderr, "--smoke-task ignored") {
+		t.Fatal("an edited runner.json must be kept")
+	}
 }
 
 func TestInstallShUpgrade(t *testing.T) {
@@ -1123,7 +1190,7 @@ func TestInstallShUpgrade(t *testing.T) {
 		r.env["STUB_SELFSIGNED"] = "1"
 		res := r.run(append(up, "--ca-sha256", r.caSHA)...)
 		res.ok(t)
-		res.want(t, "curl -fsSLk", "curl -fsSL --proto =https --proto-redir =https --cacert", "apt-get")
+		res.want(t, "curl -q -fsSLk", "curl -q -fsSL --proto =https --proto-redir =https --cacert", "apt-get")
 	})
 	t.Run("existing CA file", func(t *testing.T) {
 		r := newInstallRun(t)
@@ -1137,4 +1204,130 @@ func TestInstallShUpgrade(t *testing.T) {
 			t.Fatalf("calls = %v", res.calls)
 		}
 	})
+}
+
+func TestInstallShRpmReRunAfterAFailedPostinst(t *testing.T) {
+	for _, family := range []string{"rocky", "ubuntu"} {
+		r := newInstallRun(t)
+		if family == "rocky" {
+			r.setDistro("rocky", "9")
+		}
+		r.seedHost(false)
+		r.write("failed", "1\n")
+		res := r.run(installArgs()...)
+		res.fails(t, 1, "failed earlier", "reinstall")
+		if res.count("runner enroll") != 0 || res.count("systemctl enable") != 0 {
+			t.Fatalf("calls = %v", res.calls)
+		}
+	}
+}
+
+func TestInstallShDisablesTheServiceWhenItMustStopIt(t *testing.T) {
+	t.Run("failed Phase 3 check", func(t *testing.T) {
+		r := newInstallRun(t)
+		r.env["STUB_PHASE"] = "3"
+		r.write("proc/4242/status", "Uid:\t0\t0\t0\t0\nCapEff:\t0\nGroups:\t\n")
+		res := r.run(installArgs()...)
+		res.fails(t, 1, "stopped and disabled")
+		res.want(t, "systemctl enable --now", "systemctl disable --now webkit-runner.service")
+	})
+	t.Run("enrollment fails on a re-enroll", func(t *testing.T) {
+		r := newInstallRun(t)
+		r.seedHost(true)
+		r.env["STUB_ENROLL_FAIL"] = "1"
+		res := r.run(installArgs("--reenroll")...)
+		res.fails(t, 1, "enrollment failed")
+		res.want(t, "systemctl stop webkit-runner.service", "runner enroll", "systemctl disable --now webkit-runner.service")
+	})
+	t.Run("a first install never enabled it", func(t *testing.T) {
+		r := newInstallRun(t)
+		r.env["STUB_ENROLL_FAIL"] = "1"
+		res := r.run(installArgs()...)
+		res.fails(t, 1)
+		if res.count("systemctl") != 0 {
+			t.Fatalf("calls = %v", res.calls)
+		}
+	})
+}
+
+func TestInstallShRefusesAnUnsafeConfigurationDirectory(t *testing.T) {
+	cases := map[string]func(r *installRun){
+		"a link": func(r *installRun) {
+			r.write("elsewhere/x", "")
+			_ = os.Remove(r.path("elsewhere/x"))
+			if err := os.Symlink(r.path("elsewhere"), r.path("etc")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"group writable": func(r *installRun) {
+			_ = os.MkdirAll(r.path("etc"), 0o755)
+			_ = os.Chmod(r.path("etc"), 0o775)
+		},
+		"world writable": func(r *installRun) {
+			_ = os.MkdirAll(r.path("etc"), 0o755)
+			_ = os.Chmod(r.path("etc"), 0o757)
+		},
+		"a file": func(r *installRun) { r.write("etc", "x") },
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := newInstallRun(t)
+			setup(r)
+			res := r.run(installArgs()...)
+			res.fails(t, 1, "only root can write")
+			if res.count("apt-get") != 0 || r.exists("pkgdb") || r.exists("elsewhere/runner.json") {
+				t.Fatalf("calls = %v", res.calls)
+			}
+			if entries, _ := os.ReadDir(r.path("etc")); len(entries) != 0 && name != "a file" {
+				t.Fatalf("files written into the directory: %v", entries)
+			}
+		})
+	}
+}
+
+func TestInstallShDoesNotFollowPlantedLinks(t *testing.T) {
+	r := newInstallRun(t)
+	victim := r.path("victim")
+	r.write("victim", "keep\n")
+	if err := os.MkdirAll(r.path("etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"runner.json.new", "server-ca.pem.new"} {
+		if err := os.Symlink(victim, r.path("etc/"+n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := r.run(installArgs()...)
+	res.ok(t)
+	if got, _ := os.ReadFile(victim); string(got) != "keep\n" {
+		t.Fatalf("a planted link was followed: %q", got)
+	}
+	if r.read("etc/runner.json") != r.canonicalConfig() {
+		t.Fatal("runner.json is wrong")
+	}
+}
+
+func TestInstallShRefusesToDowngrade(t *testing.T) {
+	for _, family := range []string{"ubuntu", "rocky"} {
+		for _, args := range [][]string{installArgs(), {"--upgrade", "--url", installURL}} {
+			r := newInstallRun(t)
+			if family == "rocky" {
+				r.setDistro("rocky", "9")
+			}
+			r.seedHost(true)
+			r.write("pkgdb", "0.10.0-1\n")
+			res := r.run(args...)
+			res.fails(t, 1, "newer than the 0.6.0-1")
+			if res.count("apt-get") != 0 || res.count("dnf") != 0 || res.count("curl") != 0 {
+				t.Fatalf("calls = %v", res.calls)
+			}
+		}
+	}
+	// An older one is upgraded (0.5.0-1 < 0.6.0-1; 0.6.0~rc1-1 < 0.6.0-1 too).
+	for _, old := range []string{"0.5.0-1", "0.6.0~rc1-1", "0.2.0-1"} {
+		r := newInstallRun(t)
+		r.seedHost(true)
+		r.write("pkgdb", old+"\n")
+		r.run("--upgrade", "--url", installURL).ok(t)
+	}
 }
