@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 export function required(name: string): string {
   const value = process.env[name];
@@ -22,17 +22,27 @@ export function compose(args: string[], input?: string): string {
 }
 
 /**
- * Like compose(), but a failing command is a result, not an exception: the install E2E asserts on exit statuses.
- * Output is stdout and stderr together, in arrival order per stream (stdout first).
+ * Like compose(), but a failing command is a result, not an exception (the install E2E asserts on exit statuses), and it
+ * is asynchronous, so that Playwright can enforce its own test timeout while a slow apt or dnf runs. Output is stdout then
+ * stderr. A command that outlives `timeoutMs` is killed and reports status 124.
  */
-export function composeStatus(args: string[], timeoutMs: number): { status: number; out: string } {
+export function composeStatus(args: string[], timeoutMs: number): Promise<{ status: number; out: string }> {
   const files = required('E2E_COMPOSE_FILES').split(':').flatMap((f) => ['-f', f]);
-  const r = spawnSync(
-    'docker',
-    ['compose', '--project-name', required('E2E_COMPOSE_PROJECT'), '--project-directory', required('E2E_COMPOSE_DIR'), ...files, ...args],
-    { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 16 << 20 },
-  );
-  return { status: r.status ?? 255, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  return new Promise((resolve) => {
+    const child = spawn(
+      'docker',
+      ['compose', '--project-name', required('E2E_COMPOSE_PROJECT'), '--project-directory', required('E2E_COMPOSE_DIR'), ...files, ...args],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', (e) => { clearTimeout(timer); resolve({ status: 255, out: `${stdout}${stderr}${e}` }); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ status: timedOut ? 124 : (code ?? 255), out: `${stdout}${stderr}` }); });
+  });
 }
 
 /** Runs SQL as the Webkit superuser of the throwaway test database (fixtures and fast-forwarded clocks only). */

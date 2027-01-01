@@ -8,7 +8,7 @@ export const HOSTS = { ubuntu: 'host-ubuntu', rocky: 'host-rocky', deleted: 'hos
 export type Host = (typeof HOSTS)[keyof typeof HOSTS];
 
 /** Runs a shell script as root in a host container. The install itself is slow (apt or dnf): the timeout is generous but bounded. */
-export function run(host: Host, script: string, timeoutMs = 420_000): { status: number; out: string } {
+export function run(host: Host, script: string, timeoutMs = 420_000): Promise<{ status: number; out: string }> {
   return composeStatus(['exec', '-T', host, 'sh', '-c', script], timeoutMs);
 }
 
@@ -20,9 +20,11 @@ export function run(host: Host, script: string, timeoutMs = 420_000): { status: 
  */
 export async function prepareHost(host: Host): Promise<void> {
   await expect
-    .poll(() => run(host, 'systemctl is-system-running', 20_000).out.trim(), { timeout: 90_000, intervals: [1_000], message: `systemd of ${host}` })
+    .poll(async () => (await run(host, 'systemctl is-system-running', 20_000)).out.trim(), { timeout: 90_000, intervals: [1_000], message: `systemd of ${host}` })
     .toMatch(/^(running|degraded)$/);
-  const r = run(host, "rm -f /.dockerenv /run/systemd/container && printf '#!/bin/sh\\nexec \"$@\"\\n' > /usr/local/bin/sudo && chmod 0755 /usr/local/bin/sudo && command -v curl");
+  // A real host always has a machine id, and the installer's fresh-host marker is keyed on it: make sure the image's
+  // systemd has written one (the Dockerfiles drop the machine-id units of the sysinit target).
+  const r = await run(host, "rm -f /.dockerenv /run/systemd/container && { test -s /etc/machine-id || systemd-machine-id-setup >/dev/null; } && test -s /etc/machine-id && printf '#!/bin/sh\\nexec \"$@\"\\n' > /usr/local/bin/sudo && chmod 0755 /usr/local/bin/sudo && command -v curl");
   expect(r.status, r.out).toBe(0);
 }
 

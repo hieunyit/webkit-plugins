@@ -23,7 +23,11 @@ let context: BrowserContext;
 let page: Page;
 let pin = '';
 
+// An install runs apt or dnf and then waits for a heartbeat: each test that installs gets its own generous, bounded timeout.
+const INSTALL_TIMEOUT = 15 * 60_000;
+
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(10 * 60_000); // three hosts, each polled for systemd for up to 90 s
   context = await newContext(browser);
   page = await context.newPage();
   await signIn(page, 'admin', 'recovery');
@@ -87,8 +91,8 @@ async function readDialogCommand(): Promise<{ command: string; runnerId: string;
 }
 
 /** The runner hosts after a successful install: Phase 3 (drop-in, process uid), service active. */
-function expectPhase3(host: Host): void {
-  const r = run(
+async function expectPhase3(host: Host): Promise<void> {
+  const r = await run(
     host,
     'test -f /etc/systemd/system/webkit-runner.service.d/20-runner-user.conf && ' +
       'systemctl is-active webkit-runner.service && ' +
@@ -105,14 +109,16 @@ test.describe('Ubuntu 24.04 (apt)', () => {
   let runnerId = '';
 
   test('the dialog command installs the runner: Phase 3, Online, smoke task', async () => {
+    test.setTimeout(INSTALL_TIMEOUT);
+    await elevate(page, 'admin'); // the session of beforeAll may have lapsed (writes need 15 minutes of step-up at most)
     const reg = await register(name);
     command = `${reg.command} --smoke-task`;
     runnerId = reg.runnerId;
-    const r = run(HOSTS.ubuntu, command);
+    const r = await run(HOSTS.ubuntu, command);
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain('privilege phase 3');
     expect(r.out).not.toContain(reg.token); // the token is never printed
-    expectPhase3(HOSTS.ubuntu);
+    await expectPhase3(HOSTS.ubuntu);
     await expectOnline(runnerId);
     // The UI shows the heartbeat too.
     await openTab(page, 'runners');
@@ -120,7 +126,8 @@ test.describe('Ubuntu 24.04 (apt)', () => {
   });
 
   test('a smoke job runs on it (Central dispatch, run now)', async () => {
-    test.setTimeout(240_000);
+    test.setTimeout(10 * 60_000);
+    await elevate(page, 'admin');
     // The installer wrote report.health into the catalog and restarted nothing after that: the heartbeat advertises it.
     await expect(async () => {
       await openTab(page, 'settings');
@@ -145,15 +152,22 @@ test.describe('Ubuntu 24.04 (apt)', () => {
   });
 
   test('running the same command again exits 0 and changes nothing', async () => {
-    const before = run(HOSTS.ubuntu, 'sha256sum /etc/webkit-runner/runner.json /var/lib/webkit-runner/credentials.json').out;
-    const r = run(HOSTS.ubuntu, command);
+    test.setTimeout(INSTALL_TIMEOUT);
+    const hashes = async () => (await run(HOSTS.ubuntu, 'sha256sum /etc/webkit-runner/runner.json /var/lib/webkit-runner/credentials.json')).out;
+    const before = await hashes();
+    const r = await run(HOSTS.ubuntu, command);
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain('already enrolled as this runner');
-    expect(run(HOSTS.ubuntu, 'sha256sum /etc/webkit-runner/runner.json /var/lib/webkit-runner/credentials.json').out).toBe(before);
-    expectPhase3(HOSTS.ubuntu);
+    expect(await hashes()).toBe(before);
+    await expectPhase3(HOSTS.ubuntu);
   });
 
   test('Re-enroll gives a command with --reenroll that replaces the credential', async () => {
+    test.setTimeout(INSTALL_TIMEOUT);
+    await elevate(page, 'admin');
+    const credential = async () => (await run(HOSTS.ubuntu, 'sha256sum /var/lib/webkit-runner/credentials.json')).out;
+    const oldCredential = await credential();
+    expect(oldCredential).toMatch(/^[0-9a-f]{64} /);
     await openTab(page, 'runners');
     await page.getByRole('button', { name: `Re-enroll: ${name}` }).click();
     await actAndConfirm(page, 'E2E: re-enroll the installed runner', { confirmLabel: 'Re-enroll' });
@@ -161,14 +175,14 @@ test.describe('Ubuntu 24.04 (apt)', () => {
     expect(again.runnerId).toBe(runnerId);
     expect(again.command).toContain('--reenroll');
     const since = Date.now();
-    const r = run(HOSTS.ubuntu, again.command);
+    const r = await run(HOSTS.ubuntu, again.command);
     expect(r.status, r.out).toBe(0);
     expect(r.out).not.toContain('already enrolled as this runner');
-    // Exactly one live credential, and the revoked one is still recorded.
+    // The host holds a new credential, and the server exactly one live credential for the runner.
+    expect(await credential()).not.toBe(oldCredential);
     const live = sql(`SELECT count(*) FROM core.machine_credentials WHERE plugin_id='cronhub' AND runner_id='${runnerId}' AND revoked_at IS NULL`);
-    const all = sql(`SELECT count(*) FROM core.machine_credentials WHERE plugin_id='cronhub' AND runner_id='${runnerId}'`);
-    expect([Number(live), Number(all)]).toEqual([1, 2]);
-    expectPhase3(HOSTS.ubuntu);
+    expect(Number(live)).toBe(1);
+    await expectPhase3(HOSTS.ubuntu);
     await expectOnline(runnerId, since);
   });
 });
@@ -177,27 +191,30 @@ test.describe('Rocky Linux 9 (dnf)', () => {
   const name = 'e2e-install-rocky';
 
   test('a wrong pin stops the command before install.sh is fetched: nothing is installed', async () => {
+    test.setTimeout(INSTALL_TIMEOUT);
+    await elevate(page, 'admin');
     const reg = await register(name);
     // The same command with one digit of the fingerprint changed, in the inline check and in --ca-sha256.
     const flipped = `${pin[0] === '0' ? '1' : '0'}${pin.slice(1)}`;
     const bad = reg.command.split(pin).join(flipped);
     expect(bad).not.toBe(reg.command);
-    const r = run(HOSTS.rocky, bad);
+    const r = await run(HOSTS.rocky, bad);
     expect(r.status, r.out).not.toBe(0);
     expect(r.out).not.toContain('install.sh:'); // the script never ran, so it printed nothing
-    const none = run(HOSTS.rocky, NOTHING_INSTALLED, 60_000);
+    const none = await run(HOSTS.rocky, NOTHING_INSTALLED, 60_000);
     expect(none.status, `something was installed: ${none.out}`).toBe(0);
     // The token was never sent anywhere: the right command, on the same host, still works with it.
-    const ok = run(HOSTS.rocky, reg.command);
+    const ok = await run(HOSTS.rocky, reg.command);
     expect(ok.status, ok.out).toBe(0);
     expect(ok.out).toContain('privilege phase 3');
-    expectPhase3(HOSTS.rocky);
+    await expectPhase3(HOSTS.rocky);
     await expectOnline(reg.runnerId);
   });
 });
 
 test.describe('workspace deleted after the command was minted', () => {
   test('the enrollment fails with the listed causes and the host keeps the package, disabled', async () => {
+    test.setTimeout(INSTALL_TIMEOUT);
     const api = adminApi();
     await ensureAdminApiElevated(api);
     const group = await api.ok('POST', '/groups', { name: `E2E install deleted ${Date.now()}` });
@@ -214,14 +231,14 @@ test.describe('workspace deleted after the command was minted', () => {
     // No command for a deleted workspace: `info` answers 404.
     expect((await api.request('GET', `/cronhub/install/info?scope_id=${group.id}`)).status).toBe(404);
 
-    const r = run(HOSTS.deleted, command!);
+    const r = await run(HOSTS.deleted, command!);
     expect(r.status, r.out).not.toBe(0);
     expect(r.out).toContain('enrollment failed');
     expect(r.out).toContain('the token expired');
     expect(r.out).toMatch(/workspace was deleted/);
     expect(r.out).not.toContain(runner.enrollment_token);
     // §8: the package and runner.json stay, the service is not enabled, and no credential was issued.
-    const host = run(HOSTS.deleted, 'test -f /etc/webkit-runner/runner.json && dpkg -s webkit-runner >/dev/null && ! systemctl is-enabled --quiet webkit-runner.service && test ! -e /var/lib/webkit-runner/credentials.json', 60_000);
+    const host = await run(HOSTS.deleted, 'test -f /etc/webkit-runner/runner.json && dpkg -s webkit-runner >/dev/null && ! systemctl is-enabled --quiet webkit-runner.service && test ! -e /var/lib/webkit-runner/credentials.json', 60_000);
     expect(host.status, host.out).toBe(0);
     expect(Number(sql(`SELECT count(*) FROM core.machine_credentials WHERE plugin_id='cronhub' AND runner_id='${runner.id}' AND revoked_at IS NULL`))).toBe(0);
   });

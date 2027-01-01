@@ -1,6 +1,6 @@
 # Design: one-line runner install
 
-**Status:** Proposed, not implemented. The owner accepted the recommended defaults of §12 on 2027-01-01. Revised
+**Status:** Implemented: PRs 0 to 5 are done (the demo and the install E2E are PR 5); PR 6, the VM lab report, is pending. The owner accepted the recommended defaults of §12 on 2027-01-01. Revised
 2027-01-01 for the current system; first written 2026-12-28.
 
 **Base:**
