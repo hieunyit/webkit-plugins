@@ -48,7 +48,8 @@ Owner decisions (2026-12-28), checked against this revision:
 - **TLS:**
   - With a trusted certificate, the command needs nothing extra.
   - With a self-signed certificate or a private CA, the command adds `--ca-sha256`: the SHA-256 of the CA certificate's DER.
-    It uses `curl -k` (or `wget --no-check-certificate`) for the first fetch only.
+    It uses `curl -k` (or `wget --no-check-certificate`) only to fetch `ca.pem`. The command checks that file's
+    fingerprint inline, then fetches `install.sh` with `--cacert`, so no unverified code runs (§5).
 - **No offline signing.** This is an accepted risk (§9).
 - **A fresh host goes straight to the final privilege phase:** Phase 3 when the release contains it. An existing host keeps
   one phase per `postinst` run. Unlisted distributions are refused, and there is no `--force`.
@@ -68,7 +69,7 @@ Owner decisions (2026-12-28), checked against this revision:
 | A plugin may register `module.Public()` routes, but only ones listed under `capabilities.public_routes` (method, path relative to `/api/v1`, a reason for each). | `go/module/plugin.go` (`PublicRoutes`, `AllowsPublicRoute`), `go/internal/plugins/verify.go` | Anonymous downloads need no core change. The new capability changes the approval hash (§11.2). |
 | A plugin reads only the settings it registers through `Module.Settings()` (`SettingDef`), and each registered key must match `capabilities.settings`. Admins edit them through `PATCH /api/v1/plugins/{plugin_id}/settings`. | `go/internal/plugins/seal.go` (`pluginSettings`), `verify.go`, `go/internal/plugins/api.go` | The three `cronhub.install_…` settings need `capabilities.settings`. `MatchCapability` matches an exact name, `*`, or a trailing `.*` or `:*`. `cronhub.*` would cover the keys, but it would also admit every later `cronhub.` setting without a re-approval, so the keys are listed one by one. That also changes the approval hash. |
 | An isolated plugin may not read host files or the environment. `go:embed` and `http.ServeFileFS` on an `embed.FS` are allowed. Build-constrained files are forbidden. | `tools/webkit-plugin/analyzer/pluginlint/pluginlint.go` | The packages are embedded. A mounted directory would need a core capability. |
-| Plugin routes have the tier deadline (`limits.timeout: 30s`) unless they are `Streaming()`. The core's per-IP `RegularAPIRule` wraps every `/api/v1` route. | `go/internal/plugins/isolate.go` (`WrapHTTP`), `go/webkit/serve.go` | Package routes are `Streaming()`. Rate limiting is left to the core. |
+| Plugin routes have the tier deadline (`limits.timeout: 30s`) unless they are `Streaming()`, which also lifts the server write deadline. The core's per-IP `RegularAPIRule` wraps every `/api/v1` route. `WrapHTTP` then applies one token bucket and one concurrency pool per plugin, shared by all its routes: tier `standard` gives 500 requests/s (burst 1000) and **64 requests in flight**, and a full pool answers 503 `plugin_unavailable`. | `go/internal/plugins/isolate.go` (`WrapHTTP`), `go/internal/plugins/plugins.go` (tier defaults), `go/module/router.go`, `go/webkit/serve.go` | Package routes are `Streaming()`. Anonymous downloads share the pool with every CronHub route, runner heartbeats included, so a stalled reader must not hold a slot: each write gets an idle deadline (§4). Rate limiting is left to the core; there is no download cap. |
 | The plugin cannot see the TLS certificate or `app.base_url`. | `go/module/deps.go` | The origin and the CA come from plugin settings. |
 | The core mints the enrollment token in `Machines.CreateEnrollmentInTx`. The token is `wken_` plus 43 characters, the TTL is **fixed at 10 minutes**, and only the token's hash is stored. Minting needs the machine CA to be configured and a transactional replay (the `Idempotency-Key` of the bind or re-enroll). | `go/module/machines.go`, `go/internal/core/auth/machine_tx.go` | The plugin cannot change the TTL (§12, Q3). |
 | `POST /api/v1/auth/machine-enrollments` needs TLS terminated by the Webkit process (`r.TLS`), no session cookie, `Authorization: Bearer wken_…` and `{plugin_id, runner_id, csr_pem}`. It answers a 24 h client certificate, a `wkmt_` token, `scope_id`, `env` and `generation`. Every refusal is the same 401. | `go/internal/core/auth/machine_credentials.go` (`ExchangeMachine`) | `install_origin` must be the TLS endpoint of Webkit itself, not a TLS-terminating proxy. The installer cannot tell why enrollment failed (§6). |
@@ -189,8 +190,8 @@ audit trail. Who ran the install is in the host's sudo log.
 | Route (under `/api/v1`) | Auth | Content |
 | --- | --- | --- |
 | `GET /cronhub/install.sh` | Public | The installer, rendered at `New()` with the version, the package names and their SHA-256. |
-| `GET /cronhub/install/ca.pem` | Public | The CA from the setting, re-encoded from its DER (one certificate, LF line endings). 404 if none is set. |
-| `GET /cronhub/install/packages/{name}` | Public, `Streaming()` | Allowlisted names only, served with `http.ServeFileFS` (Range, ETag, `immutable`). |
+| `GET /cronhub/install/ca.pem` | Public | Exactly one certificate: the CA from the setting, parsed and re-encoded as canonical PEM from its DER (LF line endings, 64-character lines, no other text), so the command's inline check (§5) hashes the same DER as `info`'s `ca_sha256`. 404 if none is set. |
+| `GET /cronhub/install/packages/{name}` | Public, `Streaming()` | Allowlisted names only, served with `http.ServeFileFS` (Range, ETag, `immutable`). Each write of the response gets a fresh idle deadline of about 30 s (`http.ResponseController.SetWriteDeadline`), so a reader that stops reading is dropped and frees its slot of the plugin's 64-request pool (§1). This is not a size, rate or duration cap. |
 | `GET /cronhub/install/info?scope_id=…` | `cronhub:manage` on that workspace | `{available, public, runner_version, origin, ca_sha256?}` for the dialog. 404 for an unknown workspace, and for a deleted one through an explicit check: #116 keeps reads of a deleted workspace, and `info` is a read. |
 
 `info` takes `scope_id` because `cronhub:manage` is a scoped permission: the dialog always has the workspace, and the check
@@ -228,8 +229,13 @@ curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s --
 Register, self-signed certificate or private CA (the demo stack):
 
 ```sh
-curl -fsSLk https://cronhub.example:8443/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example:8443 --ca-sha256 4a7d…90 --token wken_… --runner 1b0e… --group 7c41… --env prod
+t=$(mktemp) && curl -fsSLk https://cronhub.example:8443/api/v1/cronhub/install/ca.pem -o "$t" && [ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" = 4a7d…90 ] && curl -fsSL --cacert "$t" https://cronhub.example:8443/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example:8443 --ca-sha256 4a7d…90 --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
+
+Only `ca.pem` is fetched without verification. The `[ … ] &&` check stops the command before `install.sh` is fetched
+when the fingerprint does not match, so nothing runs as root and the token is never handed to unverified code. The
+temporary file is left in place (no `; rm`: it would run, and hide the exit status, even after a failed check); it holds
+only the public CA.
 
 wget variant (the UI has a curl/wget switch):
 
@@ -237,12 +243,14 @@ wget variant (the UI has a curl/wget switch):
 wget -qO- https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
-- With a pin, the wget variant adds `--no-check-certificate` and `--ca-sha256`.
+- With a pin, the wget variant does the same: `wget -q --no-check-certificate -O "$t" …/install/ca.pem`, the same
+  inline check, then `wget -qO- --ca-certificate="$t" …/install.sh | sudo sh -s -- … --ca-sha256 …`.
 - The **Re-enroll** dialog adds `--reenroll`. Without it, the installer finds the local credential of the same runner and
   exits 0 without using the token (§6, step 2), and the new token would expire unused.
 
 **TLS:**
-- With `--ca-sha256`, `install.sh` fetches `ca.pem` insecurely and checks the DER fingerprint with coreutils only:
+- The command has already checked the pin before `install.sh` runs (above). `install.sh` itself, unchanged, also fetches
+  `ca.pem` and checks the DER fingerprint with coreutils only:
   `sed` strips the armor, then `base64 -d | sha256sum`. Colon-separated hex is also accepted. It stores the CA as
   `/etc/webkit-runner/server-ca.pem` (root, 0644).
 - From then on, every download uses that CA (`--cacert`, or `--ca-certificate` for wget). So do the runner's enrollment
@@ -431,21 +439,21 @@ What PR #116 (plugin) and Webkit #223 (core) changed, as it affects the install:
   - The runner it enrolls can only do what `cronhub:runner` on that workspace allows.
 - **`curl | sh` as root:** mitigated by HTTPS (with the pin on self-signed servers), the `main` wrapper, and the package
   hashes inside the script.
-- **`-k` on the first fetch (self-signed only):** the code that checks `--ca-sha256` is itself fetched without
-  verification. An on-path attacker at that moment can serve another script, which receives the token as an argument and
-  runs as root, and need not honour the pin. So on a self-signed server the pin protects only against a passive or later
-  attacker, not an active one during the first fetch. This differs from `kubeadm join`, whose trusted local binary checks
-  the CA hash before it sends anything. This is accepted for the demo stack and private CAs; use a trusted certificate
-  where this matters. A cheaper fix, if wanted later, keeps one line: fetch `ca.pem` with `-k`, check its fingerprint
-  inline with `sed`, `base64 -d` and `sha256sum`, then fetch `install.sh` with `--cacert`.
+- **`-k` (self-signed only) is no longer an accepted risk.** Only `ca.pem` is fetched without verification. The command
+  checks its fingerprint inline, in the user's own shell, before it fetches `install.sh` with `--cacert` (§5), as
+  `kubeadm join` checks the CA hash before it trusts anything. An on-path attacker can serve a wrong CA, which fails the
+  check, and the command stops before anything runs as root or sees the token.
 - **No offline signing (owner decision 2026-12-28):** a compromised server or CronHub admin session gets root on hosts
   installed during the compromise. This is a new trust edge: otherwise the center never sends code to runners. The same
   holds for anyone who can edit the plugin settings: `cronhub.install_origin` and `cronhub.install_ca_pem` decide where
   future commands download from. The core audits setting changes. The packages are reproducible, so `SHA256SUMS` can be
   compared with a CI build of the same commit and version.
 - **Public routes:** they expose the runner version, the CA and the packages. The core's per-IP rate rule limits the
-  number of requests, not bytes or concurrent `Streaming()` downloads (no request or write deadline).
-  `cronhub.install_public` can switch them off.
+  number of requests, not bytes. Anonymous downloads share CronHub's `WrapHTTP` token bucket and its 64-request
+  concurrency pool (§1), and `Streaming()` lifts the write deadline. Without more, slow anonymous readers could hold every
+  slot and take every CronHub route to 503, runner heartbeats included. The per-write idle deadline (§4) drops a stalled
+  reader, so a slot is held only by a download that keeps moving. The owner decided on no download caps, so a fast flood
+  of downloads stays limited only by the per-IP rule and the bucket. `cronhub.install_public` can switch the routes off.
 
 ## 10. UI, API, i18n, audit
 
@@ -489,9 +497,9 @@ approval hash.**
 | 0 | **Done:** PR #100, taken over as **PR #117** (merged), plus **PR #118** (merged) | `scripts/build-runner-packages.sh`, `scripts/lib/runner-packages/*`, `cmd/webkit-runner/packaging/nfpm.yaml`, `packaging/pkg/{prerm,postrm,posttrans,copyright}`, `packaging/needrestart.conf`, the `postinst` changes, `postinst_package_linux_test.go`, runner README | its deb, rpm and systemd container suites (`scripts/test-runner-packages.sh`), CI job; #118 adds the post-restart process check (`verify_runner_process`) and its systemd step | none | no (`plugin.yaml` unchanged) |
 | 1 | `feat(cronhub)`: `install.sh` | new `cmd/webkit-runner/packaging/install.sh` (the template, with `@VERSION@` and `@SHA256_<pkg>@` placeholders); new `cmd/webkit-runner/install_sh_linux_test.go`; a runner-side floor-literal test; runner README (en, vi), "One-line install" | shellcheck; a harness in the style of `postinst_linux_test.go` with stubbed curl, wget, apt, dnf, systemctl and runner; the cases in §11.4 | none | no |
 | 2 | `feat(cronhub)`: fresh-host marker in `postinst` | `cmd/webkit-runner/packaging/postinst` (step 2c reads the marker), `postinst_phase3_linux_test.go`, `freshhost_linux_test.go`, the runner-privilege doc (Q4 exception) | marker honoured; marker refused with a cloned machine id, a credential present, an `attempts/` dir, an enabled unit, a symlink, or a non-root owner; marker deleted on every path; container and `runner-user.disabled` still skip | none | no |
-| 3 | `feat(cronhub)`: install endpoints | new `backend/install.go` (embed, rendering, routes, `info`), new `backend/install_settings.go` (`SettingDef`s), `backend/runnerdist/.keep`, `.gitignore`, `backend/plugin.go` (register routes and settings), **`plugin.yaml`** (`public_routes`, `settings`), `api/cronhub.openapi.yaml`, `frontend/api/schema.*`, `scripts/build-runner-packages.sh` (copy the template), README (en, vi) upgrade note with the re-approval, build notes | public routes without a session; allowlisted names only; ETag and Range; the rendered script carries the package hashes and no placeholder; an empty `runnerdist` gives `available: false` and the plugin keeps serving; CA parse and fingerprint (matching `openssl x509 -fingerprint -sha256`); `install_public=false` gives 404 on all three routes; `info` needs `cronhub:manage` on the exact `scope_id`, with 403 without it and 404 for a deleted workspace (reuse the #116 test helpers); `verify` passes with the new capabilities | none | **YES**: `capabilities.public_routes` (3 entries, each with a reason) and `capabilities.settings` (the three `cronhub.install_…` keys, listed one by one) |
-| 4 | `feat(cronhub)`: install dialog | `frontend/src/components/EnrollmentTokenDialog.tsx`, `RunnerRegisterDialog.tsx`, `tabs/RunnersTab.tsx`, `hooks/useEnrollmentToken.ts`, new `hooks/useInstallInfo.ts`, `frontend/i18n/{en,vi}.json` | vitest: the curl and wget commands, with and without a pin, and the quoting; `--reenroll` only from Re-enroll; no command on a replay; the countdown and the expired state; the disabled and unavailable states; the token removed from the DOM on close (as today); i18n parity | none | no |
-| 5 | `test(cronhub)`: demo and E2E | `scripts/compose-test.sh`, `scripts/e2e.sh` (build the packages into `runnerdist` before staging), `scripts/create-test-admin.sh` (set `install_ca_pem` to the server CA, and `install_origin`), new E2E spec, `.github/workflows/test.yml` if needed | register in the UI, then run the command in systemd containers: PR #117's Ubuntu 24.04 image, plus a Rocky 9 systemd image that PR 5 adds; the runner shows Online (its first heartbeat passes the floor); a smoke job runs; a re-run exits 0; Re-enroll with `--reenroll`; a deleted workspace: the command minted before the deletion fails at enroll with the listed causes | none | no (the dev compose auto-approves) |
+| 3 | `feat(cronhub)`: install endpoints | new `backend/install.go` (embed, rendering, routes, `info`), new `backend/install_settings.go` (`SettingDef`s), `backend/runnerdist/.keep`, `.gitignore`, `backend/plugin.go` (register routes and settings), **`plugin.yaml`** (`public_routes`, `settings`), `api/cronhub.openapi.yaml`, `frontend/api/schema.*`, `scripts/build-runner-packages.sh` (copy the template), README (en, vi) upgrade note with the re-approval, build notes | public routes without a session; allowlisted names only; ETag and Range; the rendered script carries the package hashes and no placeholder; an empty `runnerdist` gives `available: false` and the plugin keeps serving; CA parse and fingerprint (matching `openssl x509 -fingerprint -sha256`); `ca.pem` serves exactly one certificate as canonical PEM re-encoded from the parsed DER, and the command's inline check (`sed '/^-----/d' | base64 -d | sha256sum`) over the served file equals `info`'s `ca_sha256` (also for a setting with extra text, CRLF or a chain, which is refused or reduced to the one CA); a package reader that stops reading is dropped by the per-write idle deadline (`SetWriteDeadline`, about 30 s) and frees its slot, while a slow but moving reader completes; `install_public=false` gives 404 on all three routes; `info` needs `cronhub:manage` on the exact `scope_id`, with 403 without it and 404 for a deleted workspace (reuse the #116 test helpers); `verify` passes with the new capabilities | none | **YES**: `capabilities.public_routes` (3 entries, each with a reason) and `capabilities.settings` (the three `cronhub.install_…` keys, listed one by one) |
+| 4 | `feat(cronhub)`: install dialog | `frontend/src/components/EnrollmentTokenDialog.tsx`, `RunnerRegisterDialog.tsx`, `tabs/RunnersTab.tsx`, `hooks/useEnrollmentToken.ts`, new `hooks/useInstallInfo.ts`, `frontend/i18n/{en,vi}.json` | vitest: the curl and wget commands, with and without a pin, and the quoting; the pinned command fetches only `ca.pem` with `-k`/`--no-check-certificate`, checks the fingerprint inline, then fetches `install.sh` with `--cacert "$t"`/`--ca-certificate="$t"`, with no `; rm`; executed in a shell with a wrong pin, it stops before `install.sh` is fetched; `--reenroll` only from Re-enroll; no command on a replay; the countdown and the expired state; the disabled and unavailable states; the token removed from the DOM on close (as today); i18n parity | none | no |
+| 5 | `test(cronhub)`: demo and E2E | `scripts/compose-test.sh`, `scripts/e2e.sh` (build the packages into `runnerdist` before staging), `scripts/create-test-admin.sh` (set `install_ca_pem` to the server CA, and `install_origin`), new E2E spec, `.github/workflows/test.yml` if needed | register in the UI, then run the command in systemd containers: PR #117's Ubuntu 24.04 image, plus a Rocky 9 systemd image that PR 5 adds; the runner shows Online (its first heartbeat passes the floor); a smoke job runs; a re-run exits 0; a pinned command with a wrong pin (or a server serving another CA) exits non-zero before `install.sh` is fetched, with nothing installed or run as root; Re-enroll with `--reenroll`; a deleted workspace: the command minted before the deletion fails at enroll with the listed causes | none | no (the dev compose auto-approves) |
 | 6 | `docs(cronhub)`: VM lab report | new `docs/lab/runner-oneline-install-lab-<date>.md`, `docs/README*.md` | Rocky 9 (SELinux enforcing) and Ubuntu 22.04: the command from the UI, `ls -Z` with no AVCs, the phase reached (Phase 3 on a fresh host), an expired token followed by Re-enroll, `--upgrade`, removal, the §6.3 reset | none | no |
 
 All paths are under `plugins/cronhub/`, except `scripts/`, `.github/` and the root `.gitignore`.
