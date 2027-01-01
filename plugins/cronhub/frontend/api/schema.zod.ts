@@ -2,6 +2,17 @@
 // zod v4, mỗi schema một export (bọc /* @__PURE__ */ để tree-shake). Chỉ form nên import file này.
 import { z } from 'zod';
 
+export const InstallInfoSchema = /* @__PURE__ */ (() =>
+  z.object({
+    available: z.boolean(),
+    public: z.boolean(),
+    runner_version: z.string().optional(),
+    origin: z.string().optional(),
+    ca_sha256: z.string().regex(new RegExp('^[0-9a-f]{64}$')).optional(),
+    origin_invalid: z.boolean().optional(),
+    ca_invalid: z.boolean().optional(),
+  }))();
+
 export const FieldErrorSchema = /* @__PURE__ */ (() =>
   z.strictObject({
     pointer: z.string().optional(),

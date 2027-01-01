@@ -36,6 +36,7 @@ osrelease=/etc/os-release
 machine_id_file=/etc/machine-id
 systemd_run=/run/systemd/system
 dbus_run=/run/dbus
+localdir=/usr/local
 libexec=/usr/local/libexec/cronhub
 smoke_src=/usr/share/doc/webkit-runner/examples/report-v1
 failed_marker=/run/webkit-runner-postinst.failed
@@ -349,14 +350,31 @@ download_package() {
 	chmod 0644 "$tmp/$pkgname"
 }
 
-# check_confdir: an existing configuration directory must be a real directory that only root can write, because this
-# script writes its files there as root.
-check_confdir() {
-	[ -e "$confdir" ] || [ -L "$confdir" ] || return 0
-	if [ -L "$confdir" ] || [ ! -d "$confdir" ] || [ ! -O "$confdir" ] ||
-		[ -n "$(find "$confdir" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]; then
-		die "$confdir is not a real directory that only root can write (a link, another owner, or writable by others); refused"
+# check_dir: an existing directory this script writes into as root must be a real directory that only root can write.
+check_dir() {
+	[ -e "$1" ] || [ -L "$1" ] || return 0
+	if [ -L "$1" ] || [ ! -d "$1" ] || [ ! -O "$1" ] ||
+		[ -n "$(find "$1" -prune \( -perm -020 -o -perm -002 \) -print 2>/dev/null)" ]; then
+		die "$1 is not a real directory that only root can write (a link, another owner, or writable by others); refused"
 	fi
+}
+
+check_confdir() {
+	check_dir "$confdir"
+}
+
+# check_libexec: --smoke-task writes report-v1 into $libexec, and the catalog then runs it. Every existing directory from
+# there up to and including $localdir is checked, because whoever can write to one of them can replace what is below it
+# ($libexec often does not exist yet, so the first one that does is usually /usr/local). This runs before anything is
+# installed.
+check_libexec() {
+	[ "$smoke" = 1 ] || return 0
+	cl_dir=$libexec
+	while [ -n "$cl_dir" ] && [ "$cl_dir" != "$localdir" ] && [ "$cl_dir" != / ]; do
+		check_dir "$cl_dir"
+		cl_dir=${cl_dir%/*}
+	done
+	check_dir "$localdir"
 }
 
 ensure_confdir() {
@@ -439,7 +457,7 @@ write_marker() {
 install_package() {
 	if [ "$installed_version" = "$want_version" ]; then
 		if [ -e "$failed_marker" ]; then
-			die "the post-install script of the installed package failed earlier (status $(cat "$failed_marker" 2>/dev/null || echo unknown)); fix the cause, then reinstall the package ('dnf reinstall webkit-runner', or run the installed post-install script) and run this command again"
+			die "the post-install script of the installed package failed earlier (status $(cat "$failed_marker" 2>/dev/null || echo unknown)); fix the cause, then reinstall from the package file (download $pkgname again from $url/api/v1/cronhub/install/packages/$pkgname, then 'dnf reinstall ./$pkgname' or 'apt-get install --reinstall ./$pkgname'; a package installed from a local file is in no repository, so 'dnf reinstall webkit-runner' cannot find it) or run the installed post-install script, then run this command again"
 		fi
 		say "webkit-runner $want_version is already installed"
 		return 0
@@ -580,6 +598,7 @@ run_install() {
 	decide_fresh
 	check_existing
 	check_confdir
+	check_libexec
 	prepare_reenroll
 	setup_trust
 	if [ "$installed_version" != "$want_version" ]; then

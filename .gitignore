@@ -5,3 +5,8 @@ plugins/cronhub/docs/load/results/**/compose.log
 
 # Built runner packages (scripts/build-runner-packages.sh)
 /dist/
+
+# Runner packages, the installer template and SHA256SUMS that scripts/build-runner-packages.sh copies into the embed
+# directory (only .keep is committed)
+/plugins/cronhub/backend/runnerdist/*
+!/plugins/cronhub/backend/runnerdist/.keep

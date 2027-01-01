@@ -7,6 +7,7 @@ info:
     - version: 0.6.0
       date: '2026-12-23'
       changes:
+        - 'One-line runner install (docs/architecture/runner-oneline-install.md): three public GET routes, /cronhub/install.sh, /cronhub/install/ca.pem and /cronhub/install/packages/{name}, and the authenticated GET /cronhub/install/info?scope_id= (cronhub:manage on that workspace; 404 for a deleted workspace). The plugin declares capabilities.public_routes (3 entries) and capabilities.settings (cronhub.install_public, cronhub.install_origin, cronhub.install_ca_pem), which changes the approval hash: after the deploy the plugin is pending_approval and every CronHub route is gated until a super admin approves it once. Added routes only, so no version bump.'
         - 'GET /cronhub/runners items gain enrolled_by_name (string or null): the display name of enrolled_by from core_api.users_public, for display only. The plugin declares users_public in core_read (a capability change that needs one re-approval, together with the scope.deleted subscription). One added response field, so no version bump.'
         - 'Core-managed runner identity (Webkit #219, pin edd1355; breaking, no deployments exist). Registering a runner no longer needs a service account, a role or a role binding: POST /cronhub/runners takes {env, name, reason} and rejects service_account_id as an unknown field, so the caller needs only cronhub:manage on the workspace (elevated session when the deployment asks for step-up). The runner credential is its identity: on the machine routes the host authenticates it as the actor of type machine whose id is the runner id, and the binding lookup is keyed by that id, so a runner still reaches only its own rows (another runner''s ids answer the same 404 as unknown ones). The permission cronhub:runner stays declared as scoped; nobody holds it, the credential implies it. A runner id stays bound to its first scope and environment: re-enroll (POST /cronhub/runners/{id}/reenroll) revokes the credential first and enrolls the same runner again. GET /cronhub/runners items gain enrolled_by (uuid or null), the user who registered or last re-enrolled the runner, for display only: the runner keeps running when that user is disabled or deleted. Migration 00038 drops runner_bindings.service_account_id and adds runner_bindings.enrolled_by. Descriptions, one removed request field and one added response field, so no version bump.'
         - 'Drop the unreported root state (no deployments exist; no migration), on top of the runner protocol floor below. Revision reads (JobRevision) no longer carry root_unreported_target_ids: every stored heartbeat carries catalog_root/1, so a target either marks the entry (root_target_ids) or says it does not run as root, and a runner that cannot report is refused at the heartbeat and has nothing stored. The self_approval setting forbidden_privileged therefore keys on root_target_ids and root script revisions only. Incident.detail.cause of runner_root_withheld loses the value not_reported (a runner that sends profile.root false and no reason is root_off). Breaking for a client that read root_unreported_target_ids or matched cause not_reported, which no released client does, so no version bump.'
@@ -219,6 +220,195 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '403':
           description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/install.sh:
+    get:
+      operationId: getCronhubInstallScript
+      tags:
+      - cronhub
+      summary: Download the runner installer
+      x-summary-en: Download the runner installer
+      security: []
+      responses:
+        '200':
+          description: The installer (POSIX sh), rendered with the package version and the SHA-256 of the four packages. No session is needed. Run it with curl | sudo sh -s -- and the arguments of the install command.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request.
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+          content:
+            text/x-shellscript:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: The byte range asked for (Range).
+        '304':
+          description: Not modified (If-None-Match matched the ETag).
+        '404':
+          description: The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (available is false)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The plugin settings cannot be read
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/install/ca.pem:
+    get:
+      operationId: getCronhubInstallCA
+      tags:
+      - cronhub
+      summary: Download the CA certificate of the server
+      x-summary-en: Download the CA certificate of the server
+      security: []
+      responses:
+        '200':
+          description: Exactly one certificate, re-encoded as canonical PEM from the DER of the plugin setting cronhub.install_ca_pem (LF line endings, 64-character lines, no other text), so that sed '/^-----/d' | base64 -d | sha256sum equals ca_sha256 of the install info. No session is needed.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request.
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+          content:
+            application/x-pem-file:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: The byte range asked for (Range).
+        '304':
+          description: Not modified (If-None-Match matched the ETag).
+        '404':
+          description: The routes are switched off (plugin setting cronhub.install_public is false), or cronhub.install_ca_pem is empty or does not reduce to one certificate (this route does not depend on the embedded packages)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The plugin settings cannot be read
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/install/packages/{name}:
+    get:
+      operationId: getCronhubInstallPackage
+      tags:
+      - cronhub
+      summary: Download a runner package
+      x-summary-en: Download a runner package
+      security: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        description: One of the four package file names of this server.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: One of the four runner packages (webkit-runner_VERSION-1_amd64.deb, _arm64.deb, webkit-runner-VERSION-1.x86_64.rpm, .aarch64.rpm; no other name is served). No session is needed. The response is streamed and each write has an idle deadline of about 30 s, so a reader that stops reading is dropped. There is no cap on size, rate or duration.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request.
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: The byte range asked for (Range).
+        '416':
+          description: The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '304':
+          description: Not modified (If-None-Match matched the ETag).
+        '404':
+          description: The routes are switched off (plugin setting cronhub.install_public is false), this build embeds no runner packages, or the name is not one of the four packages
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The plugin settings cannot be read, or the connection cannot take a write deadline (a download without an idle deadline is refused)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /cronhub/install/info:
+    get:
+      operationId: getCronhubInstallInfo
+      tags:
+      - cronhub
+      summary: Get the one-line install parameters
+      x-summary-en: Get the one-line install parameters
+      x-permission: cronhub:manage
+      parameters:
+      - name: scope_id
+        in: query
+        required: true
+        description: The workspace. cronhub:manage is checked on exactly this workspace, as for registering a runner.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: What the register dialog may put in the install command. Cache-Control is no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallInfo'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: cronhub:manage is required on the exact scope_id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The workspace does not exist or was deleted (a read of a deleted workspace is otherwise kept)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: scope_id is missing, repeated or not a canonical lowercase UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: A dependency (authorization, settings, database) is unavailable
           content:
             application/problem+json:
               schema:
@@ -5337,6 +5527,33 @@ components:
         type: boolean
         default: false
   schemas:
+    InstallInfo:
+      description: The parameters of the one-line runner install for the register dialog. Origin and CA come from the plugin settings cronhub.install_origin and cronhub.install_ca_pem.
+      type: object
+      required: [available, public]
+      properties:
+        available:
+          type: boolean
+          description: False when this build embeds no runner packages (the dialog then shows the token-only dialog).
+        public:
+          type: boolean
+          description: The plugin setting cronhub.install_public. When false the three download routes answer 404.
+        runner_version:
+          type: string
+          description: The runner package version this server serves. Omitted when available is false.
+        origin:
+          type: string
+          description: The HTTPS origin runners use (https://host[:port], nothing else). Omitted when unset or invalid; the UI then uses the page origin.
+        ca_sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: Lower-case hex SHA-256 of the DER of the served CA certificate (no colons), for --ca-sha256. Omitted when no valid CA is configured.
+        origin_invalid:
+          type: boolean
+          description: True when cronhub.install_origin is set but is not a bare https://host[:port] (path, query, user info, spaces, IPv6 brackets and the like are refused). origin is then omitted and the UI uses the page origin.
+        ca_invalid:
+          type: boolean
+          description: True when cronhub.install_ca_pem is set but does not reduce to one certificate (a private key, a broken certificate, or a chain without exactly one self-signed CA). ca_sha256 is then omitted.
     Problem:
       description: RFC 9457 problem+json, the body of every error response (docs/guides/module-authoring.md, errors).
       type: object

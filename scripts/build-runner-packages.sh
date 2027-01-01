@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the webkit-runner deb and rpm (amd64 and arm64) and their SHA256SUMS. Nothing is signed or published.
+# Build the webkit-runner deb and rpm (amd64 and arm64), copy the installer template next to them, and write SHA256SUMS
+# over all of it. Nothing is signed or published.
 #
 #   scripts/build-runner-packages.sh VERSION [OUTPUT_DIR]
 #
@@ -44,7 +45,13 @@ for arch in amd64 arm64; do
       "$work/tools/nfpm" package --config packaging/nfpm.yaml --packager "$format" --target "$work/out/")
   done
 done
-(cd "$work/out" && sha256sum -- *.deb *.rpm > SHA256SUMS)
+# The installer template travels with the packages: the server renders it with the package hashes (backend/install.go)
+# and checks every file against SHA256SUMS. Pass plugins/cronhub/backend/runnerdist as OUTPUT_DIR to embed them.
+cp "$plugin/cmd/webkit-runner/packaging/install.sh" "$work/out/install.sh"
+(cd "$work/out" && sha256sum -- install.sh *.deb *.rpm > SHA256SUMS)
+# A build into a directory that an earlier build filled (plugins/cronhub/backend/runnerdist) must not keep the old
+# packages: the server refuses a runnerdist with a file it does not list.
+rm -f -- "$out"/webkit-runner* "$out/install.sh" "$out/SHA256SUMS"
 cp "$work/out"/* "$out/"
 echo "packages and SHA256SUMS in $out:"
 cat "$out/SHA256SUMS"

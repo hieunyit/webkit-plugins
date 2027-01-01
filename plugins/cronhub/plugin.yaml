@@ -33,6 +33,19 @@ openapi: api/cronhub.openapi.yaml
 capabilities:
   routes:
     - /cronhub
+  # One-line runner install (docs/architecture/runner-oneline-install.md section 4). These three anonymous routes and the
+  # three settings below change the approval hash: the plugin is pending_approval after the deploy until a super admin
+  # approves it once. They are listed one by one on purpose; a later route or setting needs another approval.
+  public_routes:
+    - method: GET
+      path: /cronhub/install.sh
+      reason: "A host that is not enrolled yet has no session to download the runner installer with (curl | sh). The script holds only the package version and package hashes."
+    - method: GET
+      path: /cronhub/install/ca.pem
+      reason: "The host must fetch the server CA before it can trust the server, and checks its SHA-256 against the --ca-sha256 of the command. It is a public certificate."
+    - method: GET
+      path: /cronhub/install/packages/{name}
+      reason: "A host that is not enrolled yet downloads the runner deb or rpm (four allowlisted names). The installer checks each against the hash rendered into the script. Switched off by the setting cronhub.install_public."
   notify: true
   human_tx: true
   machine_tx: true
@@ -62,6 +75,10 @@ capabilities:
   datasets_read:
     - cronhub.execution_daily
     - cronhub.runner_health
+  settings:
+    - cronhub.install_public
+    - cronhub.install_origin
+    - cronhub.install_ca_pem
   mcp_tools:
     - cronhub.list_failing_runs
     - cronhub.list_offline_runners

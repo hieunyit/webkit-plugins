@@ -38,6 +38,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cronhub/install.sh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the runner installer */
+        get: operations["getCronhubInstallScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/install/ca.pem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the CA certificate of the server */
+        get: operations["getCronhubInstallCA"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/install/packages/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a runner package */
+        get: operations["getCronhubInstallPackage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cronhub/install/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the one-line install parameters */
+        get: operations["getCronhubInstallInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cronhub/scopes": {
         parameters: {
             query?: never;
@@ -929,6 +997,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The parameters of the one-line runner install for the register dialog. Origin and CA come from the plugin settings cronhub.install_origin and cronhub.install_ca_pem. */
+        InstallInfo: {
+            /** @description False when this build embeds no runner packages (the dialog then shows the token-only dialog). */
+            available: boolean;
+            /** @description The plugin setting cronhub.install_public. When false the three download routes answer 404. */
+            public: boolean;
+            /** @description The runner package version this server serves. Omitted when available is false. */
+            runner_version?: string;
+            /** @description The HTTPS origin runners use (https://host[:port], nothing else). Omitted when unset or invalid; the UI then uses the page origin. */
+            origin?: string;
+            /** @description Lower-case hex SHA-256 of the DER of the served CA certificate (no colons), for --ca-sha256. Omitted when no valid CA is configured. */
+            ca_sha256?: string;
+            /** @description True when cronhub.install_origin is set but is not a bare https://host[:port] (path, query, user info, spaces, IPv6 brackets and the like are refused). origin is then omitted and the UI uses the page origin. */
+            origin_invalid?: boolean;
+            /** @description True when cronhub.install_ca_pem is set but does not reduce to one certificate (a private key, a broken certificate, or a chain without exactly one self-signed CA). ca_sha256 is then omitted. */
+            ca_invalid?: boolean;
+        };
         /** @description RFC 9457 problem+json, the body of every error response (docs/guides/module-authoring.md, errors). */
         Problem: {
             /** Format: uri */
@@ -2304,6 +2389,251 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubInstallScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The installer (POSIX sh), rendered with the package version and the SHA-256 of the four packages. No session is needed. Run it with curl | sudo sh -s -- and the arguments of the install command. */
+            200: {
+                headers: {
+                    /** @description Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request. */
+                    ETag?: string;
+                    "Accept-Ranges"?: "bytes";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/x-shellscript": string;
+                };
+            };
+            /** @description The byte range asked for (Range). */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not modified (If-None-Match matched the ETag). */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or this build embeds no runner packages (available is false) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The plugin settings cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubInstallCA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exactly one certificate, re-encoded as canonical PEM from the DER of the plugin setting cronhub.install_ca_pem (LF line endings, 64-character lines, no other text), so that sed '/^-----/d' | base64 -d | sha256sum equals ca_sha256 of the install info. No session is needed. */
+            200: {
+                headers: {
+                    /** @description Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request. */
+                    ETag?: string;
+                    "Accept-Ranges"?: "bytes";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-pem-file": string;
+                };
+            };
+            /** @description The byte range asked for (Range). */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not modified (If-None-Match matched the ETag). */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The routes are switched off (plugin setting cronhub.install_public is false), or cronhub.install_ca_pem is empty or does not reduce to one certificate (this route does not depend on the embedded packages) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The plugin settings cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubInstallPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of the four package file names of this server. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One of the four runner packages (webkit-runner_VERSION-1_amd64.deb, _arm64.deb, webkit-runner-VERSION-1.x86_64.rpm, .aarch64.rpm; no other name is served). No session is needed. The response is streamed and each write has an idle deadline of about 30 s, so a reader that stops reading is dropped. There is no cap on size, rate or duration. */
+            200: {
+                headers: {
+                    /** @description Strong validator, a quoted SHA-256. If-None-Match answers 304, If-Range resumes with a Range request. */
+                    ETag?: string;
+                    "Accept-Ranges"?: "bytes";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description The byte range asked for (Range). */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not modified (If-None-Match matched the ETag). */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The routes are switched off (plugin setting cronhub.install_public is false), this build embeds no runner packages, or the name is not one of the four packages */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The Range cannot be satisfied. The body is plain text (text/plain), not problem+json, because net/http writes it. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The plugin settings cannot be read, or the connection cannot take a write deadline (a download without an idle deadline is refused) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCronhubInstallInfo: {
+        parameters: {
+            query: {
+                /** @description The workspace. cronhub:manage is checked on exactly this workspace, as for registering a runner. */
+                scope_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the register dialog may put in the install command. Cache-Control is no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallInfo"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description cronhub:manage is required on the exact scope_id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The workspace does not exist or was deleted (a read of a deleted workspace is otherwise kept) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description scope_id is missing, repeated or not a canonical lowercase UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A dependency (authorization, settings, database) is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

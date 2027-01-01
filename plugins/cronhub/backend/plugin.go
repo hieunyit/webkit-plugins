@@ -37,6 +37,8 @@ type Plugin struct {
 	gate gateState
 	// incidentRebuild makes a young process rebuild the incident state tables on every pass (incidents.go).
 	incidentRebuild incidentRebuildPolicy
+	// install is the runner packages and the installer this build embeds (install.go). Nil means none.
+	install *installKit
 }
 
 // Init initializes the CronHub plugin with runtime dependencies.
@@ -47,6 +49,11 @@ func (p *Plugin) Init(ctx context.Context, d module.Deps) error {
 		unavailableLog.Store(d.Log)
 	}
 	p.incidentRebuild.start(p.now())
+	if d.Log != nil && p.install != nil && !p.install.Available() {
+		// The plugin runs without the one-line install: its routes answer 404 and info says available=false. The error
+		// names build files only (keys reason and err are the ones the plugin already logs with).
+		d.Log.Info("cronhub: one-line install is unavailable (no runner packages embedded in this build)", "reason", "install_unavailable", "err", p.install.Why())
+	}
 	p.sizeGate()
 	if d.DB == nil || d.Storage == nil || !d.Capabilities.Has("storage") {
 		return nil // Control-plane operations use PostgreSQL independently of archive storage.
@@ -99,7 +106,7 @@ func (p *Plugin) Jobs() []module.JobHandler {
 
 // New constructs the CronHub plugin.
 func New() module.Plugin {
-	return &Plugin{}
+	return &Plugin{install: loadEmbeddedInstallKit()}
 }
 
 // Name returns the plugin identifier.
@@ -166,6 +173,12 @@ func (p *Plugin) Routes(r module.Router) {
 	p.controlReads(r)
 	p.controlWrites(r)
 	p.machineRoutes(r)
+	p.installRoutes(r)
+}
+
+// Settings declares the plugin-wide settings (install_settings.go).
+func (p *Plugin) Settings() []module.SettingDef {
+	return installSettings()
 }
 
 func (p *Plugin) handleStatus(w http.ResponseWriter, _ *http.Request) {
