@@ -91,7 +91,7 @@
     "consequence": {
       "disable": "Revokes this runner's credential at once. Running attempts are stopped within about 2 minutes and end unknown (reconcile them). Drain the host first. Re-enroll to bring it back.",
       "revoke": "The runner's current credential is invalidated permanently. The runner can only come back through Re-enroll, which issues a new enrollment token.",
-      "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
+      "reenroll": "The runner's current credential is revoked at once: the runner is offline until the new command is run on the host, and running attempts end unknown (reconcile them). Drain the host first if it is running work. A new enrollment token is issued and shown once."
     },
     "registerForbidden": "Runner registration was denied: you need cronhub:manage on this workspace.",
     "copyToken": "Copy token",

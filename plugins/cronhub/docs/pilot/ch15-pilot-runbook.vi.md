@@ -536,7 +536,7 @@ chạy nó tới khi hết cửa sổ** (T14); với các máy đó, dùng kill 
 Khi runner thoát 3 (`reenroll_required`), hoặc thông tin đăng nhập bị thu hồi, hoặc phản hồi gia hạn bị mất ("probably lost"):
 dừng dịch vụ, quản trị viên ghi danh lại bản gắn để lấy token mới, chạy lại `webkit-runner enroll --token-file ...`,
 rồi khởi động dịch vụ. Giữ thư mục trạng thái và các bản ghi attempt. Ghi danh lại kết thúc các attempt đang chạy
-(`unknown`) và xoá năng lực cùng profile đã lưu tới khi có heartbeat mới. **Giao diện chỉ cho **Đăng ký lại** với runner đã tắt hoặc đã thu hồi.** Với runner còn khoẻ mà phải ghi danh lại (ví dụ thoát 3 sau khi mất phản hồi gia hạn): dừng dịch vụ, **Tắt** nó, rồi **Đăng ký lại**. Unit không khởi động lại runner
+(`unknown`) và xoá năng lực cùng profile đã lưu tới khi có heartbeat mới. **Giao diện cho **Đăng ký lại** với mọi runner.** Với runner còn khoẻ mà phải ghi danh lại (ví dụ thoát 3 sau khi mất phản hồi gia hạn): rút việc hoặc dừng dịch vụ, rồi **Đăng ký lại**; không cần bước **Tắt**. Unit không khởi động lại runner
 đã thoát 3, 7 hoặc 8 (`RestartPreventExitStatus=3 7 8`).
 
 **Trên giao diện** (`cronhub:manage`, phiên nâng quyền): mở **Runner** (Runners), tìm runner, mở thao tác của dòng và chọn
