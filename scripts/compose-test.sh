@@ -10,6 +10,8 @@ webkit_resolve_ref "$plugin_root"
 webkit_ref="$WEBKIT_RESOLVED_REF"
 # shellcheck source=lib/e2e-certs.sh
 source "$repo_root/scripts/lib/e2e-certs.sh"
+# shellcheck source=lib/install-demo.sh
+source "$repo_root/scripts/lib/install-demo.sh"
 project="${COMPOSE_PROJECT_NAME:-cronhub-integration-test}"
 if [[ -z "${WEBKIT_TEST_HTTPS_PORT:-}" && -n "${WEBKIT_TEST_HTTP_PORT:-}" ]]; then
 	echo "Note: WEBKIT_TEST_HTTP_PORT is deprecated; using it as the HTTPS port. Prefer WEBKIT_TEST_HTTPS_PORT." >&2
@@ -55,6 +57,7 @@ trap cleanup EXIT
 command -v docker >/dev/null 2>&1 || { echo 'Docker is required.' >&2; exit 1; }
 command -v curl >/dev/null 2>&1 || { echo 'curl is required.' >&2; exit 1; }
 command -v openssl >/dev/null 2>&1 || { echo 'openssl is required.' >&2; exit 1; }
+command -v go >/dev/null 2>&1 || { echo 'go is required (it builds the runner packages the demo serves).' >&2; exit 1; }
 if [[ "$bind_addr" != 127.0.0.1 ]]; then
 	echo "WARNING: binding to ${bind_addr}. This stack uses fixed development keys, an empty database and throwaway certificates; expose it only on a trusted network." >&2
 fi
@@ -71,9 +74,15 @@ resolve_addr="$bind_addr"
 case "$bind_addr" in 0.0.0.0|::|'[::]') resolve_addr=127.0.0.1 ;; esac
 curl_tls=(--cacert "$server_ca" --resolve "${public_host}:${https_port}:${resolve_addr}")
 
+# The runner packages are built into a temporary directory and copied into the STAGED plugin, so the demo server can
+# serve the one-line install and the worktree's backend/runnerdist stays empty (only .keep).
+runnerdist="$tmp_root/runnerdist"
+build_runnerdist "$repo_root" "$runnerdist"
+
 # shellcheck source=lib/stage-webkit.sh
 source "$repo_root/scripts/lib/stage-webkit.sh"
 stage_webkit_host "$plugin_root" "$webkit_repo" "$webkit_ref" "$webkit_root"
+stage_runnerdist "$runnerdist" "$webkit_root"
 
 cd "$plugin_root"
 "${compose[@]}" up --build -d
@@ -113,8 +122,53 @@ if [[ "$cronhub_root" != 200 ]]; then
 	exit 1
 fi
 
-printf 'PASS: Webkit is healthy, CronHub API is protected, and /cronhub plus /cronhub/jobs are served by the integrated Webkit SPA.\n'
+# One-line install: point the plugin at this demo (the server CA, which runners pin, and the public origin), then check
+# that the three public routes serve what the command relies on.
+seed_install_settings compose "$server_ca" "$base_url"
+install_ok=0
+for _ in $(seq 1 30); do
+	if curl --silent --fail "${curl_tls[@]}" "${base_url}/api/v1/cronhub/install/ca.pem" -o "$tmp_root/ca.pem" 2>/dev/null; then install_ok=1; break; fi
+	sleep 1
+done
+if [[ "$install_ok" != 1 ]]; then
+	echo 'The install routes did not serve ca.pem (the runner packages or the settings are missing).' >&2
+	"${compose[@]}" logs --no-color webkit >&2
+	exit 1
+fi
+ca_pin="$(openssl x509 -in "$server_ca" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
+# The check the pasted command runs inline: the served file hashes to the fingerprint of the server CA.
+served_pin="$(sed '/^-----/d' "$tmp_root/ca.pem" | base64 -d | sha256sum | cut -c1-64)"
+if [[ "$served_pin" != "$ca_pin" ]]; then
+	echo "ca.pem fingerprint ${served_pin} is not the server CA's ${ca_pin}." >&2
+	exit 1
+fi
+curl --silent --show-error --fail "${curl_tls[@]}" "${base_url}/api/v1/cronhub/install.sh" -o "$tmp_root/install.sh"
+if grep -q '@[A-Z0-9_]*@' "$tmp_root/install.sh" || ! grep -q '^main "\$@"$' "$tmp_root/install.sh"; then
+	echo 'install.sh still has a placeholder or is truncated.' >&2
+	exit 1
+fi
+deb_sha="$(sed -n 's/^sha_deb_amd64="\([0-9a-f]\{64\}\)"$/\1/p' "$tmp_root/install.sh")"
+deb_name="$(cd "$runnerdist" && ls webkit-runner_*_amd64.deb | head -1)"
+curl --silent --show-error --fail "${curl_tls[@]}" "${base_url}/api/v1/cronhub/install/packages/${deb_name}" -o "$tmp_root/pkg.deb"
+if [[ -z "$deb_sha" || "$(sha256sum "$tmp_root/pkg.deb" | cut -c1-64)" != "$deb_sha" ]]; then
+	echo 'The served package does not match the hash rendered into install.sh.' >&2
+	exit 1
+fi
+
+printf 'PASS: Webkit is healthy, CronHub API is protected, /cronhub plus /cronhub/jobs are served by the integrated Webkit SPA, and the one-line install routes serve the CA, install.sh and the packages.\n'
 printf 'Webkit + CronHub: %s/cronhub/jobs\n' "$base_url"
 printf 'Server CA (trust it in the browser or pass it to runners as ca_file): %s\n' "$server_ca"
 printf 'Server CA SHA-256: %s\n' "$(openssl x509 -in "$server_ca" -noout -fingerprint -sha256 | cut -d= -f2)"
 printf 'Webkit runs with a machine CA configured, so runner enrollment is available.\n'
+cat <<MSG
+
+Register a runner and install it with one command (this demo serves the runner packages itself):
+  1. With --keep, create an admin:  ./scripts/create-test-admin.sh you@example.test "Your Name"
+     and open the invitation URL it prints.
+  2. Open ${base_url}/cronhub/runners, pick a workspace, press "Register runner", give it a name and an environment.
+  3. Copy the install command from the dialog (it is pinned to the demo CA, SHA-256 ${ca_pin})
+     and paste it into a root shell on a supported Linux host with systemd (Ubuntu, Debian, Rocky)
+     that can reach ${base_url} (set WEBKIT_TEST_PUBLIC_HOST and WEBKIT_TEST_BIND for a remote host; the
+     certificate covers that host name).
+The token in the command is valid for 10 minutes and works once; use Re-enroll for a new one.
+MSG

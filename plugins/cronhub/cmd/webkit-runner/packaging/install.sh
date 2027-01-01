@@ -38,7 +38,7 @@ systemd_run=/run/systemd/system
 dbus_run=/run/dbus
 localdir=/usr/local
 libexec=/usr/local/libexec/cronhub
-smoke_src=/usr/share/doc/webkit-runner/examples/report-v1
+smoke_src=/usr/share/webkit-runner/examples/report-v1
 failed_marker=/run/webkit-runner-postinst.failed
 proc_root=/proc
 tmpbase=/tmp
@@ -411,8 +411,11 @@ config_text() {
 	if [ "$write_ca" = 1 ]; then
 		printf '  "ca_file": "%s",\n' "$ca_file"
 	fi
+	# Always the launcher model: `setup` (postinst step 1) installs the task launcher units only when runner.json asks for
+	# the launcher (catalog entries, managed scripts or root, or catalog_exec), and the Phase 2 flip that Phase 3 builds
+	# on refuses a host without them. With tasks: [] and no pin, a fresh host stayed on Phase 1.
+	printf '  "execution": {\n    "catalog_exec": "launcher"\n  },\n'
 	if [ "$1" = 1 ]; then
-		printf '  "execution": {\n    "catalog_exec": "launcher"\n  },\n'
 		printf '  "tasks": [\n    {\n'
 		printf '      "id": "report.health",\n      "version": "1.0.0",\n      "policy_id": "report-readonly",\n      "policy_version": "1.0.0",\n'
 		printf '      "executable": "%s/report-v1",\n      "working_directory": "/",\n      "uid": 65534,\n      "gid": 65534,\n' "$libexec"

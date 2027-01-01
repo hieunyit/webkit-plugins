@@ -81,7 +81,7 @@ export default function RunnersTab() {
       confirmLabel: L.action(action),
       danger: action !== 'reenroll',
       confirm: true,
-      // Core only lets the service account's owner re-enroll; the runner does not expose its owner, so a 403 is explained.
+      // Re-enroll needs cronhub:manage on the workspace, so a 403 is explained as exactly that.
       forbiddenMessage: action === 'reenroll' ? t('runner.reenrollForbidden') : undefined,
       build: (reason) => ({ kind: kinds[action], ...base, reason }),
     });

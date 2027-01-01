@@ -19,7 +19,7 @@ for arch in x86_64 aarch64; do
   [ "$(grep -E ' /(etc|var)/' <<<"$got")" = '-rw-r--r-- root/root /etc/needrestart/conf.d/webkit-runner.conf' ] || fail "files under /etc or /var: $got"
   [ "$(rpm -qp --configfiles "$p")" = /etc/needrestart/conf.d/webkit-runner.conf ] || fail "config files"
   dirs=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$p" | awk '/^d/ {print $2}' | sort | tr '\n' ' ')
-  [ "$dirs" = "/usr/lib/webkit-runner /usr/share/doc/webkit-runner /usr/share/doc/webkit-runner/examples " ] || fail "owned directories: $dirs"
+  [ "$dirs" = "/usr/lib/webkit-runner /usr/share/doc/webkit-runner /usr/share/doc/webkit-runner/examples /usr/share/webkit-runner /usr/share/webkit-runner/examples " ] || fail "owned directories: $dirs"
   requires=$(rpm -qp --requires "$p")
   for dep in 'systemd >= 239' dbus shadow-utils findutils; do grep -qxF -- "$dep" <<<"$requires" || fail "does not require $dep"; done
   scripts=$(rpm -qp --scripts "$p")
@@ -91,7 +91,7 @@ rm /tmp/active
 ok i -e webkit-runner
 [ ! -e /run/webkit-runner-postinst.failed ] || fail "the failure marker remains after erase"
 [ -f "$STATE/attempts/33333333-3333-4333-8333-333333333333.json" ] || fail "the attempt record is gone"
-for d in /usr/lib/webkit-runner /usr/share/doc/webkit-runner; do [ ! -e "$d" ] || fail "$d remains after erase"; done
+for d in /usr/lib/webkit-runner /usr/share/doc/webkit-runner /usr/share/webkit-runner; do [ ! -e "$d" ] || fail "$d remains after erase"; done
 attempt_done
 ok i -i "$new"
 touch /tmp/active

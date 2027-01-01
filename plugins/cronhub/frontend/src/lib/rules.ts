@@ -30,14 +30,16 @@ export function canRunJob(job: Pick<Job, 'active_revision_id' | 'latest_revision
 export type RunnerActionId = 'disable' | 'revoke' | 'reenroll';
 
 /**
- * Runner actions valid for the runner's state: no disable on a disabled or revoked runner, no revoke on a revoked one,
- * and re-enroll only to bring a disabled or revoked runner back (it clears both marks and issues a new token).
+ * Runner actions valid for the runner's state: no disable on a disabled or revoked runner, no revoke on a revoked one.
+ * Re-enroll is always offered: it revokes the credential, clears both marks and issues a new token, so it brings a
+ * disabled or revoked runner back and also recovers a runner that is enabled but offline or whose host lost its
+ * credential (the installer says "if CronHub shows it Offline, use Re-enroll").
  */
 export function runnerActionsFor(runner: Pick<Runner, 'revoked_at' | 'disabled_at'>): RunnerActionId[] {
   const out: RunnerActionId[] = [];
   if (!runner.revoked_at && !runner.disabled_at) out.push('disable');
   if (!runner.revoked_at) out.push('revoke');
-  if (runner.revoked_at || runner.disabled_at) out.push('reenroll');
+  out.push('reenroll');
   return out;
 }
 

@@ -1,6 +1,6 @@
 # Design: one-line runner install
 
-**Status:** Proposed, not implemented. The owner accepted the recommended defaults of §12 on 2027-01-01. Revised
+**Status:** Implemented: PRs 0 to 5 are done (the demo and the install E2E are PR 5); PR 6, the VM lab report, is pending. The owner accepted the recommended defaults of §12 on 2027-01-01. Revised
 2027-01-01 for the current system; first written 2026-12-28.
 
 **Base:**
@@ -32,8 +32,8 @@ After **Register runner** (or **Re-enroll**), the dialog shows one command. Past
 4. enrolls with the one-time token;
 5. enables and starts the service.
 
-There is no git clone and no build on the host. The flow is GitLab Runner's: `curl …/install.sh | sudo sh`, with the URL and
-the token as arguments.
+There is no git clone and no build on the host. The flow is GitLab Runner's, with the URL and the token as arguments; the script is downloaded to a file and then
+run with `sudo sh`, not piped (§5).
 
 Owner decisions (2026-12-28), checked against this revision:
 
@@ -162,8 +162,9 @@ audit trail. Who ran the install is in the host's sudo log.
 - **Built:** `scripts/build-runner-packages.sh VERSION plugins/cronhub/backend/runnerdist` (PR #117) builds the four
   packages and `SHA256SUMS` reproducibly (same commit, version and Go toolchain).
   - It needs `go` and the Go module proxy (for the pinned nfpm).
-  - Today only the CI packages job (`.github/workflows/test.yml`) runs it. PR 5 makes the compose harness and the E2E
-    script run it before staging, and the image build must run it before `deploy/Dockerfile`.
+  - The CI packages job (`.github/workflows/test.yml`) runs it, and so do `scripts/compose-test.sh` and
+    `E2E_INSTALL=1 scripts/e2e.sh` (PR 5, through `scripts/lib/install-demo.sh`) into a temporary directory that they copy into the staged plugin. The image build must run
+    it before `deploy/Dockerfile`.
   - PR 3 (§11) adds one step to it: copy the installer template, `cmd/webkit-runner/packaging/install.sh`, next to the
     packages and list it in `SHA256SUMS`.
 - **Embedded:** `//go:embed all:runnerdist`.
@@ -223,28 +224,33 @@ Without a token (a replayed request), it builds no command.
 Register, trusted certificate:
 
 ```sh
-curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
+s=$(mktemp) && curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
 Register, self-signed certificate or private CA (the demo stack):
 
 ```sh
-t=$(mktemp) && curl -fsSLk https://cronhub.example:8443/api/v1/cronhub/install/ca.pem -o "$t" && [ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" = 4a7d…90 ] && curl -fsSL --cacert "$t" https://cronhub.example:8443/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example:8443 --ca-sha256 4a7d…90 --token wken_… --runner 1b0e… --group 7c41… --env prod
+t=$(mktemp) && s=$(mktemp) && curl -fsSLk https://cronhub.example:8443/api/v1/cronhub/install/ca.pem -o "$t" && [ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" = 4a7d…90 ] && curl -fsSL --cacert "$t" https://cronhub.example:8443/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example:8443 --ca-sha256 4a7d…90 --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
 Only `ca.pem` is fetched without verification. The `[ … ] &&` check stops the command before `install.sh` is fetched
 when the fingerprint does not match, so nothing runs as root and the token is never handed to unverified code. The
-temporary file is left in place (no `; rm`: it would run, and hide the exit status, even after a failed check); it holds
-only the public CA.
+temporary files are left in place (no `; rm`: it would run, and hide the exit status, even after a failed check); they
+hold only the public CA and the public installer.
+
+**Why a file and not a pipe.** `install.sh` is downloaded to `$s`, and `sudo sh "$s"` runs only after the download
+succeeded. With `curl … | sudo sh`, a failed download (a 404, a reset, or a server that serves another CA, so that the
+TLS check of the `install.sh` fetch fails) still starts `sh` on an empty script, and the whole command exits 0 with
+nothing installed. The `&&` chain gives the command curl's or wget's non-zero status instead, and `sudo` never runs.
 
 wget variant (the UI has a curl/wget switch):
 
 ```sh
-wget -qO- https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
+s=$(mktemp) && wget -q -O "$s" https://cronhub.example.com/api/v1/cronhub/install.sh && sudo sh "$s" --url https://cronhub.example.com --token wken_… --runner 1b0e… --group 7c41… --env prod
 ```
 
 - With a pin, the wget variant does the same: `wget -q --no-check-certificate -O "$t" …/install/ca.pem`, the same
-  inline check, then `wget -qO- --ca-certificate="$t" …/install.sh | sudo sh -s -- … --ca-sha256 …`.
+  inline check, then `wget -q --ca-certificate="$t" -O "$s" …/install.sh && sudo sh "$s" … --ca-sha256 …`.
 - The **Re-enroll** dialog adds `--reenroll`. Without it, the installer finds the local credential of the same runner and
   exits 0 without using the token (§6, step 2), and the new token would expire unused.
 
@@ -294,7 +300,14 @@ so a truncated download runs nothing. It never prints the token.
    its SHA-256.
 5. **`runner.json`** (root, 0644), written before the package so that `postinst` runs `setup`.
    - Contents: `server`, `runner_id`, `scope_id`, `environment`, `state_dir`, `poll_seconds`, `log_limit_bytes`, `ca_file`
-     when pinned, and `tasks: []`.
+     when pinned, `execution.catalog_exec: "launcher"`, and `tasks: []`. The launcher pin is what makes `postinst`'s
+     `setup` install the task launcher units (it installs them only when `runner.json` asks for the launcher); the
+     Phase 2 flip that Phase 3 builds on refuses a host without them. Found by the install E2E: without it a fresh host
+     stayed on Phase 1.
+   - The pin is written on every install, including a container host (LXC, LXD, nspawn). There `postinst` skips the
+     flips and the service keeps Phase 1, but catalog entries run through the launcher, the model managed scripts
+     already use. A host written by an earlier `install.sh` (no `execution` block) gains no pin on a re-run or an
+     upgrade; nothing was released with that form.
    - `--smoke-task` adds `report.health` and installs `report-v1`.
    - An existing file with the same ids is kept as it is.
 6. **Package:** `apt-get install -y ./pkg.deb` or `dnf install -y ./pkg.rpm`, skipped if the same version is already
@@ -437,8 +450,10 @@ What PR #116 (plugin) and Webkit #223 (core) changed, as it affects the install:
   - A stolen, unused token lets someone enroll as that runner until the binding is revoked. On a real install, "enrollment
     refused" after a token that was never used therefore means: Revoke, then Re-enroll.
   - The runner it enrolls can only do what `cronhub:runner` on that workspace allows.
-- **`curl | sh` as root:** mitigated by HTTPS (with the pin on self-signed servers), the `main` wrapper, and the package
-  hashes inside the script.
+- **Running a downloaded script as root:** mitigated by HTTPS (with the pin on self-signed servers), the `main` wrapper,
+  and the package hashes inside the script. The command downloads `install.sh` to a file and runs it only after the
+  download succeeded (§5), so a failed or truncated download, or a server that serves another CA, ends with a non-zero
+  status and nothing runs as root. It is not a pipe into `sudo sh`, which would exit 0 on an empty script.
 - **`-k` (self-signed only) is no longer an accepted risk.** Only `ca.pem` is fetched without verification. The command
   checks its fingerprint inline, in the user's own shell, before it fetches `install.sh` with `--cacert` (§5), as
   `kubeadm join` checks the CA hash before it trusts anything. An on-path attacker can serve a wrong CA, which fails the
@@ -499,10 +514,23 @@ approval hash.**
 | 2 | `feat(cronhub)`: fresh-host marker in `postinst` | `cmd/webkit-runner/packaging/postinst` (step 2c reads the marker), `postinst_phase3_linux_test.go`, `freshhost_linux_test.go`, the runner-privilege doc (Q4 exception) | marker honoured; marker refused with a cloned machine id, a credential present, an `attempts/` dir, an enabled unit, a symlink, or a non-root owner; marker deleted on every path; container and `runner-user.disabled` still skip | none | no |
 | 3 | `feat(cronhub)`: install endpoints | new `backend/install.go` (embed, rendering, routes, `info`), new `backend/install_settings.go` (`SettingDef`s), `backend/runnerdist/.keep`, `.gitignore`, `backend/plugin.go` (register routes and settings), **`plugin.yaml`** (`public_routes`, `settings`), `api/cronhub.openapi.yaml`, `frontend/api/schema.*`, `scripts/build-runner-packages.sh` (copy the template), README (en, vi) upgrade note with the re-approval, build notes | public routes without a session; allowlisted names only; ETag and Range; the rendered script carries the package hashes and no placeholder; an empty `runnerdist` gives `available: false` and the plugin keeps serving; CA parse and fingerprint (matching `openssl x509 -fingerprint -sha256`); `ca.pem` serves exactly one certificate as canonical PEM re-encoded from the parsed DER, and the command's inline check (`sed '/^-----/d' | base64 -d | sha256sum`) over the served file equals `info`'s `ca_sha256` (also for a setting with extra text, CRLF or a chain, which is refused or reduced to the one CA); a package reader that stops reading is dropped by the per-write idle deadline (`SetWriteDeadline`, about 30 s) and frees its slot, while a slow but moving reader completes; `install_public=false` gives 404 on all three routes; `info` needs `cronhub:manage` on the exact `scope_id`, with 403 without it and 404 for a deleted workspace (reuse the #116 test helpers); `verify` passes with the new capabilities | none | **YES**: `capabilities.public_routes` (3 entries, each with a reason) and `capabilities.settings` (the three `cronhub.install_…` keys, listed one by one) |
 | 4 | `feat(cronhub)`: install dialog | `frontend/src/components/EnrollmentTokenDialog.tsx`, `RunnerRegisterDialog.tsx`, `tabs/RunnersTab.tsx`, `hooks/useEnrollmentToken.ts`, new `hooks/useInstallInfo.ts`, `frontend/i18n/{en,vi}.json` | vitest: the curl and wget commands, with and without a pin, and the quoting; the pinned command fetches only `ca.pem` with `-k`/`--no-check-certificate`, checks the fingerprint inline, then fetches `install.sh` with `--cacert "$t"`/`--ca-certificate="$t"`, with no `; rm`; executed in a shell with a wrong pin, it stops before `install.sh` is fetched; `--reenroll` only from Re-enroll; no command on a replay; the countdown and the expired state; the disabled and unavailable states; the token removed from the DOM on close (as today); i18n parity | none | no |
-| 5 | `test(cronhub)`: demo and E2E | `scripts/compose-test.sh`, `scripts/e2e.sh` (build the packages into `runnerdist` before staging), `scripts/create-test-admin.sh` (set `install_ca_pem` to the server CA, and `install_origin`), new E2E spec, `.github/workflows/test.yml` if needed | register in the UI, then run the command in systemd containers: PR #117's Ubuntu 24.04 image, plus a Rocky 9 systemd image that PR 5 adds; the runner shows Online (its first heartbeat passes the floor); a smoke job runs; a re-run exits 0; a pinned command with a wrong pin (or a server serving another CA) exits non-zero before `install.sh` is fetched, with nothing installed or run as root; Re-enroll with `--reenroll`; a deleted workspace: the command minted before the deletion fails at enroll with the listed causes | none | no (the dev compose auto-approves) |
+| 5 | **Done:** `test(cronhub)`: demo and E2E | `scripts/compose-test.sh`, `scripts/e2e.sh` (build the packages into `runnerdist` before staging), `scripts/create-test-admin.sh` (set `install_ca_pem` to the server CA, and `install_origin`), new E2E spec, `.github/workflows/test.yml` if needed | register in the UI, then run the command in systemd containers: PR #117's Ubuntu 24.04 image, plus a Rocky 9 systemd image that PR 5 adds; the runner shows Online (its first heartbeat passes the floor); a smoke job runs; a re-run exits 0; a pinned command with a wrong pin (or a server serving another CA) exits non-zero before `install.sh` is fetched, with nothing installed or run as root; Re-enroll with `--reenroll`; a deleted workspace: the command minted before the deletion fails at enroll with the listed causes | none | no (the dev compose auto-approves) |
 | 6 | `docs(cronhub)`: VM lab report | new `docs/lab/runner-oneline-install-lab-<date>.md`, `docs/README*.md` | Rocky 9 (SELinux enforcing) and Ubuntu 22.04: the command from the UI, `ls -Z` with no AVCs, the phase reached (Phase 3 on a fresh host), an expired token followed by Re-enroll, `--upgrade`, removal, the §6.3 reset | none | no |
 
 All paths are under `plugins/cronhub/`, except `scripts/`, `.github/` and the root `.gitignore`.
+
+**PR 5 as built:**
+- **Demo:** `compose-test.sh` builds the packages into a temporary directory, copies them into the staged plugin's `runnerdist` (the worktree's stays empty) and, once Webkit is healthy, sets
+  `cronhub.install_ca_pem` (the demo's **server** CA, the one runners pin: the machine CA only signs client certificates)
+  and `cronhub.install_origin`, then checks that `ca.pem`, `install.sh` and a package are served and agree. The core
+  settings API needs an elevated MFA session, which a script that only creates an invitation does not have, so the demo
+  writes the two rows into its disposable database (`scripts/lib/install-demo.sh`); the E2E uses the real
+  `PATCH /plugins/cronhub/settings`.
+- **E2E:** `e2e/tests/08-one-line-install.spec.ts`, run by `E2E_INSTALL=1 scripts/e2e.sh` (CI job `install-e2e`) against
+  three privileged systemd containers (`docker-compose.install-e2e.yml`: Ubuntu 24.04, Rocky 9 and a second Ubuntu for
+  the deleted-workspace case), built from the Dockerfiles of `scripts/lib/runner-packages`. The command is the text of
+  the dialog (`install-command`), also rebuilt from `info` and the token with the dialog's own builder and required to be
+  identical. The containers are made to look like hosts (as `systemd-host.sh` does), so a fresh install reaches Phase 3.
 
 ### 11.2 Order and the approval
 

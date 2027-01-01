@@ -537,7 +537,7 @@ running it until their window expires** (T14); use the machine kill switch for t
 When the runner exits 3 (`reenroll_required`), or credentials were revoked or a renewal response was lost ("probably lost"):
 stop the service, an administrator re-enrolls the binding to get a fresh token, run `webkit-runner enroll --token-file ...`
 again, start the service. Keep the state directory and its attempt records. Re-enrollment ends the attempts in flight
-(`unknown`) and clears the stored capabilities and profile until the new heartbeat. **The UI offers Re-enroll only on a disabled or revoked runner.** For a healthy runner that must re-enroll (for example exit 3 after a lost renewal): stop the service, **Disable** it, then **Re-enroll**. The unit does not restart a runner that
+(`unknown`) and clears the stored capabilities and profile until the new heartbeat. **The UI offers Re-enroll on every runner.** For a healthy runner that must re-enroll (for example exit 3 after a lost renewal): drain or stop the service, then **Re-enroll**; no Disable step is needed. The unit does not restart a runner that
 exited 3, 7 or 8 (`RestartPreventExitStatus=3 7 8`).
 
 **In the UI** (`cronhub:manage`, elevated session): open **Runners**, find the runner, open its row actions and choose

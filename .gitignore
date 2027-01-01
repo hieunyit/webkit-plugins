@@ -10,3 +10,5 @@ plugins/cronhub/docs/load/results/**/compose.log
 # directory (only .keep is committed)
 /plugins/cronhub/backend/runnerdist/*
 !/plugins/cronhub/backend/runnerdist/.keep
+# A stray `go build ./cmd/webkit-runner` from the plugin root.
+/plugins/cronhub/webkit-runner

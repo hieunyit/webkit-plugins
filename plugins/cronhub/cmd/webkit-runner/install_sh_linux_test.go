@@ -287,24 +287,24 @@ func (r *installRun) render(template string, placeholders *strings.Replacer) str
 	script := placeholders.Replace(template)
 	d := r.dir
 	for old, repl := range map[string]string{
-		"confdir=/etc/webkit-runner\n":                                "confdir=" + d + "/etc\n",
-		"config=/etc/webkit-runner/runner.json\n":                     "config=" + d + "/etc/runner.json\n",
-		"ca_file=/etc/webkit-runner/server-ca.pem\n":                  "ca_file=" + d + "/etc/server-ca.pem\n",
-		"fresh_marker=/etc/webkit-runner/fresh-install\n":             "fresh_marker=" + d + "/etc/fresh-install\n",
-		"statedir=/var/lib/webkit-runner\n":                           "statedir=" + d + "/state\n",
-		"credentials=/var/lib/webkit-runner/credentials.json\n":       "credentials=" + d + "/state/credentials.json\n",
-		"binary=/usr/local/bin/webkit-runner\n":                       "binary=" + d + "/webkit-runner\n",
-		"unitdir=/etc/systemd/system\n":                               "unitdir=" + d + "/units\n",
-		"osrelease=/etc/os-release\n":                                 "osrelease=" + d + "/os-release\n",
-		"machine_id_file=/etc/machine-id\n":                           "machine_id_file=" + d + "/machine-id\n",
-		"systemd_run=/run/systemd/system\n":                           "systemd_run=" + d + "/run/systemd/system\n",
-		"dbus_run=/run/dbus\n":                                        "dbus_run=" + d + "/run/dbus\n",
-		"tmpbase=/tmp\n":                                              "tmpbase=" + d + "/tmp\n",
-		"localdir=/usr/local\n":                                       "localdir=" + d + "/usr/local\n",
-		"libexec=/usr/local/libexec/cronhub\n":                        "libexec=" + d + "/usr/local/libexec/cronhub\n",
-		"smoke_src=/usr/share/doc/webkit-runner/examples/report-v1\n": "smoke_src=" + d + "/examples/report-v1\n",
-		"failed_marker=/run/webkit-runner-postinst.failed\n":          "failed_marker=" + d + "/failed\n",
-		"proc_root=/proc\n":                                           "proc_root=" + d + "/proc\n",
+		"confdir=/etc/webkit-runner\n":                            "confdir=" + d + "/etc\n",
+		"config=/etc/webkit-runner/runner.json\n":                 "config=" + d + "/etc/runner.json\n",
+		"ca_file=/etc/webkit-runner/server-ca.pem\n":              "ca_file=" + d + "/etc/server-ca.pem\n",
+		"fresh_marker=/etc/webkit-runner/fresh-install\n":         "fresh_marker=" + d + "/etc/fresh-install\n",
+		"statedir=/var/lib/webkit-runner\n":                       "statedir=" + d + "/state\n",
+		"credentials=/var/lib/webkit-runner/credentials.json\n":   "credentials=" + d + "/state/credentials.json\n",
+		"binary=/usr/local/bin/webkit-runner\n":                   "binary=" + d + "/webkit-runner\n",
+		"unitdir=/etc/systemd/system\n":                           "unitdir=" + d + "/units\n",
+		"osrelease=/etc/os-release\n":                             "osrelease=" + d + "/os-release\n",
+		"machine_id_file=/etc/machine-id\n":                       "machine_id_file=" + d + "/machine-id\n",
+		"systemd_run=/run/systemd/system\n":                       "systemd_run=" + d + "/run/systemd/system\n",
+		"dbus_run=/run/dbus\n":                                    "dbus_run=" + d + "/run/dbus\n",
+		"tmpbase=/tmp\n":                                          "tmpbase=" + d + "/tmp\n",
+		"localdir=/usr/local\n":                                   "localdir=" + d + "/usr/local\n",
+		"libexec=/usr/local/libexec/cronhub\n":                    "libexec=" + d + "/usr/local/libexec/cronhub\n",
+		"smoke_src=/usr/share/webkit-runner/examples/report-v1\n": "smoke_src=" + d + "/examples/report-v1\n",
+		"failed_marker=/run/webkit-runner-postinst.failed\n":      "failed_marker=" + d + "/failed\n",
+		"proc_root=/proc\n":                                       "proc_root=" + d + "/proc\n",
 	} {
 		if !strings.Contains(script, old) {
 			r.t.Fatalf("install.sh no longer has %q: update the harness", old)
@@ -738,8 +738,8 @@ func TestInstallShPinnedCA(t *testing.T) {
 			if info, _ := os.Stat(r.path("etc/server-ca.pem")); info.Mode().Perm() != 0o644 {
 				t.Fatalf("server-ca.pem mode %v", info.Mode().Perm())
 			}
-			// ca_file goes before tasks, after log_limit_bytes.
-			want := strings.Replace(r.canonicalConfig(), "  \"tasks\": []", "  \"ca_file\": \""+r.dir+"/etc/server-ca.pem\",\n  \"tasks\": []", 1)
+			// ca_file goes before execution, after log_limit_bytes.
+			want := strings.Replace(r.canonicalConfig(), "  \"execution\"", "  \"ca_file\": \""+r.dir+"/etc/server-ca.pem\",\n  \"execution\"", 1)
 			if got := r.read("etc/runner.json"); got != want {
 				t.Fatalf("runner.json =\n%s\nwant\n%s", got, want)
 			}

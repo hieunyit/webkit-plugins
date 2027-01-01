@@ -6,6 +6,11 @@
 #   scripts/e2e.sh            run the suite, then remove what this script started
 #   scripts/e2e.sh --keep     leave the stack running (prints the cleanup command)
 #   scripts/e2e.sh -- <args>  pass the remaining arguments to `playwright test`
+#   E2E_INSTALL=1 scripts/e2e.sh
+#                             the one-line install E2E (tests/08-one-line-install.spec.ts) instead of the suite above:
+#                             builds the runner packages into a temp dir and stages them (needs go), starts three PRIVILEGED
+#                             systemd containers (Ubuntu 24.04, Rocky 9; docker-compose.install-e2e.yml) instead of the
+#                             runner container, and runs the real install command in them. Disposable CI or local use.
 #
 # Browser: by default Playwright's own Chromium on this host (CI installs it with its system libraries). If the host
 # lacks them, E2E_BROWSER=docker runs only the browser in the official Playwright image (host networking) and the
@@ -24,6 +29,8 @@ source "$repo_root/scripts/lib/webkit-ref.sh"
 source "$repo_root/scripts/lib/stage-webkit.sh"
 # shellcheck source=lib/e2e-certs.sh
 source "$repo_root/scripts/lib/e2e-certs.sh"
+# shellcheck source=lib/install-demo.sh
+source "$repo_root/scripts/lib/install-demo.sh"
 
 keep_stack=0
 pw_args=()
@@ -42,7 +49,8 @@ done
 webkit_resolve_ref "$plugin_root"
 webkit_ref="$WEBKIT_RESOLVED_REF"
 
-project="${CRONHUB_E2E_PROJECT:-cronhub-e2e}"
+project="${CRONHUB_E2E_PROJECT:-${E2E_INSTALL:+cronhub-install-e2e}}"
+project="${project:-cronhub-e2e}"
 # Keep the compose-test demo settings from leaking into the e2e stack.
 unset WEBKIT_TEST_PUBLIC_HOST WEBKIT_TEST_BIND
 export WEBKIT_TEST_HTTP_PORT="${WEBKIT_E2E_HTTPS_PORT:-29443}"
@@ -55,8 +63,17 @@ certs_dir="$tmp_root/certs"
 export WEBKIT_TEST_ROOT="$webkit_root"
 export CRONHUB_E2E_CERTS="$certs_dir"
 export CRONHUB_TLS_CERTS="$certs_dir"
-compose=(docker compose --project-name "$project" --project-directory "$repo_root"
-	-f "$repo_root/docker-compose.test.yml" -f "$repo_root/docker-compose.tls.yml" -f "$repo_root/docker-compose.e2e.yml")
+compose_files=("$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$repo_root/docker-compose.e2e.yml")
+stack_services=(db redis mailpit webkit runner)
+install_mode="${E2E_INSTALL:-}"
+if [[ -n "$install_mode" ]]; then
+	compose_files+=("$repo_root/docker-compose.install-e2e.yml")
+	stack_services=(db redis mailpit webkit host-ubuntu host-rocky host-deleted)
+	[[ ${#pw_args[@]} -gt 0 ]] || pw_args=(tests/08-one-line-install.spec.ts)
+	command -v go >/dev/null 2>&1 || { echo 'go is required (it builds the runner packages).' >&2; exit 1; }
+fi
+compose=(docker compose --project-name "$project" --project-directory "$repo_root")
+for f in "${compose_files[@]}"; do compose+=(-f "$f"); done
 stack_started=0
 browser_name="${project}-browser"
 browser_started=0
@@ -67,16 +84,22 @@ cleanup() {
 		# Evidence for a failed run (uploaded by CI): container logs and the runner's own log file.
 		mkdir -p "$e2e_dir/test-results"
 		"${compose[@]}" logs --no-color --timestamps > "$e2e_dir/test-results/compose.log" 2>&1 || true
-		"${compose[@]}" exec -T runner sh -c 'cat /var/log/webkit-runner.log 2>/dev/null' > "$e2e_dir/test-results/runner.log" 2>&1 || true
+		if [[ -n "$install_mode" ]]; then
+			for host in host-ubuntu host-rocky host-deleted; do
+				"${compose[@]}" exec -T "$host" sh -c 'journalctl -u webkit-runner --no-pager 2>&1 | tail -200; ls -l /etc/webkit-runner /etc/systemd/system/webkit-runner.service.d 2>&1' > "$e2e_dir/test-results/${host}.log" 2>&1 || true
+			done
+		else
+			"${compose[@]}" exec -T runner sh -c 'cat /var/log/webkit-runner.log 2>/dev/null' > "$e2e_dir/test-results/runner.log" 2>&1 || true
+		fi
 	fi
 	if [[ "$browser_started" == 1 ]]; then
 		docker rm -f "$browser_name" >/dev/null 2>&1 || true
 	fi
 	rm -rf "$e2e_dir/.state"
 	if [[ "$keep_stack" == 1 && "$stack_started" == 1 ]]; then
-		printf 'E2E stack is still running (https://localhost:%s). Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_E2E_CERTS=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s -f %s -f %s -f %s down -v\n' \
+		printf 'E2E stack is still running (https://localhost:%s). Stop it with:\n  WEBKIT_TEST_ROOT=%s CRONHUB_E2E_CERTS=%s CRONHUB_TLS_CERTS=%s docker compose --project-name %s --project-directory %s%s down -v\n' \
 			"$WEBKIT_TEST_HTTP_PORT" "$webkit_root" "$certs_dir" "$certs_dir" "$project" "$repo_root" \
-			"$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$repo_root/docker-compose.e2e.yml"
+			"$(printf ' -f %s' "${compose_files[@]}")"
 	else
 		if [[ "$stack_started" == 1 ]]; then
 			"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
@@ -88,11 +111,15 @@ trap cleanup EXIT
 
 started_at=$SECONDS
 e2e_make_certs "$certs_dir"
+# The plugin embeds the packages it serves: build them before staging (the staging copies the untracked files along).
+# (built into a temporary directory and copied into the staged plugin; the worktree's backend/runnerdist stays empty).
+if [[ -n "$install_mode" ]]; then build_runnerdist "$repo_root" "$tmp_root/runnerdist"; fi
 stage_webkit_host "$plugin_root" "$webkit_repo" "$webkit_ref" "$webkit_root"
+if [[ -n "$install_mode" ]]; then stage_runnerdist "$tmp_root/runnerdist" "$webkit_root"; fi
 
 cd "$repo_root"
 stack_started=1
-"${compose[@]}" up --build -d db redis mailpit webkit runner
+"${compose[@]}" up --build -d "${stack_services[@]}"
 
 base_url="https://localhost:${WEBKIT_TEST_HTTP_PORT}"
 # Wait on a concrete condition: the API answers its health probe over TLS,
@@ -145,7 +172,9 @@ export NODE_EXTRA_CA_CERTS="$certs_dir/server-ca.crt"
 export E2E_BASE_URL="$base_url"
 export E2E_CERTS_DIR="$certs_dir"
 export E2E_COMPOSE_PROJECT="$project"
-export E2E_COMPOSE_FILES="$repo_root/docker-compose.test.yml:$repo_root/docker-compose.tls.yml:$repo_root/docker-compose.e2e.yml"
+export E2E_COMPOSE_FILES
+E2E_COMPOSE_FILES="$(IFS=:; echo "${compose_files[*]}")"
+export E2E_INSTALL="$install_mode"
 export E2E_COMPOSE_DIR="$repo_root"
 export E2E_INVITE_ADMIN="${invites[0]}" E2E_INVITE_REVIEWER="${invites[1]}" E2E_INVITE_LIMITED="${invites[2]}"
 npx playwright test "${pw_args[@]}"

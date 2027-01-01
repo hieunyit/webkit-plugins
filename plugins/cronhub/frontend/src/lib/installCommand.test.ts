@@ -17,21 +17,21 @@ const CHECK = `[ "$(sed '/^-----/d' "$t" | base64 -d | sha256sum | cut -c1-64)" 
 
 describe('buildInstallCommand exact strings', () => {
   it('curl, trusted certificate', () => {
-    expect(buildInstallCommand(base)).toBe(`curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com ${ARGS}`);
+    expect(buildInstallCommand(base)).toBe(`s=$(mktemp) && curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example.com ${ARGS}`);
   });
   it('wget, trusted certificate', () => {
-    expect(buildInstallCommand({ ...base, downloader: 'wget' })).toBe(`wget -qO- https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com ${ARGS}`);
+    expect(buildInstallCommand({ ...base, downloader: 'wget' })).toBe(`s=$(mktemp) && wget -q -O "$s" https://cronhub.example.com/api/v1/cronhub/install.sh && sudo sh "$s" --url https://cronhub.example.com ${ARGS}`);
   });
   it('curl, pinned: ca.pem with -k, inline check, then install.sh with --cacert, no rm', () => {
     const o = 'https://cronhub.example:8443';
     expect(buildInstallCommand({ ...base, origin: o, caSha256: PIN })).toBe(
-      `t=$(mktemp) && curl -fsSLk ${o}/api/v1/cronhub/install/ca.pem -o "$t" && ${CHECK} && curl -fsSL --cacert "$t" ${o}/api/v1/cronhub/install.sh | sudo sh -s -- --url ${o} --ca-sha256 ${PIN} ${ARGS}`,
+      `t=$(mktemp) && s=$(mktemp) && curl -fsSLk ${o}/api/v1/cronhub/install/ca.pem -o "$t" && ${CHECK} && curl -fsSL --cacert "$t" ${o}/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url ${o} --ca-sha256 ${PIN} ${ARGS}`,
     );
   });
   it('wget, pinned', () => {
     const o = 'https://cronhub.example:8443';
     expect(buildInstallCommand({ ...base, origin: o, caSha256: PIN, downloader: 'wget' })).toBe(
-      `t=$(mktemp) && wget -q --no-check-certificate -O "$t" ${o}/api/v1/cronhub/install/ca.pem && ${CHECK} && wget -qO- --ca-certificate="$t" ${o}/api/v1/cronhub/install.sh | sudo sh -s -- --url ${o} --ca-sha256 ${PIN} ${ARGS}`,
+      `t=$(mktemp) && s=$(mktemp) && wget -q --no-check-certificate -O "$t" ${o}/api/v1/cronhub/install/ca.pem && ${CHECK} && wget -q --ca-certificate="$t" -O "$s" ${o}/api/v1/cronhub/install.sh && sudo sh "$s" --url ${o} --ca-sha256 ${PIN} ${ARGS}`,
     );
   });
   it('adds --reenroll last, only when asked', () => {
@@ -41,7 +41,7 @@ describe('buildInstallCommand exact strings', () => {
   it('never has a trailing rm and fetches only ca.pem without verification', () => {
     for (const downloader of ['curl', 'wget'] as const) {
       const c = buildInstallCommand({ ...base, caSha256: PIN, downloader })!;
-      expect(c).not.toMatch(/;|\brm\b/);
+      expect(c).not.toMatch(/;|\brm\b|\| sudo/); // no pipe into sudo: a failed download must stop the chain
       expect(c.match(/-fsSLk|--no-check-certificate/g)).toHaveLength(1);
       expect(c.indexOf('ca.pem')).toBeLessThan(c.indexOf('install.sh'));
     }

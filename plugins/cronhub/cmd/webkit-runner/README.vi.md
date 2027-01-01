@@ -178,7 +178,8 @@ sha256sum --check --ignore-missing SHA256SUMS
 | `/usr/lib/systemd/system/webkit-runner.service` | bản chép trong `/etc/systemd/system/` ghi đè nó |
 | `/usr/lib/webkit-runner/postinst` | script sau cài đặt, để chạy lại bằng tay |
 | `/etc/needrestart/conf.d/webkit-runner.conf` | file cấu hình (conffile; rpm `noreplace`): không cho `needrestart` khởi động lại runner và các unit task đang chạy, xem "Sổ tay drain và nâng cấp"; không có `needrestart` thì không có tác dụng |
-| `/usr/share/doc/webkit-runner/` | README này, `copyright`, và `examples/`: `runner.example.json`, `catalog-concurrency.conf`, `report-v1` (máy loại bỏ tài liệu khi cài sẽ không có) |
+| `/usr/share/doc/webkit-runner/` | README này, `copyright`, và `examples/`: `runner.example.json`, `catalog-concurrency.conf` (máy loại bỏ tài liệu khi cài sẽ không có) |
+| `/usr/share/webkit-runner/examples/` | `report-v1`, task smoke mà `install.sh --smoke-task` cài (không nằm dưới `/usr/share/doc`, nơi image tối giản và container loại bỏ) |
 
 Dưới `/etc`, gói chỉ sở hữu quy tắc `needrestart` ở trên, và không có gì dưới `/var`. Script sau cài đặt tạo `/etc/webkit-runner` (root, `0755`) và
 `/var/lib/webkit-runner` (root, `0700`) khi chúng chưa có và không bao giờ đổi thư mục đã có. `webkit-runner setup`
@@ -282,14 +283,14 @@ script chỉ tồn tại dưới dạng mẫu `packaging/install.sh` và chưa c
 **Re-enroll**, hộp thoại sẽ hiển thị một lệnh để chạy trên máy runner:
 
 ```sh
-curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh | sudo sh -s -- --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
+s=$(mktemp) && curl -fsSL https://cronhub.example.com/api/v1/cronhub/install.sh -o "$s" && sudo sh "$s" --url https://cronhub.example.com --token wken_... --runner RUNNER_UUID --group WORKSPACE_UUID --env prod
 ```
 
 Bộ cài là `sh` POSIX và cần root, systemd, `/run/dbus`, curl hoặc wget, và apt-get hoặc dnf. Nó hỗ trợ Ubuntu
 20.04/22.04/24.04, Debian 11/12 và Rocky 8/9 trên x86_64 và aarch64, và từ chối mọi hệ khác (không có `--force`).
 
 * Nó tải gói mà máy chủ này nhúng sẵn, kiểm tra SHA-256 (được ghi vào script), ghi
-  `/etc/webkit-runner/runner.json` (chỉ chế độ Central, `"tasks": []`; chế độ Local vẫn là việc sửa `runner.json`), cài
+  `/etc/webkit-runner/runner.json` (chỉ chế độ Central, `"execution": {"catalog_exec": "launcher"}` để cài unit task launcher cho các bước chuyển Phase 2/3, `"tasks": []`; chế độ Local vẫn là việc sửa `runner.json`), cài
   gói, ghi danh bằng token dùng một lần, rồi chạy `systemctl enable --now webkit-runner.service`.
 * Với chứng chỉ tự ký hoặc CA riêng, thêm `--ca-sha256 HEX` (SHA-256 của DER chứng chỉ CA). Bộ cài tải `ca.pem`,
   kiểm tra dấu vân tay, lưu thành `/etc/webkit-runner/server-ca.pem` và dùng nó cho mọi lần tải sau, cho việc ghi danh
@@ -306,7 +307,7 @@ Bộ cài là `sh` POSIX và cần root, systemd, `/run/dbus`, curl hoặc wget,
 * `--reenroll` (lệnh Re-enroll) chạy thăm dò `drain --wait --timeout 0`, cảnh báo khi còn attempt đang chạy (các lần chạy
   đó kết thúc `unknown`: credential cũ đã bị thu hồi, và một attempt `unknown` chặn runner cho đến khi người quản lý
   đối soát), dừng dịch vụ rồi ghi danh lại.
-* `--smoke-task` thêm task `report.health` đi kèm (với `catalog_exec` là `launcher`) và cài `report-v1`.
+* `--smoke-task` thêm task `report.health` đi kèm và cài `report-v1`.
 * `--upgrade --url ...` (không có token) cài phiên bản mà máy chủ này phục vụ; script post-install sau đó chỉ khởi động
   lại runner khi không có gì đang chạy. Gỡ cài đặt là các bước "Gỡ" ở trên.
 * Khi ghi danh thất bại, gói và `runner.json` được giữ lại và dịch vụ không được khởi động. Nguyên nhân có thể là token

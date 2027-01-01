@@ -16,7 +16,8 @@ var (
 
 // installedRunnerJSON is the runner.json that packaging/install.sh writes for a plain install (no pin: add the ca_file
 // line; no --smoke-task). install_sh_linux_test.go checks the script's output against it, and the floor test below
-// decodes and validates it, so the installer's configuration is one the runner accepts (tasks: [] included).
+// decodes and validates it, so the installer's configuration is one the runner accepts (tasks: [] included). The launcher
+// is pinned so that postinst's `setup` installs the launcher units, which the Phase 2 flip requires.
 const installedRunnerJSON = `{
   "server": "https://cronhub.example.invalid",
   "runner_id": "1b0e3f9a-5c1d-4b7e-9a20-3d5f6a7b8c9d",
@@ -25,6 +26,9 @@ const installedRunnerJSON = `{
   "state_dir": "/var/lib/webkit-runner",
   "poll_seconds": 2,
   "log_limit_bytes": 16384,
+  "execution": {
+    "catalog_exec": "launcher"
+  },
   "tasks": []
 }
 `

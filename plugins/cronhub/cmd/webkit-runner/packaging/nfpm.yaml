@@ -41,6 +41,14 @@ contents:
   - dst: /usr/share/doc/webkit-runner/examples
     type: dir
     file_info: {mode: 0755, owner: root, group: root}
+  # What install.sh needs at run time is not under /usr/share/doc: Ubuntu's minimal and container images exclude it
+  # (dpkg path-exclude), and a file there would silently not be installed.
+  - dst: /usr/share/webkit-runner
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
+  - dst: /usr/share/webkit-runner/examples
+    type: dir
+    file_info: {mode: 0755, owner: root, group: root}
   # /usr/local/bin, not /usr/bin: the shipped units, `setup` and its checks, the drop-ins on installed hosts and the
   # documentation all name this path.
   - src: ${PKG_BINARY}
@@ -60,7 +68,7 @@ contents:
     dst: /usr/share/doc/webkit-runner/examples/catalog-concurrency.conf
     file_info: {mode: 0644, owner: root, group: root}
   - src: catalog/report-v1
-    dst: /usr/share/doc/webkit-runner/examples/report-v1
+    dst: /usr/share/webkit-runner/examples/report-v1
     file_info: {mode: 0644, owner: root, group: root}
   - src: README.md
     dst: /usr/share/doc/webkit-runner/README.md

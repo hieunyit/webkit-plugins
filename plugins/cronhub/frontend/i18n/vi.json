@@ -91,7 +91,7 @@
     "consequence": {
       "disable": "Thu hồi thông tin xác thực của runner ngay lập tức. Các lần chạy đang diễn ra bị dừng trong khoảng 2 phút và kết thúc ở trạng thái không rõ (cần đối soát). Hãy rút việc khỏi máy trước. Đăng ký lại để đưa runner trở lại.",
       "revoke": "Thông tin xác thực hiện tại của runner bị vô hiệu vĩnh viễn. Runner chỉ quay lại được bằng cách Đăng ký lại, khi đó cấp mã đăng ký mới.",
-      "reenroll": "Cấp mã đăng ký mới và mã cũ ngừng hoạt động. Mã chỉ hiển thị một lần."
+      "reenroll": "Thông tin xác thực hiện tại của runner bị thu hồi ngay: runner ngoại tuyến cho tới khi chạy lệnh mới trên máy, và các lần chạy đang diễn ra kết thúc ở trạng thái không rõ (cần đối soát). Hãy rút việc khỏi máy trước nếu máy đang chạy việc. Cấp mã đăng ký mới, chỉ hiển thị một lần."
     },
     "registerForbidden": "Đăng ký runner bị từ chối: bạn cần quyền cronhub:manage trên không gian làm việc này.",
     "copyToken": "Sao chép mã",
@@ -116,7 +116,7 @@
     "installNoContext": "Không xác định được runner của mã này nên không tạo được lệnh. Dùng mã ở mục Cài đặt thủ công, hoặc đăng ký lại runner.",
     "installInvalid": "Không tạo được lệnh vì một giá trị không qua kiểm tra. Dùng mã ở mục Cài đặt thủ công.",
     "installWrongPin": "Khi có ghim vân tay, lệnh kiểm tra CA trước. Nếu lệnh thoát với mã thoát 1 trước khi cài gì, CA của máy chủ không khớp với vân tay: đừng tiếp tục và hãy kiểm tra vân tay với quản trị viên.",
-    "reenrollForbidden": "Đăng ký lại bị từ chối. Tài khoản dịch vụ gắn với runner này phải do bạn sở hữu; hãy nhờ chủ sở hữu hoặc quản trị viên.",
+    "reenrollForbidden": "Đăng ký lại bị từ chối: bạn cần quyền cronhub:manage trên không gian làm việc này.",
     "capability": {
       "task_launcher": "Trình khởi chạy tác vụ khả dụng",
       "catalog_launcher": "Tác vụ danh mục chạy qua trình khởi chạy tác vụ",
