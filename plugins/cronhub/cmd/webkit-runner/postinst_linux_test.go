@@ -24,6 +24,8 @@ type postinstRun struct {
 	// marker stands for /etc/webkit-runner/container (what setup records), machineID for /etc/machine-id, disabled for
 	// /etc/webkit-runner/runner-user.disabled.
 	marker, machineID, disabled string
+	// fresh stands for /etc/webkit-runner/fresh-install, the marker of the one-line installer.
+	fresh string
 }
 
 // setContainerMarker is what plain `setup` leaves on a container host (the stub binary writes nothing).
@@ -133,6 +135,7 @@ fi
 echo "systemctl $*" >> "$LOG"
 case "$1" in
 is-active) exit "${STUB_ACTIVE:-0}" ;;
+is-enabled) exit "${STUB_ENABLED:-1}" ;;
 show) echo "${STUB_MAINPID-4242}" ;;
 try-restart) case "$2" in cronhub-task-launcher.service) exit "${STUB_LAUNCHER_RC:-0}" ;; esac ;;
 esac
@@ -185,6 +188,7 @@ exit 0
 	if err := os.WriteFile(r.machineID, []byte(testMachineID+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	r.fresh = filepath.Join(dir, "fresh-install")
 	r.setDistro("ubuntu", "22.04")
 	data, err := os.ReadFile("packaging/postinst")
 	if err != nil {
@@ -195,7 +199,8 @@ exit 0
 		"osrelease=/etc/os-release": "osrelease=" + r.osrelease, "unitdir=/etc/systemd/system": "unitdir=" + filepath.Join(dir, "units"),
 		"sbinpath=/usr/sbin:/sbin": "sbinpath=", "nologin_default=/usr/sbin/nologin": "nologin_default=NOLOGIN", "container_marker=/etc/webkit-runner/container": "container_marker=" + r.marker,
 		"machine_id_file=/etc/machine-id": "machine_id_file=" + r.machineID, "runner_user_disabled=/etc/webkit-runner/runner-user.disabled": "runner_user_disabled=" + r.disabled,
-		"confdir=/etc/webkit-runner": "confdir=" + filepath.Join(dir, "etc"), "statedir=/var/lib/webkit-runner": "statedir=" + filepath.Join(dir, "state"),
+		"fresh_marker=/etc/webkit-runner/fresh-install": "fresh_marker=" + r.fresh,
+		"confdir=/etc/webkit-runner":                    "confdir=" + filepath.Join(dir, "etc"), "statedir=/var/lib/webkit-runner": "statedir=" + filepath.Join(dir, "state"),
 		"vendor_unit=/usr/lib/systemd/system/webkit-runner.service": "vendor_unit=" + filepath.Join(dir, "vendor.service"),
 		"installed_copy=/usr/lib/webkit-runner/postinst":            "installed_copy=" + filepath.Join(dir, "postinst"),
 		"failed_marker=/run/webkit-runner-postinst.failed":          "failed_marker=" + filepath.Join(dir, "failed"),

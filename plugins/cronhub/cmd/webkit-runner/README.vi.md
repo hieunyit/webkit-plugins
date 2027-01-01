@@ -1044,6 +1044,14 @@ Phase 3 (sub-PR 3D) chạy nó từ `postinst`** (xem "Nâng cấp lên Phase 3"
    bằng `webkit-runner setup --runner-user --check`, và chạy bước chuyển bằng tay. Vì `postinst` tự khởi động lại runner
    (`--no-restart`), nó cũng làm phần việc mà bước kiểm tra sau khởi động lại của `setup` sẽ làm: kiểm tra tiến trình đang chạy
    (uid của `webkit-runner`, `CapEff` 0, không có nhóm phụ) và nếu sai thì dừng runner và thoát 1.
+   **Máy mới (ngoại lệ của "mỗi bản một phase").** Trình cài một dòng (`runner-oneline-install.md` 6.1) ghi
+   `/etc/webkit-runner/fresh-install` (thuộc root, 0644, nội dung là `/etc/machine-id`) chỉ trên máy chưa từng cài. `postinst`
+   chấp nhận dấu này một lần rồi đi thẳng tới Phase 3 ngay trong lần chạy đó. Nó từ chối dấu, kèm thông báo ("the fresh-host marker
+   ... is ignored"), và quay về mỗi bản một phase, khi dấu là liên kết hoặc không phải file của root mà chỉ root ghi được, khi
+   machine id không phải của máy này, khi đã có credential hoặc thư mục `attempts/` trong thư mục state, hoặc khi unit đã được
+   enable hoặc đang chạy. Mỗi lần chạy đều xoá dấu. Việc bỏ qua với container, `runner-user.disabled` và mọi kiểm tra khác vẫn
+   áp dụng. Trên máy như vậy unit chưa chạy, nên `postinst` không khởi động lại và không kiểm tra tiến trình; lần khởi động đầu
+   tiên, sau khi đăng ký, đã là khởi động ở Phase 3.
 4. Khi có attempt đang chạy, drop-in được cài và runner không bị khởi động lại; hãy drain và khởi động lại nó như trong
    ghi chú Phase 2. Kiểm kết quả bằng dòng P13 của sổ tay chạy thử.
 5. **Quay lui:** `webkit-runner setup --runner-user --undo` (drain, `migrate-state --to-root`, gỡ drop-in, file
