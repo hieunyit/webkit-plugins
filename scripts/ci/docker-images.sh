@@ -88,7 +88,8 @@ cmd_verify() {
 	if [[ ${#files[@]} -eq 0 ]]; then
 		files=("$repo_root/docker-compose.test.yml" "$repo_root/docker-compose.tls.yml" "$repo_root/docker-compose.e2e.yml"
 			"$repo_root/plugins/cronhub/cmd/webkit-runner/Dockerfile" "$repo_root/.github/workflows/test.yml"
-			"$repo_root/scripts/test-runner-packages.sh" "$repo_root/scripts/lib/runner-packages/systemd.Dockerfile")
+			"$repo_root/scripts/test-runner-packages.sh" "$repo_root/scripts/lib/runner-packages/systemd.Dockerfile"
+			"$repo_root/scripts/lib/runner-packages/systemd-rocky.Dockerfile")
 	fi
 	listed="$(awk '$1 !~ /^#/ && NF >= 2 { print $2 }' "$list_file")"
 	for f in "${files[@]}"; do

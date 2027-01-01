@@ -157,7 +157,7 @@ Từ thư mục gốc của repository (cần Go và Go module proxy, nơi cung 
 
 ```sh
 scripts/build-runner-packages.sh 0.7.0 dist/runner    # deb, rpm and SHA256SUMS
-scripts/test-runner-packages.sh                       # needs Docker; the systemd suite runs a privileged container
+scripts/test-runner-packages.sh                       # needs Docker; the systemd suites run privileged containers
 ```
 
 Bản checkout sạch của cùng commit, với cùng version và toolchain Go, cho ra cùng các byte (`SOURCE_DATE_EPOCH` mặc định là thời điểm commit). Job CI
@@ -268,9 +268,10 @@ nó trong CronHub.
 | cùng image đó, được làm cho giống máy thật chứ không phải container | các lệnh ở mục "Cài" kết thúc với runner đang chạy |
 | container `ubuntu:24.04`, dpkg với `systemctl` giả | danh sách file và mode, cài lại, nâng cấp, `abort-upgrade`, half-configured và khôi phục, gỡ, purge, unit chép bằng tay |
 | container `rockylinux:9`, `rpm --nodeps` với cùng bản giả đó | các trường hợp rpm: số lần scriptlet chạy, `%post` lỗi, gỡ bị từ chối, gỡ, bố cục lab |
+| container `rockylinux:9` với systemd là PID 1 (privileged), `rpm` thật | các bước của bộ systemd Ubuntu trên gói rpm: cài, cài lại và nâng cấp khởi động lại runner rảnh đúng một lần, drain và gỡ bị từ chối khi có attempt đang chạy, gỡ (rpm không có purge), bố cục lab, kiểm tra tiến trình Phase 3 (đạt, và lỗi với nhóm `disk`); không có needrestart (chỉ có trong EPEL) và không chạy kiểu máy thật. Suite `systemd-rpm` |
 | arm64 | chỉ build và kiểm nội dung; **chưa bao giờ chạy** |
 
-**Chưa kiểm:** máy ảo hay máy vật lý bất kỳ, Rocky hoặc RHEL với systemd hay SELinux, Debian, Ubuntu 20.04 và 22.04,
+**Chưa kiểm:** máy ảo hay máy vật lý bất kỳ, Rocky hoặc RHEL trên máy thật, và mọi chính sách SELinux (container không áp dụng nó), Debian, Ubuntu 20.04 và 22.04,
 Rocky 8, và các bước chuyển Phase 2 và Phase 3 qua các gói này (các bộ kiểm trong container bỏ qua chúng; các lab máy ảo
 đã chạy script sau cài đặt của một commit trước đó trong các gói làm thủ công).
 

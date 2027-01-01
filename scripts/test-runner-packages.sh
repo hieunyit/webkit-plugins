@@ -4,8 +4,10 @@
 #   rpm   rockylinux:9, rpm --nodeps with the same stub
 #   systemd  ubuntu:24.04 with systemd as PID 1 (privileged), apt with the real dependencies, needrestart and a real
 #            runner; run a second time made to look like a host rather than a container
+#   systemd-rpm  rockylinux:9 with systemd as PID 1 (privileged), rpm and a real runner: the same steps as systemd, but
+#            without needrestart (EPEL only) and without the host run
 #
-#   scripts/test-runner-packages.sh [deb|rpm|systemd]...     (default: all three)
+#   scripts/test-runner-packages.sh [deb|rpm|systemd|systemd-rpm]...     (default: all four)
 #
 # No package repository is needed for deb and rpm; systemd builds an image from the Ubuntu mirrors.
 # Needs: go and docker (DOCKER_HOST is honoured). amd64 only; arm64 packages are built and inspected, not run.
@@ -14,7 +16,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 lib=$root/scripts/lib/runner-packages
 suites=("$@")
-[ ${#suites[@]} -gt 0 ] || suites=(deb rpm systemd)
+[ ${#suites[@]} -gt 0 ] || suites=(deb rpm systemd systemd-rpm)
 
 work=$(mktemp -d)
 name=cronhub-pkgtest-$$
@@ -78,6 +80,12 @@ for suite in "${suites[@]}"; do
     # The same image made to look like a host, not a container, which `setup` treats differently.
     docker run -d --name "$name" --privileged --cgroupns=private -e container= --tmpfs /run --tmpfs /run/lock -v "$work:/pkg:ro" "$image" >/dev/null
     docker exec "$name" bash /pkg/fixtures/systemd-host.sh
+    docker rm -f "$name" >/dev/null
+    ;;
+  systemd-rpm)
+    docker build -q -t "$image-rocky" -f "$lib/systemd-rocky.Dockerfile" "$lib" >/dev/null
+    docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v "$work:/pkg:ro" "$image-rocky" >/dev/null
+    docker exec "$name" bash /pkg/fixtures/systemd.sh
     docker rm -f "$name" >/dev/null
     ;;
   *)
