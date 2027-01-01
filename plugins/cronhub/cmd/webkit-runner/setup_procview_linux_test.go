@@ -244,6 +244,19 @@ func TestProcViewLauncherStoppedShortcutAndEdges(t *testing.T) {
 			t.Fatal("probed a launcher that group 0 exempts")
 		}
 	})
+	t.Run("plain hidepid, explicit identity gid_map: PASS via the host view, no probe", func(t *testing.T) {
+		r := newRURun(t)
+		r.unitMount, r.hidepidMount = unitFreshMount, hostHidepidMount
+		r.gidMap = ptr("         0          0 4294967295\n")
+		r.procProbe = func([]string) (bool, string, error) { return true, "(uid 994)", nil }
+		if err := r.check(); err != nil {
+			t.Fatalf("%v\n%s", err, r.out.String())
+		}
+		r.wantProc(t, true, "not hidden from "+launcherServiceUnit+" (it is not running")
+		if len(r.launcherProbeProps) != 0 {
+			t.Fatal("probed a launcher that an identity gid_map exempts")
+		}
+	})
 	for name, gm := range map[string]*string{"user namespace gid_map": ptr("         0     100000      65536\n"), "unreadable gid_map": nil} {
 		t.Run("plain hidepid, "+name+": group 0 is not the kernel's, probe", func(t *testing.T) {
 			r := newRURun(t)

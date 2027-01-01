@@ -54,9 +54,8 @@ ticked line means that its linked evidence exists; the limits of that evidence a
       2026-12-28: no blocking finding, three low ones, one of them fixed.
 - [x] Sub-PRs 3A to 3C are merged; this branch is merged with them and the tests pass (`go test ./cmd/webkit-runner`).
       Evidence: 3A [#66](https://github.com/hieunyit/webkit-plugins/pull/66), 3B [#65](https://github.com/hieunyit/webkit-plugins/pull/65),
-      3C [#67](https://github.com/hieunyit/webkit-plugins/pull/67), 3D [#71](https://github.com/hieunyit/webkit-plugins/pull/71); CI on master
-      `8156859`, [job `backend`](https://github.com/hieunyit/webkit-plugins/actions/runs/52102248268/job/161105686796) (runs the package with
-      `-race`, and two root-only tests as root).
+      3C [#67](https://github.com/hieunyit/webkit-plugins/pull/67), 3D [#71](https://github.com/hieunyit/webkit-plugins/pull/71). The test evidence is the CI run of the PR that merges this branch (job `backend`: runs
+      the package with `-race`, and two root-only tests as root); CI on the PR that merges this branch.
 
 ## Open before release
 
@@ -66,6 +65,7 @@ ticked line means that its linked evidence exists; the limits of that evidence a
 `hidepid=2` in a VM (#94, #95), the operator cancel with the fixed runner (#91), VM + Phase 3 + the real backend (Ubuntu 22.04, 24.04, Rocky 8, 9), and the first VM run on
 Ubuntu 24.04. Evidence: [phase3-real-backend-2026-12-28.md](../lab/phase3-real-backend-2026-12-28.md) and
 [phase3-recheck-2026-12-27.md](../lab/phase3-recheck-2026-12-27.md).
+These results predate #110 (the protocol floor), #111 (core-managed runner registration) and `a176b4f` (the gid_map-aware hidepid check) and were not repeated after them.
 
 **Gaps in the evidence** (not checklist lines; the owner decides which of them must be closed before the tag):
 
