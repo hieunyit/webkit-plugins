@@ -26,41 +26,7 @@ import (
 // exitDrainPending is the exit status of `drain` when attempts are still in flight (probe, or the wait timed out).
 const exitDrainPending = 4
 
-// exitDrainUnsupported is the exit status of `drain` when attempts are in flight and the runner process that holds the
-// state directory is a release before 0.6, which knows neither the drain file nor SIGUSR1 (SIGUSR1 would kill it).
-const exitDrainUnsupported = 5
-
-// drainMarker is written into the state directory by a runner that can drain, holding its PID, and removed when it
-// exits. A marker whose PID is gone is stale and means nothing, so an older runner started after a downgrade is not
-// mistaken for a drain-capable one.
-const drainMarker = "drain-capable"
-
-var (
-	errDrainPending     = errors.New("attempts are still in flight")
-	errDrainUnsupported = errors.New("attempts are in flight in a runner that cannot drain")
-)
-
-func writeDrainMarker(dir string) error {
-	return os.WriteFile(filepath.Join(dir, drainMarker), []byte(strconv.Itoa(os.Getpid())+"\n"), 0600)
-}
-
-func removeDrainMarker(dir string) { _ = os.Remove(filepath.Join(dir, drainMarker)) }
-
-// drainCapable reports whether the runner holding the state directory lock announced itself as drain-capable: the
-// marker's PID must be the PID of the lock holder, so a marker left by a dead process, or by a runner that was replaced
-// by an older one, means nothing.
-func drainCapable(dir string) bool {
-	data, err := os.ReadFile(filepath.Join(dir, drainMarker))
-	if err != nil {
-		return false
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil || pid < 1 {
-		return false
-	}
-	holder, ok := lockHolder(dir)
-	return ok && holder == pid
-}
+var errDrainPending = errors.New("attempts are still in flight")
 
 // beginDrain starts draining; it is idempotent.
 func (r *runner) beginDrain(reason string) {
@@ -96,12 +62,8 @@ func (r *runner) drained() bool {
 	return err == nil && len(records) == 0
 }
 
-// finishDrain leaves the state as an earlier release would find it (no attempts/, no drain file), then run returns
-// nil and the process exits 0.
+// finishDrain clears the drain file, then run returns nil and the process exits 0.
 func (r *runner) finishDrain() error {
-	if err := r.state.removeEmptyAttemptsDir(); err != nil {
-		return fmt.Errorf("remove the empty attempt directory: %w", err)
-	}
 	if err := clearDrainFile(r.state.dir); err != nil {
 		return err
 	}
@@ -130,7 +92,7 @@ func (s *localScheduler) busy() bool {
 	return false
 }
 
-// inFlight counts what a drain waits for: attempt records (current and legacy) and Local runs.
+// inFlight counts what a drain waits for: attempt records and Local runs.
 func inFlight(dir string) (attempts, local int, err error) {
 	entries, err := os.ReadDir(filepath.Join(dir, attemptsDir))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -140,9 +102,6 @@ func inFlight(dir string) (attempts, local int, err error) {
 		if strings.HasSuffix(e.Name(), ".json") {
 			attempts++
 		}
-	}
-	if _, err := os.Lstat(filepath.Join(dir, attemptFile)); err == nil {
-		attempts++
 	}
 	data, err := os.ReadFile(filepath.Join(dir, localDir, localStateFile))
 	if err != nil {
@@ -173,13 +132,12 @@ func inFlight(dir string) (attempts, local int, err error) {
 type drainDeps struct {
 	sleep func(context.Context, time.Duration) error
 	now   func() time.Time
-	// running reports whether a runner process holds the state directory; capable whether that runner can drain.
+	// running reports whether a runner process holds the state directory.
 	running func(dir string) bool
-	capable func(dir string) bool
 }
 
 func realDrainDeps() drainDeps {
-	return drainDeps{sleep: sleepContext, now: time.Now, running: runnerHoldsState, capable: drainCapable}
+	return drainDeps{sleep: sleepContext, now: time.Now, running: runnerHoldsState}
 }
 
 // runnerHoldsState reports whether a process holds the state directory lock (the runner takes flock on runner.lock
@@ -237,17 +195,9 @@ const drainPoll = time.Second
 // It returns errDrainPending (exit status 4) when attempts are in flight at the end.
 func runDrain(ctx context.Context, dir string, wait bool, timeout time.Duration, out io.Writer, deps drainDeps) error {
 	probe := wait && timeout == 0
-	if !probe && deps.running(dir) && !deps.capable(dir) {
-		// Asking would do nothing (the file) or kill it (the signal); say what to do instead.
-		if attempts, local, err := inFlight(dir); err == nil && attempts+local > 0 {
-			fmt.Fprintf(out, "the running runner predates drain (%d attempt record(s), %d Local run(s) in flight): it cannot be asked to drain. "+
-				"Wait until `drain --wait --timeout 0` exits 0, then run `systemctl restart webkit-runner`; such a runner has gaps between attempts, so try again\n", attempts, local)
-			return errDrainUnsupported
-		}
-	}
-	// Decided once, before asking: the marker disappears while the runner shuts down, and a runner that was drain-capable
-	// at the start must still be waited for until its process (the lock) is gone.
-	waitForExit := wait && !probe && deps.running(dir) && deps.capable(dir)
+	// Decided once, before asking: the runner is gone only when its process (the lock) is, and an install must not
+	// replace the binary under a runner that is still shutting down.
+	waitForExit := wait && !probe && deps.running(dir)
 	if !probe {
 		if err := os.WriteFile(filepath.Join(dir, drainFile), nil, 0600); err != nil {
 			return fmt.Errorf("ask the runner to drain: %w", err)
@@ -276,9 +226,6 @@ func runDrain(ctx context.Context, dir string, wait bool, timeout time.Duration,
 			return nil
 		case probe:
 			fmt.Fprintf(out, "%d attempt record(s) and %d Local run(s) in flight\n", attempts, local)
-			if deps.running(dir) && !deps.capable(dir) {
-				return errDrainUnsupported // a runner before 0.6: it cannot drain, the caller must wait and restart
-			}
 			return errDrainPending
 		case !deps.running(dir):
 			fmt.Fprintf(out, "the runner is not running and %d attempt record(s) remain; start it so it can report them\n", attempts)

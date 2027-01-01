@@ -5,20 +5,22 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
 // Root catalog entries in the heartbeat (managed-scripts.md 4.3, T13): each catalog entry carries root true when it
-// runs as uid 0, and the heartbeat adds catalog_root/1. A server before the flag decodes strictly and refuses the
-// member; the runner then steps down to the full level without the flags and without the capability, keeps its
-// profile, and probes the newest level again later.
+// runs as uid 0, and the heartbeat adds catalog_root/1 (always, with the digests and root_withheld/1). A refusal is
+// never answered with a smaller body.
 
 func rootCatalogRunner(t *testing.T) *scriptRunner {
 	t.Helper()
@@ -50,14 +52,12 @@ func TestCatalogKeysMarkRootEntries(t *testing.T) {
 	}
 }
 
-// rootUnawareServer is a 0.6 server before the flag: it decodes the heartbeat strictly into the fields it knows
-// (capabilities and profile, but tasks without root), as backend decodeBody does.
-type rootUnawareServer struct {
-	mu       sync.Mutex
-	aware    bool // the server was upgraded: it knows tasks[].root
-	digest   bool // and tasks[].sha256
-	withheld bool // and profile.root_withheld
-	bodies   []map[string]any
+// heartbeatServer decodes the heartbeat strictly into the members of the current body, as backend decodeBody does,
+// and refuses it with a 422 naming the first member it cannot decode while refuse is set.
+type heartbeatServer struct {
+	mu     sync.Mutex
+	refuse bool
+	bodies []map[string]any
 }
 
 func mustReadFile(t *testing.T, path string) []byte {
@@ -69,12 +69,7 @@ func mustReadFile(t *testing.T, path string) []byte {
 	return data
 }
 
-type rootOnlyTask struct {
-	taskKey
-	Root bool `json:"root,omitempty"`
-}
-
-func (f *rootUnawareServer) handler(t *testing.T) http.HandlerFunc {
+func (f *heartbeatServer) handler(t *testing.T) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -85,60 +80,28 @@ func (f *rootUnawareServer) handler(t *testing.T) http.HandlerFunc {
 		f.bodies = append(f.bodies, loose)
 		var known struct {
 			binding
-			Tasks        []taskKey         `json:"tasks"`
+			Tasks        []heartbeatTask   `json:"tasks"`
 			Capabilities []string          `json:"capabilities"`
 			Profile      *heartbeatProfile `json:"profile"`
 		}
-		var into any = &known
-		switch {
-		case f.digest && f.withheld:
-			into = &struct {
-				binding
-				Tasks        []heartbeatTask   `json:"tasks"`
-				Capabilities []string          `json:"capabilities"`
-				Profile      *heartbeatProfile `json:"profile"`
-			}{}
-		case f.digest:
-			into = &struct {
-				binding
-				Tasks        []heartbeatTask `json:"tasks"`
-				Capabilities []string        `json:"capabilities"`
-				Profile      *struct {
-					Slots          int      `json:"slots"`
-					MaxRunSeconds  int      `json:"max_run_seconds"`
-					Accounts       []string `json:"accounts"`
-					Root           *bool    `json:"root"`
-					Interpreters   []string `json:"interpreters"`
-					ManagedScripts *bool    `json:"managed_scripts"`
-					Launcher       *bool    `json:"launcher"`
-				} `json:"profile"`
-			}{}
-		case f.aware:
-			into = &struct {
-				binding
-				Tasks        []rootOnlyTask    `json:"tasks"`
-				Capabilities []string          `json:"capabilities"`
-				Profile      *heartbeatProfile `json:"profile"`
-			}{}
-		}
-		if err := decodeJSON(bytes.NewReader(data.Bytes()), into); err != nil {
+		if f.refuse || decodeJSON(bytes.NewReader(data.Bytes()), &known) != nil {
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "status": 422,
-				"errors": []map[string]any{{"pointer": "/root", "code": "unknown_field"}}})
+				"errors": []map[string]any{{"pointer": "/tasks/0/root", "code": "unknown_field"}, {"pointer": "bad pointer\n", "code": "x y"}}})
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func (f *rootUnawareServer) last() map[string]any {
+func (f *heartbeatServer) last() map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.bodies[len(f.bodies)-1]
 }
 
-func (f *rootUnawareServer) count() int {
+func (f *heartbeatServer) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.bodies)
@@ -161,17 +124,17 @@ func bodyRootFlags(body map[string]any) map[string]any {
 	return out
 }
 
-func TestHeartbeatSendsRootFlagsToAServerThatKnowsThem(t *testing.T) {
+func TestHeartbeatSendsRootFlagsDigestsAndCapabilities(t *testing.T) {
 	s := rootCatalogRunner(t)
-	f := &rootUnawareServer{aware: true, digest: true, withheld: true}
+	f := &heartbeatServer{}
 	client := testHTTPS(t, f.handler(t))
 	client.advertise = s.advertisement
 	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
 		t.Fatal(err)
 	}
 	body := f.last()
-	if f.count() != 1 || client.proto.Load() != protoRootWithheld || !client.slotsAccepted() {
-		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
+	if f.count() != 1 {
+		t.Fatalf("%d requests", f.count())
 	}
 	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": true}) {
 		t.Fatalf("root flags %v (only true is sent)", got)
@@ -186,148 +149,90 @@ func TestHeartbeatSendsRootFlagsToAServerThatKnowsThem(t *testing.T) {
 	}
 }
 
-func TestHeartbeatStepsDownWhenTheServerRefusesRootFlags(t *testing.T) {
+// A refusal of the heartbeat (422 included) is an error and nothing else: the next heartbeat carries the same members,
+// whatever the server named, and the fields the answer names reach the log only in the shape refusedFields allows.
+func TestHeartbeatRefusalNeverReducesTheBody(t *testing.T) {
 	s := rootCatalogRunner(t)
-	f := &rootUnawareServer{}
+	f := &heartbeatServer{refuse: true}
 	client := testHTTPS(t, f.handler(t))
 	client.advertise = s.advertisement
-	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
-	client.clock = func() time.Time { return now }
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
-		t.Fatal(err)
-	}
-	// Refused at the newest level, accepted at the full one: references only, no catalog_root/1, the profile kept,
-	// and the slots protocol stays on (the server does know it).
-	body := f.last()
-	if f.count() != 4 || client.proto.Load() != protoFull || !client.slotsAccepted() {
-		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
-	}
-	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": nil}) {
-		t.Fatalf("root flags sent to a server that refused them: %v", got)
-	}
-	if caps := bodyCaps(body); slices.Contains(caps, catalogRootCapability) || !slices.Contains(caps, taskLauncherCapability) {
-		t.Fatalf("capabilities after the step down %v", caps)
-	}
-	if profile, _ := body["profile"].(map[string]any); profile["root"] != true {
-		t.Fatalf("the profile was dropped: %v", body)
-	}
-	// Before the probe is due: straight to the remembered level, one request.
-	now = now.Add(heartbeatReprobe - time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 5 {
-		t.Fatalf("remembered level: %v, %d requests", err, f.count())
-	}
-	// The server is upgraded: the due probe sends the flags again and the runner stays at the newest level.
-	f.mu.Lock()
-	f.aware, f.digest, f.withheld = true, true, true
-	f.mu.Unlock()
-	now = now.Add(2 * time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootWithheld {
-		t.Fatalf("probe: %v level %d", err, client.proto.Load())
-	}
-	if got := bodyRootFlags(f.last()); got["rooted"] != true {
-		t.Fatalf("probe flags %v", got)
-	}
-}
-
-// A server that knows the root flags but not the digests (the T13 release) refuses tasks[].sha256: the runner steps
-// down by one level only. It keeps the root flags and catalog_root/1, drops the digests and catalog_digest/1, keeps
-// the profile, and probes the digest level again later.
-func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesDigests(t *testing.T) {
-	s := rootCatalogRunner(t)
-	f := &rootUnawareServer{aware: true}
-	client := testHTTPS(t, f.handler(t))
-	client.advertise = s.advertisement
-	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
-	client.clock = func() time.Time { return now }
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
-		t.Fatal(err)
-	}
-	body := f.last()
-	if f.count() != 3 || client.proto.Load() != protoRootCatalog || !client.slotsAccepted() {
-		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
-	}
-	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil, "rooted": true}) {
-		t.Fatalf("the root flags were lost with the digests: %v", got)
-	}
-	for _, item := range body["tasks"].([]any) {
-		if _, has := item.(map[string]any)["sha256"]; has {
-			t.Fatalf("a digest was sent to a server that refused it: %v", item)
+	var refused *statusError
+	for i := 0; i < 2; i++ {
+		err := client.heartbeat(t.Context(), s.catalogKeys())
+		if !errors.As(err, &refused) || refused.status != http.StatusUnprocessableEntity || retryable(err) {
+			t.Fatalf("heartbeat %d: %v", i, err)
 		}
 	}
-	if caps := bodyCaps(body); !slices.Contains(caps, catalogRootCapability) || slices.Contains(caps, catalogDigestCapability) || body["profile"] == nil {
-		t.Fatalf("capabilities %v profile %v", caps, body["profile"])
+	if f.count() != 2 || !reflect.DeepEqual(f.bodies[0], f.bodies[1]) {
+		t.Fatalf("%d requests, bodies differ: %v", f.count(), f.bodies)
 	}
-	now = now.Add(heartbeatReprobe - time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 4 {
-		t.Fatalf("remembered level: %v, %d requests", err, f.count())
+	if !reflect.DeepEqual(refused.problems, []string{"/tasks/0/root unknown_field"}) {
+		t.Fatalf("problems %q", refused.problems)
 	}
-	f.mu.Lock()
-	f.digest = true
-	f.mu.Unlock()
-	now = now.Add(2 * time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootWithheld {
-		t.Fatalf("probe: %v level %d", err, client.proto.Load())
-	}
-	if d, _ := f.last()["tasks"].([]any)[0].(map[string]any)["sha256"].(string); len(d) != 64 {
-		t.Fatalf("probe sent no digest: %v", f.last()["tasks"])
+	caps := bodyCaps(f.last())
+	for _, want := range []string{catalogRootCapability, catalogDigestCapability, rootWithheldCapability} {
+		if !slices.Contains(caps, want) {
+			t.Fatalf("capabilities %v lack %s", caps, want)
+		}
 	}
 }
 
-// A server that knows the digests but not profile.root_withheld (the release before this one) refuses the member only
-// while the machine withholds root: the runner then steps down one level, keeps the digests, flags and profile, drops
-// the member and root_withheld/1, and probes the top level again later. A machine that does not withhold root sends no
-// member, so the same server accepts the top level at once.
-func TestHeartbeatStepsDownOneLevelWhenTheServerRefusesRootWithheld(t *testing.T) {
+// The refusal is logged with the fields it names, at most once per heartbeatRefusedLogEvery, and only for a 422.
+func TestRefusedHeartbeatIsLoggedOncePerInterval(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	r := &runner{now: func() time.Time { return now }}
+	refused := &statusError{status: http.StatusUnprocessableEntity, code: "validation_failed", problems: []string{"/tasks/0/root unknown_field"}}
+	r.logRefusedHeartbeat(&statusError{status: http.StatusServiceUnavailable})
+	r.logRefusedHeartbeat(&transportError{})
+	if out.Len() != 0 {
+		t.Fatalf("logged a failure that is not a refusal: %q", out.String())
+	}
+	r.logRefusedHeartbeat(refused)
+	now = now.Add(heartbeatRefusedLogEvery - time.Second)
+	r.logRefusedHeartbeat(refused)
+	if got := strings.Count(out.String(), "refused the heartbeat"); got != 1 || !strings.Contains(out.String(), "/tasks/0/root unknown_field") {
+		t.Fatalf("%d lines before the interval ended: %q", got, out.String())
+	}
+	now = now.Add(2 * time.Second)
+	r.logRefusedHeartbeat(refused)
+	if got := strings.Count(out.String(), "refused the heartbeat"); got != 2 {
+		t.Fatalf("%d lines after the interval: %q", got, out.String())
+	}
+}
+
+// The floor refusal (the runner is older than the server accepts) is named in the log line, with its code and fields.
+func TestProtocolFloorRefusalIsNamedInTheLog(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	r := &runner{now: func() time.Time { return time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC) }}
+	r.logRefusedHeartbeat(&statusError{status: http.StatusUnprocessableEntity, code: "runner_protocol_too_old", problems: []string{"/capabilities required"}})
+	for _, want := range []string{"runner_protocol_too_old", "/capabilities required", "older than the server accepts"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("log %q lacks %q", out.String(), want)
+		}
+	}
+}
+
+// A machine that withholds root says why, and which root entries it leaves out, in every heartbeat.
+func TestHeartbeatCarriesTheRootWithheldReason(t *testing.T) {
 	s := rootCatalogRunner(t)
 	s.switches.state.Store(1) // deny-root kill switch: the launcher works, root is withheld
-	f := &rootUnawareServer{aware: true, digest: true}
+	f := &heartbeatServer{}
 	client := testHTTPS(t, f.handler(t))
 	client.advertise = s.advertisement
-	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
-	client.clock = func() time.Time { return now }
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
-		t.Fatal(err)
+	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 1 {
+		t.Fatalf("%v, %d requests", err, f.count())
 	}
-	if f.count() != 2 || client.proto.Load() != protoCatalogDigest || !client.slotsAccepted() {
-		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
+	p, _ := f.last()["profile"].(map[string]any)
+	if p["root_withheld"] != rootWithheldDenyRoot || p["root"] != false || p["slots"] == nil {
+		t.Fatalf("profile %v", p)
 	}
-	first, last := f.bodies[0], f.last()
-	if p, _ := first["profile"].(map[string]any); p["root_withheld"] != rootWithheldDenyRoot {
-		t.Fatalf("the top level did not carry the reason: %v", first["profile"])
-	}
-	if tasks, _ := first["profile"].(map[string]any)["root_withheld_tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "rooted" {
-		t.Fatalf("the top level did not name the withheld root entry: %v", first["profile"])
-	}
-	p, _ := last["profile"].(map[string]any)
-	if _, has := p["root_withheld_tasks"]; has {
-		t.Fatalf("stepped-down profile still names the withheld entries: %v", p)
-	}
-	if _, has := p["root_withheld"]; has || p["root"] != false || p["slots"] == nil {
-		t.Fatalf("stepped-down profile %v", p)
-	}
-	if caps := bodyCaps(last); slices.Contains(caps, rootWithheldCapability) || !slices.Contains(caps, catalogDigestCapability) || !slices.Contains(caps, catalogRootCapability) {
-		t.Fatalf("stepped-down capabilities %v", caps)
-	}
-	for _, item := range last["tasks"].([]any) {
-		if d, _ := item.(map[string]any)["sha256"].(string); len(d) != 64 {
-			t.Fatalf("the digests were lost with the member: %v", item)
-		}
-	}
-	// Before the probe is due: straight to the remembered level.
-	now = now.Add(heartbeatReprobe - time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || f.count() != 3 {
-		t.Fatalf("remembered level: %v, %d requests", err, f.count())
-	}
-	// The server is upgraded: the due probe carries the reason again.
-	f.mu.Lock()
-	f.withheld = true
-	f.mu.Unlock()
-	now = now.Add(2 * time.Second)
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil || client.proto.Load() != protoRootWithheld {
-		t.Fatalf("probe: %v level %d", err, client.proto.Load())
-	}
-	if p, _ := f.last()["profile"].(map[string]any); p["root_withheld"] != rootWithheldDenyRoot {
-		t.Fatalf("probe profile %v", p)
+	if tasks, _ := p["root_withheld_tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "rooted" {
+		t.Fatalf("the withheld root entry is not named: %v", p)
 	}
 }
 
@@ -430,7 +335,7 @@ func TestRootWithheldPrecedenceOverEveryCombination(t *testing.T) {
 				s.config.refused.rootDir = "not owned by root"
 			}
 			s.managed.capUnknownRoot.Store(capUnknown)
-			if got := s.rootWithheld(true, deny); got != want {
+			if got := s.rootWithheld(s.takeSnapshot(), true); got != want {
 				t.Fatalf("rootWithheld = %q, want %q", got, want)
 			}
 			_, profile := s.advertisement()
@@ -443,36 +348,6 @@ func TestRootWithheldPrecedenceOverEveryCombination(t *testing.T) {
 				t.Fatalf("withheld entries %v, want non-empty %v", profile.RootWithheldTasks, deny || capUnknown)
 			}
 		})
-	}
-}
-
-// The digest is sent for every entry, root or not, so unlike the root flag it costs a machine without root entries one
-// step down against a server that does not know it (a 422 at the first heartbeat and at each probe), never more.
-func TestHeartbeatWithoutRootEntriesStepsDownOnlyForTheDigest(t *testing.T) {
-	s := rootCatalogRunner(t)
-	s.config.Tasks = s.config.Tasks[:1]
-	f := &rootUnawareServer{aware: true}
-	client := testHTTPS(t, f.handler(t))
-	client.advertise = s.advertisement
-	if err := client.heartbeat(t.Context(), s.catalogKeys()); err != nil {
-		t.Fatal(err)
-	}
-	if f.count() != 3 || client.proto.Load() != protoRootCatalog {
-		t.Fatalf("%d requests, level %d", f.count(), client.proto.Load())
-	}
-}
-
-// An entry whose executable cannot be hashed is still advertised, without a digest; the digest never blocks the entry.
-func TestCatalogKeysWithoutADigestKeepTheEntry(t *testing.T) {
-	s := rootCatalogRunner(t)
-	if got := heartbeatTasks(s.catalogKeys(), protoRootCatalog); got[0].SHA256 != "" || got[1].SHA256 != "" || !got[1].Root {
-		t.Fatalf("root level carries %+v", got)
-	}
-	if got := heartbeatTasks(s.catalogKeys(), protoFull); got[0].SHA256 != "" || got[1].Root {
-		t.Fatalf("full level carries %+v", got)
-	}
-	if got := heartbeatTasks(s.catalogKeys(), protoCatalogDigest); got[0].SHA256 == "" || !got[1].Root {
-		t.Fatalf("top level carries %+v", got)
 	}
 }
 
@@ -490,5 +365,78 @@ func TestCatalogKeysDropRemovedPathsFromTheDigestCache(t *testing.T) {
 	defer s.digests.mu.Unlock()
 	if _, has := s.digests.entries["/usr/bin/true"]; has || len(s.digests.entries) >= before && before > 1 {
 		t.Fatalf("cache %d -> %d entries, still has the removed path: %v", before, len(s.digests.entries), s.digests.entries)
+	}
+}
+
+// disjoint reports a task reference named both in the heartbeat's tasks and in profile.root_withheld_tasks.
+func disjoint(tasks []heartbeatTask, profile *heartbeatProfile) (taskKey, bool) {
+	for _, t := range tasks {
+		if slices.Contains(profile.RootWithheldTasks, t.taskKey) {
+			return t.taskKey, false
+		}
+	}
+	return taskKey{}, true
+}
+
+// One heartbeat reads the deny-root switch and the launcher's cap report once. A flip between building the catalog
+// and building the profile (the digests can be slow) must not name a root entry in both lists: the server refuses
+// such a heartbeat with 422 duplicate.
+func TestHeartbeatListsAreDisjointWhenTheInputsFlipBetweenThem(t *testing.T) {
+	rooted := taskKey{"rooted", "2", "p", "1"}
+	flips := map[string]struct {
+		before func(s *scriptRunner) // state when the snapshot is taken
+		flip   func(s *scriptRunner) // change made after the catalog was built, before the profile
+	}{
+		"deny-root set":        {func(s *scriptRunner) {}, func(s *scriptRunner) { s.switches.state.Store(1) }},
+		"deny-root cleared":    {func(s *scriptRunner) { s.switches.state.Store(1) }, func(s *scriptRunner) { s.switches.state.Store(0) }},
+		"root cap unknown":     {func(s *scriptRunner) {}, func(s *scriptRunner) { s.managed.capUnknownRoot.Store(true) }},
+		"root cap known again": {func(s *scriptRunner) { s.managed.capUnknownRoot.Store(true) }, func(s *scriptRunner) { s.managed.capUnknownRoot.Store(false) }},
+	}
+	for name, tc := range flips {
+		t.Run(name, func(t *testing.T) {
+			s := rootCatalogRunner(t)
+			tc.before(s)
+			snap := s.takeSnapshot()
+			tasks := s.catalogKeysIn(snap)
+			tc.flip(s) // the slow part of the heartbeat is over; the inputs changed
+			_, profile := s.advertisementIn(snap)
+			if key, ok := disjoint(tasks, profile); !ok {
+				t.Fatalf("%v is in tasks and in root_withheld_tasks", key)
+			}
+			inTasks := slices.ContainsFunc(tasks, func(h heartbeatTask) bool { return h.taskKey == rooted })
+			inWithheld := slices.Contains(profile.RootWithheldTasks, rooted)
+			if inTasks == inWithheld {
+				t.Fatalf("the root entry must be in exactly one list: tasks %t, withheld %t", inTasks, inWithheld)
+			}
+			// The old way (a fresh read for the profile) overlaps, which is what the snapshot prevents.
+			if _, fresh := s.advertisement(); inTasks && !slices.Contains(fresh.RootWithheldTasks, rooted) {
+				t.Fatal("the flip did not change the fresh profile, so this case proves nothing")
+			}
+		})
+	}
+}
+
+// sendHeartbeat sends disjoint lists, and drops a withheld reference that still reached tasks.
+func TestSendHeartbeatListsAreDisjointAndWithheldIsSubtracted(t *testing.T) {
+	s := rootCatalogRunner(t)
+	s.switches.state.Store(1)
+	f := &heartbeatServer{}
+	s.client = testHTTPS(t, f.handler(t))
+	s.client.advertise = s.advertisement
+	if err := s.sendHeartbeat(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	body := f.last()
+	if got := bodyRootFlags(body); !reflect.DeepEqual(got, map[string]any{"plain": nil}) {
+		t.Fatalf("tasks %v", got)
+	}
+	profile := body["profile"].(map[string]any)
+	if profile["root_withheld"] != rootWithheldDenyRoot || len(profile["root_withheld_tasks"].([]any)) != 1 {
+		t.Fatalf("profile %v", profile)
+	}
+	tasks := []heartbeatTask{{taskKey: taskKey{"plain", "1", "p", "1"}}, {taskKey: taskKey{"rooted", "2", "p", "1"}, Root: true}}
+	got := withoutWithheld(tasks, []taskKey{{"rooted", "2", "p", "1"}})
+	if len(got) != 1 || got[0].ID != "plain" {
+		t.Fatalf("subtracted %+v", got)
 	}
 }

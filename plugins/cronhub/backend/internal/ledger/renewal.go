@@ -21,8 +21,8 @@ const (
 	// and the delivery of the timed_out result, so a run that hits its own
 	// maximum ends timed_out, never unknown.
 	CeilingGrace = 2 * time.Minute
-	// LongRunThreshold is the largest max_run_seconds a runner without the
-	// long_run/1 capability may be given (the old 1 h runner limit).
+	// LongRunThreshold is the 1 h run limit of a Local catalog grant in
+	// snapshot format 1.
 	LongRunThreshold = time.Hour
 )
 

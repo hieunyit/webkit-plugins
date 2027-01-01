@@ -24,7 +24,7 @@ let jobs: Job[];
 let revisionAuthor: string;
 let inFlight: number;
 let activeMaxRun: number;
-let rootTargets: { root_target_ids?: string[]; root_unreported_target_ids?: string[] };
+let rootTargets: { root_target_ids?: string[] };
 beforeEach(() => {
   rootTargets = {};
   document.body.replaceChildren();
@@ -88,8 +88,8 @@ describe('approve dialog', () => {
 });
 
 describe('root catalog targets (ADR 4.3)', () => {
-  it('badges the targets that run the catalog entry as root and warns about runners too old to say', async () => {
-    rootTargets = { root_target_ids: ['x'], root_unreported_target_ids: ['y'] };
+  it('badges the targets that run the catalog entry as root', async () => {
+    rootTargets = { root_target_ids: ['x'] };
     jobs = [{ ...base, latest_state: 'approved' }];
     await render(['cronhub:publish']);
     await click(rowButton('actions.publish'));
@@ -97,19 +97,17 @@ describe('root catalog targets (ADR 4.3)', () => {
     const root = document.body.querySelector('[data-testid="catalog-root-targets"]');
     expect(root?.querySelector('[data-testid="root-badge"]')).not.toBeNull();
     expect(root?.textContent).toContain('job.catalogRoot.targets');
-    expect(document.body.querySelector('[data-testid="catalog-root-unreported"]')?.textContent).toContain('job.catalogRoot.unreported');
     expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/runners')).toBe(true);
   });
 
-  it('shows nothing when no target marks the entry and none is too old', async () => {
-    rootTargets = { root_target_ids: [], root_unreported_target_ids: [] };
+  it('shows nothing when no target marks the entry', async () => {
+    rootTargets = { root_target_ids: [] };
     jobs = [{ ...base, latest_state: 'submitted' }];
     await render(['cronhub:approve']);
     await click(rowButton('actions.approve'));
     await settle();
     expect(dialogText()).toContain('job.maxRunLine');
     expect(document.body.querySelector('[data-testid="catalog-root-targets"]')).toBeNull();
-    expect(document.body.querySelector('[data-testid="catalog-root-unreported"]')).toBeNull();
     expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/runners')).toBe(false);
   });
 });
@@ -188,14 +186,14 @@ describe('approve dialog in a workspace that requires another approver', () => {
   });
 
   it('under forbidden_privileged, an author may still approve a revision that runs nothing as root', async () => {
-    rootTargets = { root_target_ids: [], root_unreported_target_ids: [] };
+    rootTargets = { root_target_ids: [] };
     await open('forbidden_privileged');
     expect(required()).toBeNull();
     expect(submit().disabled).toBe(false);
   });
 
-  it.each(['root_target_ids', 'root_unreported_target_ids'])('under forbidden_privileged, %s needs another approver', async (field) => {
-    rootTargets = { root_target_ids: [], root_unreported_target_ids: [], [field]: ['x'] };
+  it('under forbidden_privileged, a root target needs another approver', async () => {
+    rootTargets = { root_target_ids: ['x'] };
     await open('forbidden_privileged');
     expect(required()).not.toBeNull();
     expect(submit().disabled).toBe(true);

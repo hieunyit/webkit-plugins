@@ -336,8 +336,8 @@ func TestExecutionDailyDatasetAndMCPApplyDatabaseScope(t *testing.T) {
 				started, finished = createdAt, createdAt.Add(time.Second)
 			}
 			if _, err := db.Exec(ctx, `INSERT INTO cronhub.execution_attempts
-				(id,target_id,attempt_no,status,lease_until,started_at,finished_at)
-				VALUES ($1,$2,1,$3,$4,$5,$6)`, uuid.New(), target, status, lease, started, finished); err != nil {
+				(id,target_id,runner_id,attempt_no,status,lease_until,started_at,finished_at)
+				VALUES ($1,$2,$3,1,$4,$5,$6,$7)`, uuid.New(), target, runners[i], status, lease, started, finished); err != nil {
 				t.Fatal(err)
 			}
 		}

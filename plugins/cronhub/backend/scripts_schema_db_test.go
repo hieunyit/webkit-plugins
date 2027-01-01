@@ -253,7 +253,7 @@ func TestExecutionAndSettingsColumns(t *testing.T) {
 	// attempt_id has no foreign key: the row outlives attempt retention.
 	f.accept(t, `INSERT INTO cronhub.root_first_starts VALUES($1,'sha3','root',$2,now(),gen_random_uuid())`, f.runner, d)
 
-	f.exec(t, `INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,generation) VALUES($1,gen_random_uuid(),1)`, f.runner)
+	f.exec(t, `INSERT INTO cronhub.runner_bindings(runner_id,generation) VALUES($1,1)`, f.runner)
 	f.reject(t, "23514", "", `UPDATE cronhub.runner_bindings SET profile='[]'`)
 	f.accept(t, `UPDATE cronhub.runner_bindings SET profile='{"slots":2}'`)
 }

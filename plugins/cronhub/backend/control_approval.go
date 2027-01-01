@@ -24,10 +24,10 @@ const (
 var selfApprovalValues = []string{selfApprovalAllowed, selfApprovalForbiddenPrivileged, selfApprovalForbidden}
 
 // privilegedCatalogSQL holds when a target of the catalog revision $1 runs, or may run, its entry as root: the
-// runner marked the entry (root_target_ids), or it may run root work and does not mark entries
-// (root_unreported_target_ids, rootUnreportedSQL). The unreported case counts as root: the check fails closed.
+// runner marked the entry (root_target_ids). Every stored heartbeat carries catalog_root/1 (the protocol floor), so
+// a runner that cannot mark its entries never has a catalog stored and has no target to show here.
 const privilegedCatalogSQL = `SELECT EXISTS(SELECT FROM cronhub.job_revisions r JOIN cronhub.runner_bindings b ON b.runner_id=ANY(r.target_ids)
- WHERE r.id=$1 AND (` + catalogRootSQL + ` OR (` + rootUnreportedSQL + `)))`
+ WHERE r.id=$1 AND ` + catalogRootSQL + `)`
 
 // requireIndependentApprover refuses (409 independent_approval_required) an approval of c.revision by approver that the
 // workspace setting does not accept. Independent means approver is neither the author of the revision nor, for a script

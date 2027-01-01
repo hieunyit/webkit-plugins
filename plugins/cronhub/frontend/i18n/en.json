@@ -74,7 +74,6 @@
   },
   "runner": {
     "name": "Runner name",
-    "serviceAccount": "Service account ID",
     "register": "Register runner",
     "oneTimeToken": "One-time enrollment token",
     "tokenWarning": "Copy this token now and store it securely. It is shown only once and cannot be retrieved later; closing this window discards it.",
@@ -94,8 +93,7 @@
       "revoke": "The runner's current credential is invalidated permanently. The runner can only come back through Re-enroll, which issues a new enrollment token.",
       "reenroll": "A new enrollment token is issued and the previous one stops working. The token is shown once."
     },
-    "noOwnServiceAccount": "You do not own an active service account. To register a runner you must own a service account that has the cronhub:runner permission on this workspace. Create one or ask an administrator.",
-    "registerForbidden": "Runner registration was denied. The service account must be owned by you and hold the cronhub:runner permission on this workspace.",
+    "registerForbidden": "Runner registration was denied: you need cronhub:manage on this workspace.",
     "copyToken": "Copy token",
     "tokenCopied": "Token copied",
     "tokenCopyFailed": "Could not copy. Select the token and copy it manually.",
@@ -118,6 +116,8 @@
       "in_process_launcher": "In-process (launcher available for scripts and root)",
       "in_process": "In-process"
     },
+    "registeredBy": "Registered by",
+    "registeredByUnknown": "Not recorded",
     "detailTitle": "Runner {{name}}",
     "catalogExecution": "Catalog execution",
     "capabilities": "Capabilities",
@@ -143,8 +143,6 @@
     "catalogRoot": {
       "targets_one": "Runs as root on {{names}}: that machine says it runs this catalog entry as root. Approve it as if you were giving it a root shell.",
       "targets_other": "Runs as root on {{count}} targets ({{names}}): those machines say they run this catalog entry as root. Approve it as if you were giving it a root shell.",
-      "unreported_one": "{{names}} is opted in to scripts or root, but its runner is too old to say which catalog entries run as root: this entry may run as root there.",
-      "unreported_other": "{{count}} targets ({{names}}) are opted in to scripts or root, but their runners are too old to say which catalog entries run as root: this entry may run as root there.",
       "disabled": "{{name}} (disabled)",
       "revoked": "{{name}} (revoked)"
     },
@@ -224,7 +222,7 @@
     "inFlightOpen": "Open executions",
     "concurrencyPolicy": "When a run is due and the machine is busy",
     "concurrencyPolicyHint": "Applies per machine, to scheduled runs and to Manual runs. Skip records the run as skipped. Queue keeps one run waiting until the current one ends or its maximum run time plus 5 minutes has passed. Parallel runs up to the set number at once. A run in an unknown state blocks all of them.",
-    "concurrencyPolicyHintLocal": "Applies per machine, to each scheduled run. Skip records the run as skipped. Queue keeps one run waiting until the current one ends or its maximum run time plus 5 minutes has passed. Parallel runs up to the set number at once. A run in an unknown state blocks all of them. A Local job applies the policy on the machine itself, also while it is offline. A queued run that cannot start before the offline window ends, or while the job is paused, held or stopped, is recorded as missed. The machine must advertise local_overlap/1, and a maximum run time other than 60 minutes needs it too.",
+    "concurrencyPolicyHintLocal": "Applies per machine, to each scheduled run. Skip records the run as skipped. Queue keeps one run waiting until the current one ends or its maximum run time plus 5 minutes has passed. Parallel runs up to the set number at once. A run in an unknown state blocks all of them. A Local job applies the policy on the machine itself, also while it is offline. A queued run that cannot start before the offline window ends, or while the job is paused, held or stopped, is recorded as missed.",
     "policyName": {
       "skip": "Skip it",
       "queue": "Queue one run",
@@ -484,7 +482,6 @@
     "unsupportedMedia": "The server rejected the request format. Reload the page; if it persists, report this to an administrator.",
     "preconditionRequired": "The record version is missing from the request. Reload the page and try again.",
     "independentApproval": "This workspace requires another approver: someone who wrote neither the revision nor its script version. Have them approve it; if the revision is already approved, create a new revision first.",
-    "selfAction": "You cannot approve or publish your own change. Ask another authorized person.",
     "idempotencyReused": "This request was already sent with different content. Reload the page and submit again.",
     "validation": "Some fields are invalid. Check the highlighted fields and try again.",
     "invalidTransition": "The attempt is no longer in a state that allows this action, or it cannot take the chosen outcome. Reload the page and review it.",
@@ -568,7 +565,6 @@
     "scheduleRequired": "A central job needs a cron schedule.",
     "timezoneInvalid": "Enter a valid IANA time zone, for example Asia/Ho_Chi_Minh.",
     "nameRequired": "Enter a runner name.",
-    "serviceAccountRequired": "Choose a service account.",
     "outcomeRequired": "Choose an outcome.",
     "offlineInvalid": "Enter whole minutes between 5 and 240.",
     "contentRequired": "Enter the script source.",
@@ -711,8 +707,7 @@
       "memory_cap_unknown": "The root memory cap cannot be computed (set execution.limits.root.memory_max in runner.json)",
       "deny_root": "The deny-root kill switch is on",
       "root_dir_refused": "The host checks refused the root working directory",
-      "root_off": "Root was turned off on the runner (the runner gave no other reason)",
-      "not_reported": "Root is not offered and the runner is too old to say why"
+      "root_off": "Root was turned off on the runner (the runner gave no other reason)"
     },
     "fields": {
       "kind": "Kind",

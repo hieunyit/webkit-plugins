@@ -67,41 +67,19 @@ func (s *cronhubGroupScopeProvider) Label() module.I18n {
 	}
 }
 
-func (s *cronhubGroupScopeProvider) groupsSQL() string {
-	// Include persisted observation scopes for compatibility with deployments
-	// that collected observations before binding runners to IAM groups.
-	const observed = `SELECT DISTINCT scope_id AS id, scope_id::text AS name FROM cronhub.runners`
-	if !s.p.deps.Capabilities.Has(module.CapGroupsPublic) {
-		return observed
-	}
-	return `SELECT id,name FROM core_api.groups_public
-		UNION ALL SELECT historic.id,historic.name FROM (` + observed + `) historic
-		WHERE NOT EXISTS (SELECT FROM core_api.groups_public g WHERE g.id=historic.id)`
-}
+// GroupScope tells the core that a cronhub_group scope id is an IAM group id: the core revokes the runners' credentials
+// of a deleted group in the deletion transaction and publishes scope.deleted (see scope_deleted.go).
+func (s *cronhubGroupScopeProvider) GroupScope() bool { return true }
 
-// scopeGetSQL is the keyed lookup behind Get ($1 = scope id; at most one row). The filter is inside each branch: the
-// list query in groupsSQL builds DISTINCT scope_id over every runner first, which the load run measured at 4 ms per
-// call at 100 runners.
-//
-// With groups_public the group wins; a scope id that is no group (a historic id whose group was deleted, or one only
-// the runners ever knew) resolves from cronhub.runners with the id as its name. The runners branch is guarded by
-// NOT EXISTS over the group lookup. That lookup is the CTE g, evaluated once and shared by both branches: the
-// groups_public view runs core.plugin_may_read() on every reference, so spelling the guard as a second
-// "SELECT FROM core_api.groups_public WHERE id=$1" doubled that work (and the key probe) on every miss, i.e. every
-// historic or unknown scope. The two branches stay mutually exclusive, so the row does not depend on Append order.
-func scopeGetSQL(withGroupsPublic bool) string {
-	if withGroupsPublic {
-		return scopeGetWithGroupsSQL
-	}
-	return scopeGetRunnersOnlySQL
-}
+var _ module.GroupScope = (*cronhubGroupScopeProvider)(nil)
 
-const (
-	scopeGetRunnersSQL     = `SELECT scope_id AS id,scope_id::text AS name FROM cronhub.runners WHERE scope_id=$1`
-	scopeGetRunnersOnlySQL = `SELECT id,name FROM (` + scopeGetRunnersSQL + `) groups LIMIT 1`
-	scopeGetWithGroupsSQL  = `WITH g AS MATERIALIZED (SELECT id,name FROM core_api.groups_public WHERE id=$1)
-		SELECT id,name FROM (SELECT id,name FROM g UNION ALL ` + scopeGetRunnersSQL + ` AND NOT EXISTS (SELECT FROM g)) groups LIMIT 1`
-)
+// groupsSQL lists the live workspaces: the groups the core knows. A deleted group is gone from every answer (its jobs
+// are paused by scope_deleted.go, its data stays until retention), and so is an id only the runners ever knew.
+const groupsSQL = `SELECT id,name FROM core_api.groups_public`
+
+// scopeGetSQL is the keyed lookup behind Get ($1 = scope id; at most one row), a live group only. The host resolves the
+// scope of every authorization check (every runner request, every admin write) through it.
+const scopeGetSQL = `SELECT id,name FROM core_api.groups_public WHERE id=$1`
 
 func (s *cronhubGroupScopeProvider) Get(ctx context.Context, id uuid.UUID) (*module.ScopeInfo, error) {
 	if s.p == nil || s.p.deps.DB == nil {
@@ -111,7 +89,7 @@ func (s *cronhubGroupScopeProvider) Get(ctx context.Context, id uuid.UUID) (*mod
 	// The host resolves the scope of every authorization check (every runner request, every admin write) through
 	// this method, so it is a keyed lookup (see scopeGetSQL).
 	var info module.ScopeInfo
-	err := s.p.deps.DB.QueryRow(ctx, scopeGetSQL(s.p.deps.Capabilities.Has(module.CapGroupsPublic)), id).Scan(&info.ID, &info.Name)
+	err := s.p.deps.DB.QueryRow(ctx, scopeGetSQL, id).Scan(&info.ID, &info.Name)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, module.ErrNotFound
@@ -150,7 +128,7 @@ func (s *cronhubGroupScopeProvider) search(ctx context.Context, q string, limit 
 		restrict = " AND id = ANY($3)"
 		args = append(args, ids)
 	}
-	rows, err := s.p.deps.DB.Query(ctx, `SELECT id,name FROM (`+s.groupsSQL()+`) groups
+	rows, err := s.p.deps.DB.Query(ctx, `SELECT id,name FROM (`+groupsSQL+`) groups
 		WHERE (name ILIKE $1 ESCAPE '\' OR id::text ILIKE $1 ESCAPE '\')`+restrict+`
 		ORDER BY name,id LIMIT $2`, args...)
 	if err != nil {

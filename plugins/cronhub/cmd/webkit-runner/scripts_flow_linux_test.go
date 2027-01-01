@@ -20,7 +20,7 @@ func scriptOffer(n int) assignment {
 	scheduled := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	return assignment{attemptRef: attemptN(n), PolicyID: "policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(maxLease),
 		TaskKind: taskKindScript, Script: &ref, RunAs: "backup", Arguments: json.RawMessage(`{"x":"1","n":42,"on":true}`),
-		JobID: execJob, ScheduledFor: &scheduled}
+		JobID: execJob, ScheduledFor: &scheduled, MaxRunSeconds: defaultMaxRunSeconds}
 }
 
 func TestScriptAssignmentValidation(t *testing.T) {
@@ -70,6 +70,7 @@ func TestScriptAssignmentValidation(t *testing.T) {
 		"unknown task kind":                  func(a *assignment) { a.TaskKind = "shell" },
 		"job id not a UUID":                  func(a *assignment) { a.JobID = "job" },
 		"run maximum below the minimum":      func(a *assignment) { a.MaxRunSeconds = 30 },
+		"no run maximum":                     func(a *assignment) { a.MaxRunSeconds = 0 },
 		"no policy":                          func(a *assignment) { a.PolicyID = "" },
 	} {
 		a := scriptOffer(1)
@@ -79,7 +80,7 @@ func TestScriptAssignmentValidation(t *testing.T) {
 		}
 	}
 	// A catalog claim keeps exactly its older shape: script members are refused, absence of task_kind means catalog.
-	catalog := assignment{attemptRef: attemptN(1), TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(maxLease)}
+	catalog := assignment{attemptRef: attemptN(1), TaskID: "demo", TaskVersion: "1", PolicyID: "policy", PolicyVersion: "1", ExpiresAt: time.Now().Add(maxLease), MaxRunSeconds: defaultMaxRunSeconds}
 	if err := catalog.validate(b); err != nil || catalog.script() {
 		t.Fatalf("catalog: %v", err)
 	}
@@ -349,56 +350,7 @@ func TestCentralFetchMismatchIsPolicyDeniedAndNeverCached(t *testing.T) {
 	}
 }
 
-func TestResultIsRetriedWithoutReasonWhenTheServerDoesNotKnowIt(t *testing.T) {
-	var mu sync.Mutex
-	var bodies []map[string]any
-	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
-		var body map[string]any
-		_ = json.NewDecoder(req.Body).Decode(&body)
-		mu.Lock()
-		bodies = append(bodies, body)
-		mu.Unlock()
-		if _, has := body["reason"]; has {
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "status": 422,
-				"errors": []map[string]any{{"pointer": "/reason", "code": "unknown_field"}}})
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	report := resultReport{attemptRef: attemptN(1), EventID: "10000000-0000-4000-8000-0000000000f1", Status: "failed", Reason: reasonKillSwitch, Log: "x"}
-	if err := client.report(t.Context(), report); err != nil {
-		t.Fatalf("the result must be delivered without the reason: %v", err)
-	}
-	mu.Lock()
-	if len(bodies) != 2 || bodies[0]["reason"] != reasonKillSwitch {
-		t.Fatalf("bodies %v", bodies)
-	}
-	if _, has := bodies[1]["reason"]; has || bodies[1]["status"] != "failed" || bodies[1]["event_id"] != report.EventID || bodies[1]["log"] != "x" {
-		t.Fatalf("the retry must be the same result without the reason: %v", bodies[1])
-	}
-	bodies = nil
-	mu.Unlock()
-	if !client.noReason.Load() {
-		t.Fatal("the client must remember that the server does not know the reason")
-	}
-	// The next result is sent without the field at once.
-	report.EventID = "10000000-0000-4000-8000-0000000000f2"
-	if err := client.report(t.Context(), report); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(bodies) != 1 {
-		t.Fatalf("one request expected, got %d", len(bodies))
-	}
-	if _, has := bodies[0]["reason"]; has {
-		t.Fatal("a client that learned the server's limits still sent the reason")
-	}
-}
-
-func TestOtherRefusalsDoNotMakeTheClientDropTheReason(t *testing.T) {
+func TestRefusalsOfAResultAreNotRetried(t *testing.T) {
 	for name, tc := range map[string]struct {
 		status  int
 		payload map[string]any
@@ -424,11 +376,11 @@ func TestOtherRefusalsDoNotMakeTheClientDropTheReason(t *testing.T) {
 		mu.Lock()
 		n := requests
 		mu.Unlock()
-		if err == nil || n != 1 || client.noReason.Load() {
-			t.Errorf("%s: err=%v requests=%d noReason=%t", name, err, n, client.noReason.Load())
+		if err == nil || n != 1 {
+			t.Errorf("%s: err=%v requests=%d", name, err, n)
 		}
 	}
-	// An unknown_field refusal of a result that carried no reason is not about the reason: no retry.
+	// An unknown_field refusal is an error like any other: no retry.
 	requests := 0
 	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
 		requests++
@@ -438,41 +390,6 @@ func TestOtherRefusalsDoNotMakeTheClientDropTheReason(t *testing.T) {
 	})
 	if err := client.report(t.Context(), resultReport{attemptRef: attemptN(1), EventID: "10000000-0000-4000-8000-0000000000f1", Status: "succeeded"}); err == nil || requests != 1 {
 		t.Fatalf("err=%v requests=%d", err, requests)
-	}
-}
-
-func TestLocalReportIsRetriedWithoutReasonToo(t *testing.T) {
-	var mu sync.Mutex
-	var bodies []map[string]any
-	client := testHTTPS(t, func(w http.ResponseWriter, req *http.Request) {
-		var body map[string]any
-		_ = json.NewDecoder(req.Body).Decode(&body)
-		mu.Lock()
-		bodies = append(bodies, body)
-		mu.Unlock()
-		if _, has := body["reason"]; has {
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]any{"code": "validation_failed", "errors": []map[string]any{{"pointer": "/reason", "code": "unknown_field"}}})
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"status": "recorded"})
-	})
-	report := localReport{binding: testBinding(), JobID: testJob, RevisionID: testRevision, EventID: "10000000-0000-4000-8000-0000000000f3",
-		ScheduledFor: time.Date(2026, 3, 2, 10, 2, 0, 0, time.UTC), Status: "policy_denied", Reason: reasonLauncherUnavailable}
-	if err := client.localReport(t.Context(), report); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(bodies) != 2 || bodies[0]["reason"] != reasonLauncherUnavailable {
-		t.Fatalf("bodies %v", bodies)
-	}
-	if _, has := bodies[1]["reason"]; has || bodies[1]["status"] != "policy_denied" {
-		t.Fatalf("retry %v", bodies[1])
-	}
-	if !client.noReason.Load() {
-		t.Fatal("remembered")
 	}
 }
 

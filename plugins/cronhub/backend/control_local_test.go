@@ -203,7 +203,20 @@ func (h *localHarness) exec(q string, args ...any) {
 	}
 }
 
+// A heartbeat is lifted to the protocol floor first (what every runner sends); rawPost posts the body as given.
 func (h *localHarness) post(op string, body map[string]any) (int, map[string]any) {
+	h.t.Helper()
+	if op == "heartbeat" {
+		caps, _ := body["capabilities"].([]string)
+		body["capabilities"] = floorList(caps)
+		if body["profile"] == nil {
+			body["profile"] = map[string]any{}
+		}
+	}
+	return h.rawPost(op, body)
+}
+
+func (h *localHarness) rawPost(op string, body map[string]any) (int, map[string]any) {
 	h.t.Helper()
 	body["protocol_version"], body["runner_id"], body["scope_id"], body["environment"] = 1, h.runner, h.scope, "test"
 	data, _ := json.Marshal(body)
@@ -282,19 +295,16 @@ func newLocalHarnessFor(t *testing.T, fanOut bool) *localHarness {
 	}
 	t.Cleanup(db.Close)
 	audit := &testControlAudit{}
-	sa := uuid.New()
 	h := &localHarness{t: t, db: db, audit: audit, scope: uuid.New(), runner: uuid.New(), job: uuid.New(), central: uuid.New(), local: uuid.New()}
-	machines := &testControlMachines{sa: sa, allow: true}
-	var sa2 uuid.UUID
+	machines := &testControlMachines{allow: true}
 	h.p = &Plugin{deps: module.Deps{Tx: testControlTx{db}, DB: db, Audit: audit, Machines: machines}}
 	past := time.Now().UTC().Add(-3 * time.Hour)
 	h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner','test')`, h.runner, h.scope)
-	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation,capabilities) VALUES($1,$2,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner, sa)
+	h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}')`, h.runner)
 	if fanOut {
-		h.runner2, sa2 = uuid.New(), uuid.New()
-		machines.accounts = map[uuid.UUID]uuid.UUID{h.runner2: sa2}
+		h.runner2 = uuid.New()
 		h.exec(`INSERT INTO cronhub.runners(id,scope_id,name,env) VALUES($1,$2,'local-runner-2','test')`, h.runner2, h.scope)
-		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,service_account_id,catalog,generation,capabilities) VALUES($1,$2,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1}')`, h.runner2, sa2)
+		h.exec(`INSERT INTO cronhub.runner_bindings(runner_id,catalog,generation,capabilities) VALUES($1,'[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]',1,'{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}')`, h.runner2)
 	}
 	h.exec(`INSERT INTO cronhub.scope_settings(scope_id,version,catalog_id,catalog_version,policy_id,policy_version,offline_max_seconds) VALUES($1,1,'demo','1','policy','1',3600)`, h.scope)
 	h.exec(`INSERT INTO cronhub.jobs(id,scope_id,env,slug,created_by,created_at,create_reason) VALUES($1,$2,'test','local-job',$3,$4,'t')`, h.job, h.scope, uuid.New(), past)
@@ -364,7 +374,7 @@ func TestLocalHandoverWithPostgres(t *testing.T) {
 	if code, out := h.post("heartbeat", map[string]any{"tasks": []taskRef{{"demo", "1", "policy", "1"}}, "capabilities": []string{"local_schedule/1"}}); code != 204 {
 		t.Fatalf("heartbeat: %d %v", code, out)
 	}
-	if n := h.count(`SELECT count(*) FROM cronhub.runner_bindings WHERE runner_id=$1 AND capabilities=ARRAY['local_schedule/1']`, h.runner); n != 1 {
+	if n := h.count(`SELECT count(*) FROM cronhub.runner_bindings WHERE runner_id=$1 AND capabilities @> ARRAY['local_schedule/1']`, h.runner); n != 1 {
 		t.Fatal("capabilities are stored")
 	}
 	h.exec(`UPDATE cronhub.runner_bindings SET catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)
@@ -562,42 +572,34 @@ func TestLocalEligibility(t *testing.T) {
 	h := newLocalHarness(t)
 	jobKey := h.job.String()
 	for name, breakIt := range map[string]string{
-		"capability":  `UPDATE cronhub.runner_bindings SET capabilities='{}'`,
+		"capability":  `UPDATE cronhub.runner_bindings SET capabilities='{slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}'`,
 		"catalog":     `UPDATE cronhub.runner_bindings SET catalog='[]'`,
 		"offline off": `UPDATE cronhub.scope_settings SET offline_max_seconds=0`,
 		"window":      `UPDATE cronhub.scope_settings SET offline_max_seconds=300`,
-		// managed-scripts.md 2.1: a revision above 1 h goes only to a runner that advertises long_run/1.
-		"long run": `UPDATE cronhub.job_revisions SET max_run_seconds=7200`,
-		// A runner without long_run/1 takes exactly 3600 s, not less either.
-		"short run": `UPDATE cronhub.job_revisions SET max_run_seconds=1800`,
 		// A lowered workspace cap stops the schedule like offline_max_seconds.
 		"run cap": `UPDATE cronhub.scope_settings SET max_run_cap_seconds=1800`,
-		// PR R2: a policy other than skip goes only to a runner that advertises local_overlap/1.
-		"queue":    `UPDATE cronhub.job_revisions SET concurrency_policy='queue'`,
-		"parallel": `UPDATE cronhub.job_revisions SET concurrency_policy='parallel',max_parallel=3`,
 	} {
 		h.exec(breakIt)
 		if g, ok := h.sync()[jobKey]; ok {
 			t.Fatalf("%s: nothing may be offered: %v", name, g)
 		}
-		h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1}',catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)
+		h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}',catalog='[{"task_id":"demo","task_version":"1","policy_id":"policy","policy_version":"1"}]'`)
 		h.exec(`UPDATE cronhub.scope_settings SET offline_max_seconds=3600`)
 		h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=3600,concurrency_policy='skip',max_parallel=1`)
 		h.exec(`UPDATE cronhub.scope_settings SET max_run_cap_seconds=21600`)
 	}
-	// The same long revision needs local_overlap/1: the catalog grant of format 1 has no field for the maximum, so
-	// long_run/1 alone no longer qualifies a runner for a Local run longer (or shorter) than 3600 s.
-	h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=7200`)
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,long_run/1}'`)
-	if g, ok := h.sync()[jobKey]; ok {
-		t.Fatalf("a long revision for a runner without local_overlap/1: %v", g)
+	// A run maximum other than 3600 s, or a policy other than skip, goes to every local_schedule/1 runner (format 3).
+	for name, set := range map[string]string{
+		"long run":  `UPDATE cronhub.job_revisions SET max_run_seconds=7200`,
+		"short run": `UPDATE cronhub.job_revisions SET max_run_seconds=1800`,
+		"queue":     `UPDATE cronhub.job_revisions SET concurrency_policy='queue'`,
+	} {
+		h.exec(set)
+		if g, ok := h.sync()[jobKey]; !ok || g["state"] != "offer" || g["concurrency_policy"] == nil || g["max_run_seconds"] == nil {
+			t.Fatalf("%s: a format 3 grant is offered to a local_schedule/1 runner: %v", name, g)
+		}
+		h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=3600,concurrency_policy='skip',max_parallel=1`)
 	}
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,long_run/1,local_overlap/1}'`)
-	if g, ok := h.sync()[jobKey]; !ok || g["state"] != "offer" || g["max_run_seconds"].(float64) != 7200 || g["concurrency_policy"] != "skip" {
-		t.Fatalf("a long revision for a local_overlap/1 runner: %v", g)
-	}
-	h.exec(`UPDATE cronhub.job_revisions SET max_run_seconds=3600`)
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1}'`)
 	h.sync(h.holding(h.local, h.snapshot, "active"))
 	if g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]; g["state"] != "run" {
 		t.Fatal("eligible")

@@ -81,7 +81,6 @@ export function runnerFormSchema(t: Translate) {
   return z.object({
     name: z.string().trim().min(1, t('cronhub:validation.nameRequired')),
     env: z.enum(['dev', 'staging', 'prod']),
-    service_account_id: z.string().min(1, t('cronhub:validation.serviceAccountRequired')),
     reason: reasonSchema(t),
   });
 }

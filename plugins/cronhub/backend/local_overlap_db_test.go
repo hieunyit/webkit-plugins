@@ -82,14 +82,14 @@ func (h *localHarness) overlapSnapshot(policy string, parallel, maxRun int) stri
 
 // The grant carries the policy pair and the maximum, with the digest of format 3, only when the revision needs them and
 // the runner advertises local_overlap/1; every other grant is the format 1 grant of before, byte for byte.
-func TestLocalGrantFormatsAndCapabilityGate(t *testing.T) {
+func TestLocalGrantFormats(t *testing.T) {
 	h := newLocalHarness(t)
 	jobKey := h.job.String()
-	const old, current = "{local_schedule/1,long_run/1}", "{local_schedule/1,long_run/1,local_overlap/1}"
+	const current = "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}"
 	fields := []string{"concurrency_policy", "max_parallel", "max_run_seconds"}
 
-	// skip with 3600 s: format 1 for both kinds of runner, the digest of before, no new member.
-	for _, caps := range []string{old, current} {
+	// skip with 3600 s: format 1, the digest of before, no new member.
+	for _, caps := range []string{current} {
 		h.setOverlap("skip", 1, 3600, caps)
 		g := h.sync()[jobKey]
 		if g["state"] != "offer" || g["digest"] != h.snapshot {
@@ -113,10 +113,6 @@ func TestLocalGrantFormatsAndCapabilityGate(t *testing.T) {
 		policy          string
 		parallel, maxRu int
 	}{{"queue", "queue", 1, 3600}, {"parallel", "parallel", 3, 1800}, {"skip with a long run", "skip", 1, 7200}, {"skip with a short run", "skip", 1, 1800}} {
-		h.setOverlap(c.policy, c.parallel, c.maxRu, old)
-		if g, ok := h.sync()[jobKey]; ok {
-			t.Fatalf("%s: a runner without local_overlap/1 must never get the grant: %v", c.name, g)
-		}
 		h.setOverlap(c.policy, c.parallel, c.maxRu, current)
 		g := h.sync()[jobKey]
 		if g["state"] != "offer" || g["concurrency_policy"] != c.policy || g["max_parallel"].(float64) != float64(c.parallel) || g["max_run_seconds"].(float64) != float64(c.maxRu) {
@@ -136,26 +132,9 @@ func TestLocalGrantFormatsAndCapabilityGate(t *testing.T) {
 	}
 }
 
-// A runner that holds a snapshot whose revision is later found not to qualify any more (its capability is gone) is
-// stopped, never left owning a schedule the center cannot describe to it.
-func TestLocalOwnerLosingTheOverlapCapabilityIsStopped(t *testing.T) {
-	h := newLocalHarness(t)
-	jobKey := h.job.String()
-	h.setOverlap("queue", 1, 3600, "{local_schedule/1,long_run/1,local_overlap/1}")
-	snapshot := h.overlapSnapshot("queue", 1, 3600)
-	h.sync()
-	if g := h.sync(h.holding(h.local, snapshot, "active"))[jobKey]; g["state"] != "run" {
-		t.Fatalf("owned: %v", g)
-	}
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,long_run/1}'`)
-	if g := h.sync(h.holding(h.local, snapshot, "active"))[jobKey]; g["state"] != "stop" {
-		t.Fatalf("an ineligible owner is told to stop: %v", g)
-	}
-}
-
 func (h *localHarness) ownQueue(policy string, parallel int) string {
 	h.t.Helper()
-	h.setOverlap(policy, parallel, 3600, "{local_schedule/1,long_run/1,local_overlap/1}")
+	h.setOverlap(policy, parallel, 3600, "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}")
 	snapshot := h.overlapSnapshot(policy, parallel, 3600)
 	h.sync()
 	if g := h.sync(h.holding(h.local, snapshot, "active"))[h.job.String()]; g["state"] != "run" {
@@ -245,7 +224,7 @@ func TestLocalSiblingHorizonFollowsThePolicy(t *testing.T) {
 		t.Run(c.policy, func(t *testing.T) {
 			h := newLocalHarnessFor(t, true)
 			b := h.as(h.runner2)
-			caps := "{local_schedule/1,long_run/1,local_overlap/1}"
+			caps := "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}"
 			h.setOverlap(c.policy, c.parallel, 3600, caps)
 			snapshot := h.overlapSnapshot(c.policy, c.parallel, 3600)
 			h.sync()
@@ -291,7 +270,7 @@ func TestLocalSiblingHorizonFollowsThePolicy(t *testing.T) {
 // Heartbeat accepts local_overlap/1 and stores it next to the other capabilities.
 func TestHeartbeatStoresTheOverlapCapability(t *testing.T) {
 	h := newLocalHarness(t)
-	caps := []string{"slots/1", "long_run/1", "local_schedule/1", "local_overlap/1"}
+	caps := []string{"local_schedule/1", "local_overlap/1"}
 	if code, out := h.post("heartbeat", map[string]any{"tasks": []taskRef{{"demo", "1", "policy", "1"}}, "capabilities": caps}); code != 204 {
 		t.Fatalf("heartbeat: %d %v", code, out)
 	}
@@ -306,7 +285,7 @@ func TestHeartbeatStoresTheOverlapCapability(t *testing.T) {
 func TestLocalOwnedSnapshotChangingFormatIsHandedOver(t *testing.T) {
 	h := newLocalHarness(t)
 	jobKey := h.job.String()
-	const caps = "{local_schedule/1,long_run/1,local_overlap/1}"
+	const caps = "{local_schedule/1,slots/1,long_run/1,cancel_signal/1,catalog_root/1,catalog_digest/1,root_withheld/1,local_overlap/1,local_run_as/1}"
 	h.setOverlap("skip", 1, 3600, caps)
 	h.sync()
 	if g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]; g["state"] != "run" {
@@ -338,11 +317,6 @@ func TestLocalOwnedSnapshotChangingFormatIsHandedOver(t *testing.T) {
 	}
 	if g := h.sync(h.holding(h.local, newDigest, "active"))[jobKey]; g["state"] != "run" || open() != 1 {
 		t.Fatalf("owned again in format 3: %v open=%d", g, open())
-	}
-	// An R1 runner (no local_overlap/1) holding format 1 is stopped and never re-offered the revision.
-	h.exec(`UPDATE cronhub.runner_bindings SET capabilities='{local_schedule/1,long_run/1}'`)
-	if g := h.sync(h.holding(h.local, h.snapshot, "active"))[jobKey]; g["state"] != "stop" {
-		t.Fatalf("R1 holder: %v", g)
 	}
 }
 

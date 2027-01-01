@@ -3,7 +3,7 @@
 **English** · [Tiếng Việt](README.vi.md)
 
 The runner requires a Webkit host with CronHub machine routes enabled and a
-dedicated service-account binding for this runner. It connects directly to
+runner registered for it in CronHub (a name and an environment; no service account is involved). It connects directly to
 the configured HTTPS origin with TLS 1.3 and mutual TLS after enrollment.
 Use a server certificate trusted by Linux or set `ca_file` to a protected
 PEM bundle. The client does not follow redirects or use HTTP proxy settings.
@@ -395,12 +395,11 @@ the request, so the runner and server clocks do not need to agree.
 An operator cancel is the one exception: it leaves the attempt in
 `cancel_requested`, where renewal answers 409 `lease_lost` but check answers
 `canceled`. After a `lease_lost` the runner makes one check before it kills the
-task. The runner advertises `cancel_signal/1`, and a server that knows it adds
+task. The runner advertises `cancel_signal/1`, and the server adds
 `cancel_requested` to the check answer: true only for an explicit operator
 cancel. The attempt then ends `cancelled`; with `cancel_requested` false (an
 attempt that reconcile already made `unknown`, a revocation, an expired lease)
-or a failed check it ends `unknown`. A server that does not send the member
-keeps the previous rule: `canceled` alone ends `cancelled`. `lease_expired`,
+or a failed check it ends `unknown`. `lease_expired`,
 `lease_revoked` and the other refusals never consult the check. The periodic
 check is unchanged: it stops the run on `canceled`, whatever the cause.
 
@@ -456,16 +455,15 @@ tells the runner how much of the ceiling is left (`ceiling_remaining_seconds`
 in the claim, start and check answers, measured like the lease so the clocks
 need not agree). The ceiling counts from the claim and the timer from the
 start, so a slow start shortens the run instead of turning a timeout into
-`unknown`: the result is `timed_out`, delivered inside the 120 s grace. A
-server that sends no maximum (a release before 0.6) has a one-hour ceiling, so
-the runner caps itself at one hour there.
+`unknown`: the result is `timed_out`, delivered inside the 120 s grace. A claim
+without the maximum is refused as invalid.
 
 Running attempts are checked by one request for all of them (`POST
 .../attempts/check`): every 2 s while a run is younger than 10 minutes, every
 10 s after. A failed check (network, 5xx, 429, a credential problem) does not
 stop a task; the lease renewal is the authority, and it stops a run whose lease
-is gone. An older server without the route gets one check per attempt, every
-2 s.
+is gone. If the batch is refused or its answer cannot be used, that round
+checks each attempt on its own; the next round asks for the batch again.
 
 ## Drain and upgrade runbook
 
@@ -518,16 +516,10 @@ sudo systemctl start webkit-runner
 | `webkit-runner drain` | Creates the drain file and returns (exit 0). |
 | `webkit-runner drain --wait` | Creates it and waits, without limit, until the attempt records and Local runs are gone. |
 | `webkit-runner drain --wait --timeout 5m` | The same, for at most 5 minutes; exit status 4 if attempts remain. |
-| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight), 4 (attempts in flight, the runner can drain) or 5 (attempts in flight in a runner before 0.6, which cannot drain). |
+| `webkit-runner drain --wait --timeout 0` | Asks for nothing: reports and exits 0 (nothing in flight) or 4 (attempts in flight). |
 
 `drain --wait` returns when the records are gone **and** the runner process has exited (it reads the state directory
 lock), so an install that follows never replaces the binary under a runner that is still shutting down.
-
-**First upgrade from 0.5.** A 0.5 runner does not know the drain file, and `SIGUSR1` kills it (its runs become
-`unknown`): never send that signal to a runner older than 0.6. `drain` refuses to ask such a runner (exit 5, nothing
-written). Wait instead until `webkit-runner drain --wait --timeout 0` exits 0 and then `systemctl restart
-webkit-runner`. A 0.5 runner has gaps between attempts (a probe can exit 0 just before it claims the next one), so
-pause the machine's jobs first, or accept that one attempt can become `unknown`. From 0.6 on, the drain above applies.
 
 If the runner is not running and records remain, `drain --wait` says so and exits
 4 instead of waiting: start the runner so it can report them. A starting runner
@@ -544,10 +536,9 @@ The package post-install script ([packaging/postinst](packaging/postinst)) does,
 2. `systemctl try-restart cronhub-task-launcher.service` (no drain needed).
 3. The Phase 2 flip (below).
 4. The drain probe, and `systemctl try-restart webkit-runner` only when `drain --wait --timeout 0` reports nothing in
-   flight; otherwise it leaves the old binary running and prints the drain commands above (for a runner before 0.6 it
-   prints the wait-then-restart command instead). There is no blocking `ExecReload`. The probe and the restart are two
-   commands: a runner that claims work between them leaves that attempt `unknown`. A 0.6 runner can close the window
-   (drain it first, as above); an older one cannot.
+   flight; otherwise it leaves the old binary running and prints the drain commands above. There is no blocking
+   `ExecReload`. The probe and the restart are two commands: a runner that claims work between them leaves that attempt
+   `unknown`. Drain the runner first (as above) to close the window.
 
 **A host that would run the in-process model** (catalog entries, no `catalog_exec`, the unit still holds `CAP_SETUID`, no Phase 2
 drop-in: a fresh install with entries in `runner.json`, or a Phase 1 host that goes straight to this release) is refused by plain `setup`,
@@ -628,43 +619,18 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   `systemctl` and other bus clients in them with the grep below. Run
   `webkit-runner setup` again after the upgrade so the launcher unit gets its
   new lines (setup reloads systemd and restarts the launcher itself).
-* **Server first.** The 0.6 runner sends `profile` in the heartbeat and
-  `held_attempt_ids` in the claim, and uses the batched check. A server that
-  predates them rejects an unknown field with 422: the runner then repeats the
-  heartbeat without the profile, and without capabilities if the server rejects
-  those too, and logs the level it settled on. Only a 422 that names an unknown
-  field steps down, and a runner below the full level tries the full one again
-  every 10 minutes and after each credential renewal, so a server upgraded in
-  place is noticed without a restart. The newest level adds `root: true` to each
-  catalog entry that runs as uid 0, and the capability `catalog_root/1`; a
-  server before root catalog reporting refuses the mark, and the runner then
-  sends the full level (profile included) without the marks. A machine without
-  root catalog entries never steps down for this. One level above that, each catalog entry carries `sha256` (the
-  SHA-256 of its executable, at most 256 MiB, cached by file stamp) with the capability `catalog_digest/1`; a server
-  that does not know it refuses the member and the runner steps down one level, keeping the root marks. The top level adds, only while root is withheld, `profile.root_withheld` and `profile.root_withheld_tasks` with the capability `root_withheld/1` (always sent at that level); a server before it refuses the member and the runner steps down one level, keeping digests and marks, and a machine that does not withhold root never steps down for it. A Local report
-  of a started catalog tick carries `run_as` (`root` or `catalog`, capability `local_run_as/1`); a server that refuses
-  it gets the report again without it, and the runner stops sending it. Upgrade the server before the runners: the server treats the first digested reference of an already-started root entry as a silent baseline. Without the profile (a server that has
-  `long_run/1` but not the slots protocol) the runner still advertises `long_run/1`,
-  so that server sends `max_run_seconds` and the ceiling and runs may last up to 6 h;
-  the runner keeps one Central slot and checks attempt by attempt. Without
-  capabilities (a server before Local mode) it advertises nothing, never gets a
-  long revision and caps itself at one hour. Nothing breaks; the new features
-  wait for the server.
-* **Cancel through the periodic check.** Runner builds from `cc7f194` up to the fix of the batched check answer
-  could not read that answer from a server that knows `cancel_signal/1` (it carries `cancel_requested`): every
-  batched check was ignored, and a cancelled run stopped only at its next lease renewal (about 40 s). Run a runner
-  with the fix together with such a server. A batched check answer the runner cannot read is now logged, at most
-  every 10 minutes.
-* **State format.** `attempt.json` of earlier releases becomes
-  `attempts/<attempt_id>.json`: a new runner moves an existing file there at
-  start (same content, atomic rename). A runner that finds both an `attempt.json`
-  and a non-empty `attempts/` refuses to start. After a clean drain `attempts/`
-  is removed, so the state looks like the old one.
-* **Downgrade only from a drained state.** An older runner does not know
-  `attempts/` and would silently ignore the attempts in it. Drain, confirm
-  `drain --wait --timeout 0` exits 0 and that `<state_dir>/attempts/` is gone,
-  then install the older binary. If records remain, start the new runner and let
-  it report them first.
+* **Server first.** The runner always sends the full heartbeat and never steps down. The heartbeat carries `profile`,
+  the capabilities (among them `catalog_root/1`, `catalog_digest/1` and `root_withheld/1`), `root: true` on each catalog
+  entry that runs as uid 0, and `sha256` on each catalog entry (the SHA-256 of its executable, at most 256 MiB, cached by
+  file stamp); while root is withheld it adds `profile.root_withheld` and `profile.root_withheld_tasks`. The claim carries
+  `held_attempt_ids` and the check is batched. A Local report of a started catalog tick carries `run_as` (`root` or
+  `catalog`, capability `local_run_as/1`). A server that refuses the heartbeat (any status) is an error: each try
+  logs `runner will retry: heartbeat: …` and the runner retries on the normal schedule with the same body. Only a 422
+  also produces the line that names the fields the answer refused, at most every 10 minutes. Upgrade the server before the runners, to the same release or newer:
+  the server treats the first digested reference of an already-started root entry as a silent baseline.
+* **Cancel through the periodic check.** A cancelled run stops at the next periodic check (on `canceled`; the answer
+  also carries `cancel_requested`, which only the check after `lease_lost` uses). A batched check answer the runner
+  cannot read is logged, at most every 10 minutes.
 * **Bus hidden.** The shipped unit now hides systemd's unit-management
   endpoints and forbids ptrace-class syscalls (see "Build and configure").
   Before you upgrade:
@@ -695,8 +661,6 @@ contains the Phase 3 release the pin makes plain `setup` fail for such a runner 
   replaced on upgrade (the packaged unit is, unless such a copy overrides it), so replace it with this release's copy and run
   `systemctl daemon-reload` as part of the usual drain, install and start. An
   older copy under `/etc/systemd/system/` needs the lines added by hand. The runner refuses to start without them (status 7).
-* A server that does not know `long_run/1` never gives this runner a run longer
-  than one hour (it never offers a revision it does not know the runner can carry).
 
 Burst smoothing. The first cycle of a process waits a random part of `poll_seconds` (uniform in [0, poll)), and every
 regular poll waits `poll_seconds` shortened by up to 20 %, so a fleet that started together drifts apart instead of
@@ -723,7 +687,7 @@ finished. Use persistent storage for the private state directory.
 ## Local (offline) schedules
 
 Set `"local_schedule": true` in the runner configuration to let the center grant this machine the schedule of Local jobs
-(default off). Upgrade the server first: a server without Local mode rejects the `capabilities` the heartbeat carries (the runner steps down and Local mode then stays off).
+(default off). Upgrade the server first: a server without Local mode rejects the `capabilities` the heartbeat carries (the heartbeat is refused and logged, and Local mode does not start).
 
 - The center sends a snapshot (schedule, time zone, a catalog task and policy reference, the offline validity, a digest).
   The runner checks the digest, the dialect and that the task and policy exist in its own catalog, persists the snapshot
@@ -794,10 +758,8 @@ them at start and the launcher on each start request, for the requested account 
 disables only what it concerns, logged as `runner configuration: account "x" is disabled on this machine: …`: the
 account leaves the heartbeat profile, root becomes false, or the catalog entry is no longer offered. A run that still
 names it is refused before it starts, as `policy_denied` (or `failed` for a Central attempt already started) with a
-log line `not started: … (config_refused): <why>`. A server from migration 00030 on also receives the reason
-`config_refused` (Central shows it on the attempt). An older server refuses the value as 422 `/reason` `not_in_enum`: the
-runner then sends the same result without a reason, logs it once, and does not send that value again; the log line is
-the explanation there. A refused attempt that already started at the center ends `failed` and carries no reason.
+log line `not started: … (config_refused): <why>`. The server (migration 00030) also receives the reason
+`config_refused` (Central shows it on the attempt); the log line carries the explanation too. A refused attempt that already started at the center ends `failed` and carries no reason.
 
 * Each writable path is also checked where it resolves, because systemd follows links in `ReadWritePaths=`.
 * An account, or a non-root catalog entry, may not be in a root-equivalent group, as its primary group or as a
@@ -843,7 +805,7 @@ the explanation there. A refused attempt that already started at the center ends
   newer runner narrows). The runner then keeps `task_launcher/1`, `managed_script/1`, `memory_max/1` and non-root
   managed and catalog work, and withholds root: `root: false` in the profile, root catalog entries left out of
   `tasks[]`, root starts refused as `config_refused` (set `execution.limits.root.memory_max`), one log line at the change.
-  The unavailable-launcher incident does not fire, since the launcher works. Instead the heartbeat says why root is withheld (`profile.root_withheld`, capability `root_withheld/1`: `memory_cap_unknown`, `deny_root` or `root_dir_refused`) and the center raises `runner_root_withheld` while a root job targets this runner. A server before that release refuses the member and the runner steps down one heartbeat level (see the upgrade notes).
+  The unavailable-launcher incident does not fire, since the launcher works. Instead the heartbeat says why root is withheld (`profile.root_withheld`, capability `root_withheld/1`: `memory_cap_unknown`, `deny_root` or `root_dir_refused`) and the center raises `runner_root_withheld` while a root job targets this runner.
 * `capture_script_output` keeps script output in the attempt log (same limit and redaction as catalog tasks). For runs
   that may last more than an hour the log keeps the first and the last half of the limit, with a
   `[… truncated …]` marker between them.
@@ -986,8 +948,7 @@ operator can run it by hand on any host.
    its drop-in again, reloads and fails.
 4. It restarts the runner only through the drain probe of the post-install script: `drain --wait --timeout 0`, then
    `systemctl try-restart webkit-runner` when nothing is in flight. With attempts in flight it restarts nothing, keeps
-   the drop-in (the runner gets it at its next start), prints the drain commands and exits 4 (5 for a runner before
-   0.6). A stopped runner is not started. `--no-restart` stops after step 3 and leaves the restart to the caller.
+   the drop-in (the runner gets it at its next start), prints the drain commands and exits 4. A stopped runner is not started. `--no-restart` stops after step 3 and leaves the restart to the caller.
    After a restart it reads the new main process's `CapEff`: it reports "restarted with the new capability set" only
    when that matches, and warns otherwise.
 
@@ -1147,7 +1108,7 @@ hint; the launcher's journal has the detail. Apply a `gid=` change with `systemc
    systemd and verifies the effective unit (User, Group, empty bounding set, `RuntimeDirectory=` and `SupplementaryGroups=`,
    the runtime directory in `ReadWritePaths=`). If anything in steps 2 to 4 fails, everything this run wrote is taken back (the
    drop-in, the socket variant with a socket restart, the tmpfiles file, and the owner and mode of `/run/webkit-runner`).
-5. It restarts the runner only through the drain probe (exit 4 with attempts in flight, 5 for a runner before 0.6), then
+5. It restarts the runner only through the drain probe (exit 4 with attempts in flight), then
    reads the new main process: it succeeds only for the runner's uid with an empty `CapEff` and no supplementary group
    other than the runner's own primary group (`Groups:` is empty, or only the `webkit-runner` gid, which `initgroups` adds; any other
    group, also from NSS, fails), and **exits non-zero otherwise**. The launcher's added group is the launcher's: the runner's own

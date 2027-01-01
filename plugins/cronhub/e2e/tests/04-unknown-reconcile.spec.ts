@@ -77,7 +77,7 @@ test('the runner dies mid-task: once the lease lapses the attempt is unknown and
   }).toPass({ timeout: 150_000 });
   const attempts = sql(`SELECT count(*) FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id = a.target_id WHERE t.execution_id = '${executionId}'`);
   expect(Number(attempts)).toBe(1); // no automatic retry
-  await admin.goto(`/cronhub/executions/${executionId}?scope=${readFixtures().group.id}`);
+  await admin.goto(`/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${readFixtures().group.id}`)}`);
   await expect(admin.getByText(/attempts with an unknown result/)).toBeVisible();
 });
 
@@ -86,7 +86,7 @@ test('an authorized user reconciles it with the evidence: If-Match version, reas
   const before = (await adminApi().ok('GET', `/cronhub/executions/${executionId}?scope_id=${scope}`)).targets[0].attempts[0];
   expect(before.status).toBe('unknown');
 
-  await admin.goto(`/cronhub/executions/${executionId}?scope=${scope}`);
+  await admin.goto(`/cronhub/executions/${executionId}?scope=${encodeURIComponent(`cronhub.cronhub_group:${scope}`)}`);
   await admin.getByRole('button', { name: /^Reconcile:/ }).click();
   const dialog = admin.getByRole('dialog');
   await expect(dialog.getByText(/Record the evidence you checked/)).toBeVisible();

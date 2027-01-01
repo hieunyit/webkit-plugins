@@ -34,14 +34,11 @@ type taskRef struct {
 
 // heartbeatTask is one catalog entry of a heartbeat. Root says the runner runs this entry as uid 0 through its
 // launcher (managed-scripts.md 4.3). It is advisory, like profile.root: the runner holds runner.json and a compromised
-// runner can lie. A server before this field refuses the member (strict decoding), and the runner then repeats the
-// heartbeat without it (api_linux.go, protoRootCatalog). Only true is stored, and only from a heartbeat that carries
-// catalog_root/1 (the runner sends both together), so the catalog of a runner without root entries is exactly what it
-// was before the field existed.
+// runner can lie. Only true is stored. Every accepted heartbeat carries catalog_root/1 (the protocol floor), so an
+// entry without the mark is one the runner says does not run as root.
 //
 // Digest is the hex SHA-256 of the entry's executable (catalog_digest/1, managed-scripts.md 4.3), advisory in the same
-// way. It is stored only from a heartbeat that carries catalog_digest/1, so an entry is either digested by a runner
-// that says it digests every entry it can read, or not digested at all.
+// way. It is empty for an entry the runner user cannot read.
 type heartbeatTask struct {
 	taskRef
 	Root   bool   `json:"root,omitempty"`
@@ -74,8 +71,7 @@ type machineMessage struct {
 	// optional and omitted when empty, so a message without it keeps the fingerprint it had before the field existed.
 	Reason string `json:"reason,omitempty"`
 	// RunAs is what a started catalog tick of a Local report actually was, "root" or "catalog" (local_run_as/1,
-	// managed-scripts.md 4.3). It is read only from a runner that advertises the capability, and is not part of the
-	// report fingerprint (localReport).
+	// managed-scripts.md 4.3). It is not part of the report fingerprint (localReport).
 	RunAs string `json:"run_as,omitempty"`
 	// Local mode (docs/architecture/local-mode.md): sync carries holdings, report carries the tick and its instants,
 	// heartbeat carries capabilities.
@@ -106,8 +102,7 @@ type runnerProfile struct {
 	ManagedScripts *bool    `json:"managed_scripts,omitempty"`
 	Launcher       *bool    `json:"launcher,omitempty"`
 	// RootWithheld says why a machine that opted in to root and whose launcher works offers none (managed-scripts.md
-	// 4.3): memory_cap_unknown, deny_root or root_dir_refused. Stored only from a heartbeat that carries
-	// root_withheld/1 (heartbeatProfile), so its absence in a stored profile means "not told" unless the capability is there.
+	// 4.3): memory_cap_unknown, deny_root or root_dir_refused. Absent while the runner withholds nothing.
 	RootWithheld string `json:"root_withheld,omitempty"`
 	// RootWithheldTasks are the root catalog entries the machine does not advertise because root is withheld: they
 	// have left the heartbeat's catalog, so this is how the incident sees a root catalog job that targets the runner.
@@ -130,9 +125,6 @@ type attemptTarget struct {
 }
 
 const (
-	// slotsCapability is advertised by a runner that can hold several Central attempts and sends held_attempt_ids
-	// and the batched check (managed-scripts.md 3.4). Without it the server assumes one slot.
-	slotsCapability = "slots/1"
 	// maxRunnerSlots bounds profile.slots, held_attempt_ids and one batched check.
 	maxRunnerSlots = 16
 	// maxMachineRunSeconds is the platform cap (ledger.MaxAttemptCeiling) a machine may advertise.
@@ -285,12 +277,12 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		// Only a service account reaches a MachineOnly route: the host promoted the verified credential to its account
-		// (one active credential per account). The binding lookup is keyed by it, so before the gate a credential never
-		// locks, reads or writes another runner's rows, and another runner's ids answer exactly like unknown ones (the
-		// 404 of the lookup, no oracle).
+		// Only a runner reaches a MachineOnly route: the host promoted the verified credential to the "machine" actor whose
+		// id is the runner id (core-managed identity, no service account). The binding lookup is keyed by it, so before
+		// the gate a credential never locks, reads or writes another runner's rows, and another runner's ids answer
+		// exactly like unknown ones (the 404 of the lookup, no oracle).
 		actor, ok := module.ActorFrom(ctx)
-		if !ok || actor.SubjectType != "service_account" || actor.ID == uuid.Nil {
+		if !ok || actor.SubjectType != "machine" || actor.ID == uuid.Nil {
 			controlError(w, r, module.ErrPermissionDenied)
 			return
 		}
@@ -303,11 +295,11 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 			reply = nil
 			m := m // claimAttempt fills the attempt ids of its copy
 			err = p.hostTx(ctx, func(tx pgx.Tx) error {
-				var scope, sa uuid.UUID
+				var scope uuid.UUID
 				var env string
 				var generation int64
-				err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.service_account_id,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
- WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND b.service_account_id=$4 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env, actor.ID).Scan(&scope, &env, &sa, &generation)
+				err := tx.QueryRow(ctx, `SELECT r.scope_id,r.env,b.generation FROM cronhub.runners r JOIN cronhub.runner_bindings b ON b.runner_id=r.id
+ WHERE r.id=$1 AND r.scope_id=$2 AND r.env=$3 AND r.id=$4 AND b.revoked_at IS NULL AND b.disabled_at IS NULL FOR UPDATE OF b`, m.Runner, m.Scope, m.Env, actor.ID).Scan(&scope, &env, &generation)
 				if err != nil {
 					return err
 				}
@@ -337,6 +329,10 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				var notes []auditNote
 				switch op {
 				case "heartbeat":
+					// Below the protocol floor nothing is recorded (protocol_floor.go): the refusal rolls the transaction back.
+					if e := protocolFloor(m.Capabilities, m.Profile); e != nil {
+						return e
+					}
 					if len(m.Tasks) > 128 {
 						return invalidField("/tasks", apierr.FieldTooLong, "At most 128 tasks")
 					}
@@ -354,20 +350,6 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 							return invalidField("/tasks/"+strconv.Itoa(i)+"/sha256", apierr.FieldInvalidFormat, "sha256 is 64 lowercase hexadecimal characters")
 						}
 						seen[task] = true
-					}
-					// A digest counts only from a runner that says it digests every entry it can read
-					// (catalog_digest/1), like the root marks: a stepped-down heartbeat never leaves a stale digest.
-					if !slices.Contains(m.Capabilities, catalogDigestCapability) {
-						for i := range m.Tasks {
-							m.Tasks[i].Digest = ""
-						}
-					}
-					// A root mark counts only from a runner that says it marks every root entry (catalog_root/1): a
-					// target is then either reported (marks trusted as the runner's claim) or unreported, never both.
-					if !slices.Contains(m.Capabilities, catalogRootCapability) {
-						for i := range m.Tasks {
-							m.Tasks[i].Root = false
-						}
 					}
 					catalog, e := json.Marshal(m.Tasks)
 					if e != nil {
@@ -388,13 +370,13 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 					if caps == nil {
 						caps = []string{}
 					}
-					profile, e := heartbeatProfile(m.Profile, m.Capabilities)
+					profile, e := heartbeatProfile(m.Profile, m.Tasks)
 					if e != nil {
 						return e
 					}
 					// One statement for the three binding columns, and only when one of them differs (the common heartbeat
-					// changes none: the statement then matches no row). A heartbeat without a profile (an older runner)
-					// clears it, so a downgrade never leaves a stale slot count.
+					// changes none: the statement then matches no row). A heartbeat without a profile
+					// clears it, so a stale slot count never survives.
 					if _, e = tx.Exec(ctx, `UPDATE cronhub.runner_bindings SET catalog=$2, capabilities=$3, profile=$4
  WHERE runner_id=$1 AND (catalog IS DISTINCT FROM $2 OR capabilities IS DISTINCT FROM $3 OR profile IS DISTINCT FROM $4)`, m.Runner, catalog, caps, profile); e != nil {
 						return e
@@ -452,12 +434,12 @@ func (p *Plugin) machine(op string) http.HandlerFunc {
 				// The final and only authorization gate (module.Machines: after every domain and audit write, right
 				// before commit). Its row locks hold until commit, so a revocation cannot slip between check and
 				// commit, and a refusal rolls back every write above. The host authenticated this credential for this
-				// request and the binding lookup is keyed by its account, so what ran before is the caller's own runner.
+				// request and the binding lookup is keyed by its runner id, so what ran before is the caller's own runner.
 				ref, e := p.deps.Machines.RequireInTx(ctx, tx, intent)
 				if e != nil {
 					return e
 				}
-				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.ServiceAccountID != sa || ref.Env != env || ref.Generation < generation {
+				if ref.Scope != intent.Scope || ref.RunnerID != m.Runner || ref.Env != env || ref.Generation < generation {
 					return module.ErrPermissionDenied
 				}
 				if ref.Generation != generation {
@@ -524,13 +506,10 @@ func (errCredentialRenewed) Error() string { return "cronhub: machine credential
 //
 // mine is the runner's open attempts (migrations 00032-00034: attempts.runner_id and the partial index attempts_open_by_runner),
 // read once and used for the candidate list, the unfinished list and the lease count, so none of them walks the status index
-// of the whole table or the runner's target history. The second branch (runner_id IS NULL) keeps an open attempt written by a
-// replica on the previous build visible; the target's runner is still checked against $1 everywhere (t.runner_id, ot.runner_id),
-// so a NULL row of another runner is never offered. A later release drops that branch and makes the column NOT NULL.
+// of the whole table or the runner's target history. runner_id is NOT NULL (00037); the target's runner is still checked
+// against $1 everywhere (t.runner_id, ot.runner_id).
 var claimQuery = `WITH mine AS MATERIALIZED (
- SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id=$1 AND finished_at IS NULL
- UNION ALL
- SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id IS NULL AND finished_at IS NULL),
+ SELECT id,target_id,status,lease_until,not_after FROM cronhub.execution_attempts WHERE runner_id=$1 AND finished_at IS NULL),
 cand AS MATERIALIZED (
  SELECT a.id AS attempt_id,t.id AS target_id,t.execution_id,t.revision_id,t.scope_id,e.job_id,e.created_at,e.scheduled_for_utc
  FROM mine a JOIN cronhub.execution_targets t ON t.id=a.target_id
@@ -545,8 +524,8 @@ unf AS MATERIALIZED (
  FROM mine oa JOIN cronhub.execution_targets ot ON ot.id=oa.target_id
  JOIN cronhub.job_executions oe ON oe.id=ot.execution_id
  WHERE ot.runner_id=$1)
-SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,b.capabilities @> ARRAY[$6::text],a.lease_until,r.task_kind,
- c.job_id,c.scheduled_for_utc,b.capabilities && ARRAY[$9::text,$10::text]
+SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r.catalog_version,''),r.policy_id,r.policy_version,r.max_run_seconds,a.lease_until,r.task_kind,
+ c.job_id,c.scheduled_for_utc
  FROM cand c JOIN cronhub.execution_attempts a ON a.id=c.attempt_id
  JOIN cronhub.job_revisions r ON r.id=c.revision_id
  JOIN cronhub.jobs j ON j.id=c.job_id
@@ -559,8 +538,8 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
       OR (a.status='claimed' AND oc.generation=$4 AND a.lease_until>clock_timestamp()))
  AND j.active_revision_id=r.id AND j.pause_requested_at IS NULL AND j.archived_at IS NULL AND r.mode<>'local'
  AND ` + taskOfferedSQL + `
- AND (r.max_run_seconds=$5 OR b.capabilities @> ARRAY[$6::text]) AND r.max_run_seconds<=s.max_run_cap_seconds
- AND (a.status<>'claimed' OR a.id::text<>ALL($7::text[]))
+ AND r.max_run_seconds<=s.max_run_cap_seconds
+ AND (a.status<>'claimed' OR a.id::text<>ALL($5::text[]))
  AND (a.status<>'queued' OR (
       NOT EXISTS (SELECT FROM unf WHERE unf.job_id=c.job_id AND unf.id<>a.id
                   AND (unf.status='unknown' OR (unf.status<>'claimed' AND unf.lease_until IS NOT NULL AND unf.lease_until<=clock_timestamp())))
@@ -568,14 +547,13 @@ SELECT c.execution_id,c.target_id,a.id,r.id,coalesce(r.catalog_id,''),coalesce(r
                   AND (unf.lease_until IS NOT NULL OR (unf.created_at,unf.id)<(c.created_at,a.id)))<r.max_parallel))
  AND (SELECT count(*) FROM mine other JOIN cronhub.execution_targets ot ON ot.id=other.target_id
                 JOIN cronhub.job_revisions orev ON orev.id=ot.revision_id
-                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$8::int
+                WHERE ot.runner_id=$1 AND other.lease_until IS NOT NULL AND other.id<>a.id AND orev.mode<>'local')<$6::int
  ORDER BY c.created_at,a.id LIMIT 1 FOR UPDATE OF a,j SKIP LOCKED FOR SHARE OF s SKIP LOCKED`
 
 // heartbeatProfile validates the heartbeat profile and returns the JSON stored in runner_bindings.profile ({} when
-// the runner sent none). root_withheld is validated whatever the capabilities, and stored only when caps holds
-// root_withheld/1: like the root marks and digests of the catalog, a reason counts only from a runner that says it
-// reports it, so a stepped-down heartbeat never leaves a stale one.
-func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
+// the runner sent none). A heartbeat below the protocol floor never gets here (protocol_floor.go), so root_withheld
+// is validated and stored as sent: every runner that reaches this reports it.
+func heartbeatProfile(p *runnerProfile, tasks []heartbeatTask) ([]byte, error) {
 	if p == nil {
 		return []byte("{}"), nil
 	}
@@ -620,7 +598,7 @@ func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
 	if p.RootWithheld != "" {
 		if !slices.Contains(rootWithheldReasons, p.RootWithheld) {
 			errs = append(errs, apierr.Field("/profile/root_withheld", apierr.FieldNotInEnum, "root_withheld must be one of memory_cap_unknown, deny_root, root_dir_refused"))
-		} else if slices.Contains(caps, rootWithheldCapability) {
+		} else {
 			out["root_withheld"] = p.RootWithheld
 			if len(p.RootWithheldTasks) > 0 {
 				out["root_withheld_tasks"] = p.RootWithheldTasks
@@ -634,11 +612,19 @@ func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
 		errs = append(errs, apierr.Field("/profile/root_withheld_tasks", apierr.FieldInvalidFormat, "root_withheld_tasks needs root_withheld"))
 	}
 	seenTask := map[taskRef]bool{}
+	advertised := make(map[taskRef]bool, len(tasks))
+	for _, t := range tasks {
+		advertised[t.taskRef] = true
+	}
 	for i, t := range p.RootWithheldTasks {
 		if !ident.MatchString(t.TaskID) || !ident.MatchString(t.TaskVersion) || !ident.MatchString(t.PolicyID) || !ident.MatchString(t.PolicyVersion) {
 			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldInvalidFormat, "Invalid task or policy reference"))
 		} else if seenTask[t] {
 			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "Duplicate task"))
+		} else if advertised[t] {
+			// A withheld entry has left the catalog. Naming it in both would let a revision be approved against the
+			// advertised entry while the runner says it withholds it, so the lists must be disjoint.
+			errs = append(errs, apierr.Field("/profile/root_withheld_tasks/"+strconv.Itoa(i), apierr.FieldDuplicate, "The entry is also in tasks; a withheld entry leaves the catalog"))
 		}
 		seenTask[t] = true
 	}
@@ -654,12 +640,12 @@ func heartbeatProfile(p *runnerProfile, caps []string) ([]byte, error) {
 }
 
 // runnerSlots is how many Central attempts the runner may hold a lease for at once: the heartbeat profile's slots
-// when it advertises slots/1, otherwise exactly 1 (an older runner keeps today's one-attempt rule).
+// when its heartbeat carries one, otherwise exactly 1 (a binding that has not sent a profile yet).
 func runnerSlots(ctx context.Context, tx pgx.Tx, runner uuid.UUID) (int, error) {
 	var slots int
-	err := tx.QueryRow(ctx, `SELECT CASE WHEN capabilities @> ARRAY[$2::text] AND jsonb_typeof(profile->'slots')='number'
- THEN least(greatest(floor((profile->>'slots')::numeric),1),$3::numeric)::int ELSE 1 END
- FROM cronhub.runner_bindings WHERE runner_id=$1`, runner, slotsCapability, maxRunnerSlots).Scan(&slots)
+	err := tx.QueryRow(ctx, `SELECT CASE WHEN jsonb_typeof(profile->'slots')='number'
+ THEN least(greatest(floor((profile->>'slots')::numeric),1),$2::numeric)::int ELSE 1 END
+ FROM cronhub.runner_bindings WHERE runner_id=$1`, runner, maxRunnerSlots).Scan(&slots)
 	return slots, err
 }
 
@@ -684,7 +670,6 @@ func heldAttemptIDs(ids []string, slots int) ([]string, error) {
 func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation int64) (any, bool, error) {
 	var task, taskVersion, policy, pv, kind string
 	var maxRun int
-	var longRun, managed bool
 	var job uuid.UUID
 	var scheduledFor *time.Time
 	var previousLease *time.Time
@@ -702,8 +687,8 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 	// slot until it is reconciled): more are refused here, whatever the runner thinks it may take. Local attempts
 	// hold no slot (managed-scripts.md 3.4): a Local report that is unknown keeps a lease but is not a Central run.
 	// The statement is claimQuery (planning cost and the outer re-check are explained there).
-	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability, held, slots, managedScriptCapability, taskLauncherCapability).
-		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &longRun, &previousLease, &kind, &job, &scheduledFor, &managed)
+	err = tx.QueryRow(ctx, claimQuery, m.Runner, m.Scope, m.Env, generation, held, slots).
+		Scan(&m.Execution, &m.Target, &m.Attempt, &m.Revision, &task, &taskVersion, &policy, &pv, &maxRun, &previousLease, &kind, &job, &scheduledFor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -729,15 +714,12 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 		}
 	}
 	reply := map[string]any{"protocol_version": 1, "runner_id": m.Runner, "scope_id": m.Scope, "environment": m.Env, "execution_id": m.Execution, "target_id": m.Target, "attempt_id": m.Attempt, "revision_id": m.Revision, "task_id": task, "task_version": taskVersion, "policy_id": policy, "policy_version": pv, "expires_at": until}
-	if managed {
-		// The launcher checks allow_root.job_ids against the job (managed-scripts.md 4.1): a managed_script/1 or
-		// task_launcher/1 runner (root catalog tasks need it without managed scripts) gets job_id (and scheduled_for for a scheduled tick) on every claim, catalog or script. Any other runner keeps exactly the older shape (it decodes
-		// strictly).
-		reply["job_id"] = job
-		if scheduledFor != nil {
-			// The tick of a scheduled run (a Manual run has none); the runner exports it to the script.
-			reply["scheduled_for"] = scheduledFor.UTC()
-		}
+	// The launcher checks allow_root.job_ids against the job (managed-scripts.md 4.1), so every claim, catalog or script,
+	// carries job_id (and scheduled_for for a scheduled tick).
+	reply["job_id"] = job
+	if scheduledFor != nil {
+		// The tick of a scheduled run (a Manual run has none); the runner exports it to the script.
+		reply["scheduled_for"] = scheduledFor.UTC()
 	}
 	if kind == taskKindScript {
 		// Only a managed_script/1 runner is offered a script revision (taskOfferedSQL), so only it sees these fields;
@@ -750,21 +732,17 @@ func claimAttempt(ctx context.Context, tx pgx.Tx, m *machineMessage, generation 
 		delete(reply, "task_version")
 		maps.Copy(reply, d.fields())
 	}
-	if longRun {
-		if err = addCeiling(ctx, tx, reply, m.Attempt, now); err != nil {
-			return nil, false, err
-		}
-		reply["max_run_seconds"] = maxRun
+	if err = addCeiling(ctx, tx, reply, m.Attempt, now); err != nil {
+		return nil, false, err
 	}
+	reply["max_run_seconds"] = maxRun
 	return reply, previousLease == nil, nil
 }
 
 // addCeiling adds ceiling_remaining_seconds to a claim reply (start and check compute it in machineAttempt's own
 // query) (managed-scripts.md 2.1): the server
 // ceiling counts from the claim and the runner's timer from the start, so the runner kills the task at the earlier of
-// its own maximum and the ceiling minus 60 s on its own clock. Only a runner that advertises long_run/1 gets the
-// field (and max_run_seconds in the claim): an older runner decodes these replies strictly and would refuse an
-// unknown field, and it is never given a run longer than its own 1 h timeout anyway.
+// its own maximum and the ceiling minus 60 s on its own clock.
 func addCeiling(ctx context.Context, tx pgx.Tx, reply map[string]any, attempt uuid.UUID, now time.Time) error {
 	ceiling, err := ledger.Ceiling(ctx, tx, attempt)
 	if err == nil {
@@ -825,7 +803,7 @@ func remainingSeconds(at, now time.Time) int {
 func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string, generation int64) (any, bool, error) {
 	var st ledger.Status
 	var until time.Time
-	var started, allowed, longRun, rootScript, cancelSignal bool
+	var started, allowed, rootScript bool
 	// The current lease is the attempt's own; the claim event keeps only the original grant (renewals move it).
 	//
 	// Drain, not kill (managed-scripts.md 2.4): once an attempt has started, a pause, the publication of another
@@ -836,21 +814,20 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 	// explicit cancel is a status change and is refused below whatever this says. Before the start the rule stays
 	// strict, like claimAttempt: a claimed attempt of a paused or superseded job is never started.
 	var ceiling time.Time
-	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,b.capabilities @> ARRAY[$10::text],
- lease.occurred_at+make_interval(secs=>least(r.max_run_seconds,$11::int)+$12::int),
+	err := tx.QueryRow(ctx, `SELECT a.status,coalesce(a.lease_until,lease.lease_until),a.started_at IS NOT NULL,
+ lease.occurred_at+make_interval(secs=>least(r.max_run_seconds,$9::int)+$10::int),
  coalesce(j.archived_at IS NULL AND c.generation=$8 AND `+settingsMatchSQL+` AND `+notRevokedSQL+`
  AND (a.started_at IS NOT NULL OR (j.active_revision_id IS NOT DISTINCT FROM t.revision_id AND j.pause_requested_at IS NULL
   AND `+taskOfferedSQL+`
-  AND (r.max_run_seconds=$9 OR b.capabilities @> ARRAY[$10::text]) AND r.max_run_seconds<=s.max_run_cap_seconds)),false),
- r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`',
- b.capabilities @> ARRAY[$13::text]
+  AND r.max_run_seconds<=s.max_run_cap_seconds)),false),
+ r.task_kind='`+taskKindScript+`' AND r.run_as='`+runAsRoot+`'
  FROM cronhub.execution_attempts a JOIN cronhub.execution_targets t ON t.id=a.target_id JOIN cronhub.jobs j ON j.id=t.job_id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id JOIN cronhub.scope_settings s ON s.scope_id=t.scope_id
  JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id JOIN cronhub.online_claims c ON c.attempt_id=a.id
  JOIN cronhub.execution_events lease ON lease.attempt_id=a.id AND lease.status='claimed'
  WHERE (a.id,t.id,t.runner_id,t.execution_id,t.revision_id,t.scope_id,t.env)=($1,$2,$3,$4,$5,$6,$7)
- FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation, longRunThresholdSeconds, longRunCapability,
-		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second), cancelSignalCapability).Scan(&st, &until, &started, &longRun, &ceiling, &allowed, &rootScript, &cancelSignal)
+ FOR UPDATE OF a FOR SHARE OF j,s`, m.Attempt, m.Target, m.Runner, m.Execution, m.Revision, m.Scope, m.Env, generation,
+		int(ledger.MaxAttemptCeiling/time.Second), int(ledger.CeilingGrace/time.Second)).Scan(&st, &until, &started, &ceiling, &allowed, &rootScript)
 	if err != nil {
 		return nil, false, err
 	}
@@ -909,13 +886,10 @@ func machineAttempt(ctx context.Context, tx pgx.Tx, m machineMessage, op string,
 		}
 		canceled := !allowed || !now.Before(until) || (st != ledger.Claimed && st != ledger.Running)
 		reply := map[string]any{"canceled": canceled, "expires_at": until}
-		if longRun {
-			reply["ceiling_remaining_seconds"] = remainingSeconds(ceiling, now)
-		}
-		if op == "check" && cancelSignal {
+		reply["ceiling_remaining_seconds"] = remainingSeconds(ceiling, now)
+		if op == "check" {
 			// An explicit operator cancel only (managed-scripts.md 2.4): canceled is also true for a revocation, an
-			// expired lease and an attempt that already ended. Sent only to a runner that advertises cancel_signal/1,
-			// because an older runner decodes check replies strictly.
+			// expired lease and an attempt that already ended.
 			reply["cancel_requested"] = st == ledger.CancelRequested
 		}
 		if op == "check" || canceled {

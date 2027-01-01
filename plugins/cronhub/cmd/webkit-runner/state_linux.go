@@ -16,8 +16,6 @@ import (
 
 const (
 	credentialFile = "credentials.json"
-	// attemptFile is the single-attempt record of releases before 0.6. A new runner moves it into attemptsDir at start.
-	attemptFile = "attempt.json"
 	// attemptsDir holds one record per attempt, attempts/<attempt_id>.json (docs/architecture/managed-scripts.md 2.2).
 	attemptsDir   = "attempts"
 	maxStateBytes = 400 << 10
@@ -109,15 +107,11 @@ func clearWriteTemps(dir string) error {
 	return nil
 }
 
-// readAttempts returns the durable attempt records, oldest file name first. It first moves a legacy attempt.json
-// into attempts/ (idempotent, so a test or an operator that placed one is handled at any time, not only at start).
+// readAttempts returns the durable attempt records, oldest file name first.
 func (s *stateStore) readAttempts(identity binding, active ...map[string]bool) ([]*attemptRecord, error) {
 	var busy map[string]bool
 	if len(active) > 0 {
 		busy = active[0]
-	}
-	if err := s.migrateLegacyAttempt(); err != nil {
-		return nil, err
 	}
 	entries, err := os.ReadDir(filepath.Join(s.dir, attemptsDir))
 	if errors.Is(err, os.ErrNotExist) {
@@ -196,46 +190,6 @@ func (s *stateStore) readAttemptFile(path string, identity binding) (*attemptRec
 	return &record, nil
 }
 
-// migrateLegacyAttempt moves the attempt.json of an earlier release into attempts/<attempt_id>.json with the same
-// content, by an atomic rename. An older runner knows nothing of attempts/ and cannot refuse it, so a runner that
-// finds both a legacy record and a non-empty attempts/ refuses to start: the two states would disagree about which
-// attempt is in flight (downgrade is supported only from a drained state, see the README).
-func (s *stateStore) migrateLegacyAttempt() error {
-	legacy := filepath.Join(s.dir, attemptFile)
-	if _, err := os.Lstat(legacy); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	if entries, err := os.ReadDir(filepath.Join(s.dir, attemptsDir)); err == nil && countRecords(entries) > 0 {
-		return fmt.Errorf("both %s and a non-empty %s/ exist in the state directory: a runner of an earlier release ran after this one; drain the runner, then keep only the records you want", attemptFile, attemptsDir)
-	}
-	file, err := os.Open(legacy)
-	if err != nil {
-		return err
-	}
-	var probe struct {
-		Offer struct {
-			AttemptID string `json:"attempt_id"`
-		} `json:"offer"`
-	}
-	data, err := readBounded(file, maxStateBytes)
-	file.Close()
-	if err != nil || json.Unmarshal(data, &probe) != nil || !validUUID(probe.Offer.AttemptID) {
-		return errors.New("cannot decode the legacy attempt record")
-	}
-	if err := os.MkdirAll(filepath.Join(s.dir, attemptsDir), 0700); err != nil {
-		return err
-	}
-	if err := os.Rename(legacy, filepath.Join(s.dir, attemptsDir, probe.Offer.AttemptID+".json")); err != nil {
-		return err
-	}
-	if err := syncDir(filepath.Join(s.dir, attemptsDir)); err != nil {
-		return err
-	}
-	return s.sync()
-}
-
 // countRecords counts attempt records, not the temporary files of an interrupted write.
 func countRecords(entries []os.DirEntry) int {
 	n := 0
@@ -296,19 +250,6 @@ func (s *stateStore) clearAttempt(id string) error {
 		return err
 	}
 	return syncDir(dir)
-}
-
-// removeEmptyAttemptsDir leaves no attempts/ behind after a clean drain, so the state looks like the one of an
-// earlier release and a downgrade is safe. It does nothing while any record is left.
-func (s *stateStore) removeEmptyAttemptsDir() error {
-	err := os.Remove(filepath.Join(s.dir, attemptsDir))
-	if err == nil {
-		return s.sync()
-	}
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTEMPTY) {
-		return nil
-	}
-	return err
 }
 
 func (s *stateStore) sync() error { return syncDir(s.dir) }

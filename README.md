@@ -75,8 +75,8 @@ CAs and certificates are generated into a temporary directory at test time throu
 catalog holds harmless `/usr/bin/dash -c ...` tasks. It then runs the Playwright suite in
 `plugins/cronhub/e2e` against the UI. Nothing real is involved: no pilot targets, no credentials.
 
-The suite is one serial scenario (workers: 1, files run in order): admin sign-in with MFA and elevation; a user sees
-only their own service accounts; runner registration through the UI, one-time enrollment token, mTLS enrollment and
+The suite is one serial scenario (workers: 1, files run in order): admin sign-in with MFA and elevation; runner
+registration through the UI with a name and an environment only (no service account), one-time enrollment token, mTLS enrollment and
 heartbeat with the advertised catalog; job creation, approval and publishing by a second user, a self-approved revision labelled as such, manual vs central mode; a run executed by the runner with its redacted output, the log
 permission check and the separate download permission; an `unknown` attempt (runner killed mid-task) reconciled through the UI with `If-Match`, reason and
 an audit record. Plan items the product does not provide yet are `test.fixme` with their plan reference
@@ -129,8 +129,9 @@ Webkit permissions, elevated human authorization, audit records, idempotency
 keys, and version preconditions. The API and interface do not create local
 operating-system accounts, deploy runner machines, or install task binaries.
 
-Runner enrollment starts with a privileged user binding a runner to a Webkit
-service account. CronHub returns a short-lived, one-time enrollment token. On
+Runner enrollment starts with a user who holds `cronhub:manage` on the workspace
+registering a runner by name and environment; no service account, role or role
+binding is needed, because the core manages the runner's identity. CronHub returns a short-lived, one-time enrollment token. On
 the runner host, the Linux runner creates its key and exchanges the token for
 machine credentials; remove the token after use and protect its persistent
 state directory. A lost enrollment/renewal response or revoked credentials
@@ -149,7 +150,7 @@ The Compose stack above is a local integration check using development-only
 keys and an empty database. It verifies Webkit startup, protected API routing,
 and SPA delivery; it does not configure a production runner or establish
 production readiness. For interactive local use, follow the admin invite
-instructions above, then configure a scope, service account, runner binding,
+instructions above, then configure a scope, runner binding,
 runner catalog, and job through the UI/API. Do not use its development keys or
 credentials outside this isolated test stack.
 
@@ -169,5 +170,5 @@ go test -race -p 1 ./backend/...
 - Central ticks must be claimed within the scheduled minute; otherwise they are recorded as missed.
 - Lists are capped at 500 rows without pagination.
 - The Discovery (observations) tab and draft preview UI from CH04/CH10 were removed with the demo frontend; backend observations remain. Deferred.
-- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit `v1.0.0` (commit `487f7e9`), the first release; it includes per-job leases (`module.JobHandler.Lease`, PR #183), the two-transaction machine request (PR #184, migration `202612291000`) and `module.NoReplayStore()` (#175). The harness checks out the same tag.
+- Runner enrollment requires Webkit core machine authorization (`machine_tx`, hieunyit/webkit PR #89). `go.mod` pins Webkit commit `edd1355` (PR #219: core-managed runner identity, no service account), after the first release `v1.0.0`; it includes per-job leases (`module.JobHandler.Lease`, PR #183), the two-transaction machine request (PR #184, migration `202612291000`) and `module.NoReplayStore()` (#175). The harness checks out the same tag.
 - End-to-end coverage (UI to runner) is in `scripts/e2e.sh`; see "End-to-end tests" above for what it covers and the plan items still open.

@@ -101,11 +101,10 @@ func dispatchOne(ctx context.Context, tx pgx.Tx) error {
  r.concurrency_policy,r.max_parallel,ov.unfinished,ov.unknown,ov.pending,
  coalesce(b.runner_id IS NOT NULL AND b.revoked_at IS NULL AND b.disabled_at IS NULL AND
   `+taskOfferedSQL+`
-  AND (r.max_run_seconds=$2 OR b.capabilities @> ARRAY[$3::text])
   AND r.max_run_seconds<=(SELECT s.max_run_cap_seconds FROM cronhub.scope_settings s WHERE s.scope_id=t.scope_id),false)
  FROM cronhub.execution_targets t JOIN cronhub.execution_attempts a ON a.target_id=t.id
  JOIN cronhub.job_revisions r ON r.id=t.revision_id LEFT JOIN cronhub.runner_bindings b ON b.runner_id=t.runner_id`+overlapLateral+`
- WHERE t.execution_id=$1`, id, longRunThresholdSeconds, longRunCapability)
+ WHERE t.execution_id=$1`, id)
 		if err != nil {
 			return err
 		}
@@ -168,9 +167,8 @@ const reconcileQuery = `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_
  CROSS JOIN LATERAL (SELECT j.active_revision_id IS DISTINCT FROM t.revision_id OR j.pause_requested_at IS NOT NULL OR j.archived_at IS NOT NULL AS disallowed,
  b.runner_id IS NULL OR b.revoked_at IS NOT NULL OR b.disabled_at IS NOT NULL
  OR NOT ` + taskOfferedSQL + `
- -- A runner without long_run/1 only takes exactly 3600 s (managed-scripts.md 2.1), and nothing above the workspace cap
- -- is started (a lowered cap stops new runs, it never kills a running one).
- OR (r.max_run_seconds<>$1 AND NOT b.capabilities @> ARRAY[$2::text]) OR r.max_run_seconds>s.max_run_cap_seconds
+ -- Nothing above the workspace cap is started (a lowered cap stops new runs, it never kills a running one).
+ OR r.max_run_seconds>s.max_run_cap_seconds
  OR NOT coalesce(` + settingsMatchSQL + `,false) AS unavailable) policy
  WHERE (a.status IN ('claimed','running','cancel_requested') AND claim.attempt_id IS NOT NULL AND a.lease_until<=clock_timestamp())
  OR (a.status='queued' AND CASE WHEN r.mode='local'
@@ -189,7 +187,7 @@ const reconcileQuery = `SELECT t.scope_id,t.execution_id,t.revision_id,t.runner_
  ORDER BY a.lease_until NULLS LAST,e.created_at,a.id LIMIT 500 FOR UPDATE OF a SKIP LOCKED`
 
 func reconcileAttempts(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, reconcileQuery, longRunThresholdSeconds, longRunCapability)
+	rows, err := tx.Query(ctx, reconcileQuery)
 	if err != nil {
 		return err
 	}

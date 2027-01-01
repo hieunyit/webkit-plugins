@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -26,14 +27,37 @@ type statusError struct {
 	status int
 	// code is the stable problem code of the answer, empty when absent.
 	code string
-	// unknownField: the answer names a field the server does not know (errors[].code unknown_field), which is how a
-	// server that predates a request field refuses it.
-	unknownField bool
-	// reasonNotInEnum: the answer refuses the value of /reason as outside the enum (errors[] pointer /reason, code
-	// not_in_enum), which is how a server that predates a reason value refuses it.
-	reasonNotInEnum bool
+	// problems are the fields a 422 names, each "pointer code" (see refusedFields); empty for any other status.
+	problems []string
 	// retryAfter is the server's Retry-After (seconds or HTTP-date) on a 429 or 503, zero when absent or invalid.
 	retryAfter time.Duration
+}
+
+// pointerPattern is the shape of a JSON pointer a refusal may name (member names of the request bodies).
+var pointerPattern = regexp.MustCompile(`^(/[A-Za-z0-9_-]{1,64}){1,6}$`)
+
+// fieldProblem is one entry of the errors member of a problem body.
+type fieldProblem struct {
+	Pointer string `json:"pointer"`
+	Code    string `json:"code"`
+}
+
+// refusedFieldsMax bounds how many entries of a refusal are kept for the log.
+const refusedFieldsMax = 8
+
+// refusedFields keeps, from the errors of a 422, only the entries whose pointer and code have the shape of a JSON
+// pointer and of a stable code, as "pointer code": the answer is the server's, so nothing else is allowed into a log.
+func refusedFields(errs []fieldProblem) []string {
+	var out []string
+	for _, e := range errs {
+		if len(out) == refusedFieldsMax {
+			break
+		}
+		if pointerPattern.MatchString(e.Pointer) && namePattern.MatchString(e.Code) {
+			out = append(out, e.Pointer+" "+e.Code)
+		}
+	}
+	return out
 }
 
 func (e *statusError) Error() string {

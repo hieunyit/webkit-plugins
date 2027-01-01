@@ -158,7 +158,7 @@ func scriptProfile(root bool, accounts ...string) *runnerProfile {
 	return &runnerProfile{Accounts: accounts, Root: &root, Interpreters: []string{"bash", "sh"}}
 }
 
-var scriptCaps = []string{managedScriptCapability, longRunCapability, slotsCapability, localCapability}
+var scriptCaps = []string{managedScriptCapability, localCapability}
 
 func rawArgs(values map[string]any) map[string]json.RawMessage {
 	if values == nil {
@@ -222,7 +222,7 @@ func TestScriptRevisionWriteRules(t *testing.T) {
 	h := newScriptHarness(t)
 	s := h.script("backup", "bash", "#!/bin/bash\necho \"$CRONHUB_PARAM_TARGET\"\n", backupParams)
 	capable := h.scriptRunner("capable", scriptCaps, scriptProfile(true, "backup"))
-	old := h.scriptRunner("old", []string{longRunCapability, slotsCapability}, nil)
+	old := h.scriptRunner("old", []string{}, nil)
 	noInterp := h.scriptRunner("no-interp", scriptCaps, &runnerProfile{Accounts: []string{"backup"}, Interpreters: []string{"python3"}})
 	write := func(d changeRequest, want int) map[string]any {
 		t.Helper()
@@ -410,7 +410,7 @@ func TestScriptJobEndToEnd(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("second run: %d %v", code, out)
 	}
-	r.cap = []string{longRunCapability, slotsCapability}
+	r.cap = []string{}
 	h.beat(r, nil)
 	if offered, _ := r.claim(); offered != nil {
 		t.Fatal("a script attempt was offered to a runner without managed_script/1")
@@ -477,6 +477,7 @@ func TestScriptFetchAuthorization(t *testing.T) {
 	// Another scope: the runner's own binding is in its scope, and the version is not.
 	scopeA, scopeB := h.scope, uuid.New()
 	h.scope = scopeB
+	ensureGroup(t, h.db, scopeB)
 	h.call("settings", uuid.Nil, uuid.Nil, `"v0"`, h.settings, 200)
 	foreignRunner := h.scriptRunner("foreign", scriptCaps, scriptProfile(false, "backup"))
 	h.scope = scopeA
@@ -800,7 +801,7 @@ func TestScriptLocalGrantNeedsCapability(t *testing.T) {
 	s := h.script("local", "bash", "echo local\n", nil)
 	r := h.scriptRunner("local", scriptCaps, scriptProfile(false, "backup"))
 	h.scriptJob("local", governance.Local, s.version, "backup", nil, r.id)
-	r.cap = []string{localCapability, longRunCapability}
+	r.cap = []string{localCapability}
 	h.beat(r, nil)
 	m := r.base()
 	code, body := r.send("local_sync", m)
@@ -890,7 +891,7 @@ func TestScriptCentralDispatch(t *testing.T) {
 	r := h.scriptRunner("capable", scriptCaps, scriptProfile(false, "backup"))
 	old := h.scriptRunner("downgraded", scriptCaps, scriptProfile(false, "backup"))
 	job, _ := h.scriptJob("tick", governance.Central, s.version, "backup", map[string]any{"unit": "nginx"}, r.id, old.id)
-	old.cap = []string{longRunCapability, slotsCapability}
+	old.cap = []string{}
 	h.beat(old, nil)
 	h.exec(`UPDATE cronhub.job_publications SET published_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, job)
 	h.exec(`UPDATE cronhub.schedule_cursors SET checked_at=date_trunc('minute',now())-interval '1 minute' WHERE job_id=$1`, job)
@@ -1093,7 +1094,7 @@ func TestScriptFetchBranchAMatchesTheClaimEligibility(t *testing.T) {
 		t.Fatalf("root opt-in back: %d %s", code, raw)
 	}
 	// Without managed_script/1.
-	r.cap = []string{longRunCapability, slotsCapability, localCapability}
+	r.cap = []string{localCapability}
 	h.beat(r, scriptProfile(true, "backup"))
 	if code, raw := fetch(); code != 404 {
 		t.Fatalf("without managed_script/1: %d %s", code, raw)

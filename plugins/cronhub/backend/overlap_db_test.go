@@ -164,7 +164,7 @@ func (h *longRunHarness) reconcile() {
 // skip (the default): a busy machine records skipped_overlap, a free one starts the tick.
 func TestOverlapSkipCentral(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("skip", "central", "skip", nil, r.id)
 	h.tick(job)
 	h.wantStatuses(job, r.id, "queued")
@@ -186,7 +186,7 @@ func TestOverlapSkipCentral(t *testing.T) {
 // predecessor ends, even though the runner has free slots (the claim, not the slot count, holds it back).
 func TestOverlapQueueCentral(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("queue", "central", "queue", nil, r.id)
 	h.tick(job)
 	a := r.startNext()
@@ -228,7 +228,7 @@ func TestOverlapQueueCentral(t *testing.T) {
 // queue: a pending run whose not_after passed is missed (it feeds tick_missed), not started and not skipped.
 func TestOverlapQueueDeadlineExpires(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("queue-expiry", "central", "queue", nil, r.id)
 	h.tick(job)
 	a := r.startNext()
@@ -260,7 +260,7 @@ func TestOverlapUnknownBlocksEveryPolicy(t *testing.T) {
 	for _, policy := range []string{"skip", "queue", "parallel"} {
 		t.Run(policy, func(t *testing.T) {
 			h := newLongRunHarness(t)
-			r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+			r := h.slotRunnerWith("r", 4)
 			var parallel *int
 			if policy == "parallel" {
 				parallel = ptr(3)
@@ -309,7 +309,7 @@ func TestOverlapUnknownBlocksEveryPolicy(t *testing.T) {
 // parallel: up to max_parallel runs at once, the next tick is skipped, and a finished run makes room again.
 func TestOverlapParallelCentral(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 8, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 8)
 	job := h.overlapJob("parallel", "central", "parallel", ptr(3), r.id)
 	var held []*machineMessage
 	for range 3 {
@@ -332,7 +332,7 @@ func TestOverlapParallelCentral(t *testing.T) {
 // Manual requests follow the same table per target: skip.
 func TestOverlapManualSkip(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("m-skip", "manual", "skip", nil, r.id)
 	h.run(job)
 	a := r.startNext()
@@ -348,7 +348,7 @@ func TestOverlapManualSkip(t *testing.T) {
 // deadline, a second request is skipped, and a Manual run left unstarted after its deadline is missed).
 func TestOverlapManualQueue(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("m-queue", "manual", "queue", nil, r.id)
 	h.run(job)
 	a := r.startNext()
@@ -373,7 +373,7 @@ func TestOverlapManualQueue(t *testing.T) {
 // A pending Manual run left unclaimed after its deadline is missed, never started late.
 func TestOverlapManualQueueExpires(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("m-queue-expiry", "manual", "queue", nil, r.id)
 	h.run(job)
 	a := r.startNext()
@@ -391,7 +391,7 @@ func TestOverlapManualQueueExpires(t *testing.T) {
 // Manual requests follow the same table per target: parallel(2).
 func TestOverlapManualParallel(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 4)
 	job := h.overlapJob("m-par", "manual", "parallel", ptr(2), r.id)
 	h.run(job)
 	a := r.startNext()
@@ -408,8 +408,8 @@ func TestOverlapManualParallel(t *testing.T) {
 // Fan-out: each runner is evaluated for itself. A busy machine skips only its own target.
 func TestOverlapFanOutPerRunner(t *testing.T) {
 	h := newLongRunHarness(t)
-	slow := h.slotRunnerWith("slow", 2, slotsCapability, longRunCapability)
-	fast := h.slotRunnerWith("fast", 2, slotsCapability, longRunCapability)
+	slow := h.slotRunnerWith("slow", 2)
+	fast := h.slotRunnerWith("fast", 2)
 	job := h.overlapJob("fan", "manual", "skip", nil, slow.id, fast.id)
 	h.run(job)
 	s := slow.startNext()
@@ -430,8 +430,8 @@ func TestOverlapFanOutPerRunner(t *testing.T) {
 // Fan-out with queue: the pending place is per (job, runner), so each machine keeps its own.
 func TestOverlapFanOutQueuePerRunner(t *testing.T) {
 	h := newLongRunHarness(t)
-	a := h.slotRunnerWith("a", 2, slotsCapability, longRunCapability)
-	b := h.slotRunnerWith("b", 2, slotsCapability, longRunCapability)
+	a := h.slotRunnerWith("a", 2)
+	b := h.slotRunnerWith("b", 2)
 	job := h.overlapJob("fanq", "manual", "queue", nil, a.id, b.id)
 	h.run(job)
 	am, bm := a.startNext(), b.startNext()
@@ -451,7 +451,7 @@ func TestOverlapFanOutQueuePerRunner(t *testing.T) {
 // Replicas dispatching the same tick concurrently create exactly one execution and one pending attempt.
 func TestOverlapConcurrentDispatchNoDuplicates(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("race", "central", "queue", nil, r.id)
 	h.tick(job)
 	r.startNext()
@@ -486,7 +486,7 @@ func TestOverlapConcurrentDispatchNoDuplicates(t *testing.T) {
 // goroutine is reported with Fatalf, which is acceptable here because it only ends a test that has already failed.
 func TestOverlapConcurrentManualRequests(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 3, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 3)
 	job := h.overlapJob("m-race", "manual", "queue", nil, r.id)
 	h.run(job)
 	r.startNext()
@@ -567,7 +567,7 @@ func TestOverlapClaimPredicatesAreLoadBearing(t *testing.T) {
 			}
 			// The scenario with the real statement: nothing may be offered.
 			h := newLongRunHarness(t)
-			r := h.slotRunnerWith("r", 8, slotsCapability, longRunCapability)
+			r := h.slotRunnerWith("r", 8)
 			held := s.prepare(h, r)
 			claimQuery = original
 			if m := r.offered(held...); m != nil {
@@ -637,7 +637,7 @@ func TestResolvePolicy(t *testing.T) {
 // inconsistent (422, nothing written).
 func TestPolicyRevisionWrite(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 2, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 2)
 	draft := h.settings
 	draft.Env, draft.Slug, draft.Mode, draft.TargetIDs, draft.MaxRunSeconds, draft.Reason = "test", "api", "manual", []uuid.UUID{r.id}, ptr(3600), "policy"
 	for _, bad := range []struct {
@@ -690,7 +690,7 @@ func TestPolicyRevisionWrite(t *testing.T) {
 // parallel must not start beside it, in the dispatch and in the claim.
 func TestOverlapExpiredLeaseBlocksBeforeReconcile(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 4)
 	job := h.overlapJob("lease", "manual", "parallel", ptr(4), r.id)
 	h.run(job)
 	a := r.startNext()
@@ -735,12 +735,11 @@ func TestResolvePolicyLocal(t *testing.T) {
 	}
 }
 
-// A Local revision may use queue and parallel, but only on runners that advertise local_overlap/1; so may a maximum
-// run time other than 3600 s (the catalog grant of format 1 cannot carry it). The refusal names the target.
-func TestLocalRevisionPolicyNeedsTheOverlapCapability(t *testing.T) {
+// A Local revision may use queue and parallel, and a maximum run time other than 3600 s, on any runner that can own a
+// schedule: every runner advertises local_overlap/1, so the center never reads it.
+func TestLocalRevisionPolicyNeedsNoOverlapCapability(t *testing.T) {
 	h := newLongRunHarness(t)
-	old := h.bind("old", longRunCapability, localCapability)
-	cur := h.bind("cur", longRunCapability, localCapability, localOverlapCapability)
+	cur := h.bind("cur", localCapability)
 	h.updateSettings(func(c *changeRequest) { c.OfflineMaxSeconds = ptr(3600) }, 200)
 	create := func(slug string, policy string, parallel, maxRun *int, targets ...uuid.UUID) (changed, []string, int) {
 		draft := h.settings
@@ -752,13 +751,9 @@ func TestLocalRevisionPolicyNeedsTheOverlapCapability(t *testing.T) {
 		policy           string
 		parallel, maxRun *int
 	}{"queue": {"queue", nil, nil}, "parallel": {"parallel", ptr(3), nil}, "long": {"", nil, ptr(7200)}, "short": {"", nil, ptr(1800)}} {
-		_, pointers, code := create("old-"+name, c.policy, c.parallel, c.maxRun, old.id)
-		if code != 422 || !slices.Equal(pointers, []string{"/target_ids/0"}) {
-			t.Fatalf("%s on a runner without local_overlap/1: %d %v", name, code, pointers)
-		}
 		res, _, code := create("cur-"+name, c.policy, c.parallel, c.maxRun, cur.id)
 		if code != 200 {
-			t.Fatalf("%s on a runner with local_overlap/1: %d", name, code)
+			t.Fatalf("%s: %d", name, code)
 		}
 		var policy string
 		var par int
@@ -771,20 +766,11 @@ func TestLocalRevisionPolicyNeedsTheOverlapCapability(t *testing.T) {
 			t.Fatalf("%s stored %s", name, policy)
 		}
 	}
-	// Skip with the old 3600 s needs nothing new: an older runner keeps taking it (nothing about Local changed for it).
-	if _, _, code := create("old-plain", "", nil, nil, old.id); code != 200 {
-		t.Fatalf("a plain Local revision for an older runner: %d", code)
-	}
 	var def int
-	res, _, _ := create("old-default", "", nil, nil, old.id, cur.id)
-	h.scalar(`SELECT max_run_seconds FROM cronhub.job_revisions WHERE id=$1`, &def, *res.Revision)
-	if def != 3600 {
-		t.Fatalf("the default maximum for a Local revision with an older target is 3600, got %d", def)
-	}
-	res, _, _ = create("cur-default", "", nil, nil, cur.id)
+	res, _, _ := create("cur-default", "", nil, nil, cur.id)
 	h.scalar(`SELECT max_run_seconds FROM cronhub.job_revisions WHERE id=$1`, &def, *res.Revision)
 	if def != 21600 {
-		t.Fatalf("the default maximum for a local_overlap/1 target is the workspace cap, got %d", def)
+		t.Fatalf("the default maximum for a Local revision is the workspace cap, got %d", def)
 	}
 }
 
@@ -793,7 +779,7 @@ func TestLocalRevisionPolicyNeedsTheOverlapCapability(t *testing.T) {
 // once the cancel is recorded.
 func TestOverlapClaimedPredecessorLeaseExpiryDoesNotDropPending(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 4)
 	job := h.overlapJob("claimed-crash", "manual", "queue", nil, r.id)
 	h.run(job)
 	a1, _, _ := r.claimHeld() // claimed, never started
@@ -823,7 +809,7 @@ func TestOverlapClaimedPredecessorLeaseExpiryDoesNotDropPending(t *testing.T) {
 // new run (it is not skipped) and the claim offers it.
 func TestOverlapClaimedExpiredLeaseIsNotUnknownForParallel(t *testing.T) {
 	h := newLongRunHarness(t)
-	r := h.slotRunnerWith("r", 4, slotsCapability, longRunCapability)
+	r := h.slotRunnerWith("r", 4)
 	job := h.overlapJob("claimed-par", "manual", "parallel", ptr(3), r.id)
 	h.run(job)
 	a1, _, _ := r.claimHeld()

@@ -294,12 +294,11 @@ func TestLocalReportReasonStoredAndReplayed(t *testing.T) {
 	}
 }
 
-// The claim reply carries job_id for a runner that advertises managed_script/1 (catalog and script claims alike) and
-// keeps exactly the older shape for any other runner.
-func TestClaimJobIDForManagedScriptRunners(t *testing.T) {
+// The claim reply carries job_id for every runner, whatever capabilities it lists (catalog and script claims alike).
+func TestClaimAlwaysCarriesJobID(t *testing.T) {
 	h := newScriptHarness(t)
 	capable := h.scriptRunner("capable", scriptCaps, scriptProfile(false, "backup"))
-	plain := h.bind("plain", longRunCapability, slotsCapability)
+	plain := h.bind("plain")
 	jobID := func(body map[string]json.RawMessage) (uuid.UUID, bool) {
 		t.Helper()
 		raw, ok := body["job_id"]
@@ -327,16 +326,8 @@ func TestClaimJobIDForManagedScriptRunners(t *testing.T) {
 	if m == nil {
 		t.Fatal("catalog attempt not offered to the plain runner")
 	}
-	if _, ok := jobID(body); ok {
-		t.Fatalf("a runner without managed_script/1 got job_id: %v", keysOf(body))
-	}
-	for _, k := range keysOf(body) {
-		switch k {
-		case "protocol_version", "runner_id", "scope_id", "environment", "execution_id", "target_id", "attempt_id", "revision_id",
-			"task_id", "task_version", "policy_id", "policy_version", "expires_at", "max_run_seconds", "ceiling_remaining_seconds":
-		default:
-			t.Fatalf("the older claim shape gained %q", k)
-		}
+	if id, ok := jobID(body); !ok || id != catalogJob {
+		t.Fatalf("a runner without capabilities: job_id = %v %v, want %s", id, ok, catalogJob)
 	}
 
 	s := h.script("claimed", "bash", "echo hi\n", nil)
@@ -380,7 +371,7 @@ func TestClaimJobIDForManagedScriptRunners(t *testing.T) {
 // allow_root.job_ids check needs (security review of R3/R4, P1-1).
 func TestClaimJobIDForTaskLauncherOnlyRunner(t *testing.T) {
 	h := newScriptHarness(t)
-	rootOnly := h.bind("root-only", longRunCapability, slotsCapability, taskLauncherCapability)
+	rootOnly := h.bind("root-only", taskLauncherCapability)
 	job, _ := h.job("root-catalog", nil, rootOnly.id)
 	h.run(job)
 	m, body := rootOnly.claim()

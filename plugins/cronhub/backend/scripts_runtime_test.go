@@ -3,6 +3,7 @@ package backend
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/governance"
 	"github.com/hieunyit/plugins/cronhub/backend/internal/scripts"
+	apierr "github.com/hieunyit/webkit/go/platform/errors"
 )
 
 func int64p(v int64) *int64 { return &v }
@@ -124,11 +126,11 @@ func manyRefs(n int) []taskRef {
 	return out
 }
 
-// profile.root_withheld is validated always and stored only from a heartbeat that carries root_withheld/1.
+// profile.root_withheld is validated and stored as sent (the protocol floor guarantees root_withheld/1).
 func TestHeartbeatProfileRootWithheld(t *testing.T) {
 	no := false
 	for _, reason := range rootWithheldReasons {
-		kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason}, []string{"slots/1", rootWithheldCapability})
+		kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,21 +139,14 @@ func TestHeartbeatProfileRootWithheld(t *testing.T) {
 		if stored["root_withheld"] != reason || stored["root"] != false {
 			t.Fatalf("%s: stored %s", reason, kept)
 		}
-		dropped, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: reason}, []string{"slots/1"})
-		if err != nil || string(dropped) != `{"root":false}` {
-			t.Fatalf("%s without the capability: %s %v", reason, dropped, err)
-		}
 	}
 	// The withheld root entries are stored with the reason and validated like tasks.
 	ref := taskRef{TaskID: "rooted", TaskVersion: "2", PolicyID: "p", PolicyVersion: "1"}
-	kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, []string{rootWithheldCapability})
+	kept, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, nil)
 	if err != nil || string(kept) != `{"root":false,"root_withheld":"deny_root","root_withheld_tasks":[{"task_id":"rooted","task_version":"2","policy_id":"p","policy_version":"1"}]}` {
 		t.Fatalf("stored %s %v", kept, err)
 	}
-	if dropped, err := heartbeatProfile(&runnerProfile{Root: &no, RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, nil); err != nil || string(dropped) != `{"root":false}` {
-		t.Fatalf("without the capability: %s %v", dropped, err)
-	}
-	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: manyRefs(128)}, []string{rootWithheldCapability}); err != nil {
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: manyRefs(128)}, nil); err != nil {
 		t.Fatalf("128 valid references refused: %v", err)
 	}
 	for name, p := range map[string]*runnerProfile{
@@ -160,14 +155,24 @@ func TestHeartbeatProfileRootWithheld(t *testing.T) {
 		"duplicate":                {RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref, ref}},
 		"too many":                 {RootWithheld: "deny_root", RootWithheldTasks: manyRefs(129)},
 	} {
-		if _, err := heartbeatProfile(p, []string{rootWithheldCapability}); err == nil {
+		if _, err := heartbeatProfile(p, nil); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
-	for _, caps := range [][]string{nil, {rootWithheldCapability}} {
-		if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "because"}, caps); err == nil {
-			t.Fatalf("an unknown reason was accepted with capabilities %v", caps)
-		}
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "because"}, nil); err == nil {
+		t.Fatal("an unknown reason was accepted")
+	}
+	// A withheld entry that is also advertised in tasks is refused: the lists must be disjoint.
+	overlap := []heartbeatTask{{taskRef: ref, Root: true}}
+	_, err = heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, overlap)
+	var verr *apierr.Error
+	if !errors.As(err, &verr) || len(verr.Fields) != 1 || verr.Fields[0].Pointer != "/profile/root_withheld_tasks/0" || verr.Fields[0].Code != apierr.FieldDuplicate {
+		t.Fatalf("overlap not refused as duplicate: %v", err)
+	}
+	// Disjoint lists are accepted.
+	other := taskRef{TaskID: "plain", TaskVersion: "1", PolicyID: "p", PolicyVersion: "1"}
+	if _, err := heartbeatProfile(&runnerProfile{RootWithheld: "deny_root", RootWithheldTasks: []taskRef{ref}}, []heartbeatTask{{taskRef: other}}); err != nil {
+		t.Fatalf("disjoint lists refused: %v", err)
 	}
 }
 

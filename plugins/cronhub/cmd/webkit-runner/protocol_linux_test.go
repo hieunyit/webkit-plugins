@@ -22,7 +22,7 @@ import (
 func TestAssignmentCannotIntroduceCommandsOrChangeCatalogVersion(t *testing.T) {
 	b := testBinding()
 	offer := assignment{attemptRef: testAttempt(b), TaskID: "report.health", TaskVersion: "2.0.0",
-		PolicyID: "report-readonly", PolicyVersion: "1.0.0", ExpiresAt: time.Now().Add(time.Minute)}
+		PolicyID: "report-readonly", PolicyVersion: "1.0.0", ExpiresAt: time.Now().Add(time.Minute), MaxRunSeconds: defaultMaxRunSeconds}
 	r := runner{config: config{Tasks: []task{{ID: "report.health", Version: "1.0.0", PolicyID: "report-readonly", PolicyVersion: "1.0.0"}}}}
 	if got := r.runAssignment(t.Context(), &attemptRecord{Offer: offer}, newAttemptWorker(offer.attemptRef)); got.status != "policy_denied" {
 		t.Fatalf("uninstalled version status=%s", got.status)
@@ -191,12 +191,20 @@ func TestMonitorStopsTaskOnControllerCancellationAndLostLease(t *testing.T) {
 					t.Error("unexpected monitor operation")
 				}
 				if !tc.cancel {
-					w.WriteHeader(http.StatusForbidden)
+					w.WriteHeader(http.StatusForbidden) // the batch is refused, then the single check is
+					return
+				}
+				if strings.HasSuffix(req.URL.Path, "/attempts/check") {
+					var body struct {
+						Attempts []batchAttempt `json:"attempts"`
+					}
+					_ = json.NewDecoder(req.Body).Decode(&body)
+					_ = json.NewEncoder(w).Encode(map[string]any{"protocol_version": protocolVersion, "attempts": []map[string]any{
+						{"attempt_id": body.Attempts[0].AttemptID, "canceled": true, "expires_at": time.Now().Add(time.Minute)}}})
 					return
 				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"canceled": true, "expires_at": time.Now().Add(time.Minute)})
 			})
-			client.proto.Store(protoCapabilities) // an older server: one check per attempt
 			r := runner{client: client, config: config{LogLimitBytes: 128}, runTask: func(ctx context.Context, task task, limit int, patterns []*regexp.Regexp) outcome {
 				return execute(ctx, task, nil, limit, patterns)
 			}}

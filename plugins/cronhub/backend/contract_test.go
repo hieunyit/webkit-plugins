@@ -39,6 +39,12 @@ func TestPluginContract(t *testing.T) {
 			t.Errorf("manifest missing %s", capability)
 		}
 	}
+	// Every subscription the plugin registers is declared (an undeclared one marks the plugin failed at load).
+	for _, sub := range p.Events() {
+		if !module.MatchCapability(manifest.Capabilities.EventsSubscribe, sub.Event) {
+			t.Errorf("manifest capabilities.events_subscribe %v does not declare %q", manifest.Capabilities.EventsSubscribe, sub.Event)
+		}
+	}
 	var wantPermissions []string
 	for _, perm := range p.Permissions() {
 		wantPermissions = append(wantPermissions, perm.Code)

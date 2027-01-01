@@ -76,13 +76,12 @@ func (s *setupRun) deps() setupDeps {
 		binary:  s.binary,
 		selfExe: func() (string, error) { return s.binary, nil },
 		host:    s.host,
-		// The drain probe reads s.stateDir; the runner process is "running" and drain-capable unless a test says
+		// The drain probe reads s.stateDir; the runner process is "running" unless a test says
 		// otherwise. A sleep would mean the probe waited: it must not.
 		drain: drainDeps{
 			sleep:   func(context.Context, time.Duration) error { s.t.Fatal("the drain probe must not wait"); return nil },
 			now:     time.Now,
 			running: func(string) bool { return !s.runnerGone },
-			capable: func(string) bool { return !s.runnerOld },
 		},
 		stateDirOK: func(string) error { return s.stateDirErr },
 	}

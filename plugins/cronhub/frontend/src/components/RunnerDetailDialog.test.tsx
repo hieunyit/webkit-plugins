@@ -22,12 +22,12 @@ beforeEach(() => {
   requestRaw.mockImplementation(async (path: string) => (path === '/cronhub/catalog' ? { data: { items } } : { data: { items: [] } }));
 });
 
-const runner = (capabilities: string[]): Runner => ({
-  id: 'r1', scope_id: 's', env: 'dev', name: 'alpha', last_seen_at: null, version: 1, revoked_at: null, disabled_at: null, enabled: true, capabilities, profile: {},
+const runner = (capabilities: string[], enrolledBy: string | null = null, enrolledByName: string | null = null): Runner => ({
+  id: 'r1', scope_id: 's', env: 'dev', name: 'alpha', last_seen_at: null, version: 1, enrolled_by: enrolledBy, enrolled_by_name: enrolledByName, revoked_at: null, disabled_at: null, enabled: true, capabilities, profile: {},
 });
-const open = async (capabilities: string[]) => {
+const open = async (capabilities: string[], enrolledBy: string | null = null, enrolledByName: string | null = null) => {
   document.body.replaceChildren();
-  await mountAt(<RunnerDetailDialog runner={runner(capabilities)} onClose={() => {}} />, '/cronhub/runners');
+  await mountAt(<RunnerDetailDialog runner={runner(capabilities, enrolledBy, enrolledByName)} onClose={() => {}} />, '/cronhub/runners');
   await settle();
 };
 const model = () => document.body.querySelector('[data-testid="runner-catalog-model"]')!.textContent;
@@ -43,6 +43,15 @@ describe('RunnerDetailDialog', () => {
   ])('shows the catalog model of %j', async (caps, text) => {
     await open(caps);
     expect(model()).toBe(text);
+  });
+
+  it('shows the name of who registered the runner, falling back to the id, then to not recorded', async () => {
+    await open([], 'user-1', 'Alice Admin');
+    expect(document.body.querySelector('[data-testid="runner-registered-by"]')!.textContent).toBe('Alice Admin');
+    await open([], 'user-1');
+    expect(document.body.querySelector('[data-testid="runner-registered-by"]')!.textContent).toBe('user-1');
+    await open([]);
+    expect(document.body.querySelector('[data-testid="runner-registered-by"]')!.textContent).toBe('runner.registeredByUnknown');
   });
 
   it('labels known capabilities and keeps the raw name of unknown ones', async () => {
