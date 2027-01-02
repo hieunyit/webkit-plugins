@@ -26,7 +26,9 @@ import (
 // OpenAPI gives that reply.
 //
 // Not checked here: the enrollment and renewal credential replies (the credentials struct). They belong to Webkit
-// core, are not in this plugin's OpenAPI, and are covered by core's own contract. The launcher reply is a local
+// core, are not in this plugin's OpenAPI, and are covered by core's own contract: the reply is frozen at exactly
+// certificate_pem, token, generation, expires_at, scope_id and env (webkit#213, TestMachineCredentialReplyFrozen in
+// go/internal/core/auth), so the strict decoding of credentials stays safe. The launcher reply is a local
 // socket protocol, not a server reply.
 
 const openAPIPath = "../../api/cronhub.openapi.yaml"
