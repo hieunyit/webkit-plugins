@@ -183,6 +183,7 @@ export const ExecutionDetailSchema = /* @__PURE__ */ (() =>
     job_id: z.uuid(),
     slug: z.string(),
     revision_id: z.uuid(),
+    revision_number: z.int().min(1),
     trigger_kind: z.enum(['schedule', 'manual', 'rerun']),
     scheduled_for_utc: z.iso.datetime({ offset: true }).nullable(),
     parent_id: z.uuid().nullable(),

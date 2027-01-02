@@ -14,7 +14,7 @@ vi.mock('../lib/nav', async (importOriginal) => ({
 }));
 
 const execution = (over: Record<string, unknown>) => ({
-  id: 'exec-1', scope_id: 's', env: 'prod', job_id: 'job-1', slug: 'nightly', revision_id: 'rev-1', trigger_kind: 'manual', scheduled_for_utc: null, parent_id: null, created_at: '2026-12-22T00:00:00Z',
+  id: 'exec-1', scope_id: 's', env: 'prod', job_id: 'job-1', slug: 'nightly', revision_id: 'rev-1', revision_number: 4, trigger_kind: 'manual', scheduled_for_utc: null, parent_id: null, created_at: '2026-12-22T00:00:00Z',
   task_kind: 'catalog', script: null, arguments: null, effective_args_digest: null, targets: [], ...over,
 });
 beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); });

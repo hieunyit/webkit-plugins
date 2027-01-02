@@ -249,7 +249,7 @@ Source is `frontend/src`; `frontend/api/schema.d.ts` and `schema.zod.ts` are gen
   Jobs filter by revision state, distribution, environment and name; executions by status, trigger, runner, job and
   created-at window; runners by enabled, revoked, environment and name. Changing a filter drops `page_token`, and a
   `422` with `errors[].parameter` is shown against the matching filter.
-- Detail pages read one record: `GET /jobs/{id}` (created time, pause reason) and `GET /executions/{id}` (targets and
+- Detail pages read one record: `GET /jobs/{id}` (created time, pause reason) and `GET /executions/{id}` (`revision_number` of the revision it ran, targets and
   attempts; cancel sends the attempt's own `version` as `If-Match`). A `404` shows "not found" without a retry. The
   number of machines still to acknowledge a pause is not shown: the API has no such data.
 - Scripts tab (managed scripts, ADR section 8): the list and the script page show metadata (slug, interpreter, version,
