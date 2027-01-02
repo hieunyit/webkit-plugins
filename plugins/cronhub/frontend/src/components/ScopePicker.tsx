@@ -24,7 +24,7 @@ export function ScopePicker() {
         {t('common.scope')}
         <Select value={selected} onChange={(e) => setScope(e.target.value ? scopeRef(e.target.value) : null)} aria-describedby="cronhub-scope-hint">
           <option value="">{t('common.selectScope')}</option>
-          {selected && !known && <option value={selected}>{selected}</option>}
+          {selected && !known && <option value={selected}>{t('common.currentWorkspace')}</option>}
           {items.map((g) => (
             <option key={g.id} value={g.id}>{g.name}</option>
           ))}

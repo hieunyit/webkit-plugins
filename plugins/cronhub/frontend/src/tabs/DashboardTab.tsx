@@ -124,7 +124,7 @@ export default function DashboardTab() {
                       {next.map((item) => (
                         <li key={`${item.job_id}-${item.scheduled_for}`} className="flex flex-wrap items-center gap-2">
                           <time dateTime={item.scheduled_for} className="font-mono">{L.dateTime(item.scheduled_for, jobs.get(item.job_id)?.timezone)}</time>
-                          <button type="button" className="underline" onClick={() => go(jobPath(item.job_id))}>{jobs.get(item.job_id)?.slug ?? item.job_id}</button>
+                          <button type="button" className="underline" onClick={() => go(jobPath(item.job_id))}>{jobs.get(item.job_id)?.slug ?? t('common.unknownJob')}</button>
                         </li>
                       ))}
                     </ol>

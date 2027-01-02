@@ -38,6 +38,14 @@ const text = () => document.body.textContent ?? '';
 beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); });
 
 describe('CalendarTab', () => {
+  it('names a job the response does not list as unknown, never by its id', async () => {
+    serve(() => page({ items: [{ job_id: 'j-missing', scheduled_for: '2027-03-13T07:30:00Z', local_time: '2027-03-13T02:30:00-05:00' }] }));
+    await mountAt(<CalendarTab />, '/cronhub/calendar');
+    await settle();
+    expect(document.querySelector('ol li button')?.textContent).toBe('common.unknownJob');
+    expect(text()).not.toContain('j-missing');
+  });
+
   it('reads the calendar for the workspace id (not the scope reference) with a bounded window', async () => {
     serve(() => page());
     await mountAt(<CalendarTab />, '/cronhub/calendar');

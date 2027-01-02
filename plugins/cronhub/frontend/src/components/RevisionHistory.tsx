@@ -10,6 +10,7 @@ import type { CellContext, Columns } from '../lib/columns';
 import { useCronHubLabels } from '../lib/labels';
 import { RevisionStateBadge, RootBadge } from './badges';
 import { RevisionDiff } from './RevisionDiff';
+import { useRunnerNames } from '../hooks/useRunnerNames';
 import { diffRevisions } from '../lib/diff';
 import { RowActions } from './RowActions';
 import { useScopeId } from '../lib/scope';
@@ -39,13 +40,29 @@ export function RevisionHistory({ job }: { job: Job }) {
   const items: JobRevision[] = useMemo(() => revisions.data?.items ?? [], [revisions.data]);
   const selected = items.find((r) => r.id === compareId);
   const active = activeQuery.data;
-  const rollback = (row: JobRevision) =>
+  const runners = useRunnerNames(false);
+  const [preparing, setPreparing] = useState(false);
+  const busy = useRef(false);
+  const rollback = async (row: JobRevision) => {
+    if (busy.current) return; // a second click while the names load must not open a second dialog
+    busy.current = true;
+    setPreparing(true);
+    try {
+      await prepareRollback(row);
+    } finally {
+      busy.current = false;
+      setPreparing(false);
+    }
+  };
+  const prepareRollback = async (row: JobRevision) => {
+    // The change lines are built once, so runner names are read first (cached after the first read) instead of being frozen as "loading".
+    const runner = active && diffRevisions(row, active).some((c) => c.field === 'target_ids') ? await runners.load() : runners.name;
     setSpec({
       title: t('job.dialog.rollback', { slug: job.slug, number: row.revision_number }),
       target: [
         t('job.targetLine', { slug: job.slug, env: L.env(job.env) }),
         t('job.consequence.rollback', { number: row.revision_number }),
-        ...(active ? diffRevisions(row, active).map((c) => t('job.diffChange', { field: L.jobField(c.field), from: c.to || t('common.notSet'), to: c.from || t('common.notSet') })) : []),
+        ...(active ? diffRevisions(row, active, { runner }).map((c) => t('job.diffChange', { field: L.jobField(c.field), from: c.to || t('common.notSet'), to: c.from || t('common.notSet') })) : []),
       ],
       revision: { jobId: job.id, revisionId: row.id },
       confirmLabel: L.action('rollback'),
@@ -53,6 +70,7 @@ export function RevisionHistory({ job }: { job: Job }) {
       confirm: true,
       build: (reason) => ({ kind: 'rollbackRevision', id: job.id, version: job.version, revisionId: row.id, reason }),
     });
+  };
   const handlers = useRef({ rollback });
   handlers.current = { rollback };
   const columns = useMemo<Columns<JobRevision>>(() => [
@@ -71,12 +89,12 @@ export function RevisionHistory({ job }: { job: Job }) {
       id: 'actions', header: t('common.actions'), enableSorting: false,
       cell: ({ row }: CellContext<JobRevision>) => (
         <RowActions
-          actions={can.publish && !row.original.active ? [{ id: 'rollback', label: L.action('rollback'), ariaLabel: t('common.actionOn', { action: L.action('rollback'), name: t('job.revisionOption', { number: row.original.revision_number, state: L.revisionState(row.original.state) }) }) }] : []}
-          onAction={() => handlers.current.rollback(row.original)}
+          actions={can.publish && !row.original.active ? [{ id: 'rollback', label: L.action('rollback'), disabled: preparing, ariaLabel: t('common.actionOn', { action: L.action('rollback'), name: t('job.revisionOption', { number: row.original.revision_number, state: L.revisionState(row.original.state) }) }) }] : []}
+          onAction={() => void handlers.current.rollback(row.original)}
         />
       ),
     },
-  ], [L, t, can.publish]);
+  ], [L, t, can.publish, preparing]);
   return (
     <Card>
       <CardHeader><CardTitle>{t('job.revisionHistory', { slug: job.slug })}</CardTitle></CardHeader>

@@ -65,6 +65,48 @@ describe('JobDetailPage', () => {
     expect(rows[1]!.textContent).not.toContain('job.selfApproved');
   });
 
+  it('reads the runner names before a rollback dialog lists a target change', async () => {
+    state.granted = new Set(['cronhub:publish']);
+    const rev = (id: string, n: number, active: boolean, target_ids: string[]) => ({ id, job_id: 'job-1', revision_number: n, state: 'published', active, task_kind: 'catalog', target_ids, created_at: '2026-12-01T00:00:00Z' });
+    requestRaw.mockImplementation(async (path: string) => {
+      if (path === '/cronhub/jobs/job-1/revisions/ra') return { data: rev('ra', 2, true, ['x']) };
+      if (path === '/cronhub/runners') return { data: { items: [{ id: 'x', name: 'db-1' }, { id: 'y', name: 'db-2' }] } };
+      if (path.endsWith('/revisions')) return { data: { items: [rev('ra', 2, true, ['x']), rev('rb', 1, false, ['x', 'y'])], total_size: 2 } };
+      return { data: { ...job, active_revision_id: 'ra' } };
+    });
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    expect(requestRaw.mock.calls.some((c) => c[0] === '/cronhub/runners')).toBe(false); // nothing is read until a rollback needs names
+    await click([...document.body.querySelectorAll('table button')].find((b) => b.textContent === 'actions.rollback')!);
+    await settle();
+    expect(requestRaw.mock.calls.filter((c) => c[0] === '/cronhub/runners')).toHaveLength(1);
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('job.diffChange');
+  });
+
+  it('disables Rollback while the runner names load, so a second click opens no second dialog', async () => {
+    state.granted = new Set(['cronhub:publish']);
+    const rev = (id: string, n: number, active: boolean, target_ids: string[]) => ({ id, job_id: 'job-1', revision_number: n, state: 'published', active, task_kind: 'catalog', target_ids, created_at: '2026-12-01T00:00:00Z' });
+    let release: (v: unknown) => void = () => {};
+    const runnersReply = new Promise((r) => { release = r; });
+    requestRaw.mockImplementation(async (path: string) => {
+      if (path === '/cronhub/jobs/job-1/revisions/ra') return { data: rev('ra', 2, true, ['x']) };
+      if (path === '/cronhub/runners') return runnersReply;
+      if (path.endsWith('/revisions')) return { data: { items: [rev('ra', 2, true, ['x']), rev('rb', 1, false, ['x', 'y'])], total_size: 2 } };
+      return { data: { ...job, active_revision_id: 'ra' } };
+    });
+    await mountAt(<JobDetailPage />, '/cronhub/jobs/job-1');
+    await settle();
+    const button = () => [...document.body.querySelectorAll<HTMLButtonElement>('table button')].find((b) => b.textContent === 'actions.rollback')!;
+    await click(button());
+    expect(button().disabled).toBe(true);
+    await click(button());
+    expect(requestRaw.mock.calls.filter((c) => c[0] === '/cronhub/runners')).toHaveLength(1);
+    release({ data: { items: [{ id: 'x', name: 'db-1' }, { id: 'y', name: 'db-2' }] } });
+    await settle();
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(button().disabled).toBe(false);
+  });
+
   it('badges a revision that introduced a script version its approver wrote', async () => {
     const rev = (id: string, n: number, script_author_approved: boolean) => ({ id, job_id: 'job-1', revision_number: n, state: 'approved', active: false, approval_kind: 'self', script_author_approved, created_at: '2026-12-01T00:00:00Z' });
     requestRaw.mockImplementation(async (path: string) => (path.endsWith('/revisions') ? { data: { items: [rev('r2', 2, true), rev('r1', 1, false)], total_size: 2 } } : { data: job }));
@@ -134,6 +176,18 @@ describe('JobDetailPage', () => {
 });
 
 describe('ExecutionDetailPage', () => {
+  it('names the revision by its number and keeps the ids behind Copy ID buttons', async () => {
+    requestRaw.mockImplementation(async (path: string) => (path === '/cronhub/jobs/job-1/revisions/rev-1' ? { data: { id: 'rev-1', revision_number: 4 } } : { data: execution }));
+    await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
+    await settle();
+    expect(document.body.textContent).toContain('run.revisionNumber');
+    expect(document.body.textContent).not.toContain('rev-1');
+    expect(document.body.textContent).not.toContain('exec-1');
+    const labels = [...document.body.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toContain('common.copyId rev-1');
+    expect(labels).toContain('app.copyId exec-1'); // the page's own Copy ID (DetailPage copyableId)
+  });
+
   it('reads the single execution and lists every attempt', async () => {
     requestRaw.mockResolvedValue({ data: execution });
     await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');

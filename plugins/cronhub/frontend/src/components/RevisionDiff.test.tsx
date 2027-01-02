@@ -1,8 +1,16 @@
 /// <reference types="vitest/globals" />
 import type { JobRevision } from '../api/client';
 import { catalogRevisionFields } from '../testing/fixtures';
-import { mount } from '../testing/harness';
+import { flush, mount } from '../testing/harness';
 import { RevisionDiff } from './RevisionDiff';
+
+const requestRaw = vi.fn();
+const api = { requestRaw, GET: async (path: string, init: object) => (await requestRaw(path, { method: 'GET', ...init })).data };
+vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hieunyit/webkit-core')>()),
+  useAuth: () => ({ api, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
+}));
+beforeEach(() => { requestRaw.mockReset(); requestRaw.mockResolvedValue({ data: { items: [] } }); });
 
 const rev = (over: Partial<JobRevision>): JobRevision => ({
   id: 'r', job_id: 'j', revision_number: 1, state: 'published', active: false, rollback_of_id: null,
@@ -19,6 +27,27 @@ describe('RevisionDiff, memory limit', () => {
     expect(rows[0]!.textContent).toContain('jobFields.memory_max');
     expect(rows[0]!.textContent).toContain('2 GiB');
     expect(rows[0]!.textContent).toContain('common.notSet');
+    view.unmount();
+  });
+});
+
+describe('RevisionDiff, target runners', () => {
+  const RUNNER = '3f2c1d4e-8a7b-4c6d-9e0f-1a2b3c4d5e6f';
+  it('names the runners and never shows their ids; a runner the list lacks reads unknown', async () => {
+    requestRaw.mockResolvedValue({ data: { items: [{ id: RUNNER, name: 'db-1' }] } });
+    const view = await mount(<RevisionDiff selected={rev({ revision_number: 2, target_ids: [RUNNER, 'gone'] })} active={rev({ target_ids: [RUNNER] })} />);
+    await flush();
+    const row = view.container.querySelector('tbody tr')!;
+    expect(row.textContent).toContain('jobFields.target_ids');
+    expect(row.textContent).toContain('db-1, common.unknownRunner');
+    expect(row.textContent).not.toContain(RUNNER);
+    view.unmount();
+  });
+
+  it('does not read the runner list when no target changed', async () => {
+    const view = await mount(<RevisionDiff selected={rev({ revision_number: 2, schedule: '0 * * * *' })} active={rev({})} />);
+    await flush();
+    expect(requestRaw).not.toHaveBeenCalled();
     view.unmount();
   });
 });

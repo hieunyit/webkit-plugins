@@ -40,6 +40,15 @@ function serve(overrides: Record<string, unknown> = {}) {
 beforeEach(() => { document.body.replaceChildren(); requestRaw.mockReset(); });
 
 describe('Home overview', () => {
+  it('names an upcoming job the calendar does not list as unknown, never by its id', async () => {
+    serve({ '/cronhub/calendar': { ...CALENDAR, items: [{ job_id: 'j-missing', scheduled_for: '2026-12-23T04:00:00Z' }] } });
+    await mountAt(<DashboardTab />, '/cronhub');
+    await settle();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('common.unknownJob');
+    expect(text).not.toContain('j-missing');
+  });
+
   it('shows the per-workspace health and reads only this workspace', async () => {
     serve();
     await mountAt(<DashboardTab />, '/cronhub/dashboard');
