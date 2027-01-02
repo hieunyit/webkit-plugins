@@ -41,7 +41,20 @@ export function RevisionHistory({ job }: { job: Job }) {
   const selected = items.find((r) => r.id === compareId);
   const active = activeQuery.data;
   const runners = useRunnerNames(false);
+  const [preparing, setPreparing] = useState(false);
+  const busy = useRef(false);
   const rollback = async (row: JobRevision) => {
+    if (busy.current) return; // a second click while the names load must not open a second dialog
+    busy.current = true;
+    setPreparing(true);
+    try {
+      await prepareRollback(row);
+    } finally {
+      busy.current = false;
+      setPreparing(false);
+    }
+  };
+  const prepareRollback = async (row: JobRevision) => {
     // The change lines are built once, so runner names are read first (cached after the first read) instead of being frozen as "loading".
     const runner = active && diffRevisions(row, active).some((c) => c.field === 'target_ids') ? await runners.load() : runners.name;
     setSpec({
@@ -76,12 +89,12 @@ export function RevisionHistory({ job }: { job: Job }) {
       id: 'actions', header: t('common.actions'), enableSorting: false,
       cell: ({ row }: CellContext<JobRevision>) => (
         <RowActions
-          actions={can.publish && !row.original.active ? [{ id: 'rollback', label: L.action('rollback'), ariaLabel: t('common.actionOn', { action: L.action('rollback'), name: t('job.revisionOption', { number: row.original.revision_number, state: L.revisionState(row.original.state) }) }) }] : []}
+          actions={can.publish && !row.original.active ? [{ id: 'rollback', label: L.action('rollback'), disabled: preparing, ariaLabel: t('common.actionOn', { action: L.action('rollback'), name: t('job.revisionOption', { number: row.original.revision_number, state: L.revisionState(row.original.state) }) }) }] : []}
           onAction={() => void handlers.current.rollback(row.original)}
         />
       ),
     },
-  ], [L, t, can.publish]);
+  ], [L, t, can.publish, preparing]);
   return (
     <Card>
       <CardHeader><CardTitle>{t('job.revisionHistory', { slug: job.slug })}</CardTitle></CardHeader>

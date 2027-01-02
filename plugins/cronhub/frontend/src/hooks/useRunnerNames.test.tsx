@@ -40,10 +40,23 @@ describe('useRunnerNames', () => {
     view.unmount();
   });
 
+  it('falls back to the short id when the list cannot be read', async () => {
+    requestRaw.mockRejectedValue(new Error('down'));
+    let resolved: (id: string) => string = () => '';
+    function Loader() {
+      const { load } = useRunnerNames(false);
+      return <button type="button" onClick={() => void load().then((r) => { resolved = r; })}>go</button>;
+    }
+    const view = await mount(<Loader />);
+    await click(view.container.querySelector('button')!);
+    expect(resolved(RUNNER)).toBe('3f2c1d4e…');
+    view.unmount();
+  });
+
   it('reads nothing while disabled', async () => {
     const view = await mount(<Names ids={[RUNNER]} enabled={false} />);
     await flush();
-    expect(view.container.textContent).toBe('common.unknownRunner');
+    expect(view.container.textContent).toBe('3f2c1d4e…'); // no list: the short id, not a name
     expect(requestRaw).not.toHaveBeenCalled();
     view.unmount();
   });

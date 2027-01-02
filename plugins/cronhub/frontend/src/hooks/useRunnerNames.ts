@@ -21,7 +21,11 @@ export function useRunnerNames(enabled = true): RunnerNames {
   const queryKey = [CRONHUB_QUERY_ROOT, 'runners', 'all', scopeId];
   const queryFn = () => collectAll((page_token) => api.GET('/cronhub/runners', { query: { scope_id: scopeId, page_size: MAX_PAGE_SIZE, page_token } }));
   const runners = useQuery({ queryKey, enabled: !!scopeId && enabled, queryFn });
-  const resolver = useCallback((list: Runner[] | undefined, loading: boolean) => (id: string) => list?.find((r) => r.id === id)?.name ?? (loading ? t('common.loading') : t('common.unknownRunner')), [t]);
+  // No list because the read failed: the short id (what CopyableValue shows) still says which runner it is. A runner a loaded list lacks is unknown.
+  const resolver = useCallback((list: Runner[] | undefined, loading: boolean) => (id: string) => {
+    if (list) return list.find((r) => r.id === id)?.name ?? t('common.unknownRunner');
+    return loading ? t('common.loading') : `${id.slice(0, 8)}…`;
+  }, [t]);
   const load = async () => {
     const list = await client.ensureQueryData({ queryKey, queryFn }).catch(() => undefined);
     return resolver(list, false);

@@ -6,6 +6,8 @@ export interface RowAction {
   danger?: boolean;
   /** Names the record so screen readers can tell identical buttons in different rows apart. */
   ariaLabel?: string;
+  /** Pending: the action is still being prepared. */
+  disabled?: boolean;
 }
 
 /** Buttons for one table row. Clicks never reach the row's own open handler. */
@@ -19,6 +21,7 @@ export function RowActions({ actions, onAction }: { actions: RowAction[]; onActi
           size="sm"
           variant={a.danger ? 'danger' : 'outline'}
           aria-label={a.ariaLabel}
+          disabled={a.disabled}
           onClick={(e: React.MouseEvent) => {
             e.stopPropagation();
             onAction(a.id);
