@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { JobRevision } from '../api/client';
+import { useRunnerNames } from '../hooks/useRunnerNames';
 import { diffRevisions } from '../lib/diff';
 import { useCronHubLabels } from '../lib/labels';
 
@@ -7,7 +8,8 @@ import { useCronHubLabels } from '../lib/labels';
 export function RevisionDiff({ selected, active }: { selected: JobRevision; active: JobRevision }) {
   const { t } = useTranslation('cronhub');
   const L = useCronHubLabels();
-  const changes = diffRevisions(selected, active);
+  const { name: runner } = useRunnerNames(diffRevisions(selected, active).some((c) => c.field === 'target_ids'));
+  const changes = diffRevisions(selected, active, { runner });
   if (!changes.length) return <p className="text-sm">{t('job.noRevisionDiff')}</p>;
   return (
     <table className="w-full text-left text-sm">

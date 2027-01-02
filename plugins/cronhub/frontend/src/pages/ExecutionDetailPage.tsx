@@ -8,6 +8,7 @@ import { CRONHUB_QUERY_ROOT, useCronHubApi } from '../api/client';
 import { useCronHubPermissions } from '../api/usePermissions';
 import { ActionDialog, type ActionSpec } from '../components/ActionDialog';
 import { RootBadge, RunStatusBadge } from '../components/badges';
+import { CopyId } from '../components/CopyId';
 import { Digest } from '../components/Digest';
 import { ExecutionTimeline } from '../components/ExecutionTimeline';
 import { LogDownloadButton } from '../components/LogDownloadButton';
@@ -50,6 +51,12 @@ export default function ExecutionDetailPage() {
     queryFn: () => api.GET('/cronhub/executions/{id}', { path: { id: executionId }, query: { scope_id: scopeId } }),
   });
   const detail = execution.data;
+  // The revision this execution ran reads by its number; the id is only a copy button.
+  const revision = useQuery({
+    queryKey: [CRONHUB_QUERY_ROOT, 'revision', scopeId, detail?.job_id ?? '', detail?.revision_id ?? ''],
+    enabled: !!scopeId && !!detail,
+    queryFn: () => api.GET('/cronhub/jobs/{id}/revisions/{revision}', { path: { id: detail?.job_id ?? '', revision: detail?.revision_id ?? '' }, query: { scope_id: scopeId } }),
+  });
   const attempts = useMemo(() => (detail ? toAttemptRows(detail) : []), [detail]);
   const selected = attempts.find((a) => a.id === url.attempt) ?? attempts.at(-1);
   // Log content is only requested with cronhub:logs, for the selected attempt, and never placed in the URL.
@@ -111,7 +118,7 @@ export default function ExecutionDetailPage() {
           <div><dt className="font-medium">{L.column('trigger_kind')}</dt><dd>{L.trigger(detail.trigger_kind)}</dd></div>
           <div><dt className="font-medium">{L.column('created_at')}</dt><dd>{L.dateTime(detail.created_at)}</dd></div>
           {detail.scheduled_for_utc && <div><dt className="font-medium">{t('run.scheduledFor')}</dt><dd>{L.dateTime(detail.scheduled_for_utc)}</dd></div>}
-          <div><dt className="font-medium">{t('run.revision')}</dt><dd>{detail.revision_id}</dd></div>
+          <div><dt className="font-medium">{t('run.revision')}</dt><dd className="inline-flex items-center gap-1">{revision.data ? t('run.revisionNumber', { number: revision.data.revision_number }) : null}<CopyId value={detail.revision_id} /></dd></div>
           <div><dt className="font-medium">{t('run.job')}</dt><dd><button type="button" className="underline" onClick={() => go(jobPath(detail.job_id))}>{detail.slug}</button></dd></div>
         </dl>
         {detail.task_kind === 'script' && detail.script && (

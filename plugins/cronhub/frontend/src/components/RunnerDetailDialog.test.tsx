@@ -10,6 +10,7 @@ vi.mock('@hieunyit/webkit-core', async (importOriginal) => ({
   useAuth: () => ({ api: { requestRaw }, scope: 'cronhub.cronhub_group:11111111-1111-4111-8111-111111111111', user: { id: 'me' } }),
 }));
 
+const USER = '3f2c1d4e-8a7b-4c6d-9e0f-1a2b3c4d5e6f';
 const A = 'a'.repeat(64);
 const B = `b${'a'.repeat(63)}`;
 const entry = (runner_id: string, task_id: string, sha256?: string): CatalogItem => ({
@@ -45,13 +46,34 @@ describe('RunnerDetailDialog', () => {
     expect(model()).toBe(text);
   });
 
-  it('shows the name of who registered the runner, falling back to the id, then to not recorded', async () => {
-    await open([], 'user-1', 'Alice Admin');
-    expect(document.body.querySelector('[data-testid="runner-registered-by"]')!.textContent).toBe('Alice Admin');
-    await open([], 'user-1');
-    expect(document.body.querySelector('[data-testid="runner-registered-by"]')!.textContent).toBe('user-1');
+  const registeredBy = () => document.body.querySelector('[data-testid="runner-registered-by"]')!;
+  const copyButtons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+
+  it('shows the name of who registered the runner, never their id', async () => {
+    await open([], USER, 'Alice Admin');
+    expect(registeredBy().textContent).toBe('Alice Admin');
+    expect(copyButtons(registeredBy())).toEqual([]);
+  });
+
+  it('without a name says the user is unknown and keeps the id behind a Copy ID button', async () => {
+    await open([], USER);
+    expect(registeredBy().textContent).toBe('common.unknownUsercommon.copyId'); // the id itself is not in the text
+    expect(registeredBy().textContent).not.toContain(USER);
+    expect(copyButtons(registeredBy())).toEqual([`common.copyId ${USER}`]);
+  });
+
+  it('reads System for the nil id and not recorded when nobody is recorded', async () => {
+    await open([], '00000000-0000-0000-0000-000000000000');
+    expect(registeredBy().textContent).toBe('common.system');
     await open([]);
-    expect(document.body.querySelector('[data-testid="runner-registered-by"]')!.textContent).toBe('runner.registeredByUnknown');
+    expect(registeredBy().textContent).toBe('runner.registeredByUnknown');
+  });
+
+  it('keeps the runner id out of sight behind a Copy ID button', async () => {
+    await open([]);
+    const id = document.body.querySelector('[data-testid="runner-id"]')!;
+    expect(id.textContent).toBe('common.copyId'); // label only: no id text
+    expect(copyButtons(id)).toEqual(['common.copyId r1']);
   });
 
   it('labels known capabilities and keeps the raw name of unknown ones', async () => {

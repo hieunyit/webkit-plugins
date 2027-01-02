@@ -119,7 +119,7 @@ export default function CalendarTab() {
                       <Card>
                         <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
                           <time dateTime={item.scheduled_for} className="font-mono">{timeIn(item.scheduled_for, jobZone, L.locale)}</time>
-                          <button type="button" className="underline" onClick={() => go(jobPath(item.job_id))}>{job?.slug ?? item.job_id}</button>
+                          <button type="button" className="underline" onClick={() => go(jobPath(item.job_id))}>{job?.slug ?? t('common.unknownJob')}</button>
                           <span className="text-xs text-[var(--wk-muted-fg)]">
                             {t('calendar.inZone', { zone: jobZone })}
                             {' · '}

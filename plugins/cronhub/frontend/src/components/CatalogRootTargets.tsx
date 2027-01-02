@@ -23,7 +23,7 @@ export function CatalogRootTargets({ root }: { root: readonly string[] }) {
   if (root.length === 0) return null;
   const name = (id: string) => {
     const r = runners.data?.find((x) => x.id === id);
-    if (!r) return id;
+    if (!r) return runners.isLoading ? t('common.loading') : t('common.unknownRunner');
     if (r.revoked_at) return t('job.catalogRoot.revoked', { name: r.name });
     if (r.disabled_at) return t('job.catalogRoot.disabled', { name: r.name });
     return r.name;

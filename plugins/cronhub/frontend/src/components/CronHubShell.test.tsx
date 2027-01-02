@@ -48,6 +48,15 @@ describe('CronHubShell access gate (workspace-bound roles)', () => {
     expect(options).toContain('Team A');
   });
 
+  it('calls a held workspace the API does not list "current workspace", not its id', async () => {
+    auth.scope = `cronhub.cronhub_group:${ID}`;
+    requestRaw.mockResolvedValue({ data: { items: [{ id: '11111111-1111-4111-8111-111111111111', name: 'Team B' }], has_more: false } });
+    await render();
+    const options = [...document.querySelectorAll('option')].map((o) => o.textContent);
+    expect(options).toContain('common.currentWorkspace');
+    expect(options).not.toContain(ID);
+  });
+
   it('stores the selection as the core scope reference, not the bare id', async () => {
     await render();
     const select = document.querySelector('select')!;

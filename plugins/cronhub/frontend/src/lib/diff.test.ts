@@ -43,3 +43,20 @@ describe('script revisions', () => {
     expect(diffRevisions(catalogRev, scriptRev).find((c) => c.field === 'arguments')).toMatchObject({ from: '', to: 'a=x, b=2' });
   });
 });
+
+describe('ids stay out of the diff', () => {
+  const known: Record<string, string> = { a: 'db-1', b: 'db-2' };
+  const names = { runner: (id: string) => known[id] ?? 'unknown' };
+  it('names the target runners', () => {
+    const [c] = diffRevisions(rev({}), rev({ target_ids: ['a', 'b'] }), names);
+    expect(c).toMatchObject({ field: 'target_ids', from: 'db-1', to: 'db-1, db-2' });
+  });
+  it('shows a script version as the script and its number', () => {
+    const script = (slug: string, version_number: number) => ({ script_id: 's', slug, name: slug, version_number, interpreter: 'bash' as const, parameters: [], archived: false, revoked: false });
+    const changes = diffRevisions(
+      rev({ task_kind: 'script', script_version_id: 'u1', script: script('backup', 1) }),
+      rev({ task_kind: 'script', script_version_id: 'u2', script: script('backup', 2) }),
+    );
+    expect(changes.find((c) => c.field === 'script_version_id')).toMatchObject({ from: 'backup v1', to: 'backup v2' });
+  });
+});
