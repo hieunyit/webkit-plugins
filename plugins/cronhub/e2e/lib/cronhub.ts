@@ -17,11 +17,35 @@ export async function ensureAdminApiElevated(api: ApiSession): Promise<void> {
   await api.ok('POST', '/auth/sessions/current:reauthenticate', { recovery_code: takeRecoveryCode('admin') });
 }
 
+/**
+ * Webkit's Tabs renders the tab row while it fits and a Select labelled "Select section" when it overflows (the row is then
+ * hidden from the accessibility tree). `sectionSelect` is that fallback, `tabOf` the regular tab.
+ */
+const sectionSelect = (page: Page) => page.getByLabel('Select section');
+const tabOf = (page: Page, tab: keyof typeof TAB) => page.getByRole('tab', { name: TAB[tab] });
+
+/** Asserts that a tab is the selected one, in whichever form the navigation is currently rendered. */
+export async function expectTabSelected(page: Page, tab: keyof typeof TAB): Promise<void> {
+  await expect(tabOf(page, tab).or(sectionSelect(page)).first()).toBeVisible();
+  if (await sectionSelect(page).isVisible()) {
+    await expect(sectionSelect(page).locator('option:checked')).toHaveText(new RegExp(`^${TAB[tab]}`));
+  } else {
+    await expect(page.getByRole('tab', { name: TAB[tab], selected: true })).toBeVisible();
+  }
+}
+
+/** Switches to a CronHub tab by clicking it, or by picking it in the section Select when the row overflows. */
+export async function switchTab(page: Page, tab: keyof typeof TAB): Promise<void> {
+  await expect(tabOf(page, tab).or(sectionSelect(page)).first()).toBeVisible();
+  if (await sectionSelect(page).isVisible()) await sectionSelect(page).selectOption({ label: TAB[tab] });
+  else await tabOf(page, tab).click();
+}
+
 /** Opens a CronHub tab in the e2e workspace; the workspace travels in the URL (`?scope=`) as the shell does. */
 export async function openTab(page: Page, tab: keyof typeof TAB): Promise<void> {
   const { group } = readFixtures();
   await page.goto(`/cronhub/${tab}?scope=${encodeURIComponent(`cronhub.cronhub_group:${group.id}`)}`);
-  await expect(page.getByRole('tab', { name: TAB[tab], selected: true })).toBeVisible();
+  await expectTabSelected(page, tab);
   await expect(page.getByLabel('Workspace')).toHaveValue(group.id);
 }
 

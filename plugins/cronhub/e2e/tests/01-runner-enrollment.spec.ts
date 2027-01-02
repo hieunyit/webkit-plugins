@@ -1,7 +1,7 @@
 // Plan: cronhub-acceptance.md (E2E for the flows listed under "Gate và hồ sơ phát hành") and plugin-cronhub.md (runner
 // enrollment: one-time token, mTLS, advertised local catalog). Serial: later specs reuse the enrolled runner.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { adminApi, openTab, row } from '../lib/cronhub';
+import { adminApi, expectTabSelected, openTab, row, switchTab } from '../lib/cronhub';
 import { sql } from '../lib/env';
 import { configureRunner, enrollRunner, runnerLog, startRunner, TASKS } from '../lib/runner';
 import { patchRuntime, readFixtures, storagePath } from '../lib/state';
@@ -24,14 +24,14 @@ test.afterAll(async () => {
 test('admin signs in with password and MFA, then elevates the session', async () => {
   await signIn(page, 'admin', 'totp');
   await context.storageState({ path: storagePath('admin') });
-  await expect(page.getByRole('button', { name: 'CronHub', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'CronHub', exact: true })).toBeVisible();
   await elevate(page, 'admin');
 });
 
 test('switching tabs keeps the selected workspace', async () => {
   await openTab(page, 'jobs');
-  await page.getByRole('tab', { name: 'Runners' }).click();
-  await expect(page.getByRole('tab', { name: 'Runners', selected: true })).toBeVisible();
+  await switchTab(page, 'runners');
+  await expectTabSelected(page, 'runners');
   await expect(page.getByLabel('Workspace')).toHaveValue(readFixtures().group.id);
 });
 
