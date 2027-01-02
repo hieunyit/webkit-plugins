@@ -6,7 +6,7 @@
 **Base:**
 - webkit-plugins `origin/master@6a7405e` (PR #118 merged);
 - plugin version `0.6.0`;
-- Webkit pin `v1.0.1-0.20261231164335-b202fa561ec3` (`b202fa5`).
+- Webkit pin `v1.0.1-0.20261231164335-b202fa561ec3` (`b202fa5`; still valid at `a4c308a`).
 
 **Depends on:** the runner deb/rpm packages and `scripts/build-runner-packages.sh`. PR #100 was taken over as PR #117,
 which is merged (§11, PR 0). The `postinst` process check after a Phase 3 restart (`verify_runner_process`, PR #118) is
@@ -62,7 +62,7 @@ Owner decisions (2026-12-28), checked against this revision:
 
 **Webkit core changes required: none.** Every PR in §11 is plugin-only. Optional core follow-ups are listed in §11.3.
 
-## 1. Platform facts (Webkit `b202fa5`)
+## 1. Platform facts (Webkit `b202fa5`, still valid at `a4c308a`)
 
 | Fact | Source | Consequence |
 | --- | --- | --- |

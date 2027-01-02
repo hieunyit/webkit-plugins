@@ -33,7 +33,7 @@ test('a user whose CronHub role is bound only to the workspace can open CronHub 
   await signIn(page, 'limited', 'recovery');
 
   // The menu entry is there although nothing is granted system-wide, and with no workspace the page asks for one.
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'CronHub' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'CronHub', exact: true })).toBeVisible();
   await page.goto('/cronhub/jobs');
   await expect(page.getByText('Select a workspace to continue').last()).toBeVisible();
   // The workspace is offered by the plugin's own list (core's group listing is not allowed for this user).
