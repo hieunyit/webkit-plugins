@@ -1219,6 +1219,8 @@ export interface components {
             slug: string;
             /** Format: uuid */
             revision_id: string;
+            /** @description The number of the job revision the execution ran (revision_id). */
+            revision_number: number;
             /** @enum {string} */
             trigger_kind: "schedule" | "manual" | "rerun";
             scheduled_for_utc: string | null;

@@ -245,7 +245,7 @@ Mã nguồn ở `frontend/src`; `frontend/api/schema.d.ts` và `schema.zod.ts` �
   Job lọc theo trạng thái revision, cách phân phối, môi trường và tên; lượt chạy theo trạng thái, nguồn kích hoạt, runner, job và
   khoảng thời gian tạo; runner theo bật, đã thu hồi, môi trường và tên. Đổi bộ lọc thì bỏ `page_token`, và
   `422` có `errors[].parameter` được hiện ngay ở bộ lọc tương ứng.
-- Trang chi tiết đọc một bản ghi: `GET /jobs/{id}` (thời điểm tạo, lý do tạm dừng) và `GET /executions/{id}` (đích và
+- Trang chi tiết đọc một bản ghi: `GET /jobs/{id}` (thời điểm tạo, lý do tạm dừng) và `GET /executions/{id}` (`revision_number` của phiên bản đã chạy, đích và
   attempt; huỷ gửi `version` của chính attempt làm `If-Match`). `404` hiện "không tìm thấy", không thử lại. Không hiện
   số máy còn chờ xác nhận tạm dừng, vì API không có dữ liệu đó.
 - Tab Scripts (script được quản lý, mục 8 của ADR): danh sách và trang script hiện metadata (slug, trình thông dịch, version,

@@ -28,11 +28,15 @@ func detailJobSQL() string {
 // whenever any attempt does. It is a change token for caching, not an If-Match target: cancel takes the
 // attempt's own version from attempts[].version.
 //
+// revision_number is the number of the revision the execution ran (job_revisions primary-key lookup), so a client
+// shows "Revision N" without a second read.
+//
 // A script execution (B6) also carries the script it ran (version, digest, interpreter, account; metadata only, the
 // source is on the script page with its own permission), the Manual values (arguments, null for a scheduled run)
 // and the digest of the effective arguments. Both are null for a catalog execution.
 const detailExecutionSQL = `SELECT jsonb_build_object('id',e.id,'scope_id',e.scope_id,'env',e.env,'job_id',e.job_id,'slug',j.slug,
  'revision_id',e.revision_id,'trigger_kind',e.trigger_kind,'scheduled_for_utc',e.scheduled_for_utc,'parent_id',e.parent_id,
+ 'revision_number',(SELECT r.revision_number FROM cronhub.job_revisions r WHERE r.id=e.revision_id),
  'task_kind',(SELECT r.task_kind FROM cronhub.job_revisions r WHERE r.id=e.revision_id),
  'script',(SELECT jsonb_build_object('script_id',s.id,'slug',s.slug,'name',s.name,'script_version_id',v.id,'version_number',v.version_number,
    'sha256',encode(r.script_digest,'hex'),'interpreter',v.interpreter,'run_as',r.run_as)

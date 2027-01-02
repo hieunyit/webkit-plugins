@@ -29,7 +29,7 @@ const job = {
   created_at: '2026-12-01T00:00:00Z', pause_reason: 'maintenance window',
 };
 const execution = {
-  id: 'exec-1', scope_id: 's', env: 'prod', job_id: 'job-1', slug: 'nightly', revision_id: 'rev-1', trigger_kind: 'manual', scheduled_for_utc: null, parent_id: null, created_at: '2026-12-22T00:00:00Z',
+  id: 'exec-1', scope_id: 's', env: 'prod', job_id: 'job-1', slug: 'nightly', revision_id: 'rev-1', revision_number: 4, trigger_kind: 'manual', scheduled_for_utc: null, parent_id: null, created_at: '2026-12-22T00:00:00Z',
   targets: [{ id: 't1', runner_id: 'r1', runner_name: 'run-1', revision_id: 'rev-1', attempts: [
     { id: 'att-1', attempt_no: 1, status: 'failed', version: 5, started_at: null, finished_at: null, reason: null },
     { id: 'att-2', attempt_no: 2, status: 'running', version: 7, started_at: null, finished_at: null, reason: null },
@@ -177,9 +177,11 @@ describe('JobDetailPage', () => {
 
 describe('ExecutionDetailPage', () => {
   it('names the revision by its number and keeps the ids behind Copy ID buttons', async () => {
-    requestRaw.mockImplementation(async (path: string) => (path === '/cronhub/jobs/job-1/revisions/rev-1' ? { data: { id: 'rev-1', revision_number: 4 } } : { data: execution }));
+    requestRaw.mockResolvedValue({ data: execution });
     await mountAt(<ExecutionDetailPage />, '/cronhub/executions/exec-1');
     await settle();
+    // The number comes from the execution itself: one GET, no revision read.
+    expect(requestRaw.mock.calls.map((c) => c[0])).not.toContain('/cronhub/jobs/job-1/revisions/rev-1');
     expect(document.body.textContent).toContain('run.revisionNumber');
     expect(document.body.textContent).not.toContain('rev-1');
     expect(document.body.textContent).not.toContain('exec-1');

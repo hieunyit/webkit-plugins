@@ -103,7 +103,9 @@ func TestDetailHandlersWithPostgres(t *testing.T) {
 		t.Fatalf("execution detail: %d etag=%q %s", rec.Code, rec.Header().Get("ETag"), rec.Body.String())
 	}
 	var exec struct {
-		Targets []struct {
+		RevisionID     string `json:"revision_id"`
+		RevisionNumber *int64 `json:"revision_number"`
+		Targets        []struct {
 			RunnerID   string `json:"runner_id"`
 			RunnerName string `json:"runner_name"`
 			Attempts   []struct {
@@ -119,6 +121,14 @@ func TestDetailHandlersWithPostgres(t *testing.T) {
 	if len(exec.Targets) != 1 || len(exec.Targets[0].Attempts) != 1 || exec.Targets[0].RunnerID != run["runner_id"] ||
 		exec.Targets[0].Attempts[0].ID != run["attempt_id"] || exec.Targets[0].Attempts[0].Status != "queued" || exec.Targets[0].Attempts[0].Version != 1 {
 		t.Fatalf("execution body: %s", rec.Body.String())
+	}
+	// revision_number is the number of the revision the execution references, not a count or a guess.
+	var wantNumber int64
+	if err := pool.QueryRow(ctx, `SELECT revision_number FROM cronhub.job_revisions WHERE id=$1`, exec.RevisionID).Scan(&wantNumber); err != nil {
+		t.Fatal(err)
+	}
+	if exec.RevisionNumber == nil || *exec.RevisionNumber != wantNumber || wantNumber < 1 {
+		t.Fatalf("revision_number = %v, revision %s is number %d: %s", exec.RevisionNumber, exec.RevisionID, wantNumber, rec.Body.String())
 	}
 	if _, err := pool.Exec(ctx, `UPDATE cronhub.execution_attempts SET version=version+1 WHERE id=$1`, run["attempt_id"]); err != nil {
 		t.Fatal(err)

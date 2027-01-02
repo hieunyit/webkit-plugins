@@ -6042,6 +6042,7 @@ components:
         job_id: {type: string, format: uuid}
         slug: {type: string}
         revision_id: {type: string, format: uuid}
+        revision_number: {type: integer, minimum: 1, description: The number of the job revision the execution ran (revision_id).}
         trigger_kind: {type: string, enum: [schedule, manual, rerun]}
         scheduled_for_utc:
           anyOf:
@@ -6114,7 +6115,7 @@ components:
                   additionalProperties: false
             required: [id, runner_id, runner_name, revision_id, attempts]
             additionalProperties: false
-      required: [id, scope_id, env, job_id, slug, revision_id, trigger_kind, scheduled_for_utc, parent_id, created_at, task_kind, script, arguments, effective_args_digest, targets]
+      required: [id, scope_id, env, job_id, slug, revision_id, revision_number, trigger_kind, scheduled_for_utc, parent_id, created_at, task_kind, script, arguments, effective_args_digest, targets]
       additionalProperties: false
     Run:
       type: object
