@@ -62,6 +62,8 @@ serving again).
 | D6 | 401/403 outside the designed cross-host probe = 0; 0 admin (UI) requests failing for lack of a DB slot |
 | D7 | Rejections by code are listed in the report (conflict, lease_revoked, not_found, rate limit ...); unexplained codes fail the run |
 
+**Audit backpressure (Webkit core).** When the pod's estimate of `core.audit_plugin_pending` exceeds 200 rows (`machineDrainLag`), a machine request waits for one audit drain, at most 1 s (`drainBehindWait`, `go/internal/plugins/listen.go` at the pinned Webkit). It adds latency, not errors. Reports record the sampled queue (see `report-2026-12-26-rerun5.md`: the threshold never tripped), and `webkit_audit_plugin_pending` (alert `WebkitAuditPluginPending`) shows it in production. A run where it trips explains the latency it adds against §3.
+
 ## 5. Resources (docker stats, 5 s samples)
 
 | ID | Threshold |
